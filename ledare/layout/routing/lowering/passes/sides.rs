@@ -146,15 +146,12 @@ fn under(found: Option<i128>, gap: i128) -> bool {
 }
 
 /// What the proof takes the rails to hold (`proofs::holding`): the vias'
-/// pads that a rail holds, and those that a wire continuing a rail covers,
-/// with the wire's half width.
-pub type Holding = (
-    Ordered<String, (String, String)>,
-    Ordered<String, (String, String, i64)>,
-);
+/// pads that a rail holds, and those that wires continuing rails cover,
+/// with each wire's half width.
+pub type Holding = (proofs::HeldRails, proofs::CoveredRails);
 
 /// What rails hold each via pad on a layer, keyed by via name.
-type HeldMap = Ordered<String, (String, String)>;
+type HeldMap = proofs::HeldRails;
 
 /// A pad of a via whose cuts the solve chooses, as `near_sides` reads it:
 /// the ways of its cuts that make it larger than its one cut, each with its
@@ -300,9 +297,12 @@ fn pad_ways<'a>(
         }
     }
     let (held, covered) = holding;
-    let own_covered = covered
+    let own_covered: Vec<&(String, String, i64)> = covered
         .get(p.owner.as_str())
-        .filter(|(_, layer, _)| *layer == p.layer);
+        .into_iter()
+        .flatten()
+        .filter(|(_, layer, _)| *layer == p.layer)
+        .collect();
     // Each larger way's pad, about the via's point, and what the proof
     // takes the rails to hold as it stands: a pad that a wire continuing a
     // rail covers is the rail's metal while it stays within the wire.
@@ -315,24 +315,31 @@ fn pad_ways<'a>(
             &Shape::new(&p.layer, b, &p.net),
             p.joins.clone(),
         );
-        let exceeds_own = own_covered.is_some_and(|(_, _, half)| {
-            let reach = [
-                -i128::from(b.x0),
-                i128::from(b.x1),
-                -i128::from(b.y0),
-                i128::from(b.y1),
-            ]
-            .into_iter()
-            .max()
-            .expect("four sides");
-            reach > i128::from(*half)
-        });
+        let reach = [
+            -i128::from(b.x0),
+            i128::from(b.x1),
+            -i128::from(b.y0),
+            i128::from(b.y1),
+        ]
+        .into_iter()
+        .max()
+        .expect("four sides");
+        let exceeds_own = own_covered
+            .iter()
+            .any(|(_, _, half)| reach > i128::from(*half));
         let found = if exceeds_own {
             same_held = false;
             let mut custom = held.clone();
-            for (v, (source, layer, _)) in covered.iter() {
-                if *v != p.owner || *layer != p.layer {
-                    custom.insert(v.clone(), (source.clone(), layer.clone()));
+            for (v, entries) in covered.iter() {
+                for (source, layer, half) in entries {
+                    if *v == p.owner && *layer == p.layer && reach > i128::from(*half) {
+                        continue;
+                    }
+                    let entry = (source.clone(), layer.clone());
+                    let list = custom.setdefault(v.clone(), Vec::new);
+                    if !list.contains(&entry) {
+                        list.push(entry);
+                    }
                 }
             }
             Cow::Owned(custom)
@@ -359,7 +366,7 @@ pub struct Near<'a> {
     pub ways: &'a Ordered<String, Ordered<Way, Vec<Shape>>>,
     pub spaced: &'a Asked,
     pub clustered: &'a Clusters,
-    pub continued: &'a Ordered<String, String>,
+    pub continued: &'a proofs::ContinuedRuns,
     pub sources: &'a Ordered<String, String>,
     pub holding: &'a Holding,
     pub pieces: &'a Ordered<String, usize>,
@@ -417,8 +424,14 @@ pub fn near_sides<S: Solver + Clone>(
     let wide_base: Vec<OnceCell<Option<i64>>> = vec![OnceCell::new(); base.len()];
     let clustered_idx = given.clustered.index();
     let mut all_held = given.holding.0.clone();
-    for (v, (source, layer, _)) in given.holding.1.iter() {
-        all_held.insert(v.clone(), (source.clone(), layer.clone()));
+    for (v, entries) in given.holding.1.iter() {
+        let list = all_held.setdefault(v.clone(), Vec::new);
+        for (source, layer, _) in entries {
+            let entry = (source.clone(), layer.clone());
+            if !list.contains(&entry) {
+                list.push(entry);
+            }
+        }
     }
     // Each choice pad's largest, about its point, for its shape near
     // another's.

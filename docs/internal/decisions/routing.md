@@ -13731,6 +13731,61 @@ subcell); `align = "axis"` or `align_axes = [...]` in procedural scripts;
 restricting `AlignLink` to `reference < frame` (forbids valid non-monotone
 strap+axis trees like `bias -- right -- left`).
 
+**A column joining two rails held level across frames by `align_axes` or
+inter-frame rail straps merges opposite-side joins into one shared station and
+refuses collinear same-side or within-ends overlaps directly.** Previously,
+`Expander::column_order` ordered cross-frame column joins only by explicit
+`above(a, b)` statements, refusing any column joining two aligned rails and
+telling the author to write an `above` that lowering's positive segment length
+(`>= tech.grid()`) immediately rejected as a contradiction against the frame
+alignment. `Variant::aligned_rail_groups` (in `stick_frontend/variant.rs`,
+sharing `Variant::frame_axis_anchors` with `declarations.rs`) computes the exact
+rail-middle equivalence classes established by `align_axes(...)` and—when
+`layout(align = ...)` is unset and `align_axes` does not cover every frame—by
+inter-frame rail straps, matching `declarations::align`'s spanning-tree rules.
+Both `stick_frontend::checks` (`Index`, `VerticalOrder`, `column_station_count`,
+`effective_span`, `ordered`, `most_gap`, and `drawable`) and `stick_expansion`
+(`stations.rs`, `joins.rs`, `orders.rs`, and `rail_end.rs`) read these groups:
+(1) opposite-side joins (`r_left < c < r_right`, neither rail continuing past
+`c`) and non-colliding rail+strap or opposite-side/different-layer strap joins
+merge into one physical station node (shared node name, merged `bottom..top`
+metal span, shared `within_rail`, and one entry in `ColumnMade.chain` carrying
+all merged line `Id`s so `Pin::Between`, `column_metal_in`,
+`foreign_only_frame`, and `column_stands` see every merged rail while `rail()`
+keeps each rail's own `beyond` continuation and `rail_end.rs` skips merged
+stations); (2) same-side direct rail joins (such as `c < rq_vss < tie`),
+within-ends plus beyond-end direct rail joins, opposite-side rails continuing
+past `c`, direct rails whose `m1` continuation crosses another aligned rail
+joined by a strap, and same-side same-layer straps on aligned rails are refused
+directly in `Variant::aligned_rail_column_problems` with an actionable message
+pointing to joining only the nearer rail and bridging with a strap on `m2` or
+above; and (3) explicit `above`, `most_gap`, `pin = [r1, r2]`, and zero-height
+`pin = True` statements across aligned rails on one column are refused directly.
+Lowering needs no IR change: `straight_runs::runs` chains two equal-width
+opposing rail continuations meeting at one shared station into a single
+uniform-width run (and keeps unequal widths as separate runs meeting at the
+shared via). To keep conductor identity and via-pad holding symmetric on both
+rails, `proofs::continued_runs` records every rail continued by any segment of a
+straight run under the run's owner (`one_conductor` checks all of them),
+`proofs::holding`/`held` and `sides::pad_ways` record all rails whose
+continuations cover a shared via (evaluating pad reach per rail), and
+`proofs::continuing` refuses any further `continues` segment starting at a node
+where two continuations already meet. *Rejected:* relaxing lowering's positive
+segment length or adding zero-length segments (weakens a core routing IR
+invariant when one station node is the exact physical topology); breaking
+equal-width opposing rail continuations into separate straight runs in
+`straight_runs::runs` (artificially forces `m1` spacing between each rail's
+continuation and the opposing rail's metal across a continuous uniform-width
+bar); accepting unordered ties in `column_order` (still emits a positive-length
+vertical segment that contradicts alignment); silently rewriting same-side `m1`
+extensions into an implicit rail-to-rail bridge through the nearer rail or
+waiving `one_conductor` collisions across distinct rails (invents unauthored
+topology, breaks when rail widths or rings differ, and collides with the nearer
+rail's `contacts` straps); inferring strict cross-frame `above` ordering between
+non-equal lines through `align_axes` in the same change (widens scope beyond
+equal heights and requires careful handling of non-rail `align_axes` anchors and
+`cells` row tracks).
+
 **Outer columns in the gap between two neighbouring frames take inter-frame
 orders in expansion, keeping every frame's outer columns on their own side of
 the gap without ordering non-adjacent frames or same-frame pairs.** Stick's

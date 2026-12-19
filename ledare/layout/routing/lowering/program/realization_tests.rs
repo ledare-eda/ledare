@@ -638,7 +638,7 @@ fn an_accesss_join_to_its_bar_joins_what_stands_at_the_bars_pins() {
         .find(|f| f.owner == "$native_join:acc")
         .expect("the access's join to its bar");
     assert!(fill.joins.contains("j"), "{:?}", fill.joins);
-    assert!(one.is_one(fill, &leg, &case.continued));
+    assert!(one.is_one(fill, &leg));
 }
 
 #[test]
@@ -727,7 +727,7 @@ fn an_accesss_join_to_its_bar_inherits_no_disconnected_bars_landing() {
         .iter()
         .find(|f| f.owner == "lq")
         .expect("lq's pad");
-    assert!(!one.is_one(fill, lq_pad, &case.continued));
+    assert!(!one.is_one(fill, lq_pad));
 }
 
 #[test]

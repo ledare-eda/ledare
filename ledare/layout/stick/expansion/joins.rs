@@ -231,14 +231,11 @@ impl<'a> Expander<'a> {
         let name = self.label(id);
         let range = variant.thing(id).range;
         // Its joins, top to bottom: each node, its part of a piece's name
-        // and its line.
+        // and its lines (more than one where aligned rails share one station).
         let Some(order) = self.column_order(id) else {
             return;
         };
-        let mut chain: Vec<Link> = order
-            .into_iter()
-            .map(|(node, part, line)| (node, part, Some(line)))
-            .collect();
+        let mut chain: Vec<(String, String, Vec<Id>)> = order;
         for edge in [Edge::Top, Edge::Bottom] {
             if !column.to.contains(&edge) {
                 continue;
@@ -248,7 +245,7 @@ impl<'a> Expander<'a> {
             if !self.boundary(&end, &column.layer, edge, range, what) {
                 continue;
             }
-            let entry = (end, edge.as_str().to_string(), None);
+            let entry = (end, edge.as_str().to_string(), Vec::new());
             match edge {
                 Edge::Top => chain.insert(0, entry),
                 _ => chain.push(entry),
@@ -284,7 +281,7 @@ impl<'a> Expander<'a> {
             super::ColumnMade {
                 chain: chain
                     .iter()
-                    .map(|(node, _, line)| (node.clone(), *line))
+                    .map(|(node, _, lines)| (node.clone(), lines.clone()))
                     .collect(),
                 keys: chain.iter().map(|(_, key, _)| key.clone()).collect(),
                 pieces: pieces.clone(),
@@ -317,7 +314,7 @@ impl<'a> Expander<'a> {
                     .collect()
             }
             Pin::Between(a, b) => {
-                let at = |line: Id| chain.iter().position(|(.., l)| *l == Some(line));
+                let at = |line: Id| chain.iter().position(|(.., lines)| lines.contains(&line));
                 match (at(*a), at(*b)) {
                     (Some(i), Some(j)) => {
                         let (i, j) = (i.min(j), i.max(j));

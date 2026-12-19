@@ -111,6 +111,7 @@ pub struct Read<'a> {
     pub alias: Ordered<String, String>,
     pub landings: Ordered<String, Via>,
     pub continued: Ordered<String, String>,
+    pub continued_runs: proofs::ContinuedRuns,
     pub boundaries: Ordered<String, Boundary>,
     pub reaching: Ordered<String, Junction>,
     pub nets: Ordered<String, String>,
@@ -212,6 +213,7 @@ pub fn read<'a>(
     let (graph, stated, mut widened_by) =
         widths::widths(asking, &graph, &by_node(&nets), pins, &base_shapes, tech)?;
     let runs = graph_rows::straight_runs(&graph.segments, &alias)?;
+    let continued_runs = proofs::continued_runs(&runs, &continued);
     let tracks = graph_rows::tracks(&landings, &runs, &alias).map_err(Error::Layout)?;
     let joined = graph_rows::joined(&nodes, &graph.segments, &tracks);
     let native = request.placed.native_rows.as_ref();
@@ -314,6 +316,7 @@ pub fn read<'a>(
         alias,
         landings,
         continued,
+        continued_runs,
         boundaries,
         reaching,
         nets,

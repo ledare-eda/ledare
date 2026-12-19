@@ -1801,11 +1801,12 @@ fn candidates_found<S: Solver + Clone>(
         &sources_of,
         tech,
     );
+    let continued_runs = proofs::continued_runs(given.runs, given.continued);
     let one = |a: &Footprint, b: &Footprint| {
         one_conductor(
             a,
             b,
-            given.continued,
+            &continued_runs,
             &sources_of,
             &held_by,
             &pieces,

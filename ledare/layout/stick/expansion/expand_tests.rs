@@ -8410,3 +8410,356 @@ fn mirror_y_image_height_check_has_no_false_positives() {
         }
     }
 }
+
+#[test]
+fn column_joining_opposite_aligned_rails_merges_into_one_station() {
+    // 1. Two mirrored frames aligned via `align_axes(left, right)` with a shared
+    //    `vss` column between them, joining a track above `g1` in frame 0 and a
+    //    track below `g2` in frame 1: both rails merge into one station node
+    //    with no vertical segment between them and no `above` needed.
+    let opposite = r#"layout(
+    frames = [
+        left := frame(
+            columns = [
+                left_end(u1, g1, l1),
+                right_end(u1, g1, l1),
+                vss_c := column("vss", pin = [t_top, g2]),
+            ],
+            rows = [
+                t_top := track(wire("vss", vss_c, to = "left")),
+                u1 := row("ME", sd = "down"),
+                g1 := rail("vss", contacts(u1, "vss"), contacts(l1, "vss"), v1 := via(vss_c)),
+                l1 := row("MF", sd = "up"),
+            ],
+            symmetry = [mirror_y(nets = {"outp": "outn"})],
+        ),
+        right := frame(
+            columns = [left_end(u2, g2, l2), right_end(u2, g2, l2)],
+            rows = [
+                u2 := row("MC", sd = "down"),
+                g2 := rail("vss", contacts(u2, "vss"), contacts(l2, "vss"), v2 := via(vss_c)),
+                l2 := row("MD", sd = "up"),
+                t_bot := track(wire("vss", vss_c, to = "right")),
+            ],
+            symmetry = [mirror_y(nets = {"outp": "outn"})],
+        ),
+    ],
+    statements = [
+        align_axes(left, right),
+        no_end_pads(at = [v1, v2], why = "merged station test"),
+    ],
+)
+"#;
+    let found = expanded(opposite).expect("opposite aligned rails expand cleanly");
+    closed(&found);
+    let graph = found.graph.as_option().expect("a graph");
+
+    // One shared station via (`v1`), no second node `v2`, and no vertical segment
+    // between `g1` and `g2`.
+    let vias: Vec<&str> = graph
+        .nodes
+        .iter()
+        .filter_map(|n| match &n.kind {
+            Some(node::Kind::Via(v)) if v.name == "v1" || v.name == "v2" => Some(v.name.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(vias, ["v1"], "both rail joins must share one via: {vias:?}");
+
+    // Both rails continue on m1 into the single shared station `v1`, from opposite sides.
+    let continuations: Vec<(&str, &str, &str, i32)> = graph
+        .segments
+        .iter()
+        .filter(|s| s.continues)
+        .map(|s| {
+            (
+                s.name.as_str(),
+                s.start.as_str(),
+                s.end.as_str(),
+                s.direction.to_i32(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        continuations,
+        [
+            (
+                "g1/right_end-vss_c",
+                "g1.right_end",
+                "v1",
+                graph_rust_proto::ledare::routing::segment::Direction::RIGHT as i32
+            ),
+            (
+                "g2/left_end-vss_c",
+                "g2.left_end",
+                "v1",
+                graph_rust_proto::ledare::routing::segment::Direction::LEFT as i32
+            ),
+        ],
+        "{continuations:?}"
+    );
+
+    // Column segments go `t_bot -> v1 -> t_top` directly, with no segment between `g1` and `g2`.
+    let col_segs: Vec<(&str, &str, &str)> = graph
+        .segments
+        .iter()
+        .filter(|s| s.name.starts_with("vss_c/"))
+        .map(|s| (s.name.as_str(), s.start.as_str(), s.end.as_str()))
+        .collect();
+    assert_eq!(
+        col_segs,
+        [
+            ("vss_c/g1-t_top", "v1", "vss_c@t_top"),
+            ("vss_c/t_bot-g1", "vss_c@t_bot", "v1"),
+        ],
+        "{col_segs:?}"
+    );
+
+    // `pin = [t_top, g2]` resolves `g2` to the merged station and exports `vss_c/g1-t_top`.
+    assert!(
+        graph
+            .exports
+            .iter()
+            .any(|e| e.net == "vss" && e.segment == "vss_c/g1-t_top"),
+        "{:?}",
+        graph.exports
+    );
+
+    // `no_end_pads(at = [v1, v2])` deduplicates onto the single via `v1`.
+    let no_pads: Vec<&[String]> = found
+        .statements
+        .iter()
+        .filter_map(|s| match &s.kind {
+            Some(statements_rust_proto::ledare::statement::Kind::NoEndPads(r)) => {
+                Some(r.at.as_slice())
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(no_pads, [vec!["v1".to_string()].as_slice()]);
+
+    // 2. Labelling only the second rail's via names the merged station by that label.
+    let second_label = opposite
+        .replace("v1 := via(vss_c)", "vss_c")
+        .replace("at = [v1, v2]", "at = [v2]");
+    let found_second = expanded(&second_label).expect("second-via label expands");
+    closed(&found_second);
+    let graph_second = found_second.graph.as_option().expect("a graph");
+    assert!(
+        graph_second
+            .nodes
+            .iter()
+            .any(|n| matches!(&n.kind, Some(node::Kind::Via(v)) if v.name == "v2")),
+        "merged station should take the written via label `v2`"
+    );
+
+    // 3. Conflicting `cuts` on the two joins of the merged station is refused; matching `cuts` passes.
+    let conflict_cuts = opposite
+        .replace("v1 := via(vss_c)", "v1 := via(vss_c, cuts = \"one\")")
+        .replace("v2 := via(vss_c)", "v2 := via(vss_c, cuts = \"two_x\")");
+    let errs = expanded(&conflict_cuts).unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|m| m.contains("state the via v1 two ways in their `cuts`")),
+        "{errs:?}"
+    );
+    let same_cuts = opposite
+        .replace("v1 := via(vss_c)", "v1 := via(vss_c, cuts = \"one\")")
+        .replace("v2 := via(vss_c)", "v2 := via(vss_c, cuts = \"one\")");
+    let found_cuts = expanded(&same_cuts).expect("matching cuts expand cleanly");
+    closed(&found_cuts);
+
+    // 4. Opposite-side rail (m1) + strap (m2) on aligned rails merges into one m1..m3 via,
+    //    and a within-ends rail + aligned strap merges into one rail-pin via (`Via.at`).
+    let rail_plus_strap = r#"layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(u1, g1),
+                right_end(u1, g1),
+                vss_c := column("vss", to = ["top", "bottom"]),
+            ],
+            rows = [
+                u1 := row("M0", sd = "down"),
+                g1 := rail("vss", contacts(u1, "vss")),
+            ],
+        ),
+        frame(
+            columns = [left_end(u2, g2), right_end(u2, g2)],
+            rows = [
+                u2 := row("M9", sd = "down"),
+                g2 := rail("vss", contacts(u2, "vss"), vss_c),
+            ],
+        ),
+    ],
+    straps = [strap("vss", g1, vss_c, layer = "m2")],
+    statements = [align_axes(g1, g2)],
+)
+"#;
+    let found_rs = expanded(rail_plus_strap).expect("rail + aligned strap expands cleanly");
+    closed(&found_rs);
+    let g_rs = found_rs.graph.as_option().expect("a graph");
+    assert!(
+        g_rs.nodes
+            .iter()
+            .any(|n| matches!(&n.kind, Some(node::Kind::Via(v)) if v.name == "vss_c@g2" && v.bottom == "m1" && v.top == "m3")),
+        "{:?}",
+        g_rs.nodes
+    );
+
+    let within_plus_strap = r#"layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(u1, g1),
+                vss_c := column("vss", to = ["top", "bottom"]),
+                right_end(u1, g1),
+            ],
+            rows = [
+                u1 := row("M0", sd = "down"),
+                g1 := rail("vss", contacts(u1, "vss"), vss_c),
+            ],
+        ),
+        frame(
+            columns = [left_end(u2, g2), right_end(u2, g2)],
+            rows = [
+                u2 := row("M9", sd = "down"),
+                g2 := rail("vss", contacts(u2, "vss")),
+            ],
+        ),
+    ],
+    straps = [strap("vss", vss_c, g2, layer = "m2")],
+    statements = [align_axes(g1, g2)],
+)
+"#;
+    let found_ws = expanded(within_plus_strap).expect("within-ends rail + aligned strap expands");
+    closed(&found_ws);
+    let g_ws = found_ws.graph.as_option().expect("a graph");
+    assert!(
+        g_ws.nodes.iter().any(|n| matches!(
+            &n.kind,
+            Some(node::Kind::Via(v)) if v.name == "vss_c@g1" && v.at.as_deref() == Some("vss_c@g1.pin")
+        )),
+        "merged within-ends station must keep its rail pin `at`: {:?}",
+        g_ws.nodes
+    );
+
+    // 5. Merged station under an inter-frame strap does not open as a single-end `rail_end` site.
+    let merged_under_strap = r#"layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(u1, g1),
+                right_end(u1, g1),
+                vss_c := column("vss", to = ["top", "bottom"]),
+            ],
+            rows = [
+                u1 := row("M0", sd = "down"),
+                g1 := rail("vss", contacts(u1, "vss"), vss_c),
+            ],
+        ),
+        frame(
+            columns = [left_end(u2, g2), right_end(u2, g2)],
+            rows = [
+                u2 := row("M9", sd = "down"),
+                g2 := rail("vss", contacts(u2, "vss"), vss_c),
+            ],
+        ),
+    ],
+    straps = [strap("vss", g1, g2, layer = "m4")],
+)
+"#;
+    let found_ms = expanded(merged_under_strap).expect("merged station under strap expands");
+    closed(&found_ms);
+    assert!(
+        graph_sites(&found_ms).is_empty(),
+        "merged station must not become a rail_end site: {:?}",
+        graph_sites(&found_ms)
+    );
+
+    // 6. Defense-in-depth in expansion (`stations.rs`) when an explicit `above`
+    //    between merged aligned rail vias reaches expansion directly.
+    let errs = expanded_with(opposite, |variant| {
+        let v1 = variant
+            .things
+            .iter()
+            .position(|t| t.label.as_deref() == Some("v1"))
+            .map(|i| stick_frontend::Id(i as u32))
+            .expect("v1");
+        let v2 = variant
+            .things
+            .iter()
+            .position(|t| t.label.as_deref() == Some("v2"))
+            .map(|i| stick_frontend::Id(i as u32))
+            .expect("v2");
+        variant.statements.push(stick_frontend::variant::Statement {
+            kind: stick_frontend::variant::StatementKind::Above {
+                a: v1,
+                b: v2,
+                layers: None,
+            },
+            range: stick_frontend::Span::default(),
+            why: None,
+            text: "above(v1, v2)".to_string(),
+        });
+    })
+    .unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|m| m.contains("stand at one height") && m.contains("`align_axes`")),
+        "{errs:?}"
+    );
+
+    // 7. Merged m1..m4 station (m3 column joining own-frame aligned rail via m4 strap
+    //    and foreign-frame aligned rail directly on m1) emits an m2 column order
+    //    against an adjacent m2 column spanning that height.
+    let merged_m1_m4_order = r#"layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(u1, g1),
+                right_end(u1, g1),
+                vss_c := column("vss", layer = "m3", to = ["top", "bottom"]),
+                side_m2 := column("tail", layer = "m2", to = "bottom"),
+            ],
+            rows = [
+                t_top := track(wire("tail", contacts(u1, "tail"), side_m2)),
+                u1 := row("M0", sd = "down"),
+                g1 := rail("vss", contacts(u1, "vss")),
+            ],
+        ),
+        frame(
+            columns = [left_end(u2, g2), right_end(u2, g2)],
+            rows = [
+                u2 := row("M9", sd = "down"),
+                g2 := rail("vss", contacts(u2, "vss"), vss_c),
+            ],
+        ),
+    ],
+    straps = [strap("vss", g1, vss_c, layer = "m4")],
+    statements = [align_axes(g1, g2)],
+)
+"#;
+    let found_order = expanded(merged_m1_m4_order).expect("merged m1..m4 beside m2 expands");
+    closed(&found_order);
+    let g_order = found_order.graph.as_option().expect("a graph");
+    assert!(
+        g_order.nodes.iter().any(|n| matches!(
+            &n.kind,
+            Some(node::Kind::Via(v)) if v.name == "vss_c@g2" && v.bottom == "m1" && v.top == "m4"
+        )),
+        "expected merged m1..m4 via: {:?}",
+        g_order.nodes
+    );
+    assert!(
+        g_order.orders.iter().any(|o| {
+            o.direction.as_known()
+                == Some(graph_rust_proto::ledare::routing::spatial_order::Direction::LEFT_TO_RIGHT)
+                && o.items.iter().any(|i| i == "vss_c@g2")
+                && o.items.iter().any(|i| i.starts_with("side_m2/"))
+                && (o.layers.is_empty() || o.layers.iter().any(|l| l == "m2"))
+        }),
+        "expected LEFT_TO_RIGHT order on m2 between vss_c@g2 and side_m2: {:?}",
+        g_order.orders
+    );
+}

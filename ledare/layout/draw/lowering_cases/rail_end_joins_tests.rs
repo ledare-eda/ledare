@@ -382,3 +382,92 @@ fn sols_rail_under_a_strap_from_another_column_draws_far_apart_and_near() {
         }
     }
 }
+
+#[test]
+fn column_joining_opposite_aligned_rails_lowers_and_passes_drc() {
+    // Two mirrored frames aligned via `align_axes(left, right)` with a shared
+    // `vss` column between them, testing both equal and unequal rail widths
+    // (grid-parity-compatible) plus an opposite-side rail + m2 strap case.
+    let opposite_rails = |g2_opts: &str| {
+        format!(
+            r#"layout(
+    frames = [
+        left := frame(
+            columns = [
+                left_end(u1, g1, l1),
+                right_end(u1, g1, l1),
+                vss_c := column("vss", to = ["top", "bottom"]),
+            ],
+            rows = [
+                u1 := row("M0", sd = "down"),
+                g1 := rail("vss", contacts(u1, "vss"), contacts(l1, "vss"), vss_c),
+                l1 := row("M1", sd = "up"),
+            ],
+            symmetry = [mirror_y(nets = {{"a": "b"}})],
+        ),
+        right := frame(
+            columns = [left_end(u2, g2, l2), right_end(u2, g2, l2)],
+            rows = [
+                u2 := row("M2", sd = "down"),
+                g2 := rail("vss", contacts(u2, "vss"), contacts(l2, "vss"), vss_c{g2_opts}),
+                l2 := row("M3", sd = "up"),
+            ],
+            symmetry = [mirror_y(nets = {{"b": "c"}})],
+        ),
+    ],
+    statements = [
+        align_axes(left, right),
+    ],
+)
+"#
+        )
+    };
+    let rail_plus_strap = r#"layout(
+    frames = [
+        left := frame(
+            columns = [
+                left_end(u1, g1, l1),
+                right_end(u1, g1, l1),
+                vss_c := column("vss", to = ["top", "bottom"]),
+            ],
+            rows = [
+                u1 := row("M0", sd = "down"),
+                g1 := rail("vss", contacts(u1, "vss"), contacts(l1, "vss")),
+                l1 := row("M1", sd = "up"),
+            ],
+            symmetry = [mirror_y(nets = {"a": "b"})],
+        ),
+        right := frame(
+            columns = [left_end(u2, g2, l2), right_end(u2, g2, l2)],
+            rows = [
+                u2 := row("M2", sd = "down"),
+                g2 := rail("vss", contacts(u2, "vss"), contacts(l2, "vss"), vss_c),
+                l2 := row("M3", sd = "up"),
+            ],
+            symmetry = [mirror_y(nets = {"b": "c"})],
+        ),
+    ],
+    straps = [strap("vss", g1, vss_c, layer = "m2")],
+    statements = [
+        align_axes(left, right),
+    ],
+)
+"#;
+    for pdk in PDKS {
+        clean(
+            &format!("{pdk} aligned opposite rails equal width"),
+            pdk,
+            &opposite_rails(""),
+        );
+        clean(
+            &format!("{pdk} aligned opposite rails unequal width"),
+            pdk,
+            &opposite_rails(", width = 600"),
+        );
+        clean(
+            &format!("{pdk} aligned opposite rail and strap"),
+            pdk,
+            rail_plus_strap,
+        );
+    }
+}

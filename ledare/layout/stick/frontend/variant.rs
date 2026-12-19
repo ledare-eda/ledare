@@ -12,6 +12,7 @@
 //! keeps its label and its place in the text, from which the lowering names
 //! what it draws and reports at the diagram's places.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use formulas::EdgePin;
@@ -206,6 +207,819 @@ impl Variant {
             other => panic!("{id:?} is a {}, not a rail", other.word()),
         }
     }
+
+    /// The single-row placement-time axis sources declared by frame `frame`'s
+    /// whole-frame `mirror_y` statements (without `within`), and whether any
+    /// statement pairs two distinct passive rows (`a != b`).
+    ///
+    /// Reads each statement's judged line pairs when populated, and falls back
+    /// to pairing non-track bands in `frame.rows` in reverse order before
+    /// symmetry judgement has filled `judged.lines`.
+    pub fn frame_axis_anchors(&self, frame: Id) -> (Vec<Id>, bool) {
+        let whole_y: Vec<_> = self
+            .frame(frame)
+            .symmetry
+            .iter()
+            .filter(|s| s.kind == SymmetryKind::MirrorY && s.within.is_none())
+            .collect();
+        let bodies: BTreeSet<Id> = self
+            .frame(frame)
+            .rows
+            .iter()
+            .filter_map(|&id| match &self.thing(id).def {
+                Def::Resistors(row) => Some(row.body),
+                Def::Diodes(row) => Some(row.body),
+                _ => None,
+            })
+            .collect();
+        let mut single_rows: Vec<Id> = Vec::new();
+        let mut has_paired_passives = false;
+        let is_passive = |id: Id| {
+            matches!(
+                self.thing(id).def,
+                Def::Capacitors(_) | Def::CapacitorUnits(_) | Def::Resistors(_)
+            )
+        };
+        let push = |rows: &mut Vec<Id>, id: Id| {
+            if !rows.contains(&id) {
+                rows.push(id);
+            }
+        };
+        let fallback_bands: Vec<Id> = self
+            .frame(frame)
+            .rows
+            .iter()
+            .copied()
+            .filter(|&id| !matches!(self.thing(id).def, Def::Track(_)))
+            .collect();
+        for s in &whole_y {
+            let pairs: Vec<(Id, Id)> = if !s.judged.lines.is_empty() {
+                s.judged.lines.clone()
+            } else {
+                let n = fallback_bands.len();
+                (0..n)
+                    .filter(|&i| i <= n - 1 - i)
+                    .map(|i| (fallback_bands[i], fallback_bands[n - 1 - i]))
+                    .collect()
+            };
+            for (a, b) in pairs {
+                if a == b {
+                    if (!bodies.contains(&a) && matches!(self.thing(a).def, Def::Rail(_)))
+                        || matches!(
+                            self.thing(a).def,
+                            Def::Capacitors(_) | Def::CapacitorUnits(_)
+                        )
+                    {
+                        push(&mut single_rows, a);
+                    }
+                } else if is_passive(a) && is_passive(b) {
+                    has_paired_passives = true;
+                }
+            }
+            if let Some(cells_row) = s.axis_cells {
+                push(&mut single_rows, cells_row);
+            }
+        }
+        (single_rows, has_paired_passives)
+    }
+
+    /// Groups of rails in different frames whose middles frame alignment holds
+    /// at one height: from `align_axes(...)` statements (including `Frame`
+    /// items whose whole-frame `mirror_y` axis anchor is a rail), and—when
+    /// `layout(align = ...)` is unset and `align_axes` does not already cover
+    /// every frame—from inter-frame rail straps (`self.straps`).
+    pub fn aligned_rail_groups(&self) -> Vec<AlignedRails> {
+        let n = self.frames.len();
+        if n < 2 {
+            return Vec::new();
+        }
+        let axis_statements: Vec<&[Id]> = self
+            .statements
+            .iter()
+            .filter_map(|s| match &s.kind {
+                StatementKind::AlignAxes { items } => Some(items.as_slice()),
+                _ => None,
+            })
+            .collect();
+        let strap_groups = || -> Vec<BTreeMap<usize, Id>> {
+            let mut raw: Vec<BTreeSet<Id>> = Vec::new();
+            for strap in &self.straps {
+                let rails: BTreeSet<Id> = strap
+                    .joins
+                    .iter()
+                    .flat_map(Item::joins)
+                    .filter_map(|join| match join {
+                        StrapJoin::Rail(Landing { rail, .. }) => Some(*rail),
+                        _ => None,
+                    })
+                    .collect();
+                if rails.len() < 2 {
+                    continue;
+                }
+                let (meeting, apart): (Vec<_>, Vec<_>) =
+                    raw.into_iter().partition(|g| !g.is_disjoint(&rails));
+                let mut merged = rails;
+                for g in meeting {
+                    merged.extend(g);
+                }
+                raw = apart;
+                raw.push(merged);
+            }
+            raw.into_iter()
+                .filter_map(|group| {
+                    let mut by_frame: BTreeMap<usize, Id> = BTreeMap::new();
+                    for id in group {
+                        let f = self.thing(id).frame?;
+                        if by_frame.insert(f, id).is_some() {
+                            return None;
+                        }
+                    }
+                    (by_frame.len() >= 2).then_some(by_frame)
+                })
+                .collect()
+        };
+
+        if axis_statements.is_empty() {
+            if self.align.is_some() {
+                return Vec::new();
+            }
+            let groups = strap_groups();
+            if groups.len() != 1 {
+                return Vec::new();
+            }
+            let rails: Vec<Id> = groups[0]
+                .values()
+                .copied()
+                .filter(|&id| matches!(self.thing(id).def, Def::Rail(_)))
+                .collect();
+            return if rails.len() >= 2 {
+                vec![AlignedRails {
+                    rails,
+                    by: AlignedBy::Strap,
+                }]
+            } else {
+                Vec::new()
+            };
+        }
+
+        // Resolve `align_axes(...)` into one connected frame -> anchor map,
+        // mirroring `declarations::align_axes`.
+        let mut groups: Vec<BTreeMap<usize, Id>> = Vec::new();
+        for items in axis_statements {
+            let mut own: BTreeMap<usize, Id> = BTreeMap::new();
+            for &item in items {
+                let resolved = match &self.thing(item).def {
+                    Def::Frame(_) => {
+                        let f = self.frames.iter().position(|&id| id == item);
+                        let has_whole_y = self
+                            .frame(item)
+                            .symmetry
+                            .iter()
+                            .any(|s| s.kind == SymmetryKind::MirrorY && s.within.is_none());
+                        let anchor = if has_whole_y {
+                            let (single_rows, _) = self.frame_axis_anchors(item);
+                            (single_rows.len() == 1).then(|| single_rows[0])
+                        } else {
+                            None
+                        };
+                        f.zip(anchor)
+                    }
+                    Def::Rail(_) => self.thing(item).frame.and_then(|f| {
+                        let frame_id = self.frames[f];
+                        let has_whole_y = self
+                            .frame(frame_id)
+                            .symmetry
+                            .iter()
+                            .any(|s| s.kind == SymmetryKind::MirrorY && s.within.is_none());
+                        if has_whole_y {
+                            let (single_rows, _) = self.frame_axis_anchors(frame_id);
+                            if single_rows.as_slice() != [item] {
+                                return None;
+                            }
+                        }
+                        Some((f, item))
+                    }),
+                    _ => None,
+                };
+                let Some((f, anchor)) = resolved else {
+                    return Vec::new();
+                };
+                if own.insert(f, anchor).is_some() {
+                    return Vec::new();
+                }
+            }
+            let (meeting, apart): (Vec<_>, Vec<_>) = groups
+                .into_iter()
+                .partition(|g| own.keys().any(|f| g.contains_key(f)));
+            let mut merged = BTreeMap::new();
+            for g in meeting {
+                for (f, anchor) in g {
+                    merged.insert(f, anchor);
+                }
+            }
+            for (f, anchor) in own {
+                if let Some(&earlier) = merged.get(&f)
+                    && earlier != anchor
+                {
+                    return Vec::new();
+                }
+                merged.insert(f, anchor);
+            }
+            groups = apart;
+            groups.push(merged);
+        }
+        if groups.len() != 1 {
+            return Vec::new();
+        }
+        let axis_group = groups.into_iter().next().expect("one align_axes group");
+        if axis_group.len() == n {
+            if self.align.is_some() {
+                return Vec::new();
+            }
+            let rails: Vec<Id> = axis_group
+                .values()
+                .copied()
+                .filter(|&id| matches!(self.thing(id).def, Def::Rail(_)))
+                .collect();
+            return if rails.len() >= 2 {
+                vec![AlignedRails {
+                    rails,
+                    by: AlignedBy::AlignAxes,
+                }]
+            } else {
+                Vec::new()
+            };
+        }
+        if self.align.is_some() {
+            let rails: Vec<Id> = axis_group
+                .values()
+                .copied()
+                .filter(|&id| matches!(self.thing(id).def, Def::Rail(_)))
+                .collect();
+            return if rails.len() >= 2 {
+                vec![AlignedRails {
+                    rails,
+                    by: AlignedBy::AlignAxes,
+                }]
+            } else {
+                Vec::new()
+            };
+        }
+
+        // Partial `align_axes` without `layout(align = ...)`: combine with
+        // inter-frame rail straps using the same frame + row union-find as
+        // `declarations::align_axes`.
+        let mut frame_uf: Vec<usize> = (0..n).collect();
+        let find_frame = |uf: &mut [usize], mut x: usize| -> usize {
+            while uf[x] != x {
+                uf[x] = uf[uf[x]];
+                x = uf[x];
+            }
+            x
+        };
+        let mut row_uf: BTreeMap<Id, Id> = BTreeMap::new();
+        let find_row = |uf: &BTreeMap<Id, Id>, mut x: Id| -> Id {
+            while let Some(&p) = uf.get(&x) {
+                if p == x {
+                    break;
+                }
+                x = p;
+            }
+            x
+        };
+        let mut row_sources: BTreeMap<Id, (bool, bool)> = BTreeMap::new();
+        let mut all_anchors: BTreeMap<Id, usize> = BTreeMap::new();
+        let mut add_edge = |u: usize, v: usize, bu: Id, bv: Id, from_axis: bool| {
+            let ru = find_frame(&mut frame_uf, u);
+            let rv = find_frame(&mut frame_uf, v);
+            let rbu = find_row(&row_uf, bu);
+            let rbv = find_row(&row_uf, bv);
+            if ru == rv {
+                // Either already aligned on the same row (redundant link) or an
+                // overconstrained cycle on different rows (refused by declarations).
+                return;
+            }
+            frame_uf[rv] = ru;
+            all_anchors.insert(bu, u);
+            all_anchors.insert(bv, v);
+            let (au, su) = row_sources.get(&rbu).copied().unwrap_or((false, false));
+            let (av, sv) = row_sources.get(&rbv).copied().unwrap_or((false, false));
+            if rbu != rbv {
+                row_uf.insert(rbv, rbu);
+            }
+            row_sources.insert(rbu, (au || av || from_axis, su || sv || !from_axis));
+        };
+        if let Some((&s_0, &s_0_band)) = axis_group.iter().next() {
+            for (&f, &band) in axis_group.iter().skip(1) {
+                add_edge(s_0, f, s_0_band, band, true);
+            }
+        }
+        for group in strap_groups() {
+            if let Some((&g_0, &gb_0)) = group.iter().next() {
+                for (&f, &gb) in group.iter().skip(1) {
+                    add_edge(g_0, f, gb_0, gb, false);
+                }
+            }
+        }
+        let mut by_root: BTreeMap<Id, Vec<(usize, Id)>> = BTreeMap::new();
+        for (anchor, frame_idx) in all_anchors {
+            if matches!(self.thing(anchor).def, Def::Rail(_)) {
+                let root = find_row(&row_uf, anchor);
+                by_root.entry(root).or_default().push((frame_idx, anchor));
+            }
+        }
+        let mut result: Vec<AlignedRails> = Vec::new();
+        for (root, mut members) in by_root {
+            if members.len() < 2 {
+                continue;
+            }
+            members.sort_by_key(|&(f, id)| (f, id));
+            let (has_axis, has_strap) = row_sources.get(&root).copied().unwrap_or((false, false));
+            let by = match (has_axis, has_strap) {
+                (true, true) => AlignedBy::AlignAxesAndStrap,
+                (true, false) => AlignedBy::AlignAxes,
+                (false, _) => AlignedBy::Strap,
+            };
+            result.push(AlignedRails {
+                rails: members.into_iter().map(|(_, id)| id).collect(),
+                by,
+            });
+        }
+        result.sort_by_key(|g| g.rails.first().copied());
+        result
+    }
+
+    /// Refusals for columns that join two or more rails in the same aligned
+    /// rail group in a collinear or overlapping way (on the same side of the
+    /// column, within one rail's ends alongside another aligned rail, or
+    /// continuing past the column into the opposing aligned rail).
+    pub fn aligned_rail_column_problems(&self, groups: &[AlignedRails]) -> Vec<(Span, String)> {
+        if groups.is_empty() {
+            return Vec::new();
+        }
+        let mut group_of: BTreeMap<Id, usize> = BTreeMap::new();
+        for (gi, g) in groups.iter().enumerate() {
+            for &r in &g.rails {
+                group_of.insert(r, gi);
+            }
+        }
+        // Global column positions and band ends left to right across frames.
+        type ColPos = (usize, usize);
+        let mut col_pos: BTreeMap<Id, ColPos> = BTreeMap::new();
+        let mut ends: BTreeMap<Id, (ColPos, ColPos)> = BTreeMap::new();
+        for (f, &frame_id) in self.frames.iter().enumerate() {
+            let mut lefts: BTreeMap<Id, ColPos> = BTreeMap::new();
+            for (at, entry) in self.frame(frame_id).columns.iter().enumerate() {
+                match entry {
+                    ColumnsEntry::Column(c) => {
+                        col_pos.insert(*c, (f, at));
+                    }
+                    ColumnsEntry::LeftEnd(bands) => {
+                        for &b in bands {
+                            lefts.insert(b, (f, at));
+                        }
+                    }
+                    ColumnsEntry::RightEnd(bands) => {
+                        for &b in bands {
+                            if let Some(&l) = lefts.get(&b) {
+                                ends.insert(b, (l, (f, at)));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let beyond = |col: Id, rail: Id| -> Option<Option<Edge>> {
+            let at = *col_pos.get(&col)?;
+            let &(left, right) = ends.get(&rail)?;
+            if at < left {
+                Some(Some(Edge::Left))
+            } else if at > right {
+                Some(Some(Edge::Right))
+            } else {
+                Some(None)
+            }
+        };
+
+        // Per (column, aligned group): direct rail joins and side-by-side strap
+        // rail joins.
+        type DirectJoin = (Id, Option<Edge>);
+        #[derive(Clone, Copy)]
+        struct StrappedJoin<'a> {
+            strap_idx: usize,
+            rail: Id,
+            rail_side: Option<Edge>,
+            leaves_left: bool,
+            leaves_right: bool,
+            layer: &'a str,
+        }
+        let mut direct: BTreeMap<(Id, usize), Vec<DirectJoin>> = BTreeMap::new();
+        let mut strapped: BTreeMap<(Id, usize), Vec<StrappedJoin<'_>>> = BTreeMap::new();
+        for (i, thing) in self.things.iter().enumerate() {
+            let rail_id = Id(i as u32);
+            let Def::Rail(rail) = &thing.def else {
+                continue;
+            };
+            let Some(&gi) = group_of.get(&rail_id) else {
+                continue;
+            };
+            for join in &rail.joins {
+                if let RailJoin::Via(via) = join {
+                    let col = self.via(*via).column;
+                    if let Some(side) = beyond(col, rail_id) {
+                        let entry = direct.entry((col, gi)).or_default();
+                        if !entry.iter().any(|&(r, _)| r == rail_id) {
+                            entry.push((rail_id, side));
+                        }
+                    }
+                }
+            }
+        }
+        let all_straps = self
+            .frames
+            .iter()
+            .flat_map(|&f| self.frame(f).straps.iter())
+            .chain(&self.straps);
+        for (strap_idx, strap) in all_straps.enumerate() {
+            let joins: Vec<&StrapJoin> = strap.joins.iter().flat_map(Item::joins).collect();
+            let strap_rails: Vec<Id> = joins
+                .iter()
+                .filter_map(|j| match j {
+                    StrapJoin::Rail(Landing { rail, .. }) => Some(*rail),
+                    _ => None,
+                })
+                .collect();
+            if strap_rails.is_empty() {
+                continue;
+            }
+            for (item_idx, item) in strap.joins.iter().enumerate() {
+                let outer_left = strap.joins[..item_idx]
+                    .iter()
+                    .any(|it| !it.joins().is_empty());
+                let outer_right = strap.joins[item_idx + 1..]
+                    .iter()
+                    .any(|it| !it.joins().is_empty());
+                let cols_in_item: Vec<Id> = item
+                    .joins()
+                    .iter()
+                    .filter_map(|j| match j {
+                        StrapJoin::Via(via) => Some(self.via(*via).column),
+                        _ => None,
+                    })
+                    .collect();
+                for (k, &col) in cols_in_item.iter().enumerate() {
+                    let leaves_left = outer_left || k > 0;
+                    let leaves_right = outer_right || k + 1 < cols_in_item.len();
+                    for &rail_id in &strap_rails {
+                        let Some(&gi) = group_of.get(&rail_id) else {
+                            continue;
+                        };
+                        if let Some(rail_side) = beyond(col, rail_id) {
+                            strapped.entry((col, gi)).or_default().push(StrappedJoin {
+                                strap_idx,
+                                rail: rail_id,
+                                rail_side,
+                                leaves_left,
+                                leaves_right,
+                                layer: strap.layer.as_str(),
+                            });
+                        }
+                    }
+                }
+            }
+        }
+
+        let keys: BTreeSet<(Id, usize)> = direct.keys().chain(strapped.keys()).copied().collect();
+        let mut problems: Vec<(Span, String)> = Vec::new();
+        for (col, gi) in keys {
+            let dir = direct.get(&(col, gi)).map(Vec::as_slice).unwrap_or(&[]);
+            let strp = strapped.get(&(col, gi)).map(Vec::as_slice).unwrap_or(&[]);
+            let distinct_rails: BTreeSet<Id> = dir
+                .iter()
+                .map(|&(r, _)| r)
+                .chain(strp.iter().map(|s| s.rail))
+                .collect();
+            if distinct_rails.len() < 2 {
+                continue;
+            }
+            let by = groups[gi].by;
+            let range = self.thing(col).range;
+
+            // 1. Direct rail join within ends alongside another direct rail join.
+            if let Some(&(r_in, _)) = dir.iter().find(|&&(_, s)| s.is_none())
+                && let Some(&(r_other, _)) = dir.iter().find(|&&(r, _)| r != r_in)
+            {
+                problems.push((
+                    range,
+                    format!(
+                        "{} lands within {}'s ends and also joins {}, which {} at one height: \
+                         {}'s m1 taken on beyond its end would run into {}: drop {} from {} and \
+                         join {} and {} with a strap on m2 or above if needed",
+                        self.name(col),
+                        self.name(r_in),
+                        self.name(r_other),
+                        by.holds_phrase(),
+                        self.name(r_other),
+                        self.name(r_in),
+                        self.name(col),
+                        self.name(r_other),
+                        self.name(r_in),
+                        self.name(r_other),
+                    ),
+                ));
+                continue;
+            }
+
+            // 2. Two or more direct rail joins on the same side of `col`.
+            let mut same_side_refused = false;
+            for edge in [Edge::Left, Edge::Right] {
+                let mut on_side: Vec<Id> = dir
+                    .iter()
+                    .filter(|&&(_, s)| s == Some(edge))
+                    .map(|&(r, _)| r)
+                    .collect();
+                if on_side.len() < 2 {
+                    continue;
+                }
+                // Order nearest to `col` first.
+                on_side.sort_by_key(|&r| {
+                    let (l, rr) = ends[&r];
+                    match edge {
+                        Edge::Left => (l.0, l.1),
+                        _ => (usize::MAX - rr.0, usize::MAX - rr.1),
+                    }
+                });
+                let (near, far) = (on_side[0], on_side[1]);
+                problems.push((
+                    range,
+                    format!(
+                        "{} joins {} and {}, which {} at one height on the same side of {}: \
+                         taking {}'s m1 on to {} would run through {}: join only {} to {}, and \
+                         bridge {} and {} with a strap on m2 or above (or place a column between \
+                         them)",
+                        self.name(col),
+                        self.name(near),
+                        self.name(far),
+                        by.holds_phrase(),
+                        self.name(col),
+                        self.name(far),
+                        self.name(col),
+                        self.name(near),
+                        self.name(near),
+                        self.name(col),
+                        self.name(near),
+                        self.name(far),
+                    ),
+                ));
+                same_side_refused = true;
+                break;
+            }
+            if same_side_refused {
+                continue;
+            }
+
+            // 3. Opposite-side direct rail joins where either rail continues past `col`.
+            if let (Some(&(r_left, _)), Some(&(r_right, _))) = (
+                dir.iter().find(|&&(_, s)| s == Some(Edge::Right)),
+                dir.iter().find(|&&(_, s)| s == Some(Edge::Left)),
+            ) {
+                let my_pos = col_pos[&col];
+                let left_continues = self.rail(r_left).to.contains(&Edge::Right)
+                    || self.rail(r_left).joins.iter().any(|j| match j {
+                        RailJoin::Via(v) => col_pos
+                            .get(&self.via(*v).column)
+                            .is_some_and(|&p| p > my_pos),
+                        _ => false,
+                    });
+                if left_continues {
+                    problems.push((
+                        range,
+                        format!(
+                            "{} joins {} and {}, which {} at one height, and {} continues past \
+                             {} to the right, where {} stands at the same height: stop {} at {}",
+                            self.name(col),
+                            self.name(r_left),
+                            self.name(r_right),
+                            by.holds_phrase(),
+                            self.name(r_left),
+                            self.name(col),
+                            self.name(r_right),
+                            self.name(r_left),
+                            self.name(col),
+                        ),
+                    ));
+                    continue;
+                }
+                let right_continues = self.rail(r_right).to.contains(&Edge::Left)
+                    || self.rail(r_right).joins.iter().any(|j| match j {
+                        RailJoin::Via(v) => col_pos
+                            .get(&self.via(*v).column)
+                            .is_some_and(|&p| p < my_pos),
+                        _ => false,
+                    });
+                if right_continues {
+                    problems.push((
+                        range,
+                        format!(
+                            "{} joins {} and {}, which {} at one height, and {} continues past \
+                             {} to the left, where {} stands at the same height: stop {} at {}",
+                            self.name(col),
+                            self.name(r_left),
+                            self.name(r_right),
+                            by.holds_phrase(),
+                            self.name(r_right),
+                            self.name(col),
+                            self.name(r_left),
+                            self.name(r_right),
+                            self.name(col),
+                        ),
+                    ));
+                    continue;
+                }
+            }
+
+            // 4. Direct rail continuation passing through another aligned rail that `col`
+            //    joins via a strap.
+            let mut through_strapped = false;
+            for &(r_dir, dir_side) in dir {
+                let Some(edge) = dir_side else {
+                    continue;
+                };
+                let (dl, dr) = ends[&r_dir];
+                let hit = strp.iter().find_map(|s| {
+                    if s.rail == r_dir {
+                        return None;
+                    }
+                    let (sl, sr) = ends[&s.rail];
+                    let in_way = match edge {
+                        Edge::Left => {
+                            s.rail_side.is_none() || (s.rail_side == Some(Edge::Left) && sl < dl)
+                        }
+                        Edge::Right => {
+                            s.rail_side.is_none() || (s.rail_side == Some(Edge::Right) && sr > dr)
+                        }
+                        _ => false,
+                    };
+                    in_way.then_some(s.rail)
+                });
+                if let Some(r_near) = hit {
+                    problems.push((
+                        range,
+                        format!(
+                            "{} joins {} and {}, which {} at one height: taking {}'s m1 on to {} \
+                             would run through {}: join {} to {} with a strap on m2 or above \
+                             instead",
+                            self.name(col),
+                            self.name(r_near),
+                            self.name(r_dir),
+                            by.holds_phrase(),
+                            self.name(r_dir),
+                            self.name(col),
+                            self.name(r_near),
+                            self.name(r_near),
+                            self.name(r_dir),
+                        ),
+                    ));
+                    through_strapped = true;
+                    break;
+                }
+            }
+            if through_strapped {
+                continue;
+            }
+
+            // 5. Two different straps on the same layer occupying the same side
+            //    of `col` (whether their aligned rails stand on the same side of
+            //    `col` or one strap continues past `col` onto the other's side).
+            let mut by_side_layer: BTreeMap<(Edge, &str), Vec<StrappedJoin<'_>>> = BTreeMap::new();
+            for &s in strp {
+                for (edge, occupied) in [(Edge::Left, s.leaves_left), (Edge::Right, s.leaves_right)]
+                {
+                    if !occupied {
+                        continue;
+                    }
+                    by_side_layer.entry((edge, s.layer)).or_default().push(s);
+                }
+            }
+            for ((edge, layer), entries) in by_side_layer {
+                let mut per_strap: Vec<(usize, Vec<DirectJoin>)> = Vec::new();
+                for s in entries {
+                    if let Some((_, rails)) = per_strap.iter_mut().find(|(i, _)| *i == s.strap_idx)
+                    {
+                        if !rails.iter().any(|&(r, _)| r == s.rail) {
+                            rails.push((s.rail, s.rail_side));
+                        }
+                    } else {
+                        per_strap.push((s.strap_idx, vec![(s.rail, s.rail_side)]));
+                    }
+                }
+                if per_strap.len() < 2 {
+                    continue;
+                }
+                let (r1, side1) = per_strap[0].1[0];
+                let (r2, side2) = per_strap[1]
+                    .1
+                    .iter()
+                    .copied()
+                    .find(|&(r, _)| r != r1)
+                    .unwrap_or(per_strap[1].1[0]);
+                if let (Some(rail_edge), Some(other_edge)) = (side1, side2)
+                    && rail_edge == other_edge
+                {
+                    let mut rails = [r1, r2];
+                    rails.sort_by_key(|&r| {
+                        let (l, rr) = ends[&r];
+                        match rail_edge {
+                            Edge::Left => (l.0, l.1),
+                            _ => (usize::MAX - rr.0, usize::MAX - rr.1),
+                        }
+                    });
+                    let (near, far) = (rails[0], rails[1]);
+                    problems.push((
+                        range,
+                        format!(
+                            "{} joins {} and {} on {layer} on the same side of {}, which {} at \
+                             one height: the strap to {} would run through the landing on {}: \
+                             join only {} to {} and bridge {} and {} with a strap, or use another \
+                             layer",
+                            self.name(col),
+                            self.name(near),
+                            self.name(far),
+                            self.name(col),
+                            by.holds_phrase(),
+                            self.name(far),
+                            self.name(near),
+                            self.name(near),
+                            self.name(col),
+                            self.name(near),
+                            self.name(far),
+                        ),
+                    ));
+                } else {
+                    let dir = if edge == Edge::Left { "left" } else { "right" };
+                    problems.push((
+                        range,
+                        format!(
+                            "{} joins {} and {} on {layer}, which {} at one height, and both \
+                             straps leave {} to the {dir}: combine them into one strap, stop each \
+                             at {}, or use another layer",
+                            self.name(col),
+                            self.name(r1),
+                            self.name(r2),
+                            by.holds_phrase(),
+                            self.name(col),
+                            self.name(col),
+                        ),
+                    ));
+                }
+                break;
+            }
+        }
+        problems
+    }
+}
+
+/// How a group of rails in different frames is held level at their middles
+/// ([`Variant::aligned_rail_groups`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AlignedBy {
+    /// Held level by `align_axes(...)`.
+    AlignAxes,
+    /// Held level by inter-frame rail straps without `layout(align = ...)`.
+    Strap,
+    /// Held level by `align_axes(...)` combined with inter-frame rail straps.
+    AlignAxesAndStrap,
+}
+
+impl AlignedBy {
+    /// Subject and verb phrase for diagnostics (`"which <holds_phrase> at one height"`).
+    pub fn holds_phrase(self) -> &'static str {
+        match self {
+            AlignedBy::AlignAxes => "`align_axes` holds",
+            AlignedBy::Strap => "inter-frame rail straps hold",
+            AlignedBy::AlignAxesAndStrap => "`align_axes` and inter-frame rail straps hold",
+        }
+    }
+
+    /// Prepositional object for diagnostics (`"held level by <by_phrase>"`).
+    pub fn by_phrase(self) -> &'static str {
+        match self {
+            AlignedBy::AlignAxes => "`align_axes`",
+            AlignedBy::Strap => "inter-frame rail straps",
+            AlignedBy::AlignAxesAndStrap => "`align_axes` and inter-frame rail straps",
+        }
+    }
+}
+
+/// One group of rails in different frames whose middles frame alignment holds
+/// at one height ([`Variant::aligned_rail_groups`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AlignedRails {
+    /// The rail `Id`s (tap rails or passive-row body rails) held level,
+    /// ordered left to right by frame index.
+    pub rails: Vec<Id>,
+    /// What holds them level, for diagnostics.
+    pub by: AlignedBy,
 }
 
 /// A thing that exists in the variant.

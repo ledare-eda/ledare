@@ -74,25 +74,21 @@ impl From<placing::Wider> for Error {
 /// (`proofs::pin_pieces`), and the perpendicular runs that enter a rail from
 /// one side (`proofs::rail_sides`).
 pub struct One {
+    pub continued: proofs::ContinuedRuns,
     pub sources: Ordered<String, String>,
-    pub held: Ordered<String, (String, String)>,
+    pub held: proofs::HeldRails,
     pub pieces: Ordered<String, usize>,
     pub rail_sides: proofs::RailSides,
 }
 
 impl One {
     /// Whether the proof takes `a` and `b` as one conductor
-    /// (`one_conductor`), the wires that continue a rail by `continued`.
-    pub fn is_one(
-        &self,
-        a: &Footprint,
-        b: &Footprint,
-        continued: &Ordered<String, String>,
-    ) -> bool {
+    /// (`one_conductor`).
+    pub fn is_one(&self, a: &Footprint, b: &Footprint) -> bool {
         proofs::one_conductor(
             a,
             b,
-            continued,
+            &self.continued,
             &self.sources,
             &self.held,
             &self.pieces,
@@ -208,13 +204,15 @@ pub fn filled(given: &Given<'_>, footprints: &mut Vec<Footprint>) -> Result<One,
         &sources,
         given.tech,
     );
+    let continued = proofs::continued_runs(given.runs, given.continued);
     let one = One {
+        continued,
         sources,
         held,
         pieces,
         rail_sides,
     };
-    let joined = joined_gaps(given, footprints, &|a, b| one.is_one(a, b, given.continued))?;
+    let joined = joined_gaps(given, footprints, &|a, b| one.is_one(a, b))?;
     footprints.extend(joined);
     Ok(one)
 }

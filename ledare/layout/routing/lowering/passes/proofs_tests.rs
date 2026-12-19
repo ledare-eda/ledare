@@ -1556,7 +1556,7 @@ struct Physical {
     clustered: Clusters,
     sources: Ordered<String, String>,
     continued: Ordered<String, String>,
-    held: Ordered<String, (String, String)>,
+    held: HeldRails,
     rail_sides: RailSides,
 }
 
@@ -1581,6 +1581,14 @@ impl Physical {
     /// shapes drawn before the routing (`pin_pieces`).
     fn pieces(&self) -> Ordered<String, usize> {
         pin_pieces(&self.terminals, &self.base, &[]).0
+    }
+
+    fn continued_runs(&self) -> ContinuedRuns {
+        let mut out = ContinuedRuns::new();
+        for (name, rail) in self.continued.iter() {
+            out.insert(name.clone(), vec![rail.clone()]);
+        }
+        out
     }
 
     fn pin(&mut self, name: &str, rect: Rect, net: &str) {
@@ -1613,11 +1621,12 @@ impl Physical {
         let coordinates = [("$zero".into(), 0)].into();
         let at = |f: &Footprint| f.shape(&coordinates);
         let pieces = self.pieces();
+        let continued_runs = self.continued_runs();
         let one = |a: &Footprint, b: &Footprint| {
             one_conductor(
                 a,
                 b,
-                &self.continued,
+                &continued_runs,
                 &self.sources,
                 &self.held,
                 &pieces,
@@ -2681,7 +2690,7 @@ fn a_rail_holds_a_vias_pad_only_on_the_rails_layer() {
     assert!(!one_conductor(
         &a,
         &b,
-        &scene.continued,
+        &scene.continued_runs(),
         &scene.sources,
         &scene.held,
         &scene.pieces(),
@@ -2756,11 +2765,12 @@ fn two_shapes_that_each_meet_a_pin_of_one_piece_are_one_conductor() {
         &Ordered::new(),
     );
     let pieces = scene.pieces();
+    let continued_runs = scene.continued_runs();
     let one = |a: &Footprint, b: &Footprint| {
         one_conductor(
             a,
             b,
-            &scene.continued,
+            &continued_runs,
             &scene.sources,
             &scene.held,
             &pieces,
@@ -2780,7 +2790,7 @@ fn two_shapes_that_each_meet_a_pin_of_one_piece_are_one_conductor() {
     assert!(one_conductor(
         &above,
         &beyond,
-        &scene.continued,
+        &continued_runs,
         &scene.sources,
         &scene.held,
         &pieces,
@@ -3661,22 +3671,31 @@ fn an_objects_joints_are_its_own_pieces_pins_and_their_accesses_landings() {
 
 #[test]
 fn one_conductor_zero_alloc_paths_cover_joins_continued_held_and_pieces() {
-    let mut continued = Ordered::new();
-    continued.insert("cont_wire".to_string(), "rail_src".to_string());
+    let mut continued: ContinuedRuns = Ordered::new();
+    continued.insert("cont_wire".to_string(), vec!["rail_src".to_string()]);
     let mut sources = Ordered::new();
     sources.insert("pin_rail".to_string(), "rail_src".to_string());
     sources.insert("pin_other".to_string(), "other_src".to_string());
     sources.insert("p1".to_string(), "cell.p1".to_string());
     sources.insert("p2".to_string(), "cell.p2".to_string());
     sources.insert("p3".to_string(), "cell.p3".to_string());
-    let mut held = Ordered::new();
+    let mut held: HeldRails = Ordered::new();
     held.insert(
         "held_via".to_string(),
-        ("rail_src".to_string(), "m1".to_string()),
+        vec![("rail_src".to_string(), "m1".to_string())],
     );
-    held.insert("p1".to_string(), ("cell.p1".to_string(), "m2".to_string()));
-    held.insert("p2".to_string(), ("cell.p2".to_string(), "m2".to_string()));
-    held.insert("p3".to_string(), ("cell.p3".to_string(), "m2".to_string()));
+    held.insert(
+        "p1".to_string(),
+        vec![("cell.p1".to_string(), "m2".to_string())],
+    );
+    held.insert(
+        "p2".to_string(),
+        vec![("cell.p2".to_string(), "m2".to_string())],
+    );
+    held.insert(
+        "p3".to_string(),
+        vec![("cell.p3".to_string(), "m2".to_string())],
+    );
     let mut pieces: Ordered<String, usize> = Ordered::new();
     pieces.insert("p1".to_string(), 0);
     pieces.insert("p2".to_string(), 0);
@@ -3821,8 +3840,8 @@ fn one_conductor_handles_large_disjoint_and_matching_join_sets() {
         let jb = format!("jb_{i}");
         sources.insert(ja.clone(), format!("src_{i}"));
         sources.insert(jb.clone(), format!("src_b_{i}"));
-        held.insert(ja.clone(), (format!("src_{i}"), "m2".to_string()));
-        held.insert(jb.clone(), (format!("src_b_{i}"), "m2".to_string()));
+        held.insert(ja.clone(), vec![(format!("src_{i}"), "m2".to_string())]);
+        held.insert(jb.clone(), vec![(format!("src_b_{i}"), "m2".to_string())]);
         pieces.insert(ja.clone(), i);
         pieces.insert(jb.clone(), 100 + i);
         joins_a.push(ja);
@@ -4063,11 +4082,12 @@ fn opposing_perpendicular_runs_on_a_rail_are_one_conductor_and_same_side_are_not
     let other_net = fp("s_bot1", "m1", "vdd", (0, -800, 240, 60), &["r_bot1"]);
 
     let pieces = scene.pieces();
+    let continued_runs = scene.continued_runs();
     let is_one = |a: &Footprint, b: &Footprint| {
         one_conductor(
             a,
             b,
-            &scene.continued,
+            &continued_runs,
             &scene.sources,
             &scene.held,
             &pieces,
@@ -4207,11 +4227,12 @@ fn opposing_horizontal_runs_on_an_upright_rail_are_one_conductor_and_same_side_a
     let vert_u = fp("vert_u", (-150, -150, 150, 1500), "p_v1");
     let vert_d = fp("vert_d", (-150, -150, 150, 1500), "p_v2");
     let pieces = scene.pieces();
+    let continued_runs = scene.continued_runs();
     let is_one = |a: &Footprint, b: &Footprint| {
         one_conductor(
             a,
             b,
-            &scene.continued,
+            &continued_runs,
             &scene.sources,
             &scene.held,
             &pieces,
@@ -4320,10 +4341,11 @@ fn thin_and_off_grid_rails_do_not_exempt_opposing_runs() {
         let fa = fixed_box("s_a", layer, "vss", upper_box, &["p_a"]);
         let fb = fixed_box("s_b", layer, "vss", lower_box, &["p_b"]);
         let pieces = scene.pieces();
+        let continued_runs = scene.continued_runs();
         let exempt = one_conductor(
             &fa,
             &fb,
-            &scene.continued,
+            &continued_runs,
             &scene.sources,
             &scene.held,
             &pieces,
@@ -4819,4 +4841,195 @@ fn pending_sites_supply_nets_for_netless_base_components_alone() {
         format!("{err:?}"),
         "Layout(\"['jl', 'jr']: graph component needs terminals on exactly one named net, or none and exports on one, got ['x', 'y']\")"
     );
+}
+
+#[test]
+fn opposing_rail_continuations_share_run_identity_and_via_holding() {
+    // Two equal-width aligned rails (`tap.left`, `tap.right`) continued into a
+    // shared via `v` chain into one straight run `[c_left, c_right]`:
+    // `continued_runs` records both rail sources under the run's owner `c_left`,
+    // `holding`/`held` record both rails covering `v`, and `one_conductor`
+    // treats both the merged run and `v`'s covered pad as one conductor with
+    // straps on either rail (while keeping the two rails' straps separate).
+    use request_testing::graph::segment::Direction::LEFT;
+    use request_testing::{request_pin, shape};
+    let mut m = first("gf180mcuD");
+    let rail_l = rect(-2000, -180, -1000, 180);
+    let rail_r = rect(1000, -180, 2000, 180);
+    *m.placed
+        .get_or_insert_default()
+        .native_rows
+        .get_or_insert_default() = placed_rust_proto::ledare::rows::Rows {
+        rows: vec![
+            placed_rust_proto::ledare::rows::Row {
+                name: "left".into(),
+                envelope: buffa::MessageField::some(rail_l.clone()),
+                contacts: vec![placed_rust_proto::ledare::rows::Contact {
+                    name: "tap.left".into(),
+                    shape: buffa::MessageField::some(shape("m1", "vss", rail_l.clone())),
+                    region: buffa::MessageField::some(rail_l.clone()),
+                    kind: buffa::EnumValue::from(
+                        placed_rust_proto::ledare::rows::contact::Kind::RAIL,
+                    ),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            placed_rust_proto::ledare::rows::Row {
+                name: "right".into(),
+                envelope: buffa::MessageField::some(rail_r.clone()),
+                contacts: vec![placed_rust_proto::ledare::rows::Contact {
+                    name: "tap.right".into(),
+                    shape: buffa::MessageField::some(shape("m1", "vss", rail_r.clone())),
+                    region: buffa::MessageField::some(rail_r.clone()),
+                    kind: buffa::EnumValue::from(
+                        placed_rust_proto::ledare::rows::contact::Kind::RAIL,
+                    ),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        least: vec![0],
+        ..Default::default()
+    };
+    m.pins
+        .push(request_pin("tap.left", shape("m1", "vss", rail_l.clone())));
+    m.pins
+        .push(request_pin("tap.right", shape("m1", "vss", rail_r.clone())));
+    let req = request(&m);
+
+    let mut graph = Graph {
+        nodes: vec![
+            pin("rl", "tap.left", NativeArea::OFF),
+            pin("rr", "tap.right", NativeArea::OFF),
+            via("v", "m1", "m2", None, None),
+        ],
+        segments: vec![
+            segment("c_left", "m1", "rl", "v", RIGHT, 360, true),
+            segment("c_right", "m1", "rr", "v", LEFT, 360, true),
+        ],
+        ..Default::default()
+    };
+    let mut terminals = Ordered::new();
+    terminals.insert(
+        "rl".into(),
+        Shape::new("m1", Rect::new(-2000, -180, -1000, 180), "vss"),
+    );
+    terminals.insert(
+        "rr".into(),
+        Shape::new("m1", Rect::new(1000, -180, 2000, 180), "vss"),
+    );
+    let mut sources = Ordered::new();
+    sources.insert("rl".into(), "tap.left".into());
+    sources.insert("rr".into(), "tap.right".into());
+    sources.insert("sl".into(), "tap.left".into());
+    sources.insert("sr".into(), "tap.right".into());
+
+    let mut continued = Ordered::new();
+    continued.insert("c_left".into(), "tap.left".into());
+    continued.insert("c_right".into(), "tap.right".into());
+
+    let runs = vec![vec![
+        segment("c_left", "m1", "rl", "v", RIGHT, 360, true),
+        segment("c_right", "m1", "v", "rr", RIGHT, 360, true),
+    ]];
+    let run_map = continued_runs(&runs, &continued);
+    assert_eq!(
+        run_map.get("c_left"),
+        Some(&vec!["tap.left".to_string(), "tap.right".to_string()])
+    );
+
+    let run_fp = fixed_box(
+        "c_left",
+        "m1",
+        "vss",
+        (-1180, -180, 1180, 180),
+        &["rl", "v", "rr"],
+    );
+    let via_pad = fixed_box("v", "m1", "vss", (-130, -130, 130, 130), &["v"]);
+    let strap_l = fixed_box("strap_l", "m1", "vss", (-1600, 0, -1360, 600), &["sl"]);
+    let strap_r = fixed_box("strap_r", "m1", "vss", (1360, 0, 1600, 600), &["sr"]);
+    let held_map = held(
+        &req,
+        &graph,
+        &terminals,
+        &sources,
+        &[
+            run_fp.clone(),
+            via_pad.clone(),
+            strap_l.clone(),
+            strap_r.clone(),
+        ],
+        &continued,
+    );
+    assert_eq!(
+        held_map.get("v"),
+        Some(&vec![
+            ("tap.left".to_string(), "m1".to_string()),
+            ("tap.right".to_string(), "m1".to_string()),
+        ])
+    );
+
+    let pieces = Ordered::new();
+    let rail_sides = RailSides::new();
+    let check = |a: &Footprint, b: &Footprint| {
+        one_conductor(a, b, &run_map, &sources, &held_map, &pieces, &rail_sides)
+    };
+    assert!(check(&run_fp, &strap_l));
+    assert!(check(&run_fp, &strap_r));
+    assert!(check(&via_pad, &strap_l));
+    assert!(check(&via_pad, &strap_r));
+    assert!(!check(&strap_l, &strap_r));
+
+    // A third continuing segment leaving `v`, where two continuations already meet,
+    // is refused cleanly rather than silently picking one rail.
+    graph.nodes.push(via("v2", "m1", "m2", None, None));
+    graph
+        .segments
+        .push(segment("c_extra", "m1", "v", "v2", RIGHT, 360, true));
+    let mut nodes_map = Ordered::new();
+    for n in &graph.nodes {
+        nodes_map.insert(name(n).to_string(), n.clone());
+    }
+    let err =
+        super::continuing(&req, &graph, &nodes_map, &terminals, &tech("gf180mcuD")).unwrap_err();
+    assert!(
+        format!("{err:?}").contains("where 2 rail continuations already meet"),
+        "{err:?}"
+    );
+
+    // Asymmetric chain lengths (`rl -> v` in 1 hop vs `rr -> a -> b -> v` in 3 hops),
+    // with `c_extra` listed before the multi-hop chain and tested in both directions,
+    // must still reject `c_extra` at the meeting point regardless of traversal order.
+    for extra_dir in [RIGHT, LEFT] {
+        let asym = Graph {
+            nodes: vec![
+                pin("rl", "tap.left", NativeArea::OFF),
+                pin("rr", "tap.right", NativeArea::OFF),
+                via("a", "m1", "m2", None, None),
+                via("b", "m1", "m2", None, None),
+                via("v", "m1", "m2", None, None),
+                via("v2", "m1", "m2", None, None),
+            ],
+            segments: vec![
+                segment("c_left", "m1", "rl", "v", RIGHT, 360, true),
+                segment("c_extra", "m1", "v", "v2", extra_dir, 360, true),
+                segment("c_r1", "m1", "rr", "a", LEFT, 360, true),
+                segment("c_r2", "m1", "a", "b", LEFT, 360, true),
+                segment("c_r3", "m1", "b", "v", LEFT, 360, true),
+            ],
+            ..Default::default()
+        };
+        let mut asym_nodes = Ordered::new();
+        for n in &asym.nodes {
+            asym_nodes.insert(name(n).to_string(), n.clone());
+        }
+        let err = super::continuing(&req, &asym, &asym_nodes, &terminals, &tech("gf180mcuD"))
+            .unwrap_err();
+        assert!(
+            format!("{err:?}").contains("where 2 rail continuations already meet"),
+            "dir={extra_dir:?}: {err:?}"
+        );
+    }
 }

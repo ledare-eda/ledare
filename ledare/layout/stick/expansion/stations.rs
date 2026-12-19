@@ -15,6 +15,8 @@
 //! straps of a run is a landing on the run, which that run makes; nothing
 //! else may join the column at that line.
 
+use std::collections::BTreeMap;
+
 use stick_frontend::Span;
 use stick_frontend::variant::{
     Def, Edge, Id, Item, Join, Landing, RailJoin, StatementKind, Strap, StrapJoin,
@@ -22,7 +24,15 @@ use stick_frontend::variant::{
 
 use super::Expander;
 
-/// Where a column joins a line.
+/// Grouping key for a column's stations: one line, or a cross-frame group of
+/// aligned rails held at one height.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum StationKey {
+    Line(Id),
+    Aligned(usize),
+}
+
+/// Where a column joins a line (or a group of aligned rails at one height).
 pub(super) struct Station {
     /// Its node's name.
     pub name: String,
@@ -32,9 +42,17 @@ pub(super) struct Station {
     /// included.
     pub bottom: String,
     pub top: String,
-    /// The rail that it lands on, and the end of the rail beyond which it
-    /// stands, `None` where it stands within the rail's ends.
+    /// The rail of this `(column, line)` entry that it lands on, and the end
+    /// of the rail beyond which it stands, `None` where it stands within the
+    /// rail's ends.
     pub rail: Option<(Id, Option<Edge>)>,
+    /// The rail within whose ends this station lands (`Via.at` on a pin of
+    /// that rail), shared across every `(column, line)` entry merged into the
+    /// same station.
+    pub within_rail: Option<Id>,
+    /// Whether this station merges joins on two or more aligned rails in
+    /// different frames.
+    pub merged: bool,
     /// Whether it is a landing on a run, in brackets with contacts or gate
     /// straps, which the run makes.
     pub landing: bool,
@@ -116,9 +134,22 @@ pub(super) fn holds_sets<J>(item: &Item<J>, set: impl Fn(&J) -> bool) -> bool {
 }
 
 impl Expander<'_> {
+    fn station_key(&self, line: Id) -> StationKey {
+        match self.aligned_rails.get(&line) {
+            Some(&group) => StationKey::Aligned(group),
+            None => StationKey::Line(line),
+        }
+    }
+
     /// Finds every station, or refuses it at its places.
     pub(super) fn find_stations(&mut self) {
         let variant = self.variant;
+        for (range, message) in variant.aligned_rail_column_problems(&self.aligned_groups) {
+            self.fail(range, message);
+        }
+        if !self.diagnostics.is_empty() {
+            return;
+        }
         let mut joiners: Vec<(Id, Joiner)> = Vec::new();
         for (i, thing) in variant.things.iter().enumerate() {
             let id = Id(i as u32);
@@ -200,68 +231,115 @@ impl Expander<'_> {
             }
         }
         joiners.sort_by_key(|(_, j)| variant.thing(j.via).range.start);
-        let mut layers: std::collections::BTreeMap<(Id, Id), Vec<String>> = Default::default();
+        let mut grouped: BTreeMap<(Id, StationKey), Vec<Joiner>> = BTreeMap::new();
         for (column, joiner) in joiners {
-            let key = (column, joiner.line);
-            let c = variant.column(column);
-            layers
-                .entry(key)
-                .or_insert_with(|| vec![c.layer.clone()])
-                .push(joiner.layer.clone());
-            let rail = joiner.rail.map(|rail| (rail, self.beyond(column, rail)));
-            match self.stations.get_mut(&key) {
-                Some(station) => {
-                    station.landing |= joiner.landing;
-                    if station.rail.is_none() {
-                        station.rail = rail;
-                    }
-                }
-                None => {
-                    let name = match &variant.thing(joiner.via).label {
-                        Some(label) => label.clone(),
-                        None => format!("{}@{}", self.label(column), joiner.what),
-                    };
-                    let how = if joiner.landing || joiner.rail.is_some() {
-                        "lands on"
-                    } else {
-                        "joins"
-                    };
-                    let words = format!("where {} {how} {}", variant.name(column), joiner.words);
-                    self.stations.insert(
-                        key,
-                        Station {
-                            name,
-                            line_part: self.label(joiner.line),
-                            bottom: String::new(),
-                            top: String::new(),
-                            rail,
-                            landing: joiner.landing,
-                            range: variant.thing(joiner.via).range,
-                            words,
-                        },
-                    );
-                }
-            }
+            let key = (column, self.station_key(joiner.line));
+            grouped.entry(key).or_default().push(joiner);
         }
-        for (key, found) in layers {
+        for ((column, _), group) in grouped {
+            let c = variant.column(column);
+            let mut found = vec![c.layer.clone()];
+            for joiner in &group {
+                found.push(joiner.layer.clone());
+            }
+            let first = &group[0];
+            let range = variant.thing(first.via).range;
             let mut levels: Vec<(usize, String)> = Vec::new();
             for layer in found {
                 match self.metal(&layer) {
                     Some(level) => levels.push((level, layer)),
                     None => {
-                        let range = self.stations[&key].range;
                         self.fail(range, format!("{layer} is none of the PDK's metals"));
                     }
                 }
             }
-            levels.sort();
-            let (Some(low), Some(high)) = (levels.first(), levels.last()) else {
-                continue;
+            let (bottom, top) = {
+                levels.sort();
+                match (levels.first(), levels.last()) {
+                    (Some(low), Some(high)) => (low.1.clone(), high.1.clone()),
+                    _ => (String::new(), String::new()),
+                }
             };
-            let (low, high) = (low.1.clone(), high.1.clone());
-            let station = self.stations.get_mut(&key).expect("a station");
-            station.bottom = low;
-            station.top = high;
+            let mut distinct_lines: Vec<Id> = Vec::new();
+            for joiner in &group {
+                if !distinct_lines.contains(&joiner.line) {
+                    distinct_lines.push(joiner.line);
+                }
+            }
+            let merged = distinct_lines.len() > 1;
+            let name = if merged {
+                group
+                    .iter()
+                    .find_map(|j| variant.thing(j.via).label.clone())
+                    .unwrap_or_else(|| format!("{}@{}", self.label(column), first.what))
+            } else {
+                match &variant.thing(first.via).label {
+                    Some(label) => label.clone(),
+                    None => format!("{}@{}", self.label(column), first.what),
+                }
+            };
+            let line_part = self.label(first.line);
+            let landing = group.iter().any(|j| j.landing);
+            if landing && group.len() > 1 {
+                self.fail(
+                    range,
+                    format!(
+                        "{} lands here on a run, in brackets with its contacts or gate straps, \
+                         and is joined at that height by something else too, which a landing \
+                         can't be",
+                        variant.name(column)
+                    ),
+                );
+            }
+            let within_rail = group
+                .iter()
+                .find_map(|j| j.rail.filter(|&r| self.beyond(column, r).is_none()));
+            let words = if merged {
+                let how = if landing || group.iter().any(|j| j.rail.is_some()) {
+                    "lands on"
+                } else {
+                    "joins"
+                };
+                let mut targets: Vec<&str> = Vec::new();
+                for joiner in &group {
+                    if !targets.contains(&joiner.words.as_str()) {
+                        targets.push(joiner.words.as_str());
+                    }
+                }
+                format!(
+                    "where {} {how} {}",
+                    variant.name(column),
+                    targets.join(" and ")
+                )
+            } else {
+                let how = if first.landing || first.rail.is_some() {
+                    "lands on"
+                } else {
+                    "joins"
+                };
+                format!("where {} {how} {}", variant.name(column), first.words)
+            };
+            for line in distinct_lines {
+                let rail = group
+                    .iter()
+                    .find_map(|j| (j.line == line).then_some(j.rail).flatten())
+                    .map(|r| (r, self.beyond(column, r)));
+                self.stations.insert(
+                    (column, line),
+                    Station {
+                        name: name.clone(),
+                        line_part: line_part.clone(),
+                        bottom: bottom.clone(),
+                        top: top.clone(),
+                        rail,
+                        within_rail,
+                        merged,
+                        landing,
+                        range,
+                        words: words.clone(),
+                    },
+                );
+            }
             // `resolve` refuses a landing that something else joins at its
             // height, and a column on m1 that lands on a rail.
         }
@@ -297,12 +375,12 @@ impl Expander<'_> {
             station.range,
             station.words.clone(),
         );
-        let rail = station.rail;
+        let within_rail = station.within_rail;
         if !self.claim(&name, range) {
             return Some(name);
         }
-        match rail {
-            Some((rail, None)) => {
+        match within_rail {
+            Some(rail) => {
                 let Some(source) = self.rail_contact(rail, range).map(|c| c.name.clone()) else {
                     return Some(name);
                 };
@@ -313,11 +391,11 @@ impl Expander<'_> {
                     self.node(kind, &name, range, format!("the via {words}"));
                 }
             }
-            _ if bottom == top => {
+            None if bottom == top => {
                 let kind = node_junction(&name, &top);
                 self.node(kind, &name, range, format!("the junction {words}"));
             }
-            _ => {
+            None => {
                 let kind = self.via(&name, &bottom, &top, None);
                 self.node(kind, &name, range, format!("the via {words}"));
             }
@@ -377,34 +455,58 @@ pub(super) fn orders_a_column(variant: &stick_frontend::variant::Variant, a: Id,
 
 impl Expander<'_> {
     /// The places where `column` joins a line, top to bottom: each node,
-    /// its part of a piece's name and its line. Within a frame the order
+    /// its part of a piece's name and its lines (more than one where aligned
+    /// rails in different frames share one station). Within a frame the order
     /// of the frame's lines places them; between two frames, whose heights
     /// the text doesn't relate (stick_format.md, "The layout and its
     /// frames"), an `above(a, b)` between two of its joins, labelled `via`s.
-    /// Where neither orders two of them, or the statements order them in a
-    /// circle, it is refused, as no gap that the lowering chooses may
-    /// reverse a column's segment.
-    pub(super) fn column_order(&mut self, column: Id) -> Option<Vec<(String, String, Id)>> {
+    /// Joins on rails held level by `align_axes` or inter-frame rail straps
+    /// merge into one station; an explicit `above` between them, or two
+    /// unordered stops or a cycle, is refused.
+    pub(super) fn column_order(&mut self, column: Id) -> Option<Vec<(String, String, Vec<Id>)>> {
         let variant = self.variant;
-        let joins: Vec<(Id, Height, String, String)> = self
-            .stations
-            .iter()
-            .filter(|((c, _), _)| *c == column)
-            .map(|(&(_, line), s)| {
-                (
-                    line,
-                    self.lines.height(line).unwrap_or_default(),
-                    s.name.clone(),
-                    s.line_part.clone(),
-                )
-            })
-            .collect();
-        let n = joins.len();
+        struct Stop {
+            key: StationKey,
+            lines: Vec<Id>,
+            heights: Vec<Height>,
+            name: String,
+            line_part: String,
+        }
+        let mut by_key: BTreeMap<StationKey, Stop> = BTreeMap::new();
+        for (&(c, line), s) in &self.stations {
+            if c != column {
+                continue;
+            }
+            let key = self.station_key(line);
+            let height = self.lines.height(line).unwrap_or_default();
+            by_key
+                .entry(key)
+                .and_modify(|stop| {
+                    stop.lines.push(line);
+                    stop.heights.push(height);
+                })
+                .or_insert_with(|| Stop {
+                    key,
+                    lines: vec![line],
+                    heights: vec![height],
+                    name: s.name.clone(),
+                    line_part: s.line_part.clone(),
+                });
+        }
+        let stops: Vec<Stop> = by_key.into_values().collect();
+        let n = stops.len();
         let mut above = vec![vec![false; n]; n];
         for i in 0..n {
             for j in 0..n {
-                let (a, b) = (joins[i].1, joins[j].1);
-                above[i][j] = a.0 == b.0 && (a.1, a.2) < (b.1, b.2);
+                if i == j {
+                    continue;
+                }
+                above[i][j] = stops[i].heights.iter().any(|&a| {
+                    stops[j]
+                        .heights
+                        .iter()
+                        .any(|&b| a.0 == b.0 && (a.1, a.2) < (b.1, b.2))
+                });
             }
         }
         for statement in &variant.statements {
@@ -416,9 +518,28 @@ impl Expander<'_> {
             }
             let at = |via: Id| {
                 let line = line_of_via(variant, via)?;
-                joins.iter().position(|j| j.0 == line)
+                let pos = stops.iter().position(|s| s.lines.contains(&line))?;
+                Some((pos, line))
             };
-            if let (Some(i), Some(j)) = (at(a), at(b)) {
+            if let (Some((i, la)), Some((j, lb))) = (at(a), at(b)) {
+                if i == j {
+                    let by = match stops[i].key {
+                        StationKey::Aligned(g) => self.aligned_groups[g].by.by_phrase(),
+                        StationKey::Line(_) => "frame alignment",
+                    };
+                    self.fail(
+                        statement.range,
+                        format!(
+                            "{} and {} stand at one height, as {} and {} are held level by {by}: \
+                             neither can stand above the other; remove this `above`",
+                            variant.name(a),
+                            variant.name(b),
+                            variant.name(la),
+                            variant.name(lb),
+                        ),
+                    );
+                    return None;
+                }
                 above[i][j] = true;
             }
         }
@@ -455,8 +576,8 @@ impl Expander<'_> {
                              above the other: label them, as `x := via({})`, and write \
                              `above(x, y)` for the one above",
                             variant.name(column),
-                            variant.name(joins[i].0),
-                            variant.name(joins[j].0),
+                            variant.name(stops[i].lines[0]),
+                            variant.name(stops[j].lines[0]),
                             self.label(column)
                         ),
                     );
@@ -467,7 +588,13 @@ impl Expander<'_> {
         Some(
             order
                 .into_iter()
-                .map(|i| (joins[i].2.clone(), joins[i].3.clone(), joins[i].0))
+                .map(|i| {
+                    (
+                        stops[i].name.clone(),
+                        stops[i].line_part.clone(),
+                        stops[i].lines.clone(),
+                    )
+                })
                 .collect(),
         )
     }

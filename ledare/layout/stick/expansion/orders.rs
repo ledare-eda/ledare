@@ -864,21 +864,20 @@ impl<'a> Expander<'a> {
         let &(frame, _) = self.lines.column.get(&column)?;
         let made = self.columns_made.get(&column)?;
         let mut foreign: Option<Option<usize>> = None;
-        for (_, line) in &made.chain {
-            let Some(line) = line else {
-                continue;
-            };
-            let Some(&(lf, _)) = self.lines.at.get(line) else {
-                continue;
-            };
-            if lf == frame {
-                return None;
+        for (_, lines) in &made.chain {
+            for line in lines {
+                let Some(&(lf, _)) = self.lines.at.get(line) else {
+                    continue;
+                };
+                if lf == frame {
+                    return None;
+                }
+                foreign = match foreign {
+                    None => Some(Some(lf)),
+                    Some(Some(prev)) if prev == lf => Some(Some(lf)),
+                    _ => Some(None),
+                };
             }
-            foreign = match foreign {
-                None => Some(Some(lf)),
-                Some(Some(prev)) if prev == lf => Some(Some(lf)),
-                _ => Some(None),
-            };
         }
         foreign
     }
@@ -903,25 +902,24 @@ impl<'a> Expander<'a> {
         let has_own = made
             .chain
             .iter()
-            .any(|(_, line)| line.is_some_and(|l| self.place_in(frame, l).is_some()));
+            .any(|(_, lines)| lines.iter().any(|&l| self.place_in(frame, l).is_some()));
         let has_foreign = made
             .chain
             .iter()
-            .any(|(_, line)| line.is_some_and(|l| self.place_in(frame, l).is_none()));
+            .any(|(_, lines)| lines.iter().any(|&l| self.place_in(frame, l).is_none()));
         let foreign_only = !has_own && has_foreign;
         let full = (-1, isize::MAX / 2);
         let mut joins = Vec::new();
         let mut pins = Vec::new();
-        for (node, line) in &made.chain {
-            let Some((top, bottom)) = line.and_then(|line| {
-                if let Some(at) = self.place_in(frame, line) {
-                    Some((at, at))
-                } else if foreign_only {
-                    Some(full)
-                } else {
-                    None
-                }
-            }) else {
+        for (node, lines) in &made.chain {
+            if lines.is_empty() {
+                continue;
+            }
+            let Some((top, bottom)) = lines
+                .iter()
+                .find_map(|&line| self.place_in(frame, line).map(|at| (at, at)))
+                .or_else(|| foreign_only.then_some(full))
+            else {
                 continue;
             };
             if self.has_node(node) {
@@ -933,10 +931,17 @@ impl<'a> Expander<'a> {
         }
         // A node's place: its line's in `frame`, or of a boundary, the
         // edge above every line or below it; `None` in another frame.
-        let place = |i: usize| match made.chain[i].1 {
-            Some(line) => self.place_in(frame, line),
-            None if i == 0 && c.to.contains(&Edge::Top) => Some(-1),
-            None => Some(isize::MAX / 2),
+        let place = |i: usize| {
+            let lines = &made.chain[i].1;
+            if lines.is_empty() {
+                if i == 0 && c.to.contains(&Edge::Top) {
+                    Some(-1)
+                } else {
+                    Some(isize::MAX / 2)
+                }
+            } else {
+                lines.iter().find_map(|&line| self.place_in(frame, line))
+            }
         };
         let runs = made
             .runs
@@ -2187,7 +2192,7 @@ impl<'a> Expander<'a> {
         }
         made.chain
             .iter()
-            .filter(|(node, line)| line.is_some() && self.has_node(node))
+            .filter(|(node, lines)| !lines.is_empty() && self.has_node(node))
             .map(|(node, _)| self.node_metal(node))
             .collect()
     }
@@ -2503,7 +2508,9 @@ impl<'a> Expander<'a> {
         };
         let at = |via: Id| {
             let line = line_of_via(variant, via)?;
-            made.chain.iter().position(|(_, l)| *l == Some(line))
+            made.chain
+                .iter()
+                .position(|(_, lines)| lines.contains(&line))
         };
         matches!((at(a), at(b)), (Some(i), Some(j)) if i < j)
     }

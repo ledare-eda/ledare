@@ -337,7 +337,7 @@ impl Expander<'_> {
             }
             made.runs = found.clone();
             for (at, pin, key) in beside.into_iter().rev() {
-                let line = made.chain[at].1;
+                let line = made.chain[at].1.clone();
                 made.chain.insert(at + 1, (pin, line));
                 made.keys.insert(at + 1, key);
                 for (_, k) in &mut made.pieces {

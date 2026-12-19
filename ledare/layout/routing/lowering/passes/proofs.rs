@@ -1450,7 +1450,7 @@ fn continuing(
     // How long the rail is that each segment from a pin of one continues.
     let mut alongs: HashMap<String, i128> = HashMap::new();
     // Where each continuing segment ends.
-    let mut ends: HashMap<String, End> = HashMap::new();
+    let mut ends: HashMap<String, Vec<End>> = HashMap::new();
     let marked: Vec<&Segment> = graph.segments.iter().filter(|s| s.continues).collect();
     for &s in &marked {
         let Some(Kind::Pin(pin)) = nodes.get(&s.start).and_then(|n| n.kind.as_ref()) else {
@@ -1489,10 +1489,16 @@ fn continuing(
         alongs.insert(s.name.clone(), lowered_rows::across(&rail.rect, !upright));
         found.insert(s.name.clone(), pin.source.clone());
         widths.insert(s.name.clone(), across);
-        ends.insert(
-            s.end.clone(),
-            (pin.source.clone(), direction(s), across, rail.layer.clone()),
-        );
+        ends.entry(s.end.clone()).or_default().push((
+            pin.source.clone(),
+            direction(s),
+            across,
+            rail.layer.clone(),
+        ));
+    }
+    let mut incoming_count: HashMap<&str, usize> = HashMap::new();
+    for s in &marked {
+        *incoming_count.entry(s.end.as_str()).or_default() += 1;
     }
     let mut pending: Vec<&Segment> = marked
         .iter()
@@ -1500,20 +1506,48 @@ fn continuing(
         .filter(|s| !found.contains_key(s.name.as_str()))
         .collect();
     while let Some(&s) = pending.first() {
+        // Wait until every marked continuation ending at `s.start` has been
+        // resolved so rejection of a continuation leaving a meeting point never
+        // depends on chain length or segment order.
         let following: Vec<&Segment> = pending
             .iter()
             .copied()
-            .filter(|s| ends.contains_key(&s.start))
+            .filter(|s| {
+                ends.get(&s.start).is_some_and(|inc| {
+                    inc.len() == incoming_count.get(s.start.as_str()).copied().unwrap_or(0)
+                })
+            })
             .collect();
         if following.is_empty() {
+            if let Some(orphan) = pending
+                .iter()
+                .copied()
+                .find(|s| !ends.contains_key(&s.start))
+            {
+                return Err(Error::Layout(format!(
+                    "{}: continues a rail, but its start, {}, is no terminal's pin, nor the end \
+                     of a segment that continues one",
+                    orphan.name, orphan.start
+                )));
+            }
             return Err(Error::Layout(format!(
-                "{}: continues a rail, but its start, {}, is no terminal's pin, nor the end of a \
-                 segment that continues one",
-                s.name, s.start
+                "{}: continues a rail from {}, where {} rail continuations already meet",
+                s.name,
+                s.start,
+                incoming_count.get(s.start.as_str()).copied().unwrap_or(0)
             )));
         }
         for s in following {
-            let (source, way, across, layer) = ends[&s.start].clone();
+            let incoming = &ends[&s.start];
+            if incoming.len() > 1 {
+                return Err(Error::Layout(format!(
+                    "{}: continues a rail from {}, where {} rail continuations already meet",
+                    s.name,
+                    s.start,
+                    incoming.len()
+                )));
+            }
+            let (source, way, across, layer) = incoming[0].clone();
             if direction(s) != way {
                 return Err(Error::Layout(format!(
                     "{}: continues {source} {}, from the end of a segment that continues it \
@@ -1531,7 +1565,9 @@ fn continuing(
             }
             found.insert(s.name.clone(), source.clone());
             widths.insert(s.name.clone(), across);
-            ends.insert(s.end.clone(), (source, way, across, layer));
+            ends.entry(s.end.clone())
+                .or_default()
+                .push((source, way, across, layer));
         }
         pending.retain(|s| !found.contains_key(s.name.as_str()));
     }
@@ -1873,25 +1909,61 @@ pub fn pin_pieces(
     (of_pin, of_extra)
 }
 
+/// The rail sources continued by each straight run, keyed by the run's owner
+/// (its first segment's name): a straight run of uniform width is collinear and
+/// flush with every rail any of its segments continues (including two opposing
+/// equal-width aligned rails meeting at a shared station).
+pub type ContinuedRuns = Ordered<String, Vec<String>>;
+
+/// Builds [`ContinuedRuns`] from `runs` and the per-segment `continued` map.
+pub fn continued_runs(runs: &[Vec<Segment>], continued: &Ordered<String, String>) -> ContinuedRuns {
+    let mut found = ContinuedRuns::new();
+    if continued.is_empty() {
+        return found;
+    }
+    for run in runs {
+        let Some(first) = run.first() else {
+            continue;
+        };
+        let mut rails: Vec<String> = Vec::new();
+        for s in run {
+            if let Some(rail) = continued.get(&s.name)
+                && !rails.contains(rail)
+            {
+                rails.push(rail.clone());
+            }
+        }
+        if !rails.is_empty() {
+            found.insert(first.name.clone(), rails);
+        }
+    }
+    found
+}
+
+/// The rail or terminal sources and layers holding each via pad or pin
+/// (`held`, `holding`). A via where two opposing rail continuations meet may
+/// be covered by both rails.
+pub type HeldRails = Ordered<String, Vec<(String, String)>>;
+
+/// The rail continuations covering each via, with each continuation's source,
+/// layer and half width (`holding`).
+pub type CoveredRails = Ordered<String, Vec<(String, String, i64)>>;
+
 /// What [`held`] reads (`holding`): the vias at a pin of a rail, a tap
 /// row's or a row of cells' rail pin (`Rows::rails`), or of a passive
 /// row's or a cell's terminal, whatever their pads, with the rail's or the
 /// terminal's source and layer, and the pins of such a terminal, whose
 /// window holds within its metal the end of each wire on its layer that
-/// meets it; and the vias that a wire continuing a rail ends at, with the
-/// rail's source, its layer and the half width within which the wire
-/// covers a pad centred on its end.
-#[allow(clippy::type_complexity)]
+/// meets it; and the vias that wires continuing rails end at, each with the
+/// rails' sources, layers and the half widths within which each wire covers
+/// a pad centred on its end.
 pub fn holding(
     request: &Request,
     graph: &Graph,
     terminals: &Ordered<String, Shape>,
     sources: &Ordered<String, String>,
     continued: &Ordered<String, String>,
-) -> (
-    Ordered<String, (String, String)>,
-    Ordered<String, (String, String, i64)>,
-) {
+) -> (HeldRails, CoveredRails) {
     let native = request.placed.native_rows.as_ref();
     let mut rails: Ordered<String, String> = Ordered::new();
     let mut holding: Ordered<String, String> = Ordered::new();
@@ -1916,7 +1988,7 @@ pub fn holding(
             _ => None,
         })
         .collect();
-    let mut found = Ordered::new();
+    let mut found: HeldRails = Ordered::new();
     for n in &graph.nodes {
         let Some(Kind::Via(via)) = &n.kind else {
             continue;
@@ -1928,7 +2000,11 @@ pub fn holding(
             && holding.contains_key(source)
         {
             let terminal = terminals.get(at).expect("the pin's terminal");
-            found.insert(via.name.clone(), (source.clone(), terminal.layer.clone()));
+            let entry = (source.clone(), terminal.layer.clone());
+            let list = found.setdefault(via.name.clone(), Vec::new);
+            if !list.contains(&entry) {
+                list.push(entry);
+            }
         }
     }
     for n in &graph.nodes {
@@ -1940,10 +2016,14 @@ pub fn holding(
             && !rails.contains_key(source)
             && let Some(terminal) = terminals.get(&pin.name)
         {
-            found.insert(pin.name.clone(), (source.clone(), terminal.layer.clone()));
+            let entry = (source.clone(), terminal.layer.clone());
+            let list = found.setdefault(pin.name.clone(), Vec::new);
+            if !list.contains(&entry) {
+                list.push(entry);
+            }
         }
     }
-    let mut covered: Ordered<String, (String, String, i64)> = Ordered::new();
+    let mut covered: CoveredRails = Ordered::new();
     for s in &graph.segments {
         let Some(rail) = continued.get(&s.name) else {
             continue;
@@ -1951,12 +2031,16 @@ pub fn holding(
         if rails.get(rail) != Some(&s.layer) {
             continue;
         }
+        let half = exact::floor_div(s.width, 2);
         for end in [&s.start, &s.end] {
-            if vias.contains(end.as_str()) && !covered.contains_key(end) {
-                covered.insert(
-                    end.clone(),
-                    (rail.clone(), s.layer.clone(), exact::floor_div(s.width, 2)),
-                );
+            if vias.contains(end.as_str()) {
+                let list = covered.setdefault(end.clone(), Vec::new);
+                if let Some(existing) = list.iter_mut().find(|(r, l, _)| r == rail && l == &s.layer)
+                {
+                    existing.2 = existing.2.max(half);
+                } else {
+                    list.push((rail.clone(), s.layer.clone(), half));
+                }
             }
         }
     }
@@ -1965,11 +2049,11 @@ pub fn holding(
 
 /// The vias whose pad on a rail's layer is the rail's metal, a tap row's
 /// rail or a row of cells' rail pin, wherever the via stands along it,
-/// each with the rail's source and that layer (`held`): a via at a pin of
-/// the rail, and a via that a wire continuing the rail ends at, whose pad
-/// that wire covers, centred on its end, within its width across and the
-/// half width that it reaches past its end along; so is a via at a pin of
-/// a passive row's or a cell's terminal. `sources` are the graph's pins'
+/// each with the rails' sources and layers (`held`): a via at a pin of
+/// the rail, and a via that one or more wires continuing rails end at, whose
+/// pad such a wire covers, centred on its end, within its width across and
+/// the half width that it reaches past its end along; so is a via at a pin
+/// of a passive row's or a cell's terminal. `sources` are the graph's pins'
 /// sources.
 pub fn held(
     request: &Request,
@@ -1978,24 +2062,30 @@ pub fn held(
     sources: &Ordered<String, String>,
     footprints: &[Footprint],
     continued: &Ordered<String, String>,
-) -> Ordered<String, (String, String)> {
+) -> HeldRails {
     let (mut found, covered) = holding(request, graph, terminals, sources, continued);
-    for (end, (source, layer, half)) in covered.iter() {
-        let pads: Vec<&Footprint> = footprints
-            .iter()
-            .filter(|f| &f.owner == end && &f.layer == layer)
-            .collect();
-        let half = i128::from(*half);
-        if !pads.is_empty()
-            && pads.iter().all(|f| {
-                (-f.x0.offset)
-                    .max(f.x1.offset)
-                    .max(-f.y0.offset)
-                    .max(f.y1.offset)
-                    <= half
-            })
-        {
-            found.setdefault(end.clone(), || (source.clone(), layer.clone()));
+    for (end, entries) in covered.iter() {
+        for (source, layer, half) in entries {
+            let pads: Vec<&Footprint> = footprints
+                .iter()
+                .filter(|f| &f.owner == end && &f.layer == layer)
+                .collect();
+            let half = i128::from(*half);
+            if !pads.is_empty()
+                && pads.iter().all(|f| {
+                    (-f.x0.offset)
+                        .max(f.x1.offset)
+                        .max(-f.y0.offset)
+                        .max(f.y1.offset)
+                        <= half
+                })
+            {
+                let entry = (source.clone(), layer.clone());
+                let list = found.setdefault(end.clone(), Vec::new);
+                if !list.contains(&entry) {
+                    list.push(entry);
+                }
+            }
         }
     }
     found
@@ -2219,9 +2309,9 @@ pub fn rail_sides(
 pub fn one_conductor(
     a: &Footprint,
     b: &Footprint,
-    continued: &Ordered<String, String>,
+    continued: &ContinuedRuns,
     sources: &Ordered<String, String>,
-    held: &Ordered<String, (String, String)>,
+    held: &HeldRails,
     pieces: &Ordered<String, usize>,
     rail_sides: &RailSides,
 ) -> bool {
@@ -2235,8 +2325,10 @@ pub fn one_conductor(
     // continues it.
     if !continued.is_empty() {
         for (f, g) in [(a, b), (b, a)] {
-            if let Some(rail) = continued.get(&f.owner)
-                && has_joined_source(&g.joins, sources, rail)
+            if let Some(rails) = continued.get(&f.owner)
+                && rails
+                    .iter()
+                    .any(|rail| has_joined_source(&g.joins, sources, rail))
             {
                 return true;
             }
@@ -2259,7 +2351,10 @@ pub fn one_conductor(
             if !sources.contains_key(j) {
                 return None;
             }
-            if !held.get(j).is_some_and(|(_, l)| l == layer) {
+            if !held
+                .get(j)
+                .is_some_and(|hs| hs.iter().any(|(_, l)| l == layer))
+            {
                 return None;
             }
             pieces.get(j).copied()
@@ -2317,8 +2412,10 @@ pub fn one_conductor(
     // layer.
     !held.is_empty()
         && [(a, b), (b, a)].into_iter().any(|(f, g)| {
-            held.get(&f.owner).is_some_and(|(source, layer)| {
-                layer == &f.layer && has_joined_source(&g.joins, sources, source)
+            held.get(&f.owner).is_some_and(|hs| {
+                hs.iter().any(|(source, layer)| {
+                    layer == &f.layer && has_joined_source(&g.joins, sources, source)
+                })
             })
         })
 }
