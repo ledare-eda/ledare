@@ -373,6 +373,7 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
         site_count: usize,
     }
     let mut port_sites: HashMap<&str, PortSites<'_>> = HashMap::new();
+    let mut sites_by_layer: HashMap<&str, Vec<(&str, &str, Region)>> = HashMap::new();
     let mut port_groups_seen: Vec<(String, Vec<String>)> = Vec::new();
     let mut closed_groups: HashSet<&str> = HashSet::new();
     let mut active_group: Option<&str> = None;
@@ -430,7 +431,6 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
             )));
         }
 
-        let mut sites_by_layer: HashMap<&str, Vec<(&str, Region)>> = HashMap::new();
         for site in &port.sites {
             if !port.single_unnamed_site && site.key.is_empty() {
                 return Err(InterfaceError::Malformed(format!(
@@ -452,16 +452,16 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
             let region = validate_site(&port.name, site, outline_rect, !identity.unchecked)?;
             if !identity.unchecked {
                 let same_layer = sites_by_layer.entry(site.layer.as_str()).or_default();
-                for (prev_key, prev_region) in same_layer.iter() {
+                for (prev_port, prev_key, prev_region) in same_layer.iter() {
                     if prev_region.overlaps_interior(&region) {
                         return Err(InterfaceError::Malformed(format!(
-                            "port `{}` sites `{prev_key}` and `{}` have intersecting interiors on \
-                             layer `{}`",
+                            "port `{prev_port}` site `{prev_key}` and port `{}` site `{}` have \
+                             intersecting interiors on layer `{}`",
                             port.name, site.key, site.layer
                         )));
                     }
                 }
-                same_layer.push((site.key.as_str(), region));
+                same_layer.push((port.name.as_str(), site.key.as_str(), region));
             }
         }
         if !identity.unchecked && !port.sites.is_empty() && active_sites.is_empty() {

@@ -28,7 +28,7 @@ use buffa::{EnumValue, Message, MessageField};
 use cell_box::bbox;
 use cell_rust_proto::ledare::cell;
 use cell_tree::Tree;
-use circuit_rust_proto::ledare::{Module, Package, module, port};
+use circuit_rust_proto::ledare::{Device, Module, Package, device, module, port};
 use declarations_rust_proto::ledare::procedural::SchematicBindings;
 use geometry::{Rect, Transform};
 use physical_interface::{
@@ -125,16 +125,8 @@ fn violated_entry(
 
 fn build_ports_and_groups(
     top_module: &Module,
-    bindings: Option<&SchematicBindings>,
     tree: &Tree,
 ) -> Result<(Vec<PortGroup>, Vec<InterfacePort>), String> {
-    let mut no_connect_by_port: HashMap<&str, bool> = HashMap::new();
-    if let Some(b) = bindings {
-        for pb in &b.ports {
-            no_connect_by_port.insert(pb.name.as_str(), pb.no_connect);
-        }
-    }
-
     // Collect pins from top cell by net, preserving authored pin order.
     let mut pins_by_net: HashMap<&str, Vec<(&str, Rect)>> = HashMap::new();
     for pin in cell_box::pins(tree, 0) {
@@ -163,10 +155,9 @@ fn build_ports_and_groups(
             last.ports.push(port.name.clone());
         }
 
-        let can_leave_open = no_connect_by_port
-            .get(port.name.as_str())
-            .copied()
-            .unwrap_or(false);
+        // Schematic `no_connect` means the module connects no internal device or
+        // instance pin to the port (e.g. a substrate ground) and is distinct
+        // from physical `can_leave_open`, which defaults to false.
         let pin_list = pins_by_net
             .get(port.name.as_str())
             .map(Vec::as_slice)
@@ -192,7 +183,7 @@ fn build_ports_and_groups(
         ports.push(InterfacePort {
             name: port.name.clone(),
             group: port.group.clone(),
-            can_leave_open,
+            can_leave_open: false,
             single_unnamed_site,
             sites,
             ..Default::default()
@@ -289,8 +280,76 @@ fn compute_declarations_digest(
     out
 }
 
-/// Cross-checks `SchematicBindings` metadata (module name, ports, group order)
-/// against the resolved circuit top module.
+fn record_device_nets<'a>(dev: &'a Device, net_pin_count: &mut HashMap<&'a str, usize>) {
+    let mut bump = |net: &'a str| {
+        if !net.is_empty() {
+            *net_pin_count.entry(net).or_insert(0) += 1;
+        }
+    };
+    match &dev.kind {
+        Some(device::Kind::Mosfet(m)) => {
+            bump(&m.d);
+            bump(&m.g);
+            bump(&m.s);
+            bump(&m.b);
+        }
+        Some(device::Kind::PdkResistor(r)) => {
+            bump(&r.a);
+            bump(&r.b);
+            bump(&r.body);
+        }
+        Some(device::Kind::PdkCapacitor(c)) => {
+            bump(&c.a);
+            bump(&c.b);
+        }
+        Some(device::Kind::PdkDiode(d)) => {
+            bump(&d.a);
+            bump(&d.c);
+        }
+        Some(device::Kind::IdealResistor(r)) => {
+            bump(&r.a);
+            bump(&r.b);
+        }
+        Some(device::Kind::IdealCapacitor(c)) => {
+            bump(&c.a);
+            bump(&c.b);
+        }
+        Some(device::Kind::IdealInductor(l)) => {
+            bump(&l.a);
+            bump(&l.b);
+        }
+        Some(device::Kind::VoltageSource(v)) => {
+            bump(&v.p);
+            bump(&v.n);
+        }
+        Some(device::Kind::CurrentSource(i)) => {
+            bump(&i.p);
+            bump(&i.n);
+        }
+        Some(device::Kind::Vcvs(e)) => {
+            bump(&e.p);
+            bump(&e.n);
+            bump(&e.cp);
+            bump(&e.cn);
+        }
+        Some(device::Kind::Vccs(g)) => {
+            bump(&g.p);
+            bump(&g.n);
+            bump(&g.cp);
+            bump(&g.cn);
+        }
+        Some(device::Kind::Switch(s)) => {
+            bump(&s.a);
+            bump(&s.b);
+            bump(&s.cp);
+            bump(&s.cn);
+        }
+        None => {}
+    }
+}
+
+/// Cross-checks `SchematicBindings` metadata (module name, ports, group order,
+/// `no_connect`, and `open_pins`) against the resolved circuit top module.
 fn check_bindings_match_circuit(
     top_module: &Module,
     expected_groups: &[PortGroup],
@@ -349,6 +408,112 @@ fn check_bindings_match_circuit(
                  port group order {expected_group_order:?}"
             ),
         ));
+    }
+
+    if let Some(module::Body::Netlist(netlist)) = &top_module.body {
+        let port_names: BTreeSet<&str> = top_module.ports.iter().map(|p| p.name.as_str()).collect();
+        let mut net_pin_count: HashMap<&str, usize> = HashMap::new();
+        for dev in &netlist.devices {
+            record_device_nets(dev, &mut net_pin_count);
+        }
+        let mut inst_conns: HashMap<(&str, &str), &str> = HashMap::new();
+        for inst in &netlist.instances {
+            for conn in &inst.connections {
+                if !conn.net.is_empty() {
+                    *net_pin_count.entry(conn.net.as_str()).or_insert(0) += 1;
+                }
+                inst_conns.insert((inst.name.as_str(), conn.port.as_str()), conn.net.as_str());
+            }
+        }
+
+        for pb in &bindings.ports {
+            if pb.no_connect && net_pin_count.get(pb.name.as_str()).copied().unwrap_or(0) > 0 {
+                ok = false;
+                entries.push(violated_entry(
+                    format!("bindings:port_no_connect:{}", pb.name),
+                    InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+                    "bindings",
+                    format!(
+                        "SchematicBindings marks port `{}` as no_connect=true, but the circuit \
+                         connects device or instance pins to net `{}`",
+                        pb.name, pb.name
+                    ),
+                ));
+            }
+        }
+
+        for ib in &bindings.instances {
+            let mut seen_open: BTreeSet<&str> = BTreeSet::new();
+            for open in &ib.open_pins {
+                if !seen_open.insert(open.pin.as_str()) {
+                    ok = false;
+                    entries.push(violated_entry(
+                        format!("bindings:open_pins:{}:{}", ib.name, open.pin),
+                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+                        "bindings",
+                        format!(
+                            "SchematicBindings lists duplicate open pin `{}` on instance `{}`",
+                            open.pin, ib.name
+                        ),
+                    ));
+                    continue;
+                }
+                match inst_conns.get(&(ib.name.as_str(), open.pin.as_str())) {
+                    None => {
+                        ok = false;
+                        entries.push(violated_entry(
+                            format!("bindings:open_pins:{}:{}", ib.name, open.pin),
+                            InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+                            "bindings",
+                            format!(
+                                "SchematicBindings declares open pin `{}` (net `{}`) on instance \
+                                 `{}`, which has no such pin connection in circuit top module `{}`",
+                                open.pin, open.net, ib.name, top_module.name
+                            ),
+                        ));
+                    }
+                    Some(&actual_net) => {
+                        if actual_net != open.net {
+                            ok = false;
+                            entries.push(violated_entry(
+                                format!("bindings:open_pins:{}:{}", ib.name, open.pin),
+                                InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+                                "bindings",
+                                format!(
+                                    "SchematicBindings declares open pin `{}` on instance `{}` on \
+                                     net `{}`, but circuit connects it to `{actual_net}`",
+                                    open.pin, ib.name, open.net
+                                ),
+                            ));
+                        } else if port_names.contains(open.net.as_str()) {
+                            ok = false;
+                            entries.push(violated_entry(
+                                format!("bindings:open_pins:{}:{}", ib.name, open.pin),
+                                InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+                                "bindings",
+                                format!(
+                                    "SchematicBindings declares open pin `{}` on instance `{}` on \
+                                     net `{}`, which is a port of circuit top module `{}`",
+                                    open.pin, ib.name, open.net, top_module.name
+                                ),
+                            ));
+                        } else if net_pin_count.get(open.net.as_str()).copied().unwrap_or(0) != 1 {
+                            ok = false;
+                            entries.push(violated_entry(
+                                format!("bindings:open_pins:{}:{}", ib.name, open.pin),
+                                InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+                                "bindings",
+                                format!(
+                                    "SchematicBindings declares open pin `{}` on instance `{}` on \
+                                     shared net `{}` (expected a dedicated net)",
+                                    open.pin, ib.name, open.net
+                                ),
+                            ));
+                        }
+                    }
+                }
+            }
+        }
     }
     ok
 }
@@ -1618,8 +1783,7 @@ fn run_emit(args: &[String]) -> Result<(), String> {
         .ok_or_else(|| "tree has no top cell".to_string())?;
     let placed_scan = placed_child_instances(&tree, &prints);
     let top_module = find_top_module(&package)?;
-    let (expected_groups, expected_ports) =
-        build_ports_and_groups(top_module, bindings.as_ref(), &tree)?;
+    let (expected_groups, expected_ports) = build_ports_and_groups(top_module, &tree)?;
     let module_instances = match &top_module.body {
         Some(module::Body::Netlist(netlist)) => netlist.instances.as_slice(),
         _ => &[],
@@ -2677,11 +2841,73 @@ fn run_validate(args: &[String]) -> Result<(), String> {
         ));
     }
 
-    // Independently re-verify published outline, ports, port groups, and
-    // SchematicBindings against the drawn cell bounds and circuit top module
-    // without filling in omitted fields.
-    let (expected_groups, expected_ports) =
-        build_ports_and_groups(top_mod, bindings.as_ref(), &tree)?;
+    // Independently re-verify published outline, ports, port groups, authored
+    // declarations, and SchematicBindings against the drawn cell bounds and
+    // circuit top module.
+    let (expected_groups, expected_ports) = build_ports_and_groups(top_mod, &tree)?;
+    let expected_candidate = match &authored {
+        AuthoredInput::Decoded(authored_iface) => {
+            let mut expected = (**authored_iface).clone();
+            if expected.format_version == 0 {
+                expected.format_version = FORMAT_VERSION;
+            } else if expected.format_version != FORMAT_VERSION {
+                return Err(format!(
+                    "unsupported authored physical interface format_version {} (expected \
+                     {FORMAT_VERSION})",
+                    expected.format_version
+                ));
+            }
+            if expected.semantics_version == 0 {
+                expected.semantics_version = SEMANTICS_VERSION;
+            } else if expected.semantics_version != SEMANTICS_VERSION {
+                return Err(format!(
+                    "unsupported authored physical interface semantics_version {} (expected \
+                     {SEMANTICS_VERSION})",
+                    expected.semantics_version
+                ));
+            }
+            expected.identity = MessageField::some(pub_id.clone());
+            let mut boundary_entries = Vec::new();
+            if !check_and_fill_authored_boundary(
+                &mut expected,
+                bounds,
+                &expected_groups,
+                &expected_ports,
+                &mut boundary_entries,
+            ) {
+                let detail = boundary_entries
+                    .into_iter()
+                    .flat_map(|e| e.diagnostics)
+                    .map(|d| d.message)
+                    .next()
+                    .unwrap_or_else(|| {
+                        "authored physical interface does not match cell bounds or circuit"
+                            .to_string()
+                    });
+                return Err(detail);
+            }
+            normalize(&expected)
+                .map_err(|e| format!("authored physical interface failed normalization: {e}"))?
+        }
+        AuthoredInput::Absent => {
+            let base = PhysicalInterface {
+                format_version: FORMAT_VERSION,
+                semantics_version: SEMANTICS_VERSION,
+                identity: MessageField::some(pub_id.clone()),
+                outline: MessageField::some(proto_rect(bounds)),
+                port_groups: expected_groups.clone(),
+                ports: expected_ports.clone(),
+                ..Default::default()
+            };
+            normalize(&base)
+                .map_err(|e| format!("default physical interface failed normalization: {e}"))?
+        }
+        AuthoredInput::Undecodable { error, .. } => {
+            return Err(format!(
+                "cannot publish undecodable authored physical interface: {error}"
+            ));
+        }
+    };
     let expected_outline = proto_rect(bounds);
     if published.outline.as_option() != Some(&expected_outline) {
         return Err(format!(
@@ -2728,6 +2954,14 @@ fn run_validate(args: &[String]) -> Result<(), String> {
         return Err(format!(
             "published port_groups {actual_group_tuples:?} do not match schematic port_groups \
              {expected_group_tuples:?}"
+        ));
+    }
+    if canonical_bytes(&published).map_err(|e| e.to_string())?
+        != canonical_bytes(&expected_candidate).map_err(|e| e.to_string())?
+    {
+        return Err(format!(
+            "published interface for {} does not match normalized authored declarations",
+            pub_id.target_label
         ));
     }
     if let Some(b) = bindings.as_ref() {

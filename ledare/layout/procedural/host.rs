@@ -123,11 +123,9 @@ impl Inputs {
     /// PDK descriptor digest, target label, and checked physical interfaces
     /// during placement.
     pub fn with_children(self, mut children: Children) -> Inputs {
-        if children.pdk_rules_digest().is_none() {
-            children.set_pdk_rules_digest(physical_interface::sha256_hex(
-                &self.tech.pdk().encode_to_vec(),
-            ));
-        }
+        children.set_pdk_rules_digest(physical_interface::sha256_hex(
+            &self.tech.pdk().encode_to_vec(),
+        ));
         Inputs {
             children: Some(RefCell::new(children)),
             ..self
