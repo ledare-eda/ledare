@@ -19,11 +19,13 @@ The main decisions are which physical names to publish, what counts as feeding
 them and which decisions belong to the parent route.
 
 Open [the interactive study](physical_interface.html) locally. Select `topp` and
-follow it from Interface to Logical to Proportional. Inspect XC, go back and
-offset the array. Then try the four-stage comparator, remove one feed and change
-the pump's policy without changing the drawing. Which block needs changing in
-each case? The HTML is self-contained and uses selected ports and illustrative
-faults. It runs no layout checks.
+follow it from Interface to Logical to Proportional. Inspect XC's input position
+ticks, mating ends and supply arrows. Go back and offset the array. In the
+four-stage comparator trace the signal landmark from the switch to the preamp's
+output midpoint. Remove the upper feed and compare allowing either site with
+making only the lower one optional. Which hookup still works? The HTML is
+self-contained and uses selected ports and illustrative faults. It runs no
+layout checks.
 
 ## Reading a block's interface
 
@@ -70,7 +72,9 @@ Read the child's interface as the author of its parent.
 | `guarantees` | What can I rely on? | On the child alone |
 | `requires_from_parent` | What must I do? | Check each placement under every hookup the assembly permits |
 
-A **landmark** names a line the parent can use for alignment. The
+A **landmark** is a geometric reference derived from the layout. A block can use
+landmarks internally and publish selected landmarks under names in its
+interface. Start with horizontal and vertical lines. The
 [four-stage comparator](#5-comparator-with-a-charge-pump) uses one from each
 child. A line gives no electrical access. A port already names its access and
 needs no second name to fix a conductor's position.
@@ -268,6 +272,18 @@ available through `contacts(kc, "vss", only_sites = ["rail"])`. Adding another
 optional site changes neither request. A private forward carries the original
 obligations through the cut. Only actual connections can discharge them.
 Re-establish any geometric guarantee needed at a new boundary.
+
+**Address geometry at the nearest boundary.** Outside `core()`, select its sites
+with `contact_set(kc, ...)` and its landmarks with `landmark_of(kc, ...)`.
+Neither `site("XD.vss", "rail")` nor `landmark_of("XD", "signal")` can reach
+inside. Only whole forwards may follow a schematic instance through private
+cuts, and only while every site being forwarded survives intact.
+
+An explicit private `port` may choose its own bulk selection. For example, after
+wiring XD's column inside `core()` the author may make that column optional for
+the caller. This changes what `contacts(kc, "vss")` takes. It cannot excuse an
+unwired column. The owning block still checks XD's original requirements. A
+subsequent whole forward restores XD's public keys and optional flags.
 
 ### When to name a site
 
@@ -533,6 +549,13 @@ have enough clearance supplies no such promise. The parent may leave a gap. Keep
 private subcell abutment local to its placer. No example needs a mandatory
 neighbour or a special termination cell.
 
+On a declared abutting side an exported pin needs an offered end there to
+qualify for the margin exception. For example, a column offered only at the top
+cannot also run to an abutting bottom edge just because it is a pin. Keep the
+existing allowance for explicit local meeting wires. The
+[finishing rules](physical_interface_checks.md#migrating-schematic-edges) check
+what metal actually belongs to the end.
+
 **Access.** Exporting a site authorizes a connection on its actual metal. It
 promises no particular via, cut count or approach layer. A site narrow enough to
 exclude every via can still accept a same-layer connection. Even two columns
@@ -576,9 +599,10 @@ offer enough access for the complete port from its connection policy. A private
 cut can advertise the same ends without choosing a policy. An offer on an
 optional site leaves the site optional.
 
-A **site** is the whole accessible region. A **conductor** is a straight strip
-within it. A **mating end** is the full width of that strip on a particular side
-of the local outline. On a U-shaped site, offer one arm explicitly.
+A **site** is the whole accessible region. It can designate **one straight
+conductor** within it. A **mating end** is the full width of that strip on a
+particular side of the local outline. On a U-shaped site, offer one arm
+explicitly.
 
 ```python
 interface = interface(
@@ -589,8 +613,8 @@ interface = interface(
 
 The parent can route anywhere on the U. For `meet` it aligns to the offered arm,
 even if the middle of the U falls in empty space. The arm's name stays private.
-Require an offer on each facing site, compatible layers, zero gap and a legal
-join on the seam. A `continuable` end already supplies the offer. Only
+Require facing offers on the same layer, zero gap and a continuous join at least
+the layer's minimum width. A `continuable` end already supplies the offer. Only
 `continuable` lets the parent request an extension of that width.
 
 An observed edge contact alone gives no mating promise. Shortening a pin during
@@ -623,16 +647,22 @@ guarantees = [
 ]
 ```
 
-Each declaration identifies its conductor independently. Repeat `along` when
-needed. Removing one guarantee cannot change what the other two mean. A branch
-added to the arm can widen the region without moving the promised centreline.
-The solver never chooses which arm to position.
+Each guarantee identifies its conductor independently. Repeat `along` when
+needed. All the guarantees on one site must select the same strip. Here
+positioning the right arm while offering the left is an error. A branch can
+widen the accessible region without moving the promised centreline. The solver
+never chooses which arm to position.
 
-Use the [existing local coordinates](../layout.md#stated-pin-positions) at each
-level, including private subcells. Moving or turning a placed child transforms
-its facts. The parent cannot change the drawing inside it. Use
-`landmark_at("signal", y = p().signal_height)` to fix a named line without
-exporting any metal. Both position declarations can be local or published. See
+A whole forward carries the designated strip with the region, even for an
+interior pin with only a published position. The wrapper can locate that
+conductor without knowing the child's wire names. It establishes its own
+guarantees. A local statement alone publishes no strip.
+
+Keep the [existing local coordinates](../layout.md#stated-pin-positions) at each
+level, including private subcells. `pin_at` and `landmark_at` constrain only the
+freedom the layout already has. The first frame's axis and the native origin of
+its bottom row stay fixed. A parent can move a placed child where placement
+permits. It cannot change the drawing inside it. See
 [position checks](physical_interface_checks.md#conductors-and-positions).
 
 Use relative constraints when the implementation only needs a bound. The
@@ -700,13 +730,13 @@ Reversing the segment and its direction preserves both requests.
   `continuable("vdd", along = supply)`. An L's entire edge can be much wider
   than the run. Two offset runs may share only a thin strip. Neither gives a
   reliable rule for inferring the author's intended width.
-- Offer at most **one continuable conductor per site**. For several, give them
-  separate sites as above. The existing names, selectors and policies then
-  suffice. The solver cannot silently switch rails. The trade-off is real. A
-  parent cannot rely on connectivity between those sites through the child. To
-  offer a whole frame for conduction, export its union and designate a single
-  run for continuation. We cannot express several independently continuable runs
-  on that one through site.
+- Use separate sites for independently designated conductors, even on
+  perpendicular arms of a bend. For example, expose disjoint west and north ends
+  to offer both continuations. With `any_of` the parent may feed either one. It
+  cannot rely on the internal bend to distribute power between two disconnected
+  networks. To let the parent conduct through the bend, export the whole region
+  as one site and designate at most one arm. Both arms remain available for
+  ordinary connections.
 - A continuation request applies to every selected contact. An ordinary
   connection and a continuation can share a wire through disjoint selections. A
   via along the extension leaves its width intact. An ordinary terminal on that
@@ -814,11 +844,12 @@ interface = interface(
 
 Use the [offset formulas](#positioning-a-particular-site) above. When the offset
 is unset, the input ends still have to reach the bottom. Each CDAC offers
-`reaches("top", "top")` for its plate column. The CDAC cannot promise
-`abut("top")` for the whole side. Its
-[top margin](../../blocks/dac_comparator/README.md) contains other metal. Keep
-the existing spacing checks between actual shapes at zero gap and DRC on the
-assembled cell. The assembly checks its own
+`reaches("top", "top")` for its plate column. The whole column is a straight
+rectangle. The wrapper can offer its other end at the bottom after checking the
+column against its own outline. The CDAC cannot promise `abut("top")` for the
+whole side. Its [top margin](../../blocks/dac_comparator/README.md) contains
+other metal. Keep the existing spacing checks between actual shapes at zero gap
+and DRC on the assembled cell. The assembly checks its own
 [forwarded ports](physical_interface_examples.md#dac-comparator) afresh. It uses
 actual end positions without hard-coding the input pitch.
 
@@ -980,17 +1011,17 @@ pairs of pins. The switch wrapper even adds two short metal stubs for the
 correspondence. Keep the wiring the assembly needs and remove the need to
 reconstruct each child's axis.
 
-A matched stage can label its `mirror_y` statement `halves`. The deliberately
-mismatched preamp has no such symmetry. Its `early` pin runs 370 nm below the
-middle of the `fp` and `fn` outputs. Here are alternative declarations for the
-same public name.
+A stage can name a checked `mirror_x` or `mirror_y` axis. Here `halves` labels a
+`mirror_y`. The deliberately mismatched preamp has no such horizontal symmetry.
+Its `early` pin runs 370 nm below the middle of the `fp` and `fn` outputs. Here
+are alternative declarations for the same public name.
 
 ```python
 # Matched stage
 landmarks = {"signal": axis(halves)}
 
 # Either preamp, with the two horizontal output wires labelled
-landmarks = {"signal": midline(fp_track, fn_track)}
+landmarks = {"signal": midline(fp_wire, fn_wire)}
 
 # A stage whose central rail supplies the reference
 landmarks = {"signal": midline(ground)}
@@ -1000,6 +1031,47 @@ landmarks = {"signal": midline(ground)}
 their centrelines, including when their widths differ. It makes no symmetry
 claim. The child finishes the drawing before the parent uses the line. A
 landmark can belong to just one frame of a much larger block.
+
+**Inside the preamp.** Today the ADC preamp aligns a ground rail called `tie` in
+the logic frame with the analog core's symmetry axis in the matched variant.
+When the symmetry is absent, it aligns the frame bottoms instead. Try publishing
+the midpoint of the two output wires in the private `core()` in both variants.
+In the enclosing preamp use that reference twice.
+
+```python
+# In the preamp's interface
+landmarks = {"signal": landmark_of(kc, "signal")}
+
+# In its implementation, with kc := cells(core())
+align_axes(tie, landmark_of(kc, "signal"))
+```
+
+Keep the symmetry checks conditional. Test replacing bottom alignment in the
+mismatched variant against the actual placement and routing constraints. This is
+a proposed experiment. The existing preamp has not been redrawn.
+
+**Local use.** A design that needs the two output tracks centred at a particular
+height can state this in the drawing that routes them.
+
+```python
+statements = [
+    landmark_at(midline(fp_wire, fn_wire), y = 12000),
+]
+```
+
+The sum of their centre heights must be 24,000 nm. Their separation can still
+vary. Neither wire needs to be a pin. To make this a public promise, name the
+same midpoint in `landmarks` and use `landmark_at("signal", y = 12000)` in
+`guarantees` instead.
+
+See also the
+[procedural wrapper](physical_interface_examples.md#positioning-the-wrappers-tracks)
+for a local position and its published equivalent.
+
+The timing matters. `align_axes` can use a landmark available at frame
+placement, including one from a completed private drawing. It cannot use the
+future positions of wires that this drawing has yet to route. A useful error
+names the wires and suggests publishing the line from a completed subcell.
 
 The pump also declares the following interface fragment. Assume for this test
 that the design needs both feeds.
@@ -1035,25 +1107,20 @@ wire("busy", contacts(pump, "busy", only = [site("XC.busy", "lower")]), down, la
 ```
 
 A script can use `placed.instance("XC").port("busy").site("upper")` as the
-source of a routing terminal. The enclosing comparator can in turn publish the
-common line and, if required, its height.
+source of a routing terminal. The enclosing comparator can publish the common
+line with the following entry in its landmark dictionary.
 
 ```python
-interface = interface(
-    landmarks = {"signal": landmark_of("XA", "signal")},
-    ports = [
-        # The comparator's own exports.
-        ...
-    ],
-    guarantees = [landmark_at("signal", y = p().signal_height)],
-)
+landmarks = {"signal": landmark_of("XA", "signal")}
 ```
 
-The parent translates already drawn children. If alignment needs a 4 µm shift
-and another constraint needs a 3 µm shift of the same frame, report the
-incompatible constraints. Never solve a child again. Prototype the
-[landmark constraints](physical_interface_checks.md#aligning-the-comparator)
-before freezing `landmark_at`.
+**This line is already fixed.** Each stage occupies the only row of its frame.
+The switch XS anchors the first frame and the alignments tie the other three to
+it. If XS puts the line at 8 µm, a guarantee of 8 µm passes. Asking for 20 µm
+fails. Report the first row and alignment linking XA to XS. Never shift the
+origin or redraw a child to make the request succeed. Prototype the
+[landmark constraints](physical_interface_checks.md#aligning-the-comparator) on
+both fixed and movable examples before freezing `landmark_at`.
 
 No synthetic subcell is needed to reconstruct an axis from two pins. Moving an
 unrelated clock pin off axis leaves alignment intact. Turning the pump moves its
@@ -1331,10 +1398,15 @@ language while it is still easy to change.
   buried in its wrapper. Keep a fixed interior pin. Check local and published
   positions against identical geometry. Add a branch beside a positioned end
   without moving it.
-- **Landmarks.** Align the matched and mismatched preamps to the same three
-  neighbours. Shift `early` alone. Re-export a line across a private cut.
-  Compare fixed, free and infeasible positions on both PDKs. Verify that only
-  the enclosing layout is solved again when changing its promised height.
+- **Landmarks.** Try the private core midpoint in both preamps. Shift `early`
+  alone. Re-export the line and align the four stages. Accept the fixed
+  comparator height and refuse a different one. Separately change the requested
+  midpoint of two free tracks and the position of a child on a movable upper
+  row. Check that feasible changes reuse the child drawing on both PDKs.
+- **Designated conductors.** Forward an irregular site with only a published
+  position. Turn it and verify the transformed strip. Reject two different arms
+  on one site, including perpendicular ones. Test an incidental end at an
+  abutting side and an explicitly offered end with finishing metal.
 - **Unused outputs.** Add a second site to the
   [open output fixture](../../ledare/tests/script_layout_test/open_pin.schi.star).
   Leave the output open directly and through a wrapper. Contrast a forward that

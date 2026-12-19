@@ -157,6 +157,7 @@ SPDX-License-Identifier: Apache-2.0
     <select id="rule">
       <option value="all_of">all_of · Both sites</option>
       <option value="any_of">any_of · At least one</option>
+      <option value="optional">Upper required · Lower optional</option>
     </select>
     <strong id="result"></strong>
   </div>
@@ -301,13 +302,17 @@ SPDX-License-Identifier: Apache-2.0
       );
       return s;
     }
+    function missingRequired() {
+      const rule = byId("rule").value;
+      return changed >= 0 && (rule === "all_of" || (rule === "optional" && changed === 0));
+    }
     function comparator() {
       const exposed = mode === 0,
         scaled = mode === 2;
       const upper = pick === 0;
       const id = upper ? "upper" : "lower";
       const missing = changed >= 0 && !exposed;
-      const both = byId("rule").value === "all_of";
+      const optional = byId("rule").value === "optional";
       let s = "";
       if (exposed) {
         s += box(75, 42, 530, 260) + label(340, 132, "Comparator", "#ebf4ff", 20);
@@ -331,6 +336,16 @@ SPDX-License-Identifier: Apache-2.0
         cells.forEach(([x, w, up, down], i) => {
           s += box(x, 172 - up, w, up + down);
           s += label(x + w / 2, 151, ["Switch", "Preamp", "Latch", "Pump"][i], "#ebf4ff", 13);
+          if (i === 0) s += label(x + w / 2, 192, "fixed", violet, 12);
+          if (i === 1) {
+            for (const [dy, name] of [
+              [-50, "fp"],
+              [50, "fn"],
+            ]) {
+              s += wire(`M${x + w / 2 - 20} ${172 + dy}h40`, grey);
+              s += label(x + w / 2 - 35, 176 + dy, name, grey, 12);
+            }
+          }
         });
         const start = cells[1][0] + cells[1][1],
           end = cells[3][0];
@@ -345,13 +360,13 @@ SPDX-License-Identifier: Apache-2.0
             wire(`M${branch} 172V${y}H${stop}`, c, 4) +
               pad(end, y, c) +
               (missing && changed === i ? label(end - 11, y + 4, "×", amber, 16) : "") +
-              label(end + 52, y + 1, i ? "lower" : "upper", c) +
-              label((branch + end) / 2, y - 7, "busy", c, 12),
+              label(end + 61, y + 1, i ? (optional ? "lower · optional" : "lower") : "upper", c),
+            label((branch + end) / 2, y - 7, "busy", c, 12),
           );
         }
       }
       s += `<path class="axis" d="M22 172H658"/>`;
-      s += label(230, 189, "signal", violet, 12);
+      s += label(exposed ? 340 : 230, 189, exposed ? "signal" : "signal · midline", violet, 12);
       const a = exposed ? 75 : 42,
         b = exposed ? 302 : scaled ? 227 : 256;
       const c = exposed ? 440 : 390,
@@ -370,19 +385,21 @@ SPDX-License-Identifier: Apache-2.0
               " · " +
               (missing && changed === pick ? "Unattached" : "Attached"),
         exposed
-          ? "The parent sees the signal axis and external pins. The two busy sites belong to the pump inside."
+          ? "The preamp publishes the midpoint of fp and fn as signal. The switch anchors this height in the first frame. The comparator publishes the aligned landmark."
           : missing
-            ? both
+            ? missingRequired()
               ? "XC.busy: missing attachment at site " +
                 (changed ? "lower" : "upper") +
                 ". The pump’s internal connection cannot supply the missing parent feed."
               : "The " +
                 (changed ? "upper" : "lower") +
                 " feed satisfies the requirement. The other site can stay unused."
-            : "The parent feeds both sites on one pin. Remove a feed and change the pump requirement to compare policies on the same drawing.",
+            : optional
+              ? "Only the upper site is required. The parent explicitly selected the extra lower site. Remove each feed in turn to see which one matters."
+              : "The switch fixes the common height. The preamp aligns the midpoint of fp and fn to it. Remove a pump feed to compare wiring requirements.",
         "Illustrative geometry · Selected signals",
         [
-          [violet, "Signal axis"],
+          [violet, "Signal landmark"],
           ...(!exposed && changed !== pick ? [[mint, "Selected feed"]] : []),
           ...(missing ? [[amber, "Unattached site"]] : []),
           [grey, "Other contacts"],
@@ -403,11 +420,14 @@ SPDX-License-Identifier: Apache-2.0
             wire(`M114 ${y}h62`, c, 6) + pad(114, y, c) + label(60, y + 5, name, c),
           );
         }
+        if (byId("rule").value === "optional") s += label(221, 244, "optional", grey, 12);
         describe(
           "busy · Site " + (pick ? "lower" : "upper"),
-          "The parent must attach to " +
-            (byId("rule").value === "all_of" ? "both sites" : "at least one site") +
-            " or forward the obligation. The local names stay fixed when the pump turns.",
+          byId("rule").value === "optional"
+            ? "The upper site needs a feed or a forwarded obligation. Bulk routing skips the lower site. Select it explicitly for extra access."
+            : "The parent must attach to " +
+                (byId("rule").value === "all_of" ? "both sites" : "at least one site") +
+                " or forward the obligation. The local names stay fixed when the pump turns.",
           "Standalone · Logical interface",
           [
             [violet, "Signal axis"],
@@ -415,27 +435,48 @@ SPDX-License-Identifier: Apache-2.0
           ],
         );
       } else {
-        s += label(340, 148, "XC · StrongARM", "#ebf4ff", 20);
-        s += label(340, 175, "Input positions fixed by parameters", grey);
+        s += label(340, 144, "XC · StrongARM", "#ebf4ff", 20);
+        s += label(340, 168, "Input positions · GF180", grey);
+        for (const [y, name] of [
+          [85, "vdd"],
+          [206, "vss"],
+        ]) {
+          s += wire(`M114 ${y}H566`, grey, 5);
+          s += wire(
+            `M99 ${y}h15 M566 ${y}h15 M106 ${y - 6}l-7 6 7 6 M574 ${y - 6}l7 6 -7 6`,
+            mint,
+            2,
+          );
+          s += label(76, y + 5, name, mint, 13);
+        }
+        s += wire("M253 246H427 M340 239v14", violet, 1.5);
+        s += label(340, 268, "x = 0", violet, 12);
         s +=
           '<rect x="107" y="37" width="466" height="276" fill="none" stroke="#c4a0ff" stroke-dasharray="6 5"/>';
         ["clkb · left", "outn", "clk", "outp", "clkb · right"].forEach((v, i) => {
           const x = 340 + (i - 2) * 96;
-          s += pad(x, 44, grey) + label(x, 26, v, grey, 12);
+          s += wire(`M${x} 44v19`, grey, 5) + pad(x, 44, grey) + label(x, 26, v, grey, 12);
         });
         for (const [i, name] of ["inp", "inn"].entries()) {
           const x = 286 + i * 108,
             c = pick === i ? mint : grey;
-          s += selectable(i, wire(`M${x} 256V306`, c, 6) + pad(x, 306, c) + label(x, 334, name, c));
+          s += selectable(
+            i,
+            wire(`M${x} 246V306`, c, 6) +
+              wire(`M${x} 239v14`, violet, 2) +
+              label(x, 232, i ? "+590 nm" : "−590 nm", c, 12) +
+              pad(x, 306, c) +
+              label(x, 334, name, c),
+          );
         }
         describe(
-          "XC · Abutment margins on all sides",
-          "The input positions are fixed. XC.clkb requires feeds at both left and right sites. The DAC assembly forwards both sites and the requirement to its own parent.",
+          "XC · " + (pick ? "inn at +590 nm" : "inp at −590 nm"),
+          "pin_at fixes each input’s x coordinate. reaches offers its bottom end for the DAC seam. The supply arrows offer continuation. The assembly forwards both clkb sites and their feed requirement.",
           "Standalone · Logical interface",
           [
-            [violet, "Abutting edges"],
-            [mint, "Selected input"],
-            [grey, "Other ports"],
+            [violet, "Abutting sides and position ticks"],
+            [mint, "Selected input and continuation arrows"],
+            [grey, "Other ports · Squares mark mating ends"],
           ],
         );
       }
@@ -446,7 +487,7 @@ SPDX-License-Identifier: Apache-2.0
       byId("policy").hidden = !adc || !mode;
       byId("result").textContent = alone
         ? "Open until placed"
-        : changed >= 0 && byId("rule").value === "all_of"
+        : missingRequired()
           ? "Violated · 1 of 2 attached"
           : "Satisfied · " + (changed >= 0 ? 1 : 2) + " of 2 attached";
       buttons("views", alone ? ["Interface"] : modes, alone ? 0 : mode, (i) => {

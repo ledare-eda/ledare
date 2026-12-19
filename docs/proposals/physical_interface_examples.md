@@ -252,6 +252,11 @@ each clock end independently of XC's feed policy. At the seam each CDAC offers
 `inn`. These offers let the assembly use `meet` even in a variant with no fixed
 input positions.
 
+The array exports the full straight `top` column. Its top end serves the seam.
+The assembly uses that same strip to offer a bottom end on `topp` or `topn`. It
+checks the new end against the assembly outline. No bottom offer from the array
+is required.
+
 ```python
 layout(
     interface = interface(
@@ -463,6 +468,33 @@ For a private function `pair` placed without arguments use
 `placed.instance(pair)`. A string always selects a schematic instance. The slice
 can publish `pin_at("d1", x = offset)` in its own coordinates or keep the
 position local with `statement(pin_at("d1", x = offset))`.
+
+### Positioning the wrapper's tracks
+
+Suppose a variant must centre the two m4 supply tracks at a particular height.
+After constructing the tracks and before returning the interface it can make a
+local request.
+
+```python
+statement(landmark_at(midline(supply, ground), y = p().supply_height))
+```
+
+This leaves their separation free within the existing `above` and spacing
+constraints. The preamp remains fixed. For a public promise instead, include the
+following entries in the returned interface, keeping the same ports.
+
+```python
+landmarks = {
+    "supply": midline(supply),
+    "ground": midline(ground),
+    "supply_centre": midline(supply, ground),
+}
+guarantees = [landmark_at("supply_centre", y = p().supply_height)]
+```
+
+Both forms should produce the same drawing for the same feasible height. Check
+the published line in the finished drawing. A height that requires a track to
+cross the preamp fails in either form.
 
 ## Joining two rails in a script
 
