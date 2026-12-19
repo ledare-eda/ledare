@@ -6,28 +6,33 @@
 //! `LedarePhysicalInterfaceEmit` and `LedarePhysicalInterfaceValidate` actions.
 //!
 //! `emit` always writes both `<name>_<pdk>_interface_candidate.binpb` and
-//! `<name>_<pdk>_interface_report.binpb` (even when a check fails) so
-//! inspection targets never require validation success.
+//! `<name>_<pdk>_interface_report.binpb` (even when a check, region, or
+//! declaration fails) so inspection targets never require validation success.
 //!
 //! `validate` is the separate gating action that publishes
-//! `<name>_<pdk>_physical_interface.binpb` ONLY on success (refusing failed
-//! checked reports, external-GDS projections, stale fingerprints, swapped
-//! contracts, and unchecked interfaces presented to checked consumers).
+//! `<name>_<pdk>_physical_interface.binpb` and its sibling producer-generated
+//! `<name>_<pdk>_interface_identity.binpb` (`ExpectedInterfaceIdentity`) ONLY
+//! on success: unconditionally requiring a passing checked report, matching
+//! `report.candidate_digest`, matching `--pdk-descriptor` digest, drawn
+//! `Geometry` top cell (refusing `ExternalGds`), matching cell fingerprint,
+//! valid producer-supplied child expectations, and complete
+//! `SchematicBindings` child coverage.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 use std::process::ExitCode;
 
 use buffa::{EnumValue, Message, MessageField};
 use cell_box::bbox;
 use cell_tree::Tree;
-use circuit_rust_proto::ledare::{Module, Package};
+use circuit_rust_proto::ledare::{Module, Package, module};
 use declarations_rust_proto::ledare::procedural::SchematicBindings;
 use geometry::Rect;
 use physical_interface::{
-    FORMAT_VERSION, Region, SEMANTICS_VERSION, canonical_bytes, interface_digest, normalize,
-    project_external_gds, proto_rect, sha256_hex, top_cell_fingerprint, validate_child_interface,
-    validate_for_publication, validate_structure,
+    FORMAT_VERSION, Region, SEMANTICS_VERSION, canonical_bytes, clear_unknown_fields_interface,
+    expected_identity_of, interface_digest, normalize, project_external_gds, proto_rect,
+    sha256_hex, top_cell_fingerprint, validate_child_interface, validate_for_publication,
+    validate_structure,
 };
 use physical_interface_rust_proto::ledare::{
     ChildInterfaceDigest, ExpectedInterfaceIdentity, InterfaceCheckEntry, InterfaceCheckEntryKind,
@@ -45,33 +50,31 @@ struct ChildInput {
     target_label: String,
     cells_path: String,
     interface_path: String,
-    expected_digest: Option<String>,
+    expected_identity_path: String,
 }
 
 fn parse_child_arg(raw: &str) -> Result<ChildInput, String> {
-    // Format: <field>|<target_label>|<cells_path>|<interface_path>[|<expected_digest>]
-    // Field names are identifiers (no `|`); paths and digests have no `|`.
+    // Format: <field>|<target_label>|<cells_path>|<interface_path>|<expected_identity_path>
+    // Field names are identifiers (no `|`); labels and paths have no `|`.
     let parts: Vec<&str> = raw.split('|').collect();
-    if parts.len() != 4 && parts.len() != 5 {
+    if parts.len() != 5 {
         return Err(format!(
-            "--child={raw}: expected <field>|<target_label>|<cells>|<interface>[|<expected_digest>]"
+            "--child={raw}: expected \
+             <field>|<target_label>|<cells>|<interface>|<expected_identity>"
         ));
     }
-    if parts[0].is_empty() || parts[1].is_empty() || parts[2].is_empty() || parts[3].is_empty() {
+    if parts.iter().any(|p| p.is_empty()) {
         return Err(format!(
-            "--child={raw}: field, target_label, cells, and interface must be non-empty"
+            "--child={raw}: field, target_label, cells, interface, and expected_identity must all \
+             be non-empty"
         ));
     }
-    let expected_digest = parts
-        .get(4)
-        .filter(|s| !s.is_empty())
-        .map(|s| (*s).to_string());
     Ok(ChildInput {
         field: parts[0].to_string(),
         target_label: parts[1].to_string(),
         cells_path: parts[2].to_string(),
         interface_path: parts[3].to_string(),
-        expected_digest,
+        expected_identity_path: parts[4].to_string(),
     })
 }
 
@@ -94,6 +97,25 @@ fn find_top_module(package: &Package) -> Result<&Module, String> {
         .iter()
         .find(|m| m.name == package.top)
         .ok_or_else(|| format!("circuit package has no top module {:?}", package.top))
+}
+
+fn violated_entry(
+    key: impl Into<String>,
+    kind: InterfaceCheckEntryKind,
+    rule: impl Into<String>,
+    message: impl Into<String>,
+) -> InterfaceCheckEntry {
+    InterfaceCheckEntry {
+        key: key.into(),
+        kind: EnumValue::from(kind),
+        status: EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
+        diagnostics: vec![InterfaceDiagnostic {
+            message: message.into(),
+            rule: rule.into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
 }
 
 fn build_ports_and_groups(
@@ -175,10 +197,14 @@ fn build_ports_and_groups(
     Ok((port_groups, ports))
 }
 
+/// Computes `declarations_digest` over span-free `SchematicBindings` and the
+/// raw authored `PhysicalInterface` declaration bytes (with `identity` cleared
+/// and unknown fields stripped) BEFORE normalizing regions, so invalid authored
+/// regions never abort `emit` before it can write inspection outputs.
 fn compute_declarations_digest(
     bindings_bytes: Option<&[u8]>,
     authored: Option<&PhysicalInterface>,
-) -> Result<String, String> {
+) -> String {
     let mut hasher = Sha256::new();
     if let Some(bytes) = bindings_bytes {
         hasher.update((bytes.len() as u64).to_le_bytes());
@@ -187,9 +213,8 @@ fn compute_declarations_digest(
         hasher.update(0u64.to_le_bytes());
     }
     if let Some(authored) = authored {
-        // Hash authored declarations WITHOUT target_label or runtime digests so
-        // identical declarations across target aliases share declarations_digest.
-        let mut decl_only = normalize(authored).map_err(|e| e.to_string())?;
+        let mut decl_only = authored.clone();
+        clear_unknown_fields_interface(&mut decl_only);
         decl_only.identity = MessageField::none();
         let bytes = decl_only.encode_to_vec();
         hasher.update((bytes.len() as u64).to_le_bytes());
@@ -203,7 +228,221 @@ fn compute_declarations_digest(
         use std::fmt::Write as _;
         let _ = write!(&mut out, "{b:02x}");
     }
-    Ok(out)
+    out
+}
+
+/// Cross-checks `SchematicBindings` metadata (module name, ports, group order)
+/// against the resolved circuit top module.
+fn check_bindings_match_circuit(
+    top_module: &Module,
+    expected_groups: &[PortGroup],
+    bindings: &SchematicBindings,
+    entries: &mut Vec<InterfaceCheckEntry>,
+) -> bool {
+    let mut ok = true;
+    if bindings.module != top_module.name {
+        ok = false;
+        entries.push(violated_entry(
+            "bindings:module",
+            InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+            "bindings",
+            format!(
+                "SchematicBindings module {:?} does not match circuit top module {:?}",
+                bindings.module, top_module.name
+            ),
+        ));
+    }
+    let expected_ports: Vec<(&str, &str)> = top_module
+        .ports
+        .iter()
+        .map(|p| (p.name.as_str(), p.group.as_str()))
+        .collect();
+    let bound_ports: Vec<(&str, &str)> = bindings
+        .ports
+        .iter()
+        .map(|p| (p.name.as_str(), p.group.as_str()))
+        .collect();
+    if bound_ports != expected_ports {
+        ok = false;
+        entries.push(violated_entry(
+            "bindings:ports",
+            InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+            "bindings",
+            format!(
+                "SchematicBindings ports {bound_ports:?} do not match circuit ports \
+                 {expected_ports:?}"
+            ),
+        ));
+    }
+    let expected_group_order: Vec<&str> = expected_groups.iter().map(|g| g.name.as_str()).collect();
+    let bound_group_order: Vec<&str> = bindings
+        .port_group_order
+        .iter()
+        .map(String::as_str)
+        .collect();
+    if bound_group_order != expected_group_order {
+        ok = false;
+        entries.push(violated_entry(
+            "bindings:port_group_order",
+            InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+            "bindings",
+            format!(
+                "SchematicBindings port_group_order {bound_group_order:?} does not match circuit \
+                 port group order {expected_group_order:?}"
+            ),
+        ));
+    }
+    ok
+}
+
+/// Cross-checks authored `outline`, `ports`, and `port_groups` against the
+/// actual drawn cell bounds (`bbox(&tree)`) and the resolved schematic
+/// (`Package` + `SchematicBindings`), populating omitted defaults without ever
+/// silently trusting mismatched authored values.
+fn check_and_fill_authored_boundary(
+    authored: &mut PhysicalInterface,
+    bounds: Rect,
+    expected_groups: &[PortGroup],
+    expected_ports: &[InterfacePort],
+    entries: &mut Vec<InterfaceCheckEntry>,
+) -> bool {
+    let mut ok = true;
+
+    // 1. Outline: populate if unset, strictly verify against cell_box::bbox if set.
+    match authored.outline.as_option() {
+        None => {
+            authored.outline = MessageField::some(proto_rect(bounds));
+        }
+        Some(given) => {
+            if given.x0 != bounds.x0
+                || given.y0 != bounds.y0
+                || given.x1 != bounds.x1
+                || given.y1 != bounds.y1
+            {
+                ok = false;
+                entries.push(violated_entry(
+                    "declaration:outline",
+                    InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+                    "outline",
+                    format!(
+                        "authored outline ({}, {})-({}, {}) does not match drawn cell bounds \
+                         ({}, {})-({}, {})",
+                        given.x0,
+                        given.y0,
+                        given.x1,
+                        given.y1,
+                        bounds.x0,
+                        bounds.y0,
+                        bounds.x1,
+                        bounds.y1
+                    ),
+                ));
+            }
+        }
+    }
+
+    // 2. Ports & port_groups: populate only when authored omits them; otherwise
+    // verify exact names, count, order, and port group membership.
+    let expected_group_tuples: Vec<(&str, Vec<&str>)> = expected_groups
+        .iter()
+        .map(|g| {
+            (
+                g.name.as_str(),
+                g.ports.iter().map(String::as_str).collect(),
+            )
+        })
+        .collect();
+
+    if authored.ports.is_empty() {
+        authored.ports = expected_ports.to_vec();
+        if authored.port_groups.is_empty() {
+            authored.port_groups = expected_groups.to_vec();
+        } else {
+            let authored_group_tuples: Vec<(&str, Vec<&str>)> = authored
+                .port_groups
+                .iter()
+                .map(|g| {
+                    (
+                        g.name.as_str(),
+                        g.ports.iter().map(String::as_str).collect(),
+                    )
+                })
+                .collect();
+            if authored_group_tuples != expected_group_tuples {
+                ok = false;
+                entries.push(violated_entry(
+                    "declaration:port_groups",
+                    InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+                    "port_groups",
+                    format!(
+                        "authored port_groups {authored_group_tuples:?} do not match schematic \
+                         port_groups {expected_group_tuples:?}"
+                    ),
+                ));
+            }
+        }
+    } else {
+        let authored_names: Vec<&str> = authored.ports.iter().map(|p| p.name.as_str()).collect();
+        let expected_names: Vec<&str> = expected_ports.iter().map(|p| p.name.as_str()).collect();
+        if authored_names != expected_names {
+            ok = false;
+            entries.push(violated_entry(
+                "declaration:ports",
+                InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+                "ports",
+                format!(
+                    "authored ports {authored_names:?} do not match schematic ports \
+                     {expected_names:?} in names, count, and order"
+                ),
+            ));
+        }
+
+        let expected_by_name: HashMap<&str, &InterfacePort> = expected_ports
+            .iter()
+            .map(|p| (p.name.as_str(), p))
+            .collect();
+        for port in &authored.ports {
+            if let Some(exp) = expected_by_name.get(port.name.as_str())
+                && port.group != exp.group
+            {
+                ok = false;
+                entries.push(violated_entry(
+                    format!("declaration:port_group:{}", port.name),
+                    InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+                    "port_groups",
+                    format!(
+                        "authored port `{}` declares group {:?}, but schematic declares {:?}",
+                        port.name, port.group, exp.group
+                    ),
+                ));
+            }
+        }
+
+        let authored_group_tuples: Vec<(&str, Vec<&str>)> = authored
+            .port_groups
+            .iter()
+            .map(|g| {
+                (
+                    g.name.as_str(),
+                    g.ports.iter().map(String::as_str).collect(),
+                )
+            })
+            .collect();
+        if authored_group_tuples != expected_group_tuples {
+            ok = false;
+            entries.push(violated_entry(
+                "declaration:port_groups",
+                InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+                "port_groups",
+                format!(
+                    "authored port_groups {authored_group_tuples:?} do not match schematic \
+                     port_groups {expected_group_tuples:?}"
+                ),
+            ));
+        }
+    }
+
+    ok
 }
 
 fn check_local_guarantees(
@@ -347,6 +586,52 @@ fn check_local_guarantees(
     all_ok
 }
 
+/// Validates one direct child against its drawn library, producer-supplied
+/// `ExpectedInterfaceIdentity` file, selected `target_label`, `pdk`, and the
+/// parent's current `pdk_rules_digest`. Never self-derives expectations.
+fn validate_checked_child(
+    child: &ChildInput,
+    pdk: &str,
+    pdk_rules_digest: &str,
+) -> Result<(String, String), String> {
+    let c_cells = read_bytes(&child.cells_path)?;
+    let c_tree = Tree::read(c_cells).map_err(|e| format!("{}: {e}", child.cells_path))?;
+    let c_iface_bytes = read_bytes(&child.interface_path)?;
+    let c_iface = build_decode::decode::<PhysicalInterface>(&c_iface_bytes)
+        .map_err(|e| format!("{}: {e}", child.interface_path))?;
+    let c_expected_bytes = read_bytes(&child.expected_identity_path)?;
+    let expected = build_decode::decode::<ExpectedInterfaceIdentity>(&c_expected_bytes)
+        .map_err(|e| format!("{}: {e}", child.expected_identity_path))?;
+
+    if expected.target_label != child.target_label {
+        return Err(format!(
+            "child `{}` producer expectation target_label {:?} does not match selected target {:?}",
+            child.field, expected.target_label, child.target_label
+        ));
+    }
+    if expected.pdk != pdk {
+        return Err(format!(
+            "child `{}` producer expectation pdk {:?} does not match parent pdk {:?}",
+            child.field, expected.pdk, pdk
+        ));
+    }
+    validate_child_interface(&c_iface, &c_tree, &expected)
+        .map_err(|e| format!("child `{}`: {e}", child.field))?;
+
+    let c_id = c_iface
+        .identity
+        .as_option()
+        .ok_or_else(|| format!("child `{}` interface missing identity", child.field))?;
+    if c_id.pdk_rules_digest != pdk_rules_digest {
+        return Err(format!(
+            "child `{}` ({}) pdk_rules_digest {} does not match parent PDK descriptor digest {}",
+            child.field, child.target_label, c_id.pdk_rules_digest, pdk_rules_digest
+        ));
+    }
+
+    Ok((c_tree.library().top.clone(), interface_digest(&c_iface)))
+}
+
 fn run_emit(args: &[String]) -> Result<(), String> {
     let mut flags: BTreeMap<String, String> = BTreeMap::new();
     let mut children_raw: Vec<ChildInput> = Vec::new();
@@ -429,7 +714,7 @@ fn run_emit(args: &[String]) -> Result<(), String> {
     let pdk_rules_digest = sha256_hex(&pdk_desc_bytes);
     let circuit_digest = sha256_hex(&circuit_bytes);
     let declarations_digest =
-        compute_declarations_digest(bindings_bytes.as_deref(), authored.as_ref())?;
+        compute_declarations_digest(bindings_bytes.as_deref(), authored.as_ref());
 
     // External GDS top cell always produces an unchecked projection.
     if tree.external(0).is_some() {
@@ -445,6 +730,7 @@ fn run_emit(args: &[String]) -> Result<(), String> {
             id.circuit_digest = circuit_digest;
             id.declarations_digest = declarations_digest;
         }
+        report.candidate_digest = interface_digest(&iface);
         write_bytes(candidate_path, &iface.encode_to_vec())?;
         write_bytes(report_path, &report.encode_to_vec())?;
         return Ok(());
@@ -462,32 +748,14 @@ fn run_emit(args: &[String]) -> Result<(), String> {
 
     let mut entries: Vec<InterfaceCheckEntry> = Vec::new();
     let mut child_digests: Vec<ChildInterfaceDigest> = Vec::with_capacity(children_raw.len());
+    let mut child_tops: HashMap<String, String> = HashMap::new();
     let mut children_ok = true;
 
     for child in &children_raw {
-        let c_cells = read_bytes(&child.cells_path)?;
-        let c_tree = Tree::read(c_cells).map_err(|e| format!("{}: {e}", child.cells_path))?;
-        let c_iface_bytes = read_bytes(&child.interface_path)?;
-        let c_iface = build_decode::decode::<PhysicalInterface>(&c_iface_bytes)
-            .map_err(|e| format!("{}: {e}", child.interface_path))?;
-        let actual_fp = top_cell_fingerprint(&c_tree).map_err(|e| e.to_string())?;
-        let actual_digest = interface_digest(&c_iface);
-        let expected_digest = child
-            .expected_digest
-            .clone()
-            .unwrap_or_else(|| actual_digest.clone());
-        let expected = ExpectedInterfaceIdentity {
-            target_label: child.target_label.clone(),
-            pdk: pdk.to_string(),
-            interface_digest: expected_digest,
-            top_cell: c_tree.library().top.clone(),
-            cell_fingerprint: actual_fp.clone(),
-            ..Default::default()
-        };
-
-        if checked_mode {
-            match validate_child_interface(&c_iface, &c_tree, &expected) {
-                Ok(()) => {
+        match validate_checked_child(child, pdk, &pdk_rules_digest) {
+            Ok((top_cell, actual_digest)) => {
+                child_tops.insert(child.field.clone(), top_cell);
+                if checked_mode {
                     entries.push(InterfaceCheckEntry {
                         key: format!("child:{}", child.field),
                         kind: EnumValue::from(
@@ -500,7 +768,15 @@ fn run_emit(args: &[String]) -> Result<(), String> {
                         ..Default::default()
                     });
                 }
-                Err(err) => {
+                child_digests.push(ChildInterfaceDigest {
+                    field: child.field.clone(),
+                    target_label: child.target_label.clone(),
+                    interface_digest: actual_digest,
+                    ..Default::default()
+                });
+            }
+            Err(err) => {
+                if checked_mode {
                     children_ok = false;
                     entries.push(InterfaceCheckEntry {
                         key: format!("child:{}", child.field),
@@ -512,47 +788,132 @@ fn run_emit(args: &[String]) -> Result<(), String> {
                         ),
                         occurrence_path: child.field.clone(),
                         diagnostics: vec![InterfaceDiagnostic {
-                            message: err.to_string(),
+                            message: err,
                             rule: "child_interface".to_string(),
                             ..Default::default()
                         }],
                         ..Default::default()
                     });
+                } else {
+                    return Err(err);
                 }
             }
-        } else {
-            // Even in legacy/unmigrated mode, verify child cell & identity consistency.
-            let c_id = c_iface.identity.as_option().ok_or_else(|| {
-                format!(
-                    "child `{}` ({}) interface missing identity",
-                    child.field, child.target_label
-                )
-            })?;
-            if c_id.target_label != child.target_label
-                || c_id.pdk != pdk
-                || c_id.top_cell != c_tree.library().top
-                || c_id.cell_fingerprint != actual_fp
-                || actual_digest != expected.interface_digest
-            {
-                return Err(format!(
-                    "child `{}` ({}) interface identity does not match its drawn cells or \
-                     expected digest",
-                    child.field, child.target_label
-                ));
-            }
         }
-
-        child_digests.push(ChildInterfaceDigest {
-            field: child.field.clone(),
-            target_label: child.target_label.clone(),
-            interface_digest: actual_digest,
-            ..Default::default()
-        });
     }
 
     let bounds = bbox(&tree).map_err(|e| e.to_string())?;
     let cell_fp = top_cell_fingerprint(&tree).map_err(|e| e.to_string())?;
     let top_module = find_top_module(&package)?;
+    let (expected_groups, expected_ports) =
+        build_ports_and_groups(top_module, bindings.as_ref(), &tree)?;
+
+    // In checked mode, verify SchematicBindings metadata and cross-check all
+    // placed instances against the supplied child bindings.
+    let mut bindings_ok = true;
+    if checked_mode {
+        let module_instances = match &top_module.body {
+            Some(module::Body::Netlist(netlist)) => netlist.instances.as_slice(),
+            _ => &[],
+        };
+        if let Some(b) = bindings.as_ref() {
+            if !check_bindings_match_circuit(top_module, &expected_groups, b, &mut entries) {
+                bindings_ok = false;
+            }
+            let supplied_fields: BTreeSet<&str> =
+                children_raw.iter().map(|c| c.field.as_str()).collect();
+            let module_inst_by_name: HashMap<&str, &str> = module_instances
+                .iter()
+                .map(|i| (i.name.as_str(), i.module.as_str()))
+                .collect();
+            let mut placed_fields: BTreeSet<&str> = BTreeSet::new();
+            let mut bound_inst_names: BTreeSet<&str> = BTreeSet::new();
+            for ib in &b.instances {
+                bound_inst_names.insert(ib.name.as_str());
+                if ib.child_field.is_empty() {
+                    children_ok = false;
+                    entries.push(violated_entry(
+                        format!("child:instance:{}", ib.name),
+                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
+                        "child_bindings",
+                        format!(
+                            "placed instance `{}` has an empty child_field in SchematicBindings",
+                            ib.name
+                        ),
+                    ));
+                    continue;
+                }
+                placed_fields.insert(ib.child_field.as_str());
+                if !supplied_fields.contains(ib.child_field.as_str()) {
+                    children_ok = false;
+                    entries.push(violated_entry(
+                        format!("child:missing:{}", ib.child_field),
+                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
+                        "child_bindings",
+                        format!(
+                            "placed instance `{}` requires child field `{}`, which was not \
+                             supplied as a checked child binding",
+                            ib.name, ib.child_field
+                        ),
+                    ));
+                } else if let (Some(&expected_mod), Some(actual_top)) = (
+                    module_inst_by_name.get(ib.name.as_str()),
+                    child_tops.get(ib.child_field.as_str()),
+                ) && actual_top != expected_mod
+                {
+                    children_ok = false;
+                    entries.push(violated_entry(
+                        format!("child:module:{}", ib.name),
+                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
+                        "child_bindings",
+                        format!(
+                            "placed instance `{}` (module `{expected_mod}`) is bound to child \
+                             field `{}` whose drawn top cell is `{actual_top}`",
+                            ib.name, ib.child_field
+                        ),
+                    ));
+                }
+            }
+            for inst in module_instances {
+                if !bound_inst_names.contains(inst.name.as_str()) {
+                    children_ok = false;
+                    entries.push(violated_entry(
+                        format!("child:unbound:{}", inst.name),
+                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
+                        "child_bindings",
+                        format!(
+                            "circuit instance `{}` (module `{}`) is missing from \
+                             SchematicBindings",
+                            inst.name, inst.module
+                        ),
+                    ));
+                }
+            }
+            for child in &children_raw {
+                if !placed_fields.contains(child.field.as_str()) {
+                    children_ok = false;
+                    entries.push(violated_entry(
+                        format!("child:unexpected:{}", child.field),
+                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
+                        "child_bindings",
+                        format!(
+                            "supplied child field `{}` is not referenced by any instance in \
+                             SchematicBindings",
+                            child.field
+                        ),
+                    ));
+                }
+            }
+        } else if !module_instances.is_empty() {
+            children_ok = false;
+            entries.push(violated_entry(
+                "child:bindings_missing",
+                InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+                "child_bindings",
+                "checked hierarchical block requires --bindings to verify placed child instances"
+                    .to_string(),
+            ));
+        }
+    }
 
     let identity = InterfaceIdentity {
         target_label: target_label.to_string(),
@@ -571,66 +932,49 @@ fn run_emit(args: &[String]) -> Result<(), String> {
         authored_iface.format_version = FORMAT_VERSION;
         authored_iface.semantics_version = SEMANTICS_VERSION;
         authored_iface.identity = MessageField::some(identity.clone());
-        if authored_iface.outline.as_option().is_none() {
-            authored_iface.outline = MessageField::some(proto_rect(bounds));
-        }
-        if authored_iface.ports.is_empty() {
-            let (pgs, ps) = build_ports_and_groups(top_module, bindings.as_ref(), &tree)?;
-            authored_iface.port_groups = pgs;
-            authored_iface.ports = ps;
-        }
-        let candidate = match normalize(&authored_iface) {
-            Ok(norm) => norm,
+
+        let boundary_ok = check_and_fill_authored_boundary(
+            &mut authored_iface,
+            bounds,
+            &expected_groups,
+            &expected_ports,
+            &mut entries,
+        );
+        let (candidate, normalize_ok) = match normalize(&authored_iface) {
+            Ok(norm) => (norm, true),
             Err(err) => {
-                entries.push(InterfaceCheckEntry {
-                    key: "structure:normalize".to_string(),
-                    kind: EnumValue::from(
-                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
-                    ),
-                    status: EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
-                    diagnostics: vec![InterfaceDiagnostic {
-                        message: err.to_string(),
-                        rule: "structure".to_string(),
-                        ..Default::default()
-                    }],
-                    ..Default::default()
-                });
-                let report = InterfaceReport {
-                    format_version: FORMAT_VERSION,
-                    semantics_version: SEMANTICS_VERSION,
-                    identity: MessageField::some(identity),
-                    passed: false,
-                    checked: true,
-                    summary: format!("failed: {err}"),
-                    entries,
-                    ..Default::default()
-                };
-                write_bytes(candidate_path, &authored_iface.encode_to_vec())?;
-                write_bytes(report_path, &report.encode_to_vec())?;
-                return Ok(());
+                entries.push(violated_entry(
+                    "structure:normalize",
+                    InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+                    "structure",
+                    err.to_string(),
+                ));
+                (authored_iface, false)
             }
         };
-        let structure_ok = match validate_structure(&candidate) {
-            Ok(()) => true,
-            Err(err) => {
-                entries.push(InterfaceCheckEntry {
-                    key: "structure:validate".to_string(),
-                    kind: EnumValue::from(
+        let structure_ok = if normalize_ok {
+            match validate_structure(&candidate) {
+                Ok(()) => true,
+                Err(err) => {
+                    entries.push(violated_entry(
+                        "structure:validate",
                         InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
-                    ),
-                    status: EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
-                    diagnostics: vec![InterfaceDiagnostic {
-                        message: err.to_string(),
-                        rule: "structure".to_string(),
-                        ..Default::default()
-                    }],
-                    ..Default::default()
-                });
-                false
+                        "structure",
+                        err.to_string(),
+                    ));
+                    false
+                }
             }
+        } else {
+            false
         };
         let guarantees_ok = check_local_guarantees(&candidate, &tree, &mut entries);
-        let ok = children_ok && structure_ok && guarantees_ok;
+        let ok = children_ok
+            && bindings_ok
+            && boundary_ok
+            && normalize_ok
+            && structure_ok
+            && guarantees_ok;
         let summary = if ok {
             "checked physical interface passed".to_string()
         } else {
@@ -638,40 +982,45 @@ fn run_emit(args: &[String]) -> Result<(), String> {
         };
         (candidate, ok, summary)
     } else {
-        let (port_groups, ports) = build_ports_and_groups(top_module, bindings.as_ref(), &tree)?;
         let candidate = PhysicalInterface {
             format_version: FORMAT_VERSION,
             semantics_version: SEMANTICS_VERSION,
             identity: MessageField::some(identity.clone()),
             outline: MessageField::some(proto_rect(bounds)),
-            port_groups,
-            ports,
+            port_groups: expected_groups,
+            ports: expected_ports,
             ..Default::default()
         };
-        let candidate = normalize(&candidate).map_err(|e| e.to_string())?;
+        let (candidate, normalize_ok) = match normalize(&candidate) {
+            Ok(norm) => (norm, true),
+            Err(err) => {
+                entries.push(violated_entry(
+                    "structure:normalize",
+                    InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+                    "structure",
+                    err.to_string(),
+                ));
+                (candidate, false)
+            }
+        };
         if checked_mode {
-            let structure_ok = match validate_structure(&candidate) {
-                Ok(()) => true,
-                Err(err) => {
-                    entries.push(InterfaceCheckEntry {
-                        key: "structure:validate".to_string(),
-                        kind: EnumValue::from(
+            let structure_ok = if normalize_ok {
+                match validate_structure(&candidate) {
+                    Ok(()) => true,
+                    Err(err) => {
+                        entries.push(violated_entry(
+                            "structure:validate",
                             InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
-                        ),
-                        status: EnumValue::from(
-                            InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED,
-                        ),
-                        diagnostics: vec![InterfaceDiagnostic {
-                            message: err.to_string(),
-                            rule: "structure".to_string(),
-                            ..Default::default()
-                        }],
-                        ..Default::default()
-                    });
-                    false
+                            "structure",
+                            err.to_string(),
+                        ));
+                        false
+                    }
                 }
+            } else {
+                false
             };
-            let ok = children_ok && structure_ok;
+            let ok = children_ok && bindings_ok && normalize_ok && structure_ok;
             let summary = if ok {
                 "checked physical interface passed".to_string()
             } else {
@@ -693,6 +1042,7 @@ fn run_emit(args: &[String]) -> Result<(), String> {
         }
     };
 
+    let candidate_digest = interface_digest(&candidate);
     let report = InterfaceReport {
         format_version: FORMAT_VERSION,
         semantics_version: SEMANTICS_VERSION,
@@ -701,6 +1051,7 @@ fn run_emit(args: &[String]) -> Result<(), String> {
         checked: checked_mode,
         summary,
         entries,
+        candidate_digest,
         ..Default::default()
     };
 
@@ -712,13 +1063,8 @@ fn run_emit(args: &[String]) -> Result<(), String> {
 fn run_validate(args: &[String]) -> Result<(), String> {
     let mut flags: BTreeMap<String, String> = BTreeMap::new();
     let mut children_raw: Vec<ChildInput> = Vec::new();
-    let mut require_checked = false;
 
     for arg in args {
-        if arg == "--require-checked" {
-            require_checked = true;
-            continue;
-        }
         let Some((flag, value)) = arg.split_once('=') else {
             return Err(format!("{arg}: expected --flag=value"));
         };
@@ -730,7 +1076,10 @@ fn run_validate(args: &[String]) -> Result<(), String> {
             "--candidate"
             | "--report"
             | "--cells"
+            | "--pdk-descriptor"
+            | "--bindings"
             | "--output"
+            | "--output-identity"
             | "--expected-identity"
             | "--target-label"
             | "--pdk" => {
@@ -752,6 +1101,7 @@ fn run_validate(args: &[String]) -> Result<(), String> {
     let candidate_path = req("--candidate")?;
     let report_path = req("--report")?;
     let cells_path = req("--cells")?;
+    let pdk_desc_path = req("--pdk-descriptor")?;
     let output_path = req("--output")?;
 
     let candidate_bytes = read_bytes(candidate_path)?;
@@ -762,7 +1112,19 @@ fn run_validate(args: &[String]) -> Result<(), String> {
         .map_err(|e| format!("{report_path}: {e}"))?;
     let cells_bytes = read_bytes(cells_path)?;
     let tree = Tree::read(cells_bytes).map_err(|e| format!("{cells_path}: {e}"))?;
+    let pdk_desc_bytes = read_bytes(pdk_desc_path)?;
+    let pdk_rules_digest = sha256_hex(&pdk_desc_bytes);
 
+    let bindings = match flags.get("--bindings") {
+        Some(path) => {
+            let bytes = read_bytes(path)?;
+            Some(
+                build_decode::decode::<SchematicBindings>(&bytes)
+                    .map_err(|e| format!("{path}: {e}"))?,
+            )
+        }
+        None => None,
+    };
     let expected = match flags.get("--expected-identity") {
         Some(path) => {
             let bytes = read_bytes(path)?;
@@ -778,8 +1140,8 @@ fn run_validate(args: &[String]) -> Result<(), String> {
         &candidate,
         &report,
         &tree,
+        &pdk_rules_digest,
         expected.as_ref(),
-        require_checked,
     )
     .map_err(|e| e.to_string())?;
 
@@ -804,7 +1166,8 @@ fn run_validate(args: &[String]) -> Result<(), String> {
         ));
     }
 
-    // Verify direct child bindings against candidate.identity.child_interfaces.
+    // Verify direct child bindings against producer expectations, PDK descriptor
+    // digest, SchematicBindings, and candidate.identity.child_interfaces.
     children_raw.sort_by(|a, b| a.field.cmp(&b.field));
     for pair in children_raw.windows(2) {
         if pair[0].field == pair[1].field {
@@ -813,45 +1176,7 @@ fn run_validate(args: &[String]) -> Result<(), String> {
     }
     let mut expected_children: Vec<ChildInterfaceDigest> = Vec::with_capacity(children_raw.len());
     for child in &children_raw {
-        let c_cells = read_bytes(&child.cells_path)?;
-        let c_tree = Tree::read(c_cells).map_err(|e| format!("{}: {e}", child.cells_path))?;
-        let c_iface_bytes = read_bytes(&child.interface_path)?;
-        let c_iface = build_decode::decode::<PhysicalInterface>(&c_iface_bytes)
-            .map_err(|e| format!("{}: {e}", child.interface_path))?;
-        let actual_fp = top_cell_fingerprint(&c_tree).map_err(|e| e.to_string())?;
-        let actual_digest = interface_digest(&c_iface);
-        let exp_digest = child
-            .expected_digest
-            .clone()
-            .unwrap_or_else(|| actual_digest.clone());
-        let child_expected = ExpectedInterfaceIdentity {
-            target_label: child.target_label.clone(),
-            pdk: pub_id.pdk.clone(),
-            interface_digest: exp_digest,
-            top_cell: c_tree.library().top.clone(),
-            cell_fingerprint: actual_fp.clone(),
-            ..Default::default()
-        };
-        if !pub_id.unchecked || require_checked {
-            validate_child_interface(&c_iface, &c_tree, &child_expected)
-                .map_err(|e| format!("child `{}`: {e}", child.field))?;
-        } else {
-            let c_id = c_iface
-                .identity
-                .as_option()
-                .ok_or_else(|| format!("child `{}` interface missing identity", child.field))?;
-            if c_id.target_label != child.target_label
-                || c_id.pdk != pub_id.pdk
-                || c_id.top_cell != c_tree.library().top
-                || c_id.cell_fingerprint != actual_fp
-                || actual_digest != child_expected.interface_digest
-            {
-                return Err(format!(
-                    "child `{}` ({}) interface identity mismatch",
-                    child.field, child.target_label
-                ));
-            }
-        }
+        let (_, actual_digest) = validate_checked_child(child, &pub_id.pdk, &pdk_rules_digest)?;
         expected_children.push(ChildInterfaceDigest {
             field: child.field.clone(),
             target_label: child.target_label.clone(),
@@ -866,8 +1191,43 @@ fn run_validate(args: &[String]) -> Result<(), String> {
         ));
     }
 
+    if let Some(b) = bindings.as_ref() {
+        let supplied_fields: BTreeSet<&str> =
+            children_raw.iter().map(|c| c.field.as_str()).collect();
+        let mut placed_fields: BTreeSet<&str> = BTreeSet::new();
+        for ib in &b.instances {
+            if ib.child_field.is_empty() {
+                return Err(format!(
+                    "placed instance `{}` has an empty child_field in SchematicBindings",
+                    ib.name
+                ));
+            }
+            placed_fields.insert(ib.child_field.as_str());
+            if !supplied_fields.contains(ib.child_field.as_str()) {
+                return Err(format!(
+                    "placed instance `{}` requires child field `{}`, which was omitted from \
+                     validate inputs",
+                    ib.name, ib.child_field
+                ));
+            }
+        }
+        for child in &children_raw {
+            if !placed_fields.contains(child.field.as_str()) {
+                return Err(format!(
+                    "supplied child field `{}` is not referenced by any instance in \
+                     SchematicBindings",
+                    child.field
+                ));
+            }
+        }
+    }
+
     let bytes = canonical_bytes(&published).map_err(|e| e.to_string())?;
+    let published_identity = expected_identity_of(&published).map_err(|e| e.to_string())?;
     write_bytes(output_path, &bytes)?;
+    if let Some(identity_path) = flags.get("--output-identity") {
+        write_bytes(identity_path, &published_identity.encode_to_vec())?;
+    }
     Ok(())
 }
 

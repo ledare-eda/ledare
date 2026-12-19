@@ -11,15 +11,18 @@ load("//ledare:dependency_test.bzl", "no_target_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:layout_check_test.bzl", "layout_action_test")
 load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_exceptions", "ledare_verification", "rules_for_tests")
+load("//ledare:refused_action_test.bzl", "refused_action_test")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
-load("//ledare/layout:physical_interface_boundary_test.bzl", "block_physical_interfaces_test", "layout_view_independent_of_validation_test", "physical_interface_actions_test")
+load("//ledare/layout:layout.bzl", "block_layout", "layout_output_files")
+load("//ledare/layout:physical_interface_boundary_test.bzl", "block_physical_interfaces_test", "cells_info_interface_test", "layout_view_independent_of_validation_test", "physical_interface_actions_test")
 load("//ledare/schematic/procedural:script.bzl", "generator_file")
 load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//ledare/tests:fixtures.bzl", "fixture_block", "fixture_variant")
 load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
 load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
 load("//LICENSES:lint.bzl", "license_check")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
@@ -419,6 +422,7 @@ py_test(
         "--message=ledare.tests.stick_block_test.PlacingParameters",
         "--parameters=$(rlocationpath :parent_drawn_gf180mcuD_parameters.binpb)",
         "--circuit=$(rlocationpath :parent_drawn_gf180mcuD_schematic_circuit.binpb)",
+        "--bindings=$(rlocationpath :parent_drawn_gf180mcuD_bindings.binpb)",
         "--images=$(rlocationpath :parent_drawn_gf180mcuD_net_images.binpb)",
         "--pdk-descriptor=$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
         "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
@@ -432,6 +436,7 @@ py_test(
     data = [
         "parent_drawn.stk",
         ":drawn_opened_gf180mcuD_cells.binpb",
+        ":parent_drawn_gf180mcuD_bindings.binpb",
         ":parent_drawn_gf180mcuD_net_images.binpb",
         ":parent_drawn_gf180mcuD_parameters.binpb",
         ":parent_drawn_gf180mcuD_schematic_circuit.binpb",
@@ -450,8 +455,10 @@ py_test(
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:cells",
         "//ledare/layout:child_cells",
+        "//ledare/layout:physical_interface_py_pb2",
         "//ledare/layout/draw:draw_placed_py_pb2",
         "//ledare/layout/drawers:diagram_drawer",
+        "//ledare/layout/model:physical_interface_extension",
         "//ledare/layout/rows:placed_py_pb2",
         "//ledare/layout/rows:placement_py_pb2",
         "//ledare/layout/stick:diagram",
@@ -2325,19 +2332,177 @@ py_test(
     ],
 )
 
+# Checked physical interface hierarchy fixtures (`checked_leaf` -> `checked_parent`)
+# exercising strict `LedarePhysicalInterfaceEmit` + `LedarePhysicalInterfaceValidate`
+# publication, producer-generated `ExpectedInterfaceIdentity` artifacts, and
+# decoupled failure inspection (`checked_failing`).
+binary_proto(
+    name = "checked_leaf_gf180mcuD_interface_declarations",
+    src = "checked_leaf_gf180mcuD_interface.txtpb",
+    out = "checked_leaf_gf180mcuD_interface_declarations.binpb",
+    message = "ledare.PhysicalInterface",
+    proto = "//ledare/layout:physical_interface_proto",
+)
+
+binary_proto(
+    name = "checked_parent_gf180mcuD_interface_declarations",
+    src = "checked_parent_gf180mcuD_interface.txtpb",
+    out = "checked_parent_gf180mcuD_interface_declarations.binpb",
+    message = "ledare.PhysicalInterface",
+    proto = "//ledare/layout:physical_interface_proto",
+)
+
+binary_proto(
+    name = "checked_failing_gf180mcuD_interface_declarations",
+    src = "checked_failing_gf180mcuD_interface.txtpb",
+    out = "checked_failing_gf180mcuD_interface_declarations.binpb",
+    message = "ledare.PhysicalInterface",
+    proto = "//ledare/layout:physical_interface_proto",
+)
+
+ledare_exceptions(
+    name = "checked_shared_exceptions",
+    src = "checked_exceptions.txtpb",
+    targets = [
+        ":checked_leaf",
+        ":checked_parent",
+    ],
+)
+
+ledare_block(
+    name = "checked_leaf",
+    exceptions = ":checked_shared_exceptions",
+    interface_declarations = {"gf180mcuD": ":checked_leaf_gf180mcuD_interface_declarations"},
+    layout = "drawn.stk",
+    parameters_files = _DRAWN_PARAMETERS,
+    parameters_message = "ledare.tests.stick_block_test.DrawnParameters",
+    pdks = PDKS,
+    schematic = "drawn.schi.star",
+    verification = ":drawn_verification",
+    deps = [":drawn_py_pb2"],
+)
+
+ledare_block(
+    name = "checked_parent",
+    children = {"drawn": ":checked_leaf"},
+    exceptions = ":checked_shared_exceptions",
+    interface_declarations = {"gf180mcuD": ":checked_parent_gf180mcuD_interface_declarations"},
+    layout = "parent_drawn.stk",
+    parameters_message = "ledare.tests.stick_block_test.PlacingParameters",
+    pdks = PDKS,
+    processes = ["gf180mcuD"],
+    schematic = "parent_drawn.schi.star",
+    verification = ":parent_drawn_verification",
+    deps = [":placing_py_pb2"],
+)
+
+# Manual failing checked layout verifying that inspection outputs
+# (`interface_candidate` and `interface_report`) build cleanly while the
+# strict `LedarePhysicalInterfaceValidate` gate refuses publication.
+block_layout(
+    name = "checked_failing_gf180mcuD_layout",
+    block = ":checked_leaf",
+    cells = "checked_failing_gf180mcuD_cells.binpb",
+    circuit = "checked_failing_gf180mcuD_circuit.binpb",
+    drawing = "checked_failing_gf180mcuD_drawing.binpb",
+    gds = "checked_failing_gf180mcuD.gds",
+    interface_declarations = ":checked_failing_gf180mcuD_interface_declarations",
+    interface_identity = "checked_failing_gf180mcuD_interface_identity.binpb",
+    parameters_binary = ":checked_leaf_gf180mcuD_parameters_binary",
+    pdk = "gf180mcuD",
+    physical_interface = "checked_failing_gf180mcuD_physical_interface.binpb",
+    schematic_circuit = ":checked_leaf_gf180mcuD_schematic_circuit",
+    tags = ["manual"],
+)
+
+layout_output_files(
+    name = "checked_failing_gf180mcuD_interface_candidate",
+    layout = ":checked_failing_gf180mcuD_layout",
+    output_group = "interface_candidate",
+)
+
+layout_output_files(
+    name = "checked_failing_gf180mcuD_interface_report",
+    layout = ":checked_failing_gf180mcuD_layout",
+    output_group = "interface_report",
+)
+
+refused_action_test(
+    name = "checked_failing_validate_refused_test",
+    mnemonic = "LedarePhysicalInterfaceValidate",
+    target = ":checked_failing_gf180mcuD_layout",
+    words = "invalid region slab [400, 400]",
+)
+
 # Physical interface action boundary, provider invariants, inspection
 # decoupling, and zero dependency edge from layout/router to child matching,
 # bench, simulation, LVS, extraction, or sign-off targets.
 physical_interface_actions_test(
+    name = "checked_leaf_physical_interface_actions_test",
+    bindings = "ledare/tests/stick_block_test/checked_leaf_gf180mcuD_bindings.binpb",
+    candidate = "ledare/tests/stick_block_test/checked_leaf_gf180mcuD_interface_candidate.binpb",
+    interface_identity = "ledare/tests/stick_block_test/checked_leaf_gf180mcuD_interface_identity.binpb",
+    label = "@@//ledare/tests/stick_block_test:checked_leaf",
+    pdk = "gf180mcuD",
+    physical_interface = "ledare/tests/stick_block_test/checked_leaf_gf180mcuD_physical_interface.binpb",
+    report = "ledare/tests/stick_block_test/checked_leaf_gf180mcuD_interface_report.binpb",
+    target_under_test = ":checked_leaf_gf180mcuD_layout",
+)
+
+physical_interface_actions_test(
+    name = "checked_parent_physical_interface_actions_test",
+    bindings = "ledare/tests/stick_block_test/checked_parent_gf180mcuD_bindings.binpb",
+    candidate = "ledare/tests/stick_block_test/checked_parent_gf180mcuD_interface_candidate.binpb",
+    expected_children = [
+        "drawn|@@//ledare/tests/stick_block_test:checked_leaf|ledare/tests/stick_block_test/checked_leaf_gf180mcuD_cells.binpb|ledare/tests/stick_block_test/checked_leaf_gf180mcuD_physical_interface.binpb|ledare/tests/stick_block_test/checked_leaf_gf180mcuD_interface_identity.binpb",
+    ],
+    interface_identity = "ledare/tests/stick_block_test/checked_parent_gf180mcuD_interface_identity.binpb",
+    label = "@@//ledare/tests/stick_block_test:checked_parent",
+    pdk = "gf180mcuD",
+    physical_interface = "ledare/tests/stick_block_test/checked_parent_gf180mcuD_physical_interface.binpb",
+    report = "ledare/tests/stick_block_test/checked_parent_gf180mcuD_interface_report.binpb",
+    target_under_test = ":checked_parent_gf180mcuD_layout",
+)
+
+block_physical_interfaces_test(
+    name = "checked_parent_physical_interfaces_info_test",
+    child_identities = {
+        "drawn": [
+            "gf180mcuD=ledare/tests/stick_block_test/checked_leaf_gf180mcuD_interface_identity.binpb",
+            "sky130A=NONE",
+        ],
+    },
+    child_interfaces = {
+        "drawn": [
+            "gf180mcuD=ledare/tests/stick_block_test/checked_leaf_gf180mcuD_physical_interface.binpb",
+            "sky130A=NONE",
+        ],
+    },
+    child_labels = {
+        "drawn": "@@//ledare/tests/stick_block_test:checked_leaf",
+    },
+    label = "@@//ledare/tests/stick_block_test:checked_parent",
+    target_under_test = ":checked_parent",
+)
+
+cells_info_interface_test(
+    name = "checked_leaf_cells_info_test",
+    interface_identity = "ledare/tests/stick_block_test/checked_leaf_gf180mcuD_interface_identity.binpb",
+    label = "@@//ledare/tests/stick_block_test:checked_leaf",
+    pdk = "gf180mcuD",
+    physical_interface = "ledare/tests/stick_block_test/checked_leaf_gf180mcuD_physical_interface.binpb",
+    target_under_test = ":checked_leaf_gf180mcuD_gds",
+)
+
+# Legacy geometry-only blocks without checked interface declarations emit
+# inspection candidate + report without running LedarePhysicalInterfaceValidate
+# or publishing an unchecked physical_interface.
+physical_interface_actions_test(
     name = "parent_drawn_physical_interface_actions_test",
     bindings = "ledare/tests/stick_block_test/parent_drawn_gf180mcuD_bindings.binpb",
     candidate = "ledare/tests/stick_block_test/parent_drawn_gf180mcuD_interface_candidate.binpb",
-    expected_children = [
-        "drawn|@@//ledare/tests/stick_block_test:drawn_opened|ledare/tests/stick_block_test/drawn_opened_gf180mcuD_cells.binpb|ledare/tests/stick_block_test/drawn_opened_gf180mcuD_physical_interface.binpb",
-    ],
     label = "@@//ledare/tests/stick_block_test:parent_drawn",
     pdk = "gf180mcuD",
-    physical_interface = "ledare/tests/stick_block_test/parent_drawn_gf180mcuD_physical_interface.binpb",
     report = "ledare/tests/stick_block_test/parent_drawn_gf180mcuD_interface_report.binpb",
     target_under_test = ":parent_drawn_gf180mcuD_layout",
 )
@@ -2346,22 +2511,24 @@ physical_interface_actions_test(
     name = "grandparent_drawn_physical_interface_actions_test",
     bindings = "ledare/tests/stick_block_test/grandparent_drawn_gf180mcuD_bindings.binpb",
     candidate = "ledare/tests/stick_block_test/grandparent_drawn_gf180mcuD_interface_candidate.binpb",
-    expected_children = [
-        "parent|@@//ledare/tests/stick_block_test:parent_drawn|ledare/tests/stick_block_test/parent_drawn_gf180mcuD_cells.binpb|ledare/tests/stick_block_test/parent_drawn_gf180mcuD_physical_interface.binpb",
-    ],
     label = "@@//ledare/tests/stick_block_test:grandparent_drawn",
     pdk = "gf180mcuD",
-    physical_interface = "ledare/tests/stick_block_test/grandparent_drawn_gf180mcuD_physical_interface.binpb",
     report = "ledare/tests/stick_block_test/grandparent_drawn_gf180mcuD_interface_report.binpb",
     target_under_test = ":grandparent_drawn_gf180mcuD_layout",
 )
 
 block_physical_interfaces_test(
     name = "grandparent_drawn_physical_interfaces_info_test",
+    child_identities = {
+        "parent": [
+            "gf180mcuD=NONE",
+            "sky130A=NONE",
+        ],
+    },
     child_interfaces = {
         "parent": [
-            "gf180mcuD=ledare/tests/stick_block_test/parent_drawn_gf180mcuD_physical_interface.binpb",
-            "sky130A=ledare/tests/stick_block_test/parent_drawn_sky130A_physical_interface.binpb",
+            "gf180mcuD=NONE",
+            "sky130A=NONE",
         ],
     },
     child_labels = {
@@ -2374,6 +2541,11 @@ block_physical_interfaces_test(
 layout_view_independent_of_validation_test(
     name = "parent_drawn_view_independent_of_validation_test",
     target_under_test = ":parent_drawn_gf180mcuD_view",
+)
+
+layout_view_independent_of_validation_test(
+    name = "checked_parent_view_independent_of_validation_test",
+    target_under_test = ":checked_parent_gf180mcuD_view",
 )
 
 no_target_test(
@@ -2410,18 +2582,32 @@ py_test(
     size = "small",
     srcs = ["physical_interface_outputs_test.py"],
     data = [
-        ":drawn_opened_gf180mcuD_physical_interface.binpb",
+        ":checked_failing_gf180mcuD_interface_candidate",
+        ":checked_failing_gf180mcuD_interface_report",
+        ":checked_leaf_gf180mcuD_interface_identity.binpb",
+        ":checked_leaf_gf180mcuD_interface_report",
+        ":checked_leaf_gf180mcuD_physical_interface.binpb",
+        ":checked_parent_gf180mcuD_bindings.binpb",
+        ":checked_parent_gf180mcuD_interface_identity.binpb",
+        ":checked_parent_gf180mcuD_interface_report",
+        ":checked_parent_gf180mcuD_physical_interface.binpb",
         ":grandparent_drawn_gf180mcuD_bindings.binpb",
+        ":grandparent_drawn_gf180mcuD_interface_candidate",
         ":grandparent_drawn_gf180mcuD_interface_report",
-        ":grandparent_drawn_gf180mcuD_physical_interface.binpb",
-        ":parent_drawn_gf180mcuD_physical_interface.binpb",
     ],
     env = {
-        "C_INTERFACE": "$(rlocationpath :drawn_opened_gf180mcuD_physical_interface.binpb)",
+        "FAIL_CANDIDATE": "$(rlocationpath :checked_failing_gf180mcuD_interface_candidate)",
+        "FAIL_REPORT": "$(rlocationpath :checked_failing_gf180mcuD_interface_report)",
         "GP_BINDINGS": "$(rlocationpath :grandparent_drawn_gf180mcuD_bindings.binpb)",
-        "GP_INTERFACE": "$(rlocationpath :grandparent_drawn_gf180mcuD_physical_interface.binpb)",
+        "GP_CANDIDATE": "$(rlocationpath :grandparent_drawn_gf180mcuD_interface_candidate)",
         "GP_REPORT": "$(rlocationpath :grandparent_drawn_gf180mcuD_interface_report)",
-        "P_INTERFACE": "$(rlocationpath :parent_drawn_gf180mcuD_physical_interface.binpb)",
+        "LEAF_IDENTITY": "$(rlocationpath :checked_leaf_gf180mcuD_interface_identity.binpb)",
+        "LEAF_INTERFACE": "$(rlocationpath :checked_leaf_gf180mcuD_physical_interface.binpb)",
+        "LEAF_REPORT": "$(rlocationpath :checked_leaf_gf180mcuD_interface_report)",
+        "PARENT_BINDINGS": "$(rlocationpath :checked_parent_gf180mcuD_bindings.binpb)",
+        "PARENT_IDENTITY": "$(rlocationpath :checked_parent_gf180mcuD_interface_identity.binpb)",
+        "PARENT_INTERFACE": "$(rlocationpath :checked_parent_gf180mcuD_physical_interface.binpb)",
+        "PARENT_REPORT": "$(rlocationpath :checked_parent_gf180mcuD_interface_report)",
     },
     python_version = PYTHON_VERSION,
     deps = [

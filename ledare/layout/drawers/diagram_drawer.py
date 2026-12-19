@@ -97,6 +97,27 @@ def placed_rows(
     placed, what the Python's `place`, or a script's `placed`, raised of
     it, from the parts of the refusal, never from its words
     (`rows_refused`)."""
+    child_list = list(children or ())
+    has_bindings = any(
+        c.field is not None or c.physical_interface is not None for c in child_list
+    )
+    child_bindings = (
+        [
+            (
+                c.field or "",
+                c.target_label or c.source.removesuffix("'s layout"),
+                c.physical_interface.SerializeToString(deterministic=True)
+                if c.physical_interface is not None
+                else None,
+                c.expected_identity.SerializeToString(deterministic=True)
+                if c.expected_identity is not None
+                else None,
+            )
+            for c in child_list
+        ]
+        if has_bindings
+        else []
+    )
     found = rows_inputs.placed_rows(
         script=diagram.script,
         block=diagram.block,
@@ -107,7 +128,7 @@ def placed_rows(
         pdk=variant.descriptor.read_bytes(),
         declarations=declarations.read_bytes(),
         statements=statements.read_bytes(),
-        cells=[c.library.SerializeToString(deterministic=True) for c in children or ()],
+        cells=[c.library.SerializeToString(deterministic=True) for c in child_list],
         part=part.read_bytes() if part is not None else None,
         subcells=[
             (
@@ -116,6 +137,10 @@ def placed_rows(
             )
             for s in subcells
         ],
+        bindings=variant.bindings.read_bytes()
+        if variant.bindings is not None
+        else None,
+        child_bindings=child_bindings,
     )
     if isinstance(found, rows_inputs.RowsRefusal):
         raise rows_refused(found, diagram)
@@ -496,16 +521,33 @@ def children_given(children: ChildCells | None, work: Path) -> list[str]:
         path = work / f"child_{k}_cells.binpb"
         path.write_bytes(child.library.SerializeToString(deterministic=True))
         given.append(f"--child-cells={child.source.removesuffix("'s layout")}|{path}")
-    for k, child in enumerate(child_list):
-        if child.physical_interface is None:
-            continue
-        iface_path = work / f"child_{k}_interface.binpb"
-        iface_path.write_bytes(
-            child.physical_interface.SerializeToString(deterministic=True)
-        )
-        field_name = child.field or ""
-        target_label = child.target_label or child.source.removesuffix("'s layout")
-        given.append(f"--child-interface={field_name}|{target_label}|{iface_path}")
+    has_bindings = any(
+        child.field is not None or child.physical_interface is not None
+        for child in child_list
+    )
+    if has_bindings:
+        for k, child in enumerate(child_list):
+            field_name = child.field or ""
+            target_label = child.target_label or child.source.removesuffix("'s layout")
+            if child.physical_interface is not None:
+                if child.expected_identity is None:
+                    raise LayoutError(
+                        f"{target_label}: a child's physical interface requires a "
+                        "producer-supplied expected_identity"
+                    )
+                iface_path = work / f"child_{k}_interface.binpb"
+                iface_path.write_bytes(
+                    child.physical_interface.SerializeToString(deterministic=True)
+                )
+                expected_path = work / f"child_{k}_expected_identity.binpb"
+                expected_path.write_bytes(
+                    child.expected_identity.SerializeToString(deterministic=True)
+                )
+                given.append(
+                    f"--child-binding={field_name}|{target_label}|{iface_path}|{expected_path}"
+                )
+            else:
+                given.append(f"--child-binding={field_name}|{target_label}")
     return given
 
 

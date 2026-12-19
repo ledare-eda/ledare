@@ -161,6 +161,7 @@ fn place_and_pin(
         parameters: empty_parameters(),
         tech,
         package,
+        bindings: None,
         children: Children::new([]),
         subcells: subcells.clone(),
         declarations,

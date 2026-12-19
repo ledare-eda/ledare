@@ -278,6 +278,15 @@ class Block(Part):
     _child_fields: Mapping[str, str] = field(
         default_factory=dict, compare=False, repr=False
     )
+    # Ports explicitly declared `no_connect` on this block's module.
+    _no_connect_ports: frozenset[str] = field(
+        default_factory=frozenset, compare=False, repr=False
+    )
+    # Instance pins explicitly left open via `no_connect(...)`, mapping
+    # instance name -> sorted `(pin, net)` pairs.
+    _open_pins: Mapping[str, tuple[tuple[str, str], ...]] = field(
+        default_factory=dict, compare=False, repr=False
+    )
     # Where the fingers of the block's MOSFETs are in its layout, and of
     # those of the blocks it places, for simulations under a gradient (see
     # ledare/sim/gradient.py): given to a block under test that has a
@@ -444,6 +453,17 @@ class Block(Part):
         """The declared child field name of each instance placed in this
         block's module, where built from a schematic's declarations."""
         return MappingProxyType(dict(self._child_fields))
+
+    @property
+    def no_connect_ports(self) -> frozenset[str]:
+        """Ports explicitly declared `no_connect` on this block's module."""
+        return self._no_connect_ports
+
+    @property
+    def open_pins(self) -> Mapping[str, tuple[tuple[str, str], ...]]:
+        """Instance pins explicitly left open via `no_connect(...)`, mapping
+        instance name to sorted `(pin, net)` pairs."""
+        return MappingProxyType(dict(self._open_pins))
 
     @staticmethod
     def of_package(package: circuit_pb2.Package) -> Block:
@@ -654,9 +674,19 @@ class Netlist:
         package.top = module_name
         package = canonical.canonicalize(package)
         validate.validate(package)
+        open_by_inst: dict[str, list[tuple[str, str]]] = {}
+        for net, (_, part, pin) in self._open.items():
+            if part in self._blocks:
+                open_by_inst.setdefault(part, []).append((pin, net))
         return Block(
             package,
             _blocks=dict(self._blocks),
+            _no_connect_ports=frozenset(
+                port.name for port in flat_ports if port.no_connect
+            ),
+            _open_pins={
+                inst: tuple(sorted(pins)) for inst, pins in open_by_inst.items()
+            },
             _intent_sources=tuple(self._intent_sources),
         )
 

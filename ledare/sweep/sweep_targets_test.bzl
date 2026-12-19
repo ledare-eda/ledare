@@ -21,7 +21,7 @@ visibility(["//framework_tests/...", "//ledare/..."])
 # counted as the sweep's output, and an attribute of neither, which a change
 # to a rule adds, fails the test until it is named here.
 _OUTPUT_ATTRIBUTES = {
-    "block_layout": ["cells", "circuit", "drawing", "gds", "physical_interface"],
+    "block_layout": ["cells", "circuit", "drawing", "gds", "interface_identity", "physical_interface"],
     "genrule": ["outs"],
     "layout_extraction": ["extraction"],
     "layout_lvs": ["netgen_report", "report", "spice"],
@@ -39,6 +39,7 @@ _OUTPUT_ATTRIBUTES = {
 }
 
 _INPUT_ATTRIBUTES = {
+    "block_layout": ["interface_declarations"],
     "genrule": ["srcs"],
     "py_test": ["data"],
     "spec_simulations": ["lvs"],

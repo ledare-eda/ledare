@@ -124,10 +124,43 @@ def _hosted(
         f"# proto-message: {variant.message}\n" + text_format.MessageToString(message)
     )
     cells: list[str] = []
-    for k, child in enumerate(children or ()):
+    child_list = list(children or ())
+    for k, child in enumerate(child_list):
         path = work / f"child_{k}_cells.binpb"
         path.write_bytes(child.library.SerializeToString(deterministic=True))
         cells.append(f"--cells={path}")
+    has_bindings = any(
+        child.field is not None or child.physical_interface is not None
+        for child in child_list
+    )
+    if has_bindings:
+        for k, child in enumerate(child_list):
+            field_name = child.field or ""
+            target_label = child.target_label or child.source.removesuffix("'s layout")
+            if child.physical_interface is not None:
+                if child.expected_identity is None:
+                    raise LayoutError(
+                        f"{target_label}: a child's physical interface requires a "
+                        "producer-supplied expected_identity"
+                    )
+                iface_path = work / f"child_{k}_interface.binpb"
+                iface_path.write_bytes(
+                    child.physical_interface.SerializeToString(deterministic=True)
+                )
+                expected_path = work / f"child_{k}_expected_identity.binpb"
+                expected_path.write_bytes(
+                    child.expected_identity.SerializeToString(deterministic=True)
+                )
+                cells.append(
+                    f"--child-binding={field_name}|{target_label}|{iface_path}|{expected_path}"
+                )
+            else:
+                cells.append(f"--child-binding={field_name}|{target_label}")
+    bindings_flag = (
+        [f"--schematic-bindings={variant.bindings}"]
+        if variant.bindings is not None
+        else []
+    )
     ran = diagram.bounded(
         [
             str(host),
@@ -138,6 +171,7 @@ def _hosted(
             f"--parameters={variant.parameters}",
             f"--circuit={variant.circuit}",
             f"--pdk-descriptor={variant.descriptor}",
+            *bindings_flag,
             *flags,
             *cells,
         ],

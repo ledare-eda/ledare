@@ -185,7 +185,8 @@ fn placed_as(
     let carried = row_cells::carried(
         &read.declarations,
         &module,
-        &inputs.children,
+        inputs.bindings.as_ref(),
+        &mut inputs.children,
         &inputs.subcells,
         &pdk,
     )
@@ -198,6 +199,7 @@ fn placed_as(
         &found.placed,
         &inputs.package,
         &module,
+        inputs.bindings.as_ref(),
         &mut inputs.children,
         &found.request.subcells,
         &pdk,

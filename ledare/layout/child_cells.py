@@ -82,6 +82,32 @@ def _same_public_semantics(a: ChildCell, b: ChildCell) -> bool:
         raise LayoutError(f"{_label_of(a)} / {_label_of(b)}: {err}") from err
 
 
+def _check_target_label(
+    child: ChildCell,
+    expected: physical_interface_pb2.ExpectedInterfaceIdentity | None = None,
+) -> None:
+    """Verifies that any attached `expected` identity and `physical_interface`
+    agree with `child.target_label` whenever `child.target_label` is set."""
+    if not child.target_label:
+        return
+    if expected is not None and expected.target_label != child.target_label:
+        raise LayoutError(
+            f"{_label_of(child)}: expected interface identity target_label "
+            f"{expected.target_label!r} does not match selected binding "
+            f"target_label {child.target_label!r}"
+        )
+    if (
+        child.physical_interface is not None
+        and child.physical_interface.HasField("identity")
+        and child.physical_interface.identity.target_label != child.target_label
+    ):
+        raise LayoutError(
+            f"{_label_of(child)}: physical interface target_label "
+            f"{child.physical_interface.identity.target_label!r} does not "
+            f"match selected binding target_label {child.target_label!r}"
+        )
+
+
 def _validate_child_interface(
     child: ChildCell,
     expected: physical_interface_pb2.ExpectedInterfaceIdentity,
@@ -89,6 +115,7 @@ def _validate_child_interface(
     """Validates `child.physical_interface` against `child.library` and
     `expected` in Rust, raising `LayoutError` on any mismatch or unchecked
     interface."""
+    _check_target_label(child, expected)
     if child.physical_interface is None:
         raise LayoutError(
             f"{_label_of(child)}: expected interface identity provided without "
@@ -192,6 +219,7 @@ class ChildCells:
         self._made_by_library: dict[bytes, Cell] = {}
 
         for child in cells:
+            _check_target_label(child, child.expected_identity)
             if child.physical_interface is not None:
                 # Validate region / canonicalization eagerly via Rust.
                 _canonical_public_bytes(child.physical_interface, _label_of(child))
@@ -510,13 +538,15 @@ class ChildLayout:
     ledare_block): `field`, the field of the parent's parameters that the
     child fills in, `layout`, the layout of the child's target, `children`,
     those of the children that the child's target declares in turn, and
-    optional canonical `target_label` and resolved `physical_interface`."""
+    optional canonical `target_label`, resolved `physical_interface`, and
+    producer-supplied `expected_identity`."""
 
     field: str
     layout: Drawer
     children: tuple[ChildLayout, ...] = ()
     target_label: str | None = None
     physical_interface: physical_interface_pb2.PhysicalInterface | None = None
+    expected_identity: physical_interface_pb2.ExpectedInterfaceIdentity | None = None
 
 
 def child_layouts(
@@ -561,13 +591,14 @@ class _Chosen:
     field: str | None = None
     target_label: str | None = None
     physical_interface: physical_interface_pb2.PhysicalInterface | None = None
+    expected_identity: physical_interface_pb2.ExpectedInterfaceIdentity | None = None
 
 
-# Which layout draws a block that a parent places, with which the blocks
-# that it places in turn, and the children that its target declares, if
-# its layout is a declared child's: given the parent's block and the
-# child's.
-type _Choose = Callable[[Block, Block], _Chosen | None]
+# Which layout draws an instance of a block that a parent places, with which
+# the blocks that it places in turn, and the children that its target declares,
+# if its layout is a declared child's: given the parent's block, the instance
+# name, and the child's block.
+type _Choose = Callable[[Block, str, Block], _Chosen | None]
 
 
 def drawn(
@@ -616,11 +647,17 @@ def _any(layouts: dict[int, Drawer]) -> _Choose:
     """Any of `layouts`, by the schematic generator that it lays out, at
     any depth."""
 
-    def choose(parent: Block, child: Block) -> _Chosen | None:
-        del parent
+    def choose(parent: Block, instance: str, child: Block) -> _Chosen | None:
         assert child.origin is not None
         layout = layouts.get(id(child.origin.generator))
-        return None if layout is None else _Chosen(layout, choose, ())
+        if layout is None:
+            return None
+        return _Chosen(
+            layout,
+            choose,
+            (),
+            field=parent.child_fields.get(instance),
+        )
 
     return choose
 
@@ -642,11 +679,34 @@ def _child_layouts_agree(a: ChildLayout, b: ChildLayout) -> bool:
 
 def _declared(children: tuple[ChildLayout, ...]) -> _Choose:
     """The layout of the one of `children`, declared by the parent's
-    target, that draws a block that the parent places (`drawn`)."""
+    target, that draws an instance placed by the parent (`drawn`). Uses
+    `Block.child_fields` directly when present, falling back to generator and
+    parameter-equality matching only for hand-crafted blocks without
+    `child_fields`."""
+    by_field = {c.field: c for c in children}
 
-    def choose(parent: Block, child: Block) -> _Chosen | None:
+    def choose(parent: Block, instance: str, child: Block) -> _Chosen | None:
         origin = child.origin
         assert origin is not None
+        declared_field = parent.child_fields.get(instance)
+        if declared_field is not None and declared_field in by_field:
+            chosen = by_field[declared_field]
+            if chosen.layout.schematic is not origin.generator:
+                raise ValueError(
+                    f"{instance} ({child.name}), bound to child field "
+                    f"`{declared_field}`, was built by {origin.generator.name}, "
+                    f"not by {chosen.layout.schematic.name} ({chosen.layout.name})"
+                )
+            return _Chosen(
+                chosen.layout,
+                _declared(chosen.children),
+                chosen.children,
+                field=chosen.field,
+                target_label=chosen.target_label,
+                physical_interface=chosen.physical_interface,
+                expected_identity=chosen.expected_identity,
+            )
+
         found = [c for c in children if c.layout.schematic is origin.generator]
         if not found:
             return None
@@ -675,11 +735,15 @@ def _declared(children: tuple[ChildLayout, ...]) -> _Choose:
             found = held
         chosen = found[0]
         field = (
-            chosen.field
-            if len(found) == 1
-            and given is not None
-            and getattr(given, chosen.field, None) == origin.parameters
-            else None
+            declared_field
+            if declared_field is not None
+            else (
+                chosen.field
+                if len(found) == 1
+                and given is not None
+                and getattr(given, chosen.field, None) == origin.parameters
+                else None
+            )
         )
         return _Chosen(
             chosen.layout,
@@ -688,6 +752,7 @@ def _declared(children: tuple[ChildLayout, ...]) -> _Choose:
             field=field,
             target_label=chosen.target_label,
             physical_interface=chosen.physical_interface,
+            expected_identity=chosen.expected_identity,
         )
 
     return choose
@@ -701,24 +766,27 @@ def _drawn(
 ) -> ChildCells:
     """The cells of the blocks that `block` places, drawn by `choose`, and
     those of `declared`, the children that `block`'s target declares, that
-    the build would give too (`_unplaced`)."""
-    found: dict[tuple[int, bytes], ChildCell] = {}
-    for child in block.blocks.values():
+    the build would give too (`_unplaced`). Each placed occurrence resolves
+    through `choose` (using `Block.child_fields` when present) before
+    deduplicating by `(chosen.field, generator, parameters)` so two child
+    fields sharing identical parameter values keep distinct bindings."""
+    found: dict[tuple[str | None, int, bytes], ChildCell] = {}
+    for instance, child in block.blocks.items():
         origin = child.origin
         if origin is None:
             continue
-        key = _key(origin.generator, origin.parameters)
-        if key in found:
-            continue
-        chosen = choose(block, child)
+        chosen = choose(block, instance, child)
         if chosen is None:
+            continue
+        dedup_key = (chosen.field, *_key(origin.generator, origin.parameters))
+        if dedup_key in found:
             continue
         cell = chosen.layout(
             origin.parameters,
             pdk,
             _drawn(child, pdk, chosen.choose, chosen.children),
         )
-        found[key] = ChildCell(
+        found[dedup_key] = ChildCell(
             origin.generator,
             origin.parameters,
             cell.library(pdk.name),
@@ -726,6 +794,7 @@ def _drawn(
             field=chosen.field,
             target_label=chosen.target_label,
             physical_interface=chosen.physical_interface,
+            expected_identity=chosen.expected_identity,
         )
     return ChildCells([*found.values(), *_unplaced(block, pdk, declared, found)])
 
@@ -734,7 +803,7 @@ def _unplaced(
     block: Block,
     pdk: Pdk,
     declared: tuple[ChildLayout, ...],
-    found: Mapping[tuple[int, bytes], ChildCell],
+    found: Mapping[tuple[str | None, int, bytes], ChildCell],
 ) -> list[ChildCell]:
     """The cells of the children in `declared` that no instance of `block`
     was drawn from (`found`), but whose generator made one of the blocks
@@ -754,8 +823,11 @@ def _unplaced(
         if child.origin is not None
     }
     modules = {child.name for child in block.blocks.values()}
+    drawn_fields = {f for f, _, _ in found if f is not None}
     extra: list[ChildCell] = []
     for declared_child in declared:
+        if declared_child.field in drawn_fields:
+            continue
         generator = declared_child.layout.schematic
         if id(generator) not in placed:
             continue
@@ -769,7 +841,8 @@ def _unplaced(
         ):
             continue
         parameters = getattr(given, declared_child.field)
-        if _key(generator, parameters) in found:
+        key = _key(generator, parameters)
+        if (declared_child.field, *key) in found or (None, *key) in found:
             continue
         child = generator(parameters, pdk)
         cell = declared_child.layout(
@@ -784,16 +857,22 @@ def _unplaced(
         )
         library = cell.library(pdk.name)
         if library.top in modules:
-            extra.append(
-                ChildCell.of_library(
-                    library,
-                    f"{declared_child.layout.name}, drawn in this process "
-                    f"({declared_child.field})",
-                    field=declared_child.field,
-                    target_label=declared_child.target_label,
-                    physical_interface=declared_child.physical_interface,
-                )
+            candidate = ChildCell.of_library(
+                library,
+                f"{declared_child.layout.name}, drawn in this process "
+                f"({declared_child.field})",
+                field=declared_child.field,
+                target_label=declared_child.target_label,
+                physical_interface=declared_child.physical_interface,
+                expected_identity=declared_child.expected_identity,
             )
+            if any(
+                existing.library == library
+                and _same_public_semantics(existing, candidate)
+                for existing in found.values()
+            ):
+                continue
+            extra.append(candidate)
     return extra
 
 

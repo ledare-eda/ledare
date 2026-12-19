@@ -108,7 +108,7 @@ def _two_bit_child(_params: UnitsParameters, pdk: pdks.Pdk) -> Block:
 
 def _two_bit_children() -> ChildCells:
     library = cell_pb2.Library.FromString(_Files.two_bit_cells.read_bytes())
-    return ChildCells([ChildCell.of_library(library, _TWO_BIT_LABEL)])
+    return ChildCells([ChildCell.of_library(library, _TWO_BIT_LABEL, field="two_bit")])
 
 
 _TINY_CELL = schematic_script(
@@ -821,6 +821,7 @@ def layout():
                 ChildCell.of_library(
                     child_drawn.library,
                     "//ledare/tests/capacitor_units_test:tiny_cell",
+                    field="tiny_cell",
                 )
             ]
         )

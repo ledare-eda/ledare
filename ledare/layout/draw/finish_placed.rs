@@ -644,6 +644,7 @@ fn main() -> ExitCode {
         parameters: empty_parameters(),
         tech,
         package,
+        bindings: None,
         children,
         subcells: Vec::new(),
         declarations: Declarations::default(),

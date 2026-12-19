@@ -658,6 +658,8 @@ mod _placement {
         Option<(&'static str, &'static str, String, String)>,
     );
 
+    type ChildBindingArg = (String, String, Option<Vec<u8>>, Option<Vec<u8>>);
+
     /// A drawer's inputs of the rows step, as their bytes, each named by
     /// what it is where it doesn't read.
     struct Drawer {
@@ -671,6 +673,8 @@ mod _placement {
         declarations: Vec<u8>,
         statements: Vec<u8>,
         cells: Vec<Vec<u8>>,
+        bindings: Option<Vec<u8>>,
+        child_bindings: Vec<ChildBindingArg>,
         part: Option<Vec<u8>>,
         subcells: Vec<(Vec<u8>, Vec<u8>)>,
     }
@@ -721,6 +725,31 @@ mod _placement {
         fn circuit(&self) -> Result<rows_step::Named, rows_placing::Failed> {
             Ok(named("the circuit", &self.circuit))
         }
+        fn bindings(&self) -> Result<Option<rows_step::Named>, rows_placing::Failed> {
+            Ok(self
+                .bindings
+                .as_ref()
+                .map(|b| named("the schematic bindings", b)))
+        }
+        fn child_bindings(
+            &self,
+        ) -> Box<dyn Iterator<Item = Result<rows_step::ChildBindingSpec, rows_placing::Failed>> + '_>
+        {
+            Box::new(self.child_bindings.iter().map(
+                |(field, target_label, interface, expected_identity)| {
+                    Ok(rows_step::ChildBindingSpec {
+                        field: field.clone(),
+                        target_label: target_label.clone(),
+                        interface: interface
+                            .as_ref()
+                            .map(|b| Ok(named("a child's physical interface", b))),
+                        expected_identity: expected_identity
+                            .as_ref()
+                            .map(|b| Ok(named("a child's expected interface identity", b))),
+                    })
+                },
+            ))
+        }
         fn pdk_descriptor(&self) -> Result<rows_step::Named, rows_placing::Failed> {
             Ok(named("the PDK's descriptor", &self.pdk))
         }
@@ -745,7 +774,7 @@ mod _placement {
     #[pyfunction]
     #[pyo3(signature = (
         script, block, message, descriptors, parameters, circuit, pdk, declarations,
-        statements, cells, part, subcells,
+        statements, cells, part, subcells, bindings=None, child_bindings=Vec::new(),
     ))]
     #[allow(clippy::too_many_arguments)]
     fn placed_rows<'py>(
@@ -762,6 +791,8 @@ mod _placement {
         cells: Vec<Vec<u8>>,
         part: Option<Vec<u8>>,
         subcells: Vec<(Vec<u8>, Vec<u8>)>,
+        bindings: Option<Vec<u8>>,
+        child_bindings: Vec<ChildBindingArg>,
     ) -> DrawerRows<'py> {
         use rows_step::Parts;
         let drawer = Drawer {
@@ -779,6 +810,8 @@ mod _placement {
             declarations: declarations.to_vec(),
             statements: statements.to_vec(),
             cells,
+            bindings,
+            child_bindings,
             part,
             subcells,
         };

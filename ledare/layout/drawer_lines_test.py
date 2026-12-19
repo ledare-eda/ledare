@@ -72,6 +72,26 @@ class ChildrenGivenTest(unittest.TestCase):
         ):
             children_given([f"--child-cells=//a:child|{path}"])
 
+    def test_child_binding_two_part_attaches_field_and_target(self) -> None:
+        path = self.library("child")
+        (given,) = children_given(
+            [
+                f"--child-cells=//a:child|{path}",
+                "--child-binding=drawn|//a:child",
+            ]
+        )
+        self.assertEqual(given.field, "drawn")
+        self.assertEqual(given.target_label, "//a:child")
+        self.assertIsNone(given.physical_interface)
+        self.assertIsNone(given.expected_identity)
+        with self.assertRaisesRegex(ValueError, "--child-binding"):
+            children_given(
+                [
+                    f"--child-cells=//a:child|{path}",
+                    "--child-binding=drawn|//a:child|only_three",
+                ]
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

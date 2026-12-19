@@ -828,6 +828,7 @@ fn inputs_for(
             ..Default::default()
         },
         children: Children::new([]),
+        bindings: None,
         subcells: Vec::new(),
         declarations,
         statements: Statements {

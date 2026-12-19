@@ -627,22 +627,132 @@ fn project_external_gds_preserves_pins_and_is_refused_by_checked_gates() {
     assert_eq!(iface.ports[1].sites.len(), 1);
     assert_eq!(iface.ports[1].sites[0].layer, "m2");
 
-    // Report is unchecked and failed.
+    // Report is unchecked and failed, and binds candidate_digest.
     assert!(!report.checked);
     assert!(!report.passed);
+    assert_eq!(report.candidate_digest, interface_digest(&iface));
 
     // BOTH validate_child_interface AND validate_for_publication refuse it!
     let expected = expected_identity_of(&iface).unwrap();
+    let pdk_digest = sha256_hex(b"pdk-rules-v1");
     assert!(matches!(
         validate_child_interface(&iface, &tree, &expected),
         Err(InterfaceError::UncheckedInterface { .. })
     ));
     assert!(matches!(
-        validate_for_publication(&iface, &report, &tree, Some(&expected), false),
+        validate_for_publication(&iface, &report, &tree, &pdk_digest, Some(&expected)),
         Err(InterfaceError::UncheckedInterface { .. })
     ));
+
+    // Tampering `identity.unchecked = false` on an ExternalGds projection (with a
+    // matching recomputed expectation) MUST STILL be rejected by BOTH
+    // validate_child_interface and validate_for_publication!
+    let mut tampered = iface.clone();
+    tampered.identity.as_option_mut().unwrap().unchecked = false;
+    tampered.identity.as_option_mut().unwrap().pdk_rules_digest = pdk_digest.clone();
+    let tampered_expected = expected_identity_of(&tampered).unwrap();
     assert!(matches!(
-        validate_for_publication(&iface, &report, &tree, Some(&expected), true),
+        validate_child_interface(&tampered, &tree, &tampered_expected),
         Err(InterfaceError::UncheckedInterface { .. })
+    ));
+
+    // Even stripping identity.external_gds while keeping the ExternalGds tree is refused!
+    let mut stripped_ext = tampered.clone();
+    stripped_ext.identity.as_option_mut().unwrap().external_gds = MessageField::none();
+    let stripped_expected = expected_identity_of(&stripped_ext).unwrap();
+    assert!(matches!(
+        validate_child_interface(&stripped_ext, &tree, &stripped_expected),
+        Err(InterfaceError::UncheckedInterface { .. })
+    ));
+
+    // And attaching identity.external_gds to a Geometry tree with unchecked=false is refused!
+    let geom_tree = make_drawn_tree("ext_macro", "gf180mcuD", 500);
+    let mut geom_with_ext_id = make_checked_interface(&geom_tree, "@@//ext:macro");
+    geom_with_ext_id
+        .identity
+        .as_option_mut()
+        .unwrap()
+        .external_gds = MessageField::some(ExternalGdsIdentity {
+        gds_cell: "ext_macro".to_string(),
+        gds_digest: sha256_hex(&raw_gds),
+        ..Default::default()
+    });
+    let geom_ext_expected = expected_identity_of(&geom_with_ext_id).unwrap();
+    assert!(matches!(
+        validate_child_interface(&geom_with_ext_id, &geom_tree, &geom_ext_expected),
+        Err(InterfaceError::UncheckedInterface { .. })
+    ));
+}
+
+#[test]
+fn validate_for_publication_enforces_checked_gate_candidate_digest_and_pdk_rules() {
+    let tree = make_drawn_tree("inv_pub", "gf180mcuD", 500);
+    let iface = make_checked_interface(&tree, "@@//blocks/inv:inv");
+    let pdk_digest = iface.identity.as_option().unwrap().pdk_rules_digest.clone();
+    let expected = expected_identity_of(&iface).unwrap();
+
+    let report = InterfaceReport {
+        format_version: FORMAT_VERSION,
+        semantics_version: SEMANTICS_VERSION,
+        identity: iface.identity.clone(),
+        passed: true,
+        checked: true,
+        candidate_digest: interface_digest(&iface),
+        summary: "ok".to_string(),
+        ..Default::default()
+    };
+
+    // Valid checked candidate + matching report publishes cleanly.
+    let published = validate_for_publication(&iface, &report, &tree, &pdk_digest, Some(&expected))
+        .expect("valid publication");
+    assert_eq!(interface_digest(&published), interface_digest(&iface));
+
+    // Mutating ANY field (e.g. can_leave_open) after emission breaks candidate_digest!
+    let mut mutated = iface.clone();
+    mutated.ports[0].can_leave_open = !mutated.ports[0].can_leave_open;
+    assert!(matches!(
+        validate_for_publication(&mutated, &report, &tree, &pdk_digest, None),
+        Err(InterfaceError::ReportRejected(_))
+    ));
+
+    // Missing candidate_digest is rejected.
+    let mut no_digest_report = report.clone();
+    no_digest_report.candidate_digest.clear();
+    assert!(matches!(
+        validate_for_publication(&iface, &no_digest_report, &tree, &pdk_digest, None),
+        Err(InterfaceError::ReportRejected(_))
+    ));
+
+    // Mismatched PDK rules digest for the same PDK name is rejected.
+    let other_pdk_digest = sha256_hex(b"other-gf180mcuD-rules");
+    assert!(matches!(
+        validate_for_publication(&iface, &report, &tree, &other_pdk_digest, None),
+        Err(InterfaceError::IdentityMismatch(_))
+    ));
+
+    // Legacy unchecked report (checked=false, passed=false, unchecked=true) is unconditionally refused!
+    let mut legacy_cand = iface.clone();
+    legacy_cand.identity.as_option_mut().unwrap().unchecked = true;
+    let legacy_report = InterfaceReport {
+        format_version: FORMAT_VERSION,
+        semantics_version: SEMANTICS_VERSION,
+        identity: legacy_cand.identity.clone(),
+        passed: false,
+        checked: false,
+        candidate_digest: interface_digest(&legacy_cand),
+        summary: "legacy".to_string(),
+        ..Default::default()
+    };
+    assert!(matches!(
+        validate_for_publication(&legacy_cand, &legacy_report, &tree, &pdk_digest, None),
+        Err(InterfaceError::UncheckedInterface { .. })
+    ));
+
+    // Failed checked report (checked=true, passed=false) is refused.
+    let mut failed_report = report.clone();
+    failed_report.passed = false;
+    assert!(matches!(
+        validate_for_publication(&iface, &failed_report, &tree, &pdk_digest, None),
+        Err(InterfaceError::ReportRejected(_))
     ));
 }

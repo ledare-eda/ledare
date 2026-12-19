@@ -369,7 +369,9 @@ class ResistorPreampLayoutTest(unittest.TestCase):
         # can't pick one, are passed through (`pass_through`).
         pdk = pdk_testing.load(_PDK)
         built = cell_pb2.Library.FromString(_Files.cells.read_bytes())
-        children = ChildCells([ChildCell.of_library(built, "the preamplifier's build")])
+        children = ChildCells(
+            [ChildCell.of_library(built, "the preamplifier's build", field="preamp")]
+        )
         drawn = diagram_drawer.DiagramLayout(
             parent, _Files.parent, _Files.programs
         ).draw(params(), pdk, children)
@@ -393,7 +395,9 @@ class ResistorPreampLayoutTest(unittest.TestCase):
         # each pin's run and via are asserted.
         pdk = pdk_testing.load(_PDK)
         built = cell_pb2.Library.FromString(_Files.cells.read_bytes())
-        children = ChildCells([ChildCell.of_library(built, "the preamplifier's build")])
+        children = ChildCells(
+            [ChildCell.of_library(built, "the preamplifier's build", field="preamp")]
+        )
         drawn = script_drawer.ScriptLayout(
             parent,
             _Files.supply_parent,
@@ -438,7 +442,9 @@ def _diagram_parent() -> Cell:
     """The diagram parent (resistor_preamp_parent.stk) drawn around the
     cell that the build drew."""
     built = cell_pb2.Library.FromString(_Files.cells.read_bytes())
-    children = ChildCells([ChildCell.of_library(built, "the preamplifier's build")])
+    children = ChildCells(
+        [ChildCell.of_library(built, "the preamplifier's build", field="preamp")]
+    )
     return (
         diagram_drawer.DiagramLayout(parent, _Files.parent, _Files.programs)
         .draw(params(), pdk_testing.load(_PDK), children)
@@ -451,7 +457,9 @@ def _supply_parent() -> Cell:
     joins both pins of each supply, drawn around the cell that the build
     drew."""
     built = cell_pb2.Library.FromString(_Files.cells.read_bytes())
-    children = ChildCells([ChildCell.of_library(built, "the preamplifier's build")])
+    children = ChildCells(
+        [ChildCell.of_library(built, "the preamplifier's build", field="preamp")]
+    )
     return (
         script_drawer.ScriptLayout(
             parent, _Files.supply_parent, _Files.host, draw_program=_Files.programs.draw

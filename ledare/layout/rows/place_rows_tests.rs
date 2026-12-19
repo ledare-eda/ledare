@@ -131,3 +131,42 @@ fn a_refusal_names_the_block_its_process_and_its_diagram() {
         format!("{BLOCK}: the rows that its stick diagram declares can't be placed:\nwhy")
     );
 }
+
+#[test]
+fn child_binding_flags_parse_two_part_and_four_part_and_check_count() {
+    let base: Vec<String> = FLAGS.iter().map(|f| format!("{f}=x")).collect();
+    let with = |extra: &[&str]| {
+        let mut all = base.clone();
+        all.extend(extra.iter().map(|a| a.to_string()));
+        flags(all)
+    };
+    let parsed = with(&[
+        "--cells=a.binpb",
+        "--cells=b.binpb",
+        "--child-binding=first|//pkg:a",
+        "--child-binding=second|//pkg:b|b_iface.binpb|b_ident.binpb",
+    ])
+    .expect("2-part and 4-part bindings");
+    assert_eq!(parsed.child_bindings.len(), 2);
+    assert_eq!(parsed.child_bindings[0].field, "first");
+    assert_eq!(parsed.child_bindings[0].interface_path, None);
+    assert_eq!(
+        parsed.child_bindings[1].interface_path.as_deref(),
+        Some("b_iface.binpb")
+    );
+    assert_eq!(
+        parsed.child_bindings[1].expected_identity_path.as_deref(),
+        Some("b_ident.binpb")
+    );
+    // Count mismatch with --cells is refused.
+    assert!(
+        with(&[
+            "--cells=a.binpb",
+            "--child-binding=a|//a",
+            "--child-binding=b|//b"
+        ])
+        .is_err()
+    );
+    // 3-part value is refused.
+    assert!(with(&["--cells=a.binpb", "--child-binding=a|//a|only_three"]).is_err());
+}

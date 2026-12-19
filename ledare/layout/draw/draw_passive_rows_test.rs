@@ -455,6 +455,7 @@ fn try_place(
         parameters: empty_parameters(),
         tech,
         package,
+        bindings: None,
         children: Children::new([]),
         subcells: Vec::new(),
         declarations,

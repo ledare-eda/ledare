@@ -64,9 +64,13 @@ action, the children alone, which say whose cells hold its wires; its own
 cells that the child's layout action drew there, which the parent's layout
 action places (from the child's `name_<pdk>_gds`), for a parent with a
 layout, else empty; `physical_interfaces`, a dict from each of the child's
-processes to the File of its validated published PhysicalInterface there
-(having the exact same PDK keys as `cells`, empty for a block without a
-layout); `circuits`, a dict from each of the child's processes to the File of its
+processes to the File of its validated published PhysicalInterface there, or
+None for a legacy layout without checked interface declarations (having the
+exact same PDK keys as `cells`, empty for a block without a layout);
+`interface_identities`, a dict from each of the child's processes to the File
+of its producer-generated ExpectedInterfaceIdentity there, or None for a legacy
+layout (having the exact same PDK keys as `cells` and `physical_interfaces`);
+`circuits`, a dict from each of the child's processes to the File of its
 circuit from its schematic there, which the front end's action of the
 parent's schematic file reads (from the child's
 `name_<pdk>_schematic_circuit`); and `symbols`, a dict from each of the

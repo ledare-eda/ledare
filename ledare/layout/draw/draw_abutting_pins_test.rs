@@ -230,6 +230,7 @@ fn placed_pair(pdk_env: &str, edges: &[(&str, port::Edge)], tag: &str) -> (Drawi
         parameters: empty_parameters(),
         tech,
         package,
+        bindings: None,
         children: Children::new([]),
         subcells: Vec::new(),
         declarations,

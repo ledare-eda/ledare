@@ -20,18 +20,25 @@
 //! as the build does, and neither path can drift from the other
 //! (proposals/done/layout_in_rust.md, step 8d).
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use buffa::{Message, MessageField};
 use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::DynamicMessage;
 use cell_rust_proto::ledare::Library;
-use circuit_rust_proto::ledare::Package;
+use child_cells::{Child, ChildBinding, Children};
+use circuit_rust_proto::ledare::{Module, Package, module};
+use declarations_rust_proto::ledare::procedural::SchematicBindings;
 use ledare_literals::quoted;
 use part_rust_proto::ledare::stick::Part;
 use pdk_rust_proto::ledare::Pdk;
+use physical_interface_rust_proto::ledare::{ExpectedInterfaceIdentity, PhysicalInterface};
 use placement_rust_proto::ledare::rows as message;
-use rows_placing::{Carried, Failed, Form, Inputs, Placement, placement};
+use rows::declarations::{instances_repr, located};
+use rows::messages::native_of;
+use rows::native::Native;
+use rows_placing::{Carried, Failed, Form, Inputs, Placement, place, placement, read};
 use stated_parameters::message_of;
 use tech::Tech;
 
@@ -57,6 +64,15 @@ pub struct Called {
     pub cells: Result<Named, Failed>,
 }
 
+/// Field-keyed metadata accompanying one child's cells entry in
+/// [`Source::child_bindings`].
+pub struct ChildBindingSpec {
+    pub field: String,
+    pub target_label: String,
+    pub interface: Option<Result<Named, Failed>>,
+    pub expected_identity: Option<Result<Named, Failed>>,
+}
+
 /// The step's inputs, each read where the step reads it, so that what
 /// doesn't read fails in its turn, as place_rows' did: what declares the
 /// rows, the block's label, which refusals name, and each input.
@@ -76,6 +92,15 @@ pub trait Source {
     /// as the step comes to it.
     fn subcells(&self) -> Box<dyn Iterator<Item = Result<Called, Failed>> + '_>;
     fn circuit(&self) -> Result<Named, Failed>;
+    /// Optional schematic instance-to-field bindings (`SchematicBindings`).
+    fn bindings(&self) -> Result<Option<Named>, Failed> {
+        Ok(None)
+    }
+    /// Optional field-keyed child bindings, 1-to-1 with [`Source::cells`] when
+    /// non-empty.
+    fn child_bindings(&self) -> Box<dyn Iterator<Item = Result<ChildBindingSpec, Failed>> + '_> {
+        Box::new(std::iter::empty())
+    }
     fn pdk_descriptor(&self) -> Result<Named, Failed>;
     fn declarations(&self) -> Result<Named, Failed>;
     fn statements(&self) -> Result<Named, Failed>;
@@ -130,9 +155,23 @@ pub fn placed(source: &dyn Source) -> Result<Placement, Failure> {
     parameters
         .merge_with_options(&given.bytes, &build_decode::options())
         .map_err(|e| Failed::Unreadable(format!("{}: {e}", given.name)))?;
-    let mut cells: Vec<Library> = Vec::new();
+    let mut raw_cells: Vec<(Named, Library)> = Vec::new();
     for given in source.cells() {
-        cells.push(decoded(&given?)?);
+        let named = given?;
+        let library: Library = decoded(&named)?;
+        raw_cells.push((named, library));
+    }
+    let mut binding_specs: Vec<ChildBindingSpec> = Vec::new();
+    for spec in source.child_bindings() {
+        binding_specs.push(spec?);
+    }
+    if !binding_specs.is_empty() && binding_specs.len() != raw_cells.len() {
+        return Err(Failed::Unreadable(format!(
+            "child bindings count ({}) does not match child cells count ({})",
+            binding_specs.len(),
+            raw_cells.len()
+        ))
+        .into());
     }
     let part: Option<Part> = source.part()?.as_ref().map(decoded).transpose()?;
     // The subcells' parts and cells, which the placement places as the
@@ -140,25 +179,206 @@ pub fn placed(source: &dyn Source) -> Result<Placement, Failure> {
     // (`instances::PAIRED_TURN`).
     let subcells = subcells(source.subcells(), part.as_ref())?;
     let package: Package = decoded(&source.circuit()?)?;
+    let bindings: Option<SchematicBindings> =
+        source.bindings()?.as_ref().map(decoded).transpose()?;
     let rules: Pdk = decoded(&source.pdk_descriptor()?)?;
     let tech = Tech::new(rules).map_err(Failure::Rules)?;
-    Ok(placement(
-        &Inputs {
-            block: source.block(),
-            parameters: &parameters,
-            package: &package,
-            tech: &tech,
-            declarations: &decoded(&source.declarations()?)?,
-            statements: &decoded(&source.statements()?)?,
-            part: part.as_ref(),
-            form: source.form(),
-        },
+    let declarations: message::Declarations = decoded(&source.declarations()?)?;
+    let statements = decoded(&source.statements()?)?;
+    let inputs = Inputs {
+        block: source.block(),
+        parameters: &parameters,
+        package: &package,
+        tech: &tech,
+        declarations: &declarations,
+        statements: &statements,
+        part: part.as_ref(),
+        form: source.form(),
+    };
+    if bindings.is_none() && binding_specs.is_empty() {
+        let cells = raw_cells.into_iter().map(|(_, lib)| lib).collect();
+        return Ok(placement(
+            &inputs,
+            Carried {
+                cells,
+                modules: true,
+                subcells,
+            },
+        )?);
+    }
+    let mut children = build_children(raw_cells, binding_specs)?;
+    let read_rows = read(&inputs)?;
+    let cells = resolve_carried_cells(
+        &read_rows.declarations,
+        &package,
+        bindings.as_ref(),
+        &mut children,
+        &tech.pdk().name,
+    )?;
+    Ok(place(
+        &inputs,
+        read_rows,
         Carried {
             cells,
             modules: true,
             subcells,
         },
     )?)
+}
+
+/// Builds a [`Children`] lookup table from the raw child cell libraries and
+/// their 1-to-1 [`ChildBindingSpec`] metadata (if supplied).
+fn build_children(
+    raw_cells: Vec<(Named, Library)>,
+    binding_specs: Vec<ChildBindingSpec>,
+) -> Result<Children, Failed> {
+    if binding_specs.is_empty() {
+        let entries = raw_cells
+            .into_iter()
+            .map(|(named, library)| Child::new(library, named.bytes, named.name));
+        return Ok(Children::new(entries));
+    }
+    let mut entries = Vec::with_capacity(raw_cells.len());
+    for ((named, library), spec) in raw_cells.into_iter().zip(binding_specs) {
+        let label = if spec.target_label.is_empty() {
+            named.name
+        } else {
+            format!("{}'s layout", spec.target_label)
+        };
+        if spec.field.is_empty() && spec.interface.is_none() && spec.expected_identity.is_none() {
+            entries.push(Child::new(library, named.bytes, label));
+            continue;
+        }
+        let interface: Option<PhysicalInterface> = spec
+            .interface
+            .transpose()?
+            .as_ref()
+            .map(decoded)
+            .transpose()?;
+        let expected: Option<ExpectedInterfaceIdentity> = spec
+            .expected_identity
+            .transpose()?
+            .as_ref()
+            .map(decoded)
+            .transpose()?;
+        entries.push(Child::with_binding(
+            library,
+            named.bytes,
+            label,
+            ChildBinding {
+                field: spec.field,
+                target_label: spec.target_label,
+                interface,
+                expected,
+            },
+        ));
+    }
+    Ok(Children::new(entries))
+}
+
+/// Resolves every placed child instance in `declarations` through `bindings`
+/// (`SchematicBindings.instances -> child_field -> Children::of_field`),
+/// checking PDK, module, target label, and checked physical interfaces, and
+/// returns the deduplicated `Library` list carried into `rows_placing::place`.
+fn resolve_carried_cells(
+    declarations: &message::Declarations,
+    package: &Package,
+    bindings: Option<&SchematicBindings>,
+    children: &mut Children,
+    pdk: &str,
+) -> Result<Vec<Library>, Failed> {
+    let Some(top_module): Option<&Module> = package.modules.iter().find(|m| m.name == package.top)
+    else {
+        return Ok(Vec::new());
+    };
+    let name = top_module.name.as_str();
+    let modules: HashMap<&str, &str> = match &top_module.body {
+        Some(module::Body::Netlist(netlist)) => netlist
+            .instances
+            .iter()
+            .map(|i| (i.name.as_str(), i.module.as_str()))
+            .collect(),
+        _ => HashMap::new(),
+    };
+    let mut found: Vec<(String, usize)> = Vec::new();
+    for row in declarations.frames.iter().flat_map(|frame| &frame.rows) {
+        let Native::Instances(insts) = native_of(row) else {
+            continue;
+        };
+        for instance in insts.names() {
+            let Some(&of) = modules.get(instance.as_str()) else {
+                continue;
+            };
+            let resolved =
+                resolve_instance(&instance, of, pdk, bindings, children).map_err(|error| {
+                    Failed::Refused(format!(
+                        "{name}: {}",
+                        located(
+                            &insts.source,
+                            &format!("{}: {error}", instances_repr(&insts))
+                        )
+                    ))
+                })?;
+            match found.iter_mut().find(|(n, _)| *n == instance) {
+                Some(entry) => entry.1 = resolved,
+                None => found.push((instance, resolved)),
+            }
+        }
+    }
+    let mut tops: Vec<(&str, &str, &Library)> = Vec::new();
+    let mut cells = Vec::new();
+    for (instance, at) in &found {
+        let child = children.child(*at);
+        let Some(library) = child.library() else {
+            return Err(Failed::Unreadable(format!(
+                "{}: its cells were refused",
+                child.source()
+            )));
+        };
+        if let Some(&(_, prev_label, prev_lib)) = tops.iter().find(|(t, _, _)| *t == child.top()) {
+            if prev_lib != library {
+                return Err(Failed::Refused(format!(
+                    "{name}: {instance}: the cells given of its module, {}, differ, from \
+                     {prev_label} and from {}, and a layout holds one cell of a name: two \
+                     different cells are named {}",
+                    child.top(),
+                    child.label(),
+                    child.top()
+                )));
+            }
+            continue;
+        }
+        tops.push((child.top(), child.label(), library));
+        cells.push(library.clone());
+    }
+    Ok(cells)
+}
+
+fn resolve_instance(
+    instance: &str,
+    module: &str,
+    pdk: &str,
+    bindings: Option<&SchematicBindings>,
+    children: &mut Children,
+) -> Result<usize, String> {
+    if let Some(bindings) = bindings {
+        let Some(ib) = bindings.instances.iter().find(|ib| ib.name == instance) else {
+            return Err(format!(
+                "{instance} ({module}): schematic bindings do not declare an instance entry for \
+                 `{instance}`"
+            ));
+        };
+        if !ib.child_field.is_empty() {
+            return children.of_field(instance, &ib.child_field, module, pdk);
+        }
+        if children.has_field_bindings() {
+            return Err(format!(
+                "{instance} ({module}): schematic bindings have an empty child_field for \
+                 `{instance}` while explicit child bindings were provided"
+            ));
+        }
+    }
+    children.of_module(instance, module, pdk)
 }
 
 /// The bytes of the `ledare.rows.Rows` that `placement` placed, as

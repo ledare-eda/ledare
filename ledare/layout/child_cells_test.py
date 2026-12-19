@@ -176,8 +176,12 @@ class ChildCellsTest(unittest.TestCase):
         and what its build drew."""
         p = testing.parameters(self.pdk.name)
         given = ChildCells(
-            ChildCell.of_library(_library(um, self.pdk), f"the stage's, {um} um")
-            for um in (1, 2)
+            ChildCell.of_library(
+                stage_layout(getattr(p, field_name), self.pdk).library(self.pdk.name),
+                f"the stage's, {field_name}",
+                field=field_name,
+            )
+            for field_name in ("first", "second")
         )
         placed = chain_layout.draw(p, self.pdk, given).cell
         drawn = testing.draw(self.pdk)
@@ -338,12 +342,28 @@ class ChildCellsTest(unittest.TestCase):
             },
         )
         chain_layout.draw(p, self.pdk, cells)
+        # With Block.child_fields populated, equal parameters across `first` and
+        # `second` resolve unambiguously to their respective declared layouts.
+        equal_cells = child_cells.drawn(
+            chain(_chain(2, 2, self.pdk), self.pdk), self.pdk, declared
+        )
+        self.assertEqual(
+            equal_cells.binding_for_field("first").source,
+            f"{stage_layout.name}, drawn in this process",
+        )
+        self.assertEqual(
+            equal_cells.binding_for_field("second").source,
+            f"{low_offset_layout.name}, drawn in this process",
+        )
+        # Fallback for hand-crafted Blocks without child_fields still refuses
+        # ambiguous parameter-equality matches.
+        bare_equal = dataclasses.replace(
+            chain(_chain(2, 2, self.pdk), self.pdk), _child_fields={}
+        )
         with self.assertRaisesRegex(
             ValueError, "more than one of those fields holds the parameters"
         ):
-            child_cells.drawn(
-                chain(_chain(2, 2, self.pdk), self.pdk), self.pdk, declared
-            )
+            child_cells.drawn(bare_equal, self.pdk, declared)
         # The parameters of a stage placed alone have no such fields.
         with self.assertRaisesRegex(
             ValueError,
@@ -417,6 +437,7 @@ class ChildCellsTest(unittest.TestCase):
                             Styled(width=width, stage=stage), self.pdk
                         ).library(self.pdk.name),
                         f"the styled inverter, stage={stage}",
+                        field="second",
                     )
                 ]
             )
@@ -782,11 +803,68 @@ class ChildCellsTest(unittest.TestCase):
                 ]
             )
 
+        # Tampering `unchecked = False` on an ExternalGds projection (with a
+        # matching recomputed expectation) MUST STILL be rejected by both the
+        # PyO3 binding and ChildCells.
+        tampered_ext = physical_interface_pb2.PhysicalInterface()
+        tampered_ext.CopyFrom(ext_iface)
+        tampered_ext.identity.unchecked = False
+        tampered_ext_bytes = tampered_ext.SerializeToString(deterministic=True)
+        tampered_ext_expected = physical_interface_pb2.ExpectedInterfaceIdentity(
+            target_label="@@//ext:macro",
+            pdk=self.pdk.name,
+            interface_digest=_physical_interface.interface_digest(tampered_ext_bytes),
+            top_cell="ext_macro",
+            cell_fingerprint=tampered_ext.identity.cell_fingerprint,
+        )
+        with self.assertRaisesRegex(ValueError, "external GDS"):
+            _physical_interface.validate_child_interface(
+                tampered_ext_bytes,
+                ext_lib.SerializeToString(deterministic=True),
+                tampered_ext_expected.SerializeToString(deterministic=True),
+            )
+        with self.assertRaisesRegex(LayoutError, "external GDS"):
+            ChildCells(
+                [
+                    ChildCell.of_library(
+                        ext_lib,
+                        "@@//ext:macro's layout",
+                        field="ext",
+                        target_label="@@//ext:macro",
+                        physical_interface=tampered_ext,
+                        expected_identity=tampered_ext_expected,
+                    )
+                ]
+            )
+
+        # Swapping an entire self-consistent (interface, expected_identity) pair
+        # belonging to another target onto a binding with a different selected
+        # target_label is rejected.
+        iface_b, expected_b = self._checked_interface(
+            lib,
+            "@@//pkg:stage_other",
+            physical_interface_pb2.CONNECT_FORM_ANY_OF,
+        )
+        with self.assertRaisesRegex(LayoutError, "target_label"):
+            ChildCells(
+                [
+                    ChildCell.of_library(
+                        lib,
+                        "@@//pkg:stage_selected's layout",
+                        field="first",
+                        target_label="@@//pkg:stage_selected",
+                        physical_interface=iface_b,
+                        expected_identity=expected_b,
+                    )
+                ]
+            )
+
     def test_drawn_rejects_competing_policies_on_identical_layout_and_params(
         self,
     ) -> None:
         """Two ChildLayouts with the same Drawer and parameters but different
-        policies fail naming competing target labels."""
+        policies fail naming competing target labels when Block.child_fields is
+        absent (legacy hand-crafted Block fallback)."""
         lib = _library(2, self.pdk)
         iface_all, _ = self._checked_interface(
             lib,
@@ -812,12 +890,123 @@ class ChildCellsTest(unittest.TestCase):
                 physical_interface=iface_one,
             ),
         )
+        # Hand-crafted Block without child_fields falls back to parameter
+        # matching and refuses ambiguity.
+        bare_block = dataclasses.replace(
+            chain(_chain(2, 2, self.pdk), self.pdk), _child_fields={}
+        )
         with self.assertRaisesRegex(
             ValueError, r"@@//pkg:stage_strict.*@@//pkg:stage_relaxed"
         ):
-            child_cells.drawn(
-                chain(_chain(2, 2, self.pdk), self.pdk), self.pdk, declared
+            child_cells.drawn(bare_block, self.pdk, declared)
+
+    def test_drawn_uses_block_child_fields_before_deduplication(self) -> None:
+        """When Block.child_fields is populated, two child fields sharing
+        identical parameter values with distinct ChildLayouts resolve
+        unambiguously to their exact declared fields without colliding."""
+        lib = _library(2, self.pdk)
+        iface_strict, expected_strict = self._checked_interface(
+            lib,
+            "@@//pkg:stage_strict",
+            physical_interface_pb2.CONNECT_FORM_ALL_OF,
+        )
+        iface_relaxed, expected_relaxed = self._checked_interface(
+            lib,
+            "@@//pkg:stage_relaxed",
+            physical_interface_pb2.CONNECT_FORM_ANY_OF,
+        )
+        declared = (
+            ChildLayout(
+                "first",
+                stage_layout,
+                target_label="@@//pkg:stage_strict",
+                physical_interface=iface_strict,
+                expected_identity=expected_strict,
+            ),
+            ChildLayout(
+                "second",
+                stage_layout,
+                target_label="@@//pkg:stage_relaxed",
+                physical_interface=iface_relaxed,
+                expected_identity=expected_relaxed,
+            ),
+        )
+        # `chain` is built with schematic_script and binds X1 -> "first",
+        # X2 -> "second", even when both fields carry identical parameters (2, 2).
+        block = chain(_chain(2, 2, self.pdk), self.pdk)
+        self.assertEqual(dict(block.child_fields), {"X1": "first", "X2": "second"})
+        drawn_cells = child_cells.drawn(block, self.pdk, declared)
+        self.assertEqual(
+            drawn_cells.binding_for_field("first").target_label,
+            "@@//pkg:stage_strict",
+        )
+        self.assertEqual(
+            drawn_cells.binding_for_field("second").target_label,
+            "@@//pkg:stage_relaxed",
+        )
+        self.assertEqual(
+            drawn_cells.binding_for_field("first").expected_identity,
+            expected_strict,
+        )
+        self.assertEqual(
+            drawn_cells.binding_for_field("second").expected_identity,
+            expected_relaxed,
+        )
+
+    def test_diagram_variant_files_populates_complete_schematic_bindings(self) -> None:
+        """diagram.variant_files writes SchematicBindings with instances,
+        child_fields, open_pins, no_connect ports, and port_group_order."""
+        import tempfile
+        from pathlib import Path
+
+        from ledare.layout.stick import diagram
+        from ledare.schematic.procedural import declarations_pb2
+        from ledare.schematic.procedural.testing import build_script
+
+        leaf = build_script(
+            "leaf",
+            """
+            ports([inp("a"), out("y"), out("aux"), ground("vss")])
+            nmos("M1", "core", d = "y", g = "a", s = "vss", b = "vss", w = 1000, l = 280)
+            nmos("M2", "core", d = "aux", g = "a", s = "vss", b = "vss", w = 1000, l = 280)
+            """,
+            self.pdk,
+        )
+        parent = build_script(
+            "parent",
+            """
+            ports([
+                port_group("sig", [inp("a"), out("y")]),
+                out("unused_port", no_connect = True),
+                port_group("pwr", [ground("vss")]),
+            ])
+            instance("U1", child("primary"), a = "a", y = "y", aux = no_connect(), vss = "vss")
+            """,
+            self.pdk,
+            children={"primary": leaf},
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            variant = diagram.variant_files(
+                parent, self.pdk, _chain(1, 2, self.pdk), Path(tmp), "parent"
             )
+            assert variant.bindings is not None
+            bindings = declarations_pb2.SchematicBindings.FromString(
+                variant.bindings.read_bytes()
+            )
+        self.assertEqual(bindings.module, parent.module.name)
+        self.assertEqual(list(bindings.port_group_order), ["sig", "pwr"])
+        ports_by_name = {pb.name: pb for pb in bindings.ports}
+        self.assertFalse(ports_by_name["a"].no_connect)
+        self.assertEqual(ports_by_name["a"].group, "sig")
+        self.assertTrue(ports_by_name["unused_port"].no_connect)
+        self.assertEqual(ports_by_name["vss"].group, "pwr")
+        self.assertEqual(len(bindings.instances), 1)
+        inst = bindings.instances[0]
+        self.assertEqual(inst.name, "U1")
+        self.assertEqual(inst.child_field, "primary")
+        self.assertEqual(len(inst.open_pins), 1)
+        self.assertEqual(inst.open_pins[0].pin, "aux")
+        self.assertEqual(inst.open_pins[0].net, "U1.aux")
 
 
 if __name__ == "__main__":

@@ -4095,62 +4095,108 @@ plus `ExternalGdsIdentity` for external GDS projections), `outline`, schematic
 canonical-slab `Site` regions (`straight_orientation`, optional
 `DesignatedConductor`, direct `origins`), `guarantees`, and `requirements` —
 with zero source spans, zero local filesystem paths, zero diagnostic prose, zero
-report evidence, and zero protobuf map fields. `CanonicalRegion` represents
-arbitrary orthogonal unions as disjoint sorted vertical slabs with strictly
-disjoint merged y-intervals and coalesced adjacent identical slabs so
-subdivision-equivalent regions are byte-identical across all 8 orthogonal
-transforms. `canonical_public_bytes` normalizes regions and excludes only target
-identity (`identity.target_label`) while keeping `declarations_digest` (computed
-without `target_label`), ordering, origins, policy, guarantees, requirements,
-and child interface digests significant; Python `child_cells.py` delegates
-canonical public comparison, digests, validation, and `ExternalGds` projection
-to Rust through `//ledare/layout/model:physical_interface_extension` rather than
-reimplementing protobuf field comparison in Python. `project_external_gds` reads
+report evidence, and zero protobuf map fields. `InterfaceReport` binds to its
+exact emitted candidate through `candidate_digest` (the SHA-256 hex digest of
+the full deterministic `PhysicalInterface`), so mutating any field after
+emission (such as `can_leave_open`, ports, sites, guarantees, or requirements)
+invalidates the report. `CanonicalRegion` represents arbitrary orthogonal unions
+as disjoint sorted vertical slabs with strictly disjoint merged y-intervals and
+coalesced adjacent identical slabs so subdivision-equivalent regions are
+byte-identical across all 8 orthogonal transforms. `canonical_public_bytes`
+normalizes regions and excludes only target identity (`identity.target_label`)
+while keeping `declarations_digest` (computed over raw authored declaration
+bytes before region normalization, excluding `identity` and spans), ordering,
+origins, policy, guarantees, requirements, and child interface digests
+significant; Python `child_cells.py` delegates canonical public comparison,
+digests, validation, and `ExternalGds` projection to Rust through
+`//ledare/layout/model:physical_interface_extension` rather than reimplementing
+protobuf field comparison in Python. `project_external_gds` reads
 `ExternalGds.pins` through `cell_box::pins`, preserves every declared pin
 rectangle, layer, net, and GDS digest, marks `identity.unchecked = true` and
 `report.checked = false`, and both `validate_child_interface` and
-`validate_for_publication` unconditionally refuse unchecked `ExternalGds`
-projections. Report messages use `InterfaceCheckEntry` /
-`InterfaceCheckEntryKind` / `InterfaceCheckStatus` to avoid colliding with
-`ledare/pdk/list.proto`'s `ledare.CheckEntry` in Python's shared
-`package ledare` descriptor pool. *Rejected:* embedding source spans or check
-reports in `PhysicalInterface` (breaks cache stability on comment edits and
-couples consumption to diagnostics); storing raw authored rectangles without
-slab canonicalization (fails subdivision invariance); duplicating interface
-comparison logic in Python (`child_cells.py` and Rust `child_cells.rs` would
-drift); silently treating `ExternalGds` cells as checked contracts.
+`validate_for_publication` unconditionally refuse any `ExternalGds` cell body or
+`identity.external_gds` marker — even if `identity.unchecked` is cleared. Report
+messages use `InterfaceCheckEntry` / `InterfaceCheckEntryKind` /
+`InterfaceCheckStatus` to avoid colliding with `ledare/pdk/list.proto`'s
+`ledare.CheckEntry` in Python's shared `package ledare` descriptor pool.
+*Rejected:* embedding source spans or check reports in `PhysicalInterface`
+(breaks cache stability on comment edits and couples consumption to
+diagnostics); storing raw authored rectangles without slab canonicalization
+(fails subdivision invariance); duplicating interface comparison logic in Python
+(`child_cells.py` and Rust `child_cells.rs` would drift); trusting
+`identity.unchecked == false` alone without independently refusing `ExternalGds`
+bodies and markers; letting post-emission edits bypass `InterfaceReport`
+validation by omitting `candidate_digest`.
 
-**Schematic instance bindings (`SchematicBindings`) are span-free and
-label-free, child-cell bindings stay distinct per
-`(field, target_label, PhysicalInterface)` while sharing parsed `Tree` geometry,
-and `block_layout` gates publication behind separate emit and validate actions
-with zero edge to child checks.** `script_circuit` writes deterministic
+**Schematic instance bindings (`SchematicBindings`) drive field-keyed placement
+and interface resolution, producer-generated `ExpectedInterfaceIdentity` files
+bind every consumed child interface, and `block_layout` enforces a strict
+checked-only publication gate alongside legacy geometry-only compatibility.**
+`script_circuit` (and in-process `diagram.variant_files`) writes deterministic
 `SchematicBindings` (`module`, port `no_connect`/group bindings,
 `port_group_order`, and instance-to-`child_field`/open-pin bindings) alongside
 `circuit` and `images` so comment and whitespace edits in `.schi` and
-`.schi.star` leave `bindings.binpb` byte-identical. Both Rust
-`child_cells::Children` and Python `child_cells.ChildCells` share parsed cell
-geometry across byte-identical libraries while preserving distinct
-`(field, target_label, PhysicalInterface)` bindings, checking canonical public
-semantics before deduplicating and refusing ambiguous unqualified lookups naming
-competing target labels. `_BlockCellsInfo` and `_children_of` key children by
-canonical repository-qualified `Label` (so cross-repository blocks never
-collide) and require `cells` and `physical_interfaces` PDK dicts to carry
-identical keys (including empty dicts for layoutless blocks). `block_layout`
-splits interface production into `LedarePhysicalInterfaceEmit` (always writing
-`interface_candidate` and `interface_report` exposed in `OutputGroupInfo` and
-manual inspection `filegroup`s even when checks fail, so viewers never require
-validation success) and `LedarePhysicalInterfaceValidate` (publishing
-`<name>_<pdk>_physical_interface.binpb` only on success), and neither layout
-actions nor `physical_interface_tool` depend on any child's matching judgment,
-bench, simulation, LVS, extraction, or sign-off targets. *Rejected:* keying
-`_BlockCellsInfo` by repository-less `block` strings (collides across external
-repositories); combining emit and validate into one failing action (blocks
-inspecting `InterfaceReport` on failure); passing `physical_interface` as an
-input to `layout_view` (couples interactive inspection to validation success);
-putting `physical_interface` in `layout_gds`'s `_validation` output group
-(breaks existing `_validation` contracts instead of exposing it on
-`LedareCellsInfo`).
+`.schi.star` leave `bindings.binpb` byte-identical. Placement and drawing tools
+(`place_rows`, `script_layout`, `draw`, and Python `child_cells.drawn`) retain
+`SchematicBindings` and field-keyed child bindings (`--child-binding`),
+resolving every placed instance through
+`bindings.instances -> child_field -> Children::of_field` (and
+`Block.child_fields` before deduplication in Python) rather than falling back to
+unqualified module matching, and rejecting missing or mismatched fields,
+mismatched `target_label`s on swapped `(interface, expectation)` pairs, and
+competing policies on identical geometry. Both Rust `child_cells::Children` and
+Python `child_cells.ChildCells` share parsed cell geometry across byte-identical
+libraries while preserving distinct
+`(field, target_label, PhysicalInterface, ExpectedInterfaceIdentity)` bindings.
+`_BlockCellsInfo`, `LedareCellsInfo`, `LedareLayoutInfo`, and `_children_of` key
+children by canonical repository-qualified `Label` (so cross-repository blocks
+never collide) and require `cells`, `physical_interfaces`, and
+`interface_identities` PDK dicts to carry identical keys (empty dicts for
+layoutless blocks; `None` values for legacy blocks; `File` values for checked
+blocks). `block_layout` separates checked publication from legacy geometry-only
+blocks cleanly:
+
+- **Checked blocks** (supplying `interface_declarations`) run
+  `LedarePhysicalInterfaceEmit` (`--checked`) and strict
+  `LedarePhysicalInterfaceValidate`. Checked `emit` always derives or
+  cross-checks `outline` against `cell_box::bbox(&tree)`, `ports` and
+  `port_groups` against the resolved `Package` and `SchematicBindings`, placed
+  instances against supplied `--child` bindings, and the current PDK descriptor
+  digest (`pdk_rules_digest`) against both the candidate and every consumed
+  child interface, routing all authored declaration, region, boundary, or
+  contract errors into `InterfaceReport` (`passed = false`) while still writing
+  inspectable `interface_candidate` and `interface_report` outputs cleanly.
+  `LedarePhysicalInterfaceValidate` unconditionally requires
+  `report.checked && report.passed`, `!candidate.identity.unchecked`,
+  `!candidate.identity.external_gds`, a `Geometry` top cell, matching
+  `report.candidate_digest`, matching `pdk_rules_digest`, matching
+  `cell_fingerprint`, and valid producer-supplied `ExpectedInterfaceIdentity`
+  expectations on every child, publishing BOTH
+  `<name>_<pdk>_physical_interface.binpb` and its sibling producer expectation
+  `<name>_<pdk>_interface_identity.binpb`. Neither `emit` nor `validate` ever
+  self-derives child expectations from the supplied child interface.
+- **Legacy geometry-only blocks** (without `interface_declarations`) keep
+  `physical_interface = None` and `interface_identity = None` across
+  `LedareLayoutInfo`, `LedareLayoutViewInfo`, `LedareCellsInfo`,
+  `_BlockCellsInfo`, and `_children_of`. They still run
+  `LedarePhysicalInterfaceEmit` to write unvalidated inspection outputs
+  (`checked = false`, `passed = false`, `identity.unchecked = true`) in
+  `OutputGroupInfo` and manual inspection filegroups, and never run
+  `LedarePhysicalInterfaceValidate` or publish an unchecked `PhysicalInterface`.
+
+Neither layout actions nor `physical_interface_tool` depend on any child's
+matching judgment, bench, simulation, LVS, extraction, or sign-off targets.
+*Rejected:* publishing unchecked `PhysicalInterface` files from
+`LedarePhysicalInterfaceValidate` for unmigrated blocks (creates a loophole
+where failed/unchecked artifacts pass the publication gate); self-deriving
+`ExpectedInterfaceIdentity` inside the validator (defeats tamper detection);
+silently trusting authored `ports`, `port_groups`, or `outline` during checked
+emission; aborting `emit` on malformed authored regions before writing
+`interface_report` (blocks inspection of invalid declarations); discarding
+`SchematicBindings` in placement tools and falling back to module-only child
+lookup; keying `_BlockCellsInfo` by repository-less `block` strings; passing
+`physical_interface` as an input to `layout_view`; putting `physical_interface`
+in `layout_gds`'s `_validation` output group.
 
 ## GDS and rendering
 

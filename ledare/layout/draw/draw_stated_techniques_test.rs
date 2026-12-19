@@ -438,6 +438,7 @@ fn placed_stated(pdk_env: &str, vdd: bool, single: &[&str], tag: &str) -> (Drawi
         parameters: empty_parameters(),
         tech,
         package,
+        bindings: None,
         children: Children::new([]),
         subcells: Vec::new(),
         declarations: stated_rows_declarations(),
@@ -655,6 +656,7 @@ fn placed_matched(level: MatchLevel, name: &str, tag: &str) -> (Drawing, Inputs)
         parameters: empty_parameters(),
         tech,
         package,
+        bindings: None,
         children: Children::new([]),
         subcells: Vec::new(),
         declarations,
@@ -742,6 +744,7 @@ fn switch_inputs() -> Inputs {
             ..Default::default()
         },
         children: Children::new([]),
+        bindings: None,
         subcells: Vec::new(),
         declarations,
         statements: Statements::default(),
@@ -876,6 +879,7 @@ fn draw_inverter_cell() -> (Module, Library, Vec<u8>) {
             modules: vec![module.clone()],
             ..Default::default()
         },
+        bindings: None,
         children: Children::new([]),
         subcells: Vec::new(),
         declarations,
@@ -1048,6 +1052,7 @@ fn with_inverter(tag: &str) -> (Drawing, Inputs, Rect, Rect) {
             modules: vec![parent, inv_mod],
             ..Default::default()
         },
+        bindings: None,
         children,
         subcells: Vec::new(),
         declarations,

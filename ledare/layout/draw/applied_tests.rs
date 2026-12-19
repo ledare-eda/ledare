@@ -394,6 +394,7 @@ fn met_of(shapes: &[(i64, i64, i64, i64, &str)]) -> Result<(), Failure> {
             .expect("the parameters' message"),
         tech: tech::Tech::new(descriptor("sky130A")).expect("it has layout rules"),
         package: Default::default(),
+        bindings: None,
         children: child_cells::Children::new(Vec::new()),
         subcells: Vec::new(),
         declarations: Default::default(),

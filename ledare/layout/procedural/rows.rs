@@ -1179,7 +1179,9 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
             inputs.module(),
             recorder.stated(),
         );
-        request.cells = inputs.cells().to_vec();
+        request.cells = inputs
+            .resolve_placed_cells(&declarations)
+            .map_err(|e| call.fail(e))?;
         request.modules = rows_inputs::modules(inputs.package(), inputs.module());
         request.subcells = inputs.subcells().to_vec();
         // Of a capacitor drawn in part, the units that this layout's own

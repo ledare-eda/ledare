@@ -436,6 +436,11 @@ message InterfaceReport {
   string summary = 6;
   // Per-declaration and per-occurrence check entries.
   repeated InterfaceCheckEntry entries = 7;
+  // SHA-256 hex digest of the emitted candidate `PhysicalInterface`
+  // (`interface_digest(&candidate)`), binding this report to the complete
+  // candidate payload (ports, sites, policy, guarantees, requirements,
+  // landmarks, outline, and identity).
+  string candidate_digest = 8;
 }
 
 enum InterfaceCheckEntryKind {

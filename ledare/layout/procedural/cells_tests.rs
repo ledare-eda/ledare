@@ -652,3 +652,158 @@ fn contact_set_filter_is_refused_on_a_row_of_subcells() {
         "{shown}"
     );
 }
+
+#[test]
+fn schematic_bindings_resolve_identical_geometry_by_field_and_reject_wrong_field() {
+    use buffa::{Message, MessageField};
+    use cell_rust_proto::ledare::{Library, Rect};
+    use cell_tree::Tree;
+    use child_cells::{Child, ChildBinding, Children};
+    use declarations_rust_proto::ledare::procedural::{InstanceBinding, SchematicBindings};
+    use physical_interface_rust_proto::ledare::{
+        CanonicalRegion, InterfaceIdentity, InterfacePort, PhysicalInterface, RegionSlab, Site,
+        YInterval,
+    };
+
+    let text = program(DAC);
+    let base = dac_inputs(&text);
+    let libs: Vec<Library> = base.cells().to_vec();
+    let latch_lib = libs
+        .iter()
+        .find(|l| l.top == "latch")
+        .expect("latch")
+        .clone();
+    let half_lib = libs.iter().find(|l| l.top == "half").expect("half").clone();
+
+    let checked_child = |field: &str, target: &str, lib: &Library, can_leave_open: bool| -> Child {
+        let bytes = lib.encode_to_vec();
+        let tree = Tree::read(bytes.clone()).expect("tree");
+        let fp = physical_interface::top_cell_fingerprint(&tree).expect("fp");
+        let iface = PhysicalInterface {
+            format_version: physical_interface::FORMAT_VERSION,
+            semantics_version: physical_interface::SEMANTICS_VERSION,
+            identity: MessageField::some(InterfaceIdentity {
+                target_label: target.to_string(),
+                top_cell: lib.top.clone(),
+                pdk: lib.pdk.clone(),
+                pdk_rules_digest: "pdk-digest".to_string(),
+                cell_fingerprint: fp,
+                declarations_digest: format!("decl-{field}"),
+                unchecked: false,
+                ..Default::default()
+            }),
+            outline: MessageField::some(Rect {
+                x0: 0,
+                y0: 0,
+                x1: 100,
+                y1: 100,
+                ..Default::default()
+            }),
+            ports: vec![InterfacePort {
+                name: "vss".to_string(),
+                can_leave_open,
+                sites: vec![Site {
+                    key: "vss:0".to_string(),
+                    layer: "m1".to_string(),
+                    region: MessageField::some(CanonicalRegion {
+                        slabs: vec![RegionSlab {
+                            x0: 0,
+                            x1: 100,
+                            y_intervals: vec![YInterval {
+                                y0: 0,
+                                y1: 100,
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let expected = physical_interface::expected_identity_of(&iface).expect("expected");
+        Child::with_binding(
+            lib.clone(),
+            bytes,
+            format!("{target}'s layout"),
+            ChildBinding {
+                field: field.to_string(),
+                target_label: target.to_string(),
+                interface: Some(iface),
+                expected: Some(expected),
+            },
+        )
+    };
+
+    // Two identical-geometry `half` bindings with different policies (`half_primary` vs `half_alt`),
+    // plus `latch` bound on `comparator`.
+    let make_children = || {
+        Children::new([
+            checked_child("comparator", "//pkg:latch", &latch_lib, false),
+            checked_child("half_primary", "//pkg:half_a", &half_lib, false),
+            checked_child("half_alt", "//pkg:half_b", &half_lib, true),
+        ])
+    };
+    let ok_bindings = SchematicBindings {
+        module: "dac".to_string(),
+        instances: vec![
+            InstanceBinding {
+                name: "XC".to_string(),
+                child_field: "comparator".to_string(),
+                ..Default::default()
+            },
+            InstanceBinding {
+                name: "XP".to_string(),
+                child_field: "half_primary".to_string(),
+                ..Default::default()
+            },
+            InstanceBinding {
+                name: "XN".to_string(),
+                child_field: "half_primary".to_string(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let ok_inputs = dac_inputs(&text)
+        .with_bindings(ok_bindings)
+        .with_children(make_children());
+    run(&ok_inputs).expect("explicit child fields resolve identical geometry unambiguously");
+
+    // Wrong field name fails loudly instead of falling back to unqualified of_module.
+    let wrong_bindings = SchematicBindings {
+        module: "dac".to_string(),
+        instances: vec![
+            InstanceBinding {
+                name: "XC".to_string(),
+                child_field: "wrong_comparator".to_string(),
+                ..Default::default()
+            },
+            InstanceBinding {
+                name: "XP".to_string(),
+                child_field: "half_primary".to_string(),
+                ..Default::default()
+            },
+            InstanceBinding {
+                name: "XN".to_string(),
+                child_field: "half_primary".to_string(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let wrong_inputs = dac_inputs(&text)
+        .with_bindings(wrong_bindings)
+        .with_children(make_children());
+    let Err(diags) = run(&wrong_inputs) else {
+        panic!("wrong child_field must fail loudly in procedural host");
+    };
+    let rendered: String = diags
+        .iter()
+        .map(|d| d.render(crate::testing::NAME, &text))
+        .collect();
+    assert!(rendered.contains("wrong_comparator"), "{rendered}");
+}
