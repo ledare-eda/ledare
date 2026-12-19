@@ -1,0 +1,648 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+use super::*;
+use buffa::{EnumValue, Message, MessageField};
+use cell_rust_proto::ledare::{
+    Cell, ExternalGds, Geometry, Library, Pin, Rect as CellRect, Shape, cell,
+};
+use geometry::{Rect, Transform};
+use physical_interface_rust_proto::ledare::{
+    AbutmentGuarantee, CanonicalRegion, ChildInterfaceDigest, ChildRequirementOrigin,
+    ConnectRequirement, Guarantee, Landmark, MatingEnd, MatingOfferGuarantee, PortGroup,
+    PublishedPositionGuarantee, RegionSlab, Requirement, RequirementOrigin, SiteOrigin,
+    YInterval as YIntervalPb,
+};
+
+fn all_eight_orientations(dx: i64, dy: i64) -> [Transform; 8] {
+    [
+        Transform::checked(dx, dy, 0, false).unwrap(),
+        Transform::checked(dx, dy, 90, false).unwrap(),
+        Transform::checked(dx, dy, 180, false).unwrap(),
+        Transform::checked(dx, dy, 270, false).unwrap(),
+        Transform::checked(dx, dy, 0, true).unwrap(),
+        Transform::checked(dx, dy, 90, true).unwrap(),
+        Transform::checked(dx, dy, 180, true).unwrap(),
+        Transform::checked(dx, dy, 270, true).unwrap(),
+    ]
+}
+
+fn rect(x0: i64, y0: i64, x1: i64, y1: i64) -> Rect {
+    Rect::new(x0, y0, x1, y1)
+}
+
+fn proto_rect_of(
+    x0: i64,
+    y0: i64,
+    x1: i64,
+    y1: i64,
+) -> MessageField<CellRect, buffa::Inline<CellRect>> {
+    MessageField::some(CellRect {
+        x0,
+        y0,
+        x1,
+        y1,
+        ..Default::default()
+    })
+}
+
+fn make_drawn_tree(top: &str, pdk: &str, width: i64) -> Tree {
+    let lib = Library {
+        cells: vec![Cell {
+            name: top.to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes: vec![Shape {
+                    layer: "m1".to_string(),
+                    net: "y".to_string(),
+                    rect: proto_rect_of(0, 0, width, 1000),
+                    ..Default::default()
+                }],
+                pins: vec![Pin {
+                    net: "y".to_string(),
+                    layer: "m1".to_string(),
+                    rect: proto_rect_of(0, 0, width, 1000),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        top: top.to_string(),
+        pdk: pdk.to_string(),
+        ..Default::default()
+    };
+    let bytes = lib.encode_to_vec();
+    Tree::read(bytes).expect("valid tree")
+}
+
+fn make_checked_interface(tree: &Tree, target_label: &str) -> PhysicalInterface {
+    let fp = top_cell_fingerprint(tree).expect("fingerprint");
+    let bounds = bbox(tree).expect("bbox");
+    let reg = Region::from_rects([bounds]).expect("region");
+    PhysicalInterface {
+        format_version: FORMAT_VERSION,
+        semantics_version: SEMANTICS_VERSION,
+        identity: MessageField::some(InterfaceIdentity {
+            target_label: target_label.to_string(),
+            pdk: tree.library().pdk.clone(),
+            pdk_rules_digest: sha256_hex(b"pdk-rules-v1"),
+            circuit_digest: sha256_hex(b"circuit-v1"),
+            top_cell: tree.library().top.clone(),
+            cell_fingerprint: fp,
+            declarations_digest: sha256_hex(b"decls-v1"),
+            child_interfaces: vec![],
+            unchecked: false,
+            ..Default::default()
+        }),
+        outline: MessageField::some(proto_rect(bounds)),
+        port_groups: vec![PortGroup {
+            name: "sig".to_string(),
+            ports: vec!["y".to_string()],
+            ..Default::default()
+        }],
+        landmarks: vec![Landmark {
+            name: "mid".to_string(),
+            axis: EnumValue::from(Axis::AXIS_VERTICAL),
+            coordinate_quarter_nm: 2 * (bounds.x0 + bounds.x1),
+            ..Default::default()
+        }],
+        ports: vec![InterfacePort {
+            name: "y".to_string(),
+            group: "sig".to_string(),
+            can_leave_open: false,
+            single_unnamed_site: false,
+            sites: vec![Site {
+                key: "top".to_string(),
+                layer: "m1".to_string(),
+                region: MessageField::some(reg.to_proto()),
+                straight_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+                designated: MessageField::some(DesignatedConductor {
+                    orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+                    x0: bounds.x0,
+                    y0: bounds.y0,
+                    x1: bounds.x1,
+                    y1: bounds.y1,
+                    mating_ends: vec![MatingEnd {
+                        side: EnumValue::from(port::Edge::TOP),
+                        continuable: true,
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }),
+                optional_site: false,
+                origins: vec![],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        guarantees: vec![
+            Guarantee {
+                kind: Some(guarantee::Kind::Abutment(Box::new(AbutmentGuarantee {
+                    edges: vec![
+                        EnumValue::from(port::Edge::LEFT),
+                        EnumValue::from(port::Edge::RIGHT),
+                    ],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            Guarantee {
+                kind: Some(guarantee::Kind::PublishedPosition(Box::new(
+                    PublishedPositionGuarantee {
+                        landmark: "mid".to_string(),
+                        axis: EnumValue::from(Axis::AXIS_VERTICAL),
+                        coordinate_nm: (bounds.x0 + bounds.x1) / 2,
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            },
+            Guarantee {
+                kind: Some(guarantee::Kind::MatingOffer(Box::new(
+                    MatingOfferGuarantee {
+                        port: "y".to_string(),
+                        site_key: "top".to_string(),
+                        side: EnumValue::from(port::Edge::TOP),
+                        continuable: true,
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            },
+        ],
+        requirements: vec![Requirement {
+            port: "y".to_string(),
+            origin: MessageField::some(RequirementOrigin {
+                source: Some(requirement_origin::Source::Own(Box::default())),
+                ..Default::default()
+            }),
+            kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
+                form: EnumValue::from(ConnectForm::CONNECT_FORM_ALL_OF),
+                site_keys: vec!["top".to_string()],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn region_empty_and_single_rect_basics() {
+    let empty = Region::empty();
+    assert!(empty.is_empty());
+    assert!(!empty.is_rectangle());
+    assert_eq!(empty.single_rect(), None);
+    assert_eq!(empty.bounds(), None);
+    assert!(!empty.contains_point(0, 0));
+    assert!(!empty.contains_rect(&rect(0, 0, 10, 10)));
+
+    // Rejects empty input rects.
+    assert!(matches!(
+        Region::from_rects([rect(10, 0, 10, 5)]),
+        Err(RegionError::EmptyRect(_))
+    ));
+    assert!(matches!(
+        Region::from_rects([rect(0, 5, 10, 5)]),
+        Err(RegionError::EmptyRect(_))
+    ));
+
+    // Coalescing horizontal vs vertical split of one rectangle yields a single rectangle.
+    let horiz_split = Region::from_rects([rect(0, 0, 100, 40), rect(0, 40, 100, 100)]).unwrap();
+    let vert_split = Region::from_rects([rect(0, 0, 60, 100), rect(60, 0, 100, 100)]).unwrap();
+    let overlap_split = Region::from_rects([
+        rect(0, 0, 70, 60),
+        rect(30, 0, 100, 60),
+        rect(0, 40, 100, 100),
+    ])
+    .unwrap();
+    assert_eq!(horiz_split, vert_split);
+    assert_eq!(vert_split, overlap_split);
+    assert!(horiz_split.is_rectangle());
+    assert_eq!(horiz_split.single_rect(), Some(rect(0, 0, 100, 100)));
+    assert_eq!(horiz_split.bounds(), Some(rect(0, 0, 100, 100)));
+    assert_eq!(horiz_split.slabs().len(), 1);
+}
+
+#[test]
+fn region_subdivision_invariance_for_l_u_plus_notched_and_holed_across_all_8_orientations() {
+    // Pairs of equivalent (horizontal-biased vs vertical-biased) subdivisions.
+    let cases: [(&str, Vec<Rect>, Vec<Rect>); 5] = [
+        (
+            "L-shape",
+            vec![rect(0, 0, 10, 30), rect(10, 0, 30, 10)],
+            vec![rect(0, 0, 30, 10), rect(0, 10, 10, 30)],
+        ),
+        (
+            "U-shape",
+            vec![rect(0, 0, 10, 30), rect(20, 0, 30, 30), rect(10, 0, 20, 10)],
+            vec![
+                rect(0, 0, 30, 10),
+                rect(0, 10, 10, 30),
+                rect(20, 10, 30, 30),
+            ],
+        ),
+        (
+            "plus-shape",
+            vec![rect(10, 0, 20, 30), rect(0, 10, 30, 20)],
+            vec![
+                rect(0, 10, 10, 20),
+                rect(10, 0, 20, 10),
+                rect(10, 10, 20, 20),
+                rect(10, 20, 20, 30),
+                rect(20, 10, 30, 20),
+            ],
+        ),
+        (
+            "notched-rect",
+            vec![
+                rect(0, 0, 40, 20),
+                rect(0, 20, 15, 30),
+                rect(25, 20, 40, 30),
+            ],
+            vec![rect(0, 0, 15, 30), rect(15, 0, 25, 20), rect(25, 0, 40, 30)],
+        ),
+        (
+            "holed-ring",
+            vec![
+                rect(0, 0, 10, 30),
+                rect(20, 0, 30, 30),
+                rect(10, 0, 20, 10),
+                rect(10, 20, 20, 30),
+            ],
+            vec![
+                rect(0, 0, 30, 10),
+                rect(0, 20, 30, 30),
+                rect(0, 10, 10, 20),
+                rect(20, 10, 30, 20),
+            ],
+        ),
+    ];
+
+    for (name, a_rects, b_rects) in cases {
+        let a = Region::from_rects(a_rects.clone()).unwrap();
+        let b = Region::from_rects(b_rects.clone()).unwrap();
+        assert_eq!(a, b, "{name}: canonical slabs differ");
+        assert!(
+            !a.is_rectangle(),
+            "{name}: should not be a single rectangle"
+        );
+        assert_eq!(a.single_rect(), None, "{name}");
+
+        // Strict proto round-trip preserves canonical representation.
+        let proto = a.to_proto();
+        assert_eq!(Region::from_proto_strict(&proto).unwrap(), a, "{name}");
+
+        // Transform equivalence across all 8 orthogonal orientations.
+        for t in all_eight_orientations(125, -340) {
+            let ta = a.transform(&t).unwrap();
+            let tb = b.transform(&t).unwrap();
+            assert_eq!(ta, tb, "{name} under {t:?}");
+            // Transforming back by inverse restores the exact region.
+            let inv = t.inverse();
+            assert_eq!(ta.transform(&inv).unwrap(), a, "{name} inverse under {t:?}");
+        }
+    }
+}
+
+#[test]
+fn region_containment_handles_holes_notches_and_shared_slab_boundaries() {
+    // 30x30 square with 10x10 center hole [10, 20] x [10, 20].
+    let ring = Region::from_rects([
+        rect(0, 0, 30, 10),
+        rect(0, 20, 30, 30),
+        rect(0, 10, 10, 20),
+        rect(20, 10, 30, 20),
+    ])
+    .unwrap();
+
+    // Hole interior is excluded; boundary points are included.
+    assert!(!ring.contains_point(15, 15));
+    assert!(ring.contains_point(10, 15));
+    assert!(ring.contains_point(20, 15));
+    assert!(ring.contains_point(15, 10));
+    assert!(ring.contains_point(15, 20));
+    assert!(ring.contains_point(0, 0));
+    assert!(ring.contains_point(30, 30));
+    assert!(!ring.contains_point(-1, 0));
+
+    // Spanning rectangle along bottom arm is contained; spanning across hole is not.
+    assert!(ring.contains_rect(&rect(2, 2, 28, 8)));
+    assert!(ring.contains_rect(&rect(0, 0, 30, 10)));
+    assert!(ring.contains_rect(&rect(0, 0, 10, 30)));
+    assert!(!ring.contains_rect(&rect(5, 5, 25, 25)));
+    assert!(!ring.contains_rect(&rect(10, 10, 20, 20)));
+    assert!(!ring.contains_rect(&rect(8, 12, 12, 18)));
+    // Degenerate rect returns false.
+    assert!(!ring.contains_rect(&rect(5, 5, 5, 8)));
+
+    // Union of two disjoint arms + bridge closes into a U.
+    let left = Region::from_rects([rect(0, 0, 10, 30)]).unwrap();
+    let right = Region::from_rects([rect(20, 0, 30, 30)]).unwrap();
+    let bridge = Region::from_rects([rect(10, 0, 20, 10)]).unwrap();
+    let u = left.union(&right).union(&bridge);
+    assert!(u.contains_point(10, 25)); // shared slab boundary on left arm
+    assert!(!u.contains_point(15, 25)); // empty middle of U
+    assert!(u.contains_rect(&rect(0, 0, 30, 10)));
+    assert!(!u.contains_rect(&rect(0, 0, 30, 15)));
+}
+
+#[test]
+fn region_proto_strict_rejects_uncoalesced_and_normalized_fixes_it() {
+    let uncoalesced = CanonicalRegion {
+        slabs: vec![
+            RegionSlab {
+                x0: 0,
+                x1: 10,
+                y_intervals: vec![YIntervalPb {
+                    y0: 0,
+                    y1: 20,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            RegionSlab {
+                x0: 10,
+                x1: 20,
+                y_intervals: vec![YIntervalPb {
+                    y0: 0,
+                    y1: 20,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    assert!(matches!(
+        Region::from_proto_strict(&uncoalesced),
+        Err(RegionError::NonCanonical(_))
+    ));
+    let normalized = Region::from_proto_normalized(&uncoalesced).unwrap();
+    assert_eq!(normalized.single_rect(), Some(rect(0, 0, 20, 20)));
+}
+
+#[test]
+fn canonical_public_bytes_excludes_only_target_label_and_normalizes_regions() {
+    let tree = make_drawn_tree("inv_1234", "gf180mcuD", 500);
+    let iface_a = make_checked_interface(&tree, "@@//pkg_a:inv");
+    let mut iface_b = make_checked_interface(&tree, "@@//pkg_b:inv_alias");
+
+    // Split iface_b's site region into two uncoalesced slabs (same coverage).
+    iface_b.ports[0].sites[0].region = MessageField::some(CanonicalRegion {
+        slabs: vec![
+            RegionSlab {
+                x0: 0,
+                x1: 200,
+                y_intervals: vec![YIntervalPb {
+                    y0: 0,
+                    y1: 1000,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            RegionSlab {
+                x0: 200,
+                x1: 500,
+                y_intervals: vec![YIntervalPb {
+                    y0: 0,
+                    y1: 1000,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    });
+
+    // Public bytes ignore target_label and normalize equivalent subdivisions.
+    assert_eq!(
+        canonical_public_bytes(&iface_a).unwrap(),
+        canonical_public_bytes(&iface_b).unwrap()
+    );
+    assert!(same_public_interface(&iface_a, &iface_b).unwrap());
+    // Full interface_digest STILL distinguishes different target labels.
+    assert_ne!(interface_digest(&iface_a), interface_digest(&iface_b));
+
+    // Same target_label with equivalent subdivision produces IDENTICAL interface_digest.
+    let mut iface_a_split = iface_b.clone();
+    iface_a_split.identity.as_option_mut().unwrap().target_label = "@@//pkg_a:inv".to_string();
+    assert_eq!(interface_digest(&iface_a), interface_digest(&iface_a_split));
+
+    // Changing policy (ONE_OF vs ALL_OF) changes BOTH canonical_public_bytes and digest.
+    let mut policy_changed = iface_a.clone();
+    if let Some(requirement::Kind::Connect(c)) = &mut policy_changed.requirements[0].kind {
+        c.form = EnumValue::from(ConnectForm::CONNECT_FORM_ANY_OF);
+    }
+    assert_ne!(
+        canonical_public_bytes(&iface_a).unwrap(),
+        canonical_public_bytes(&policy_changed).unwrap()
+    );
+    assert_ne!(
+        interface_digest(&iface_a),
+        interface_digest(&policy_changed)
+    );
+
+    // Changing origins changes canonical_public_bytes.
+    let mut origin_changed = iface_a.clone();
+    origin_changed.ports[0].sites[0].origins.push(SiteOrigin {
+        instance: "X1".to_string(),
+        port: "y".to_string(),
+        site_key: "top".to_string(),
+        ..Default::default()
+    });
+    assert_ne!(
+        canonical_public_bytes(&iface_a).unwrap(),
+        canonical_public_bytes(&origin_changed).unwrap()
+    );
+
+    // Changing child_interfaces changes canonical_public_bytes.
+    let mut child_changed = iface_a.clone();
+    child_changed
+        .identity
+        .as_option_mut()
+        .unwrap()
+        .child_interfaces
+        .push(ChildInterfaceDigest {
+            field: "stage".to_string(),
+            target_label: "@@//blocks/inv:inv".to_string(),
+            interface_digest: sha256_hex(b"child-v1"),
+            ..Default::default()
+        });
+    assert_ne!(
+        canonical_public_bytes(&iface_a).unwrap(),
+        canonical_public_bytes(&child_changed).unwrap()
+    );
+
+    // Changing requirement origin (own vs child) changes canonical_public_bytes.
+    let mut req_origin_changed = iface_a.clone();
+    req_origin_changed.requirements[0].origin = MessageField::some(RequirementOrigin {
+        source: Some(requirement_origin::Source::Child(Box::new(
+            ChildRequirementOrigin {
+                instance: "X1".to_string(),
+                child_port: "y".to_string(),
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    });
+    assert_ne!(
+        canonical_public_bytes(&iface_a).unwrap(),
+        canonical_public_bytes(&req_origin_changed).unwrap()
+    );
+}
+
+#[test]
+fn validate_child_interface_catches_all_mismatches_and_swapped_policies() {
+    let tree = make_drawn_tree("inv_1234", "gf180mcuD", 500);
+    let iface = make_checked_interface(&tree, "@@//blocks/inv:inv");
+    let expected = expected_identity_of(&iface).unwrap();
+
+    // Valid checked pair passes.
+    validate_child_interface(&iface, &tree, &expected).expect("valid checked child");
+
+    // Swapped policy on identical geometry (same cell fingerprint, different policy) is caught!
+    let mut swapped_policy = iface.clone();
+    if let Some(requirement::Kind::Connect(c)) = &mut swapped_policy.requirements[0].kind {
+        c.form = EnumValue::from(ConnectForm::CONNECT_FORM_ANY_OF);
+    }
+    let err = validate_child_interface(&swapped_policy, &tree, &expected).unwrap_err();
+    assert!(matches!(err, InterfaceError::IdentityMismatch(_)), "{err}");
+
+    // Stale PDK rules descriptor (different pdk_rules_digest) is caught!
+    let mut stale_pdk = iface.clone();
+    stale_pdk.identity.as_option_mut().unwrap().pdk_rules_digest = sha256_hex(b"pdk-rules-v2");
+    assert!(matches!(
+        validate_child_interface(&stale_pdk, &tree, &expected),
+        Err(InterfaceError::IdentityMismatch(_))
+    ));
+
+    // Stale cell library (different geometry -> different cell fingerprint) is caught!
+    let other_tree = make_drawn_tree("inv_1234", "gf180mcuD", 600);
+    assert!(matches!(
+        validate_child_interface(&iface, &other_tree, &expected),
+        Err(InterfaceError::IdentityMismatch(_))
+    ));
+
+    // Wrong PDK on tree is caught!
+    let sky_tree = make_drawn_tree("inv_1234", "sky130A", 500);
+    assert!(matches!(
+        validate_child_interface(&iface, &sky_tree, &expected),
+        Err(InterfaceError::IdentityMismatch(_))
+    ));
+
+    // Unchecked interface is explicitly refused!
+    let mut unchecked = iface.clone();
+    unchecked.identity.as_option_mut().unwrap().unchecked = true;
+    let unchecked_expected = expected_identity_of(&unchecked).unwrap();
+    assert!(matches!(
+        validate_child_interface(&unchecked, &tree, &unchecked_expected),
+        Err(InterfaceError::UncheckedInterface { .. })
+    ));
+
+    // Unsupported format or semantics version is refused!
+    let mut bad_fmt = iface.clone();
+    bad_fmt.format_version = 99;
+    assert!(matches!(
+        validate_child_interface(&bad_fmt, &tree, &expected),
+        Err(InterfaceError::UnsupportedFormatVersion { found: 99, .. })
+    ));
+    let mut bad_sem = iface.clone();
+    bad_sem.semantics_version = 42;
+    assert!(matches!(
+        validate_child_interface(&bad_sem, &tree, &expected),
+        Err(InterfaceError::UnsupportedSemanticsVersion { found: 42, .. })
+    ));
+}
+
+#[test]
+fn project_external_gds_preserves_pins_and_is_refused_by_checked_gates() {
+    let raw_gds = b"FAKE_GDS_STREAM_PAYLOAD_V1".to_vec();
+    let lib = Library {
+        cells: vec![Cell {
+            name: "ext_macro".to_string(),
+            body: Some(cell::Body::ExternalGds(Box::new(ExternalGds {
+                gds: raw_gds.clone(),
+                cell: "ext_macro".to_string(),
+                pins: vec![
+                    Pin {
+                        net: "vdd".to_string(),
+                        layer: "m3".to_string(),
+                        rect: proto_rect_of(0, 900, 1000, 1000),
+                        ..Default::default()
+                    },
+                    Pin {
+                        net: "vdd".to_string(),
+                        layer: "m2".to_string(),
+                        rect: proto_rect_of(0, 0, 200, 100),
+                        ..Default::default()
+                    },
+                    Pin {
+                        net: "out".to_string(),
+                        layer: "m2".to_string(),
+                        rect: proto_rect_of(800, 400, 1000, 600),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        top: "ext_macro".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        ..Default::default()
+    };
+    let tree = Tree::read(lib.encode_to_vec()).expect("external tree");
+
+    // Verify cell_box::pins exposes ExternalGds.pins directly.
+    assert_eq!(cell_box::pins(&tree, 0).len(), 3);
+    assert_eq!(cell_box::external_gds_pins(&tree, 0).unwrap().len(), 3);
+
+    let (iface, report) =
+        project_external_gds(&tree, "@@//ext:macro", "gf180mcuD").expect("projected");
+    let id = iface.identity.as_option().unwrap();
+    assert!(id.unchecked);
+    assert_eq!(id.target_label, "@@//ext:macro");
+    assert_eq!(id.pdk, "gf180mcuD");
+    assert_eq!(id.top_cell, "ext_macro");
+    assert_eq!(id.cell_fingerprint, top_cell_fingerprint(&tree).unwrap());
+    let ext_id = id.external_gds.as_option().unwrap();
+    assert_eq!(ext_id.gds_cell, "ext_macro");
+    assert_eq!(ext_id.gds_digest, sha256_hex(&raw_gds));
+
+    // Preserves outline and all 3 declared pins across both nets and layers.
+    let outline = iface.outline.as_option().unwrap();
+    assert_eq!(
+        (outline.x0, outline.y0, outline.x1, outline.y1),
+        (0, 0, 1000, 1000)
+    );
+    assert_eq!(iface.ports.len(), 2);
+    assert_eq!(iface.ports[0].name, "vdd");
+    assert!(!iface.ports[0].single_unnamed_site);
+    assert_eq!(iface.ports[0].sites.len(), 2);
+    assert_eq!(iface.ports[0].sites[0].layer, "m3");
+    assert_eq!(iface.ports[0].sites[1].layer, "m2");
+    assert_eq!(iface.ports[1].name, "out");
+    assert!(iface.ports[1].single_unnamed_site);
+    assert_eq!(iface.ports[1].sites.len(), 1);
+    assert_eq!(iface.ports[1].sites[0].layer, "m2");
+
+    // Report is unchecked and failed.
+    assert!(!report.checked);
+    assert!(!report.passed);
+
+    // BOTH validate_child_interface AND validate_for_publication refuse it!
+    let expected = expected_identity_of(&iface).unwrap();
+    assert!(matches!(
+        validate_child_interface(&iface, &tree, &expected),
+        Err(InterfaceError::UncheckedInterface { .. })
+    ));
+    assert!(matches!(
+        validate_for_publication(&iface, &report, &tree, Some(&expected), false),
+        Err(InterfaceError::UncheckedInterface { .. })
+    ));
+    assert!(matches!(
+        validate_for_publication(&iface, &report, &tree, Some(&expected), true),
+        Err(InterfaceError::UncheckedInterface { .. })
+    ));
+}

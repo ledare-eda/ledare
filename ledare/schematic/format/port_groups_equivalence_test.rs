@@ -177,6 +177,36 @@ nmos("MA", "core", d = "outa", g = "ibias", s = "vss", b = "vss", w = 1000, l = 
             from_script.package.encode_to_vec(),
             "{pdk_env}: drawn and scripted grouped circuits must be byte-identical"
         );
+        assert_eq!(
+            from_drawn.bindings.encode_to_vec(),
+            from_script.bindings.encode_to_vec(),
+            "{pdk_env}: drawn and scripted SchematicBindings must be byte-identical"
+        );
+        assert_eq!(
+            from_drawn.bindings.port_group_order,
+            ["outputs"],
+            "{pdk_env}"
+        );
+
+        // Comment and whitespace edits in `.schi` and `.schi.star` leave
+        // `SchematicBindings` byte-identical.
+        let drawn_commented = format!("# leading comment\n\n{drawn_grouped}\n\n");
+        let script_commented =
+            format!("# leading comment\n\n{script_grouped}\n# trailing comment\n");
+        assert_eq!(
+            finish_drawn(&drawn_commented, &parameters, &pdk)
+                .bindings
+                .encode_to_vec(),
+            from_drawn.bindings.encode_to_vec(),
+            "{pdk_env}: .schi comment/whitespace edits must keep SchematicBindings byte-identical"
+        );
+        assert_eq!(
+            finish_script(&script_commented, &parameters, &pdk)
+                .bindings
+                .encode_to_vec(),
+            from_script.bindings.encode_to_vec(),
+            "{pdk_env}: .schi.star comment/whitespace edits must keep SchematicBindings byte-identical"
+        );
         let top = &from_drawn.package.modules[0];
         let members: Vec<&str> = port_groups::lookup(&top.ports, "outputs")
             .expect("outputs group")

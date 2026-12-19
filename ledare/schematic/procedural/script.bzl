@@ -154,16 +154,17 @@ def schematic_problems(name, schematic, parameters_message, here):
         return ["parameters_message: %s's schematic is %s, %r, which names no class of its parameters: state their message's full name, as `parameters_message = \"<proto package>.<message>\"`" % (name, SCHEMATIC_KINDS[extension].what, text)]
     return []
 
-def script_circuit_actions(ctx, info, pdk, parameters, pdk_descriptor, front_ends, finish, circuit, images):
+def script_circuit_actions(ctx, info, pdk, parameters, pdk_descriptor, front_ends, finish, circuit, images, bindings = None):
     """The two actions that write the circuit of a schematic file on `pdk`.
 
     Its front end's, the scripts' host for a script and `schi_declarations`
     for a drawn schematic (`SCHEMATIC_KINDS`), reads the file on the
     block's or variant's parameters in binary and its children's circuits,
     and writes its declarations, `name_<pdk>_declarations.binpb`; the
-    finish's, `LedareScriptCircuit`, writes the circuit and the images of
-    its nets from them, the file, the PDK's descriptor and the children's
-    circuits (proposals/done/procedural_schematics.md, "The actions";
+    finish's, `LedareScriptCircuit`, writes the circuit, the images of
+    its nets, and its span-free `SchematicBindings` from them, the file,
+    the PDK's descriptor and the children's circuits
+    (proposals/done/procedural_schematics.md, "The actions";
     proposals/done/schematic_format.md, "The build").
 
     Args:
@@ -179,18 +180,23 @@ def script_circuit_actions(ctx, info, pdk, parameters, pdk_descriptor, front_end
       finish: The finish's FilesToRunProvider, `script_circuit`.
       circuit: The File of the circuit, a binary Package.
       images: The File of the images of its nets, a binary NetImages.
+      bindings: Optional pre-declared File for the span-free
+        `SchematicBindings`; declared as `<stem>_bindings.binpb` if None.
 
     Returns:
-      A struct of `declarations` (the File of the declarations), `scene` (the
-      File of the resolved `ledare.schematic.Scene` for `.schi` files, else
-      None), and `symbol` (the File of the block's `ledare.schematic.Symbol`
-      for both `.schi` and `.schi.star` files).
+      A struct of `declarations` (the File of the declarations), `bindings`
+      (the File of the span-free `SchematicBindings`), `scene` (the File of
+      the resolved `ledare.schematic.Scene` for `.schi` files, else None),
+      and `symbol` (the File of the block's `ledare.schematic.Symbol` for
+      both `.schi` and `.schi.star` files).
     """
     script = info.script
     extension = schematic_kind(script.file.basename)
     kind = SCHEMATIC_KINDS[extension]
     stem = ctx.label.name.removesuffix("_schematic_circuit")
     declarations = ctx.actions.declare_file(stem + "_declarations.binpb")
+    if bindings == None:
+        bindings = ctx.actions.declare_file(stem + "_bindings.binpb")
     children = []
     child_symbol_args = []
     child_symbol_files = []
@@ -248,13 +254,15 @@ def script_circuit_actions(ctx, info, pdk, parameters, pdk_descriptor, front_end
         ] + child_args + [
             "--circuit=" + circuit.path,
             "--images=" + images.path,
+            "--bindings=" + bindings.path,
         ],
         inputs = [declarations, script.file, pdk_descriptor] + child_files,
-        outputs = [circuit, images],
+        outputs = [circuit, images, bindings],
         mnemonic = "LedareScriptCircuit",
         progress_message = "Finishing the schematic of %{label}",
     )
     return struct(
+        bindings = bindings,
         declarations = declarations,
         scene = scene,
         symbol = symbol,

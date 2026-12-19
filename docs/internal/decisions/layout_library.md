@@ -4080,6 +4080,78 @@ takes a rail on its axis (which subcell holds the frame's axis is the author's
 to say, as a script names its rail); the subcell's box's middle, as its own
 fill's mirror stands (a guess, which an asymmetric box moves off its wiring).
 
+**Physical block interfaces separate the deterministic public contract
+(`PhysicalInterface`), private drawing provenance (`DrawingBindings`), and
+inspection/judgment output (`InterfaceReport`) in
+`ledare/layout/physical_interface.proto`, with canonical vertical-slab
+orthogonal regions and Rust-owned validation in
+`//ledare/layout/model:physical_interface_rust`.** `PhysicalInterface` is a
+public build product carrying `format_version`, `semantics_version`,
+`InterfaceIdentity` (canonical repository-qualified `target_label`, `pdk`,
+`pdk_rules_digest`, `circuit_digest`, `top_cell`, `cell_fingerprint`,
+`declarations_digest`, sorted direct `child_interfaces` digests, and `unchecked`
+plus `ExternalGdsIdentity` for external GDS projections), `outline`, schematic
+`port_groups`, authored `landmarks` in quarter-nm coordinates, `ports` with
+canonical-slab `Site` regions (`straight_orientation`, optional
+`DesignatedConductor`, direct `origins`), `guarantees`, and `requirements` —
+with zero source spans, zero local filesystem paths, zero diagnostic prose, zero
+report evidence, and zero protobuf map fields. `CanonicalRegion` represents
+arbitrary orthogonal unions as disjoint sorted vertical slabs with strictly
+disjoint merged y-intervals and coalesced adjacent identical slabs so
+subdivision-equivalent regions are byte-identical across all 8 orthogonal
+transforms. `canonical_public_bytes` normalizes regions and excludes only target
+identity (`identity.target_label`) while keeping `declarations_digest` (computed
+without `target_label`), ordering, origins, policy, guarantees, requirements,
+and child interface digests significant; Python `child_cells.py` delegates
+canonical public comparison, digests, validation, and `ExternalGds` projection
+to Rust through `//ledare/layout/model:physical_interface_extension` rather than
+reimplementing protobuf field comparison in Python. `project_external_gds` reads
+`ExternalGds.pins` through `cell_box::pins`, preserves every declared pin
+rectangle, layer, net, and GDS digest, marks `identity.unchecked = true` and
+`report.checked = false`, and both `validate_child_interface` and
+`validate_for_publication` unconditionally refuse unchecked `ExternalGds`
+projections. Report messages use `InterfaceCheckEntry` /
+`InterfaceCheckEntryKind` / `InterfaceCheckStatus` to avoid colliding with
+`ledare/pdk/list.proto`'s `ledare.CheckEntry` in Python's shared
+`package ledare` descriptor pool. *Rejected:* embedding source spans or check
+reports in `PhysicalInterface` (breaks cache stability on comment edits and
+couples consumption to diagnostics); storing raw authored rectangles without
+slab canonicalization (fails subdivision invariance); duplicating interface
+comparison logic in Python (`child_cells.py` and Rust `child_cells.rs` would
+drift); silently treating `ExternalGds` cells as checked contracts.
+
+**Schematic instance bindings (`SchematicBindings`) are span-free and
+label-free, child-cell bindings stay distinct per
+`(field, target_label, PhysicalInterface)` while sharing parsed `Tree` geometry,
+and `block_layout` gates publication behind separate emit and validate actions
+with zero edge to child checks.** `script_circuit` writes deterministic
+`SchematicBindings` (`module`, port `no_connect`/group bindings,
+`port_group_order`, and instance-to-`child_field`/open-pin bindings) alongside
+`circuit` and `images` so comment and whitespace edits in `.schi` and
+`.schi.star` leave `bindings.binpb` byte-identical. Both Rust
+`child_cells::Children` and Python `child_cells.ChildCells` share parsed cell
+geometry across byte-identical libraries while preserving distinct
+`(field, target_label, PhysicalInterface)` bindings, checking canonical public
+semantics before deduplicating and refusing ambiguous unqualified lookups naming
+competing target labels. `_BlockCellsInfo` and `_children_of` key children by
+canonical repository-qualified `Label` (so cross-repository blocks never
+collide) and require `cells` and `physical_interfaces` PDK dicts to carry
+identical keys (including empty dicts for layoutless blocks). `block_layout`
+splits interface production into `LedarePhysicalInterfaceEmit` (always writing
+`interface_candidate` and `interface_report` exposed in `OutputGroupInfo` and
+manual inspection `filegroup`s even when checks fail, so viewers never require
+validation success) and `LedarePhysicalInterfaceValidate` (publishing
+`<name>_<pdk>_physical_interface.binpb` only on success), and neither layout
+actions nor `physical_interface_tool` depend on any child's matching judgment,
+bench, simulation, LVS, extraction, or sign-off targets. *Rejected:* keying
+`_BlockCellsInfo` by repository-less `block` strings (collides across external
+repositories); combining emit and validate into one failing action (blocks
+inspecting `InterfaceReport` on failure); passing `physical_interface` as an
+input to `layout_view` (couples interactive inspection to validation success);
+putting `physical_interface` in `layout_gds`'s `_validation` output group
+(breaks existing `_validation` contracts instead of exposing it on
+`LedareCellsInfo`).
+
 ## GDS and rendering
 
 **Pins are pin-layer rectangles with labels, inside the metal.** Magic only

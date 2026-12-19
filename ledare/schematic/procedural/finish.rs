@@ -33,20 +33,26 @@ use std::fmt;
 use std::ops::Range;
 
 use circuit_rust_proto::ledare::Package;
-use declarations_rust_proto::ledare::procedural::{Declarations, Pin, Place, Span, part};
+use declarations_rust_proto::ledare::procedural::{
+    Declarations, InstanceBinding, OpenPin, Pin, Place, PortBinding, SchematicBindings, Span, part,
+};
 use pdk_classes::Pdk;
 
 use crate::intents::Sourced;
 use crate::netlist::{Connected, Netlist};
 
 /// What the finish made of declarations: the package, canonical and
-/// validated, whose top is the module; and each intent as expanded, with
-/// its source, in the order expanded, which the canonical form merges and
+/// validated, whose top is the module; the span-free, label-free
+/// [`SchematicBindings`] of the elaborated module; and each intent as expanded,
+/// with its source, in the order expanded, which the canonical form merges and
 /// sorts in the package.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Finished {
     /// The package, the module's and its children's modules.
     pub package: Package,
+    /// Span-free, label-free schematic bindings (ports, group order, and
+    /// instance-to-child-field + open-pin bindings).
+    pub bindings: SchematicBindings,
     /// Each intent as expanded, with its source.
     pub sources: Vec<Sourced>,
 }
@@ -150,7 +156,72 @@ pub fn finish(
             netlist::Refused::Script(words) => Failed::Script(format!("{path}: {words}\n")),
             netlist::Refused::Caller(words) => Failed::Caller(words),
         })?;
-    Ok(Finished { package, sources })
+    let bindings = schematic_bindings(declarations, &package.top);
+    Ok(Finished {
+        package,
+        bindings,
+        sources,
+    })
+}
+
+/// Builds deterministic, span-free, label-free [`SchematicBindings`] from
+/// validated `declarations` and the elaborated top `module` name.
+pub fn schematic_bindings(declarations: &Declarations, module: &str) -> SchematicBindings {
+    let mut ports = Vec::with_capacity(declarations.ports.len());
+    let mut port_group_order = Vec::new();
+    let mut last_group: Option<&str> = None;
+    for declared in &declarations.ports {
+        let port = &declared.port;
+        if !port.group.is_empty() && last_group != Some(port.group.as_str()) {
+            port_group_order.push(port.group.clone());
+            last_group = Some(port.group.as_str());
+        } else if port.group.is_empty() {
+            last_group = None;
+        }
+        ports.push(PortBinding {
+            name: port.name.clone(),
+            no_connect: declared.no_connect,
+            group: port.group.clone(),
+            ..Default::default()
+        });
+    }
+
+    let mut instances = Vec::new();
+    for stated in &declarations.parts {
+        let Some(part::Part::Instance(instance)) = &stated.part else {
+            continue;
+        };
+        let mut open_pins = Vec::new();
+        for (pin_name, connected) in connections(&stated.name, &instance.pins) {
+            if let Connected::Open(given) = connected {
+                let net = if given.is_empty() {
+                    circuit_references::pin(&stated.name, &pin_name)
+                } else {
+                    given
+                };
+                open_pins.push(OpenPin {
+                    pin: pin_name,
+                    net,
+                    ..Default::default()
+                });
+            }
+        }
+        instances.push(InstanceBinding {
+            name: stated.name.clone(),
+            child_field: instance.child.clone(),
+            open_pins,
+            ..Default::default()
+        });
+    }
+    instances.sort_by(|a, b| a.name.cmp(&b.name));
+
+    SchematicBindings {
+        module: module.to_string(),
+        ports,
+        port_group_order,
+        instances,
+        ..Default::default()
+    }
 }
 
 /// The fields of `children`, sorted and joined, or `no child`.

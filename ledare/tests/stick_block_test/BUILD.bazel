@@ -7,11 +7,13 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
+load("//ledare:dependency_test.bzl", "no_target_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:layout_check_test.bzl", "layout_action_test")
 load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_exceptions", "ledare_verification", "rules_for_tests")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
+load("//ledare/layout:physical_interface_boundary_test.bzl", "block_physical_interfaces_test", "layout_view_independent_of_validation_test", "physical_interface_actions_test")
 load("//ledare/schematic/procedural:script.bzl", "generator_file")
 load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//ledare/tests:fixtures.bzl", "fixture_block", "fixture_variant")
@@ -2319,6 +2321,113 @@ py_test(
         "//ledare/pdk",
         "//ledare/pdk:testing",
         "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# Physical interface action boundary, provider invariants, inspection
+# decoupling, and zero dependency edge from layout/router to child matching,
+# bench, simulation, LVS, extraction, or sign-off targets.
+physical_interface_actions_test(
+    name = "parent_drawn_physical_interface_actions_test",
+    bindings = "ledare/tests/stick_block_test/parent_drawn_gf180mcuD_bindings.binpb",
+    candidate = "ledare/tests/stick_block_test/parent_drawn_gf180mcuD_interface_candidate.binpb",
+    expected_children = [
+        "drawn|@@//ledare/tests/stick_block_test:drawn_opened|ledare/tests/stick_block_test/drawn_opened_gf180mcuD_cells.binpb|ledare/tests/stick_block_test/drawn_opened_gf180mcuD_physical_interface.binpb",
+    ],
+    label = "@@//ledare/tests/stick_block_test:parent_drawn",
+    pdk = "gf180mcuD",
+    physical_interface = "ledare/tests/stick_block_test/parent_drawn_gf180mcuD_physical_interface.binpb",
+    report = "ledare/tests/stick_block_test/parent_drawn_gf180mcuD_interface_report.binpb",
+    target_under_test = ":parent_drawn_gf180mcuD_layout",
+)
+
+physical_interface_actions_test(
+    name = "grandparent_drawn_physical_interface_actions_test",
+    bindings = "ledare/tests/stick_block_test/grandparent_drawn_gf180mcuD_bindings.binpb",
+    candidate = "ledare/tests/stick_block_test/grandparent_drawn_gf180mcuD_interface_candidate.binpb",
+    expected_children = [
+        "parent|@@//ledare/tests/stick_block_test:parent_drawn|ledare/tests/stick_block_test/parent_drawn_gf180mcuD_cells.binpb|ledare/tests/stick_block_test/parent_drawn_gf180mcuD_physical_interface.binpb",
+    ],
+    label = "@@//ledare/tests/stick_block_test:grandparent_drawn",
+    pdk = "gf180mcuD",
+    physical_interface = "ledare/tests/stick_block_test/grandparent_drawn_gf180mcuD_physical_interface.binpb",
+    report = "ledare/tests/stick_block_test/grandparent_drawn_gf180mcuD_interface_report.binpb",
+    target_under_test = ":grandparent_drawn_gf180mcuD_layout",
+)
+
+block_physical_interfaces_test(
+    name = "grandparent_drawn_physical_interfaces_info_test",
+    child_interfaces = {
+        "parent": [
+            "gf180mcuD=ledare/tests/stick_block_test/parent_drawn_gf180mcuD_physical_interface.binpb",
+            "sky130A=ledare/tests/stick_block_test/parent_drawn_sky130A_physical_interface.binpb",
+        ],
+    },
+    child_labels = {
+        "parent": "@@//ledare/tests/stick_block_test:parent_drawn",
+    },
+    label = "@@//ledare/tests/stick_block_test:grandparent_drawn",
+    target_under_test = ":grandparent_drawn",
+)
+
+layout_view_independent_of_validation_test(
+    name = "parent_drawn_view_independent_of_validation_test",
+    target_under_test = ":parent_drawn_gf180mcuD_view",
+)
+
+no_target_test(
+    name = "parent_drawn_layout_no_child_checks_test",
+    size = "small",
+    forbidden = [
+        ":drawn_opened_gf180mcuD_bench_scenes",
+        ":drawn_opened_gf180mcuD_child_baselines",
+        ":drawn_opened_gf180mcuD_extraction",
+        ":drawn_opened_gf180mcuD_lvs_report",
+        ":drawn_opened_gf180mcuD_matching_evidence",
+        ":drawn_opened_gf180mcuD_matching_index",
+        ":drawn_opened_gf180mcuD_matching_report",
+        ":drawn_opened_gf180mcuD_postlayout_report",
+        ":drawn_opened_gf180mcuD_postlayout_simulations",
+        ":drawn_opened_gf180mcuD_report",
+        ":drawn_opened_gf180mcuD_signoff_reports",
+        ":drawn_opened_gf180mcuD_simulations",
+    ],
+    programs = [":parent_drawn_gf180mcuD_layout"],
+    why = "A parent's block_layout action graph must have zero dependency edge to any child's matching judgment, bench, simulation, LVS, extraction, or sign-off targets.",
+)
+
+no_target_test(
+    name = "parent_drawn_layout_reaches_child_gds_positive_control_test",
+    size = "small",
+    expected = True,
+    forbidden = [":drawn_opened_gf180mcuD_gds"],
+    programs = [":parent_drawn_gf180mcuD_layout"],
+)
+
+py_test(
+    name = "physical_interface_outputs_test",
+    size = "small",
+    srcs = ["physical_interface_outputs_test.py"],
+    data = [
+        ":drawn_opened_gf180mcuD_physical_interface.binpb",
+        ":grandparent_drawn_gf180mcuD_bindings.binpb",
+        ":grandparent_drawn_gf180mcuD_interface_report",
+        ":grandparent_drawn_gf180mcuD_physical_interface.binpb",
+        ":parent_drawn_gf180mcuD_physical_interface.binpb",
+    ],
+    env = {
+        "C_INTERFACE": "$(rlocationpath :drawn_opened_gf180mcuD_physical_interface.binpb)",
+        "GP_BINDINGS": "$(rlocationpath :grandparent_drawn_gf180mcuD_bindings.binpb)",
+        "GP_INTERFACE": "$(rlocationpath :grandparent_drawn_gf180mcuD_physical_interface.binpb)",
+        "GP_REPORT": "$(rlocationpath :grandparent_drawn_gf180mcuD_interface_report)",
+        "P_INTERFACE": "$(rlocationpath :parent_drawn_gf180mcuD_physical_interface.binpb)",
+    },
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/layout:physical_interface_py_pb2",
+        "//ledare/layout/model:physical_interface_extension",
+        "//ledare/schematic/procedural:declarations_py_pb2",
         "@rules_python//python/runfiles",
     ],
 )

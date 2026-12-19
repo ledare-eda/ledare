@@ -107,6 +107,7 @@ from ledare.layout.rows import placement_pb2
 from ledare.layout.stick import choices_pb2
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.pdk.pdk import Pdk
+from ledare.schematic.procedural import declarations_pb2
 from ledare.schematic.schematic import Block
 
 # The stages at which a diagram fails with a DiagramError, in order: the
@@ -215,6 +216,7 @@ class Variant:
     circuit: Path
     images: Path
     descriptor: Path
+    bindings: Path | None = None
 
     @property
     def flag(self) -> str:
@@ -821,6 +823,22 @@ def variant_files(
     `name_<pdk>_schematic_circuit` writes them; and its PDK's descriptor.
     Named `name`, which its diagnostics name."""
     package = schematic.package
+    group_order: list[str] = []
+    port_bindings: list[declarations_pb2.PortBinding] = []
+    for port in schematic.module.ports:
+        if port.group and port.group not in group_order:
+            group_order.append(port.group)
+        port_bindings.append(
+            declarations_pb2.PortBinding(
+                name=port.name,
+                group=port.group,
+            )
+        )
+    bindings_msg = declarations_pb2.SchematicBindings(
+        module=schematic.module.name,
+        ports=port_bindings,
+        port_group_order=group_order,
+    )
     written = {
         "parameters": parameters.SerializeToString(deterministic=True),
         "circuit": package.SerializeToString(deterministic=True),
@@ -828,6 +846,7 @@ def variant_files(
             deterministic=True
         ),
         "descriptor": pdk.descriptor.SerializeToString(deterministic=True),
+        "bindings": bindings_msg.SerializeToString(deterministic=True),
     }
     for kind, data in written.items():
         (work / f"{kind}.binpb").write_bytes(data)
@@ -841,6 +860,7 @@ def variant_files(
         circuit=work / "circuit.binpb",
         images=work / "images.binpb",
         descriptor=work / "descriptor.binpb",
+        bindings=work / "bindings.binpb",
     )
 
 

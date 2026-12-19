@@ -80,7 +80,9 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use buffa::Message;
+use declarations_rust_proto::ledare::procedural::SchematicBindings;
 use part_rust_proto::ledare::stick::Part;
+use physical_interface_rust_proto::ledare::PhysicalInterface;
 use rows_placing::{Failed, Form, Placement};
 use rows_step::{Called, Named, Source};
 
@@ -106,16 +108,27 @@ const CELLS: &str = "--cells";
 /// calls, `<part.binpb>|<cells.binpb>`, none where it calls none.
 const CALLEE: &str = "--callee";
 
+/// The flag that the step reads once for each child's published physical
+/// interface, `<field>|<target_label>|<interface.binpb>`, none for a leaf.
+const CHILD_INTERFACE: &str = "--child-interface";
+
 /// The flags that the step reads once each where they are given: a
-/// subcell's part, or the subcells of the block and their cells, and where
-/// to write the request.
-const OPTIONAL: [&str; 4] = ["--part", "--subcells", "--subcell-cells", "--request"];
+/// subcell's part, or the subcells of the block and their cells, schematic
+/// instance bindings, and where to write the request.
+const OPTIONAL: [&str; 5] = [
+    "--part",
+    "--subcells",
+    "--subcell-cells",
+    "--request",
+    "--schematic-bindings",
+];
 
 fn main() -> ExitCode {
     let Flags {
         flags,
         cells,
         callees,
+        child_interfaces,
     } = match flags(std::env::args().skip(1)) {
         Ok(found) => found,
         Err(error) => {
@@ -123,6 +136,10 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if let Err(error) = validate_interface_inputs(&flags, &child_interfaces) {
+        eprintln!("place_rows: {error}");
+        return ExitCode::from(2);
+    }
     let files = Files {
         flags: &flags,
         cells: &cells,
@@ -178,6 +195,28 @@ pub(crate) struct Flags {
     /// The values of [`CALLEE`], each a part's path and its cells', in the
     /// order given.
     pub callees: Vec<(String, String)>,
+    /// The values of [`CHILD_INTERFACE`], each `(field, target_label, path)`,
+    /// in the order given.
+    pub child_interfaces: Vec<(String, String, String)>,
+}
+
+/// Decodes optional `--schematic-bindings` and `--child-interface` inputs when
+/// supplied so invalid or unreadable interface artifacts fail fast.
+fn validate_interface_inputs(
+    flags: &BTreeMap<String, String>,
+    child_interfaces: &[(String, String, String)],
+) -> Result<(), String> {
+    if let Some(path) = flags.get("--schematic-bindings") {
+        let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+        let _: SchematicBindings =
+            build_decode::decode(&bytes).map_err(|e| format!("{path}: {e}"))?;
+    }
+    for (_, _, path) in child_interfaces {
+        let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+        let _: PhysicalInterface =
+            build_decode::decode(&bytes).map_err(|e| format!("{path}: {e}"))?;
+    }
+    Ok(())
 }
 
 /// Each flag's value, `--flag=value`, by its flag: every one of [`FLAGS`],
@@ -190,6 +229,7 @@ pub(crate) fn flags(args: impl IntoIterator<Item = String>) -> Result<Flags, Str
     let mut found = BTreeMap::new();
     let mut cells = Vec::new();
     let mut callees = Vec::new();
+    let mut child_interfaces = Vec::new();
     for arg in args {
         let Some((flag, value)) = arg.split_once('=') else {
             return Err(format!("{arg}: not --flag=value"));
@@ -208,6 +248,23 @@ pub(crate) fn flags(args: impl IntoIterator<Item = String>) -> Result<Flags, Str
                 ));
             };
             callees.push((part.to_string(), cells.to_string()));
+            continue;
+        }
+        if flag == CHILD_INTERFACE {
+            let Some((field, rest)) = value.split_once('|') else {
+                return Err(format!(
+                    "{arg}: give --child-interface=<field>|<target_label>|<path>"
+                ));
+            };
+            let Some((target, path)) = rest
+                .rsplit_once('|')
+                .filter(|(t, p)| !field.is_empty() && !t.is_empty() && !p.is_empty())
+            else {
+                return Err(format!(
+                    "{arg}: give --child-interface=<field>|<target_label>|<path>"
+                ));
+            };
+            child_interfaces.push((field.to_string(), target.to_string(), path.to_string()));
             continue;
         }
         if !FLAGS.contains(&flag) && !OPTIONAL.contains(&flag) {
@@ -241,6 +298,7 @@ pub(crate) fn flags(args: impl IntoIterator<Item = String>) -> Result<Flags, Str
         flags: found,
         cells,
         callees,
+        child_interfaces,
     })
 }
 

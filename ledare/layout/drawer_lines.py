@@ -40,7 +40,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare.layout import cell_pb2, references
+from ledare.layout import cell_pb2, physical_interface_pb2, references
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.draw import drawing_lines
 from ledare.layout.drawers.diagram_drawer import DiagramLayout, limit_words
@@ -67,6 +67,7 @@ _FILES = frozenset(
         "--circuit-in",
         "--images",
         "--pdk-descriptor",
+        "--schematic-bindings",
         "--diagram",
         "--script",
         "--part",
@@ -105,7 +106,7 @@ def normal(line: list[str]) -> list[str]:
         flag, equals, value = word.partition("=")
         if flag in _OWN:
             continue
-        if flag == "--child-cells" and equals:
+        if flag in ("--child-cells", "--child-interface") and equals:
             found.append(f"{flag}={value.rpartition('|')[0]}")
         elif flag == "--callee" and equals:
             found.append(f"{flag}={Path(value.partition('|')[0]).parent.name}")
@@ -162,7 +163,28 @@ def children_given(line: list[str]) -> ChildCells:
     an argument of no target or no path, and for cells that hold a
     subcell's cell, which a child's own layout flattens (Sol's review of
     Commit 6597fdc5c)."""
+    interfaces: list[tuple[str, str, physical_interface_pb2.PhysicalInterface]] = []
+    for word in line:
+        if not word.startswith("--child-interface="):
+            continue
+        given = word.removeprefix("--child-interface=")
+        field_name, bar1, rest = given.partition("|")
+        target_label, bar2, iface_path = rest.rpartition("|")
+        if not bar1 or not bar2 or not field_name or not target_label or not iface_path:
+            raise ValueError(
+                f"--child-interface={given}: give <field>|<target_label>|<path>"
+            )
+        interfaces.append(
+            (
+                field_name,
+                target_label,
+                physical_interface_pb2.PhysicalInterface.FromString(
+                    Path(iface_path).read_bytes()
+                ),
+            )
+        )
     found = []
+    cell_index = 0
     for word in line:
         if not word.startswith("--child-cells="):
             continue
@@ -185,7 +207,21 @@ def children_given(line: list[str]) -> ChildCells:
                 f"{', '.join(held)}, which a child's own layout flattens: give the "
                 "cells that the child's layout drew"
             )
-        found.append(ChildCell.of_library(library, f"{target}'s layout"))
+        field_name = None
+        target_label = None
+        iface = None
+        if cell_index < len(interfaces):
+            field_name, target_label, iface = interfaces[cell_index]
+        cell_index += 1
+        found.append(
+            ChildCell.of_library(
+                library,
+                f"{target}'s layout",
+                field=field_name,
+                target_label=target_label,
+                physical_interface=iface,
+            )
+        )
     return ChildCells(found)
 
 
