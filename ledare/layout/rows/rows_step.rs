@@ -373,10 +373,10 @@ fn resolve_instance(
                  `{instance}`"
             ));
         };
-        if !ib.child_field.is_empty() {
-            return children.of_field(instance, &ib.child_field, module, pdk);
-        }
         if children.has_field_bindings() {
+            if !ib.child_field.is_empty() {
+                return children.of_field(instance, &ib.child_field, module, pdk);
+            }
             return Err(format!(
                 "{instance} ({module}): schematic bindings have an empty child_field for \
                  `{instance}` while explicit child bindings were provided"

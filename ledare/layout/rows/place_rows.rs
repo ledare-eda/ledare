@@ -248,10 +248,7 @@ pub(crate) fn flags(args: impl IntoIterator<Item = String>) -> Result<Flags, Str
                     });
                 }
                 [field, target, iface, expected]
-                    if !field.is_empty()
-                        && !target.is_empty()
-                        && !iface.is_empty()
-                        && !expected.is_empty() =>
+                    if !target.is_empty() && !iface.is_empty() && !expected.is_empty() =>
                 {
                     child_bindings.push(ChildBindingFlag {
                         field: (*field).to_string(),

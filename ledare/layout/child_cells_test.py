@@ -28,7 +28,7 @@ from ledare.layout import cell_pb2, child_cells, physical_interface_pb2, referen
 from ledare.layout.cell import from_library
 from ledare.layout.child_cells import ChildCell, ChildCells, ChildLayout
 from ledare.layout.child_cells_test_pb2 import Styled, Styles
-from ledare.layout.drawers.diagram_drawer import DiagramLayout
+from ledare.layout.drawers.diagram_drawer import DiagramLayout, children_digest
 from ledare.layout.errors import LayoutError
 from ledare.layout.model import _physical_interface
 from ledare.layout.stick.cases import case_drawing, fixture_goldens
@@ -1260,6 +1260,153 @@ class ChildCellsTest(unittest.TestCase):
         )
         with self.assertRaisesRegex(LayoutError, "pdk_rules_digest"):
             parent(parent_params, self.pdk, stale_pdk_children)
+
+    def test_duplicate_keyed_child_missing_expected_identity_fails_regardless_of_order(
+        self,
+    ) -> None:
+        """Supplying a duplicate keyed ChildCell missing expected_identity
+        alongside a valid one MUST fail both cell() and of_module() regardless
+        of whether the invalid duplicate is supplied first or second; and
+        competing same-field bindings differing in expected_identity fail at
+        construction in both orders."""
+        lib = _library(1, self.pdk)
+        params = _w(1, self.pdk)
+        block = chain(_chain(1, 1, self.pdk), self.pdk)
+        iface, expected = self._checked_interface(
+            lib,
+            "@@//pkg:stage_checked",
+            physical_interface_pb2.CONNECT_FORM_ALL_OF,
+        )
+        valid_unqual = ChildCell(
+            stage,
+            params,
+            lib,
+            "@@//pkg:stage_checked's layout",
+            target_label="@@//pkg:stage_checked",
+            physical_interface=iface,
+            expected_identity=expected,
+        )
+        missing_unqual = dataclasses.replace(valid_unqual, expected_identity=None)
+
+        for missing_first in (True, False):
+            with self.subTest(missing_first=missing_first):
+                pair = (
+                    [missing_unqual, valid_unqual]
+                    if missing_first
+                    else [valid_unqual, missing_unqual]
+                )
+                given = ChildCells(pair)
+                with self.assertRaisesRegex(LayoutError, "expected_identity"):
+                    given.cell("X1", block.instance("X1"), self.pdk)
+                with self.assertRaisesRegex(LayoutError, "expected_identity"):
+                    given.of_module("X1", lib.top, self.pdk.name)
+
+                # Same-field duplicates differing in expected_identity fail immediately.
+                valid_bound = dataclasses.replace(valid_unqual, field="first")
+                missing_bound = dataclasses.replace(missing_unqual, field="first")
+                field_pair = (
+                    [missing_bound, valid_bound]
+                    if missing_first
+                    else [valid_bound, missing_bound]
+                )
+                with self.assertRaisesRegex(LayoutError, "competing bindings"):
+                    ChildCells(field_pair)
+
+    def test_empty_target_label_uses_source_consistently_across_validation_and_cache(
+        self,
+    ) -> None:
+        """When target_label is empty on a checked child, effective_target_label
+        falls back to source (stripping `'s layout`) consistently across
+        validation, cache hashing (`children_digest`), and drawing: changing
+        ONLY `source` produces a different digest and rejects the mismatch on
+        both cached and fresh draws, while pure legacy children still share a
+        digest across diagnostic source names."""
+        parent = DiagramLayout(
+            chain_layout.schematic,
+            chain_layout.diagram,
+            chain_layout.programs,
+            chain_layout.subcell_depth,
+        )
+        parent_params = _chain(1, 1, self.pdk)
+        stage_params = _w(1, self.pdk)
+        lib = _library(1, self.pdk)
+
+        iface_a, exp_a = self._checked_interface(
+            lib,
+            "@@//pkg:stage_first",
+            physical_interface_pb2.CONNECT_FORM_ALL_OF,
+        )
+        iface_b, exp_b = self._checked_interface(
+            lib,
+            "@@//pkg:stage_second",
+            physical_interface_pb2.CONNECT_FORM_ANY_OF,
+        )
+        first_valid = ChildCell(
+            stage,
+            stage_params,
+            lib,
+            "@@//pkg:stage_first's layout",
+            field="first",
+            target_label="@@//pkg:stage_first",
+            physical_interface=iface_a,
+            expected_identity=exp_a,
+        )
+        second_matching = ChildCell(
+            stage,
+            stage_params,
+            lib,
+            "@@//pkg:stage_second's layout",
+            field="second",
+            target_label="",
+            physical_interface=iface_b,
+            expected_identity=exp_b,
+        )
+        valid_children = ChildCells([first_valid, second_matching])
+        cached_cell = parent(parent_params, self.pdk, valid_children)
+        self.assertIs(parent(parent_params, self.pdk, valid_children), cached_cell)
+
+        # Changing ONLY `source` so it disagrees with iface_b.identity.target_label
+        # produces a different children_digest and fails both cached and fresh draws.
+        second_mismatched = dataclasses.replace(
+            second_matching, source="@@//pkg:wrong_target's layout"
+        )
+        self.assertNotEqual(
+            children_digest([first_valid, second_matching]),
+            children_digest([first_valid, second_mismatched]),
+        )
+        with self.assertRaisesRegex(LayoutError, "target_label"):
+            parent(
+                parent_params, self.pdk, ChildCells([first_valid, second_mismatched])
+            )
+        with self.assertRaisesRegex(LayoutError, "target_label"):
+            parent.draw(
+                parent_params, self.pdk, ChildCells([first_valid, second_mismatched])
+            )
+
+        # Pure legacy unbound children without target_label still share cache digest
+        # across differing diagnostic source labels.
+        legacy_a = ChildCell.of_library(lib, "source_a's layout", target_label="")
+        legacy_b = ChildCell.of_library(lib, "source_b's layout", target_label="")
+        self.assertEqual(children_digest([legacy_a]), children_digest([legacy_b]))
+
+    def test_unqualified_distinct_modules_succeed_with_schematic_bindings(self) -> None:
+        """Drawing the two-stage chain (whose variant writes SchematicBindings)
+        with unqualified libraries of its two distinct modules and no field map
+        succeeds cleanly through place_rows and draw."""
+        p = testing.parameters(self.pdk.name)
+        unqualified = ChildCells(
+            ChildCell.of_library(
+                stage_layout(getattr(p, field_name), self.pdk).library(self.pdk.name),
+                f"unqualified stage {field_name}",
+            )
+            for field_name in ("first", "second")
+        )
+        placed = chain_layout.draw(p, self.pdk, unqualified).cell
+        drawn = testing.draw(self.pdk)
+        self.assertEqual(
+            placed.library(self.pdk.name).SerializeToString(deterministic=True),
+            drawn.cell.library(self.pdk.name).SerializeToString(deterministic=True),
+        )
 
 
 if __name__ == "__main__":

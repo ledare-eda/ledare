@@ -158,6 +158,23 @@ fn child_binding_flags_parse_two_part_and_four_part_and_check_count() {
         parsed.child_bindings[1].expected_identity_path.as_deref(),
         Some("b_ident.binpb")
     );
+    // Empty-field 4-part binding (`|target_label|interface|expected_identity`) parses cleanly.
+    let unqual = with(&[
+        "--cells=a.binpb",
+        "--child-binding=|//pkg:a|a_iface.binpb|a_ident.binpb",
+    ])
+    .expect("empty-field 4-part binding");
+    assert_eq!(unqual.child_bindings.len(), 1);
+    assert_eq!(unqual.child_bindings[0].field, "");
+    assert_eq!(unqual.child_bindings[0].target_label, "//pkg:a");
+    assert_eq!(
+        unqual.child_bindings[0].interface_path.as_deref(),
+        Some("a_iface.binpb")
+    );
+    assert_eq!(
+        unqual.child_bindings[0].expected_identity_path.as_deref(),
+        Some("a_ident.binpb")
+    );
     // Count mismatch with --cells is refused.
     assert!(
         with(&[
@@ -167,6 +184,13 @@ fn child_binding_flags_parse_two_part_and_four_part_and_check_count() {
         ])
         .is_err()
     );
-    // 3-part value is refused.
+    // 3-part value and empty target_label in 4-part value are refused.
     assert!(with(&["--cells=a.binpb", "--child-binding=a|//a|only_three"]).is_err());
+    assert!(
+        with(&[
+            "--cells=a.binpb",
+            "--child-binding=||a_iface.binpb|a_ident.binpb"
+        ])
+        .is_err()
+    );
 }

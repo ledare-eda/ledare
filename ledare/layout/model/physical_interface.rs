@@ -407,9 +407,9 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
                     port.name
                 )));
             }
-        } else if !identity.unchecked && !port.can_leave_open && port.sites.is_empty() {
+        } else if !identity.unchecked && port.sites.is_empty() {
             return Err(InterfaceError::Malformed(format!(
-                "port `{}` has no sites and cannot be left open",
+                "port `{}` must export at least one physical site",
                 port.name
             )));
         }
@@ -640,6 +640,18 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
                         req.port
                     )));
                 }
+                if policy.has_whole_forward {
+                    return Err(InterfaceError::Malformed(format!(
+                        "port `{}` declares duplicate whole_forward requirements",
+                        req.port
+                    )));
+                }
+                if fwd.site_keys.is_empty() {
+                    return Err(InterfaceError::Malformed(format!(
+                        "whole_forward requirement on port `{}` has no site_keys",
+                        req.port
+                    )));
+                }
                 policy.has_whole_forward = true;
                 let mut seen_keys = HashSet::new();
                 for key in &fwd.site_keys {
@@ -656,6 +668,21 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
                             req.port
                         )));
                     }
+                }
+                if seen_keys != sites.all {
+                    let mut missing: Vec<&str> = sites
+                        .all
+                        .iter()
+                        .copied()
+                        .filter(|k| !seen_keys.contains(k))
+                        .collect();
+                    missing.sort_unstable();
+                    return Err(InterfaceError::Malformed(format!(
+                        "whole_forward requirement on port `{}` does not cover all sites of the \
+                         port (missing: {})",
+                        req.port,
+                        missing.join(", ")
+                    )));
                 }
             }
             None => {

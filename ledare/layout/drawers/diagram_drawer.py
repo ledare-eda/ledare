@@ -32,7 +32,7 @@ import signal
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -43,7 +43,7 @@ from google.protobuf.message import DecodeError, Message
 from ledare import block as block_lib
 from ledare.layout import cell_pb2, golden_pb2
 from ledare.layout.cell import Cell, from_library
-from ledare.layout.child_cells import ChildCells
+from ledare.layout.child_cells import ChildCell, ChildCells, effective_target_label
 from ledare.layout.draw_failure_pb2 import DrawFailure
 from ledare.layout.errors import LayoutError, ProgramError
 from ledare.layout.model import part_pb2
@@ -99,13 +99,16 @@ def placed_rows(
     (`rows_refused`)."""
     child_list = list(children or ())
     has_bindings = any(
-        c.field is not None or c.physical_interface is not None for c in child_list
+        c.field is not None
+        or c.physical_interface is not None
+        or c.expected_identity is not None
+        for c in child_list
     )
     child_bindings = (
         [
             (
                 c.field or "",
-                c.target_label or c.source.removesuffix("'s layout"),
+                effective_target_label(c) or c.source.removesuffix("'s layout"),
                 c.physical_interface.SerializeToString(deterministic=True)
                 if c.physical_interface is not None
                 else None,
@@ -522,13 +525,17 @@ def children_given(children: ChildCells | None, work: Path) -> list[str]:
         path.write_bytes(child.library.SerializeToString(deterministic=True))
         given.append(f"--child-cells={child.source.removesuffix("'s layout")}|{path}")
     has_bindings = any(
-        child.field is not None or child.physical_interface is not None
+        child.field is not None
+        or child.physical_interface is not None
+        or child.expected_identity is not None
         for child in child_list
     )
     if has_bindings:
         for k, child in enumerate(child_list):
             field_name = child.field or ""
-            target_label = child.target_label or child.source.removesuffix("'s layout")
+            target_label = effective_target_label(child) or child.source.removesuffix(
+                "'s layout"
+            )
             if child.physical_interface is not None:
                 if child.expected_identity is None:
                     raise LayoutError(
@@ -1281,35 +1288,35 @@ def validate_child_bindings(
     pdk_rules_digest = hashlib.sha256(
         pdk.descriptor.SerializeToString(deterministic=True)
     ).hexdigest()
-    has_field_bindings = any(c.field is not None for c in children)
+    has_field_bindings = any(c.field for c in children)
     for instance, child_block in block.blocks.items():
         declared_field = block.child_fields.get(instance)
         children.of_module(
             instance,
             child_block.name,
             pdk.name,
-            field=declared_field
-            if (has_field_bindings and declared_field is not None)
-            else None,
+            field=declared_field if (has_field_bindings and declared_field) else None,
             pdk_rules_digest=pdk_rules_digest,
         )
 
 
-def children_digest(children: ChildCells | None) -> bytes:
+def children_digest(children: Iterable[ChildCell] | None) -> bytes:
     """What of `children` a parent's cell is drawn from, for its cache: the
     SHA-256 of each child's binding and contract identity alongside its
     Library bytes, in a fixed order, however they were given. Includes field
-    binding, target label, Library bytes, PhysicalInterface bytes, and
-    ExpectedInterfaceIdentity bytes with length-prefixed framing so renaming a
-    bound field, attaching or mutating a contract, or changing an expectation
-    never collides with a cached drawing. Does not include `source`, so
-    identical unbound libraries from two sources still share a cache entry."""
+    binding, effective target label (`effective_target_label`), Library bytes,
+    PhysicalInterface bytes, and ExpectedInterfaceIdentity bytes with
+    length-prefixed framing so renaming a bound field, changing the effective
+    target label, attaching or mutating a contract, or changing an expectation
+    never collides with a cached drawing. Pure legacy unbound children use an
+    empty effective target label so identical unbound libraries from two
+    sources still share a cache entry."""
     entries = sorted(
         (
             c.field is not None,
             c.field or "",
-            c.target_label is not None,
-            c.target_label or "",
+            bool(target_label),
+            target_label,
             c.library.SerializeToString(deterministic=True),
             c.physical_interface is not None,
             c.physical_interface.SerializeToString(deterministic=True)
@@ -1321,6 +1328,7 @@ def children_digest(children: ChildCells | None) -> bytes:
             else b"",
         )
         for c in children or ()
+        for target_label in (effective_target_label(c),)
     )
     digest = hashlib.sha256()
     for (

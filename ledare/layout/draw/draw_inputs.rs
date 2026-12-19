@@ -537,11 +537,7 @@ pub fn children_of_with_bindings(
                 }
             }
             [field_bytes, target_bytes, iface_bytes, expected_bytes] => {
-                if field_bytes.is_empty()
-                    || target_bytes.is_empty()
-                    || iface_bytes.is_empty()
-                    || expected_bytes.is_empty()
-                {
+                if target_bytes.is_empty() || iface_bytes.is_empty() || expected_bytes.is_empty() {
                     return Err(Failure::Refused(format!(
                         "--child-binding={}: give <field>|<target_label> or \
                          <field>|<target_label>|<interface>|<expected_identity>",

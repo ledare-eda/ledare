@@ -345,6 +345,267 @@ class DrawTest(unittest.TestCase):
                 layout(parent_params, pdk, stale_children)
             self.assertEqual(draw_mock.call_count, 1)
 
+            # 4. Warming with target_label="" and matching source, then changing ONLY
+            #    source to disagree with iface.identity.target_label produces a different
+            #    digest and rejects on both cached and fresh calls.
+            second_empty_target = dataclasses.replace(
+                second_valid,
+                target_label="",
+                source="@@//pkg:leaf_b's layout",
+            )
+            matching_empty = ChildCells([first_valid, second_empty_target])
+            cached_empty = layout(parent_params, pdk, matching_empty)
+            self.assertIs(layout(parent_params, pdk, matching_empty), cached_empty)
+
+            mismatched_source = dataclasses.replace(
+                second_empty_target, source="@@//pkg:wrong_leaf's layout"
+            )
+            self.assertNotEqual(
+                diagram_drawer.children_digest([first_valid, second_empty_target]),
+                diagram_drawer.children_digest([first_valid, mismatched_source]),
+            )
+            with self.assertRaisesRegex(LayoutError, "target_label"):
+                layout(parent_params, pdk, ChildCells([first_valid, mismatched_source]))
+            with self.assertRaisesRegex(LayoutError, "target_label"):
+                layout.written(
+                    parent_params, pdk, ChildCells([first_valid, mismatched_source])
+                )
+
+    def test_script_host_supports_unqualified_cells_and_empty_field_checked_bindings(
+        self,
+    ) -> None:
+        """Running `script_layout` on a parent with two distinct unambiguous child
+        modules succeeds with `--schematic-bindings` and unqualified `--cells`, and
+        accepts empty-field 4-part `--child-binding=|target|iface|expected` (passing
+        when valid and rejecting tampered or stale interfaces)."""
+        pdk = _gf180()
+        leaf_a_gen = schematic_script(
+            "leaf_a",
+            """
+            ports([inout("d"), inp("g"), ground("s")])
+            nmos("M1", "core", d = "d", g = "g", s = "s", b = "s", w = 1000, l = 280)
+            """,
+            parameters=Stated,
+            module=__name__,
+        )
+        leaf_b_gen = schematic_script(
+            "leaf_b",
+            """
+            ports([inout("d"), inp("g"), ground("s")])
+            nmos("M1", "core", d = "d", g = "g", s = "s", b = "s", w = 2000, l = 280)
+            """,
+            parameters=Stated,
+            module=__name__,
+        )
+        parent_gen = schematic_script(
+            "two_stage_parent",
+            """
+            ports([inout("d"), inp("g"), ground("s")])
+            instance("X1", child("first"), d = "mid", g = "g", s = "s")
+            instance("X2", child("second"), d = "d", g = "mid", s = "s")
+            """,
+            parameters=Stated,
+            children={"first": leaf_a_gen, "second": leaf_b_gen},
+            module=__name__,
+        )
+        params = Stated()
+        parent_block = parent_gen(params, pdk)
+        mod_a = parent_block.instance("X1").name
+        mod_b = parent_block.instance("X2").name
+        self.assertNotEqual(mod_a, mod_b)
+
+        def make_leaf_lib(mod_name: str) -> cell_pb2.Library:
+            lib = cell_pb2.Library(top=mod_name, pdk=pdk.name)
+            cell = lib.cells.add(name=mod_name)
+            for idx, port_name in enumerate(("d", "g", "s")):
+                x0 = idx * 400
+                rect = cell_pb2.Rect(x0=x0, y0=0, x1=x0 + 200, y1=200)
+                cell.geometry.shapes.add(layer="m1", net=port_name, rect=rect)
+                cell.geometry.pins.add(layer="m1", net=port_name, rect=rect)
+            return lib
+
+        lib_a = make_leaf_lib(mod_a)
+        lib_b = make_leaf_lib(mod_b)
+
+        current_pdk_digest = hashlib.sha256(
+            pdk.descriptor.SerializeToString(deterministic=True)
+        ).hexdigest()
+
+        def make_checked(
+            lib: cell_pb2.Library, target: str, rules_digest: str
+        ) -> tuple[
+            physical_interface_pb2.PhysicalInterface,
+            physical_interface_pb2.ExpectedInterfaceIdentity,
+        ]:
+            fp = from_library(lib).fingerprint()
+            iface = physical_interface_pb2.PhysicalInterface(
+                format_version=1,
+                semantics_version=1,
+                identity=physical_interface_pb2.InterfaceIdentity(
+                    target_label=target,
+                    pdk=pdk.name,
+                    pdk_rules_digest=rules_digest,
+                    top_cell=lib.top,
+                    cell_fingerprint=fp,
+                    declarations_digest=f"decl-{target}",
+                    unchecked=False,
+                ),
+                outline=cell_pb2.Rect(x0=0, y0=0, x1=1000, y1=200),
+                ports=[
+                    physical_interface_pb2.InterfacePort(
+                        name="d",
+                        single_unnamed_site=True,
+                        sites=[
+                            physical_interface_pb2.Site(
+                                key="",
+                                layer="m1",
+                                region=physical_interface_pb2.CanonicalRegion(
+                                    slabs=[
+                                        physical_interface_pb2.RegionSlab(
+                                            x0=0,
+                                            x1=200,
+                                            y_intervals=[
+                                                physical_interface_pb2.YInterval(
+                                                    y0=0, y1=200
+                                                )
+                                            ],
+                                        )
+                                    ]
+                                ),
+                            )
+                        ],
+                    )
+                ],
+            )
+            digest = _physical_interface.interface_digest(
+                iface.SerializeToString(deterministic=True)
+            )
+            expected = physical_interface_pb2.ExpectedInterfaceIdentity(
+                target_label=target,
+                pdk=pdk.name,
+                interface_digest=digest,
+                top_cell=lib.top,
+                cell_fingerprint=fp,
+            )
+            return iface, expected
+
+        with tempfile.TemporaryDirectory() as tmp:
+            script_path = Path(tmp) / "parent.stk.star"
+            script_path.write_text(
+                "def layout():\n"
+                '    r1 = cells("r1", "X1")\n'
+                '    r2 = cells("r2", "X2")\n'
+                "    place_rows([r1, r2])\n"
+                '    export("g", terminal("g_pin", source = "r1.X1.g"))\n'
+                '    export("s", terminal("s_pin", source = "r1.X1.s"))\n'
+                '    export("d", terminal("d_pin", source = "r2.X2.d"))\n'
+            )
+            parent_layout = script_drawer.ScriptLayout(
+                parent_gen,
+                diagram.Diagram(
+                    script_path,
+                    _Files.descriptors,
+                    ("gf180mcuD",),
+                    _BLOCK,
+                    script=True,
+                ),
+                _Files.host,
+            )
+
+            # 1. With SchematicBindings (emitted by diagram.variant_files) and
+            #    unqualified ChildCells (no field map), script_layout succeeds.
+            unqualified_children = ChildCells(
+                [
+                    ChildCell.of_library(lib_a, "@@//pkg:leaf_a's layout"),
+                    ChildCell.of_library(lib_b, "@@//pkg:leaf_b's layout"),
+                ]
+            )
+            written = parent_layout.written(params, pdk, unqualified_children)
+            self.assertEqual(len(written.rows.rows), 2)
+
+            # 2. Hand-built block without occurrence bindings + empty-field checked
+            #    4-part `--child-binding=|target|iface|expected` succeeds when valid
+            #    and fails when tampered in `script_layout`.
+            iface_a, exp_a = make_checked(lib_a, "@@//pkg:leaf_a", current_pdk_digest)
+            iface_b, exp_b = make_checked(lib_b, "@@//pkg:leaf_b", current_pdk_digest)
+            unqual_checked = ChildCells(
+                [
+                    ChildCell.of_library(
+                        lib_a,
+                        "@@//pkg:leaf_a's layout",
+                        field=None,
+                        target_label="@@//pkg:leaf_a",
+                        physical_interface=iface_a,
+                        expected_identity=exp_a,
+                    ),
+                    ChildCell.of_library(
+                        lib_b,
+                        "@@//pkg:leaf_b's layout",
+                        field=None,
+                        target_label="@@//pkg:leaf_b",
+                        physical_interface=iface_b,
+                        expected_identity=exp_b,
+                    ),
+                ]
+            )
+            hand_built_block = dataclasses.replace(parent_block, _child_fields={})
+            work = Path(tmp) / "host_run"
+            work.mkdir()
+            variant = diagram.variant_files(
+                hand_built_block, pdk, params, work, parent_gen.name
+            )
+            # Clear bindings file to simulate a hand-built block lacking occurrence bindings.
+            bare_variant = dataclasses.replace(variant, bindings=None)
+            ok_out = script_layout.evaluated(
+                _Files.host, parent_layout.script, bare_variant, work, unqual_checked
+            ).read()
+            self.assertEqual(len(ok_out.rows.rows), 2)
+
+            # Tampered interface passed via empty-field 4-part --child-binding fails in script_layout.
+            tampered_iface_a = copy.deepcopy(iface_a)
+            tampered_iface_a.ports[0].can_leave_open = True
+            tampered_dir = Path(tmp) / "tampered"
+            tampered_dir.mkdir()
+            a_cells = tampered_dir / "a.binpb"
+            b_cells = tampered_dir / "b.binpb"
+            a_cells.write_bytes(lib_a.SerializeToString(deterministic=True))
+            b_cells.write_bytes(lib_b.SerializeToString(deterministic=True))
+            t_iface = tampered_dir / "a_iface.binpb"
+            t_exp = tampered_dir / "a_exp.binpb"
+            b_iface = tampered_dir / "b_iface.binpb"
+            b_exp = tampered_dir / "b_exp.binpb"
+            t_iface.write_bytes(tampered_iface_a.SerializeToString(deterministic=True))
+            t_exp.write_bytes(exp_a.SerializeToString(deterministic=True))
+            b_iface.write_bytes(iface_b.SerializeToString(deterministic=True))
+            b_exp.write_bytes(exp_b.SerializeToString(deterministic=True))
+            params_text = tampered_dir / "params.txtpb"
+            params_text.write_text(f"# proto-message: {bare_variant.message}\n")
+            ran = diagram.bounded(
+                [
+                    str(_Files.host),
+                    f"--script={script_path}",
+                    f"--name={script_layout.name_of(parent_layout.script)}",
+                    f"--descriptors={_Files.descriptors}",
+                    f"--parameters-text={params_text}",
+                    f"--parameters={bare_variant.parameters}",
+                    f"--circuit={bare_variant.circuit}",
+                    f"--pdk-descriptor={bare_variant.descriptor}",
+                    f"--declarations={tampered_dir / 'd.binpb'}",
+                    f"--rows-statements={tampered_dir / 's.binpb'}",
+                    f"--rows={tampered_dir / 'r.binpb'}",
+                    f"--expanded={tampered_dir / 'e.binpb'}",
+                    f"--text={tampered_dir / 't.txt'}",
+                    f"--cells={a_cells}",
+                    f"--cells={b_cells}",
+                    f"--child-binding=|@@//pkg:leaf_a|{t_iface}|{t_exp}",
+                    f"--child-binding=|@@//pkg:leaf_b|{b_iface}|{b_exp}",
+                ],
+                None,
+                "script_layout",
+            )
+            self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
+            self.assertIn("interface_digest", ran.stdout)
+
 
 def _stand_in(library: cell_pb2.Library, directory: Path) -> Path:
     """A stand-in for the drawing program, in `directory`, that writes

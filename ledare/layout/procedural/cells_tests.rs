@@ -850,4 +850,51 @@ fn schematic_bindings_resolve_identical_geometry_by_field_and_reject_wrong_field
         .map(|d| d.render(crate::testing::NAME, &text))
         .collect();
     assert!(rendered.contains("wrong_comparator"), "{rendered}");
+
+    // Supplying SchematicBindings with unqualified `--cells` (no field map, `!has_field_bindings()`)
+    // resolves the two distinct unambiguous DAC modules (`latch` and `half`) cleanly.
+    let unqual_with_bindings = dac_inputs(&text).with_bindings(SchematicBindings {
+        module: "dac".to_string(),
+        instances: vec![
+            InstanceBinding {
+                name: "XC".to_string(),
+                child_field: "comparator".to_string(),
+                ..Default::default()
+            },
+            InstanceBinding {
+                name: "XP".to_string(),
+                child_field: "half_primary".to_string(),
+                ..Default::default()
+            },
+            InstanceBinding {
+                name: "XN".to_string(),
+                child_field: "half_primary".to_string(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    });
+    run(&unqual_with_bindings)
+        .expect("SchematicBindings with unqualified unambiguous cells must succeed");
+
+    // Empty-field checked bindings (`field == ""`) validate cleanly when valid and reject
+    // tampered or stale interfaces even without SchematicBindings.
+    let empty_field_ok = dac_inputs(&text).with_children(Children::new([
+        checked_child("", "//pkg:latch", &latch_lib, false, &pdk_digest),
+        checked_child("", "//pkg:half_a", &half_lib, false, &pdk_digest),
+    ]));
+    run(&empty_field_ok).expect("empty-field checked bindings succeed when valid");
+
+    let empty_field_stale = dac_inputs(&text).with_children(Children::new([
+        checked_child("", "//pkg:latch", &latch_lib, false, &stale_pdk_digest),
+        checked_child("", "//pkg:half_a", &half_lib, false, &pdk_digest),
+    ]));
+    let Err(diags) = run(&empty_field_stale) else {
+        panic!("empty-field checked binding with stale pdk_rules_digest must fail");
+    };
+    let rendered: String = diags
+        .iter()
+        .map(|d| d.render(crate::testing::NAME, &text))
+        .collect();
+    assert!(rendered.contains("pdk_rules_digest"), "{rendered}");
 }

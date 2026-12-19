@@ -1224,4 +1224,135 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
         validate_structure(&wf_mixed),
         Err(InterfaceError::Malformed(_))
     ));
+
+    // 13. WholeForward must be non-empty, cover ALL sites of the port, and appear at most once per port.
+    let wf_empty_keys = base_with_sites(
+        vec![make_site("a", false), make_site("b", false)],
+        vec![Requirement {
+            port: "y".to_string(),
+            kind: Some(requirement::Kind::WholeForward(Box::new(
+                WholeForwardRequirement {
+                    instance: "X1".to_string(),
+                    child_port: "y".to_string(),
+                    site_keys: vec![],
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        }],
+        false,
+    );
+    let err = validate_structure(&wf_empty_keys).unwrap_err();
+    assert!(err.to_string().contains("no site_keys"), "{err}");
+
+    let wf_partial = base_with_sites(
+        vec![make_site("a", false), make_site("b", false)],
+        vec![Requirement {
+            port: "y".to_string(),
+            kind: Some(requirement::Kind::WholeForward(Box::new(
+                WholeForwardRequirement {
+                    instance: "X1".to_string(),
+                    child_port: "y".to_string(),
+                    site_keys: vec!["a".to_string()],
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        }],
+        false,
+    );
+    let err = validate_structure(&wf_partial).unwrap_err();
+    assert!(
+        err.to_string().contains("does not cover all sites") && err.to_string().contains("b"),
+        "{err}"
+    );
+
+    let wf_duplicate = base_with_sites(
+        vec![make_site("a", false), make_site("b", false)],
+        vec![
+            Requirement {
+                port: "y".to_string(),
+                kind: Some(requirement::Kind::WholeForward(Box::new(
+                    WholeForwardRequirement {
+                        instance: "X1".to_string(),
+                        child_port: "y".to_string(),
+                        site_keys: vec!["a".to_string(), "b".to_string()],
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            },
+            Requirement {
+                port: "y".to_string(),
+                kind: Some(requirement::Kind::WholeForward(Box::new(
+                    WholeForwardRequirement {
+                        instance: "X2".to_string(),
+                        child_port: "y".to_string(),
+                        site_keys: vec!["a".to_string(), "b".to_string()],
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            },
+        ],
+        false,
+    );
+    let err = validate_structure(&wf_duplicate).unwrap_err();
+    assert!(err.to_string().contains("duplicate whole_forward"), "{err}");
+
+    // Single-unnamed-site port accepts WholeForward with [""] and rejects empty site_keys.
+    let wf_single_unnamed_ok = base_with_sites(
+        vec![make_site("", false)],
+        vec![Requirement {
+            port: "y".to_string(),
+            kind: Some(requirement::Kind::WholeForward(Box::new(
+                WholeForwardRequirement {
+                    instance: "X1".to_string(),
+                    child_port: "y".to_string(),
+                    site_keys: vec![String::new()],
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        }],
+        false,
+    );
+    validate_structure(&wf_single_unnamed_ok)
+        .expect("single unnamed site whole_forward with [\"\"]");
+
+    let wf_single_unnamed_empty = base_with_sites(
+        vec![make_site("", false)],
+        vec![Requirement {
+            port: "y".to_string(),
+            kind: Some(requirement::Kind::WholeForward(Box::new(
+                WholeForwardRequirement {
+                    instance: "X1".to_string(),
+                    child_port: "y".to_string(),
+                    site_keys: vec![],
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        }],
+        false,
+    );
+    assert!(matches!(
+        validate_structure(&wf_single_unnamed_empty),
+        Err(InterfaceError::Malformed(_))
+    ));
+
+    // 14. Checked ports must export at least one physical site even when can_leave_open is true.
+    let mut empty_open_checked = base_with_sites(vec![], vec![], false);
+    empty_open_checked.ports[0].can_leave_open = true;
+    let err = validate_structure(&empty_open_checked).unwrap_err();
+    assert!(
+        err.to_string()
+            .contains("must export at least one physical site"),
+        "{err}"
+    );
+
+    // Unchecked projections still allow zero-site ports.
+    let mut empty_open_unchecked = base_with_sites(vec![], vec![], true);
+    empty_open_unchecked.ports[0].can_leave_open = true;
+    validate_structure(&empty_open_unchecked).expect("unchecked zero-site port still allowed");
 }

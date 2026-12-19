@@ -22,8 +22,8 @@ use declarations_rust_proto::ledare::procedural::{InstanceBinding, PortBinding};
 use physical_interface_rust_proto::ledare::{
     AbutmentGuarantee, Axis, CanonicalRegion, ConnectForm, ConnectRequirement, DesignatedConductor,
     Guarantee, Landmark, MatingEnd, MatingOfferGuarantee, PublishedPositionGuarantee, RegionSlab,
-    Requirement, RequirementOrigin, YInterval as ProtoYInterval, guarantee, requirement,
-    requirement_origin,
+    Requirement, RequirementOrigin, WholeForwardRequirement, YInterval as ProtoYInterval,
+    guarantee, requirement, requirement_origin,
 };
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -3529,4 +3529,472 @@ fn checked_multi_site_port_without_requirements_fails_emit_and_validate() {
     ])
     .unwrap();
     assert!(Path::new(&good_pub).exists());
+}
+
+#[test]
+fn checked_whole_forward_validates_against_placed_children_and_rejects_bogus_or_partial_forwards() {
+    let dir = TempDir::new("whole_forward_validation");
+    let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("gf180mcuD", 5));
+
+    let slab = |x0: i64, x1: i64| {
+        MessageField::some(CanonicalRegion {
+            slabs: vec![RegionSlab {
+                x0,
+                x1,
+                y_intervals: vec![ProtoYInterval {
+                    y0: 0,
+                    y1: 200,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        })
+    };
+    let make_two_site_ports = |opt_right: bool| {
+        vec![
+            InterfacePort {
+                name: "a".to_string(),
+                single_unnamed_site: false,
+                sites: vec![
+                    Site {
+                        key: "left".to_string(),
+                        layer: "m1".to_string(),
+                        region: slab(0, 100),
+                        ..Default::default()
+                    },
+                    Site {
+                        key: "right".to_string(),
+                        layer: "m1".to_string(),
+                        region: slab(100, 200),
+                        optional_site: opt_right,
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            },
+            InterfacePort {
+                name: "y".to_string(),
+                single_unnamed_site: true,
+                sites: vec![Site {
+                    key: String::new(),
+                    layer: "m1".to_string(),
+                    region: slab(800, 1000),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ]
+    };
+
+    // 1. Checked leaf with 2 active sites, no Connect, and a WholeForward naming a nonexistent
+    //    child fails BOTH emit (passed = false, requirements:whole_forward:a) and validate
+    //    (even if a forged report marks passed = true).
+    let leaf_bytes = simple_library("leaf", "gf180mcuD", false, vec![]);
+    let leaf_cells = dir.write("leaf_cells.binpb", &leaf_bytes);
+    let leaf_circuit = dir.write(
+        "leaf_circuit.binpb",
+        &simple_package("leaf", &[("a", ""), ("y", "")]),
+    );
+    let leaf_bindings = dir.write(
+        "leaf_bindings.binpb",
+        &simple_bindings("leaf", &[("a", false, ""), ("y", false, "")], &[]),
+    );
+
+    let leaf_bogus_wf = PhysicalInterface {
+        format_version: FORMAT_VERSION,
+        semantics_version: SEMANTICS_VERSION,
+        ports: make_two_site_ports(false),
+        requirements: vec![Requirement {
+            port: "a".to_string(),
+            kind: Some(requirement::Kind::WholeForward(Box::new(
+                WholeForwardRequirement {
+                    instance: "X_NO_SUCH_CHILD".to_string(),
+                    child_port: "a".to_string(),
+                    site_keys: vec!["left".to_string(), "right".to_string()],
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let leaf_bogus_path = dir.write("leaf_bogus_wf.binpb", &leaf_bogus_wf.encode_to_vec());
+    let cand = dir.path_of("leaf_bogus_cand.binpb");
+    let rep = dir.path_of("leaf_bogus_rep.binpb");
+    let pub_out = dir.path_of("leaf_bogus_pub.binpb");
+    run(&[
+        s("emit"),
+        format!("--cells={leaf_cells}"),
+        format!("--circuit={leaf_circuit}"),
+        format!("--bindings={leaf_bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--authored-interface={leaf_bogus_path}"),
+        format!("--candidate={cand}"),
+        format!("--report={rep}"),
+    ])
+    .unwrap();
+    let emitted_rep: InterfaceReport = build_decode::decode(&std::fs::read(&rep).unwrap()).unwrap();
+    assert!(emitted_rep.checked);
+    assert!(!emitted_rep.passed);
+    assert!(
+        emitted_rep.entries.iter().any(|e| {
+            e.key == "requirements:whole_forward:a"
+                && e.status
+                    == EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+                && e.diagnostics
+                    .iter()
+                    .any(|d| d.message.contains("X_NO_SUCH_CHILD"))
+        }),
+        "expected requirements:whole_forward:a violation, got: {:?}",
+        emitted_rep.entries
+    );
+    assert!(
+        run(&[
+            s("validate"),
+            format!("--candidate={cand}"),
+            format!("--report={rep}"),
+            format!("--cells={leaf_cells}"),
+            format!("--pdk-descriptor={pdk_desc}"),
+            format!("--bindings={leaf_bindings}"),
+            format!("--output={pub_out}"),
+        ])
+        .is_err()
+    );
+    // Even with a forged passing report, validate itself rejects the bogus WholeForward.
+    let mut forged_rep = emitted_rep;
+    forged_rep.passed = true;
+    let forged_rep_path = dir.write("leaf_bogus_forged_rep.binpb", &forged_rep.encode_to_vec());
+    let err = run(&[
+        s("validate"),
+        format!("--candidate={cand}"),
+        format!("--report={forged_rep_path}"),
+        format!("--cells={leaf_cells}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        format!("--bindings={leaf_bindings}"),
+        format!("--output={pub_out}"),
+    ])
+    .unwrap_err();
+    assert!(err.contains("X_NO_SUCH_CHILD"), "{err}");
+    assert!(!Path::new(&pub_out).exists());
+
+    // 2. Publish a genuine checked child with a 2-site port `a` (one active, one optional)
+    //    and a single-unnamed-site port `y`.
+    let child_authored = PhysicalInterface {
+        format_version: FORMAT_VERSION,
+        semantics_version: SEMANTICS_VERSION,
+        ports: make_two_site_ports(true),
+        requirements: vec![Requirement {
+            port: "a".to_string(),
+            origin: MessageField::some(RequirementOrigin {
+                source: Some(requirement_origin::Source::Own(Box::default())),
+                ..Default::default()
+            }),
+            kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
+                form: EnumValue::from(ConnectForm::CONNECT_FORM_ALL_OF),
+                site_keys: vec!["left".to_string()],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let child_authored_path = dir.write("child_authored.binpb", &child_authored.encode_to_vec());
+    let c_cand = dir.path_of("c_cand.binpb");
+    let c_rep = dir.path_of("c_rep.binpb");
+    let c_pub = dir.path_of("c_pub.binpb");
+    let c_id = dir.path_of("c_id.binpb");
+    run(&[
+        s("emit"),
+        format!("--cells={leaf_cells}"),
+        format!("--circuit={leaf_circuit}"),
+        format!("--bindings={leaf_bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--authored-interface={child_authored_path}"),
+        format!("--candidate={c_cand}"),
+        format!("--report={c_rep}"),
+    ])
+    .unwrap();
+    run(&[
+        s("validate"),
+        format!("--candidate={c_cand}"),
+        format!("--report={c_rep}"),
+        format!("--cells={leaf_cells}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        format!("--bindings={leaf_bindings}"),
+        format!("--output={c_pub}"),
+        format!("--output-identity={c_id}"),
+    ])
+    .unwrap();
+
+    // 3. Hierarchical parent placing child `X1` (field `stage`):
+    let parent_bytes = parent_library_with_children(
+        "parent",
+        "gf180mcuD",
+        false,
+        &[&leaf_bytes],
+        &[("X1", "leaf")],
+    );
+    let parent_cells = dir.write("parent_cells.binpb", &parent_bytes);
+    let parent_circuit = dir.write(
+        "parent_circuit.binpb",
+        &package_with_instances("parent", &[("a", ""), ("y", "")], &[("X1", "leaf")]),
+    );
+    let parent_bindings = dir.write(
+        "parent_bindings.binpb",
+        &simple_bindings(
+            "parent",
+            &[("a", false, ""), ("y", false, "")],
+            &[("X1", "stage")],
+        ),
+    );
+    let child_arg = format!("--child=stage|@@//blocks/leaf:leaf|{leaf_cells}|{c_pub}|{c_id}");
+
+    // 3a. Valid WholeForward on both multi-site `a` and single-unnamed-site `y` passes emit and validate.
+    let parent_valid_wf = PhysicalInterface {
+        format_version: FORMAT_VERSION,
+        semantics_version: SEMANTICS_VERSION,
+        ports: make_two_site_ports(true),
+        requirements: vec![
+            Requirement {
+                port: "a".to_string(),
+                kind: Some(requirement::Kind::WholeForward(Box::new(
+                    WholeForwardRequirement {
+                        instance: "X1".to_string(),
+                        child_port: "a".to_string(),
+                        site_keys: vec!["left".to_string(), "right".to_string()],
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            },
+            Requirement {
+                port: "y".to_string(),
+                kind: Some(requirement::Kind::WholeForward(Box::new(
+                    WholeForwardRequirement {
+                        instance: "X1".to_string(),
+                        child_port: "y".to_string(),
+                        site_keys: vec![String::new()],
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let p_ok_authored = dir.write("parent_valid_wf.binpb", &parent_valid_wf.encode_to_vec());
+    let p_ok_cand = dir.path_of("p_ok_cand.binpb");
+    let p_ok_rep = dir.path_of("p_ok_rep.binpb");
+    let p_ok_pub = dir.path_of("p_ok_pub.binpb");
+    run(&[
+        s("emit"),
+        format!("--cells={parent_cells}"),
+        format!("--circuit={parent_circuit}"),
+        format!("--bindings={parent_bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/parent:parent"),
+        s("--pdk=gf180mcuD"),
+        child_arg.clone(),
+        format!("--authored-interface={p_ok_authored}"),
+        format!("--candidate={p_ok_cand}"),
+        format!("--report={p_ok_rep}"),
+    ])
+    .unwrap();
+    let rep_ok: InterfaceReport = build_decode::decode(&std::fs::read(&p_ok_rep).unwrap()).unwrap();
+    assert!(rep_ok.checked && rep_ok.passed, "{:?}", rep_ok.entries);
+    run(&[
+        s("validate"),
+        format!("--candidate={p_ok_cand}"),
+        format!("--report={p_ok_rep}"),
+        format!("--cells={parent_cells}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        format!("--bindings={parent_bindings}"),
+        child_arg.clone(),
+        format!("--output={p_ok_pub}"),
+    ])
+    .unwrap();
+    assert!(Path::new(&p_ok_pub).exists());
+
+    // 3b. Partial WholeForward (covering only 1 of 2 sites), duplicate WholeForward on one port,
+    //     mismatched optional_site flag, and unknown child_port all fail emit and validate.
+    let mut partial_wf = parent_valid_wf.clone();
+    partial_wf.requirements[0].kind = Some(requirement::Kind::WholeForward(Box::new(
+        WholeForwardRequirement {
+            instance: "X1".to_string(),
+            child_port: "a".to_string(),
+            site_keys: vec!["left".to_string()],
+            ..Default::default()
+        },
+    )));
+    let mut dup_wf = parent_valid_wf.clone();
+    dup_wf
+        .requirements
+        .push(parent_valid_wf.requirements[0].clone());
+    let mut mismatched_opt = parent_valid_wf.clone();
+    mismatched_opt.ports[0].sites[1].optional_site = false;
+    let mut bad_child_port = parent_valid_wf;
+    bad_child_port.requirements[0].kind = Some(requirement::Kind::WholeForward(Box::new(
+        WholeForwardRequirement {
+            instance: "X1".to_string(),
+            child_port: "missing_port".to_string(),
+            site_keys: vec!["left".to_string(), "right".to_string()],
+            ..Default::default()
+        },
+    )));
+
+    for (tag, bad_iface) in [
+        ("partial", partial_wf),
+        ("dup", dup_wf),
+        ("opt_mismatch", mismatched_opt),
+        ("bad_child_port", bad_child_port),
+    ] {
+        let authored_path = dir.write(&format!("p_{tag}.binpb"), &bad_iface.encode_to_vec());
+        let bad_cand = dir.path_of(&format!("p_{tag}_cand.binpb"));
+        let bad_rep = dir.path_of(&format!("p_{tag}_rep.binpb"));
+        let bad_pub = dir.path_of(&format!("p_{tag}_pub.binpb"));
+        run(&[
+            s("emit"),
+            format!("--cells={parent_cells}"),
+            format!("--circuit={parent_circuit}"),
+            format!("--bindings={parent_bindings}"),
+            format!("--pdk-descriptor={pdk_desc}"),
+            s("--target-label=@@//blocks/parent:parent"),
+            s("--pdk=gf180mcuD"),
+            child_arg.clone(),
+            format!("--authored-interface={authored_path}"),
+            format!("--candidate={bad_cand}"),
+            format!("--report={bad_rep}"),
+        ])
+        .unwrap();
+        let rep_bad: InterfaceReport =
+            build_decode::decode(&std::fs::read(&bad_rep).unwrap()).unwrap();
+        assert!(
+            rep_bad.checked && !rep_bad.passed,
+            "{tag}: expected failed emit report, got {:?}",
+            rep_bad.entries
+        );
+        assert!(
+            run(&[
+                s("validate"),
+                format!("--candidate={bad_cand}"),
+                format!("--report={bad_rep}"),
+                format!("--cells={parent_cells}"),
+                format!("--pdk-descriptor={pdk_desc}"),
+                format!("--bindings={parent_bindings}"),
+                child_arg.clone(),
+                format!("--output={bad_pub}"),
+            ])
+            .is_err(),
+            "{tag}: validate must reject invalid WholeForward"
+        );
+        assert!(!Path::new(&bad_pub).exists());
+    }
+}
+
+#[test]
+fn checked_port_with_can_leave_open_and_zero_sites_fails_emit_and_validate() {
+    let dir = TempDir::new("zero_site_open_port");
+    let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("gf180mcuD", 5));
+    let cells = dir.write(
+        "leaf_cells.binpb",
+        &simple_library("leaf", "gf180mcuD", false, vec![]),
+    );
+    let circuit = dir.write(
+        "leaf_circuit.binpb",
+        &simple_package("leaf", &[("a", ""), ("y", "")]),
+    );
+    let bindings = dir.write(
+        "leaf_bindings.binpb",
+        &simple_bindings("leaf", &[("a", false, ""), ("y", true, "")], &[]),
+    );
+
+    let zero_site_open = PhysicalInterface {
+        format_version: FORMAT_VERSION,
+        semantics_version: SEMANTICS_VERSION,
+        ports: vec![
+            InterfacePort {
+                name: "a".to_string(),
+                single_unnamed_site: true,
+                sites: vec![Site {
+                    key: String::new(),
+                    layer: "m1".to_string(),
+                    region: MessageField::some(CanonicalRegion {
+                        slabs: vec![RegionSlab {
+                            x0: 0,
+                            x1: 200,
+                            y_intervals: vec![ProtoYInterval {
+                                y0: 0,
+                                y1: 200,
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            InterfacePort {
+                name: "y".to_string(),
+                can_leave_open: true,
+                single_unnamed_site: false,
+                sites: vec![],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let authored = dir.write("zero_site_open.binpb", &zero_site_open.encode_to_vec());
+    let cand = dir.path_of("cand.binpb");
+    let rep = dir.path_of("rep.binpb");
+    let pub_out = dir.path_of("pub.binpb");
+
+    run(&[
+        s("emit"),
+        format!("--cells={cells}"),
+        format!("--circuit={circuit}"),
+        format!("--bindings={bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--authored-interface={authored}"),
+        format!("--candidate={cand}"),
+        format!("--report={rep}"),
+    ])
+    .unwrap();
+    let emitted_rep: InterfaceReport = build_decode::decode(&std::fs::read(&rep).unwrap()).unwrap();
+    assert!(emitted_rep.checked);
+    assert!(!emitted_rep.passed);
+    assert!(
+        emitted_rep.entries.iter().any(|e| {
+            e.key == "structure:validate"
+                && e.status
+                    == EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+                && e.diagnostics
+                    .iter()
+                    .any(|d| d.message.contains("must export at least one physical site"))
+        }),
+        "expected zero-site violation, got: {:?}",
+        emitted_rep.entries
+    );
+
+    assert!(
+        run(&[
+            s("validate"),
+            format!("--candidate={cand}"),
+            format!("--report={rep}"),
+            format!("--cells={cells}"),
+            format!("--pdk-descriptor={pdk_desc}"),
+            format!("--bindings={bindings}"),
+            format!("--output={pub_out}"),
+        ])
+        .is_err()
+    );
+    assert!(!Path::new(&pub_out).exists());
 }
