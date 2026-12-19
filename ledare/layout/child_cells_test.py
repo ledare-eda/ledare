@@ -37,7 +37,7 @@ from ledare.layout.stick.cases import case_drawing, fixture_goldens
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.schematic.procedural.testing import schematic_script
-from ledare.schematic.schematic import Generator
+from ledare.schematic.schematic import Generator, Netlist, ground, inp, out
 from ledare.tests.chain_fixture import testing
 from ledare.tests.chain_fixture.chain_fixture_pb2 import (
     ChainParameters,
@@ -801,6 +801,12 @@ class ChildCellsTest(unittest.TestCase):
             "@@//ext:macro",
             self.pdk.name,
         )
+        with self.assertRaisesRegex(ValueError, "sky130A"):
+            _physical_interface.project_external_gds(
+                ext_lib.SerializeToString(deterministic=True),
+                "@@//ext:macro",
+                "sky130A",
+            )
         ext_iface = physical_interface_pb2.PhysicalInterface.FromString(ext_iface_bytes)
         ext_expected = physical_interface_pb2.ExpectedInterfaceIdentity(
             target_label="@@//ext:macro",
@@ -1696,10 +1702,33 @@ class ChildCellsTest(unittest.TestCase):
             ),
         )
         chain_lib = chain_cell.library(self.pdk.name)
-        chain_iface, chain_exp = self._checked_interface(
+        chain_iface, _ = self._checked_interface(
             chain_lib,
             "@@//pkg:chain_checked",
             physical_interface_pb2.CONNECT_FORM_ALL_OF,
+        )
+        chain_iface.identity.child_interfaces.extend(
+            [
+                physical_interface_pb2.ChildInterfaceDigest(
+                    field="first",
+                    target_label="@@//pkg:stage_nested",
+                    interface_digest=stage_exp.interface_digest,
+                ),
+                physical_interface_pb2.ChildInterfaceDigest(
+                    field="second",
+                    target_label="@@//pkg:stage_nested",
+                    interface_digest=stage_exp.interface_digest,
+                ),
+            ]
+        )
+        chain_exp = physical_interface_pb2.ExpectedInterfaceIdentity(
+            target_label="@@//pkg:chain_checked",
+            pdk=self.pdk.name,
+            interface_digest=_physical_interface.interface_digest(
+                chain_iface.SerializeToString(deterministic=True)
+            ),
+            top_cell=chain_iface.identity.top_cell,
+            cell_fingerprint=chain_iface.identity.cell_fingerprint,
         )
         valid_stage_first = ChildLayout(
             "first",
@@ -1929,6 +1958,171 @@ class ChildCellsTest(unittest.TestCase):
                     contracts=[f"first|{self.pdk.name}|{iface_file}|{ident_file}"],
                     pdk=self.pdk.name,
                 )
+
+    def test_nested_drawn_rejects_stale_checked_parent_contract_on_grandchild_policy_change(
+        self,
+    ) -> None:
+        """Drawing a checked child whose nested grandchild changed policy (with
+        identical geometry) must fail against the child's stale
+        `identity.child_interfaces` in both direct and alternative branches."""
+        p_chain = _chain(1, 1, self.pdk)
+        stage_lib = stage_layout(_w(1, self.pdk), self.pdk).library(self.pdk.name)
+        leaf_a_iface, leaf_a_exp = self._checked_interface(
+            stage_lib,
+            "@@//pkg:stage_a",
+            physical_interface_pb2.CONNECT_FORM_ALL_OF,
+        )
+        leaf_b_iface = physical_interface_pb2.PhysicalInterface()
+        leaf_b_iface.CopyFrom(leaf_a_iface)
+        leaf_b_iface.identity.target_label = "@@//pkg:stage_b"
+        leaf_b_iface.ports[0].can_leave_open = True
+        leaf_b_digest = _physical_interface.interface_digest(
+            leaf_b_iface.SerializeToString(deterministic=True)
+        )
+        leaf_b_exp = physical_interface_pb2.ExpectedInterfaceIdentity(
+            target_label="@@//pkg:stage_b",
+            pdk=self.pdk.name,
+            interface_digest=leaf_b_digest,
+            top_cell=leaf_b_iface.identity.top_cell,
+            cell_fingerprint=leaf_b_iface.identity.cell_fingerprint,
+        )
+
+        # Draw `chain` with `leaf_a` on both `first` and `second`, then build a
+        # checked interface for `chain` whose `identity.child_interfaces` records
+        # `leaf_a` for both fields.
+        valid_stage_children = (
+            ChildLayout(
+                "first",
+                stage_layout,
+                target_label="@@//pkg:stage_a",
+                physical_interface=leaf_a_iface,
+                expected_identity=leaf_a_exp,
+            ),
+            ChildLayout(
+                "second",
+                stage_layout,
+                target_label="@@//pkg:stage_a",
+                physical_interface=leaf_a_iface,
+                expected_identity=leaf_a_exp,
+            ),
+        )
+        chain_block = chain(p_chain, self.pdk)
+        chain_lib = chain_layout.draw(
+            p_chain,
+            self.pdk,
+            child_cells.drawn(chain_block, self.pdk, valid_stage_children),
+        ).cell.library(self.pdk.name)
+        chain_iface, _ = self._checked_interface(
+            chain_lib,
+            "@@//pkg:chain",
+            physical_interface_pb2.CONNECT_FORM_ALL_OF,
+        )
+        chain_iface.identity.child_interfaces.extend(
+            [
+                physical_interface_pb2.ChildInterfaceDigest(
+                    field="first",
+                    target_label="@@//pkg:stage_a",
+                    interface_digest=leaf_a_exp.interface_digest,
+                ),
+                physical_interface_pb2.ChildInterfaceDigest(
+                    field="second",
+                    target_label="@@//pkg:stage_a",
+                    interface_digest=leaf_a_exp.interface_digest,
+                ),
+            ]
+        )
+        chain_exp = physical_interface_pb2.ExpectedInterfaceIdentity(
+            target_label="@@//pkg:chain",
+            pdk=self.pdk.name,
+            interface_digest=_physical_interface.interface_digest(
+                chain_iface.SerializeToString(deterministic=True)
+            ),
+            top_cell=chain_iface.identity.top_cell,
+            cell_fingerprint=chain_iface.identity.cell_fingerprint,
+        )
+
+        # Wrap `chain` in a synthetic parent block placing `chain` under `sub`.
+        nl = Netlist()
+        nl.add("XC", chain_block, a="a", y="y", vss="vss")
+        wrapper_block = dataclasses.replace(
+            nl.build("wrapper", [inp("a"), out("y"), ground("vss")]),
+            _child_fields={"XC": "sub"},
+        )
+
+        # Matching grandchildren (`leaf_a`, `leaf_a`) succeed.
+        ok_nested = (
+            ChildLayout(
+                "sub",
+                chain_layout,
+                valid_stage_children,
+                target_label="@@//pkg:chain",
+                physical_interface=chain_iface,
+                expected_identity=chain_exp,
+            ),
+        )
+        drawn_ok = child_cells.drawn(wrapper_block, self.pdk, ok_nested)
+        self.assertEqual(len(drawn_ok), 1)
+
+        # Swapping grandchild `first` to `leaf_b` (identical geometry, different
+        # `can_leave_open`) while retaining `chain_iface` must raise LayoutError!
+        swapped_stage_children = (
+            ChildLayout(
+                "first",
+                stage_layout,
+                target_label="@@//pkg:stage_b",
+                physical_interface=leaf_b_iface,
+                expected_identity=leaf_b_exp,
+            ),
+            ChildLayout(
+                "second",
+                stage_layout,
+                target_label="@@//pkg:stage_a",
+                physical_interface=leaf_a_iface,
+                expected_identity=leaf_a_exp,
+            ),
+        )
+        stale_nested = (
+            ChildLayout(
+                "sub",
+                chain_layout,
+                swapped_stage_children,
+                target_label="@@//pkg:chain",
+                physical_interface=chain_iface,
+                expected_identity=chain_exp,
+            ),
+        )
+        with self.assertRaisesRegex(LayoutError, "child_interfaces"):
+            child_cells.drawn(wrapper_block, self.pdk, stale_nested)
+
+        # Same check applies to an alternative candidate when `child_fields` is absent.
+        nl_unqual = Netlist()
+        nl_unqual.add("XC", chain_block, a="a", y="y", vss="vss")
+        unqual_wrapper = nl_unqual.build(
+            "wrapper_unqual", [inp("a"), out("y"), ground("vss")]
+        )
+        with self.assertRaisesRegex(LayoutError, "child_interfaces"):
+            child_cells.drawn(
+                unqual_wrapper,
+                self.pdk,
+                (
+                    ChildLayout(
+                        "sub_ok",
+                        chain_layout,
+                        valid_stage_children,
+                        target_label="@@//pkg:chain",
+                        physical_interface=chain_iface,
+                        expected_identity=chain_exp,
+                    ),
+                    ChildLayout(
+                        "sub_stale",
+                        chain_layout,
+                        swapped_stage_children,
+                        target_label="@@//pkg:chain",
+                        physical_interface=chain_iface,
+                        expected_identity=chain_exp,
+                    ),
+                ),
+            )
 
 
 if __name__ == "__main__":

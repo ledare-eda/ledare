@@ -897,6 +897,75 @@ def _declared(children: tuple[ChildLayout, ...]) -> _Choose:
     return choose
 
 
+def _verify_nested_child_interfaces(
+    child_block: Block,
+    pdk: Pdk,
+    iface: physical_interface_pb2.PhysicalInterface | None,
+    nested_cells: ChildCells,
+    label: str,
+) -> None:
+    """Verify that a checked child's `identity.child_interfaces` matches the
+    actual grandchild contracts consumed when drawing `child_block` in process."""
+    if iface is None or iface.identity.unchecked:
+        return
+    pdk_rules_digest = _pdk_rules_digest(pdk)
+    consumed_by_field: dict[str, tuple[str, str]] = {}
+    for inst_name, grandchild in child_block.blocks.items():
+        if grandchild.origin is None:
+            continue
+        declared_field = child_block.child_fields.get(inst_name)
+        if declared_field is not None:
+            gc_cell = nested_cells.binding_for_field(declared_field)
+        else:
+            gc_key = _key(grandchild.origin.generator, grandchild.origin.parameters)
+            if gc_key in nested_cells._ambiguous_keys:
+                raise LayoutError(
+                    f"{label}: checked child `{child_block.name}` placed `{inst_name}` "
+                    f"({grandchild.name}) ambiguously without a schematic child field"
+                )
+            gc_cell = nested_cells._cells.get(gc_key)
+            if gc_cell is None:
+                raise LayoutError(
+                    f"{label}: checked child `{child_block.name}` placed `{inst_name}` "
+                    f"({grandchild.name}) with no resolved grandchild binding"
+                )
+            declared_field = gc_cell.field
+        if declared_field is None:
+            raise LayoutError(
+                f"{label}: checked child `{child_block.name}` placed `{inst_name}` "
+                f"({grandchild.name}) without a schematic child field"
+            )
+        if gc_cell.physical_interface is None or gc_cell.expected_identity is None:
+            raise LayoutError(
+                f"{label}: checked child `{child_block.name}` consumed unchecked "
+                f"grandchild `{declared_field}` ({_label_of(gc_cell)})"
+            )
+        _validate_attached_interface(gc_cell, pdk_rules_digest=pdk_rules_digest)
+        gc_digest = _physical_interface.interface_digest(
+            gc_cell.physical_interface.SerializeToString(deterministic=True)
+        )
+        gc_target = effective_target_label(gc_cell)
+        existing = consumed_by_field.get(declared_field)
+        if existing is not None and existing != (gc_target, gc_digest):
+            raise LayoutError(
+                f"{label}: conflicting grandchild contracts for field `{declared_field}`"
+            )
+        consumed_by_field[declared_field] = (gc_target, gc_digest)
+
+    actual = sorted(
+        (field, target, digest) for field, (target, digest) in consumed_by_field.items()
+    )
+    declared = sorted(
+        (c.field, c.target_label, c.interface_digest)
+        for c in iface.identity.child_interfaces
+    )
+    if actual != declared:
+        raise LayoutError(
+            f"{label}: checked interface child_interfaces {declared!r} do not match "
+            f"consumed grandchild contracts {actual!r}"
+        )
+
+
 def _drawn(
     block: Block,
     pdk: Pdk,
@@ -921,10 +990,18 @@ def _drawn(
         dedup_key = (chosen.field, *_key(origin.generator, origin.parameters))
         if dedup_key in found:
             continue
+        nested_cells = _drawn(child, pdk, chosen.choose, chosen.children)
         cell = chosen.layout(
             origin.parameters,
             pdk,
-            _drawn(child, pdk, chosen.choose, chosen.children),
+            nested_cells,
+        )
+        _verify_nested_child_interfaces(
+            child,
+            pdk,
+            chosen.physical_interface,
+            nested_cells,
+            chosen.target_label or f"{chosen.layout.name}, drawn in this process",
         )
         library = cell.library(pdk.name)
         found[dedup_key] = ChildCell(
@@ -940,6 +1017,14 @@ def _drawn(
         for alt in chosen.alternatives:
             alt_children = _drawn(child, pdk, _declared(alt.children), alt.children)
             alt_cell = alt.layout(origin.parameters, pdk, alt_children)
+            _verify_nested_child_interfaces(
+                child,
+                pdk,
+                alt.physical_interface,
+                alt_children,
+                alt.target_label
+                or f"{alt.layout.name}, drawn in this process ({alt.field})",
+            )
             alternatives.append(
                 ChildCell(
                     origin.generator,
@@ -1003,15 +1088,25 @@ def _unplaced(
         if (declared_child.field, *key) in found or (None, *key) in found:
             continue
         child = generator(parameters, pdk)
+        nested_cells = _drawn(
+            child,
+            pdk,
+            _declared(declared_child.children),
+            declared_child.children,
+        )
         cell = declared_child.layout(
             parameters,
             pdk,
-            _drawn(
-                child,
-                pdk,
-                _declared(declared_child.children),
-                declared_child.children,
-            ),
+            nested_cells,
+        )
+        _verify_nested_child_interfaces(
+            child,
+            pdk,
+            declared_child.physical_interface,
+            nested_cells,
+            declared_child.target_label
+            or f"{declared_child.layout.name}, drawn in this process "
+            f"({declared_child.field})",
         )
         library = cell.library(pdk.name)
         if library.top in modules:

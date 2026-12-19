@@ -1441,6 +1441,13 @@ pub fn project_external_gds(
             "pdk must be non-empty".to_string(),
         ));
     }
+    if tree.library().pdk != pdk {
+        return Err(InterfaceError::IdentityMismatch(format!(
+            "external GDS cell library is on PDK {:?}, expected {:?}",
+            tree.library().pdk,
+            pdk
+        )));
+    }
 
     let bounds = bbox(tree).map_err(InterfaceError::Bbox)?;
     let cell_fp = top_cell_fingerprint(tree)?;
