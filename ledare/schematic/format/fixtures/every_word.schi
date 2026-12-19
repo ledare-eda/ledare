@@ -16,8 +16,10 @@ schematic(
         out("out", edge = "top", at = (26, 10)),
         inout("mid", edge = "left"),
         bias("vb", edge = "right"),
-        clock("clk", edge = "top", complement = "clkb"),
-        clock("clkb", complement = "clk"),
+        port_group(
+            "clocks",
+            [clock("clk", edge = "top", complement = "clkb"), clock("clkb", complement = "clk")],
+        ),
         supply("vdd"),
         ground("vss"),
         ground("sub", no_connect = True),

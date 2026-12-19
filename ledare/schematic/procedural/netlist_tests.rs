@@ -301,3 +301,16 @@ fn a_port_is_built_anew_with_an_edge_that_names_one() {
     given.port.get_or_insert_default().edge = 7.into();
     assert_eq!(port_of(&given).edge.to_i32(), 0);
 }
+
+#[test]
+fn port_group_is_preserved_in_built_module_and_changes_module_name() {
+    let ungrouped = divider().build("divider", &ports()).expect("ungrouped");
+    let mut grouped_ports = ports();
+    grouped_ports[0].port.get_or_insert_default().group = "ends".to_string();
+    grouped_ports[1].port.get_or_insert_default().group = "ends".to_string();
+    let grouped = divider().build("divider", &grouped_ports).expect("grouped");
+    assert_ne!(grouped.top, ungrouped.top);
+    assert_eq!(grouped.modules[0].ports[0].group, "ends");
+    assert_eq!(grouped.modules[0].ports[1].group, "ends");
+    assert_eq!(grouped.modules[0].ports[2].group, "");
+}

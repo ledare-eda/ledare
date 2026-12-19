@@ -125,6 +125,9 @@ pub fn describe(declarations: &proto::Declarations) -> String {
         if !port.complement.is_empty() {
             let _ = write!(out, " complement={}", port.complement);
         }
+        if !port.group.is_empty() {
+            let _ = write!(out, " group={}", port.group);
+        }
         if declared.no_connect {
             out.push_str(" no_connect");
         }

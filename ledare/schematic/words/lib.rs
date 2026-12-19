@@ -83,8 +83,8 @@ pub use names::{NAME_FORM, NET_FORM, Name, Net, NotOfItsForm, extracted_device_n
 pub use nets::{dotted_net_problem, on_the_net, pin_on_net};
 pub use parts::{instance, open_pin, pin};
 pub use ports::{
-    BIAS, CLOCK, EDGES, GROUND, INOUT, INP, OUT, PORT_WORDS, PortWord, SUPPLY, edge_named,
-    edge_word,
+    BIAS, CLOCK, EDGES, GROUND, INOUT, INP, OUT, PORT_GROUP, PORT_WORDS, PortWord, SUPPLY,
+    edge_named, edge_word,
 };
 
 /// Every word of the tables: the ports', the devices', the sizes', the

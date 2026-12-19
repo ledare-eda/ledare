@@ -155,19 +155,33 @@ fn erase_symbol(symbol: &mut BlockSymbol) {
     }
 }
 
+fn erase_port(port: &mut Port) {
+    spanned(&mut port.name);
+    optional(&mut port.edge);
+    optional(&mut port.complement);
+    if let Some(at) = &mut port.at {
+        match at {
+            PortAt::Point(pt) => erase_point(pt),
+            PortAt::Pin(pin) => erase_pin_ref(pin),
+        }
+    }
+    optional(&mut port.doc);
+    port.range = Span::default();
+}
+
 fn schematic(schematic: &mut Schematic) {
-    for port in &mut schematic.ports {
-        spanned(&mut port.name);
-        optional(&mut port.edge);
-        optional(&mut port.complement);
-        if let Some(at) = &mut port.at {
-            match at {
-                PortAt::Point(pt) => erase_point(pt),
-                PortAt::Pin(pin) => erase_pin_ref(pin),
+    for entry in &mut schematic.ports {
+        match entry {
+            PortEntry::Port(port) => erase_port(port),
+            PortEntry::Group(group) => {
+                spanned(&mut group.name);
+                for port in &mut group.ports {
+                    erase_port(port);
+                }
+                optional(&mut group.doc);
+                group.range = Span::default();
             }
         }
-        optional(&mut port.doc);
-        port.range = Span::default();
     }
     schematic.ports_range = Span::default();
     if let Some(symbol) = &mut schematic.symbol {
@@ -317,8 +331,9 @@ fn schematic(schematic: &mut Schematic) {
 /// labels, intents, parameter checks, and doc.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Schematic {
-    /// The module's interface, in the order of its SPICE pins.
-    pub ports: Vec<Port>,
+    /// The module's interface, in the order of its SPICE pins: ungrouped ports
+    /// and named `port_group(...)` declarations.
+    pub ports: Vec<PortEntry>,
     /// Where `ports`' list stands.
     pub ports_range: Span,
     /// Optional block symbol (`box`, `triangle`, `trapezoid`, or `drawn`).
@@ -336,6 +351,52 @@ pub struct Schematic {
     /// The file's doc.
     pub doc: Option<Spanned<String>>,
     /// The call.
+    pub range: Span,
+}
+
+impl Schematic {
+    /// Every declared port in flat SPICE pin order, expanding port groups in place.
+    pub fn flat_ports(&self) -> impl Iterator<Item = &Port> {
+        flat_ports(&self.ports)
+    }
+
+    /// Mutable iterator over every declared port in flat SPICE pin order.
+    pub fn flat_ports_mut(&mut self) -> impl Iterator<Item = &mut Port> {
+        self.ports.iter_mut().flat_map(|entry| match entry {
+            PortEntry::Port(port) => std::slice::from_mut(port).iter_mut(),
+            PortEntry::Group(group) => group.ports.iter_mut(),
+        })
+    }
+}
+
+/// Every port in `entries` in flat SPICE pin order, expanding port groups in place.
+pub fn flat_ports(entries: &[PortEntry]) -> impl Iterator<Item = &Port> {
+    entries.iter().flat_map(|entry| match entry {
+        PortEntry::Port(port) => std::slice::from_ref(port).iter(),
+        PortEntry::Group(group) => group.ports.iter(),
+    })
+}
+
+/// One entry in `schematic(ports = [...])`: an ungrouped port or a named
+/// ordered port group.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PortEntry {
+    /// An ungrouped port.
+    Port(Port),
+    /// A named ordered group of ports, `port_group(name, [...])`.
+    Group(PortGroup),
+}
+
+/// A named ordered port group, `port_group("outputs", [out("outa"), ...])`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PortGroup {
+    /// The group's name.
+    pub name: Spanned<String>,
+    /// Its member ports in declaration order.
+    pub ports: Vec<Port>,
+    /// Its optional doc.
+    pub doc: Option<Spanned<String>>,
+    /// The call of `port_group`.
     pub range: Span,
 }
 

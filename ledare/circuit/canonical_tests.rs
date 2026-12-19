@@ -739,3 +739,36 @@ fn an_exclusion_through_blocks_however_deep_takes_no_stack_by_their_depth() {
         },
     );
 }
+
+#[test]
+fn port_groups_change_canonical_bytes_and_hash_while_ungrouped_stays_unchanged() {
+    let base = package(vec![pair(vec![])]);
+    let base_bytes = canonical(&base).encode_to_vec();
+    let base_hash = module_hash(&base, "pair").expect("base hash");
+
+    // Explicitly setting group to "" is identical byte-for-byte to ungrouped.
+    let mut explicit_empty = base.clone();
+    for port in &mut explicit_empty.modules[0].ports {
+        port.group = String::new();
+    }
+    assert_eq!(canonical(&explicit_empty).encode_to_vec(), base_bytes);
+    assert_eq!(module_hash(&explicit_empty, "pair"), Ok(base_hash.clone()));
+
+    // Adding a group to existing ports changes bytes and hash even with identical flat ports.
+    let mut grouped = base.clone();
+    grouped.modules[0].ports[0].group = "inputs".to_string();
+    grouped.modules[0].ports[1].group = "inputs".to_string();
+    let grouped_bytes = canonical(&grouped).encode_to_vec();
+    let grouped_hash = module_hash(&grouped, "pair").expect("grouped hash");
+    assert_ne!(grouped_bytes, base_bytes);
+    assert_ne!(grouped_hash, base_hash);
+
+    // Renaming the group or changing membership changes the hash too.
+    let mut renamed_group = grouped.clone();
+    renamed_group.modules[0].ports[0].group = "diff_in".to_string();
+    renamed_group.modules[0].ports[1].group = "diff_in".to_string();
+    assert_ne!(
+        module_hash(&renamed_group, "pair").expect("renamed group hash"),
+        grouped_hash
+    );
+}

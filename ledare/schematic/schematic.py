@@ -30,6 +30,7 @@ from google.protobuf.message import Message
 from ledare import parameters as parameters_lib
 from ledare.circuit import canonical, circuit_pb2, validate
 from ledare.circuit import intents as circuit_intents
+from ledare.circuit import port_groups as circuit_port_groups
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.intents import EffectiveIntent, Intent, describe
 from ledare.schematic.parts import DevicePart, Part
@@ -67,7 +68,8 @@ class PortSpec:
     (`clock`). A port that no pin of its module is on states it with
     `no_connect`, as a capacitor array's `vss`, the substrate under it,
     which no capacitor has a pin on: `ground("vss", no_connect=True)`.
-    The circuit holds no mark of it."""
+    The circuit holds no mark of it. `group` names the ordered port group
+    the port belongs to (empty when ungrouped), set by `port_group(...)`."""
 
     name: str
     direction: Direction = circuit_pb2.Port.INOUT
@@ -75,6 +77,7 @@ class PortSpec:
     edge: Edge | None = None
     complement: str = ""
     no_connect: bool = False
+    group: str = ""
 
     def proto(self) -> circuit_pb2.Port:
         port = circuit_pb2.Port(
@@ -82,6 +85,7 @@ class PortSpec:
             direction=self.direction,
             role=self.role,
             complement=self.complement,
+            group=self.group,
         )
         if self.edge is not None:
             if self.edge not in _EDGES:
@@ -160,6 +164,69 @@ def clock(
         complement,
         no_connect,
     )
+
+
+@dataclass(frozen=True)
+class PortGroup:
+    """An ordered, named group of port specifications (`port_group`)."""
+
+    name: str
+    ports: tuple[PortSpec, ...]
+
+
+def port_group(name: str, ports: Sequence[PortSpec]) -> PortGroup:
+    """Groups an ordered, non-empty sequence of ports under `name`."""
+    if not _NAME.match(name):
+        raise SchematicError(f"invalid port group name {name!r}")
+    items = tuple(ports)
+    if not items:
+        raise SchematicError(
+            f"port group {name!r} has no ports: a port group must contain at least one port"
+        )
+    for item in items:
+        if isinstance(item, PortGroup):
+            raise SchematicError(
+                f"port group {name!r} cannot contain nested port group {item.name!r}"
+            )
+        if not isinstance(item, PortSpec):
+            raise SchematicError(
+                f"port group {name!r} expects PortSpec entries, got {type(item).__name__}"
+            )
+        if item.group:
+            raise SchematicError(
+                f"port {item.name!r} already belongs to port group {item.group!r}"
+            )
+    return PortGroup(name=name, ports=items)
+
+
+def _flatten_ports(entries: Sequence[PortSpec | PortGroup]) -> tuple[PortSpec, ...]:
+    """Expands `PortGroup` entries in place, refusing duplicate group names."""
+    flat: list[PortSpec] = []
+    seen_groups: set[str] = set()
+    for entry in entries:
+        if isinstance(entry, PortGroup):
+            if entry.name in seen_groups:
+                raise SchematicError(
+                    f"port group {entry.name!r} is declared more than once"
+                )
+            seen_groups.add(entry.name)
+            for port in entry.ports:
+                if port.group:
+                    raise SchematicError(
+                        f"port {port.name!r} already belongs to port group {port.group!r}"
+                    )
+                flat.append(dataclasses.replace(port, group=entry.name))
+        elif isinstance(entry, PortSpec):
+            if entry.group:
+                raise SchematicError(
+                    f"port {entry.name!r} sets group={entry.group!r} directly; use port_group(...)"
+                )
+            flat.append(entry)
+        else:
+            raise SchematicError(
+                f"expected PortSpec or PortGroup, got {type(entry).__name__}"
+            )
+    return tuple(flat)
 
 
 @dataclass(frozen=True)
@@ -409,6 +476,15 @@ class Block(Part):
         return tuple(port.name for port in self.module.ports)
 
     @property
+    def port_groups(self) -> tuple[circuit_port_groups.PortGroup, ...]:
+        """The ordered port groups declared on this block's module."""
+        return circuit_port_groups.groups(self.module)
+
+    def port_group(self, name: str) -> tuple[circuit_pb2.Port, ...]:
+        """The ordered ports of port group `name` on this block's module."""
+        return circuit_port_groups.lookup(self.module.ports, name)
+
+    @property
     def edges(self) -> dict[str, Edge]:
         """The edges that the ports declare, by port: where a parent joins
         them in a layout (see `PortSpec`). Ports that declare none, which
@@ -533,15 +609,16 @@ class Netlist:
                     for item in describe(intent)
                 )
 
-    def build(self, base_name: str, ports: Sequence[PortSpec]) -> Block:
+    def build(self, base_name: str, ports: Sequence[PortSpec | PortGroup]) -> Block:
         """Finishes the module.
 
         The module is named `base_name` followed by a hash of its content, so
         that modules with different contents never share a name.
         """
+        flat_ports = _flatten_ports(ports)
         missing = [
             port.name
-            for port in ports
+            for port in flat_ports
             if port.name not in self._nets and not port.no_connect
         ]
         if missing:
@@ -549,13 +626,13 @@ class Netlist:
                 f"port {', '.join(missing)} of {base_name} is not connected to "
                 "anything: put a pin on it, or state it no_connect=True"
             )
-        self._check_nets(base_name, ports)
+        self._check_nets(base_name, flat_ports)
         module = circuit_pb2.Module(
             kind=self.kind,
-            ports=[port.proto() for port in ports],
+            ports=[port.proto() for port in flat_ports],
             netlist=circuit_pb2.Netlist(
                 nets=sorted(
-                    self._nets | {port.name for port in ports if port.no_connect}
+                    self._nets | {port.name for port in flat_ports if port.no_connect}
                 ),
                 instances=self._instances,
                 devices=self._devices,

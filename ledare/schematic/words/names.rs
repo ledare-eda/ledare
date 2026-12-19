@@ -40,7 +40,7 @@ fn is_net(name: &str) -> bool {
 pub struct NotOfItsForm {
     /// The name as given.
     pub name: String,
-    /// What it was to be: `part's name`, `port's name` or `net's name`.
+    /// What it was to be: `part's name`, `port's name`, `port group's name` or `net's name`.
     pub what: &'static str,
     /// Its form: [`NAME_FORM`] or [`NET_FORM`].
     pub form: &'static str,
@@ -67,6 +67,11 @@ impl Name {
     /// `name` as a port's name, or the refusal of its form.
     pub fn port(name: &str) -> Result<Name, NotOfItsForm> {
         Name::of(name, "port's name")
+    }
+
+    /// `name` as a port group's name, or the refusal of its form.
+    pub fn port_group(name: &str) -> Result<Name, NotOfItsForm> {
+        Name::of(name, "port group's name")
     }
 
     fn of(name: &str, what: &'static str) -> Result<Name, NotOfItsForm> {

@@ -33,8 +33,8 @@ use schematic_geometry as sg;
 use schematic_words::{
     AGING_CRITICAL, BIAS, CAPACITOR, CLOCK, COPIES, DIODE, DUMMY_SWITCH, DUMMY_SWITCH_SIZE,
     DeviceWord, FORWARD_BIASED, GROUND, GroupWord, INOUT, INP, Keyword, MosfetSize, NMOS, Name,
-    Net, NetWord, OUT, PARASITIC_SYMMETRY, PMOS, PairWord, PortWord, PresetWord, RESISTOR, Ratio,
-    SIZE, SUPPLY, Size, SizeDefault, SizeRefused, Sizes,
+    Net, NetWord, OUT, PARASITIC_SYMMETRY, PMOS, PORT_GROUP, PairWord, PortWord, PresetWord,
+    RESISTOR, Ratio, SIZE, SUPPLY, Size, SizeDefault, SizeRefused, Sizes,
 };
 use starlark::environment::GlobalsBuilder;
 use starlark::eval::Evaluator;
@@ -46,10 +46,11 @@ use starlark::values::tuple::TupleRef;
 use starlark::values::{UnpackValue, Value};
 
 use crate::host::Schematic;
-use crate::recorder::{Body, DeclaredPort, Gave, Intent, Part};
+use crate::recorder::{Body, DeclaredPort, DeclaredPortGroup, Gave, Intent, Part};
 use crate::symbol::{DeclaredSymbol, SymbolSpec};
 use crate::values::{
-    ChildValue, DummySizeValue, IntentValue, NoConnectValue, PinValue, PortValue, SymbolValue,
+    ChildValue, DummySizeValue, IntentValue, NoConnectValue, PinValue, PortGroupValue, PortValue,
+    SymbolValue,
 };
 
 /// The names of `keywords`, in their order.
@@ -422,6 +423,84 @@ fn words(builder: &mut GlobalsBuilder) {
         }))
     }
 
+    /// A named ordered group of ports, for `ports([...])`.
+    fn port_group<'v>(
+        #[starlark(require = pos)] name: Value<'v>,
+        #[starlark(require = pos)] ports: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = Call::new(eval);
+        no_keywords(&call, PORT_GROUP, kwargs)?;
+        let name = str_of(&call, "name", name, "a port group's name, a str")?;
+        let name = Name::port_group(name).map_err(|refused| call.fail(refused.to_string()))?;
+        const WANTED: &str = "a list of ports, as `inp(\"a\")` gives one";
+        let Some(list) = ListRef::from_value(ports) else {
+            return Err(call.fail(format!(
+                "`port_group`'s `ports` is {}: {WANTED}",
+                described(ports)
+            )));
+        };
+        if list.is_empty() {
+            return Err(call.fail(format!(
+                "port group `{}` has no ports: a port group must contain at least one port",
+                name.as_str()
+            )));
+        }
+        let mut declared: Vec<DeclaredPort> = Vec::with_capacity(list.len());
+        let mut taken: Vec<usize> = Vec::with_capacity(list.len());
+        {
+            let recorder = Schematic::of(call.host).recorder.borrow();
+            for item in list.content() {
+                if PortGroupValue::from_value(*item).is_some() {
+                    return Err(call.fail("`port_group` can't contain another `port_group`"));
+                }
+                let Some(port) = PortValue::from_value(*item) else {
+                    return Err(
+                        call.fail(format!("`port_group` holds {}: {WANTED}", described(*item)))
+                    );
+                };
+                if taken.contains(&port.given) || recorder.given[port.given].taken {
+                    let line = call.line(&port.place);
+                    return Err(call.fail(format!(
+                        "the port `{}` of line {line} is used more than once: each port \
+                         declaration is used once",
+                        port.port.name
+                    )));
+                }
+                if let Some(first) = declared.iter().find(|p| p.port.name == port.port.name) {
+                    let line = call.line(&first.place);
+                    return Err(call.host.fail(
+                        &port.place,
+                        format!(
+                            "the port `{}` is stated twice, first at line {line}",
+                            port.port.name
+                        ),
+                    ));
+                }
+                let mut grouped = port.port.clone();
+                grouped.group = name.as_str().to_string();
+                declared.push(DeclaredPort {
+                    port: grouped,
+                    no_connect: port.no_connect,
+                    place: port.place.clone(),
+                });
+                taken.push(port.given);
+            }
+        }
+        let mut recorder = Schematic::of(call.host).recorder.borrow_mut();
+        for given in taken {
+            recorder.given[given].taken = true;
+        }
+        let given = recorder.give(Gave::PortGroup(name.as_str().to_string()), &call.place);
+        Ok(eval.heap().alloc(PortGroupValue {
+            name: name.into(),
+            ports: declared,
+            place: call.place,
+            given,
+        }))
+    }
+
     /// The module's ports, in the order of its SPICE pins; called once.
     fn ports<'v>(
         #[starlark(require = pos)] ports: Value<'v>,
@@ -439,38 +518,93 @@ fn words(builder: &mut GlobalsBuilder) {
         if let Some(line) = first {
             return Err(call.fail(format!("`ports` is called once, and was at line {line}")));
         }
-        const WANTED: &str = "a list of ports, as `inp(\"a\")` gives one";
+        const WANTED: &str = "a list of ports or port groups, as `inp(\"a\")` or \
+                              `port_group(\"g\", [...])` gives one";
         let Some(list) = ListRef::from_value(ports) else {
             return Err(call.fail(format!("`ports` is {}: {WANTED}", described(ports))));
         };
         let mut declared: Vec<DeclaredPort> = Vec::new();
+        let mut declared_groups: Vec<DeclaredPortGroup> = Vec::new();
+        let mut group_places: BTreeMap<String, procedural_host::Place> = BTreeMap::new();
         let mut taken: Vec<usize> = Vec::new();
-        for item in list.content() {
-            let Some(port) = PortValue::from_value(*item) else {
-                return Err(call.fail(format!("`ports` holds {}: {WANTED}", described(*item))));
-            };
-            if let Some(first) = declared.iter().find(|p| p.port.name == port.port.name) {
-                let line = call.line(&first.place);
-                return Err(call.host.fail(
-                    &port.place,
-                    format!(
-                        "the port `{}` is stated twice, first at line {line}",
-                        port.port.name
-                    ),
-                ));
+        {
+            let recorder = Schematic::of(call.host).recorder.borrow();
+            for item in list.content() {
+                if let Some(port) = PortValue::from_value(*item) {
+                    if taken.contains(&port.given) || recorder.given[port.given].taken {
+                        let line = call.line(&port.place);
+                        return Err(call.fail(format!(
+                            "the port `{}` of line {line} is used more than once: each port \
+                             declaration is used once",
+                            port.port.name
+                        )));
+                    }
+                    if let Some(first) = declared.iter().find(|p| p.port.name == port.port.name) {
+                        let line = call.line(&first.place);
+                        return Err(call.host.fail(
+                            &port.place,
+                            format!(
+                                "the port `{}` is stated twice, first at line {line}",
+                                port.port.name
+                            ),
+                        ));
+                    }
+                    declared.push(DeclaredPort {
+                        port: port.port.clone(),
+                        no_connect: port.no_connect,
+                        place: port.place.clone(),
+                    });
+                    taken.push(port.given);
+                } else if let Some(group) = PortGroupValue::from_value(*item) {
+                    if taken.contains(&group.given) || recorder.given[group.given].taken {
+                        let line = call.line(&group.place);
+                        return Err(call.fail(format!(
+                            "`ports` holds the port group `{}` of line {line} more than once: \
+                             each port group is stated once",
+                            group.name
+                        )));
+                    }
+                    if let Some(first) = group_places.get(&group.name) {
+                        let line = call.line(first);
+                        return Err(call.host.fail(
+                            &group.place,
+                            format!(
+                                "the port group `{}` is stated twice, first at line {line}",
+                                group.name
+                            ),
+                        ));
+                    }
+                    group_places.insert(group.name.clone(), group.place.clone());
+                    declared_groups.push(DeclaredPortGroup {
+                        name: group.name.clone(),
+                        place: group.place.clone(),
+                    });
+                    for port in &group.ports {
+                        if let Some(first) = declared.iter().find(|p| p.port.name == port.port.name)
+                        {
+                            let line = call.line(&first.place);
+                            return Err(call.host.fail(
+                                &port.place,
+                                format!(
+                                    "the port `{}` is stated twice, first at line {line}",
+                                    port.port.name
+                                ),
+                            ));
+                        }
+                        declared.push(port.clone());
+                    }
+                    taken.push(group.given);
+                } else {
+                    return Err(call.fail(format!("`ports` holds {}: {WANTED}", described(*item))));
+                }
             }
-            declared.push(DeclaredPort {
-                port: port.port.clone(),
-                no_connect: port.no_connect,
-                place: port.place.clone(),
-            });
-            taken.push(port.given);
         }
         let mut recorder = Schematic::of(call.host).recorder.borrow_mut();
         for given in taken {
             recorder.given[given].taken = true;
         }
         recorder.ports = Some((declared, call.place));
+        recorder.port_groups = declared_groups;
         Ok(NoneType)
     }
 

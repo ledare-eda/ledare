@@ -677,3 +677,82 @@ fn electrically_identical_children_keep_distinct_symbols() {
     assert_eq!(sym0.texts[0].text, "CS");
     assert_eq!(sym1.texts[0].text, "XX");
 }
+
+#[test]
+fn geometry_port_groups_declare_shift_and_places_preserve_members() {
+    let grouped = r#"schematic(
+    ports = [
+        port_group(
+            "io",
+            [
+                inp("a", edge = "left", at = (4, 10)),
+                out("y", edge = "right", at = (18, 10)),
+            ],
+        ),
+        supply("vdd"),
+        ground("vss"),
+    ],
+    symbol = triangle(
+        left = ["a"],
+        right = ["y"],
+        top = ["vdd"],
+        bottom = ["vss"],
+        size = (6, 6),
+        label = "INV",
+    ),
+    parts = {
+        "MP": pmos("core", w = 2000, l = 500, at = (10, 6)),
+        "MN": nmos("core", w = 1000, l = 500, at = (10, 14)),
+    },
+    wires = [
+        wire("a", [port("a"), x(6), "MP.g"]),
+        wire("a", [(6, 10), "MN.g"]),
+        wire("y", ["MP.d", "MN.d"]),
+        wire("y", [(10, 10), port("y")]),
+    ],
+    labels = [
+        label("vdd", at = "MP.s"),
+        label("vdd", at = "MP.b"),
+        label("vss", at = "MN.s"),
+        label("vss", at = "MN.b"),
+    ],
+)
+"#;
+    let inputs = Inputs::new(
+        "blocks/inv/inv.schi",
+        grouped.to_string(),
+        empty_parameters(),
+        &BTreeMap::new(),
+    )
+    .unwrap();
+    let declared = declare_with_scene(&inputs).expect("grouped geometry declares");
+    assert_eq!(declared.declarations.ports.len(), 4);
+    assert_eq!(declared.declarations.ports[0].port.name, "a");
+    assert_eq!(declared.declarations.ports[0].port.group, "io");
+    assert_eq!(declared.declarations.ports[0].place.call.line, 6);
+    assert_eq!(declared.declarations.ports[1].port.name, "y");
+    assert_eq!(declared.declarations.ports[1].port.group, "io");
+    assert_eq!(declared.declarations.ports[1].place.call.line, 7);
+    assert_eq!(declared.declarations.ports[2].port.group, "");
+    assert_eq!(declared.declarations.ports[3].port.group, "");
+    assert_eq!(declared.declarations.port_groups.len(), 1);
+    assert_eq!(declared.declarations.port_groups[0].name, "io");
+    assert_eq!(declared.declarations.port_groups[0].place.call.line, 3);
+    assert_eq!(declared.symbol.pins.len(), 4);
+
+    // `shift` shifts `at = (x, y)` on ports inside a port_group too.
+    let shifted = shift(grouped, Axis::X, 10, 4).expect("shift succeeds");
+    assert!(
+        shifted.contains("inp(\"a\", edge = \"left\", at = (4, 10))"),
+        "{shifted}"
+    );
+    assert!(
+        shifted.contains("out(\"y\", edge = \"right\", at = (22, 10))"),
+        "{shifted}"
+    );
+
+    // `places` includes grouped ports cleanly.
+    let report = places(&inputs).expect("places succeeds");
+    assert!(report.contains("  inp a at (4, 10)"), "{report}");
+    assert!(report.contains("  out y at (18, 10)"), "{report}");
+}

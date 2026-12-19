@@ -421,6 +421,7 @@ fn port_of(declared: &DeclaredPort) -> Port {
         role: given.role,
         edge,
         complement: given.complement.clone(),
+        group: given.group.clone(),
         ..Default::default()
     }
 }

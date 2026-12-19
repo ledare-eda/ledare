@@ -346,4 +346,35 @@ rust_test(
     ],
 )
 
+rust_test(
+    name = "port_groups_equivalence_test",
+    size = "small",
+    srcs = ["port_groups_equivalence_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        ":format_test_descriptors",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
+        "//pdks/sky130A:sky130A_descriptor_binpb",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "FORMAT_TEST_DESCRIPTORS": "$(rlocationpath :format_test_descriptors)",
+        "GF180_PDK": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_descriptor_binpb)",
+        "SKY130_PDK": "$(rlocationpath //pdks/sky130A:sky130A_descriptor_binpb)",
+    },
+    deps = [
+        ":format",
+        "//ledare/circuit:circuit_rust",
+        "//ledare/pdk:pdk_classes_rust",
+        "//ledare/pdk:pdk_rust_proto",
+        "//ledare/schematic/procedural:procedural_finish",
+        "//ledare/schematic/procedural:procedural_schematic",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 license_check(name = "license_query")

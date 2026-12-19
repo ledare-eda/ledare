@@ -108,8 +108,7 @@ pub(crate) fn check_intents(
 ) -> Vec<Diagnostic> {
     let mut failures = Vec::new();
     let ports: BTreeSet<&str> = schematic
-        .ports
-        .iter()
+        .flat_ports()
         .map(|port| port.name.value.as_str())
         .collect();
     let connected: BTreeSet<&str> = pins

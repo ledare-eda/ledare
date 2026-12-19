@@ -761,6 +761,40 @@ fn check_dummy_switch(
     Ok(())
 }
 
+/// The problems of the port groups that `module`'s ports state
+/// (`Port.group`): an invalid group name (not matching `is_name`), or a
+/// group whose members do not form one contiguous run in `module.ports`:
+/// `_check_port_groups`.
+fn check_port_groups(module: &Module, problems: &mut Vec<String>) {
+    let mut closed: HashSet<&str> = HashSet::new();
+    let mut reported_split: HashSet<&str> = HashSet::new();
+    let mut reported_invalid: HashSet<&str> = HashSet::new();
+    let mut current = "";
+    for port in &module.ports {
+        let group = port.group.as_str();
+        if group != current {
+            if !current.is_empty() {
+                closed.insert(current);
+            }
+            current = group;
+            if !group.is_empty() && closed.contains(group) && reported_split.insert(group) {
+                problems.push(format!(
+                    "{}: port group {} is not contiguous",
+                    module.name,
+                    quoted(group)
+                ));
+            }
+        }
+        if !group.is_empty() && !names::is_name(group) && reported_invalid.insert(group) {
+            problems.push(format!(
+                "{}: invalid port group name {}",
+                module.name,
+                quoted(group)
+            ));
+        }
+    }
+}
+
 /// The problems of the complements that `module`'s ports state
 /// (`Port.complement`): of a port that isn't a clock port, a port of its
 /// own, another that isn't a clock port or no port of the module, and one
@@ -1358,6 +1392,7 @@ pub fn problems(package: &Package) -> Result<Vec<String>, Unsupported> {
                 quoted(duplicate)
             ));
         }
+        check_port_groups(module, &mut found);
         check_complements(module, &mut found);
         match &module.body {
             Some(module::Body::Netlist(netlist)) => {

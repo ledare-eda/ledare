@@ -70,11 +70,13 @@ fn ports_refuses_what_is_no_list_of_ports() {
     for (script, message) in [
         (
             "ports((inp(\"a\"),))",
-            "`ports` is a tuple: a list of ports, as `inp(\"a\")` gives one",
+            "`ports` is a tuple: a list of ports or port groups, as `inp(\"a\")` or \
+             `port_group(\"g\", [...])` gives one",
         ),
         (
             "ports([inp(\"a\"), \"b\"])",
-            "`ports` holds a str: a list of ports, as `inp(\"a\")` gives one",
+            "`ports` holds a str: a list of ports or port groups, as `inp(\"a\")` or \
+             `port_group(\"g\", [...])` gives one",
         ),
     ] {
         assert!(
@@ -564,8 +566,10 @@ fn intents_refuses_what_is_no_list_of_intents() {
         assert_eq!(refusal(call), message, "{call}");
     }
     assert!(
-        error("ports([symmetric(\"a\", \"b\")])")
-            .ends_with("`ports` holds an intent: a list of ports, as `inp(\"a\")` gives one"),
+        error("ports([symmetric(\"a\", \"b\")])").ends_with(
+            "`ports` holds an intent: a list of ports or port groups, as `inp(\"a\")` or \
+             `port_group(\"g\", [...])` gives one"
+        ),
         "{}",
         error("ports([symmetric(\"a\", \"b\")])")
     );
@@ -621,15 +625,16 @@ fn a_child_reads_its_ports() {
 }
 
 /// The host's own words, which no table of the vocabulary holds: `p`,
-/// `child`, `instance`, `box`, `triangle`, `trapezoid`, `drawn` and `pin`,
-/// which a drawn schematic's front end takes by the same names but which take
-/// no table; and `value_in`, `ports`, `intents`, `symbol` and `no_connect`, a
-/// script's alone (proposals/done/schematic_format.md, "Words, keywords and
-/// names"; proposals/done/schematic_geometry.md, Step 5A).
-const OWN: [&str; 13] = [
+/// `child`, `port_group`, `instance`, `box`, `triangle`, `trapezoid`, `drawn`
+/// and `pin`, which a drawn schematic's front end takes by the same names but
+/// which take no table; and `value_in`, `ports`, `intents`, `symbol` and
+/// `no_connect`, a script's alone (proposals/done/schematic_format.md, "Words,
+/// keywords and names"; proposals/done/schematic_geometry.md, Step 5A).
+const OWN: [&str; 14] = [
     "p",
     "value_in",
     "child",
+    "port_group",
     "ports",
     "intents",
     "symbol",
@@ -783,4 +788,186 @@ fn each_intent_word_declares_the_intent_of_its_word() {
     let expected: Vec<&str> = every.iter().map(|(word, _)| *word).collect();
     assert_eq!(declared, expected);
     assert_eq!(declared.len(), 33);
+}
+
+#[test]
+fn port_group_expands_in_place_and_preserves_member_and_group_places() {
+    let script = concat!(
+        "ports([\n",
+        "    out(\"top\"),\n",
+        "    port_group(\"bottom_plates\", [\n",
+        "        inp(\"b0\", edge = \"bottom\"),\n",
+        "        inp(\"b1\", edge = \"bottom\"),\n",
+        "    ]),\n",
+        "    port_group(\"solo\", [clock(\"clk\", complement = \"clkb\")]),\n",
+        "    clock(\"clkb\", complement = \"clk\"),\n",
+        "    ground(\"vss\", no_connect = True),\n",
+        "])\n",
+        "resistor(\"R0\", \"poly_high\", a = \"b0\", b = \"top\", body = \"clk\", l = 2000)\n",
+        "resistor(\"R1\", \"poly_high\", a = \"b1\", b = \"top\", body = \"clkb\", l = 2000)\n",
+    );
+    let declarations = declare(&inputs(script)).expect("grouped script declares");
+    let names: Vec<(&str, &str)> = declarations
+        .ports
+        .iter()
+        .map(|p| (p.port.name.as_str(), p.port.group.as_str()))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            ("top", ""),
+            ("b0", "bottom_plates"),
+            ("b1", "bottom_plates"),
+            ("clk", "solo"),
+            ("clkb", ""),
+            ("vss", ""),
+        ]
+    );
+    // Member places point to each member call, and port_groups record each port_group call.
+    assert_eq!(declarations.ports[1].place.call.line, 4);
+    assert_eq!(declarations.ports[2].place.call.line, 5);
+    assert_eq!(declarations.ports[3].place.call.line, 7);
+    assert_eq!(declarations.port_groups.len(), 2);
+    assert_eq!(declarations.port_groups[0].name, "bottom_plates");
+    assert_eq!(declarations.port_groups[0].place.call.line, 3);
+    assert_eq!(declarations.port_groups[1].name, "solo");
+    assert_eq!(declarations.port_groups[1].place.call.line, 7);
+}
+
+#[test]
+fn port_group_refuses_invalid_shapes_duplicates_reuses_and_unused_groups() {
+    // Empty group, nested group, invalid name, non-list, non-port, unknown keyword.
+    for (script, expected) in [
+        (
+            "ports([port_group(\"empty\", [])])\n",
+            "port group `empty` has no ports: a port group must contain at least one port",
+        ),
+        (
+            "ports([port_group(\"outer\", [port_group(\"inner\", [inp(\"a\")])])])\n",
+            "`port_group` can't contain another `port_group`",
+        ),
+        (
+            "ports([port_group(\"1bad\", [inp(\"a\")])])\n",
+            "`1bad` is no port group's name: a letter or `_`, then letters, digits and `_`",
+        ),
+        (
+            "ports([port_group(\"g\", (inp(\"a\"),))])\n",
+            "`port_group`'s `ports` is a tuple: a list of ports, as `inp(\"a\")` gives one",
+        ),
+        (
+            "ports([port_group(\"g\", [\"a\"])])\n",
+            "`port_group` holds a str: a list of ports, as `inp(\"a\")` gives one",
+        ),
+        (
+            "ports([port_group(\"g\", [inp(\"a\")], edge = \"top\")])\n",
+            "`port_group` takes no `edge`: it takes no keywords",
+        ),
+    ] {
+        assert!(
+            error(script).ends_with(expected),
+            "{script}: {}",
+            error(script)
+        );
+    }
+
+    // Adjacent and non-adjacent duplicate group names report both locations.
+    let adjacent = concat!(
+        "ports([\n",
+        "    port_group(\"g\", [inp(\"a\")]),\n",
+        "    port_group(\"g\", [inp(\"b\")]),\n",
+        "])\n",
+    );
+    assert_eq!(
+        error(adjacent),
+        "test.schi.star:3:5: the port group `g` is stated twice, first at line 2"
+    );
+    let separated = concat!(
+        "ports([\n",
+        "    port_group(\"g\", [inp(\"a\")]),\n",
+        "    ground(\"vss\"),\n",
+        "    port_group(\"g\", [inp(\"b\")]),\n",
+        "])\n",
+    );
+    assert_eq!(
+        error(separated),
+        "test.schi.star:4:5: the port group `g` is stated twice, first at line 2"
+    );
+
+    // Duplicate port names across groups and ungrouped ports report both locations.
+    let dup_port_across = concat!(
+        "ports([\n",
+        "    inp(\"a\"),\n",
+        "    port_group(\"g\", [inp(\"a\")]),\n",
+        "])\n",
+    );
+    assert_eq!(
+        error(dup_port_across),
+        "test.schi.star:3:22: the port `a` is stated twice, first at line 2"
+    );
+    let dup_port_in_group = concat!(
+        "ports([\n",
+        "    port_group(\"g\", [\n",
+        "        inp(\"a\"),\n",
+        "        inp(\"a\"),\n",
+        "    ]),\n",
+        "])\n",
+    );
+    assert_eq!(
+        error(dup_port_in_group),
+        "test.schi.star:4:9: the port `a` is stated twice, first at line 3"
+    );
+
+    // Reusing the exact same PortValue twice is caught in every position,
+    // including plain `ports([p, p])`.
+    let reuse_plain = "p0 = inp(\"a\")\nports([p0, p0])\n";
+    assert_eq!(
+        error(reuse_plain),
+        "test.schi.star:2:1: the port `a` of line 1 is used more than once: each port \
+         declaration is used once"
+    );
+    let reuse_in_group = "p0 = inp(\"a\")\nports([port_group(\"g\", [p0, p0])])\n";
+    assert_eq!(
+        error(reuse_in_group),
+        "test.schi.star:2:8: the port `a` of line 1 is used more than once: each port \
+         declaration is used once"
+    );
+    let reuse_across_groups = concat!(
+        "p0 = inp(\"a\")\n",
+        "g1 = port_group(\"g1\", [p0])\n",
+        "g2 = port_group(\"g2\", [p0])\n",
+        "ports([g1, g2])\n",
+    );
+    assert_eq!(
+        error(reuse_across_groups),
+        "test.schi.star:3:6: the port `a` of line 1 is used more than once: each port \
+         declaration is used once"
+    );
+    let reuse_group_and_ports = concat!(
+        "p0 = inp(\"a\")\n",
+        "g = port_group(\"g\", [p0])\n",
+        "ports([g, p0])\n",
+    );
+    assert_eq!(
+        error(reuse_group_and_ports),
+        "test.schi.star:3:1: the port `a` of line 1 is used more than once: each port \
+         declaration is used once"
+    );
+    let reuse_same_group_twice =
+        concat!("g = port_group(\"g\", [inp(\"a\")])\n", "ports([g, g])\n",);
+    assert_eq!(
+        error(reuse_same_group_twice),
+        "test.schi.star:2:1: `ports` holds the port group `g` of line 1 more than once: each \
+         port group is stated once"
+    );
+
+    // Unused port group is reported, including when a later group with the same name IS used.
+    let discarded_same_name = concat!(
+        "port_group(\"outputs\", [inp(\"unused\", no_connect = True)])\n",
+        "ports([port_group(\"outputs\", [inp(\"used\", no_connect = True)])])\n",
+    );
+    assert_eq!(
+        error(discarded_same_name),
+        "test.schi.star:1:1: the port group `outputs` is in no `ports([...])`: `port_group` \
+         states nothing until `ports` takes its value"
+    );
 }

@@ -14,7 +14,7 @@ from pathlib import Path
 from google.protobuf import text_format
 from python.runfiles import runfiles
 
-from ledare.circuit import canonical, circuit_pb2, devices, validate
+from ledare.circuit import canonical, circuit_pb2, devices, port_groups, validate
 from ledare.circuit import intents as circuit_intents
 from ledare.pdk import pdk_pb2, signoff_pb2
 from ledare.runfiles import own_path
@@ -1376,6 +1376,69 @@ class DummySwitchTest(unittest.TestCase):
         for edit in (golden, second_pair):
             with self.subTest(edit.__name__):
                 self.assertEqual(self.problems(edit), [])
+
+
+class PortGroupsTest(unittest.TestCase):
+    def test_valid_groups_lookup_and_hash_sensitivity(self) -> None:
+        base = _load_inverter()
+        base_bytes = canonical.canonicalize(base).SerializeToString(deterministic=True)
+        base_hash = canonical.module_hash(base, "inverter")
+
+        # Ungrouped circuit stays byte- and hash-identical.
+        self.assertEqual(port_groups.groups(_module(base, "inverter")), ())
+        self.assertEqual(
+            canonical.canonicalize(base).SerializeToString(deterministic=True),
+            base_bytes,
+        )
+        self.assertEqual(canonical.module_hash(base, "inverter"), base_hash)
+
+        # Adding a port group keeps validation happy, enables ordered lookup,
+        # and changes canonical bytes and module hash.
+        grouped = _load_inverter()
+        inv = _module(grouped, "inverter")
+        inv.ports[0].group = "io"
+        inv.ports[1].group = "io"
+        self.assertEqual(validate.problems(grouped), [])
+        self.assertEqual(port_groups.names(inv.ports), ("io",))
+        self.assertEqual(
+            tuple(p.name for p in port_groups.lookup(inv.ports, "io")),
+            (inv.ports[0].name, inv.ports[1].name),
+        )
+        self.assertNotEqual(
+            canonical.canonicalize(grouped).SerializeToString(deterministic=True),
+            base_bytes,
+        )
+        self.assertNotEqual(canonical.module_hash(grouped, "inverter"), base_hash)
+
+        with self.assertRaisesRegex(
+            KeyError, r"no port group 'missing' \(available port groups: 'io'\)"
+        ):
+            port_groups.lookup(inv.ports, "missing")
+
+    def test_split_runs_and_invalid_names_are_refused(self) -> None:
+        package = circuit_pb2.Package(
+            top="bad",
+            modules=[
+                circuit_pb2.Module(
+                    name="bad",
+                    kind=circuit_pb2.Module.MANUFACTURABLE,
+                    ports=[
+                        circuit_pb2.Port(name="a", group="g1"),
+                        circuit_pb2.Port(name="b"),
+                        circuit_pb2.Port(name="c", group="g1"),
+                        circuit_pb2.Port(name="d", group="1bad"),
+                    ],
+                    cards=circuit_pb2.Cards(),
+                )
+            ],
+        )
+        self.assertEqual(
+            validate.problems(package),
+            [
+                "bad: port group 'g1' is not contiguous",
+                "bad: invalid port group name '1bad'",
+            ],
+        )
 
 
 if __name__ == "__main__":

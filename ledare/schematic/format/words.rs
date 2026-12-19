@@ -93,6 +93,7 @@ pub(crate) fn says_nothing(keywords: &[Keyword], name: &str, value: Literal) -> 
 #[cfg(test)]
 pub(crate) const OWN: &[&str] = &[
     "schematic",
+    "port_group",
     "instance",
     "child",
     "p",
@@ -115,6 +116,8 @@ pub(crate) const OWN: &[&str] = &[
 pub(crate) enum Word {
     /// `schematic(...)`, the file's one call.
     Schematic,
+    /// `port_group(name, ports)`, a named ordered group of ports.
+    PortGroup,
     /// A port's word, `inp`.
     Port(&'static PortWord),
     /// A device's word, `nmos`.
@@ -225,6 +228,7 @@ impl Word {
     pub fn named(name: &str) -> Option<Word> {
         let own = match name {
             "schematic" => Some(Word::Schematic),
+            "port_group" => Some(Word::PortGroup),
             "instance" => Some(Word::Instance),
             "child" => Some(Word::Child),
             "p" => Some(Word::P),
@@ -261,6 +265,7 @@ impl Word {
     pub fn name(self) -> &'static str {
         match self {
             Word::Schematic => "schematic",
+            Word::PortGroup => "port_group",
             Word::Port(word) => word.word,
             Word::Device(word) => word.word,
             Word::Size(word) => word.word,

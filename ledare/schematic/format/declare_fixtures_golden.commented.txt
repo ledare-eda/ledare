@@ -82,59 +82,59 @@ port inp input signal edge=bottom at 10:9
 port out output signal edge=top at 11:9
 port mid inout signal edge=left at 12:9
 port vb input bias edge=right at 13:9
-port clk input clock edge=top complement=clkb at 14:9
-port clkb input clock complement=clk at 15:9
-port vdd inout supply at 16:9
-port vss inout ground at 17:9
-port sub inout ground no_connect at 18:9
-part C1 capacitor mim a=vdd b=vss width_nm=4000 length_nm=4000 multiplier=4 at 35:9
-part D1 diode ndiode a=vss c=mid width_nm=500 length_nm=500 at 36:9
-part M1 nmos core d=out g=inp s=M1.s b=vss width_nm=2000 length_nm=500 fingers=2 multiplier=1 at 21:9
-part M2 pmos core d=out g=clk s=vdd b=vdd width_nm=8000 length_nm=500 fingers=2 multiplier=4 at 22:9
-part MC nmos core d=vss g=vss s=vss b=vss width_nm=2000 length_nm=500 fingers=2 multiplier=4 at 31:9
-part MD pmos core d=out g=clkb s=out b=vdd width_nm=500 length_nm=500 fingers=1 multiplier=2 at 30:9
-part R1 resistor poly_high a=vdd b=mid body=vss width_nm=1000 length_nm=500 multiplier=1 at 32:9
-part R2 resistor poly_high a=mid b=vb body=vss length_nm=500 multiplier=2 at 33:9
-part R3 resistor poly_high a=M1.s b=vss body=vss length_nm=2000 multiplier=1 at 34:9
-part XL instance leg a=mid b=vb vss=vss at 37:9
-intent precise_match members=[C1] electrical=[wiring_drop_match] without=[end_dummies] at 75:9
-intent moderate_match members=[R1, R2] electrical=[] at 76:9
-intent minimal_match members=[M1, M2] at 77:9
-intent precise_match members=[R2, R3] without=[end_dummies] at 78:9
-intent symmetric a=M1 b=M2 at 79:9
-intent mirrored a=R1 b=R2 at 80:9
-intent parasitic_symmetry nets=[inp, out] capacitance=false resistance=false exclude_capacitances=[(inp, vdd)] at 81:9
-intent parasitic_symmetry nets=[] capacitance=true resistance=true exclude_capacitances=[] at 87:9
-intent aging_critical device=M1 at 88:9
-intent sensitive net=vb at 89:9
-intent aggressor net=clk at 90:9
-intent speed_critical net=clk at 91:9
-intent resistance_critical net=M1.s at 92:9
-intent forward_biased device=M2 terminal=d why="clk's feedthrough kicks out above vdd as M2 turns off" at 93:9
-intent dummy_switch dummy=MD switch=M2 node=out ratio=1/1 at 94:9
-intent dummy_switch dummy=MD switch=M2 node=out ratio=1/2 at 95:9
-intent dummy_switch dummy=MD switch=M2 node=out ratio=1/2 at 96:9
-intent dummy_switch dummy=MD switch=M2 node=out ratio=1/4 at 97:9
-intent unit_devices members=[M1, M2] at 98:9
-intent gate_direction members=[M1, M2] at 99:9
-intent proximity members=[M1, M2] at 100:9
-intent same_well members=[M1, M2] at 101:9
-intent same_contact_positions members=[M1, M2] at 102:9
-intent current_direction members=[M1, M2] at 103:9
-intent interdigitation members=[M1, M2] at 104:9
-intent end_dummies members=[M1, M2] at 105:9
-intent equal_diffusion_lengths members=[M1, M2] at 106:9
-intent equal_metal_coverage members=[M1, M2] at 107:9
-intent no_mim_above members=[M1, M2] at 108:9
-intent non_minimum_size members=[M1, M2] at 109:9
-intent equal_wiring members=[M1, M2] at 110:9
-intent common_centroid members=[M1, M2] at 111:9
-intent equal_second_moments members=[M1, M2] at 112:9
-intent compact_placement members=[M1, M2] at 113:9
-intent equal_well_edges members=[M1, M2] at 114:9
-intent no_unrelated_conductors members=[M1, M2] at 115:9
-intent wiring_drop_match members=[M1, M2] at 116:9
-intent equal_coupling_per_unit members=[M1, M2] at 117:9
+port clk input clock edge=top complement=clkb group=clocks at 16:14
+port clkb input clock complement=clk group=clocks at 16:63
+port vdd inout supply at 18:9
+port vss inout ground at 19:9
+port sub inout ground no_connect at 20:9
+part C1 capacitor mim a=vdd b=vss width_nm=4000 length_nm=4000 multiplier=4 at 37:9
+part D1 diode ndiode a=vss c=mid width_nm=500 length_nm=500 at 38:9
+part M1 nmos core d=out g=inp s=M1.s b=vss width_nm=2000 length_nm=500 fingers=2 multiplier=1 at 23:9
+part M2 pmos core d=out g=clk s=vdd b=vdd width_nm=8000 length_nm=500 fingers=2 multiplier=4 at 24:9
+part MC nmos core d=vss g=vss s=vss b=vss width_nm=2000 length_nm=500 fingers=2 multiplier=4 at 33:9
+part MD pmos core d=out g=clkb s=out b=vdd width_nm=500 length_nm=500 fingers=1 multiplier=2 at 32:9
+part R1 resistor poly_high a=vdd b=mid body=vss width_nm=1000 length_nm=500 multiplier=1 at 34:9
+part R2 resistor poly_high a=mid b=vb body=vss length_nm=500 multiplier=2 at 35:9
+part R3 resistor poly_high a=M1.s b=vss body=vss length_nm=2000 multiplier=1 at 36:9
+part XL instance leg a=mid b=vb vss=vss at 39:9
+intent precise_match members=[C1] electrical=[wiring_drop_match] without=[end_dummies] at 77:9
+intent moderate_match members=[R1, R2] electrical=[] at 78:9
+intent minimal_match members=[M1, M2] at 79:9
+intent precise_match members=[R2, R3] without=[end_dummies] at 80:9
+intent symmetric a=M1 b=M2 at 81:9
+intent mirrored a=R1 b=R2 at 82:9
+intent parasitic_symmetry nets=[inp, out] capacitance=false resistance=false exclude_capacitances=[(inp, vdd)] at 83:9
+intent parasitic_symmetry nets=[] capacitance=true resistance=true exclude_capacitances=[] at 89:9
+intent aging_critical device=M1 at 90:9
+intent sensitive net=vb at 91:9
+intent aggressor net=clk at 92:9
+intent speed_critical net=clk at 93:9
+intent resistance_critical net=M1.s at 94:9
+intent forward_biased device=M2 terminal=d why="clk's feedthrough kicks out above vdd as M2 turns off" at 95:9
+intent dummy_switch dummy=MD switch=M2 node=out ratio=1/1 at 96:9
+intent dummy_switch dummy=MD switch=M2 node=out ratio=1/2 at 97:9
+intent dummy_switch dummy=MD switch=M2 node=out ratio=1/2 at 98:9
+intent dummy_switch dummy=MD switch=M2 node=out ratio=1/4 at 99:9
+intent unit_devices members=[M1, M2] at 100:9
+intent gate_direction members=[M1, M2] at 101:9
+intent proximity members=[M1, M2] at 102:9
+intent same_well members=[M1, M2] at 103:9
+intent same_contact_positions members=[M1, M2] at 104:9
+intent current_direction members=[M1, M2] at 105:9
+intent interdigitation members=[M1, M2] at 106:9
+intent end_dummies members=[M1, M2] at 107:9
+intent equal_diffusion_lengths members=[M1, M2] at 108:9
+intent equal_metal_coverage members=[M1, M2] at 109:9
+intent no_mim_above members=[M1, M2] at 110:9
+intent non_minimum_size members=[M1, M2] at 111:9
+intent equal_wiring members=[M1, M2] at 112:9
+intent common_centroid members=[M1, M2] at 113:9
+intent equal_second_moments members=[M1, M2] at 114:9
+intent compact_placement members=[M1, M2] at 115:9
+intent equal_well_edges members=[M1, M2] at 116:9
+intent no_unrelated_conductors members=[M1, M2] at 117:9
+intent wiring_drop_match members=[M1, M2] at 118:9
+intent equal_coupling_per_unit members=[M1, M2] at 119:9
 
 == formula_fails.schi
 formula_fails.schi:4:5: `//` by zero: 2 // 0

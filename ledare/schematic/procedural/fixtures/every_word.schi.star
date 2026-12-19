@@ -13,8 +13,13 @@ ports([
     inp("inp", edge = "bottom"),
     out("out", edge = "top"),
     inout("io", edge = "left"),
-    clock("clk", edge = "top", complement = "clkb"),
-    clock("clkb", edge = "top", complement = "clk"),
+    port_group(
+        "clocks",
+        [
+            clock("clk", edge = "top", complement = "clkb"),
+            clock("clkb", edge = "top", complement = "clk"),
+        ],
+    ),
     bias("nbias", edge = "right"),
     supply("vdd"),
     ground("vss"),

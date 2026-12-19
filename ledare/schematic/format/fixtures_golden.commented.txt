@@ -944,7 +944,7 @@ schematic(
 ^^^^^^^^^^
 
 == unknown_words.schi
-unknown_words.schi:5:14: `port(...)` can't stand here: `ports` takes a port's word: `inp(...)`, `out(...)`, `inout(...)`, `supply(...)`, `ground(...)`, `bias(...)` or `clock(...)`
+unknown_words.schi:5:14: `port(...)` can't stand here: `ports` takes a port's word (`inp(...)`, `out(...)`, `inout(...)`, `supply(...)`, `ground(...)`, `bias(...)` or `clock(...)`) or `port_group(...)`
     ports = [port("a"), ground("vss")],
              ^^^^^^^^^
 unknown_words.schi:6:20: unknown word `transistor`
@@ -996,13 +996,13 @@ when_refused.schi:26:34: `require` takes no `when`: its keyword is `why`
                                  ^^^^^^^^^
 
 == words_out_of_place.schi
-words_out_of_place.schi:5:14: `nmos(...)` can't stand here: `ports` takes a port's word: `inp(...)`, `out(...)`, `inout(...)`, `supply(...)`, `ground(...)`, `bias(...)` or `clock(...)`
+words_out_of_place.schi:5:14: `nmos(...)` can't stand here: `ports` takes a port's word (`inp(...)`, `out(...)`, `inout(...)`, `supply(...)`, `ground(...)`, `bias(...)` or `clock(...)`) or `port_group(...)`
     ports = [nmos("core"), vss, "vdd", ground("vss")],
              ^^^^^^^^^^^^
-words_out_of_place.schi:5:28: `ports` takes a port's word: `inp(...)`, `out(...)`, `inout(...)`, `supply(...)`, `ground(...)`, `bias(...)` or `clock(...)`
+words_out_of_place.schi:5:28: `ports` takes a port's word (`inp(...)`, `out(...)`, `inout(...)`, `supply(...)`, `ground(...)`, `bias(...)` or `clock(...)`) or `port_group(...)`
     ports = [nmos("core"), vss, "vdd", ground("vss")],
                            ^^^
-words_out_of_place.schi:5:33: `ports` takes a port's word: `inp(...)`, `out(...)`, `inout(...)`, `supply(...)`, `ground(...)`, `bias(...)` or `clock(...)`
+words_out_of_place.schi:5:33: `ports` takes a port's word (`inp(...)`, `out(...)`, `inout(...)`, `supply(...)`, `ground(...)`, `bias(...)` or `clock(...)`) or `port_group(...)`
     ports = [nmos("core"), vss, "vdd", ground("vss")],
                                 ^^^^^
 words_out_of_place.schi:6:20: `inp(...)` can't stand here: a part in `parts` is a device's word, `nmos(...)`, `pmos(...)`, `resistor(...)`, `capacitor(...)` or `diode(...)`, or `instance(...)`

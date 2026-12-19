@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+#
+# Validation's rules of `Port.group`: invalid group names (not matching `_NAME`)
+# and non-contiguous runs (separated by an ungrouped port or by another group,
+# including repeated splits reported once, and on a `Cards` module). Not valid.
+
+top: "bad_groups"
+modules {
+  name: "bad_groups"
+  kind: MANUFACTURABLE
+  ports { name: "a" direction: INPUT role: SIGNAL group: "g1" }
+  ports { name: "b" direction: INPUT role: SIGNAL }
+  ports { name: "c" direction: INPUT role: SIGNAL group: "g1" }
+  ports { name: "d" direction: INPUT role: SIGNAL group: "g2" }
+  ports { name: "e" direction: INPUT role: SIGNAL group: "g1" }
+  ports { name: "f" direction: INPUT role: SIGNAL group: "1bad" }
+  ports { name: "g" direction: INPUT role: SIGNAL group: "1bad" }
+  ports { name: "h" direction: INPUT role: SIGNAL group: "a-b" }
+  # Trailing newline passes because `_NAME` uses `$` and `is_name` matches it.
+  ports { name: "i" direction: INPUT role: SIGNAL group: "trailing\x0a" }
+  cards {}
+}
+modules {
+  name: "interleaved_cards"
+  kind: MANUFACTURABLE
+  ports { name: "x0" direction: INPUT role: SIGNAL group: "bus" }
+  ports { name: "y0" direction: INPUT role: SIGNAL group: "other" }
+  ports { name: "x1" direction: INPUT role: SIGNAL group: "bus" }
+  cards {}
+}

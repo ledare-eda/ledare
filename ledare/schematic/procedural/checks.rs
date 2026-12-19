@@ -106,6 +106,10 @@ pub(crate) fn check(recorder: &Recorder, text: &str) -> Result<Symbol, Vec<Diagn
                 "the port `{name}` is in no `ports([...])`: a port's word states nothing until \
                  `ports` takes its value"
             ),
+            Gave::PortGroup(name) => format!(
+                "the port group `{name}` is in no `ports([...])`: `port_group` states nothing \
+                 until `ports` takes its value"
+            ),
             Gave::Intent(word) => format!(
                 "the `{word}` intent is in no `intents([...])`: an intent's word states nothing \
                  until `intents` takes its value"

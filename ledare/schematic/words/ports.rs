@@ -82,6 +82,9 @@ pub const CLOCK: PortWord = PortWord {
 /// The port words, in the order of the guides' table.
 pub const PORT_WORDS: [PortWord; 7] = [INP, OUT, INOUT, SUPPLY, GROUND, BIAS, CLOCK];
 
+/// The word that groups ordered port declarations, `port_group(name, ports)`.
+pub const PORT_GROUP: &str = "port_group";
+
 /// A port word's keywords, but a clock's.
 const KEYWORDS: &[Keyword] = &[
     Keyword::optional("edge", DefaultValue::Unset),

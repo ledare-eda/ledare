@@ -48,6 +48,7 @@ from ledare.schematic.schematic import (
     Block,
     Generator,
     Netlist,
+    PortGroup,
     PortSpec,
     SchematicError,
     bias,
@@ -56,6 +57,7 @@ from ledare.schematic.schematic import (
     inp,
     no_connect,
     out,
+    port_group,
     supply,
 )
 
@@ -1725,6 +1727,73 @@ class IntentsTest(unittest.TestCase):
         self.assertEqual(block.instance("X1").intents, child.intents)
         module = next(m for m in block.package.modules if m.name == child.name)
         self.assertEqual(module, child.module)
+
+
+class PortGroupsTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.pdk = pdk_testing.load("gf180mcuD")
+
+    def test_port_groups_helper_and_hash_sensitivity(self) -> None:
+        ungrouped = _diff_pair(self.pdk).build("pair", _PAIR_PORTS)
+        grouped = _diff_pair(self.pdk).build(
+            "pair",
+            [
+                port_group("inputs", [inp("i1"), inp("i2")]),
+                port_group("outputs", [out("o1"), out("o2")]),
+                port_group("tail_bias", [inp("bias")]),
+                ground("vss"),
+            ],
+        )
+        self.assertNotEqual(grouped.name, ungrouped.name)
+        self.assertEqual(grouped.pins, ungrouped.pins)
+        self.assertEqual(
+            [g.name for g in grouped.port_groups],
+            ["inputs", "outputs", "tail_bias"],
+        )
+        self.assertEqual(
+            [p.name for p in grouped.port_group("inputs")],
+            ["i1", "i2"],
+        )
+        self.assertEqual([p.name for p in grouped.port_group("tail_bias")], ["bias"])
+        with self.assertRaisesRegex(KeyError, "available port groups"):
+            grouped.port_group("missing")
+
+        with self.assertRaisesRegex(SchematicError, "invalid port group name"):
+            port_group("1bad", [inp("i1")])
+        with self.assertRaisesRegex(SchematicError, "has no ports"):
+            port_group("empty", [])
+        with self.assertRaisesRegex(SchematicError, "nested port group"):
+            port_group(
+                "outer",
+                [port_group("inner", [inp("i1")])],  # ty: ignore[invalid-argument-type]
+            )
+        with self.assertRaisesRegex(SchematicError, "already belongs to port group"):
+            port_group("outer", [PortSpec("i1", group="inner")])
+        with self.assertRaisesRegex(SchematicError, r"use port_group\(\.\.\.\)"):
+            _diff_pair(self.pdk).build(
+                "pair",
+                [
+                    PortSpec("i1", group="inputs"),
+                    inp("i2"),
+                    out("o1"),
+                    out("o2"),
+                    inp("bias"),
+                    ground("vss"),
+                ],
+            )
+        with self.assertRaisesRegex(SchematicError, "declared more than once"):
+            _diff_pair(self.pdk).build(
+                "pair",
+                [
+                    port_group("inputs", [inp("i1")]),
+                    port_group("inputs", [inp("i2")]),
+                    out("o1"),
+                    out("o2"),
+                    inp("bias"),
+                    ground("vss"),
+                ],
+            )
+        self.assertIsInstance(port_group("one", [inp("a")]), PortGroup)
 
 
 if __name__ == "__main__":

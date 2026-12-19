@@ -311,7 +311,23 @@ impl Writer<'_> {
         variant: &Variant,
         pins: &Pins,
     ) -> Result<proto::Declarations, Vec<Diagnostic>> {
-        let ports = schematic.ports.iter().map(|port| self.port(port)).collect();
+        let mut ports = Vec::new();
+        let mut port_groups = Vec::new();
+        for entry in &schematic.ports {
+            match entry {
+                PortEntry::Port(port) => ports.push(self.port(port, None)),
+                PortEntry::Group(group) => {
+                    port_groups.push(proto::DeclaredPortGroup {
+                        name: group.name.value.clone(),
+                        place: buffa::MessageField::some(self.place(group.range)),
+                        ..Default::default()
+                    });
+                    for port in &group.ports {
+                        ports.push(self.port(port, Some(&group.name.value)));
+                    }
+                }
+            }
+        }
         let mut order: Vec<usize> = (0..present.parts.len()).collect();
         order.sort_by(|a, b| {
             present.parts[*a]
@@ -341,11 +357,12 @@ impl Writer<'_> {
             ports_place: buffa::MessageField::some(self.place(schematic.ports_range)),
             parts,
             intents,
+            port_groups,
             ..Default::default()
         })
     }
 
-    fn port(&self, port: &Port) -> proto::DeclaredPort {
+    fn port(&self, port: &Port, group: Option<&str>) -> proto::DeclaredPort {
         const READ: &str = "reading holds a port's names to their form and its edge to one";
         let name = Name::port(&port.name.value).expect(READ);
         let edge = port
@@ -356,8 +373,12 @@ impl Writer<'_> {
             .complement
             .as_ref()
             .map(|complement| Name::port(&complement.value).expect(READ));
+        let mut built = port.word.port(name, edge, complement);
+        if let Some(group) = group {
+            built.group = group.to_string();
+        }
         proto::DeclaredPort {
-            port: buffa::MessageField::some(port.word.port(name, edge, complement)),
+            port: buffa::MessageField::some(built),
             no_connect: port.no_connect,
             place: buffa::MessageField::some(self.place(port.range)),
             ..Default::default()
