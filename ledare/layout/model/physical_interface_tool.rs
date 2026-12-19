@@ -1783,11 +1783,13 @@ fn run_emit(args: &[String]) -> Result<(), String> {
             id.pdk_rules_digest = pdk_rules_digest.clone();
             id.circuit_digest = circuit_digest.clone();
             id.declarations_digest = declarations_digest.clone();
+            id.bindings_digest = bindings_digest.clone();
         }
         if let Some(id) = report.identity.as_option_mut() {
             id.pdk_rules_digest = pdk_rules_digest;
             id.circuit_digest = circuit_digest;
             id.declarations_digest = declarations_digest;
+            id.bindings_digest = bindings_digest.clone();
         }
         report.candidate_digest = interface_digest(&iface);
         report.bindings_digest = bindings_digest;
@@ -2150,6 +2152,7 @@ fn run_emit(args: &[String]) -> Result<(), String> {
         declarations_digest,
         child_interfaces: child_digests,
         unchecked: !checked_mode,
+        bindings_digest: bindings_digest.clone(),
         ..Default::default()
     };
 
@@ -2636,7 +2639,7 @@ fn run_validate(args: &[String]) -> Result<(), String> {
     let actual_bindings_digest = bindings
         .as_ref()
         .map(|b| sha256_hex(&canonical_bindings_bytes(b)));
-    match actual_bindings_digest {
+    match actual_bindings_digest.as_deref() {
         Some(actual) => {
             if report.bindings_digest.is_empty() {
                 return Err(format!(
@@ -2872,6 +2875,13 @@ fn run_validate(args: &[String]) -> Result<(), String> {
             "candidate declarations_digest {} for {} does not match current declarations/bindings \
              digest {actual_decl_digest}",
             pub_id.declarations_digest, pub_id.target_label
+        ));
+    }
+    let expected_bindings_digest = actual_bindings_digest.as_deref().unwrap_or("");
+    if pub_id.bindings_digest != expected_bindings_digest {
+        return Err(format!(
+            "candidate bindings_digest {:?} for {} does not match supplied --bindings digest {:?}",
+            pub_id.bindings_digest, pub_id.target_label, expected_bindings_digest
         ));
     }
 

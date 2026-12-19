@@ -60,6 +60,7 @@ py_library(
         "//ledare/circuit",
         "//ledare/circuit:net_images",
         "//ledare/layout:cells",
+        "//ledare/layout:child_cells",
         "//ledare/layout:errors",
         "//ledare/layout/model:part_py_pb2",
         "//ledare/layout/routing/lowering",
@@ -68,7 +69,6 @@ py_library(
         "//ledare/layout/stick/expansion:expansion_py_pb2",
         "//ledare/pdk",
         "//ledare/schematic",
-        "//ledare/schematic/procedural:declarations_py_pb2",
         "//third_party/python:protobuf",
     ],
 )

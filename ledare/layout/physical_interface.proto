@@ -86,6 +86,10 @@ message InterfaceIdentity {
   // Present only for projections of `ExternalGds` cells, preserving the GDS
   // cell identity for inspection.
   ExternalGdsIdentity external_gds = 10;
+  // SHA-256 hex digest of the canonical `SchematicBindings` when supplied,
+  // binding the interface to the exact instance-to-field occurrence map,
+  // port order/groups, and open-pin metadata.
+  string bindings_digest = 11;
 }
 
 // Identity of an `ExternalGds` top cell preserved on an unchecked projection.

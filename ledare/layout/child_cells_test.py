@@ -2124,6 +2124,142 @@ class ChildCellsTest(unittest.TestCase):
                 ),
             )
 
+    def test_nested_redraw_and_of_field_reject_reversed_occurrence_bindings(
+        self,
+    ) -> None:
+        """Reversing occurrence-to-field assignments (`X1 -> second`, `X2 -> first`)
+        with distinct policies on identical stage geometry keeps geometry and
+        `child_interfaces` identical, but MUST be rejected via `bindings_digest`
+        by both `child_cells.drawn()` and `ChildCells.of_field()`."""
+        p_chain = _chain(1, 1, self.pdk)
+        stage_lib = stage_layout(_w(1, self.pdk), self.pdk).library(self.pdk.name)
+        leaf_first_iface, leaf_first_exp = self._checked_interface(
+            stage_lib,
+            "@@//pkg:stage_first",
+            physical_interface_pb2.CONNECT_FORM_ALL_OF,
+        )
+        leaf_second_iface = physical_interface_pb2.PhysicalInterface()
+        leaf_second_iface.CopyFrom(leaf_first_iface)
+        leaf_second_iface.identity.target_label = "@@//pkg:stage_second"
+        leaf_second_iface.ports[0].can_leave_open = True
+        leaf_second_exp = physical_interface_pb2.ExpectedInterfaceIdentity(
+            target_label="@@//pkg:stage_second",
+            pdk=self.pdk.name,
+            interface_digest=_physical_interface.interface_digest(
+                leaf_second_iface.SerializeToString(deterministic=True)
+            ),
+            top_cell=leaf_second_iface.identity.top_cell,
+            cell_fingerprint=leaf_second_iface.identity.cell_fingerprint,
+        )
+        stage_children = (
+            ChildLayout(
+                "first",
+                stage_layout,
+                target_label="@@//pkg:stage_first",
+                physical_interface=leaf_first_iface,
+                expected_identity=leaf_first_exp,
+            ),
+            ChildLayout(
+                "second",
+                stage_layout,
+                target_label="@@//pkg:stage_second",
+                physical_interface=leaf_second_iface,
+                expected_identity=leaf_second_exp,
+            ),
+        )
+
+        # Original assignment: X1 -> first, X2 -> second.
+        orig_chain = chain(p_chain, self.pdk)
+        self.assertEqual(dict(orig_chain.child_fields), {"X1": "first", "X2": "second"})
+        chain_lib = chain_layout.draw(
+            p_chain,
+            self.pdk,
+            child_cells.drawn(orig_chain, self.pdk, stage_children),
+        ).cell.library(self.pdk.name)
+        chain_iface, _ = self._checked_interface(
+            chain_lib,
+            "@@//pkg:chain_bound",
+            physical_interface_pb2.CONNECT_FORM_ALL_OF,
+        )
+        chain_iface.identity.bindings_digest = child_cells.schematic_bindings_digest(
+            orig_chain
+        )
+        chain_iface.identity.child_interfaces.extend(
+            [
+                physical_interface_pb2.ChildInterfaceDigest(
+                    field="first",
+                    target_label="@@//pkg:stage_first",
+                    interface_digest=leaf_first_exp.interface_digest,
+                ),
+                physical_interface_pb2.ChildInterfaceDigest(
+                    field="second",
+                    target_label="@@//pkg:stage_second",
+                    interface_digest=leaf_second_exp.interface_digest,
+                ),
+            ]
+        )
+        chain_exp = physical_interface_pb2.ExpectedInterfaceIdentity(
+            target_label="@@//pkg:chain_bound",
+            pdk=self.pdk.name,
+            interface_digest=_physical_interface.interface_digest(
+                chain_iface.SerializeToString(deterministic=True)
+            ),
+            top_cell=chain_iface.identity.top_cell,
+            cell_fingerprint=chain_iface.identity.cell_fingerprint,
+        )
+
+        # Reversed assignment: X1 -> second, X2 -> first (same geometry, same fields!).
+        reversed_chain = dataclasses.replace(
+            orig_chain, _child_fields={"X1": "second", "X2": "first"}
+        )
+
+        # 1. Direct `ChildCells.of_field`: original succeeds, reversed fails!
+        cells = ChildCells(
+            [
+                ChildCell(
+                    chain,
+                    p_chain,
+                    chain_lib,
+                    "@@//pkg:chain_bound's layout",
+                    field="sub",
+                    target_label="@@//pkg:chain_bound",
+                    physical_interface=chain_iface,
+                    expected_identity=chain_exp,
+                )
+            ]
+        )
+        cells.of_field("XC", "sub", orig_chain, self.pdk)
+        with self.assertRaisesRegex(LayoutError, "bindings_digest"):
+            cells.of_field("XC", "sub", reversed_chain, self.pdk)
+
+        # 2. Nested `child_cells.drawn()`: original succeeds, reversed fails!
+        nl_orig = Netlist()
+        nl_orig.add("XC", orig_chain, a="a", y="y", vss="vss")
+        wrap_orig = dataclasses.replace(
+            nl_orig.build("wrap_orig", [inp("a"), out("y"), ground("vss")]),
+            _child_fields={"XC": "sub"},
+        )
+        nl_rev = Netlist()
+        nl_rev.add("XC", reversed_chain, a="a", y="y", vss="vss")
+        wrap_rev = dataclasses.replace(
+            nl_rev.build("wrap_rev", [inp("a"), out("y"), ground("vss")]),
+            _child_fields={"XC": "sub"},
+        )
+        nested_layout = (
+            ChildLayout(
+                "sub",
+                chain_layout,
+                stage_children,
+                target_label="@@//pkg:chain_bound",
+                physical_interface=chain_iface,
+                expected_identity=chain_exp,
+            ),
+        )
+        drawn_orig = child_cells.drawn(wrap_orig, self.pdk, nested_layout)
+        self.assertEqual(len(drawn_orig), 1)
+        with self.assertRaisesRegex(LayoutError, "bindings_digest"):
+            child_cells.drawn(wrap_rev, self.pdk, nested_layout)
+
 
 if __name__ == "__main__":
     rest = fixture_goldens.configured(sys.argv[1:])
