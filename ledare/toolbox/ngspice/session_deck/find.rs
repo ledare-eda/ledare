@@ -280,6 +280,18 @@ fn compiled_stage(name: &str) -> Option<u32> {
     (parsed.to_string() == stage).then_some(parsed)
 }
 
+/// Records `file` (`simulations_<stage>.binpb`) as missing on disk without
+/// reading or decoding it when its stage's `compiled_<stage>.binpb` didn't
+/// read.
+fn note_missing_simulations(file: &Path, indexes: &mut PoolIndexes) {
+    if matches!(fs::metadata(file), Err(error) if error.kind() == ErrorKind::NotFound) {
+        indexes.missing_on_disk = true;
+        indexes
+            .problems
+            .push(format!("{}: not on disk", file.display()));
+    }
+}
+
 /// The simulations of each session that a pool's indexes name, by its
 /// digest: of each stage discovered from `<set>_requests_<stage>`
 /// directories or `compiled_<stage>.binpb` files, its index
@@ -309,6 +321,7 @@ pub fn simulations(pool: &Path) -> PoolIndexes {
     let mut indexes = PoolIndexes::default();
     for stage in stages {
         let path = pool.join(format!("compiled_{stage}.binpb"));
+        let file = pool.join(format!("simulations_{stage}.binpb"));
         let compiled = match fs::read(&path) {
             Ok(bytes) => match build_decode::decode::<Compiled>(&bytes) {
                 Ok(compiled) => compiled,
@@ -317,6 +330,7 @@ pub fn simulations(pool: &Path) -> PoolIndexes {
                     indexes
                         .problems
                         .push(format!("{}: {error}", path.display()));
+                    note_missing_simulations(&file, &mut indexes);
                     continue;
                 }
             },
@@ -333,11 +347,11 @@ pub fn simulations(pool: &Path) -> PoolIndexes {
                         .problems
                         .push(format!("{}: {error}", path.display()));
                 }
+                note_missing_simulations(&file, &mut indexes);
                 continue;
             }
         };
         indexes.stages.insert(stage, StageIndex::Read);
-        let file = pool.join(format!("simulations_{stage}.binpb"));
         let given = match fs::read(&file) {
             Ok(bytes) => match build_decode::decode::<StageSimulations>(&bytes) {
                 Ok(given) => Some(given),

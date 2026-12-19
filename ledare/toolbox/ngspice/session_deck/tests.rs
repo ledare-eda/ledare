@@ -969,7 +969,21 @@ fn list_names_missing_compiled_indexes_and_gives_download_advice_once() {
     assert!(
         printed.contains(&format!(
             "  index: {}: not on disk\n",
+            first.join("simulations_0.binpb").display()
+        )),
+        "{printed}"
+    );
+    assert!(
+        printed.contains(&format!(
+            "  index: {}: not on disk\n",
             second.join("compiled_0.binpb").display()
+        )),
+        "{printed}"
+    );
+    assert!(
+        printed.contains(&format!(
+            "  index: {}: not on disk\n",
+            second.join("simulations_0.binpb").display()
         )),
         "{printed}"
     );
@@ -1032,11 +1046,29 @@ fn list_reports_decode_errors_without_download_advice() {
     );
     // Wire type 7 is invalid in protobuf, so decoding always returns a DecodeError.
     fs::write(bad_simulations.join("simulations_0.binpb"), [0x0f]).unwrap();
-    // Corrupt compiled_0.binpb.
+    // Corrupt compiled_0.binpb beside a present simulations_0.binpb.
     let bad_compiled = root.join("pool_b");
     let session_b = digest("ee");
     write_request(&bad_compiled, "ordinary", 0, &session_b);
     fs::write(bad_compiled.join("compiled_0.binpb"), [0x0f]).unwrap();
+    write_simulations(&bad_compiled, 0, vec![]);
+    // Non-NotFound I/O error: a directory in place of compiled_0.binpb or
+    // simulations_0.binpb.
+    let dir_compiled = root.join("pool_c");
+    let session_c = digest("f1");
+    write_request(&dir_compiled, "ordinary", 0, &session_c);
+    fs::create_dir_all(dir_compiled.join("compiled_0.binpb")).unwrap();
+    write_simulations(&dir_compiled, 0, vec![]);
+    let dir_simulations = root.join("pool_d");
+    let session_d = digest("f2");
+    write_request(&dir_simulations, "ordinary", 0, &session_d);
+    write_compiled(
+        &dir_simulations,
+        0,
+        vec![member(0, &session_d)],
+        vec![located(0, 0)],
+    );
+    fs::create_dir_all(dir_simulations.join("simulations_0.binpb")).unwrap();
 
     let printed = list(&root).unwrap();
     let sim_prefix = format!(
@@ -1061,13 +1093,49 @@ fn list_reports_decode_errors_without_download_advice() {
         .find(|line| line.starts_with(&compiled_prefix))
         .unwrap_or_else(|| panic!("missing compiled error in:\n{printed}"));
     assert!(!compiled_line.contains("not on disk"), "{compiled_line}");
-    assert!(
-        printed.contains("      stage 0's index didn't read\n"),
+    assert_eq!(
+        printed
+            .matches("      stage 0's index didn't read\n")
+            .count(),
+        2,
         "{printed}"
     );
+    for (label, path) in [
+        ("compiled dir", dir_compiled.join("compiled_0.binpb")),
+        (
+            "simulations dir",
+            dir_simulations.join("simulations_0.binpb"),
+        ),
+    ] {
+        let prefix = format!("  index: {}: ", path.display());
+        let line = printed
+            .lines()
+            .find(|line| line.starts_with(&prefix))
+            .unwrap_or_else(|| panic!("missing {label} error in:\n{printed}"));
+        assert!(!line.contains("not on disk"), "{line}");
+    }
     assert!(
         !printed.contains("bazel build --remote_download_regex="),
         "{printed}"
+    );
+
+    // Corrupt compiled_0.binpb with simulations_0.binpb absent still reports
+    // the missing simulations file and prints download advice.
+    fs::remove_file(bad_compiled.join("simulations_0.binpb")).unwrap();
+    let with_missing_sim = list(&bad_compiled).unwrap();
+    assert!(
+        with_missing_sim.contains(&format!(
+            "  index: {}: not on disk\n",
+            bad_compiled.join("simulations_0.binpb").display()
+        )),
+        "{with_missing_sim}"
+    );
+    assert_eq!(
+        with_missing_sim
+            .matches("bazel build --remote_download_regex=")
+            .count(),
+        1,
+        "{with_missing_sim}"
     );
 }
 
@@ -1115,8 +1183,19 @@ fn list_handles_cross_stage_reuse_final_round_simulations_and_missing_later_stag
         "{printed}"
     );
 
+    // Stage 1 is still discovered from compiled_1.binpb alone when no stage 1
+    // requests directory is on disk.
+    fs::remove_dir(pool.join("ordinary_requests_1")).unwrap();
+    let compiled_only = list(&root).unwrap();
+    assert!(!compiled_only.contains("  index:"), "{compiled_only}");
+    assert!(
+        compiled_only.contains("      \"iter 1\" (search/0/step/1 #0), of stage 1\n"),
+        "{compiled_only}"
+    );
+
     // Removing compiled_1.binpb while ordinary_requests_1 remains on disk
     // reports stage 1's missing index and prints download advice.
+    fs::create_dir_all(pool.join("ordinary_requests_1")).unwrap();
     fs::remove_file(pool.join("compiled_1.binpb")).unwrap();
     let missing_later = list(&root).unwrap();
     assert!(

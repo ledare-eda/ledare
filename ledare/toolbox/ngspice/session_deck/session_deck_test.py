@@ -167,6 +167,10 @@ class SessionDeckTest(unittest.TestCase):
             f"  index: {pool / 'compiled_0.binpb'}: not on disk\n",
             listed.stdout,
         )
+        self.assertIn(
+            f"  index: {pool / 'simulations_0.binpb'}: not on disk\n",
+            listed.stdout,
+        )
         self.assertIn("      stage 0's index is not on disk\n", listed.stdout)
         self.assertIn("bazel build --remote_download_regex=", listed.stdout)
 
