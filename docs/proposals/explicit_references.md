@@ -82,6 +82,86 @@ Use one spelling per operation after migration. No optional string shorthand,
 aliases for circuit names in declarative files, or general expression language
 for constructing references. Use the existing script languages for computation.
 
+## Reference types and operations
+
+**Which values can the caller use interchangeably?** A transistor and a use of a
+child block can both go into a list of parts. A measurement that requires a
+fixture net cannot accept an extracted net. The fixture exists before
+extraction, when that extracted net may have no name or counterpart.
+
+| Reference | Scope and identity | Operations that use it |
+| -- | -- | -- |
+| `Part` | One name in the module's [shared device and instance namespace](../../ledare/circuit/circuit.proto) | Part lists and keys. Check further restrictions such as device class at the operation |
+| `Pin` | One terminal of a device or pin of a child or fixture element, qualified by its owner | Wire endpoint, pin selection, or reading where eligible |
+| `Port` | One name at the boundary being described, including a private cut | Symbol, port flag, physical exposure or guarantee as appropriate to the boundary |
+| `Net` | One connection in a module or fixture | Wire, routing query or net measurement |
+| `Source` | An independent voltage source of the selected fixture | Source role or source current |
+| `DutPortGroup` | One ordered group of the selected DUT | Checked source association in `sources_for` |
+| `ExtractedNet` | One net named only in the extracted circuit | Voltage in a look with the relevant extraction |
+
+A path adds scope to a reference. Only operations that accept paths can enter a
+child. A parent routing operation cannot use a measurement path to reach a
+grandchild. A site, a line and a routing terminal carry physical information.
+Keep their existing operations separate from the circuit references above.
+
+A procedural layout gets either a device or a use of a child block from
+`part(...)`. The latter supports `.port_group(...)` and selection in a
+placement. Keep sources separate. No proposed operation takes a fixture source
+as a schematic part. Keep `source("VDD")` distinct from the pin `pin("VDD.p")`
+and the connected fixture net `net("vdd")`. Identical spellings in two fixtures
+bind separately.
+
+### Following a connection in a script
+
+**Design for review.** Offer the following operations in procedural layouts
+where the schematic is already available. These are additions to the proposed
+language. Keep declarations in the other readers independent of lookup order.
+
+| Starting point | Result | Reason |
+| -- | -- | -- |
+| `pin("XP.b0").net` | `net("b0p")` in the DAC comparator | The parent chooses the connection. For an open pin return `None` |
+| `member.pin`, `member.net` on a child group member | `Pin`, `Net` or `None` for the connection | Require `member.pin.net == member.net`, including for open and tied members |
+| `member.net` on the module's own group member | Its local `Net` | The group already establishes that the member is a port |
+| `port(signal)` given a local `Net` | A `Port` reference to check at the consuming boundary | A computed net may be exposed only where it crosses |
+
+In the last row, constructing the reference takes the net's canonical spelling.
+Apply exactly the same boundary check as for a literal port. Reject a pin, an
+open connection and a hierarchical path. A net of the enclosing circuit may
+cross a private cut and still be internal to the outer block. Check each use
+against its own boundary. Never let a successful private exposure count as proof
+that the block can expose that net.
+
+```python
+inputs = matched_nets(net("inp"))
+positive = expose(port(inputs.a), input_wire)
+negative = expose(port(inputs.b), input_right.counterpart(input_wire))
+```
+
+This operation avoids `port(inputs.a.name)` in scripts. The schematic already
+knows the pair, while the layout selects the two pieces. In declarative Stick
+keep `port("inp")` and `net("inp")`. Refuse redundant `port(net("inp"))` there.
+No reference changes kind implicitly.
+
+Leave three other operations out initially.
+
+- **`port("bias").net` on an unresolved port.** The private cut can depend on
+  what the script draws. Reading a provisional port to decide what to draw would
+  make its validity depend on the result. Use the known net to plan the wiring,
+  then ask for the port. Reading a resolved group member above has no such
+  dependency.
+- **`part("XP").pin("b0")`.** One literal pin already has a canonical spelling,
+  `pin("XP.b0")`. Repeated wiring in the examples gets the resolved pin from a
+  group. Revisit this if scripts routinely assemble qualified pin strings.
+- **Arbitrary field access in declarative references.** For example, a Stick
+  contact set names its net and can separately select a pin. Replacing the net
+  with `pin("XP.b0").net` would remove the independent check on that pin. Keep
+  reference arguments literal so a graphical edit has one clear target.
+
+Test the script operations on both arrays in the DAC comparator. Swapping the
+two parent connections must swap the answers from `.net` without changing the
+pin identities. Misspelling a pin must fail lookup, even where an open pin could
+legitimately yield `None`.
+
 ## Does the layout create a port?
 
 Consider a small part of a StrongARM.
@@ -325,8 +405,10 @@ These are independent fragments from the
 keys in `parts = {"M1": ...}`. Resolve typed keys before checking uniqueness. In
 declarative dictionaries allow only the expected literal reference constructor
 in such a key position. In scripts give references equality and hashing by kind
-and canonical spelling within the scope that consumes them. Keep references
-distinct from strings. No implicit conversion during lookup.
+and canonical spelling within the scope that consumes them. Use the full path
+where accepted. Keep script keys independent of source spans and the way a
+lookup was written. Resolve a port key anew at each consuming boundary. Keep
+references distinct from strings. No implicit conversion during lookup.
 
 For [generated arrays](../../blocks/cdac/cdac.schi.star), construct the spelling
 first. Keep computed device names on declarations.
@@ -685,10 +767,16 @@ Preserve a migration guide for external blocks, with before and after examples.
 Use redistributable fixtures for automated regressions. The downstream project
 is useful for design evaluation and must remain optional.
 
-## Question for review
+## Questions for review
 
-Does `placed.cell(xp)` make the transition from a part to its geometry clear?
-Check the same spelling for private calls, which have no schematic part.
+- Should a script pass a computed net directly to `port(signal)`? Compare the
+  [double tail and SAR logic](explicit_references_examples.md#the-double-tail-comparator)
+  with the more verbose `port(signal.name)`.
+- Is the distinction between wiring available from the schematic and the port
+  check at the completed cut clear enough? In particular, should `.net` be
+  available on resolved pins and group members only?
+- Does `placed.cell(xp)` make the transition from a part to its geometry clear?
+  Check the same spelling for private calls, which have no schematic part.
 
 ## Future work to discuss after this proposal
 

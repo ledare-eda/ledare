@@ -237,3 +237,284 @@ look(
     },
 )
 ```
+
+## Five checks against larger blocks
+
+These examples focus on what changes at the point of use. For the trial I
+rewrote reference arguments in the full StrongARM schematic and Stick file, DAC
+comparator schematic script and Stick file, double-tail script and fully
+differential OTA bench. I applied the reference changes separately to the
+proposed physical interface version of the DAC comparator below. Stripping the
+wrappers, restoring each join's net from its owner and undoing the local rename
+gave the original Python syntax trees in all seven cases. This checks the
+sampled source transformations. It does not validate the proposed grammar,
+Starlark types or resulting drawings. The trial kept legacy exports on the
+existing layouts to isolate the reference changes.
+
+### StrongARM
+
+A drain name follows a particularly revealing path through the
+[schematic](../../blocks/strongarm/strongarm.schi). These excerpts give the net
+three roles. The first wire also addresses the drain itself.
+
+```python
+wire(net("M1.d"), [pin("M3.s"), pin("M1.d")])
+wire(net("M1.d"), [pin("MD9.d"), (25, 22)])
+dummy_switch(
+    part("MD9"),
+    switch = part("M9"),
+    node = net("M1.d"),
+    ratio = p().internal_dummy_switches,
+)
+```
+
+In [Stick](../../blocks/strongarm/strongarm.stk) the same net appears in a track
+and a reflection. The column labels refer to actual layout objects. The two
+dictionaries specify corresponding electrical and physical objects.
+
+```python
+wire(net("M1.d"), m1d_trunk, contacts(latch))
+mirror_x(
+    nets = {net("M1.d"): net("M10.d"), net("inp"): net("inn"), net("outp"): net("outn")},
+    columns = {
+        vss_left: vss_right,
+        clkb_left: clkb_right,
+        vdd_left: vdd_right,
+        m1d_trunk: m10d_trunk,
+        m1d_land: m10d_land,
+        clk_left: clk_right,
+        outp_gates: outn_gates,
+        outn: outp,
+        inp: inn,
+        clk: clk,
+        tail_trunk: tail_trunk,
+    },
+    when = three_levels,
+)
+```
+
+The trial removed 30 repeated join arguments in this layout. A conditional cut
+choice still belongs to exactly one join, including through `inner`.
+
+```python
+wire(
+    net("clkb"),
+    clkb_left,
+    outer(gate(left(pmos)), -1),
+    inner(gate(left(pmos), cuts = "one" if gf180 else None)),
+    inner(gate(right(pmos), cuts = "one" if gf180 else None)),
+    outer(gate(right(pmos)), -1),
+    clkb_right,
+)
+```
+
+### DAC comparator
+
+Compare the [complete assembly](physical_interface_examples.md#dac-comparator)
+with the same layout below. A literal row pattern keeps its grammar. The
+`mirrored` list names a part. In `forward_group` the part selects the child
+whose group supplies the pins. In `reaches_group` the receiving interface
+selects the local group. Keys on those selected objects stay strings.
+
+```python
+layout(
+    interface = interface(
+        ports = [
+            forward(pin("XP.top")),
+            forward(pin("XN.top")),
+            forward_group(part("XP"), "bottom_plates"),
+            forward_group(part("XN"), "bottom_plates"),
+            forward(pin("XC.clk")),
+            forward(pin("XC.clkb")),
+            forward(pin("XC.outp")),
+            forward(pin("XC.outn")),
+            expose(port("vdd"), union(
+                run_at_end(supply_run, "left"),
+                site(pin("XC.vdd")),
+                run_at_end(supply_run, "right"),
+            )),
+            expose(port("vss"), union(
+                run_at_end(ground_run, "left"),
+                site(pin("XC.vss")),
+                run_at_end(ground_run, "right"),
+            )),
+        ],
+        guarantees = [
+            reaches(port("topp"), to = "bottom"),
+            reaches(port("topn"), to = "bottom"),
+            reaches_group("positive", to = "bottom"),
+            reaches_group("negative", to = "bottom"),
+            reaches(port("clk"), to = "top"),
+            reaches(port("clkb"), to = "top", site = "left"),
+            reaches(port("clkb"), to = "top", site = "right"),
+            reaches(port("outp"), to = "top"),
+            reaches(port("outn"), to = "top"),
+            continuable(port("vdd")),
+            continuable(port("vss")),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(arrays),
+                vss_left := column(net("vss"), over = contact_set(left(arrays), net("vss")), layer = "m2"),
+                left_end(comparator),
+                right_end(comparator),
+                vss_right := column(net("vss"), over = contact_set(right(arrays), net("vss")), layer = "m2"),
+                right_end(arrays),
+            ],
+            rows = [
+                comparator := cells(
+                    "XC",
+                    above = [
+                        t_vdd := track(
+                            supply_run := wire(
+                                net("vdd"),
+                                contacts(comparator, continues = True),
+                                layer = "m1",
+                                to = ["left", "right"],
+                            ),
+                        ),
+                    ],
+                    below = [
+                        t_vss := track(
+                            ground_run := wire(
+                                net("vss"),
+                                vss_left,
+                                contacts(comparator, continues = True),
+                                vss_right,
+                                layer = "m1",
+                                to = ["left", "right"],
+                            ),
+                        ),
+                    ],
+                ),
+                arrays := cells("XP | XN", mirrored = [part("XP")]),
+            ],
+            straps = [
+                strap(net("vss"), [contacts(left(arrays)), vss_left], layer = "m2"),
+                strap(net("vss"), [contacts(right(arrays)), vss_right], layer = "m2"),
+            ],
+            symmetry = [
+                mirror_x(nets = schematic(), columns = {vss_left: vss_right}),
+            ],
+        ),
+    ],
+    statements = [
+        exact_gap(comparator, arrays, 0),
+        meet(contact_set(comparator, net("topp")), contact_set(left(arrays), net("topp"))),
+        meet(contact_set(comparator, net("topn")), contact_set(right(arrays), net("topn"))),
+        exclude_fill(
+            arrays,
+            why = """
+                the arrays keep the fill out, and their areas, nearer each other than the layer's
+                space, merge over the gap between them
+            """,
+        ),
+    ],
+)
+```
+
+### The double-tail comparator
+
+In the [routing script](../../blocks/double_tail/double_tail.stk.star) both gate
+selection and the interface need the input pair. Follow these values from the
+first lookup to the two entries of the returned interface.
+
+```python
+inputs = matched_nets(net("inp"))
+[inp_gate] = gate("input", inputs.a)
+[inn_gate] = gate("input", inputs.b)
+input_left = access("input_left", inp_gate, layer = "m2", side = "down")
+input_tip = junction("input_tip", layer = "m2")
+input_wire = segment("input_wire", input_tip, input_left.landing, layer = "m2", direction = "right")
+input_right = image(
+    "input_right",
+    [input_left, input_wire],
+    kind = "mirror_x",
+    attach = {inp_gate: inn_gate},
+    about = (inp_gate, inn_gate),
+)
+input_ports = [
+    expose(port(inputs.a), input_wire),
+    expose(port(inputs.b), input_right.counterpart(input_wire)),
+]
+```
+
+The script also calls `matched_nets(net("fn"))`. Those two nets are internal to
+the block. The following lookup is useful for routing either side. An attempt to
+expose `port(stages.a)` on the block must fail.
+
+```python
+stages = matched_nets(net("fn"))
+stage_rows = [("precharge", contacts), ("input", contacts), ("latch_n", gate)]
+left = [word(name, stages.a) for name, word in stage_rows]
+right = [word(name, stages.b) for name, word in stage_rows]
+```
+
+### SAR logic
+
+This small independent example exercises the downstream design's use of names,
+dictionary keys and ordering. The route generator wants one track per net
+regardless of how many contacts it serves. It needs text only when naming a
+route or breaking a tie in the ordering.
+
+```python
+def track_inputs(placed):
+    by_net = {}
+    for contact in placed.pins.values():
+        by_net.setdefault(contact.net, []).append(contact)
+    supplies = [net("vdd"), net("vss")]
+    tracks = []
+    for signal in sorted(by_net, key = lambda item: item.name):
+        tracks.append((signal, "track_" + signal.name, signal in supplies, by_net[signal]))
+    return tracks
+```
+
+I replayed both complete procedural programs in Python with stand-ins for
+Starlark references, placement and routing. The comparisons covered the ordered
+routing calls, including arguments and exports, after mapping references to
+their spellings. In the double tail I varied the presence of dummies, room on
+the supply rails and the relative gate positions independently. All eight
+comparisons agreed. For the SAR I supplied twelve synthetic slices and a
+controller with narrow, wide and closely spaced access in separate runs. All
+three comparisons agreed, including the case that needed jogs. The
+[half-width experiment](explicit_references.md#moving-from-strings-to-references-in-scripts)
+shows why changing the consumers of `.net` at the same time matters.
+
+### Fully differential OTA
+
+The [OTA bench](../../blocks/fd_ota/fd_ota.bench) uses the same fixture in these
+three measurements. Each fragment is a value in the measurements dictionary with
+its documentation omitted. The fixture establishes the scope. The measurement
+establishes the role.
+
+```python
+operating_point(
+    testbench(follower, output_level = q("0 V"), feedback = q("1 V/V")),
+    voltages = [net("outp"), net("outn")],
+    currents = [source("VDD")],
+)
+open_loop_response(
+    testbench(follower, output_level = q("0 V"), feedback = q("1 V/V")),
+    output = net("diff"),
+    source = source("VAC"),
+    start = q("1 Hz"),
+    stop = q("10e9 Hz"),
+    per_decade = 20,
+)
+broken_loop_gain(
+    testbench(follower, output_level = q("0 V"), feedback = q("1 V/V")),
+    broken_at = pin("DUT/M11.g"),
+    start = q("1 Hz"),
+    stop = q("10e9 Hz"),
+    per_decade = 20,
+)
+```
+
+A direct substitution of `pin("VDD.p")` for `source("VDD")` identifies an
+endpoint of the right element but fails the source role. A current source in the
+fixture is a valid element too. It fails the
+[voltage source requirement](../../ledare/spec/measurements/roles.proto). For
+the loop break the MOSFET gate is essential. Substituting its net loses the
+location of the break.
