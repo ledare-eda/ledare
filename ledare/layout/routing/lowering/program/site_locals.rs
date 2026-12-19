@@ -869,8 +869,9 @@ pub(crate) fn local<S: Solver + Clone>(
         let rooms = asm.pad_sets.rooms();
         let big = crate::solve_big(
             read,
+            &given.request.placed.bound_lines,
             read.request.placed.native_rows.as_ref(),
-            read.graph.correspondences.len(),
+            sites.graph.correspondences.len(),
         );
         let opening = Opening {
             request: read.request,

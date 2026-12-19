@@ -4756,3 +4756,116 @@ fn large_midpoint_target_order_discovery_both_pdks() {
         assert_eq!(capped_res.verified[0].measured_quarter_nm, 60_000 * 4);
     }
 }
+
+#[test]
+fn deferred_site_mirror_large_target_with_open_orders_both_pdks() {
+    // Regression: when a deferred site-only mirror is the SOLE entry in
+    // `Placed.bound_lines`, `site_base` filters it out of `base.placed.bound_lines`
+    // while `site_decide` emits it later. Big-M for `open_orders`, `keep_off`,
+    // `via_rows`, and `row_places` MUST read the original unfiltered
+    // `given.request.placed.bound_lines` so two horizontal M1 tracks (`wa` on
+    // movable `pu` vs `wb` on fixed `pb`) at a 60,000 nm mirror target do not
+    // trigger false infeasibility on the inactive `wa below wb` conditional order.
+    for pdk in PDKS {
+        let target_nm = 60_000_i64;
+        let site_mirror = bound_mirror(
+            "site_mirror_y",
+            LineAxis::Y,
+            target_nm,
+            "site_my",
+            vec![lowering::MirrorSource {
+                kind: Some(MirrorKind::Correspondence("site_sym".into())),
+                ..Default::default()
+            }],
+        );
+        for (tag, free_centre, cross_orbit) in [
+            ("intra_about", false, false),
+            ("intra_free", true, false),
+            ("cross_orbit_about", false, true),
+            ("cross_orbit_free", true, true),
+        ] {
+            let build_req = |free_gap: bool| -> lowering::Request {
+                let mut m = build_site_only_mirror_request(
+                    pdk,
+                    free_gap,
+                    free_centre,
+                    cross_orbit,
+                    CorrTransform::MIRROR_Y,
+                );
+                add_net(&mut m, "sb");
+                // Add an independent unanchored M1 pin `pb` spanning y = 3000..3800
+                // and two horizontal M1 tracks ending at right boundaries (`wa` from
+                // movable `pu`, `wb` from fixed `pb`) creating an open Y order pair.
+                add_pin(&mut m, "pb", "sb", "m1", (1200, 3000, 1700, 3800));
+                add_boundary(&mut m, "ba", BoundarySide::RIGHT, "m1");
+                add_boundary(&mut m, "bb", BoundarySide::RIGHT, "m1");
+                add_segment(&mut m, "wa", "m1", "pu", "ba", Direction::RIGHT, 0);
+                add_segment(&mut m, "wb", "m1", "pb", "bb", Direction::RIGHT, 0);
+                let p = m.placed.get_or_insert_default();
+                p.extent = MessageField::some(proto_rect(0, 0, 2500, 4000));
+                // Deferred site-only mirror is the SOLE bound line.
+                p.bound_lines = vec![site_mirror.clone()];
+                m
+            };
+
+            let site_req = build_req(true);
+            let mat_req = materialize_direct_site_mirror_request(&site_req);
+            let mat_res = lower_and_verify(&mat_req)
+                .unwrap_or_else(|e| panic!("{pdk}/{tag} materialized open-order 60um: {e:?}"));
+            let mat_dec = mat_res
+                .decision
+                .as_ref()
+                .expect("materialized open-order 60um widens gap");
+
+            let site_res = lower_and_verify(&site_req)
+                .unwrap_or_else(|e| panic!("{pdk}/{tag} site open-order 60um: {e:?}"));
+            let site_dec = site_res
+                .decision
+                .as_ref()
+                .expect("site open-order 60um widens gap");
+            assert_eq!(
+                site_res.verified[0].measured_quarter_nm,
+                i128::from(target_nm) * 4
+            );
+            assert_eq!(
+                site_dec.gaps, mat_dec.gaps,
+                "{pdk}/{tag}: site decision gap must match materialized gap"
+            );
+            if !free_centre {
+                assert_eq!(site_dec.gaps, vec![118_400], "{pdk}/{tag}: exact about gap");
+            }
+
+            let needed = needed_room_for(&site_req).unwrap_or_else(|| {
+                panic!("{pdk}/{tag}: needed_room returned None on deferred site mirror")
+            });
+            let needed_gaps: Vec<i64> = needed
+                .gaps
+                .as_ref()
+                .expect("needed_room gaps")
+                .iter()
+                .map(|g| g.least)
+                .collect();
+            assert_eq!(
+                needed_gaps, mat_dec.gaps,
+                "{pdk}/{tag}: needed_room must match materialized gap"
+            );
+
+            let pinned = build_req(false);
+            let (_stopped, site_room) = room_for_failed(&pinned);
+            let site_gaps: Vec<i64> = site_room
+                .unwrap_or_else(|| {
+                    panic!("{pdk}/{tag}: site_room_of returned None on deferred site mirror")
+                })
+                .gaps
+                .as_ref()
+                .expect("site_room_of gaps")
+                .iter()
+                .map(|g| g.least)
+                .collect();
+            assert_eq!(
+                site_gaps, mat_dec.gaps,
+                "{pdk}/{tag}: site_room_of must match materialized gap"
+            );
+        }
+    }
+}

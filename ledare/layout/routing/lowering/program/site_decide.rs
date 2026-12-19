@@ -1674,6 +1674,8 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
         let mut guarded = Guarded {
             footprints,
             probes: &mut probes,
+            bound_lines: Some(&given.request.placed.bound_lines),
+            correspondences: Some(given.sites.graph.correspondences.len()),
         };
         kept_off_guarded(
             read.request,
@@ -1703,7 +1705,12 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
                 error => Error::from(error),
             });
         }
-        let big = crate::solve_big(read, placed, given.sites.graph.correspondences.len());
+        let big = crate::solve_big(
+            read,
+            &given.request.placed.bound_lines,
+            placed,
+            given.sites.graph.correspondences.len(),
+        );
         // A room's build holds the rows' span its own way (`least_gaps`).
         let in_solve = if room {
             row_places::InSolve {

@@ -458,7 +458,12 @@ fn discovery<S: Solver + Clone>(
     // The rows' span, the least after the fewest single cuts, then each row
     // from the bottom up (`rows_in_solve`), after the relations that the
     // room reads (`Built`).
-    let big = solve_big(read, placed, read.graph.correspondences.len());
+    let big = solve_big(
+        read,
+        &read.request.placed.bound_lines,
+        placed,
+        read.graph.correspondences.len(),
+    );
     let in_solve =
         row_places::rows_in_solve(&mut assembled.constraints, placed, &held_rows.row_names)?;
     Ok(Discovered::Found(Box::new(Discovery {
@@ -475,13 +480,14 @@ fn discovery<S: Solver + Clone>(
 /// feasible bound-line displacements.
 pub(crate) fn solve_big(
     read: &Read<'_>,
+    bound_lines: &[request::BoundLine],
     placed: Option<&lowered_rows::Rows>,
     correspondences: usize,
 ) -> i128 {
     let mut shapes: Vec<Shape> = read.base_shapes.clone();
     shapes.extend(read.terminals.iter().map(|(_, s)| s.clone()));
     let base_big = placing::big(&shapes);
-    if read.request.placed.bound_lines.is_empty() {
+    if bound_lines.is_empty() {
         return base_big;
     }
     let farthest = shapes
@@ -495,7 +501,7 @@ pub(crate) fn solve_big(
     request::bound_lines_big_nm(
         base_big,
         farthest,
-        &read.request.placed.bound_lines,
+        bound_lines,
         placed,
         correspondences,
         read.tech.grid(),

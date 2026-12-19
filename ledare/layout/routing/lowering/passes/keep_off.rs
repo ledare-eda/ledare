@@ -972,6 +972,12 @@ pub struct GuardedFootprint<'a> {
 pub struct Guarded<'a, S: Solver + Clone> {
     pub footprints: Vec<GuardedFootprint<'a>>,
     pub probes: &'a mut [Constraints<S>],
+    /// Original unfiltered `Placed.bound_lines` when `request` is a filtered
+    /// site-base request (`site_base`), so keep-off big-M accounts for deferred
+    /// site-only mirror bindings too.
+    pub bound_lines: Option<&'a [request::BoundLine]>,
+    /// Full correspondence count including site-supplied correspondences.
+    pub correspondences: Option<usize>,
 }
 
 impl<S: Solver + Clone> Default for Guarded<'_, S> {
@@ -979,6 +985,8 @@ impl<S: Solver + Clone> Default for Guarded<'_, S> {
         Guarded {
             footprints: Vec::new(),
             probes: &mut [],
+            bound_lines: None,
+            correspondences: None,
         }
     }
 }
@@ -1119,12 +1127,16 @@ fn kept_off_with<S: Solver + Clone>(
         .map(|edge| i128::from(edge).abs())
         .max()
         .unwrap_or(0);
+    let bound_lines = guarded.bound_lines.unwrap_or(&request.placed.bound_lines);
+    let correspondences = guarded
+        .correspondences
+        .unwrap_or(graph.correspondences.len());
     let big = request::bound_lines_big_nm(
         base_big,
         farthest,
-        &request.placed.bound_lines,
+        bound_lines,
         request.placed.native_rows.as_ref(),
-        graph.correspondences.len(),
+        correspondences,
         tech.grid(),
     );
     let mut pending: Vec<Pending> = Vec::new();

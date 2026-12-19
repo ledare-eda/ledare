@@ -5704,13 +5704,15 @@ every stage (for absolute y targets on tracks, boundary anchors, rails, or
 aligned frame rows), and removes the mismatch where `site_locals::room_freed`
 previously unpinned both frame 0's bottom row and the aligned row under
 `Align::Top`/`Align::Named`. Beyond the shared coordinate frame and equations,
-stage-specific policies still intentionally differ: room discovery (`room_of`,
-`needed_room`, and `site_room_of`) omits open-order completion, relaxes unstated
-vias to one cut (while `decide` prioritizes two-cut vias over box height),
-differs on pinned gaps (`needed_room` holds them while `room_of` falls back to
-freeing them), and breaks equal-span ties by `$dist.<row>` outward from each
-frame's `aligned` row rather than `frames_span`'s bottom-up order. *Rejected for
-the room's coordinate frame:* keeping each frame's `aligned` row fixed and
+stage-specific policies still intentionally differ: plain room discovery
+(`room_of` and non-site `needed_room`) omits open-order completion and relaxes
+unstated vias to one cut (while `decide` prioritizes two-cut vias over box
+height, and site-bearing rooms in `site_room_of` / `site_decide::built` enable
+open-order completion and retain every admitted cut choice), `needed_room` holds
+pinned gaps while `room_of` and `site_room_of` fall back to freeing them, and
+room discovery breaks equal-span ties by `$dist.<row>` outward from each frame's
+`aligned` row rather than `frames_span`'s bottom-up order. *Rejected for the
+room's coordinate frame:* keeping each frame's `aligned` row fixed and
 translating every absolute y equation into that temporary frame (would force
 `Constraints`, which treats variable names opaquely, to classify y variables
 across `Add`, `Summed`, `Reflected`, `OneOf`, and `Enforced`, and still break
@@ -5993,15 +5995,19 @@ non-mirror or wrong-axis correspondence including `HALF_TURN`, or a free-centre
 correspondence with no active non-`across` pair) with `Layout` errors. Three
 solver nuances observed in Step 0 to keep in mind for Steps 1–4: (1) when a
 bound line constrains a wire landing through an unstated 2-cut via choice on a
-wide rail, `decide` may widen a gap further than `room_of`/`needed_room` because
-`decide` prefers 2-cut vias over box height while rooms relax unstated vias to 1
-cut (with stated `single_cuts`, all stages agree to the nm); (2) `needed_room`
-holds pinned `Nm` gaps fixed (`hold_pinned = true`) and omits open-order
-completion, while `room_of` falls back to freeing pinned gaps when holding them
-is infeasible; (3) geometry-only big-M bounds (`placing::big`, `keep_off`,
-`open_orders`, `via_rows`, `row_places`, and `site_decide::reach_of`) must scale
-with bound-line displacement (`request::bound_lines_big_nm` /
-`bound_lines_reach_units`) whenever `bound_lines` is nonempty so inactive
+wide rail, `decide` may widen a gap further than plain `room_of`/`needed_room`
+because `decide` prefers 2-cut vias over box height while plain rooms relax
+unstated vias to 1 cut (with stated `single_cuts`, all stages agree to the nm);
+(2) `needed_room` holds pinned `Nm` gaps fixed (`hold_pinned = true`), plain
+`room_of`/`needed_room` omit open-order completion (while site-bearing rooms in
+`site_room_of`/`site_decide::built` enable open-order completion and keep all
+admitted cut choices), and `room_of`/`site_room_of` fall back to freeing pinned
+gaps when holding them is infeasible; (3) geometry-only big-M bounds
+(`placing::big`, `keep_off`, `open_orders`, `via_rows`, `row_places`, and
+`site_decide::reach_of`) must scale with the original unfiltered
+`Placed.bound_lines` displacement (`request::bound_lines_big_nm` /
+`bound_lines_reach_units`) whenever `bound_lines` is nonempty (including when
+deferred site-only mirror bindings are the sole `bound_lines`) so inactive
 conditional rows do not artificially clip feasible targets. Duplicate bound-line
 validation (`messages.rs`) preserves source identity (`PlacedLine.source_id`, or
 `row` when anonymous) separately from the horizontal affine anchor so distinct
