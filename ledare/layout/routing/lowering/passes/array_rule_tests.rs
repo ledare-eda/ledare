@@ -1041,3 +1041,45 @@ fn mixed_single_column_and_rectangular_arrays_are_selected_as_blocks() {
     let found_short = array_rule(&tech, &mut c, &short, &[]).unwrap();
     assert!(found_short.pairs.is_empty(), "{:?}", found_short.pairs);
 }
+
+#[test]
+fn mixed_block_component_near_completion_with_single_cut_is_selected() {
+    let tech = tech();
+    // 3x4 (12 cuts) + 1x3 (3 cuts) = 15 block cuts; adding a reachable 1-cut
+    // via completes a 16-cut cluster. Near-completion discovery must hold both
+    // the internal block edge and the neighbor edge.
+    let mut routed = footprints("wide", grid(0, 0, 3, 4, SPACE));
+    routed.extend(footprints("mid", grid(0, 0, 1, 3, SPACE)));
+    routed.extend(one("single"));
+    // Keep `wide` (right edge +1300) and `single` (grown left edge -390) > 405
+    // apart so `mid` (width 260) is the sole bridge between them.
+    let mut c = Constraints::new(tech.grid(), &[], metric::Native);
+    c.add("wide.x", "mid.x", 1650, "w-m", &[], "").unwrap();
+    c.add("mid.x", "wide.x", -1700, "m-w", &[], "").unwrap();
+    c.add("mid.x", "single.x", 700, "m-s", &[], "").unwrap();
+    c.add("single.x", "mid.x", -750, "s-m", &[], "").unwrap();
+    let found = array_rule(&tech, &mut c, &routed, &[]).unwrap();
+    assert_eq!(
+        found.pairs,
+        BTreeSet::from([
+            (LAYER.into(), BTreeSet::from(["mid".into(), "wide".into()])),
+            (
+                LAYER.into(),
+                BTreeSet::from(["mid".into(), "single".into()])
+            ),
+        ]),
+        "3x4 + 1x3 + 1x1 component must hold both internal and neighbor pairs: {:?}",
+        found.pairs
+    );
+
+    // Without the single-cut neighbor, 3x4 + 1x3 = 15 < 16 is not held.
+    let mut blocks_only = footprints("wide", grid(0, 0, 3, 4, SPACE));
+    blocks_only.extend(footprints("mid", grid(0, 0, 1, 3, SPACE)));
+    let mut c = Constraints::new(tech.grid(), &[], metric::Native);
+    let found_only = array_rule(&tech, &mut c, &blocks_only, &[]).unwrap();
+    assert!(
+        found_only.pairs.is_empty(),
+        "15 cuts with no neighbor must not be held: {:?}",
+        found_only.pairs
+    );
+}

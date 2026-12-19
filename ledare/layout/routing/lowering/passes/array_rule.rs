@@ -15,7 +15,7 @@
 //! that its budget sums in order (proposals/done/lowering_in_rust.md,
 //! "Exactness").
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use constraints::Constraints;
 use exact::{Ordered, floor_div, floor_div_wide};
@@ -744,13 +744,64 @@ fn arrays_near<S: Solver + Clone>(
         parent[rb] = ra;
     }
     let mut count: HashMap<usize, i128> = HashMap::new();
+    let mut comp_members: Ordered<usize, Vec<usize>> = Ordered::new();
     for (i, v) in small.iter().enumerate() {
         let r = root(&mut parent, i);
         *count.entry(r).or_default() += vias.get(v.as_str()).expect("a via").len() as i128;
+        comp_members.setdefault(r, Vec::new).push(i);
+    }
+    let threshold = n * n;
+    let mut held_comps: HashSet<usize> = HashSet::new();
+    for (&r, &total) in &count {
+        if total >= threshold {
+            held_comps.insert(r);
+        }
+    }
+    // Near-completion on connected multi-cut block components: if a component
+    // of blocks already stands within 2 cuts of `n * n` (e.g., 3x4 + 1x3 = 15
+    // cuts on GF180) and neighboring single-cut / 2-cut-choice vias within
+    // reach can supply the remaining cuts, hold both the component's internal
+    // pairs and its edges to those neighbors.
+    let non_blocks: Vec<&String> = vias
+        .iter()
+        .filter(|(_, fs)| !is_block(fs))
+        .map(|(v, _)| v)
+        .collect();
+    if !non_blocks.is_empty() {
+        for (r, members) in comp_members.iter() {
+            let total = count[r];
+            if total >= threshold || total + 2 < threshold {
+                continue;
+            }
+            let mut extra_edges: Vec<(&String, &String)> = Vec::new();
+            let mut extra_cap: i128 = 0;
+            for &nb in &non_blocks {
+                let mut hit = false;
+                for &mi in members {
+                    if near(constraints, small[mi], nb)? {
+                        extra_edges.push((small[mi], nb));
+                        hit = true;
+                    }
+                }
+                if hit {
+                    extra_cap += if drawn.get(nb.as_str()).is_some() {
+                        vias.get(nb.as_str()).expect("a via").len() as i128
+                    } else {
+                        2
+                    };
+                }
+            }
+            if total + extra_cap >= threshold {
+                held_comps.insert(*r);
+                for (b, nb) in extra_edges {
+                    found.insert(BTreeSet::from([b.clone(), nb.clone()]));
+                }
+            }
+        }
     }
     for &(a, b) in &joined {
         let r = root(&mut parent, a);
-        if count[&r] >= n * n {
+        if held_comps.contains(&r) {
             found.insert(BTreeSet::from([small[a].clone(), small[b].clone()]));
         }
     }

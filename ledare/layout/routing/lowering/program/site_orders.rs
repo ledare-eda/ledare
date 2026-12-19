@@ -1851,12 +1851,21 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
         // `project`: edge `(u, v)` triggers under assignment `A` iff some
         // recorded minimal witness `W` satisfies `W ⊆ A`.
         let blocks: Vec<usize> = (0..vias.len()).filter(|&i| vias[i].is_block).collect();
+        let non_blocks: Vec<usize> = (0..vias.len()).filter(|&i| !vias[i].is_block).collect();
         let mut adj: Vec<Vec<usize>> = vec![Vec::new(); blocks.len()];
         for (bi, &vi) in blocks.iter().enumerate() {
             for (bj, &vj) in blocks.iter().enumerate().skip(bi + 1) {
                 if vias_near(vi, vj)? {
                     adj[bi].push(bj);
                     adj[bj].push(bi);
+                }
+            }
+        }
+        let mut nb_adj: Vec<Vec<usize>> = vec![Vec::new(); blocks.len()];
+        for (bi, &vi) in blocks.iter().enumerate() {
+            for &u in &non_blocks {
+                if vias_near(vi, u)? {
+                    nb_adj[bi].push(u);
                 }
             }
         }
@@ -1949,17 +1958,23 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                     }
                     let mut stack = vec![start];
                     let mut ac = Vec::new();
-                    let mut cut_sum = 0i128;
+                    // Deduplicate by via name so a base via changed by two
+                    // co-active orbits (present in both orbits'
+                    // `changed_base_cuts`) is never counted twice in `cut_sum`.
+                    let mut max_cuts_by_name: HashMap<&str, i128> = HashMap::new();
                     while let Some(u) = stack.pop() {
                         ac.push(u);
-                        cut_sum += vias[blocks[u]].cut_count;
+                        let vu = &vias[blocks[u]];
+                        let entry = max_cuts_by_name.entry(vu.name.as_str()).or_insert(0);
+                        *entry = (*entry).max(vu.cut_count);
                         for &nb in &adj[u] {
                             if member_set.contains(&nb) && is_active(nb) && seen.insert(nb) {
                                 stack.push(nb);
                             }
                         }
                     }
-                    if cut_sum < threshold {
+                    let cut_sum: i128 = max_cuts_by_name.values().sum();
+                    if cut_sum + 2 < threshold {
                         continue;
                     }
                     let w: BTreeSet<usize> = ac
@@ -1967,12 +1982,75 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                         .filter_map(|&bi| vias[blocks[bi]].owner_alt)
                         .collect();
                     let ac_set: HashSet<usize> = ac.iter().copied().collect();
+                    let record_ac =
+                        |witnesses: &mut Ordered<(usize, usize), Vec<BTreeSet<usize>>>,
+                         wit: &BTreeSet<usize>| {
+                            for &bi in &ac {
+                                for &bj in &adj[bi] {
+                                    if bi < bj && ac_set.contains(&bj) {
+                                        let (vi, vj) = (blocks[bi], blocks[bj]);
+                                        if vias[vi].name != vias[vj].name
+                                            && !(vias[vi].is_before && vias[vj].is_before)
+                                        {
+                                            record_witness(witnesses, vi, vj, wit.clone());
+                                        }
+                                    }
+                                }
+                            }
+                        };
+                    if cut_sum >= threshold {
+                        record_ac(&mut witnesses, &w);
+                        continue;
+                    }
+                    // Near-completion on connected multi-cut block components
+                    // (mirroring `array_rule::arrays_near`): when `ac` already
+                    // holds within 2 cuts of `n * n` and a compatible non-block
+                    // neighbor (or two unconditional 1-cut drawn-before groups)
+                    // within reach can supply the remaining cuts, record both
+                    // `ac`'s internal pairs and its edges to those neighbors.
+                    let mut near_u: Ordered<usize, Vec<usize>> = Ordered::new();
                     for &bi in &ac {
-                        for &bj in &adj[bi] {
-                            if bi < bj && ac_set.contains(&bj) {
-                                let (vi, vj) = (blocks[bi], blocks[bj]);
-                                if !(vias[vi].is_before && vias[vj].is_before) {
-                                    record_witness(&mut witnesses, vi, vj, w.clone());
+                        let vi = blocks[bi];
+                        for &u in &nb_adj[bi] {
+                            let vu = &vias[u];
+                            let ok = match (vu.orbit, vu.owner_alt) {
+                                (Some(ou), Some(au)) => {
+                                    !by_orbit.contains_key(&ou) || active_alts.contains(&au)
+                                }
+                                _ => vu.is_before || !overridden_names.contains(vu.name.as_str()),
+                            };
+                            if ok && via_compatible(&vias[vi], vu) {
+                                near_u.setdefault(u, Vec::new).push(vi);
+                            }
+                        }
+                    }
+                    let mut uncond_before_one: Vec<usize> = Vec::new();
+                    for (&u, hits) in near_u.iter() {
+                        let vu = &vias[u];
+                        let cap = if vu.is_before { vu.cut_count } else { 2 };
+                        if cut_sum + cap >= threshold {
+                            let mut w_u = w.clone();
+                            if let Some(au) = vu.owner_alt {
+                                w_u.insert(au);
+                            }
+                            record_ac(&mut witnesses, &w_u);
+                            for &vi in hits {
+                                if !(vias[vi].is_before && vu.is_before) {
+                                    record_witness(&mut witnesses, vi, u, w_u.clone());
+                                }
+                            }
+                        } else if vu.is_before && vu.owner_alt.is_none() && cap == 1 {
+                            uncond_before_one.push(u);
+                        }
+                    }
+                    if cut_sum + (uncond_before_one.len() as i128) >= threshold {
+                        record_ac(&mut witnesses, &w);
+                        for u in uncond_before_one {
+                            if let Some(hits) = near_u.get(&u) {
+                                for &vi in hits {
+                                    if !vias[vi].is_before {
+                                        record_witness(&mut witnesses, vi, u, w.clone());
+                                    }
                                 }
                             }
                         }

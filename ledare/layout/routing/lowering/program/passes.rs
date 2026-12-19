@@ -378,6 +378,90 @@ fn sites_first(
             &projected.coupled,
         );
     }
+    // Trim any partially dropped cut layers (e.g. a stacked via whose lower
+    // cut became a natural array while its upper cut stayed a named single-cut
+    // or open choice) from every surviving choice's members and options.
+    if !projected.dropped_targets.is_empty() {
+        let mut dropped_names: HashSet<String> = HashSet::new();
+        merged_choices.retain_mut(|c| {
+            let mut changed = false;
+            c.members.retain_mut(|(v, cuts)| {
+                if let Some(lost) = projected.dropped_targets.get(v.as_str()) {
+                    let before = cuts.len();
+                    cuts.retain(|cut| !lost.contains(cut));
+                    if cuts.len() != before {
+                        changed = true;
+                    }
+                }
+                !cuts.is_empty()
+            });
+            if c.members.is_empty() {
+                dropped_names.insert(c.name.clone());
+                return false;
+            }
+            if changed {
+                let all_cuts: BTreeSet<String> = c
+                    .members
+                    .iter()
+                    .flat_map(|(_, cuts)| cuts.iter().cloned())
+                    .collect();
+                for opt in &mut c.options {
+                    let w = results::way(opt);
+                    *opt = all_cuts.iter().map(|cut| (cut.clone(), w)).collect();
+                }
+            }
+            true
+        });
+        if !dropped_names.is_empty() {
+            let mut kept_chosen = Ordered::new();
+            for (name, k) in decided.chosen.iter() {
+                if !dropped_names.contains(name) {
+                    kept_chosen.insert(name.clone(), *k);
+                }
+            }
+            decided.chosen = kept_chosen;
+        }
+    }
+    // Refresh each surviving choice's `free`, `axis`, and `line` on the
+    // materialized `plain_graph` so base choices that gained site wires or
+    // lost cut layers report the exact same `choices_not_preferred` and room
+    // metadata as `choices_for` on the plain graph.
+    if !merged_choices.is_empty() {
+        let mut all_vias: Vec<String> = Vec::new();
+        for c in &merged_choices {
+            for (v, _) in &c.members {
+                if !all_vias.contains(v) {
+                    all_vias.push(v.clone());
+                }
+            }
+        }
+        let free = via_choices::coupled_groups(
+            &plain_graph,
+            &nodes,
+            &via_choices::mirror_groups(&plain_graph, &all_vias),
+        );
+        for c in &mut merged_choices {
+            let via = &c.members[0].0;
+            if let Some(group) = free.get(via.as_str()) {
+                c.free = group.clone();
+            }
+            if merged_stated.contains(via) {
+                c.axis = via_choices::free_axis(&plain_graph, &nodes, &free, via);
+            } else {
+                let vias: Vec<String> = c.members.iter().map(|(v, _)| v.clone()).collect();
+                let cuts: BTreeSet<String> = c
+                    .members
+                    .iter()
+                    .flat_map(|(_, cs)| cs.iter().cloned())
+                    .collect();
+                let (axis, line) =
+                    via_choices::choice_axes(tech, &plain_graph, &nodes, &plain.pins, &vias, &cuts)
+                        .map_err(|e| failed(chose(e), Pass::Decide))?;
+                c.axis = axis;
+                c.line = line;
+            }
+        }
+    }
     assembly::site_decide::canonicalize_merged_runs(&plain, &plain_graph, tech, &mut decided);
     let merged = Choices {
         nodes,

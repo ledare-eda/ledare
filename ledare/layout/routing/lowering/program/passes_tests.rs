@@ -9968,6 +9968,41 @@ mod terminal_pin_arrays {
     }
 
     #[test]
+    fn mixed_3x4_1x3_and_single_cut_terminal_pins_discover_16_cut_cluster_without_fault() {
+        // Three gf180mcuD m3 terminal pins connected consecutively by 2000 nm
+        // m4 segments: 3x4 (12 cuts) + 1x3 (3 cuts) + 1x1 (1 cut) = 16 cuts.
+        // Component near-completion discovery must hold both adjacent pairs
+        // past reach (>= 405 nm) before the solve instead of drawing 16 cuts
+        // under reach and tripping the post-solve cluster FAULT.
+        let pins = [
+            ("cells.X0.vref", "m3", (0, 0, 1420, 10000), false),
+            ("cells.X1.vref", "m3", (1700, 4290, 2080, 5710), false),
+            ("cells.X2.vref", "m3", (2360, 4810, 2740, 5190), false),
+        ];
+        let d = drawn(&column_pins_request(&pins, "m4", 2000, &["m3", "m4"]));
+        let cuts = |owner: &str| {
+            d.shapes
+                .iter()
+                .filter(|s| s.owner == owner && s.shape.layer == "via3")
+                .collect::<Vec<_>>()
+        };
+        let (v0, v1, v2) = (cuts("v0"), cuts("v1"), cuts("v2"));
+        assert_eq!(v0.len(), 12, "expected 3x4 via3 array");
+        assert_eq!(v1.len(), 3, "expected 1x3 via3 array");
+        assert_eq!(v2.len(), 1, "expected 1x1 single cut");
+        let max_x0 = v0.iter().map(|s| s.shape.rect.x1).max().unwrap();
+        let min_x1 = v1.iter().map(|s| s.shape.rect.x0).min().unwrap();
+        let max_x1 = v1.iter().map(|s| s.shape.rect.x1).max().unwrap();
+        let min_x2 = v2.iter().map(|s| s.shape.rect.x0).min().unwrap();
+        assert!(
+            min_x1 - max_x0 >= 405 && min_x2 - max_x1 >= 405,
+            "expected >= 405 nm gaps, got {} and {}",
+            min_x1 - max_x0,
+            min_x2 - max_x1
+        );
+    }
+
+    #[test]
     fn non_square_3x5_terminal_pin_array_keeps_past_reach_from_single_cut_via() {
         // A 1420 x 10000 nm m3 pin under a 2600 nm m4 wire draws a 3x5 (15-cut)
         // via3 array. A nearby single-cut via3 on an unsized signal net can

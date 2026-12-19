@@ -791,12 +791,13 @@ pub fn merge_coupled_component(
     for cg in groups {
         for (v, cuts) in &cg.combined.members {
             if let Some((_, existing)) = members.iter_mut().find(|(mv, _)| mv == v) {
-                existing.extend(cuts.iter().cloned());
+                existing.retain(|c| cuts.contains(c));
             } else {
                 members.push((v.clone(), cuts.clone()));
             }
         }
     }
+    members.retain(|(_, cuts)| !cuts.is_empty());
     members.sort_by_key(|(v, _)| order_of(v));
     let all_cuts: BTreeSet<String> = members
         .iter()
