@@ -897,4 +897,21 @@ fn schematic_bindings_resolve_identical_geometry_by_field_and_reject_wrong_field
         .map(|d| d.render(crate::testing::NAME, &text))
         .collect();
     assert!(rendered.contains("pdk_rules_digest"), "{rendered}");
+
+    // A preconfigured stale PDK digest on Children must be overridden by the
+    // host's active PDK descriptor digest so stale child interfaces cannot pass.
+    let mut preconfigured_stale = Children::new([
+        checked_child("", "//pkg:latch", &latch_lib, false, &stale_pdk_digest),
+        checked_child("", "//pkg:half_a", &half_lib, false, &stale_pdk_digest),
+    ]);
+    preconfigured_stale.set_pdk_rules_digest(stale_pdk_digest);
+    let overridden = dac_inputs(&text).with_children(preconfigured_stale);
+    let Err(diags) = run(&overridden) else {
+        panic!("preconfigured stale pdk_rules_digest on Children must not bypass host PDK digest");
+    };
+    let rendered: String = diags
+        .iter()
+        .map(|d| d.render(crate::testing::NAME, &text))
+        .collect();
+    assert!(rendered.contains("pdk_rules_digest"), "{rendered}");
 }

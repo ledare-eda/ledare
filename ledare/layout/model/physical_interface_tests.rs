@@ -1636,3 +1636,30 @@ fn region_contains_region_covers_l_shape_and_detects_missing_corner() {
     assert!(!l_shape.contains_region(&full_box));
     assert!(full_box.contains_region(&l_shape));
 }
+
+#[test]
+fn validate_structure_rejects_cross_port_same_layer_overlapping_sites() {
+    let tree = make_drawn_tree("leaf", "gf180mcuD", 400);
+    let mut iface = make_checked_interface(&tree, "@@//blocks/leaf:leaf");
+    let shared_region = iface.ports[0].sites[0].region.clone();
+    iface.ports.push(InterfacePort {
+        name: "g".to_string(),
+        group: "sig".to_string(),
+        can_leave_open: false,
+        single_unnamed_site: true,
+        sites: vec![Site {
+            key: String::new(),
+            layer: "m1".to_string(),
+            region: shared_region,
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    iface.port_groups[0].ports.push("g".to_string());
+    let err = validate_structure(&iface)
+        .expect_err("sites on different ports overlapping on the same layer must be rejected");
+    assert!(
+        err.to_string().contains("intersecting interiors"),
+        "unexpected error: {err}"
+    );
+}
