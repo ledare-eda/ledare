@@ -18,22 +18,24 @@ devices sit over the global substrate default type, the global substrate
 default type is erased from __RESIS__.  Reachability is verified from the
 primary start tile and all ports of the net (supporting multi-island exported
 nets such as split vss pins); if no tap is reachable or any non-substrate
-device terminal would be stranded without the substrate, extraction falls
-back cleanly to the standard path before mutating ports or points.  Otherwise
-each device terminal whose connection went through the global substrate
-(MOSFET bulk, resistor substrate, or substrate-plane diode terminal) is
-attached once to its single nearest reachable tap (contacted tap bars at
-cp_center on their tap-diffusion residue tile, preserving tap contact
-resistance without fake lateral diffusion resistance to a merged contact's
-midpoint; pure uncontacted butted taps at the nearest clipped point), with
-deterministic coordinate tie-breaking.  ResProcessTiles() and ResDoSimplify()
-process all port islands before merging same-named ports.
+device terminal or non-device conductor/tap tile would be stranded without the
+substrate, extraction falls back cleanly to the standard path before mutating
+ports or points (independently of requested extresist points).  Otherwise each
+device terminal whose connection went through the global substrate (MOSFET
+bulk, resistor substrate, or substrate-plane diode terminal) is attached once
+to its single nearest reachable tap (contacted tap bars at cp_center on their
+tap-diffusion residue tile, preserving tap contact resistance without fake
+lateral diffusion resistance to a merged contact's midpoint; uncontacted tap
+components such as directly pinned tap islands or pure butted taps at the
+nearest clipped point), with deterministic coordinate tie-breaking.
+ResProcessTiles() and ResDoSimplify() process all port islands before merging
+same-named ports.
 
 Upstream Magic 8.3.703 has no such option.
 
 diff -ruN a/resis/ResBasic.c b/resis/ResBasic.c
---- a/resis/ResBasic.c	2026-12-19 00:01:37
-+++ b/resis/ResBasic.c	2026-12-19 00:01:37
+--- a/resis/ResBasic.c	2026-12-19 00:54:07
++++ b/resis/ResBasic.c	2026-12-19 00:54:07
 @@ -79,6 +79,7 @@
  	freeMagic1(&mm1, pl);
      }
@@ -69,9 +71,9 @@ diff -ruN a/resis/ResBasic.c b/resis/ResBasic.c
  	    {
  		ResNewSubDevice(tile, resdevRec->rdt_tile, xj, yj,
 diff -ruN a/resis/ResIdealSub.c b/resis/ResIdealSub.c
---- a/resis/ResIdealSub.c	1970-01-01 01:00:00
-+++ b/resis/ResIdealSub.c	2026-12-19 00:08:35
-@@ -0,0 +1,1405 @@
+--- a/resis/ResIdealSub.c	2026-12-19 00:54:07
++++ b/resis/ResIdealSub.c	2026-12-19 00:55:19
+@@ -0,0 +1,1439 @@
 +/*
 + * ResIdealSub.c --
 + *
@@ -636,6 +638,59 @@ diff -ruN a/resis/ResIdealSub.c b/resis/ResIdealSub.c
 +    return 0;
 +}
 +
++/* Return TRUE if port label "slab" touches an existing drivepoint for its
++ * node in ResNodeTable (read-only mirror of ResMakeLabelPorts()'s skip rule).
++ */
++static bool
++resLabelTouchesDrivepoint(Label *slab)
++{
++    HashEntry *le = HashLookOnly(&ResNodeTable, slab->lab_text);
++
++    if (le != NULL)
++    {
++	ResExtNode *lnode = (ResExtNode *)HashGetValue(le);
++	ResConnect *rdriver;
++
++	for (rdriver = (lnode != NULL) ? lnode->drivepoints : NULL;
++		rdriver != NULL; rdriver = rdriver->rc_next)
++	{
++	    if (GEO_TOUCH(&slab->lab_rect, &rdriver->rc_rect))
++		return TRUE;
++	}
++    }
++    return FALSE;
++}
++
++/* Check callback verifying that every non-device tile in "def" is reachable
++ * without the global substrate.  This keeps fallback purely geometric and
++ * independent of requested extresist points, and ensures no conductor or tap
++ * island is left unvisited.
++ */
++static int
++resCheckAllNonDevReachFunc(
++    Tile *tile,
++    TileType dinfo,
++    ClientData clientdata)
++{
++    bool *ok = (bool *)clientdata;
++    resInfo *info;
++
++    if (TiGetClient(tile) == CLIENTDEFAULT) return 0;
++    if (IsSplit(tile) &&
++	    (TiGetLeftType(tile) != TT_SPACE) &&
++	    (TiGetRightType(tile) != TT_SPACE) &&
++	    (dinfo & TT_SIDE))
++	return 0;
++    info = (resInfo *)TiGetClientPTR(tile);
++    if (info->ri_status & RES_TILE_DEV) return 0;
++    if (!(info->ri_status & RES_TILE_SUBREACH))
++    {
++	*ok = FALSE;
++	return 1;
++    }
++    return 0;
++}
++
 +/*
 + *-------------------------------------------------------------------------
 + *
@@ -685,12 +740,14 @@ diff -ruN a/resis/ResIdealSub.c b/resis/ResIdealSub.c
 +    if ((subPlane == -1) || (subType == -1)) return FALSE;
 +
 +    /* Match ResMakeLabelPorts()'s temporary rg_ttype override for
-+     * DRIVEONLY nodes without mutating resisdata or node->sinkpoints.
++     * DRIVEONLY nodes without mutating resisdata or node->sinkpoints,
++     * sharing its drivepoint-touch skip rule.
 +     */
 +    for (slab = def->cd_labels; slab != NULL; slab = slab->lab_next)
 +    {
 +	if (*(slab->lab_text) == '\0') continue;
 +	if (!(slab->lab_flags & PORT_DIR_MASK)) continue;
++	if (resLabelTouchesDrivepoint(slab)) continue;
 +	if ((resisdata->rg_status & DRIVEONLY) &&
 +		GEO_ENCLOSE(resisdata->rg_devloc, &slab->lab_rect))
 +	    resisdata->rg_ttype = slab->lab_type;
@@ -757,25 +814,11 @@ diff -ruN a/resis/ResIdealSub.c b/resis/ResIdealSub.c
 +    {
 +	TileTypeBitMask mask;
 +	Plane *plane;
-+	HashEntry *le;
 +
 +	if (*(slab->lab_text) == '\0') continue;
 +	if (!(slab->lab_flags & PORT_DIR_MASK)) continue;
 +	if (slab->lab_type <= 0) continue;
-+
-+	le = HashLookOnly(&ResNodeTable, slab->lab_text);
-+	if (le != NULL)
-+	{
-+	    ResExtNode *lnode = (ResExtNode *)HashGetValue(le);
-+	    ResConnect *rdriver;
-+	    for (rdriver = (lnode != NULL) ? lnode->drivepoints : NULL;
-+		    rdriver != NULL; rdriver = rdriver->rc_next)
-+	    {
-+		if (GEO_TOUCH(&slab->lab_rect, &rdriver->rc_rect))
-+		    break;
-+	    }
-+	    if (rdriver != NULL) continue;
-+	}
++	if (resLabelTouchesDrivepoint(slab)) continue;
 +
 +	plane = resPortPlaneAndMask(def, slab->lab_type, &mask);
 +	if (plane != NULL)
@@ -990,11 +1033,19 @@ diff -ruN a/resis/ResIdealSub.c b/resis/ResIdealSub.c
 +	}
 +    }
 +
-+    /* Ensure every extresist point shape covering this net lands on a
-+     * reachable tile so no pin point is left unbound on a stranded island.
++    /* Ensure erasing the global substrate did not strand any non-device
++     * conductor or tap island.  This depends strictly on layout geometry
++     * (never on requested extresist points), guarantees every pin-point tile
++     * is visited, and avoids unvisited tile islands.
 +     */
-+    if (ResPointGiven() && !ResPointsAllReachable(def))
-+	return FALSE;
++    ok = TRUE;
++    for (pNum = PL_TECHDEPBASE; pNum < DBNumPlanes; pNum++)
++    {
++	(void) DBSrPaintArea((Tile *)NULL, def->cd_planes[pNum], &TiPlaneRect,
++		&DBAllButSpaceAndDRCBits, resCheckAllNonDevReachFunc,
++		(ClientData)&ok);
++	if (!ok) return FALSE;
++    }
 +
 +    return TRUE;
 +}
@@ -1031,76 +1082,19 @@ diff -ruN a/resis/ResIdealSub.c b/resis/ResIdealSub.c
 +    resIdealTapCount++;
 +}
 +
-+static bool
-+resTileHasTapContact(Tile *tile, const TileTypeBitMask *tapMask)
++static void
++resPushContactedTap(Tile *tile, Stack *stack)
 +{
 +    resInfo *info;
-+    cElement *ce;
 +
-+    if (TiGetClient(tile) == CLIENTDEFAULT) return FALSE;
++    if (tile == NULL) return;
++    if (TiGetClient(tile) == CLIENTDEFAULT) return;
 +    info = (resInfo *)TiGetClientPTR(tile);
-+    for (ce = info->contactList; ce != NULL; ce = ce->ce_nextc)
-+    {
-+	if (TTMaskHasType(tapMask, ce->ce_thisc->cp_type))
-+	    return TRUE;
-+    }
-+    return FALSE;
++    if (!(info->ri_status & RES_TILE_SUBREACH)) return;
++    if (info->ri_status & RES_TILE_PUSHED) return;
++    info->ri_status |= RES_TILE_PUSHED;
++    STACKPUSH((ClientData)tile, stack);
 +}
-+
-+/* Return TRUE if tap tile "tile" directly abuts a non-tap conductor tile
-+ * on its own plane (an uncontacted butted tap, e.g. psd touching ndiff).
-+ */
-+static bool
-+resTileButtsNonTap(Tile *tile, const TileTypeBitMask *tapMask)
-+{
-+    TileType t1, t2;
-+    Tile *tp;
-+    int sides;
-+
-+    t1 = resTileTypeAndSides(tile, &sides);
-+
-+#define CHECK_BUTT(tp, t2) \
-+    do { \
-+	if ((t2) != TT_SPACE && !TTMaskHasType(tapMask, (t2)) && \
-+		!TTMaskHasType(&ExtCurStyle->exts_deviceMask, (t2)) && \
-+		TTMaskHasType(&ExtCurStyle->exts_nodeConn[t1], (t2))) \
-+	    return TRUE; \
-+    } while (0)
-+
-+    if (!(sides & IDEAL_IGNORE_LEFT))
-+	for (tp = BL(tile); BOTTOM(tp) < TOP(tile); tp = RT(tp))
-+	{
-+	    t2 = TiGetRightType(tp);
-+	    CHECK_BUTT(tp, t2);
-+	}
-+    if (!(sides & IDEAL_IGNORE_RIGHT))
-+	for (tp = TR(tile); TOP(tp) > BOTTOM(tile); tp = LB(tp))
-+	{
-+	    t2 = TiGetLeftType(tp);
-+	    CHECK_BUTT(tp, t2);
-+	}
-+    if (!(sides & IDEAL_IGNORE_TOP))
-+	for (tp = RT(tile); RIGHT(tp) > LEFT(tile); tp = BL(tp))
-+	{
-+	    t2 = TiGetBottomType(tp);
-+	    CHECK_BUTT(tp, t2);
-+	}
-+    if (!(sides & IDEAL_IGNORE_BOTTOM))
-+	for (tp = LB(tile); LEFT(tp) < RIGHT(tile); tp = TR(tp))
-+	{
-+	    t2 = TiGetTopType(tp);
-+	    CHECK_BUTT(tp, t2);
-+	}
-+
-+#undef CHECK_BUTT
-+    return FALSE;
-+}
-+
-+typedef struct tapcollectdata
-+{
-+    const TileTypeBitMask	*mask;
-+    bool			 buttedOnly;
-+} TapCollectData;
 +
 +static int
 +resCollectUncontactedTapFunc(
@@ -1108,19 +1102,23 @@ diff -ruN a/resis/ResIdealSub.c b/resis/ResIdealSub.c
 +    TileType dinfo,
 +    ClientData clientdata)
 +{
-+    TapCollectData *tcd = (TapCollectData *)clientdata;
++    const TileTypeBitMask *mask = (const TileTypeBitMask *)clientdata;
 +    resInfo *info;
 +    TileType t;
 +    Rect r;
 +    Point loc;
 +
 +    if (TiGetClient(tile) == CLIENTDEFAULT) return 0;
++    if (IsSplit(tile) &&
++	    (TiGetLeftType(tile) != TT_SPACE) &&
++	    (TiGetRightType(tile) != TT_SPACE) &&
++	    (dinfo & TT_SIDE))
++	return 0;
 +    info = (resInfo *)TiGetClientPTR(tile);
 +    if (!(info->ri_status & RES_TILE_SUBREACH)) return 0;
++    if (info->ri_status & RES_TILE_PUSHED) return 0;
 +    t = resTileTypeAndSides(tile, NULL);
-+    if (!TTMaskHasType(tcd->mask, t)) return 0;
-+    if (resTileHasTapContact(tile, tcd->mask)) return 0;
-+    if (tcd->buttedOnly && !resTileButtsNonTap(tile, tcd->mask)) return 0;
++    if (!TTMaskHasType(mask, t)) return 0;
 +
 +    TiToRect(tile, &r);
 +    loc.p_x = (r.r_xbot + r.r_xtop) / 2;
@@ -1140,12 +1138,14 @@ diff -ruN a/resis/ResIdealSub.c b/resis/ResIdealSub.c
 + *	Contacted taps (psc / mvpsc in ResContactList) attach at their
 + *	contact center on their tap-diffusion residue tile (psd / mvpsd),
 + *	keeping their contact resistance while avoiding artificial lateral
-+ *	diffusion resistance to a merged contact bar's midpoint.
-+ *	Uncontacted tap tiles that directly butt a non-tap conductor (pure
-+ *	butted taps) are also included, attaching at the clipped point on
-+ *	the tap tile nearest the device.  If a net has no contacted or
-+ *	butted taps (e.g., a port placed directly on psd), all reachable
-+ *	tap tiles are included.
++ *	diffusion resistance to a merged contact bar's midpoint.  Every
++ *	tile in a contacted tap's same-plane tap-diffusion component is
++ *	marked so uncontacted fringes of a contacted bar are represented
++ *	by its contacts.  All remaining reachable tap-diffusion tiles
++ *	(uncontacted tap components, such as directly pinned psd islands
++ *	or pure butted taps) are included independently of contacted taps
++ *	elsewhere in the net, attaching at the clipped point on the tap
++ *	tile nearest the device.
 + *
 + *-------------------------------------------------------------------------
 + */
@@ -1155,13 +1155,16 @@ diff -ruN a/resis/ResIdealSub.c b/resis/ResIdealSub.c
 +{
 +    TileTypeBitMask tapMask;
 +    ResContactPoint *cp;
-+    TapCollectData tcd;
++    Stack *stack;
 +    int pNum;
 +
 +    ResIdealSubEndAttach();
 +    resBuildTapMask(&tapMask);
++    stack = StackNew(64);
 +
-+    /* 1. Reachable contacted taps (psc, mvpsc). */
++    /* 1. Reachable contacted taps (psc, mvpsc), seeding their tap-diffusion
++     * components with RES_TILE_PUSHED.
++     */
 +    for (cp = ResContactList; cp != NULL; cp = cp->cp_nextcontact)
 +    {
 +	int k;
@@ -1186,33 +1189,66 @@ diff -ruN a/resis/ResIdealSub.c b/resis/ResIdealSub.c
 +	    loc = cp->cp_center;
 +	    GeoClipPoint(&loc, &trect);
 +	    resAddIdealTap(&cp->cp_rect, tile, loc, TRUE);
++	    resPushContactedTap(tile, stack);
 +	    break;
 +	}
 +    }
 +
-+    /* 2. Reachable uncontacted butted tap tiles (psd/mvpsd touching ndiff). */
-+    tcd.mask = &tapMask;
-+    tcd.buttedOnly = TRUE;
++    /* Mark every tap-diffusion tile in a contacted tap's same-plane component. */
++    while (!StackEmpty(stack))
++    {
++	Tile *tile = (Tile *)STACKPOP(stack);
++	Tile *tp;
++	TileType t1, t2;
++	int sides;
++
++	t1 = resTileTypeAndSides(tile, &sides);
++
++	if (!(sides & IDEAL_IGNORE_LEFT))
++	    for (tp = BL(tile); BOTTOM(tp) < TOP(tile); tp = RT(tp))
++	    {
++		t2 = TiGetRightType(tp);
++		if (TTMaskHasType(&tapMask, t2) &&
++			TTMaskHasType(&ExtCurStyle->exts_nodeConn[t1], t2))
++		    resPushContactedTap(tp, stack);
++	    }
++	if (!(sides & IDEAL_IGNORE_RIGHT))
++	    for (tp = TR(tile); TOP(tp) > BOTTOM(tile); tp = LB(tp))
++	    {
++		t2 = TiGetLeftType(tp);
++		if (TTMaskHasType(&tapMask, t2) &&
++			TTMaskHasType(&ExtCurStyle->exts_nodeConn[t1], t2))
++		    resPushContactedTap(tp, stack);
++	    }
++	if (!(sides & IDEAL_IGNORE_TOP))
++	    for (tp = RT(tile); RIGHT(tp) > LEFT(tile); tp = BL(tp))
++	    {
++		t2 = TiGetBottomType(tp);
++		if (TTMaskHasType(&tapMask, t2) &&
++			TTMaskHasType(&ExtCurStyle->exts_nodeConn[t1], t2))
++		    resPushContactedTap(tp, stack);
++	    }
++	if (!(sides & IDEAL_IGNORE_BOTTOM))
++	    for (tp = LB(tile); LEFT(tp) < RIGHT(tile); tp = TR(tp))
++	    {
++		t2 = TiGetTopType(tp);
++		if (TTMaskHasType(&tapMask, t2) &&
++			TTMaskHasType(&ExtCurStyle->exts_nodeConn[t1], t2))
++		    resPushContactedTap(tp, stack);
++	    }
++    }
++    StackFree(stack);
++
++    /* 2. Reachable uncontacted tap components (directly pinned psd islands or
++     * pure butted taps), independent of contacted taps elsewhere in the net.
++     */
 +    for (pNum = PL_TECHDEPBASE; pNum < DBNumPlanes; pNum++)
 +    {
 +	if (!TTMaskIntersect(&DBPlaneTypes[pNum], &tapMask)) continue;
 +	(void) DBSrPaintArea((Tile *)NULL, def->cd_planes[pNum], &TiPlaneRect,
-+		&tapMask, resCollectUncontactedTapFunc, (ClientData)&tcd);
-+    }
-+
-+    /* 3. Fallback if the net has neither contacted nor butted taps:
-+     * include all reachable tap-diffusion tiles.
-+     */
-+    if (resIdealTapCount == 0)
-+    {
-+	tcd.buttedOnly = FALSE;
-+	for (pNum = PL_TECHDEPBASE; pNum < DBNumPlanes; pNum++)
-+	{
-+	    if (!TTMaskIntersect(&DBPlaneTypes[pNum], &tapMask)) continue;
-+	    (void) DBSrPaintArea((Tile *)NULL, def->cd_planes[pNum],
-+		    &TiPlaneRect, &tapMask, resCollectUncontactedTapFunc,
-+		    (ClientData)&tcd);
-+	}
++		&tapMask, resCollectUncontactedTapFunc, (ClientData)&tapMask);
++	(void) DBSrPaintArea((Tile *)NULL, def->cd_planes[pNum], &TiPlaneRect,
++		&DBAllButSpaceAndDRCBits, resClearPushedFunc, (ClientData)NULL);
 +    }
 +}
 +
@@ -1478,8 +1514,8 @@ diff -ruN a/resis/ResIdealSub.c b/resis/ResIdealSub.c
 +    return npd.npd_bestTile;
 +}
 diff -ruN a/resis/ResMain.c b/resis/ResMain.c
---- a/resis/ResMain.c	2026-12-19 00:01:37
-+++ b/resis/ResMain.c	2026-12-19 00:03:05
+--- a/resis/ResMain.c	2026-12-19 00:54:07
++++ b/resis/ResMain.c	2026-12-19 00:55:12
 @@ -751,8 +751,13 @@
      }
  #endif
@@ -1675,7 +1711,11 @@ diff -ruN a/resis/ResMain.c b/resis/ResMain.c
  /*
   *-------------------------------------------------------------------------
   *
-@@ -1624,6 +1704,9 @@
+@@ -1621,18 +1701,29 @@
+     resResistor	    *oldRes;
+     resDevice	    *oldDev;
+     ResContactPoint *oldCon;
++    bool	    wasIdeal = ResIdealSubActive();
  
      /* The points of the net, which point into its network */
      ResPointsFree();
@@ -1685,93 +1725,28 @@ diff -ruN a/resis/ResMain.c b/resis/ResMain.c
  
      /* Check integrity of internal database. Free up lists. */
  
-diff -ruN a/resis/ResPoints.c b/resis/ResPoints.c
---- a/resis/ResPoints.c	2026-12-19 00:01:37
-+++ b/resis/ResPoints.c	2026-12-19 00:03:05
-@@ -487,6 +487,80 @@
+-    for (pNum = PL_TECHDEPBASE; pNum < DBNumPlanes; pNum++)
++    if (wasIdeal)
+     {
+-    	(void) DBSrPaintClient((Tile *)NULL, ResUse->cu_def->cd_planes[pNum],
+-	 		&(ResUse->cu_def->cd_bbox), &DBAllButSpaceAndDRCBits,
++	ResIdealSubCleanPlumbing(ResUse->cu_def);
++    }
++    else
++    {
++	for (pNum = PL_TECHDEPBASE; pNum < DBNumPlanes; pNum++)
++	{
++	    (void) DBSrPaintClient((Tile *)NULL, ResUse->cu_def->cd_planes[pNum],
++			&(ResUse->cu_def->cd_bbox), &DBAllButSpaceAndDRCBits,
+ 			(ClientData)CLIENTDEFAULT, ResRemovePlumbing,
+ 			(ClientData)NULL);
++	}
      }
- }
  
-+static int
-+resCheckPointReachFunc(Tile *tile, TileType dinfo, ClientData arg)
-+{
-+    bool *ok = (bool *)arg;
-+    resInfo *info;
-+
-+    if (TiGetClient(tile) == CLIENTDEFAULT)
-+	return 0;
-+    if (IsSplit(tile))
-+	if (TiGetLeftType(tile) != TT_SPACE && TiGetRightType(tile) != TT_SPACE)
-+	    if (dinfo & TT_SIDE)
-+		return 0;
-+
-+    info = (resInfo *)TiGetClientPTR(tile);
-+    if (!(info->ri_status & RES_TILE_SUBREACH))
-+    {
-+	*ok = FALSE;
-+	return 1;
-+    }
-+    return 0;
-+}
-+
-+/*
-+ *-------------------------------------------------------------------------
-+ *
-+ * ResPointsAllReachable --
-+ *
-+ *	Return TRUE if every tile in "def" that an "extresist point" shape
-+ *	covers has RES_TILE_SUBREACH set (read-only mirror of ResMakePoints(),
-+ *	used by ResIdealSubCheck() so ideal substrate never leaves a pin
-+ *	point unbound on a stranded tap-only island).
-+ *
-+ *-------------------------------------------------------------------------
-+ */
-+
-+bool
-+ResPointsAllReachable(CellDef *def)
-+{
-+    ResPointSpec *spec;
-+    TileTypeBitMask mask;
-+    Plane *plane;
-+    Rect rect;
-+    bool ok = TRUE;
-+
-+    if (resPointSpecs == NULL) return TRUE;
-+    for (spec = resPointSpecs; spec != NULL && ok; spec = spec->rps_next)
-+    {
-+	rect = spec->rps_rect;
-+	if (rect.r_xbot == rect.r_xtop) { rect.r_xbot--; rect.r_xtop++; }
-+	if (rect.r_ybot == rect.r_ytop) { rect.r_ybot--; rect.r_ytop++; }
-+	if (DBIsContact(spec->rps_type))
-+	{
-+	    TileType type;
-+	    DBFullResidueMask(spec->rps_type, &mask);
-+	    plane = NULL;
-+	    for (type = DBNumUserLayers - 1; type >= TT_TECHDEPBASE; type--)
-+		if (TTMaskHasType(&mask, type))
-+		{
-+		    plane = def->cd_planes[DBPlane(type)];
-+		    break;
-+		}
-+	    if (plane == NULL) continue;
-+	}
-+	else
-+	{
-+	    TTMaskSetOnlyType(&mask, spec->rps_type);
-+	    plane = def->cd_planes[DBPlane(spec->rps_type)];
-+	}
-+	(void) DBSrPaintArea((Tile *)NULL, plane, &rect, &mask,
-+		resCheckPointReachFunc, (ClientData)&ok);
-+    }
-+    return ok;
-+}
-+
- /*
-  *-------------------------------------------------------------------------
-  *
+     while (ResNodeList != NULL)
 diff -ruN a/resis/ResRex.c b/resis/ResRex.c
---- a/resis/ResRex.c	2026-12-19 00:01:37
-+++ b/resis/ResRex.c	2026-12-19 00:01:37
+--- a/resis/ResRex.c	2026-12-19 00:54:07
++++ b/resis/ResRex.c	2026-12-19 00:54:07
 @@ -325,6 +325,7 @@
  	"                     carry a point of this shape through the networks",
  	"reference [on/off]   write the networks as cut, unreduced, each point\n"
@@ -1824,8 +1799,8 @@ diff -ruN a/resis/ResRex.c b/resis/ResRex.c
  	    return;
  
 diff -ruN a/resis/ResSimple.c b/resis/ResSimple.c
---- a/resis/ResSimple.c	2026-12-19 00:01:37
-+++ b/resis/ResSimple.c	2026-12-19 00:03:05
+--- a/resis/ResSimple.c	2026-12-19 00:54:07
++++ b/resis/ResSimple.c	2026-12-19 00:54:07
 @@ -483,6 +483,39 @@
      return found;
  }
@@ -2003,8 +1978,8 @@ diff -ruN a/resis/ResSimple.c b/resis/ResSimple.c
  
  /*
 diff -ruN a/resis/ResUtils.c b/resis/ResUtils.c
---- a/resis/ResUtils.c	2026-12-19 00:01:37
-+++ b/resis/ResUtils.c	2026-12-19 00:03:05
+--- a/resis/ResUtils.c	2026-12-19 00:54:07
++++ b/resis/ResUtils.c	2026-12-19 00:54:07
 @@ -482,6 +482,20 @@
      else
  	loctype = TiGetTypeExact(tile);
@@ -2116,8 +2091,8 @@ diff -ruN a/resis/ResUtils.c b/resis/ResUtils.c
  			        HashSetValue(he, (char *)resdevRec);
  			    }
 diff -ruN a/resis/resis.h b/resis/resis.h
---- a/resis/resis.h	2026-12-19 00:01:37
-+++ b/resis/resis.h	2026-12-19 00:03:05
+--- a/resis/resis.h	2026-12-19 00:54:07
++++ b/resis/resis.h	2026-12-19 00:55:12
 @@ -60,6 +60,8 @@
       struct resdevterm	*rdt_next;	/* next connected device in the list */
       Tile		*rdt_tile;	/* the tile of the device */
@@ -2167,15 +2142,7 @@ diff -ruN a/resis/resis.h b/resis/resis.h
  
  /* Assorted Variables */
  
-@@ -705,6 +712,7 @@
- extern void ResPointList();
- extern void ResPointsStart();
- extern void ResMakePoints(CellDef *def);
-+extern bool ResPointsAllReachable(CellDef *def);
- extern void ResPointsTileNode(Tile *tile, resNode *node);
- extern void ResPointsCutFirst(Tile *tile, Breakpoint *first, bool xsort);
- extern void ResPointsCutSegment(Tile *tile, Breakpoint *p1, Breakpoint *p2,
-@@ -725,5 +733,22 @@
+@@ -725,5 +732,22 @@
  extern void ResPointsOpen(char *base);
  extern void ResPointsClose();
  extern void ResPointsFree();

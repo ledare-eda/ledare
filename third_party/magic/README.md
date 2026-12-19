@@ -340,21 +340,24 @@ before resistance meshing (leaving n-wells, isolated p-wells, metal/contact
 networks, and `.ext` capacitance extraction untouched), attaches each device's
 global-substrate terminal directly to the nearest reachable substrate tap
 (contacted tap centers preserving tap contact resistance, or uncontacted tap
-diffusion, with deterministic coordinate tie-breaking), and processes
+components at the nearest clipped point independently of contacted taps
+elsewhere, with deterministic coordinate tie-breaking), and processes
 disconnected exported substrate islands without shorting separate ground rails
-through the substrate. Nets without reachable taps, with unreachable
-non-substrate device terminals, or with `extresist point` shapes on unreachable
-islands fall back cleanly to standard extraction.
+through the substrate. Nets without reachable taps or with unreachable
+non-substrate device terminals or conductor/tap tiles fall back cleanly to
+standard extraction (strictly from layout geometry, leaving extraction
+byte-identical with and without `extresist point` shapes).
 `//ledare/layout:magic_idealsub_test_*` verifies default-off parity,
 bounding-box and mirror invariance, child-vs-parent integration, metal IR drop
 and tap contact resistance preservation, multi-island ports (both simplified and
 `extresist reference on`), capacitance conservation, n-well and isolated p-well
-(`dnwell`) preservation, diodes, poly resistors, contacted and uncontacted taps,
-equidistant-tap determinism, multi-tile shared source/bulk deduplication,
-rejected-candidate fallback, and `extresist point` reachability. Ledare sets
-`extresist idealsub on` in `ledare/toolbox/extraction/extract.rs` (see
-"Extraction omits lateral resistance through the global p-substrate, attaching
-each body to its nearest reachable tap" in [decisions/signoff.md][signoff]).
+(`dnwell`) preservation, diodes, poly resistors, contacted, uncontacted, and
+mixed taps, equidistant-tap determinism, multi-tile shared source/bulk
+deduplication, rejected-candidate fallback, and `extresist point` byte-identity
+and binding across islands. Ledare sets `extresist idealsub on` in
+`ledare/toolbox/extraction/extract.rs` (see "Extraction omits lateral resistance
+through the global p-substrate, attaching each body to its nearest reachable
+tap" in [decisions/signoff.md][signoff]).
 
 ## Runtime files
 

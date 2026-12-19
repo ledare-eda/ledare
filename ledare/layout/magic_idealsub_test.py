@@ -1683,16 +1683,16 @@ def layout():
         self.assertEqual(sp_off, sp_on)
 
     def test_extresist_points_secondary_and_stranded_islands(self) -> None:
-        """extresist point shapes bind cleanly on secondary exported vss
-        islands, and force fallback when a point sits on a stranded tap-only
-        island so no pin point is ever left unbound."""
+        """extresist point shapes leave .res.ext and SPICE byte-identical on
+        both secondary exported vss islands (idealized) and stranded tap-only
+        islands (geometry-driven fallback), and bind every requested point."""
         layer_by_name = {
             layer.name: layer for layer in self.pdk.descriptor.layout.layers
         }
         m1 = layer_by_name["m1"].gds
 
-        # Case A: secondary exported vss island -> stays on ideal substrate and
-        # binds both points.
+        # Case A: secondary exported vss island -> stays on ideal substrate
+        # with and without points, byte-identical, binding both p0 and p1.
         multi_path, _ = self._two_unit_gds(
             "pts_multi", bridge_um=None, second_vss_pin=True, gap_um=20.0
         )
@@ -1712,24 +1712,54 @@ def layout():
                 f"extresist point p{idx} {m1.layer} {m1.datatype} "
                 f"{x_nm - 50}nm {y_nm - 50}nm {x_nm + 50}nm {y_nm + 50}nm\n"
             )
-        wd_a = self.root / "pts_multi_on"
-        _, _, log_a = _extract_raw(
-            self.magic, self.pdk, multi_path, wd_a, idealsub=True, extra_cmds=pt_cmds
+        sp_a_no, ext_a_no, log_a_no = _extract_raw(
+            self.magic,
+            self.pdk,
+            multi_path,
+            self.root / "pts_multi_no",
+            idealsub=True,
+            extra_cmds="extresist debug on\n",
         )
+        wd_a = self.root / "pts_multi_on"
+        sp_a_pt, ext_a_pt, log_a = _extract_raw(
+            self.magic,
+            self.pdk,
+            multi_path,
+            wd_a,
+            idealsub=True,
+            extra_cmds=pt_cmds + "extresist debug on\n",
+        )
+        self._assert_clean_log(log_a_no)
         self._assert_clean_log(log_a)
+        self.assertNotIn("Ideal substrate falling back", log_a_no)
+        self.assertNotIn("Ideal substrate falling back", log_a)
+        self.assertEqual(ext_a_no, ext_a_pt)
+        self.assertEqual(sp_a_no, sp_a_pt)
         pts_files_a = list(wd_a.glob("*.res.points"))
         self.assertEqual(len(pts_files_a), 1, pts_files_a)
         pts_a = pts_files_a[0].read_text()
         self.assertNotIn("unbound", pts_a, pts_a)
+        self.assertNotIn("missing", pts_a, pts_a)
+        self.assertRegex(pts_a, r'point "p0" \S+ \S+ nodes [1-9]')
+        self.assertRegex(pts_a, r'point "p1" \S+ \S+ nodes [1-9]')
         self.assertIn("end 2 ", pts_a, pts_a)
 
         # Case B: right island is unexported (tap-only, reachable only via pwell)
-        # -> ResPointsAllReachable triggers fallback and both points still bind.
+        # -> geometry-only reachability triggers fallback both with and without
+        # points, keeping .res.ext and SPICE byte-identical and binding p0, p1.
         stranded_path, _ = self._two_unit_gds(
             "pts_stranded", bridge_um=None, second_vss_pin=False, gap_um=20.0
         )
+        sp_b_no, ext_b_no, log_b_no = _extract_raw(
+            self.magic,
+            self.pdk,
+            stranded_path,
+            self.root / "pts_stranded_no",
+            idealsub=True,
+            extra_cmds="extresist debug on\n",
+        )
         wd_b = self.root / "pts_stranded_on"
-        _, _, log_b = _extract_raw(
+        sp_b_pt, ext_b_pt, log_b = _extract_raw(
             self.magic,
             self.pdk,
             stranded_path,
@@ -1737,15 +1767,119 @@ def layout():
             idealsub=True,
             extra_cmds=pt_cmds + "extresist debug on\n",
         )
+        self._assert_clean_log(log_b_no)
         self._assert_clean_log(log_b)
+        self.assertIn(
+            "Ideal substrate falling back to standard extraction for vss", log_b_no
+        )
         self.assertIn(
             "Ideal substrate falling back to standard extraction for vss", log_b
         )
+        self.assertEqual(ext_b_no, ext_b_pt)
+        self.assertEqual(sp_b_no, sp_b_pt)
         pts_files_b = list(wd_b.glob("*.res.points"))
         self.assertEqual(len(pts_files_b), 1, pts_files_b)
         pts_b = pts_files_b[0].read_text()
         self.assertNotIn("unbound", pts_b, pts_b)
+        self.assertNotIn("missing", pts_b, pts_b)
+        self.assertRegex(pts_b, r'point "p0" \S+ \S+ nodes [1-9]')
+        self.assertRegex(pts_b, r'point "p1" \S+ \S+ nodes [1-9]')
         self.assertIn("end 2 ", pts_b, pts_b)
+
+    def test_mixed_contacted_and_uncontacted_taps(self) -> None:
+        """When one vss island has contacted psc taps and another has a
+        directly pinned uncontacted psd tap, devices near each island attach
+        to their own nearest tap rather than ignoring the uncontacted island."""
+        mixed_base, _ = self._two_unit_gds(
+            "mixed_taps", bridge_um=None, second_vss_pin=True, gap_um=20.0
+        )
+        lib = gdstk.read_gds(str(mixed_base))
+        top = lib.top_level()[0]
+        assert isinstance(top, gdstk.Cell)
+        layers = {layer.name: layer for layer in self.pdk.descriptor.layout.layers}
+        diff_l = layers["diff"].gds
+        tap_layer = layers["tap"] if "tap" in layers else layers["diff"]
+        tap_gds = tap_layer.gds
+        keep_rail = {
+            (tap_gds.layer, tap_gds.datatype),
+            (layers["pplus"].gds.layer, layers["pplus"].gds.datatype),
+        }
+
+        vss_labs = sorted(
+            (lab for lab in top.labels if lab.text == "vss"),
+            key=lambda lab: lab.origin[0],
+        )
+        self.assertEqual(len(vss_labs), 2)
+        mid_x = 0.5 * (vss_labs[0].origin[0] + vss_labs[1].origin[0])
+        mos_diffs = [
+            b
+            for p in top.polygons
+            if (p.layer, p.datatype) == (diff_l.layer, diff_l.datatype)
+            and (b := p.bounding_box()) is not None
+            and b[0][0] > mid_x
+        ]
+        mos_y0 = max(mos_diffs, key=lambda b: b[1][1])[0][1]
+
+        # Strip contacts/li1/m1/m1.pin from ONLY the right unit's tap rail,
+        # leaving the left unit's contacted psc+m1 tap rail intact.
+        right_taps: list[tuple[tuple[float, float], tuple[float, float]]] = []
+        for p in list(top.polygons):
+            pb = p.bounding_box()
+            if pb is None or pb[0][0] <= mid_x or pb[1][1] >= mos_y0 - 0.01:
+                continue
+            if (p.layer, p.datatype) == (tap_gds.layer, tap_gds.datatype):
+                right_taps.append(pb)
+            if (p.layer, p.datatype) not in keep_rail:
+                top.remove(p)
+        assert right_taps, "expected right-island tap diffusion polygon"
+        top.remove(vss_labs[1])
+        rtb = right_taps[0]
+        rtx = 0.5 * (rtb[0][0] + rtb[1][0])
+        rty = 0.5 * (rtb[0][1] + rtb[1][1])
+
+        mixed_path = self.root / "mixed_taps_edited.gds"
+        lib.write_gds(str(mixed_path))
+        extra = (
+            f"box {rtx - 0.05:.3f}um {rty - 0.05:.3f}um {rtx + 0.05:.3f}um {rty + 0.05:.3f}um\n"
+            "label vss c psd\n"
+            "port make\n"
+            "extresist debug on\n"
+        )
+        sp_on, _, log_on = _extract_raw(
+            self.magic,
+            self.pdk,
+            mixed_path,
+            self.root / "mixed_on",
+            idealsub=True,
+            extra_cmds=extra,
+        )
+        self._assert_clean_log(log_on)
+        self.assertNotIn("Ideal substrate falling back", log_on)
+
+        # Partition the 8 MOSFETs into left (suffix _0, contacted tap) and
+        # right (suffix _1, directly pinned uncontacted psd tap).
+        left_r: list[float] = []
+        right_r: list[float] = []
+        for line in sp_on.splitlines():
+            words = line.split()
+            if (
+                len(words) >= 6
+                and words[0].startswith("X")
+                and "nfet" in words[5].lower()
+            ):
+                r = _resistance_between(sp_on, words[4], "vss")
+                if "_0" in words[2]:
+                    left_r.append(r)
+                elif "_1" in words[2]:
+                    right_r.append(r)
+        self.assertEqual(len(left_r), 4, left_r)
+        self.assertEqual(len(right_r), 4, right_r)
+        if self.pdk.name == "gf180mcuD":
+            self.assertTrue(all(0.05 < r < 20.0 for r in left_r), left_r)
+            self.assertTrue(all(0.001 < r < 0.05 for r in right_r), right_r)
+        else:
+            self.assertTrue(all(15.0 < r < 200.0 for r in left_r), left_r)
+            self.assertTrue(all(r == 0.0 for r in right_r), right_r)
 
 
 def main(argv: list[str]) -> int:

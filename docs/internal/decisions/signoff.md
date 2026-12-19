@@ -2935,23 +2935,26 @@ shield types (`dnwell`/`isosub`) in the per-net copy or the source layout, Magic
 records which devices sit over the global substrate, erases the global substrate
 plane before resistance meshing, verifies via pre-commit reachability BFS (from
 the start tile and all ports/drivepoints/sinkpoints) that at least one substrate
-tap is reachable, no non-substrate device terminal is stranded, and no
-`extresist point` shape lies on an unreachable island (falling back cleanly to
-standard extraction otherwise), and attaches each global-substrate device
-terminal (MOSFET bulk, poly resistor body over `pwell`, and substrate-plane
-`ndiode` terminal) once to its nearest reachable tap using exact 64-bit
-box-to-box distance and deterministic coordinate tie-breaking: contacted tap
-bars attach on `psd`/`mvpsd` at `cp_center` (preserving `psc`/`mcon` contact
-resistance without fake lateral diffusion or `li` resistance to merged-contact
-midpoints), and uncontacted taps attach at the nearest clipped point. Local
-n-wells, isolated p-wells, drawn metal/contact networks, and `.ext` capacitance
-extraction are unchanged; disconnected exported ground islands extract cleanly
-in both simplified and `extresist reference on` modes without shorting separate
-ground rails through the substrate. Verified by
-`//ledare/layout:magic_idealsub_test_*` (13 dual-PDK regressions including
+tap is reachable and that no non-substrate device terminal or non-device
+conductor/tap tile is stranded (falling back cleanly to standard extraction
+otherwise, strictly from layout geometry and independently of requested
+`extresist point` shapes), and attaches each global-substrate device terminal
+(MOSFET bulk, poly resistor body over `pwell`, and substrate-plane `ndiode`
+terminal) once to its nearest reachable tap using exact 64-bit box-to-box
+distance and deterministic coordinate tie-breaking: contacted tap bars attach on
+`psd`/`mvpsd` at `cp_center` (preserving `psc`/`mcon` contact resistance without
+fake lateral diffusion or `li` resistance to merged-contact midpoints), and
+uncontacted tap components (such as directly pinned tap islands or pure butted
+taps) attach at the nearest clipped point independently of contacted taps
+elsewhere in the net. Local n-wells, isolated p-wells, drawn metal/contact
+networks, and `.ext` capacitance extraction are unchanged; disconnected exported
+ground islands extract cleanly in both simplified and `extresist reference on`
+modes without shorting separate ground rails through the substrate. Verified by
+`//ledare/layout:magic_idealsub_test_*` (14 dual-PDK regressions including
 isolated p-well in `dnwell`, multi-tile shared source/bulk, rejected-candidate
-fallback, and `extresist point` islands), all 63 block `_symmetry`, 63
-`_signoff`, 14 `_layout_test` (including `resistor_preamp_layout_test`
+fallback, mixed contacted and uncontacted taps, and `extresist point`
+byte-identity across islands), all 63 block `_symmetry`, 63 `_signoff`, 14
+`_layout_test` (including `resistor_preamp_layout_test`
 `extresist point`/`reference` checks), and all 61 block `_postlayout` suites
 across `gf180mcuD` and `sky130A`, plus a 15-block electrical comparison across
 both PDKs (zero extraction warnings, zero `nwell` resistance delta, zero
