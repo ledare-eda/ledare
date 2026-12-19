@@ -34,6 +34,9 @@ SPDX-License-Identifier: Apache-2.0
 
 ## What to read for a change
 
+[Design principles](design_principles.md) gives questions for reviewing a new
+abstraction, especially one that crosses block boundaries or representations.
+
 [AGENTS.md](../../AGENTS.md#before-changing-ledare) explains how to select
 entries. Use the rows that apply to the change. Links to long sections identify
 where to look for the governing decisions.
