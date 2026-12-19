@@ -1324,7 +1324,7 @@ def _block_layout_impl(ctx):
     # The layout as drawn, which the fill action fills.
     stem = ctx.label.name.removesuffix("_layout")
     drawn = ctx.actions.declare_file(ctx.outputs.gds.basename.removesuffix(".gds") + "_drawn.gds")
-    authored = ctx.file.interface_declarations
+    authored = ctx.file.interface_declarations or info.interface_declarations.get(pdk)
     interface_candidate = ctx.actions.declare_file(stem + "_interface_candidate.binpb")
     interface_report = ctx.actions.declare_file(stem + "_interface_report.binpb")
     if authored != None:

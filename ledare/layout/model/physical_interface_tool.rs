@@ -624,44 +624,50 @@ fn check_and_fill_authored_boundary(
             .iter()
             .map(|p| (p.name.as_str(), p))
             .collect();
-        for port in &authored.ports {
-            if let Some(exp) = expected_by_name.get(port.name.as_str())
-                && port.group != exp.group
-            {
-                ok = false;
-                entries.push(violated_entry(
-                    format!("declaration:port_group:{}", port.name),
-                    InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
-                    "port_groups",
-                    format!(
-                        "authored port `{}` declares group {:?}, but schematic declares {:?}",
-                        port.name, port.group, exp.group
-                    ),
-                ));
+        for port in &mut authored.ports {
+            if let Some(exp) = expected_by_name.get(port.name.as_str()) {
+                if port.group.is_empty() {
+                    port.group = exp.group.clone();
+                } else if port.group != exp.group {
+                    ok = false;
+                    entries.push(violated_entry(
+                        format!("declaration:port_group:{}", port.name),
+                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+                        "port_groups",
+                        format!(
+                            "authored port `{}` declares group {:?}, but schematic declares {:?}",
+                            port.name, port.group, exp.group
+                        ),
+                    ));
+                }
             }
         }
 
-        let authored_group_tuples: Vec<(&str, Vec<&str>)> = authored
-            .port_groups
-            .iter()
-            .map(|g| {
-                (
-                    g.name.as_str(),
-                    g.ports.iter().map(String::as_str).collect(),
-                )
-            })
-            .collect();
-        if authored_group_tuples != expected_group_tuples {
-            ok = false;
-            entries.push(violated_entry(
-                "declaration:port_groups",
-                InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
-                "port_groups",
-                format!(
-                    "authored port_groups {authored_group_tuples:?} do not match schematic \
-                     port_groups {expected_group_tuples:?}"
-                ),
-            ));
+        if authored.port_groups.is_empty() {
+            authored.port_groups = expected_groups.to_vec();
+        } else {
+            let authored_group_tuples: Vec<(&str, Vec<&str>)> = authored
+                .port_groups
+                .iter()
+                .map(|g| {
+                    (
+                        g.name.as_str(),
+                        g.ports.iter().map(String::as_str).collect(),
+                    )
+                })
+                .collect();
+            if authored_group_tuples != expected_group_tuples {
+                ok = false;
+                entries.push(violated_entry(
+                    "declaration:port_groups",
+                    InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+                    "port_groups",
+                    format!(
+                        "authored port_groups {authored_group_tuples:?} do not match schematic \
+                         port_groups {expected_group_tuples:?}"
+                    ),
+                ));
+            }
         }
     }
 
