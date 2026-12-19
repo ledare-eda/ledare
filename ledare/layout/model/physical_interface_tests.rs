@@ -630,6 +630,15 @@ fn project_external_gds_preserves_pins_and_is_refused_by_checked_gates() {
     let id = iface.identity.as_option().unwrap();
     assert!(id.unchecked);
     assert_eq!(id.target_label, "@@//ext:macro");
+    // Mismatched PDK must be rejected consistently across Rust and Python callers.
+    let err = project_external_gds(&tree, "@@//ext:macro", "sky130A")
+        .expect_err("external GDS projection on mismatched PDK must fail");
+    assert!(
+        matches!(err, InterfaceError::IdentityMismatch(_))
+            && err.to_string().contains("gf180mcuD")
+            && err.to_string().contains("sky130A"),
+        "unexpected error: {err}"
+    );
     assert_eq!(id.pdk, "gf180mcuD");
     assert_eq!(id.top_cell, "ext_macro");
     assert_eq!(id.cell_fingerprint, top_cell_fingerprint(&tree).unwrap());
