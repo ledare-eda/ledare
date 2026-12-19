@@ -48,8 +48,8 @@ layout(
         ],
         guarantees = [
             abut("left", "right"),
-            reaches("a", "top"),
-            reaches("y", "top"),
+            reaches("a", to = "top"),
+            reaches("y", to = "top"),
         ],
     ),
     frames = [
@@ -72,12 +72,25 @@ Read the child's interface as the author of its parent.
 | `guarantees` | What can I rely on? | On the child alone |
 | `requires_from_parent` | What must I do? | Check each placement under every hookup the assembly permits |
 
-A **landmark** is a geometric reference derived from the layout. A block can use
-landmarks internally and publish selected landmarks under names in its
-interface. Start with horizontal and vertical lines. The
+A **line** has an orientation and a position. A **landmark** is a geometric
+reference published under a name. Start with horizontal and vertical lines. The
 [four-stage comparator](#5-comparator-with-a-charge-pump) uses one from each
-child. A line gives no electrical access. A port already names its access and
-needs no second name to fix a conductor's position.
+child. A line gives no electrical access. The same conductor can provide a
+port's access and a landmark, independently.
+
+| Expression | Result |
+| -- | -- |
+| `axis(halves)` | The checked axis of a whole-frame mirror |
+| `midline(a)` | A straight conductor's centreline |
+| `midline(a, b)` | The line halfway between two parallel centrelines |
+| `landmark("signal")` | This drawing's published line named `signal` |
+| `landmark_of("XA", "signal")` | XA's published line, transformed into this drawing |
+| `line_at(line, x = ...)` or `line_at(line, y = ...)` | Fix a line in this drawing |
+| `align_lines(a, b, ...)` | Align horizontal lines in different frames during placement |
+
+A string alone never stands for a line. Keep the existing circuit names, pin
+filters and net arguments in these examples. Changes to reference syntax across
+the authored languages are a separate project.
 
 A complete block layout declares its interface once. Only `ports` is mandatory.
 The interface can come first because Stick already knows a thing above its
@@ -91,13 +104,16 @@ In procedural Stick, `layout()` and each private subcell function **return one
 interface** after placing and wiring their rows. Helpers can construct parts of
 it. Only the returned declarations publish access. See the
 [complete supply wrapper](physical_interface_examples.md#procedural-supply-wrapper).
+Use each constructed declaration exactly once. When a guarantee is conditional,
+construct it inside the branch that adds it. A helper can return a declaration
+for its caller to use. Ordinary line expressions can be reused.
 
 ### Why only two dictionaries?
 
 The keys in `landmarks` and `sites` **introduce** local names. Stick requires
 literal dictionaries for both, with the same duplicate checks and source order.
-Scripts can compute either mapping. `align_axes` relates existing objects. Its
-arguments can still include a rail or a frame, so keep its positional syntax.
+Scripts can compute either mapping. `align_lines` relates existing lines. Its
+positional arguments can include several references of the same kind.
 
 A dictionary for the whole `ports` section would work for an inverter and even a
 simple wrapper. Here is the alternative I would decline.
@@ -276,14 +292,44 @@ Re-establish any geometric guarantee needed at a new boundary.
 **Address geometry at the nearest boundary.** Outside `core()`, select its sites
 with `contact_set(kc, ...)` and its landmarks with `landmark_of(kc, ...)`.
 Neither `site("XD.vss", "rail")` nor `landmark_of("XD", "signal")` can reach
-inside. Only whole forwards may follow a schematic instance through private
-cuts, and only while every site being forwarded survives intact.
+inside. A whole forward can follow XD through a private drawing only if every
+intervening interface forwards the same pin. Check group forwards one member at
+a time. Wiring a forwarded site locally leaves this chain intact.
 
-An explicit private `port` may choose its own bulk selection. For example, after
-wiring XD's column inside `core()` the author may make that column optional for
-the caller. This changes what `contacts(kc, "vss")` takes. It cannot excuse an
-unwired column. The owning block still checks XD's original requirements. A
-subsequent whole forward restores XD's public keys and optional flags.
+**A new port ends the chain.** Suppose `core()` exposes XD's two ground columns
+and a bias generator's ground separately on one crossing net.
+
+```python
+# In core()
+port("vss", sites = {
+    "dac_left": site("XD.vss", "left"),
+    "dac_right": site("XD.vss", "right"),
+    "bias": site("XB.vss"),
+})
+```
+
+The enclosing block can still join the bias feed to the left column outside the
+core and publish both columns. This fragment assumes both feeds are required.
+
+```python
+# In the enclosing block, with kc := cells(core())
+interface = interface(
+    ports = [
+        port("vss", sites = {
+            "left": contact_set(kc, "vss", only_sites = ["dac_left"]),
+            "right": contact_set(kc, "vss", only_sites = ["dac_right"]),
+        }),
+    ],
+    requires_from_parent = [connect("vss", all_sites = True)],
+)
+```
+
+Reject `forward("XD.vss")` here even if the columns are exact copies. The
+private port defines its own keys and bulk selection. The caller can depend on
+that interface without depending on which internal pieces implement it. There is
+no requirement to add a strap inside the core. Keep the original XD and XB
+obligations for the owning block's wiring check, including when the private port
+marks a column optional.
 
 ### When to name a site
 
@@ -520,7 +566,7 @@ time of checking determines where a declaration belongs.
 | -- | -- |
 | `abut` at a block or subcell boundary | `guarantees`. The parent placer already relies on this promise |
 | `reaches` and `reaches_group` | `guarantees`. Offer specific ends for `meet` |
-| `pin_at` and `landmark_at` | `statements` for local positioning or `guarantees` to publish the checked coordinate |
+| `line_at` | `statements` for local positioning or `guarantees` to publish the checked coordinate |
 | `connect` | `requires_from_parent`. Check the placement or carry the duty forward |
 | `continuable` | `guarantees`. The caller decides whether to use the offered end |
 | Inline `pin` and `pass_through` | Replace both with explicit interface exports at every level of Stick |
@@ -534,11 +580,12 @@ implementation.
 
 For a property with both uses, moving the declaration between sections changes
 only what the block advertises. Reuse its spelling, solver effects, independent
-check and diagnostics. Reject duplicate active declarations across sections.
-Require public claims to use public objects. A local `pin_at` statement can hold
-a layout stable without promising a parent those coordinates across revisions.
-The parent may still discover usable geometry. A private conductor alone is
-never an attachment site.
+check and diagnostics. Reject duplicate active declarations across sections. A
+published position must name a local landmark with `landmark(...)`. A local
+statement can use the same expression or a line derived directly from
+implementation geometry. Publishing a landmark alone lets a parent follow its
+actual position as the design changes. A private conductor alone is never an
+attachment site.
 
 **Abutment.** Check
 [the existing margins](../layout.md#cells-that-abut-their-neighbours) on the
@@ -570,8 +617,9 @@ positions.
 
 Move the [schematic port's edge](../layout.md#pins-and-the-edges-a-parent-joins)
 to the physical interface. In the schematic write `out("y")`. The inverter's
-`port("y", y_pin)` exposes the entire column. With `reaches("y", "top")` the
-child offers its top end for `meet`. The buffer can still land partway up it.
+`port("y", y_pin)` exposes the entire column. With `reaches("y", to = "top")`
+the child offers its top end for `meet`. The buffer can still land partway up
+it.
 
 **Name the site on a multi-site port.** Here the two feeds leave on different
 sides. Neither side alone suffices.
@@ -585,8 +633,8 @@ interface = interface(
         }),
     ],
     guarantees = [
-        reaches("vdd", "top", site = "left"),
-        reaches("vdd", "bottom", site = "right"),
+        reaches("vdd", to = "top", site = "left"),
+        reaches("vdd", to = "bottom", site = "right"),
     ],
     requires_from_parent = [
         connect("vdd", all_of = ["left", "right"]),
@@ -607,21 +655,24 @@ explicitly.
 ```python
 interface = interface(
     ports = [port("vref", union(left_arm, bridge, right_arm))],
-    guarantees = [reaches("vref", "top", along = left_arm)],
+    guarantees = [reaches("vref", to = "top", along = left_arm)],
 )
 ```
 
 The parent can route anywhere on the U. For `meet` it aligns to the offered arm,
 even if the middle of the U falls in empty space. The arm's name stays private.
-Require facing offers on the same layer, zero gap and a continuous join at least
-the layer's minimum width. A `continuable` end already supplies the offer. Only
-`continuable` lets the parent request an extension of that width.
+For each site selected by `meet` take only the end facing the other row. Reject
+the selection if any site lacks that offer. Select a subset explicitly with
+`only_sites` when appropriate. Require facing offers on the same layer, zero gap
+and a continuous join at least the layer's minimum width. A `continuable` end
+already supplies the offer. Only `continuable` lets the parent request an
+extension of that width.
 
 An observed edge contact alone gives no mating promise. Shortening a pin during
 a sweep must fail the child's declared `reaches` even without a parent. Recheck
 every promise after forwarding against the wrapper's own outline.
 
-### Positioning a particular site
+### Positioning a line
 
 Use ordinary length parameters and formulas. Retire `pins_at` and the special
 `ledare.EdgePin` parameter type. The StrongARM can express both positions with
@@ -633,36 +684,37 @@ offset = p().input_offset
 input_left = -offset if offset != None else None
 ```
 
-Use `pin_at("inp", x = input_left)` and `pin_at("inn", x = offset)`. `None`
-leaves that coordinate free. Zero fixes it at the origin. State exactly one of
-`x` for a vertical conductor or `y` for a horizontal one. A position alone says
-nothing about reaching an edge. A fixed interior pin can be useful to an
-external GDS consumer.
+Publish `"inp": midline(inp)` and `"inn": midline(inn)` and constrain the lines
+as in the [StrongARM](#3-strongarm-on-the-two-dac-arrays). Use `x` for a
+vertical line and `y` for a horizontal one. `None` leaves the line free and the
+landmark available. Zero fixes it at the origin. A fixed interior line can be
+useful to an external GDS consumer.
+
+A landmark can identify a different feature from the one offered for mating. For
+example, mate on the left arm of a U and fix the position of its right arm.
 
 ```python
-guarantees = [
-    pin_at("vref", x = p().ref_x, along = left_arm),
-    reaches("vref", "top", along = left_arm),
-    continuable("vref", to = "top", along = left_arm),
-]
+interface = interface(
+    landmarks = {"sense": midline(right_arm)},
+    ports = [port("vref", union(left_arm, bridge, right_arm))],
+    guarantees = [
+        reaches("vref", to = "top", along = left_arm),
+        line_at(landmark("sense"), x = p().sense_x),
+    ],
+)
 ```
 
-Each guarantee identifies its conductor independently. Repeat `along` when
-needed. All the guarantees on one site must select the same strip. Here
-positioning the right arm while offering the left is an error. A branch can
-widen the accessible region without moving the promised centreline. The solver
-never chooses which arm to position.
-
-A whole forward carries the designated strip with the region, even for an
-interior pin with only a published position. The wrapper can locate that
-conductor without knowing the child's wire names. It establishes its own
-guarantees. A local statement alone publishes no strip.
+Only mating and continuation designate a strip. They must agree on one strip per
+site. A parent can use `midline(site("X.vref"))` for that strip and
+`landmark_of("X", "sense")` for the other line. A whole forward preserves the
+strip. Reoffer its ends and republish any landmarks and positions explicitly. An
+identically named landmark and port carry no implicit association.
 
 Keep the [existing local coordinates](../layout.md#stated-pin-positions) at each
-level, including private subcells. `pin_at` and `landmark_at` constrain only the
-freedom the layout already has. The first frame's axis and the native origin of
-its bottom row stay fixed. A parent can move a placed child where placement
-permits. It cannot change the drawing inside it. See
+level, including private subcells. `line_at` constrains only the freedom the
+layout already has. The first frame's axis and the native origin of its bottom
+row stay fixed. A parent can move a placed child where placement permits. It
+cannot change the drawing inside it. See
 [position checks](physical_interface_checks.md#conductors-and-positions).
 
 Use relative constraints when the implementation only needs a bound. The
@@ -729,7 +781,10 @@ Reversing the segment and its direction preserves both requests.
   the conductor explicitly, e.g. `port("vdd", union(supply, branch))` with
   `continuable("vdd", along = supply)`. An L's entire edge can be much wider
   than the run. Two offset runs may share only a thin strip. Neither gives a
-  reliable rule for inferring the author's intended width.
+  reliable rule for inferring the author's intended width. Once selected, follow
+  that full width inward from the offered end for as long as the site covers it
+  continuously. Splitting a straight run at a via or extending a child's rail
+  with a short piece preserves all available depth.
 - Use separate sites for independently designated conductors, even on
   perpendicular arms of a bend. For example, expose disjoint west and north ends
   to offer both continuations. With `any_of` the parent may feed either one. It
@@ -809,6 +864,10 @@ design.
 
 ```python
 interface = interface(
+    landmarks = {
+        "inp": midline(inp),
+        "inn": midline(inn),
+    },
     ports = [
         port("inp", edge_part(inp, "bottom")),
         port("inn", edge_part(inn, "bottom")),
@@ -824,15 +883,15 @@ interface = interface(
     ],
     guarantees = [
         abut("top", "bottom", "left", "right"),
-        reaches("inp", "bottom"),
-        reaches("inn", "bottom"),
-        reaches("clk", "top"),
-        reaches("clkb", "top", site = "left"),
-        reaches("clkb", "top", site = "right"),
-        reaches("outp", "top"),
-        reaches("outn", "top"),
-        pin_at("inp", x = input_left),
-        pin_at("inn", x = offset),
+        reaches("inp", to = "bottom"),
+        reaches("inn", to = "bottom"),
+        reaches("clk", to = "top"),
+        reaches("clkb", to = "top", site = "left"),
+        reaches("clkb", to = "top", site = "right"),
+        reaches("outp", to = "top"),
+        reaches("outn", to = "top"),
+        line_at(landmark("inp"), x = input_left),
+        line_at(landmark("inn"), x = offset),
         continuable("vdd"),
         continuable("vss"),
     ],
@@ -842,14 +901,15 @@ interface = interface(
 )
 ```
 
-Use the [offset formulas](#positioning-a-particular-site) above. When the offset
-is unset, the input ends still have to reach the bottom. Each CDAC offers
-`reaches("top", "top")` for its plate column. The whole column is a straight
-rectangle. The wrapper can offer its other end at the bottom after checking the
-column against its own outline. The CDAC cannot promise `abut("top")` for the
-whole side. Its [top margin](../../blocks/dac_comparator/README.md) contains
-other metal. Keep the existing spacing checks between actual shapes at zero gap
-and DRC on the assembled cell. The assembly checks its own
+Use the [offset formulas](#positioning-a-line) above. When the offset is unset,
+the input ends still have to reach the bottom. Each CDAC offers
+`reaches("top", to = "top")` for its plate column. The whole column is a
+straight rectangle. The wrapper can offer its other end at the bottom after
+checking the column against its own outline. The CDAC cannot promise
+`abut("top")` for the whole side. Its
+[top margin](../../blocks/dac_comparator/README.md) contains other metal. Keep
+the existing spacing checks between actual shapes at zero gap and DRC on the
+assembled cell. The assembly checks its own
 [forwarded ports](physical_interface_examples.md#dac-comparator) afresh. It uses
 actual end positions without hard-coding the input pitch.
 
@@ -924,11 +984,11 @@ ports = [
 ```
 
 To keep the assembly's promise as the bit count varies, use
-`reaches_group("positive", "bottom")` and `reaches_group("negative", "bottom")`
-in `guarantees`. Each expands to one `reaches` per **local schematic port** in
-that group. The source group on XP and XN is `bottom_plates`. Check each
-destination separately, even after mirroring. The separate spelling keeps a
-group distinct from an individual port.
+`reaches_group("positive", to = "bottom")` and
+`reaches_group("negative", to = "bottom")` in `guarantees`. Each expands to one
+`reaches` per **local schematic port** in that group. The source group on XP and
+XN is `bottom_plates`. Check each destination separately, even after mirroring.
+The separate spelling keeps a group distinct from an individual port.
 
 Use the schematic instance map to export `XP.b0` as `b0p` and `XN.b0` as `b0n`,
 and likewise through the dummy plate. Reject collisions and missing ports before
@@ -995,13 +1055,13 @@ requirement never licenses an open net. At the outer boundary show the wrapper's
 own requirements as open for the next integrator.
 
 **Guarantees must be established again.** If the wrapper advertises abutment,
-check its own edge margins. A forwarded pin position must satisfy any `pin_at`
-the wrapper publishes in its own coordinates. A forwarded rail may stop inside a
-wider wrapper. To offer continuation, declare it again and verify the new
-boundary, extending the rail first if necessary. For a whole forward of an
-L-shaped site, `continuable("vdd")` can reuse the child's checked strip as the
-starting geometry, even though the L itself is irregular. Preserving access
-geometry does not reserve the space above it for a future via.
+check its own edge margins. To promise a forwarded conductor's position, publish
+its midline as a landmark and check `line_at` in the wrapper's coordinates. A
+forwarded rail may stop inside a wider wrapper. To offer continuation, declare
+it again and verify the new boundary, extending the rail first if necessary. For
+a whole forward of an L-shaped site, `continuable("vdd")` can reuse the child's
+checked strip as the starting geometry, even though the L itself is irregular.
+Preserving access geometry does not reserve the space above it for a future via.
 
 ### 5. Comparator with a charge pump
 
@@ -1043,7 +1103,7 @@ In the enclosing preamp use that reference twice.
 landmarks = {"signal": landmark_of(kc, "signal")}
 
 # In its implementation, with kc := cells(core())
-align_axes(tie, landmark_of(kc, "signal"))
+align_lines(midline(tie), landmark_of(kc, "signal"))
 ```
 
 Keep the symmetry checks conditional. Test replacing bottom alignment in the
@@ -1055,20 +1115,20 @@ height can state this in the drawing that routes them.
 
 ```python
 statements = [
-    landmark_at(midline(fp_wire, fn_wire), y = 12000),
+    line_at(midline(fp_wire, fn_wire), y = 12000),
 ]
 ```
 
 The sum of their centre heights must be 24,000 nm. Their separation can still
 vary. Neither wire needs to be a pin. To make this a public promise, name the
-same midpoint in `landmarks` and use `landmark_at("signal", y = 12000)` in
+same midpoint in `landmarks` and use `line_at(landmark("signal"), y = 12000)` in
 `guarantees` instead.
 
 See also the
 [procedural wrapper](physical_interface_examples.md#positioning-the-wrappers-tracks)
 for a local position and its published equivalent.
 
-The timing matters. `align_axes` can use a landmark available at frame
+The timing matters. `align_lines` can use a landmark available at frame
 placement, including one from a completed private drawing. It cannot use the
 future positions of wires that this drawing has yet to route. A useful error
 names the wires and suggests publishing the line from a completed subcell.
@@ -1090,13 +1150,13 @@ requires_from_parent = [
 ],
 ```
 
-In the parent, `landmark_of` selects a placed line. Keep the existing frame and
-rail arguments to `align_axes`. The parent can route the two branches on
-different tracks. Both branches join the same receiver on parent wiring. Here
-`pump` is the row containing XC.
+In the parent, `landmark_of` selects a placed line. To migrate `align_axes`, use
+`midline(rail)` for a rail and `axis(halves)` for a frame's labelled whole-frame
+mirror. The parent can route the two branches on different tracks. Both branches
+join the same receiver on parent wiring. Here `pump` is the row containing XC.
 
 ```python
-align_axes(
+align_lines(
     landmark_of("XS", "signal"),
     landmark_of("XA", "signal"),
     landmark_of("XL", "signal"),
@@ -1105,6 +1165,20 @@ align_axes(
 wire("busy", contacts(pump, "busy", only = [site("XC.busy", "upper")]), up, layer = "m2")
 wire("busy", contacts(pump, "busy", only = [site("XC.busy", "lower")]), down, layer = "m2")
 ```
+
+The parent can also derive a line from actual access. For example, where both
+sites are horizontal wires in one placed row, the following line bisects their
+centrelines. It remains meaningful even if the pump publishes no landmarks.
+
+```python
+midline(site("XC.busy", "upper"), site("XC.busy", "lower"))
+```
+
+Use `midline(contact_set(kc, "bias"))` for a single private site. A straight
+conductor or a designated strip supplies a line. Ambiguous access remains usable
+for routing. Never take the centre of its bounding box. Prefer
+`landmark_of("XC", "signal")` when the pump should decide what defines the
+signal line across variants.
 
 A script can use `placed.instance("XC").port("busy").site("upper")` as the
 source of a routing terminal. The enclosing comparator can publish the common
@@ -1120,7 +1194,7 @@ it. If XS puts the line at 8 µm, a guarantee of 8 µm passes. Asking for 20 µm
 fails. Report the first row and alignment linking XA to XS. Never shift the
 origin or redraw a child to make the request succeed. Prototype the
 [landmark constraints](physical_interface_checks.md#aligning-the-comparator) on
-both fixed and movable examples before freezing `landmark_at`.
+both fixed and movable examples before freezing `line_at`.
 
 No synthetic subcell is needed to reconstruct an axis from two pins. Moving an
 unrelated clock pin off axis leaves alignment intact. Turning the pump moves its
@@ -1226,10 +1300,12 @@ covers how to place these features in the existing scene.
 
 Mark offered mating ends and show the selected conductor on hover. Distinguish
 incidentally exposed metal, offers and actual joins. Derive which sides cover
-the port's feeds and show any missing choice. Draw a tick for `pin_at` or
-`landmark_at` at the promised coordinate relative to the local origin. Show
-actual and requested values on failure. Transform marks with the instance. Keep
-local constraints in the child's implementation view.
+the port's feeds and show any missing choice. Draw a tick for each `line_at`
+guarantee on its named landmark relative to the local origin. Highlight a shared
+source with a port only from the drawing bindings. Never infer a guarantee on a
+port from a matching name. Show actual and requested values on failure.
+Transform marks with the instance. Keep local constraints in the child's
+implementation view.
 
 Mark continuable ends with short outward arrows at the conductor's actual width.
 Distinguish an offered end from an extension the parent uses. Inspect its layer,
@@ -1293,8 +1369,9 @@ parent never asks its children to redraw.
 Preserve drawn cells, GDS pin labels and extraction points when only the
 authored spelling changes. A wider region authorized for access is a separate
 decision from moving an extraction point. Check changes to electrical results
-explicitly. Moving a local check into guarantees must preserve the drawing and
-check result. Reject `abut` outside `guarantees` at either boundary.
+explicitly. Moving `line_at(landmark(...), ...)` between statements and
+guarantees must preserve the drawing and check result. Reject `abut` outside
+`guarantees` at either boundary.
 
 ## Delivery and acceptance
 
@@ -1310,6 +1387,10 @@ per-pin `only` and `without` selectors as a prerequisite. Extend their selector
 type for sites. Try the representative rewrites early so the examples inform the
 language while it is still easy to change.
 
+0. **Prototype positioning before freezing the language.** Exercise the
+   [solver stages and mirror sources](physical_interface_checks.md#aligning-the-comparator)
+   on both PDKs. Verify that absolute coordinates survive gap discovery and that
+   replay can free a movable row. Record which source forms the solver supports.
 1. **Identity and evidence.** Build the resolved interface and the private
    drawing bindings on dedicated fixtures. Trace wire, via and terminal
    contributions through private rows, copies and finishing before building the
@@ -1319,20 +1400,19 @@ language while it is still easy to change.
 2. **Author and consume.** Review these changes separately in both languages.
    Carry exact regions throughout. Until the solver step, refuse routing to
    nonrectangular sites explicitly.
-   - **2a.** Prototype
-     [landmark positioning](physical_interface_checks.md#aligning-the-comparator)
-     and the returned script interface. Add ports, unions, selectors and local
-     checks. Try the inverter, buffer and both comparator variants. Test all
-     eight orientations, fractional offsets and renamed nets.
+   - **2a.** Implement the line operations and returned script interface. Add
+     ports, unions, selectors and local checks. Try the inverter, buffer and
+     both comparator variants. Test all eight orientations, fractional offsets
+     and renamed nets.
    - **2b.** Add private interfaces and intact pin and group forwarding through
      nested cuts. Compare a mixed script row and the nested tiles. Carry policy
      for Step 3 without claiming it has been checked.
    - **2c.** Resolve continuations from contacts and terminals in the shared
      routing graph. Check the StrongARM and DAC assembly, including ordinary
      landings on sites with an unused offer.
-   - **2d.** Add site-specific `reaches`, group expansion, mating and `pin_at`.
-     Keep the single-wire position tests and add both clock positions. Verify
-     the migration of all `meet` endpoints.
+   - **2d.** Add site-specific `reaches`, group expansion, mating and edge
+     checks. Keep the single-wire position tests and add both clock positions.
+     Verify the migration of all `meet` endpoints.
 3. **Forward and check.** Add attachment validation, bank exports, open-port
    derivation and diagnostics by net, occurrence and requirement. Compare the
    component test to exhaustive hookups on small assemblies. Exercise both
@@ -1403,10 +1483,11 @@ language while it is still easy to change.
   comparator height and refuse a different one. Separately change the requested
   midpoint of two free tracks and the position of a child on a movable upper
   row. Check that feasible changes reuse the child drawing on both PDKs.
-- **Designated conductors.** Forward an irregular site with only a published
-  position. Turn it and verify the transformed strip. Reject two different arms
-  on one site, including perpendicular ones. Test an incidental end at an
-  abutting side and an explicitly offered end with finishing metal.
+- **Designated conductors.** Forward an irregular site with a mating offer. Turn
+  it and verify the transformed strip even without a fresh offer. Position the
+  other arm by landmark. A position alone designates no strip. Reject two
+  different arms on one site, including perpendicular ones. Test an incidental
+  end at an abutting side and an explicitly offered end with finishing metal.
 - **Unused outputs.** Add a second site to the
   [open output fixture](../../ledare/tests/script_layout_test/open_pin.schi.star).
   Leave the output open directly and through a wrapper. Contrast a forward that

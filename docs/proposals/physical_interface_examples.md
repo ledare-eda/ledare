@@ -32,8 +32,8 @@ layout(
         ],
         guarantees = [
             abut("left", "right"),
-            reaches("a", "top"),
-            reaches("y", "top"),
+            reaches("a", to = "top"),
+            reaches("y", to = "top"),
         ],
     ),
     frames = [
@@ -248,9 +248,9 @@ Move the assembly's schematic edges to the guarantees below. `positive` and
 example, the check for `positive` visits `b0p` through `bdp`. A plate ending
 short of the bottom fails even if the other plates reach it. The assembly offers
 each clock end independently of XC's feed policy. At the seam each CDAC offers
-`reaches("top", "top")` and the comparator offers the bottom ends of `inp` and
-`inn`. These offers let the assembly use `meet` even in a variant with no fixed
-input positions.
+`reaches("top", to = "top")` and the comparator offers the bottom ends of `inp`
+and `inn`. These offers let the assembly use `meet` even in a variant with no
+fixed input positions.
 
 The array exports the full straight `top` column. Its top end serves the seam.
 The assembly uses that same strip to offer a bottom end on `topp` or `topn`. It
@@ -281,15 +281,15 @@ layout(
             )),
         ],
         guarantees = [
-            reaches("topp", "bottom"),
-            reaches("topn", "bottom"),
-            reaches_group("positive", "bottom"),
-            reaches_group("negative", "bottom"),
-            reaches("clk", "top"),
-            reaches("clkb", "top", site = "left"),
-            reaches("clkb", "top", site = "right"),
-            reaches("outp", "top"),
-            reaches("outn", "top"),
+            reaches("topp", to = "bottom"),
+            reaches("topn", to = "bottom"),
+            reaches_group("positive", to = "bottom"),
+            reaches_group("negative", to = "bottom"),
+            reaches("clk", to = "top"),
+            reaches("clkb", to = "top", site = "left"),
+            reaches("clkb", to = "top", site = "right"),
+            reaches("outp", to = "top"),
+            reaches("outn", to = "top"),
             continuable("vdd"),
             continuable("vss"),
         ],
@@ -465,9 +465,19 @@ ground = placed.instance("X3").port("vss").site()
 ```
 
 For a private function `pair` placed without arguments use
-`placed.instance(pair)`. A string always selects a schematic instance. The slice
-can publish `pin_at("d1", x = offset)` in its own coordinates or keep the
-position local with `statement(pin_at("d1", x = offset))`.
+`placed.instance(pair)`. A string always selects a schematic instance. Inside
+`unit` the local `drain_column` can be positioned with
+`statement(line_at(midline(drain_column), x = offset))`. To advertise the
+coordinate instead, include the following in that unit's returned interface.
+
+```python
+landmarks = {"drain": midline(drain_column)}
+guarantees = [line_at(landmark("drain"), x = offset)]
+```
+
+The position uses the unit's origin. The enclosing slice can publish the line in
+turn, using the transformed geometry. It must check any coordinate it promises
+in its own frame.
 
 ### Positioning the wrapper's tracks
 
@@ -476,7 +486,7 @@ After constructing the tracks and before returning the interface it can make a
 local request.
 
 ```python
-statement(landmark_at(midline(supply, ground), y = p().supply_height))
+statement(line_at(midline(supply, ground), y = p().supply_height))
 ```
 
 This leaves their separation free within the existing `above` and spacing
@@ -489,7 +499,7 @@ landmarks = {
     "ground": midline(ground),
     "supply_centre": midline(supply, ground),
 }
-guarantees = [landmark_at("supply_centre", y = p().supply_height)]
+guarantees = [line_at(landmark("supply_centre"), y = p().supply_height)]
 ```
 
 Both forms should produce the same drawing for the same feasible height. Check

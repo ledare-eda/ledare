@@ -58,8 +58,9 @@ rectangle, parent use and original source span. Compare with the new expansion.
   private subcells. Move each local export to its cut interface. Export
   `port("inp", contact_set(input_c, "inp"))`, likewise `inn` from `input_c` and
   `vcm` from `cmfb_c`. Require exactly one resolved private site for each. Bind
-  the two output wires and the existing supply and bias columns. Preserve the
-  existing frame and rail arguments to `align_axes`.
+  the two output wires and the existing supply and bias columns. Migrate
+  `align_axes` to `align_lines` with `midline(ground_b)` and the `axis` of each
+  participating frame's labelled mirror. Preserve the alignment.
 - Audit procedural reads by object. The CDAC iterates placed unit pins. Replace
   `export(net, piece, run = True)` with `port(net, run(piece))` in the returned
   interface. Keep the double tail's internal rail and reflected wire local. In
@@ -137,12 +138,12 @@ forward_group(instance, group, *, without = [], when = True)
 union(first_access, second_access, *more_access)
 edge_part(run, edge) | run_at_end(run, edge) | between_joins(run, first, last)
 axis(mirror) | midline(conductor) | midline(first, second)
-landmark_of(instance_or_private_row, name)
+landmark(name) | landmark_of(instance_or_private_row, name)
+line_at(line, *, x | y, when = True)
+align_lines(first_line, second_line, *more_lines)  # Stick
 abut(edge, *more_edges)
-reaches(port, edge, *, site = None, along = None, when = True)
-reaches_group(group, edge, *, when = True)
-pin_at(port, *, site = None, along = None, x | y, when = True)
-landmark_at(name_or_expression, *, x | y, when = True)
+reaches(port, *, to, site = None, along = None, when = True)
+reaches_group(group, *, to, when = True)
 continuable(port, *, site = None, along = None, to = None, when = True)
 site(pin, key) -> named site in a filter or access expression
 site(pin) -> unnamed site in an access expression
@@ -187,19 +188,20 @@ contact operations.
    port, forward, guarantee or requirement has no effect on the drawing. Publish
    only declarations in the returned interface. Remove standalone
    [exports](../../ledare/layout/procedural/routing.rs) and guarantee calls.
-   `statement` accepts only `pin_at` and `landmark_at`. Record the local request
-   with its source. Resolve it alongside the returned interface after the
-   drawing function ends, before solving. Reject `statement(abut(...))` and
-   other misplaced declarations at their calls. Track use within the drawing
-   like the [frame recorder](../../ledare/layout/procedural/frames.rs). A helper
-   may pass a declaration back to its caller. Each evaluated declaration must
-   reach the returned interface or a local statement exactly once. Diagnose an
-   unused value at its construction and duplicate use at both consumers. An
-   unevaluated branch creates nothing. Check only completed executions, since
-   planning stops at `place_rows`. Validate computed dictionaries on receipt. In
-   generated banks check membership before inserting a key and fail on
-   repetition. A replacement in an ordinary script dictionary loses the first
-   entry before the reader can diagnose it.
+   `statement` accepts only `line_at`. Record the local request with its source.
+   Resolve it alongside the returned interface after the drawing function ends,
+   before solving. Reject `statement(abut(...))` and other misplaced
+   declarations at their calls. Track use within the drawing like the
+   [frame recorder](../../ledare/layout/procedural/frames.rs). A helper may pass
+   a declaration back to its caller. Each evaluated declaration must reach the
+   returned interface or a local statement exactly once. Diagnose an unused
+   value at its construction and duplicate use at both consumers. An unevaluated
+   branch creates nothing. Construct a conditional declaration inside that
+   branch. A line value can be shared by several consumers. Check only completed
+   executions, since planning stops at `place_rows`. Validate computed
+   dictionaries on receipt. In generated banks check membership before inserting
+   a key and fail on repetition. A replacement in an ordinary script dictionary
+   loses the first entry before the reader can diagnose it.
 6. In script access expressions `run(piece)` takes the whole straight run.
    Replace lists of `parts` with `union`. Accept local segment handles and
    selected sites, e.g.
@@ -221,11 +223,11 @@ coverage and duplicates as for a block, including variants where a crossing
 disappears. Keep the current ownership, symmetry and connectivity checks. A cut
 need not join every branch before returning it to the caller. Validate every
 individual site's connected support. Preserve local `abut` checks. Allow
-`reaches`, `continuable`, landmarks, `pin_at` and `landmark_at` in this call's
-coordinates. Reject `requires_from_parent`. On an explicit private `port`,
-`optional_sites` defines which sites bulk selection omits. Require distinct
-known keys and at least one site in the default selection. No policy or open
-status is inferred at a private cut.
+`reaches`, `continuable`, landmarks and `line_at` in this call's coordinates.
+Reject `requires_from_parent`. On an explicit private `port`, `optional_sites`
+defines which sites bulk selection omits. Require distinct known keys and at
+least one site in the default selection. No policy or open status is inferred at
+a private cut.
 
 Allow `forward` and `forward_group` in the same list as `port`. Look up the
 direct schematic instance of the owning block. It must occur inside this
@@ -287,30 +289,28 @@ Limit `site`, pin filters, `placed.instance` and `landmark_of` to immediate
 placements. This applies inside `union` and `along` too. Across a private
 boundary use the cut's own site and landmark selectors. Give the diagnostic the
 intervening row and available keys. Only `forward` and `forward_group` can
-follow a schematic instance through intact private copies. A private layout
-subcell has no independent block contract. If it places a schematic instance,
-trace that occurrence through the private scope to its owning block. Private row
-copies do not discharge an obligation. Reject hidden or ambiguous occurrences.
-Record attachments in the private drawing. Check the instance once at the owning
-block's boundary after including that block's routing and all its private rows.
-Trace each selected contribution through the intervening private ports by
-occurrence and geometry, even if the private keys change. Whole forwarding
-requires a unique intact copy of each original site with its backing records.
-For example, one private `vss` port can expose XD's `col` and `rail` as `xd_col`
-and `xd_rail` alongside XE's `xe_col`. At the block boundary `forward("XD.vss")`
-recovers just XD's two intact sites with their original names, optional flags
-and policy. Check XE's obligations independently. Merging XD's rail with another
-site in a union loses that separate identity. A partial selection or changed
-region needs explicit exports. A private row may take two branches to separate
-pins and let the block join them. Apply the same rule to scripts. A private
-export supplies no extra connection node.
+follow a schematic instance through private boundaries. For each expanded member
+require a chain of whole forwards naming that occurrence and pin at every
+intervening cut. An individual forward and a group expansion of the same member
+are interchangeable for this test. Reject missing or ambiguous occurrences. A
+wire using a forwarded site does not break the chain.
 
-When a private `port` renames those sites its explicit `optional_sites` controls
-bulk selection on that cut alone. Omitting `xd_rail` from that list includes it
-in the default selection even if XD made it optional. Marking `xd_col` optional
-is legal if some default access remains. Test both a local strap satisfying XD
-and a missing feed that fails at the owning block. Neither change alters the
-flags recovered by a whole forward.
+An explicit private `port` breaks the chain even for an unchanged copy under the
+original key. Never recover an earlier contract by matching geometry. When
+`core()` exposes XD's two columns alongside XB's bias feed on `vss`, a caller
+trying `forward("XD.vss")` should see the first intervening declaration, its
+site keys and a suggestion to use `port` with `contact_set` on that row. See the
+[mixed supply](physical_interface.md#private-subcells). In a group diagnostic
+identify the member and suggest `without` for explicitly handled members. The
+same rules apply to script calls.
+
+Preserve each contributor's origin and attachments in either case. A private
+copy adds no connection node. An explicit private port's `optional_sites`
+controls bulk selection at this cut alone. Check XD and XB independently once at
+the owning block after including its private rows and outer wiring. Test two
+nested cuts, a group with one rewritten member, a local strap using a forward
+and a port with a locally optional but still required child feed. Check both a
+missing feed and a valid join made outside the private drawing.
 
 ### Checking declarations
 
@@ -326,8 +326,8 @@ For block ports each supplied requirement list is nonempty. Within each list,
 including `optional_sites`, require distinct known site names. Optional sites
 must be disjoint from all requirements. Together the lists must cover the active
 sites. Reject marking every site optional. Optional sites still need metal
-support and electrical connectivity. Check any positions or continuations
-declared for them. Only a named request selects one for routing.
+support and electrical connectivity. Check any end offers declared for them.
+Only a named request selects one for routing.
 
 Check redundancy **by site name before placement**. Expand `all_of` into
 singleton choices and keep each `any_of` as one choice. Reject equal choices or
@@ -360,8 +360,7 @@ automatically.
 **Bind a conductor before solving.** Resolve the active local port, including a
 forwarded port, and its site. Omit `site` only on a sole site. Reject an empty,
 stale or ambiguous key. An optional site is eligible. A side fixes the normal
-direction. An x coordinate selects a vertical conductor and a y coordinate
-selects a horizontal one.
+direction for an offered end.
 
 Use the same straight run, straight piece or placed strip references for `along`
 as for [continuation](#resolving-continuations). A selected run must contribute
@@ -371,17 +370,21 @@ otherwise an unambiguous straight source or rectangular site of known transverse
 extent. Verify rectangular coverage. Require `along` at the declaration when a
 choice remains. Never select by which coordinate passes.
 
-**One designation per site.** All active public `pin_at`, `reaches` and
-`continuable` declarations for the site must bind the same straight strip.
-Compare orientation and both transverse edges. Require continuous coverage by
-the site along the strip between the extreme selected ends, including any
-promised extensions. Store that combined extent. For a continuation retain the
-depth proved by its own declaration. A position on another piece of the run
-cannot make a shallow offer pass. Reject a different width, an offset, a gap or
-a turn, naming both sources. Subdividing a straight run preserves the
-designation. A local position can constrain a private contributor without
-exporting a designation. To locate another internal wire use
-`landmark_at(midline(wire), ...)`.
+**One designation per site.** All active `reaches` and `continuable`
+declarations on one site must bind the same straight strip. Fix its orientation
+and both transverse edges from the selected source. Find the maximal interval
+containing that source over which the site covers the full width continuously.
+For example, sweep the site's rectangle boundaries along the selected direction,
+merging the transverse intervals in each slab. Stop at the first uncovered part
+of the required width on either side. Require the interval to reach every
+offered end. A wider pad can supply support without increasing the selected
+width. A narrowing, gap or notch ends the strip. Never jump to another interval
+with the same transverse edges. Compare the resulting rectangles and
+orientations and name both declarations on conflict.
+
+A line position cannot designate a strip. A landmark can follow either arm of a
+U independently of the mating offer. Subdividing a straight run or adding a
+position leaves the designation unchanged.
 
 Keep the designated geometry through every intact forward, even through a
 wrapper offering no ends. Transform the strip with the site. Clear the position
@@ -416,11 +419,15 @@ access elsewhere.
 
 For `meet` keep the [row and pairing rules](../stick_format.md#rows-of-cells),
 including neighbouring rows in one frame and explicit
-`exact_gap(upper, lower, 0)`. Transform the offers into the caller's frame. Sort
-each set by end centre x in exact units, then layer in the existing
-[placer order](../../ledare/layout/rows/instances.rs). Reject a tied centre on
-the same layer. Require equal counts, facing ends on the same layer and one
-consistent on-grid displacement aligning all paired centrelines.
+`exact_gap(upper, lower, 0)`. Transform the offers into the caller's frame. Take
+the bottom offer of every selected upper site and the top offer of every
+selected lower site. A two-ended site contributes once. Reject any selected site
+without the facing offer, naming the site and the missing side. Never silently
+filter the set. Test a mixed-side selection that fails in bulk and passes with
+`only_sites`. Sort each set by end centre x in exact units, then layer in the
+existing [placer order](../../ledare/layout/rows/instances.rs). Reject a tied
+centre on the same layer. Require equal counts, facing ends on the same layer
+and one consistent on-grid displacement aligning all paired centrelines.
 
 Keep both placement paths. Where both sides declare `abut`, check the abutting
 seam. Otherwise apply spacing between actual shapes, allowing the metal being
@@ -433,54 +440,59 @@ of at least the layer's `min_width_nm` on the finished seam. Extra metal on the
 net cannot rescue a short span. Report both occurrences, sides, layers, offsets
 and measured width. Keep the ordinary attachment check on the whole net.
 
-**Position.** Require exactly one keyword, `x` or `y`, on `pin_at` and
-`landmark_at`. Evaluate an ordinary signed length in nm. An absent optional
-value (`None`) leaves the position unconstrained and unpublished. Zero is a real
-request. Use the [current origin](../layout.md#stated-pin-positions), the first
-frame's axis and the native origin of its bottom row. Restart these coordinates
-in every private drawing. Retain the manufacturing grid check. Reject duplicate
-positions on the same bound conductor or landmark across statements and
-guarantees, including a name and its defining expression. Identify duplicates by
-resolved sources. Distinct lines may happen to coincide. Reject a position on
-the wrong axis. Use separate sites to publish positions for two arms.
+**Position.** Require exactly one keyword, `x` for a vertical line or `y` for a
+horizontal one, on `line_at`. Evaluate an ordinary signed length in nm. An
+absent optional value (`None`) leaves the line unconstrained and omits the
+guarantee. Zero is a real request. Keep the line available under its published
+name in either case. Use the
+[current origin](../layout.md#stated-pin-positions), the first frame's axis and
+the native origin of its bottom row. Restart these coordinates in every private
+drawing. Targets must lie on the manufacturing grid. An off-grid midpoint can
+still be published and aligned exactly to another line if the required
+translation is legal.
 
-Carry the selected contributors through expansion and
+Reject duplicate positions across statements and guarantees, including a name
+and its defining expression. Resolve names to sources first, including aliases
+and reversed bisectors. Two distinct lines may coincide. Carry the contributors
+through expansion and
 [request validation](../../ledare/layout/routing/lowering/values/messages.rs).
-Pin the existing
-[boundary anchor](../../ledare/layout/routing/lowering/passes/graph_rows.rs) for
-a straight end, or the transverse line of the run itself for an interior pin.
-Constrain the available translation for placed metal. Check a fixed placement
-directly. See [landmark equations](#aligning-the-comparator) for lines. These
-constraints act in the drawing that declares them.
+For a routed line constrain its existing
+[boundary anchor](../../ledare/layout/routing/lowering/passes/graph_rows.rs) or
+the transverse coordinate of its interior run. Use the
+[line equations](#aligning-the-comparator) in the declaring drawing.
 
-Independently verify [finished metal](../../ledare/layout/finish/pinning.rs).
-Use the bound strip's two transverse sides and require `lo + hi == 2 * at` in
-wide integer arithmetic. Recheck support against the published region. A branch
-or a pad can change an edge outline without changing that strip. On a U with
-arms [0, 100] and [200, 300] nm, positioning the left arm means 50 nm. Neither
-150 nor 250 nm can satisfy it. Split and reorder its backing pieces without
-changing the result. Reconstruct landmarks from their bound sources too. Report
-the declaration, coordinate frame, request and measured value. Distinguish
-missing support from a wrong position. Preserve extraction points and simulation
-weights.
+Independently reconstruct the line from its bound sources in the
+[finished drawing](../../ledare/layout/finish/pinning.rs). Compare its exact
+quarter-nm coordinate to four times the requested nm. For one conductor this
+requires `lo + hi == 2 * requested` on its transverse edges. A pad changes
+neither the source nor the measurement. On a U with arms [0, 100] and [200, 300]
+nm the left midline is 50 nm even if the right arm mates. Reorder and split the
+backing pieces. Distinguish missing support from a wrong coordinate. Report the
+declaration, frame, request and measured value. Preserve extraction points and
+simulation weights.
 
-In a StrongARM test variant add both clock positions to the guarantees.
+In a StrongARM test variant add the two clock landmarks and positions to the
+existing interface.
 
 ```python
-pin_at("clkb", site = "left", x = -6445 if gf180 else -4920)
-pin_at("clkb", site = "right", x = 6445 if gf180 else 4920)
+landmarks = {
+    "clock_l": midline(clkb_left),
+    "clock_r": midline(clkb_right),
+}
+guarantees = [
+    line_at(landmark("clock_l"), x = -6445 if gf180 else -4920),
+    line_at(landmark("clock_r"), x = 6445 if gf180 else 4920),
+]
 ```
 
 These are [observed coordinates](#migrating-schematic-edges) in nm. Keep them
-out of the default contract unless a consumer needs them. Swap the keys to check
-that the other clock end cannot satisfy a position.
-
-Test the
-[StrongARM positions](physical_interface.md#positioning-a-particular-site), an
-empty variant, zero, keys exchanged, two sides of one conductor, a fixed
-interior pin, a mirrored wrapper and a quarter turn. Compare Stick and scripts,
-including a private column positioned locally. Move the other arm of the U. Only
-moving the selected arm should break the position check.
+out of the default contract unless a consumer needs them. Swap the landmark
+sources to trigger a failure. Renaming a site alone must leave this check
+unchanged. Test the
+[StrongARM positions](physical_interface.md#positioning-a-line), an empty
+variant, zero, an interior wire, a mirrored wrapper and a quarter turn. Compare
+Stick and scripts including a private column positioned locally. Move each arm
+of the U separately. Only the selected arm controls the position.
 
 ### Migrating schematic edges
 
@@ -510,8 +522,8 @@ is available.
    inverter's two top promises, the StrongARM's clock, output and input sides,
    the Miller OTA's input and bias sides, and the resistor preamp's signal and
    bias sides. Review both GF180 bias columns individually. Use
-   `reaches_group("controls", "bottom")` alongside the current DAC's individual
-   promises. For the DAC comparator use the
+   `reaches_group("controls", to = "bottom")` alongside the current DAC's
+   individual promises. For the DAC comparator use the
    [complete assembly](physical_interface_examples.md#dac-comparator). Check
    every `meet` pair on both PDKs. Audit downstream drivers, generated fixtures
    and the StrongARM test that reads `.edges`. Preserve stricter block tests.
@@ -526,13 +538,20 @@ is available.
    consumers rerun without changing circuit identity.
 5. Replace the use of schematic sides in
    [finishing techniques](../../ledare/layout/draw/finishing_techniques.rs) and
-   [relaxed finishing](../../ledare/layout/draw/finishing_relaxed.rs). Preserve
-   explicit local meeting wires. On an abutting side only an end offered there
-   by `reaches` or `continuable` can exempt an exported pin. Before finishing
-   bind its strip to the contributing shapes that reach the side. Check the
-   layer, net, transverse span and ownership. Refuse unrelated same-net metal
-   inside that span. Incidental ends and `pin_at` alone receive no exemption.
-   For [G13 candidates](../../ledare/layout/finish/relaxed_room.rs) carry the
+   [relaxed finishing](../../ledare/layout/draw/finishing_relaxed.rs). Separate
+   unexported local meeting wires from exported ends in
+   [realization](../../ledare/layout/routing/lowering/program/realization.rs).
+   Today exported runs, parts and continued rails can enter `drawn.meeting` as
+   well as the pin list. Gate both paths. Preserve the local exception for
+   explicit unexported meeting wires including the inverter's tap rails. On an
+   abutting side only an end offered there by `reaches` or `continuable` can
+   exempt an exported pin. Before finishing bind its strip to the contributing
+   shapes that reach the side. Check the layer, net, transverse span and
+   ownership. Refuse unrelated same-net metal inside that span. Incidental ends
+   and `line_at` alone receive no exemption. Test an exported column spanning
+   both abutting edges with just a top offer and an exported continued rail with
+   no offers. Reject the unoffered ends. For
+   [G13 candidates](../../ledare/layout/finish/relaxed_room.rs) carry the
    originating metal into the margin test. Allow a new pad, widening strip or
    notch fill under that exception only if attached to the eligible conductor on
    its layer and net and contained within its transverse span. Recheck the
@@ -543,7 +562,11 @@ is available.
    paint behind the edge.
 6. Retire [EdgePin](../../ledare/parameters.proto), `pins_at`, the special
    [field lookup](../../ledare/layout/rows/stated_parameters.rs) and matching
-   formula type. Remove `Circuit.edges` and `PortEdge` in
+   formula type. Remove the old subcell prohibitions in the
+   [Stick reader](../../ledare/layout/stick/frontend/parts.rs) and
+   [script planner](../../ledare/layout/procedural/plan.rs) with that API.
+   Exercise both local and guaranteed line positions in private drawings. Remove
+   `Circuit.edges` and `PortEdge` in
    [lowering](../../ledare/layout/routing/lowering/lowering.proto). Replace
    `PinPosition` with bound line requests. Reserve removed fields and names. In
    [StrongARM](../../blocks/strongarm/strongarm.proto) reserve `pins` and tag
@@ -737,16 +760,13 @@ namespace or solver choice among conductors.
    [common designation rule](#conductors-and-positions). If neither the source
    nor `to` fixes the axis, require exactly one axis spanning both opposite
    edges. Resolve an ambiguous square with `along`.
-3. **Prove the strip.** Keep both side edges of the selected conductor. Extend
-   its rectangle lengthwise to the promised edge or edges of the finished local
-   outline. For one end retain the source's opposite end. Require positive area,
-   legal width and grid, and full coverage by the exported site. Several backing
-   records may supply it. A branch cannot widen the promise. A thin overlap
-   between offset runs cannot establish it. Keep the **entire rectangle** and
-   local ends. Transform both with each occurrence. Forwarding alone offers
-   nothing. On a new declaration repeat the check in the wrapper. A buried L's
-   arm needs actual exported metal to reach the new edge, for example a `union`
-   and an explicit `along` selecting the placed site.
+3. **Prove the strip.** Use the maximal full-width interval containing the
+   selected source, as for mating. Require positive area, legal width and grid,
+   and full coverage to the promised edge or edges of the finished local
+   outline. Store the entire rectangle and local ends. Transform both with each
+   occurrence. Forwarding alone offers nothing. Repeat the check on a new offer.
+   A buried arm needs real exported metal to reach the new edge, for example a
+   `union` and an explicit `along` selecting the placed site.
 4. **Check router support at the offer.** Today
    [lowering](../../ledare/layout/routing/lowering/passes/proofs.rs) needs an
    even number of grid steps across the strip and a depth of at least half its
@@ -808,9 +828,9 @@ namespace or solver choice among conductors.
    to either endpoint using its transformed strip, independently of segment
    order. With width `w` and depth `d`, inset the anchor from the requested end
    by `min(w/2, d - w/2)` along the strip. A 1,000 nm wide strip 600 nm deep
-   gives a 100 nm inset. The rest of an L cannot increase that depth. At
-   `d = w/2` the inset is zero. Two such ends abutting at a seam can make a
-   direct attachment. An explicit bridge still needs
+   gives a 100 nm inset. Measure depth through all continuous full-width
+   support. At `d = w/2` the inset is zero. Two such ends abutting at a seam can
+   make a direct attachment. An explicit bridge still needs
    [positive length](../../ledare/layout/routing/lowering/passes/graph_footprints.rs).
    If both anchors coincide, diagnose the bridge and suggest using the seam or
    leaving a gap of at least one grid step. Both offers remain valid.
@@ -826,6 +846,13 @@ offset runs and a narrowing inside a union. Change a child width and remove an
 offer under identical ordinary and continued routes. Test an intact forwarded L
 before and after the wrapper buries an end. Restore it with a real extension.
 Check both the strip and ordinary landing area.
+
+For a 1,000 nm wide horizontal strip join a 300 nm outer extension to a 1,500 nm
+child strip. Select each in turn with `along` for the same one-ended offer.
+Require depth 1,800 nm and the same anchor in both cases, even with a via
+splitting the run. Introduce a narrowing at 300 nm. Selecting the outer piece
+must now fail the half-width depth test. Selecting the inner piece must fail
+coverage to the edge.
 
 Run the
 [via landing](../../ledare/layout/draw/lowering_cases/rail_continues_tests.rs)
@@ -856,20 +883,43 @@ Check the consumers of the trace too.
 
 ### Aligning the comparator
 
-**Defining a landmark.** Bind `axis(halves)` to a labelled whole-frame
-`mirror_x` or `mirror_y` with a checked axis. In scripts `axis("pre_axis")`
-names a unique checked mirror correspondence. A half turn, a fill request or a
-list of passive row pairs without a named mirror cannot supply this reference.
-Keep existing passive row alignment available.
+**Lines and names.** Each entry in `landmarks` gives a line a public name.
+Resolve `landmark("signal")` against that dictionary in this drawing, including
+in a local statement. Reject an unknown name, a cycle or a bare string in a line
+position. A port with the same spelling has no bearing on the lookup. A local
+`line_at` accepts any line. In `guarantees` require
+`line_at(landmark("signal"), ...)` with a local name. To promise a child's line,
+first publish it under a local name. The same rules apply to a private drawing
+and a returned script interface. Reject a guarantee on an anonymous expression
+and suggest a dictionary entry.
 
-`midline(wire)` takes one straight conductor. `midline(a, b)` bisects two
-parallel conductors. In Stick accept a labelled wire, column or rail. In a
-script pass the segment or the row value returned by `rail`. Reject bounds,
-ambiguous tracks and nested midlines. A split wire must have one common
-centreline, including the intervening rail where it crosses a child. Resolve
-both sources in the same drawing and transform them to its local coordinates.
-Two frames can contribute to a published midpoint after placement. Retain each
-source for independent checks.
+Bind `axis(halves)` to a labelled whole-frame `mirror_x` or `mirror_y` with a
+checked axis. In scripts `axis("pre_axis")` names a unique checked mirror
+correspondence. A half turn, a fill request or a list of passive row pairs
+without a named mirror cannot supply this reference. Keep existing passive row
+alignment available.
+
+`midline(a)` takes one straight conductor. `midline(a, b)` bisects two parallel
+conductors, including unequal widths. Resolve both in the caller's frame. Reject
+bounds, ambiguous tracks and nested midlines.
+
+- In Stick accept a labelled wire, column, rail or straight strap. In scripts
+  accept a segment or the row value returned by `rail`. Require a common
+  centreline through every piece, including the intervening rail where a wire
+  crosses a child. Reject a bent or branched strap without one straight run.
+- In Stick also accept a placed `site` or a `contact_set` on a private row
+  resolving to exactly one site. Use the script's placed site value after
+  placement. Use its transformed designation if present. Otherwise require a
+  single straight conductor with a known orientation, including a rectangular
+  site of unambiguous orientation. Preserve orientation evidence for a square
+  straight source. Reject an unoriented square or undesignated bend. Suggest a
+  named child landmark. Test both arms of a U, a square, a multi-site private
+  selection and a turned child. Never use a site's bounding box as a substitute
+  for its conductor.
+
+Retain each source for independent checks. Two frames can contribute to a
+published midpoint after placement. That does not make the midpoint available to
+place those frames.
 
 Represent a line by orientation and signed offset in quarter nm. If the
 transverse sides are `l` and `r` in integer nm, the offset in these units is
@@ -883,20 +933,22 @@ the diagram row handle, e.g. `landmark_of(kc, "signal")`, or in a script the
 private function or bound call. Apply the full transform. A wrapper may publish
 the result under its own name.
 
-Extend the [frame placer](../../ledare/layout/rows/native.rs) to accept landmark
-expressions alongside existing frame and rail items in `align_axes`. Require one
-horizontal reference per participating frame. Each must already have a fixed
-offset from one row when that frame is placed. Examples include a finished
+Replace Stick's `align_axes` with `align_lines` in the
+[frame placer](../../ledare/layout/rows/native.rs). Require at least two lines
+and one horizontal reference per participating frame. Each must already have a
+fixed offset from one row when that frame is placed. Examples include a finished
 child's landmark, a rail and an axis determined by a self-image row. Reject a
 transformed vertical line, a line spanning frames, a midpoint depending on a
 free gap or a wire still to be routed. Preserve the existing connected group and
 mirror consistency checks.
 
 Extend the script [alignment tuple](../../ledare/layout/procedural/frames.rs)
-with the same expressions, keeping one entry per frame in order. A script can
-construct `landmark_of` before `place_rows`. Resolve the occurrence and name
-within that call, after placing the rows and before translating the frames.
-`placed.instance` is available only after the call returns.
+with line expressions available before placement, keeping one entry per frame in
+order. A script can construct `landmark_of` before `place_rows`. Use a published
+child line there when a placed site handle would arrive too late. Resolve the
+occurrence and name within that call, after placing the rows and before
+translating the frames. `placed.instance` is available only after the call
+returns.
 
 For offsets `a` and `b` in quarter nm translate the second frame relative to the
 first by `(a - b) / 4` nm. Require divisibility by four times the grid. On a 5
@@ -904,28 +956,50 @@ nm grid 410 and 390 align with a 5 nm shift. 410 and 400 cannot align. Show both
 occurrences, values and grid. Preserve the exact differences through later gap
 changes. Check alignment again after placement.
 
-**Positioning a landmark.** A local `landmark_at` takes a landmark expression or
-a name in this drawing's interface. A guarantee requires that name. Use `x` for
-a vertical line and `y` for a horizontal one. Apply the same local origin and
-optional lengths as `pin_at`. Neither operation creates a free variable for a
-fixed origin.
+**Positioning a line.** Use the
+[local origin and target rules](#conductors-and-positions). Bind the source once
+and keep the row and frame translations symbolic through every solve. A fixed
+source checks the request directly. No operation adds a free translation to an
+already fixed origin.
 
 - Consult the
   [actual free offsets](../../ledare/layout/routing/lowering/passes/row_places.rs).
-  The first frame's horizontal offset and its bottom row's vertical offset stay
-  fixed. An alignment linked to that row cannot translate vertically as a group.
-  Check the requested height and show the chain to the fixed row on failure.
-  Apply the same rule to a single-row wrapper.
-- A child on a movable upper row with a transformed line 8 µm above its row
-  origin can satisfy a 20 µm request if the row can stand at 12 µm. Constrain
-  that row and respect its gap bounds. Do not reopen the child.
-- For two routed tracks require `y1 + y2 == 2 * requested`. Substitute fixed
-  terms before using the
+  Frame zero fixes x and its bottom row fixes y. Other frames can translate in x
+  within spacing limits. A child line constrains that frame or row offset plus
+  its transformed local coordinate. For example, an upper row carrying a line 8
+  µm above its origin can meet 20 µm if the row can stand at 12 µm. A native tap
+  rail uses its row offset plus the rail centre even with no routing segment. An
+  alignment tied to the bottom row stays fixed. Alignment on a middle rail can
+  move as a group when the gap below changes.
+- For two horizontal tracks require `y1 + y2 == 2 * requested`, and likewise in
+  x. Keep row and frame terms in the recorded
   [sum constraints](../../ledare/layout/routing/lowering/solve/constraints.rs).
-  Check exact divisibility in quarter nm before conversion to solver units. A
-  half-grid rail centre plus an integral-grid track centre cannot sum to twice
-  an on-grid target. Diagnose the two terms and the residue. Never round or
-  change the grid.
+  Substitute pinned terms only for the current solve. Replay via `freed` must be
+  able to release a previously pinned row. Check exact divisibility in quarter
+  nm before conversion to solver units. Diagnose incompatible residues without
+  rounding.
+- For `axis` use the sources checked by
+  [drawing](../../ledare/layout/draw/strips.rs). A frame's `mirror_x` uses its x
+  origin. For `mirror_y` a self-image rail, passive row or child axis uses its
+  row plus the local offset. For paired passive rows equate the sum of the two
+  reflected edge coordinates to twice the request. For an `about` pair use the
+  midpoint of the two pin windows. Constrain a free correspondence's centre
+  variable directly and recheck it from eligible pairs in the result. Require
+  every source of one mirror to agree. Reject a missing source or a source
+  unavailable at the required stage.
+
+**Two checks for Step 0.** First compare
+[room discovery](../../ledare/layout/routing/lowering/passes/least_gaps.rs) with
+the final placement. Today `kept_rows` can hold an aligned middle row while
+`frames_free` holds the first frame's bottom row. Use a stack with a free gap
+below the middle rail and another frame aligned to it. Require the same absolute
+target, admissible gap and final coordinate at every stage. Try retaining the
+bottom anchor or translating the absolute equation into the temporary frame.
+Check existing top and named alignments and failure diagnostics before choosing.
+Second, start with a pinned upper row in a sum, release it and require the
+solver to find a solution only possible after it moves. Exercise a later frame
+moving in x as well. Include order discovery, access bounds and the single-cut
+trial. Never reopen a child's solve.
 
 **Prototype before freezing the language.** These equations describe the
 intended result. Verify that every supported source exposes the needed variables
@@ -1451,13 +1525,14 @@ drawing and checking, the third is for inspection and judgment.
 Store each landmark by name, orientation and coordinate in quarter nm. A port
 names a schematic port and has either one unnamed site or an ordered list of
 uniquely named sites. Each site records one layer, a nonempty union of
-rectangles in integer nm and at most one designated conductor. Store its
-orientation and four integer edge coordinates even for a square strip, an
-interior `pin_at` or a forward with no new promises. Derive width and depth from
-those fields. Preserve the full strip across placement, including the inward
-extent of a one-ended offer. Record zero, one or two mating ends and which may
-be continued. For continuation also keep its proved longitudinal span within
-that strip for the router's end anchor. Keep the local `along` handle in drawing
+rectangles in integer nm and at most one designated conductor. Also preserve the
+known orientation of a straight site for `midline`, including a square with a
+directed source. This alone offers no end. For a designation store its
+orientation and four integer edge coordinates even for a square strip or a
+forward with no new promises. Derive width and depth from those fields. Preserve
+the full strip across placement, including the inward extent of a one-ended
+offer. Record zero, one or two mating ends and which may be continued. Use this
+same depth for the router anchor. Keep the local `along` handle in drawing
 bindings. Use a deterministic representation of the region, for example disjoint
 vertical slabs with merged y intervals, coalescing adjacent slabs with identical
 intervals. Compare regions by coverage. Keep the contributing pieces, pin
@@ -1467,12 +1542,12 @@ A union can have several origins. Follow those references across interfaces on
 demand. Copy group order and membership from the bound schematic for standalone
 readers. Never author it twice. Retain the original requirement's source for
 diagnostics. Each mating offer references its site's strip and local side after
-group expansion. Store each published position with its resolved site or
-landmark, axis and coordinate. Keep source groups and measured witnesses in the
-report. A whole forward preserves optionality. A new port declares its own
-optional sites. Recompute the open status in either case. Keep identities
-independent of rectangle order. Keep report evidence out of these records even
-when the two are emitted by the same program.
+group expansion. Store each published position with its local landmark name,
+axis and coordinate. Keep source groups and measured witnesses in the report. A
+whole forward preserves optionality. A new port declares its own optional sites.
+Recompute the open status in either case. Keep identities independent of
+rectangle order. Keep report evidence out of these records even when the two are
+emitted by the same program.
 
 For example, the wrapper changes `X.vdd` into `vdd`. The two records below show
 the reference fields only. Each site also carries transformed support.
@@ -1555,11 +1630,12 @@ remains separate work.
    callers without that map require an explicit occurrence binding if the module
    alone is ambiguous. Check candidates before deduplicating by generator and
    parameter bytes. Require identical drawing and resolved public semantics for
-   an unqualified lookup. Compare canonical region coverage, ordered names and
-   group membership, strips, landmarks, optional flags, open status, guarantees,
-   policies and forwarded origins and obligations. Exclude source spans,
-   diagnostic text and build paths. Name competing labels on failure. A manual
-   caller supplies a checked pair or draws and checks the child first.
+   an unqualified lookup. Compare the canonical public protobuf after excluding
+   only target identity and its digest. Normalize equivalent region subdivisions
+   first. Keep ordering, origins, policy and guarantees significant. Keep paths,
+   diagnostic text and source spans outside this value. Avoid a second
+   field-by-field implementation in Python. Name competing labels on failure. A
+   manual caller supplies a checked pair or draws and checks the child first.
 
 Test one policy-only change with identical cells. The parent's integration
 result and interface must update. A parent-only wire edit must reuse both child
