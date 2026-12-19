@@ -9421,4 +9421,118 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
         )),
         "{errs:?}"
     );
+
+    // 14. `above` on a merged aligned-rail station uses the merged station's full
+    //     layer span regardless of which join's label (`local` vs `direct`) is named.
+    let above_merged = |use_local: bool| {
+        let (strap_join, rail_join, via_label) = if use_local {
+            ("local := via(vss_c)", "vss_c", "local")
+        } else {
+            ("vss_c", "direct := via(vss_c)", "direct")
+        };
+        format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(u1, g1),
+                right_end(u1, g1),
+                vss_c := column(\"vss\", layer = \"m3\", to = [\"top\", \"bottom\"]),
+                side_m2 := column(\"outn\", layer = \"m2\", to = \"top\"),
+            ],
+            rows = [
+                u1 := row(\"M1\", sd = \"down\"),
+                g1 := rail(\"vss\"),
+            ],
+        ),
+        frame(
+            columns = [left_end(u2, g2), right_end(u2, g2)],
+            rows = [
+                t_f := track(wire(\"outn\", side := via(side_m2), to = \"right\")),
+                u2 := row(\"M2\", sd = \"down\"),
+                g2 := rail(\"vss\", {rail_join}),
+            ],
+        ),
+    ],
+    straps = [strap(\"vss\", g1, {strap_join}, layer = \"m4\")],
+    statements = [
+        align_axes(g1, g2),
+        above(side, {via_label}, layers = [\"m2\"]),
+        left_of(side_m2, vss_c, layers = [\"m2\"]),
+    ],
+)
+"
+        )
+    };
+    assert!(
+        resolved_with(&above_merged(false), &facts).is_ok(),
+        "above using direct label must allow reversed m2 left_of: {:?}",
+        resolved_with(&above_merged(false), &facts)
+    );
+    assert!(
+        resolved_with(&above_merged(true), &facts).is_ok(),
+        "above using local label must match direct on the same merged m1..m4 via: {:?}",
+        resolved_with(&above_merged(true), &facts)
+    );
+
+    // 15. `shield` sees the full metal span (m1..m4, including m3) of a merged
+    //     aligned-rail via at its local rail, both when crediting a shield column
+    //     and when catching an aggressor column.
+    let shield_merged = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(u1, g1),
+                right_end(u1, g1),
+                sh_l := column(\"vss\", layer = \"m3\", to = [\"top\", \"bottom\"]),
+                sig := column(\"outn\", layer = \"m3\"),
+                sh_r_mid := column(\"vss\", layer = \"m2\", to = [\"top\", \"bottom\"]),
+                sh_r_top := column(\"vss\", layer = \"m3\", to = \"top\"),
+                sh_r_bot := column(\"vss\", layer = \"m3\", to = \"bottom\"),
+            ],
+            rows = [
+                u1 := row(\"M1\", sd = \"down\"),
+                t_top := track(
+                    wire(\"outn\", contacts(u1, \"outn\"), sig),
+                    wire(\"vss\", sh_l, sh_r_top, layer = \"m4\"),
+                ),
+                g1 := rail(\"vss\", sh_l, sh_r_mid),
+                t_bot := track(
+                    wire(\"outn\", sig, to = \"left\"),
+                    wire(\"vss\", sh_l, sh_r_bot, layer = \"m4\"),
+                ),
+            ],
+        ),
+        frame(
+            columns = [left_end(u2, g2), right_end(u2, g2)],
+            rows = [
+                u2 := row(\"M2\", sd = \"down\"),
+                g2 := rail(\"vss\"),
+            ],
+        ),
+    ],
+    straps = [strap(\"vss\", sh_r_mid, g2, layer = \"m4\")],
+    statements = [
+        align_axes(g1, g2),
+        shield(\"outn\", by = \"vss\"),
+    ],
+)
+";
+    assert!(
+        resolved_with(shield_merged, &facts).is_ok(),
+        "shield must credit merged m1..m4 ground via on m3 at g1: {:?}",
+        resolved_with(shield_merged, &facts)
+    );
+    // Without the aligned m4 strap, `sh_r_mid` only spans m1..m2 at `g1` so
+    // `shield` must still report missing m3 shield at `g1`.
+    let shield_unmerged = shield_merged.replace(
+        "straps = [strap(\"vss\", sh_r_mid, g2, layer = \"m4\")],\n    ",
+        "",
+    );
+    let errs = resolved_with(&shield_unmerged, &facts).unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|m| m.contains("nothing of \"vss\" stands at its right on m3 at `g1`")),
+        "{errs:?}"
+    );
 }

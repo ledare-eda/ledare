@@ -585,14 +585,13 @@ impl VerticalOrder {
                 return false;
             }
             let col = v.via(via).column;
-            let c = v.column(col);
-            ix.landings
-                .get(&col)
-                .into_iter()
-                .flatten()
-                .any(|(_, landed, from)| {
-                    *landed == via && ix.between(from, &c.layer).iter().any(|l| l == layer)
-                })
+            let Some(line) = ix.landings.get(&col).and_then(|ls| {
+                ls.iter()
+                    .find_map(|&(l, landed, _)| (landed == via).then_some(l))
+            }) else {
+                return false;
+            };
+            ix.station_spans_layer(col, line, layer)
         };
         let above_nodes = |id: Id, layer: &str, as_upper: bool| -> Vec<VNode> {
             match &v.thing(id).def {
@@ -1990,6 +1989,29 @@ impl<'v> Index<'v> {
             || self
                 .aligned_rail_group(a)
                 .is_some_and(|g| self.aligned_rail_group(b) == Some(g))
+    }
+
+    /// Whether `column`'s physical station at `line` (including every aligned
+    /// rail join merged into that station) spans `layer` between its landing
+    /// layer(s) and `column`'s own layer.
+    pub(crate) fn station_spans_layer(&self, column: Id, line: Id, layer: &str) -> bool {
+        let c = self.variant.column(column);
+        let at_metal = |l: &str| self.metals.iter().position(|m| m == l);
+        let target = at_metal(layer);
+        let col_level = at_metal(&c.layer);
+        self.landings
+            .get(&column)
+            .into_iter()
+            .flatten()
+            .any(|(at, _, from)| {
+                if !self.same_station_height(line, *at) {
+                    return false;
+                }
+                match (at_metal(from), col_level, target) {
+                    (Some(a), Some(b), Some(l)) => a.min(b) <= l && l <= a.max(b),
+                    _ => from == layer || c.layer == layer,
+                }
+            })
     }
 
     /// Number of distinct vertical stations of `column` across all frames

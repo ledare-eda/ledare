@@ -90,7 +90,7 @@ pub(crate) fn check(
             if filter_vertical && !ix.reaches_line(column, line) {
                 continue;
             }
-            let metal = beside(ix, facts, decl_f, eval_f, h, &layer, column, by);
+            let metal = beside(ix, decl_f, eval_f, h, &layer, column, by);
             for left in [true, false] {
                 if reported.contains(&left) {
                     continue;
@@ -150,10 +150,8 @@ pub(crate) fn check(
 /// are credited only where the written order binds them; other nets use
 /// `column_may_reach_line_in_frame` so any aggressor whose height against
 /// `eval_f`'s line cannot be ruled out is still caught.
-#[allow(clippy::too_many_arguments)]
 fn beside(
     ix: &Index,
-    facts: &Facts,
     decl_f: usize,
     eval_f: usize,
     h: usize,
@@ -163,7 +161,6 @@ fn beside(
 ) -> Vec<Metal> {
     let v = ix.variant;
     let line = ix.lines[eval_f][h];
-    let level = |l: &str| Index::level(facts, l);
     let layer_filter = [layer.to_string()];
     let mut found = Vec::new();
     for (&other, &at) in &ix.column {
@@ -193,8 +190,8 @@ fn beside(
         }
     }
     // Vias at the line (or own-frame aggressor vias whose height against `line`
-    // cannot be ruled out) that span the layer.
-    let here = level(layer);
+    // cannot be ruled out) that span the layer, evaluating any merged
+    // aligned-rail station's full metal span at its local landing.
     for (&other, landings) in &ix.landings {
         let Some(&at) = ix.column.get(&other) else {
             continue;
@@ -210,7 +207,7 @@ fn beside(
             || !ix
                 .columns_overlap(column, other, Some(&layer_filter))
                 .is_empty();
-        for (at_line, via, from) in landings {
+        for (at_line, via, _) in landings {
             let matches_height = if *at_line == line {
                 c.net != by || (bound_shield && !ix.via_disjoint_from_column(*via, column))
             } else {
@@ -221,16 +218,14 @@ fn beside(
             if !matches_height {
                 continue;
             }
-            let (Some(a), Some(b), Some(l)) = (level(from), level(&c.layer), here) else {
-                continue;
-            };
-            if a.min(b) <= l && l <= a.max(b) {
+            if ix.station_spans_layer(other, *at_line, layer) {
                 found.push(Metal {
                     at,
                     net: c.net.clone(),
                     what: format!("the via of {}", v.name(other)),
                     thing: other,
                 });
+                break;
             }
         }
     }
