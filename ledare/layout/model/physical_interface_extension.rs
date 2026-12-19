@@ -53,15 +53,18 @@ mod _physical_interface {
         Ok(::physical_interface::interface_digest(&iface))
     }
 
-    /// Validates a serialized `PhysicalInterface` against a serialized `Library`
-    /// and producer-supplied `ExpectedInterfaceIdentity`, raising `ValueError`
-    /// on any mismatch, stale fingerprint, swapped policy, version mismatch, or
+    /// Validates a serialized `PhysicalInterface` against a serialized `Library`,
+    /// producer-supplied `ExpectedInterfaceIdentity`, and optional current
+    /// `expected_pdk_rules_digest`, raising `ValueError` on any mismatch, stale
+    /// fingerprint, stale PDK rules, swapped policy, version mismatch, or
     /// unchecked interface.
     #[pyfunction]
+    #[pyo3(signature = (interface_bytes, library_bytes, expected_bytes, expected_pdk_rules_digest = None))]
     fn validate_child_interface(
         interface_bytes: &[u8],
         library_bytes: &[u8],
         expected_bytes: &[u8],
+        expected_pdk_rules_digest: Option<&str>,
     ) -> PyResult<()> {
         let iface = decode_interface(interface_bytes)?;
         let tree = Tree::read(library_bytes.to_vec())
@@ -70,8 +73,13 @@ mod _physical_interface {
             build_decode::decode::<ExpectedInterfaceIdentity>(expected_bytes).map_err(|e| {
                 PyValueError::new_err(format!("ExpectedInterfaceIdentity does not decode: {e}"))
             })?;
-        ::physical_interface::validate_child_interface(&iface, &tree, &expected)
-            .map_err(|e| PyValueError::new_err(e.to_string()))
+        ::physical_interface::validate_child_interface(
+            &iface,
+            &tree,
+            &expected,
+            expected_pdk_rules_digest,
+        )
+        .map_err(|e| PyValueError::new_err(e.to_string()))
     }
 
     /// Projects an `ExternalGds` `Library` into an explicitly unchecked

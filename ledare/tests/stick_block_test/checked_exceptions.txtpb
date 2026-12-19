@@ -5,7 +5,9 @@
 # proto-message: ledare.Exceptions
 
 target: "checked_leaf"
+target: "checked_leaf_unused"
 target: "checked_parent"
+target: "checked_unused_parent"
 
 unchecked {
   check: "electromigration"
@@ -47,9 +49,53 @@ guideline_decline {
 }
 
 guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "checked_leaf_unused"
+  why: "fixture reusing drawn.stk whose subject is checked physical interface publication"
+  item { name: "M1" }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  target: "checked_leaf_unused"
+  why: "the narrow transistor's source and drain hold one contact each"
+  item { name: "d: contact" at_most: 1 }
+  item { name: "d: via1" at_most: 1 }
+  item { name: "d: via2" at_most: 1 }
+  item { name: "s: contact" at_most: 1 }
+  item { name: "s: via1" at_most: 1 }
+  item { name: "s: via2" at_most: 1 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "sky130A"
+  target: "checked_leaf_unused"
+  why: "the narrow transistor's source and drain hold one contact each"
+  item { name: "d: mcon" at_most: 1 }
+  item { name: "d: via1" at_most: 1 }
+  item { name: "d: via2" at_most: 1 }
+  item { name: "s: mcon" at_most: 1 }
+  item { name: "s: via1" at_most: 1 }
+  item { name: "s: via2" at_most: 1 }
+}
+
+guideline_decline {
   check: "redundant_cuts"
   pdk: "gf180mcuD"
   target: "checked_parent"
+  why: "its ports' tracks land on its child's pins by one cut each"
+  item { name: "d: via3" at_most: 1 }
+  item { name: "g: via3" at_most: 1 }
+  item { name: "s: via3" at_most: 1 }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "gf180mcuD"
+  target: "checked_unused_parent"
   why: "its ports' tracks land on its child's pins by one cut each"
   item { name: "d: via3" at_most: 1 }
   item { name: "g: via3" at_most: 1 }

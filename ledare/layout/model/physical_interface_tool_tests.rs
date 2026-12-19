@@ -62,6 +62,15 @@ impl Drop for TempDir {
     }
 }
 
+fn pdk_descriptor_bytes(name: &str, grid_nm: i64) -> Vec<u8> {
+    pdk_rust_proto::ledare::Pdk {
+        name: name.to_string(),
+        grid_nm,
+        ..Default::default()
+    }
+    .encode_to_vec()
+}
+
 fn rect_msg(x0: i64, y0: i64, x1: i64, y1: i64) -> ProtoRect {
     ProtoRect {
         x0,
@@ -411,7 +420,7 @@ fn policy_only_change_on_identical_cells_invalidates_child_and_parent_digests() 
             &[],
         ),
     );
-    let pdk_desc = dir.write("pdk.binpb", b"sky130A_rules_v1");
+    let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("sky130A", 5));
 
     let policy_a = dir.write("policy_a.binpb", &authored_policy(false, true, Some(500)));
     let policy_b = dir.write("policy_b.binpb", &authored_policy(true, true, Some(500)));
@@ -703,8 +712,8 @@ fn mutating_candidate_after_emit_or_mismatched_child_pdk_rules_fails_validation(
             &[],
         ),
     );
-    let pdk_v1 = dir.write("pdk_v1.binpb", b"sky130A_rules_v1");
-    let pdk_v2 = dir.write("pdk_v2.binpb", b"sky130A_rules_v2");
+    let pdk_v1 = dir.write("pdk_v1.binpb", &pdk_descriptor_bytes("sky130A", 5));
+    let pdk_v2 = dir.write("pdk_v2.binpb", &pdk_descriptor_bytes("sky130A", 10));
     let policy = dir.write("policy.binpb", &authored_policy(false, true, Some(500)));
 
     let child_cand = dir.path_of("child_cand.binpb");
@@ -849,7 +858,7 @@ fn checked_emit_and_validate_fail_when_placed_child_is_omitted_or_wrong_field() 
         "child_circuit.binpb",
         &simple_package("child_cell", &[("a", ""), ("y", "")]),
     );
-    let pdk_desc = dir.write("pdk.binpb", b"sky130A_rules_v1");
+    let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("sky130A", 5));
 
     let c_cand = dir.path_of("c_cand.binpb");
     let c_rep = dir.path_of("c_rep.binpb");
@@ -984,7 +993,7 @@ fn checked_emit_cross_checks_authored_ports_groups_and_outline() {
         "bindings.binpb",
         &simple_bindings("leaf", &[("a", false, "sig"), ("y", false, "sig")], &[]),
     );
-    let pdk_desc = dir.write("pdk.binpb", b"sky130A_rules_v1");
+    let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("sky130A", 5));
 
     let run_case = |tag: &str, authored: &PhysicalInterface| -> InterfaceReport {
         let authored_path = dir.write(&format!("{tag}_in.binpb"), &authored.encode_to_vec());
@@ -1082,7 +1091,7 @@ fn invalid_zero_width_slab_still_writes_inspection_candidate_and_report() {
         "circuit.binpb",
         &simple_package("leaf", &[("a", "sig"), ("y", "sig")]),
     );
-    let pdk_desc = dir.write("pdk.binpb", b"sky130A_rules_v1");
+    let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("sky130A", 5));
 
     // Author a zero-width slab (x0 == x1 == 100) on port `a`.
     let mut invalid = authored_policy_msg(false, true, Some(500));
@@ -1167,7 +1176,7 @@ fn failed_checked_emit_writes_report_and_validate_refuses_publication() {
         "circuit.binpb",
         &simple_package("leaf", &[("a", "sig"), ("y", "sig")]),
     );
-    let pdk_desc = dir.write("pdk.binpb", b"sky130A_rules_v1");
+    let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("sky130A", 5));
 
     let mut bad_iface = authored_policy_msg(false, true, Some(500));
     bad_iface.guarantees.push(Guarantee {
@@ -1238,7 +1247,7 @@ fn distinct_child_variants_identical_drawings_and_cross_repo_labels() {
         "stage_circuit.binpb",
         &simple_package("stage", &[("a", "sig"), ("y", "sig")]),
     );
-    let pdk_desc = dir.write("pdk.binpb", b"sky130A_rules_v1");
+    let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("sky130A", 5));
     let policy_1 = dir.write("p1.binpb", &authored_policy(false, true, Some(500)));
     let policy_2 = dir.write("p2.binpb", &authored_policy(true, true, Some(500)));
 
@@ -1388,8 +1397,8 @@ fn stale_fingerprint_stale_descriptor_and_group_order_change_detected() {
         "circuit_g2.binpb",
         &simple_package("leaf", &[("y", "out_grp"), ("a", "in_grp")]),
     );
-    let pdk_v1 = dir.write("pdk_v1.binpb", b"rules_v1");
-    let pdk_v2 = dir.write("pdk_v2.binpb", b"rules_v2");
+    let pdk_v1 = dir.write("pdk_v1.binpb", &pdk_descriptor_bytes("sky130A", 5));
+    let pdk_v2 = dir.write("pdk_v2.binpb", &pdk_descriptor_bytes("sky130A", 10));
 
     let cand1 = dir.path_of("cand1.binpb");
     let rep1 = dir.path_of("rep1.binpb");
@@ -1504,7 +1513,7 @@ fn external_gds_and_legacy_unchecked_projections_are_unconditionally_refused_by_
         "ext_circuit.binpb",
         &simple_package("ext_macro", &[("a", "")]),
     );
-    let pdk_desc = dir.write("pdk.binpb", b"sky130A_rules_v1");
+    let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("sky130A", 5));
 
     let ext_cand = dir.path_of("ext_cand.binpb");
     let ext_rep = dir.path_of("ext_rep.binpb");
@@ -1700,7 +1709,7 @@ fn mutating_embedded_child_contact_in_parent_tree_fails_emit_and_validate() {
         "leaf_bindings.binpb",
         &simple_bindings("checked_leaf", &[("a", false, ""), ("y", false, "")], &[]),
     );
-    let pdk_desc = dir.write("pdk.binpb", b"gf180mcuD_rules_v1");
+    let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("gf180mcuD", 5));
 
     let leaf_cand = dir.path_of("leaf_cand.binpb");
     let leaf_rep = dir.path_of("leaf_rep.binpb");
@@ -2102,7 +2111,7 @@ fn occurrence_bindings_reject_duplicates_phantoms_renames_and_swapped_fields() {
         "leaf_bindings.binpb",
         &simple_bindings("stage", &[("a", false, "sig"), ("y", false, "sig")], &[]),
     );
-    let pdk_desc = dir.write("pdk.binpb", b"sky130A_rules_v1");
+    let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("sky130A", 5));
 
     // Two distinct checked policies on identical geometry for swap testing.
     let p1 = dir.write("p1.binpb", &authored_policy(false, true, Some(500)));
@@ -2492,7 +2501,7 @@ fn declarations_digest_and_interface_digest_invariant_under_region_subdivision()
             &[],
         ),
     );
-    let pdk_desc = dir.write("pdk.binpb", b"gf180mcuD_rules_v1");
+    let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("gf180mcuD", 5));
 
     let build_authored = |d_slabs: Vec<RegionSlab>| -> PhysicalInterface {
         PhysicalInterface {
@@ -2662,7 +2671,7 @@ fn unused_checked_child_binding_publishes_cleanly_and_is_omitted_from_identity()
         "unused_circuit.binpb",
         &simple_package("unused_leaf", &[("a", ""), ("y", "")]),
     );
-    let pdk_desc = dir.write("pdk.binpb", b"sky130A_rules_v1");
+    let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("sky130A", 5));
 
     let (u_cand, u_rep, u_pub, u_id) = (
         dir.path_of("u_cand.binpb"),
@@ -2827,7 +2836,7 @@ fn unsupported_authored_versions_are_rejected_without_silently_downgrading() {
         "bindings.binpb",
         &simple_bindings("leaf", &[("a", false, "sig"), ("y", false, "sig")], &[]),
     );
-    let pdk_desc = dir.write("pdk.binpb", b"sky130A_rules_v1");
+    let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("sky130A", 5));
 
     // Explicit unsupported versions (999, 999) are preserved on candidate and
     // rejected in InterfaceReport and by validate.
@@ -2948,7 +2957,7 @@ fn undecodable_authored_interface_writes_failed_inspection_outputs_and_validate_
         "bindings.binpb",
         &simple_bindings("leaf", &[("a", false, "sig"), ("y", false, "sig")], &[]),
     );
-    let pdk_desc = dir.write("pdk.binpb", b"sky130A_rules_v1");
+    let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("sky130A", 5));
 
     // Truncated/corrupt protobuf wire bytes (length-delimited tag with truncated varint).
     let corrupt_path = dir.write("corrupt_interface.binpb", &[0x0a, 0xff, 0xff, 0xff, 0xff]);
@@ -3020,4 +3029,504 @@ fn undecodable_authored_interface_writes_failed_inspection_outputs_and_validate_
         .is_err()
     );
     assert!(!Path::new(&pub_out).exists());
+}
+
+#[test]
+fn mismatched_pdk_descriptor_is_rejected_by_both_emit_and_validate() {
+    let dir = TempDir::new("pdk_desc_mismatch");
+    let gf_cells = dir.write(
+        "gf_cells.binpb",
+        &simple_library("leaf", "gf180mcuD", false, vec![]),
+    );
+    let circuit = dir.write(
+        "circuit.binpb",
+        &simple_package("leaf", &[("a", "sig"), ("y", "sig")]),
+    );
+    let bindings = dir.write(
+        "bindings.binpb",
+        &simple_bindings("leaf", &[("a", false, "sig"), ("y", false, "sig")], &[]),
+    );
+    let gf_desc = dir.write("gf_pdk.binpb", &pdk_descriptor_bytes("gf180mcuD", 5));
+    let sky_desc = dir.write("sky_pdk.binpb", &pdk_descriptor_bytes("sky130A", 5));
+    let cand = dir.path_of("cand.binpb");
+    let rep = dir.path_of("rep.binpb");
+    let pub_out = dir.path_of("pub.binpb");
+
+    // 1. Passing SKY130 descriptor with GF180 cells and --pdk=gf180mcuD fails emit immediately.
+    let err = run(&[
+        s("emit"),
+        s("--checked"),
+        format!("--cells={gf_cells}"),
+        format!("--circuit={circuit}"),
+        format!("--bindings={bindings}"),
+        format!("--pdk-descriptor={sky_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--candidate={cand}"),
+        format!("--report={rep}"),
+    ])
+    .unwrap_err();
+    assert!(
+        err.contains("sky130A") && err.contains("gf180mcuD"),
+        "unexpected emit error: {err}"
+    );
+    assert!(!Path::new(&cand).exists());
+
+    // 1b. Passing SKY130 descriptor AND --pdk=sky130A with GF180 cells also fails emit immediately.
+    let err = run(&[
+        s("emit"),
+        s("--checked"),
+        format!("--cells={gf_cells}"),
+        format!("--circuit={circuit}"),
+        format!("--bindings={bindings}"),
+        format!("--pdk-descriptor={sky_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=sky130A"),
+        format!("--candidate={cand}"),
+        format!("--report={rep}"),
+    ])
+    .unwrap_err();
+    assert!(
+        err.contains("sky130A") && err.contains("gf180mcuD"),
+        "unexpected emit error for mismatched cell library PDK: {err}"
+    );
+    assert!(!Path::new(&cand).exists());
+
+    // Emit cleanly with matching GF180 descriptor.
+    run(&[
+        s("emit"),
+        s("--checked"),
+        format!("--cells={gf_cells}"),
+        format!("--circuit={circuit}"),
+        format!("--bindings={bindings}"),
+        format!("--pdk-descriptor={gf_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--candidate={cand}"),
+        format!("--report={rep}"),
+    ])
+    .unwrap();
+
+    // 2. Passing SKY130 descriptor to validate fails both WITH and WITHOUT --pdk=gf180mcuD.
+    let err = run(&[
+        s("validate"),
+        format!("--candidate={cand}"),
+        format!("--report={rep}"),
+        format!("--cells={gf_cells}"),
+        format!("--pdk-descriptor={sky_desc}"),
+        format!("--bindings={bindings}"),
+        s("--pdk=gf180mcuD"),
+        format!("--output={pub_out}"),
+    ])
+    .unwrap_err();
+    assert!(
+        err.contains("sky130A") && err.contains("gf180mcuD"),
+        "unexpected validate error with --pdk: {err}"
+    );
+    let err = run(&[
+        s("validate"),
+        format!("--candidate={cand}"),
+        format!("--report={rep}"),
+        format!("--cells={gf_cells}"),
+        format!("--pdk-descriptor={sky_desc}"),
+        format!("--bindings={bindings}"),
+        format!("--output={pub_out}"),
+    ])
+    .unwrap_err();
+    assert!(
+        err.contains("sky130A") && err.contains("gf180mcuD"),
+        "unexpected validate error without --pdk: {err}"
+    );
+    assert!(!Path::new(&pub_out).exists());
+}
+
+#[test]
+fn mismatched_package_top_and_library_top_fails_emit_and_validate() {
+    let dir = TempDir::new("top_module_mismatch");
+    let stage_cells = dir.write(
+        "stage_cells.binpb",
+        &simple_library("stage", "gf180mcuD", false, vec![]),
+    );
+    let stage_x2_circuit = dir.write(
+        "stage_x2_circuit.binpb",
+        &simple_package("stage_x2", &[("a", "sig"), ("y", "sig")]),
+    );
+    let stage_x2_bindings = dir.write(
+        "stage_x2_bindings.binpb",
+        &simple_bindings("stage_x2", &[("a", false, "sig"), ("y", false, "sig")], &[]),
+    );
+    let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("gf180mcuD", 5));
+    let cand = dir.path_of("cand.binpb");
+    let rep = dir.path_of("rep.binpb");
+    let pub_out = dir.path_of("pub.binpb");
+
+    run(&[
+        s("emit"),
+        s("--checked"),
+        format!("--cells={stage_cells}"),
+        format!("--circuit={stage_x2_circuit}"),
+        format!("--bindings={stage_x2_bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/stage:stage"),
+        s("--pdk=gf180mcuD"),
+        format!("--candidate={cand}"),
+        format!("--report={rep}"),
+    ])
+    .unwrap();
+
+    let emitted_rep: InterfaceReport = build_decode::decode(&std::fs::read(&rep).unwrap()).unwrap();
+    assert!(emitted_rep.checked);
+    assert!(!emitted_rep.passed);
+    assert!(
+        emitted_rep.entries.iter().any(|e| {
+            e.key == "bindings:top_cell"
+                && e.status
+                    == EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+        }),
+        "expected bindings:top_cell violation, got: {:?}",
+        emitted_rep.entries
+    );
+
+    // Normal validate fails on the failed report.
+    assert!(
+        run(&[
+            s("validate"),
+            format!("--candidate={cand}"),
+            format!("--report={rep}"),
+            format!("--cells={stage_cells}"),
+            format!("--pdk-descriptor={pdk_desc}"),
+            format!("--bindings={stage_x2_bindings}"),
+            format!("--output={pub_out}"),
+        ])
+        .is_err()
+    );
+
+    // Even with a forged passing report whose digests match `stage_x2_bindings`,
+    // validate still rejects `bindings.module ("stage_x2") != tree.library().top ("stage")`.
+    let mut forged_rep = emitted_rep;
+    forged_rep.passed = true;
+    let forged_rep_path = dir.write("forged_rep.binpb", &forged_rep.encode_to_vec());
+    let err = run(&[
+        s("validate"),
+        format!("--candidate={cand}"),
+        format!("--report={forged_rep_path}"),
+        format!("--cells={stage_cells}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        format!("--bindings={stage_x2_bindings}"),
+        format!("--output={pub_out}"),
+    ])
+    .unwrap_err();
+    assert!(
+        err.contains("stage_x2") && err.contains("stage"),
+        "unexpected validate error: {err}"
+    );
+    assert!(!Path::new(&pub_out).exists());
+}
+
+#[test]
+fn duplicate_circuit_instance_names_fail_emit_and_validate() {
+    let dir = TempDir::new("dup_circuit_instance");
+    let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("sky130A", 5));
+
+    // Build and validate a genuine checked child.
+    let child_bytes = simple_library("child_mod", "sky130A", false, vec![]);
+    let child_cells = dir.write("child_cells.binpb", &child_bytes);
+    let child_circuit = dir.write(
+        "child_circuit.binpb",
+        &simple_package("child_mod", &[("a", ""), ("y", "")]),
+    );
+    let child_bindings = dir.write(
+        "child_bindings.binpb",
+        &simple_bindings("child_mod", &[("a", false, ""), ("y", false, "")], &[]),
+    );
+    let child_cand = dir.path_of("child_cand.binpb");
+    let child_rep = dir.path_of("child_rep.binpb");
+    let child_pub = dir.path_of("child_pub.binpb");
+    let child_id = dir.path_of("child_id.binpb");
+    run(&[
+        s("emit"),
+        s("--checked"),
+        format!("--cells={child_cells}"),
+        format!("--circuit={child_circuit}"),
+        format!("--bindings={child_bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//pkg:child"),
+        s("--pdk=sky130A"),
+        format!("--candidate={child_cand}"),
+        format!("--report={child_rep}"),
+    ])
+    .unwrap();
+    run(&[
+        s("validate"),
+        format!("--candidate={child_cand}"),
+        format!("--report={child_rep}"),
+        format!("--cells={child_cells}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        format!("--bindings={child_bindings}"),
+        format!("--output={child_pub}"),
+        format!("--output-identity={child_id}"),
+    ])
+    .unwrap();
+
+    // Parent places X1 once and binds X1 once, but module.instances duplicates X1.
+    let parent_cells = dir.write(
+        "parent_cells.binpb",
+        &parent_library_with_children(
+            "parent_mod",
+            "sky130A",
+            false,
+            &[&child_bytes],
+            &[("X1", "child_mod")],
+        ),
+    );
+    let dup_circuit = dir.write(
+        "parent_circuit.binpb",
+        &package_with_instances(
+            "parent_mod",
+            &[("a", ""), ("y", "")],
+            &[("X1", "child_mod"), ("X1", "child_mod")],
+        ),
+    );
+    let parent_bindings = dir.write(
+        "parent_bindings.binpb",
+        &simple_bindings(
+            "parent_mod",
+            &[("a", false, ""), ("y", false, "")],
+            &[("X1", "stage")],
+        ),
+    );
+    let parent_cand = dir.path_of("parent_cand.binpb");
+    let parent_rep = dir.path_of("parent_rep.binpb");
+    let parent_pub = dir.path_of("parent_pub.binpb");
+    let child_arg = format!("--child=stage|@@//pkg:child|{child_cells}|{child_pub}|{child_id}");
+
+    run(&[
+        s("emit"),
+        s("--checked"),
+        format!("--cells={parent_cells}"),
+        format!("--circuit={dup_circuit}"),
+        format!("--bindings={parent_bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//pkg:parent"),
+        s("--pdk=sky130A"),
+        child_arg.clone(),
+        format!("--candidate={parent_cand}"),
+        format!("--report={parent_rep}"),
+    ])
+    .unwrap();
+
+    let rep: InterfaceReport = build_decode::decode(&std::fs::read(&parent_rep).unwrap()).unwrap();
+    assert!(rep.checked);
+    assert!(!rep.passed);
+    assert!(
+        rep.entries.iter().any(|e| {
+            e.key == "circuit:duplicate_instance:X1"
+                && e.status
+                    == EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+        }),
+        "expected circuit:duplicate_instance:X1 violation, got: {:?}",
+        rep.entries
+    );
+
+    assert!(
+        run(&[
+            s("validate"),
+            format!("--candidate={parent_cand}"),
+            format!("--report={parent_rep}"),
+            format!("--cells={parent_cells}"),
+            format!("--pdk-descriptor={pdk_desc}"),
+            format!("--bindings={parent_bindings}"),
+            child_arg,
+            format!("--output={parent_pub}"),
+        ])
+        .is_err()
+    );
+    assert!(!Path::new(&parent_pub).exists());
+}
+
+#[test]
+fn checked_multi_site_port_without_requirements_fails_emit_and_validate() {
+    let dir = TempDir::new("multi_site_policy");
+    let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("gf180mcuD", 5));
+    let cells = dir.write(
+        "leaf_cells.binpb",
+        &simple_library("leaf", "gf180mcuD", false, vec![]),
+    );
+    let circuit = dir.write(
+        "leaf_circuit.binpb",
+        &simple_package("leaf", &[("a", ""), ("y", "")]),
+    );
+    let bindings = dir.write(
+        "leaf_bindings.binpb",
+        &simple_bindings("leaf", &[("a", false, ""), ("y", false, "")], &[]),
+    );
+
+    // Authored checked interface splits port `a` into 2 named sites with NO requirements.
+    let two_site_no_req = PhysicalInterface {
+        format_version: FORMAT_VERSION,
+        semantics_version: SEMANTICS_VERSION,
+        ports: vec![
+            InterfacePort {
+                name: "a".to_string(),
+                single_unnamed_site: false,
+                sites: vec![
+                    Site {
+                        key: "left".to_string(),
+                        layer: "m1".to_string(),
+                        region: MessageField::some(CanonicalRegion {
+                            slabs: vec![RegionSlab {
+                                x0: 0,
+                                x1: 100,
+                                y_intervals: vec![ProtoYInterval {
+                                    y0: 0,
+                                    y1: 200,
+                                    ..Default::default()
+                                }],
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                    Site {
+                        key: "right".to_string(),
+                        layer: "m1".to_string(),
+                        region: MessageField::some(CanonicalRegion {
+                            slabs: vec![RegionSlab {
+                                x0: 100,
+                                x1: 200,
+                                y_intervals: vec![ProtoYInterval {
+                                    y0: 0,
+                                    y1: 200,
+                                    ..Default::default()
+                                }],
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            },
+            InterfacePort {
+                name: "y".to_string(),
+                single_unnamed_site: true,
+                sites: vec![Site {
+                    key: String::new(),
+                    layer: "m1".to_string(),
+                    region: MessageField::some(CanonicalRegion {
+                        slabs: vec![RegionSlab {
+                            x0: 800,
+                            x1: 1000,
+                            y_intervals: vec![ProtoYInterval {
+                                y0: 0,
+                                y1: 200,
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let bad_authored = dir.write("two_site_no_req.binpb", &two_site_no_req.encode_to_vec());
+    let cand = dir.path_of("cand.binpb");
+    let rep = dir.path_of("rep.binpb");
+    let pub_out = dir.path_of("pub.binpb");
+
+    run(&[
+        s("emit"),
+        format!("--cells={cells}"),
+        format!("--circuit={circuit}"),
+        format!("--bindings={bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--authored-interface={bad_authored}"),
+        format!("--candidate={cand}"),
+        format!("--report={rep}"),
+    ])
+    .unwrap();
+
+    let emitted_rep: InterfaceReport = build_decode::decode(&std::fs::read(&rep).unwrap()).unwrap();
+    assert!(emitted_rep.checked);
+    assert!(!emitted_rep.passed);
+    assert!(
+        emitted_rep.entries.iter().any(|e| {
+            e.key == "structure:validate"
+                && e.status
+                    == EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+                && e.diagnostics
+                    .iter()
+                    .any(|d| d.message.contains("connect requirement"))
+        }),
+        "expected multi-site connect requirement violation, got: {:?}",
+        emitted_rep.entries
+    );
+
+    assert!(
+        run(&[
+            s("validate"),
+            format!("--candidate={cand}"),
+            format!("--report={rep}"),
+            format!("--cells={cells}"),
+            format!("--pdk-descriptor={pdk_desc}"),
+            format!("--bindings={bindings}"),
+            format!("--output={pub_out}"),
+        ])
+        .is_err()
+    );
+    assert!(!Path::new(&pub_out).exists());
+
+    // Adding a valid ConnectRequirement covering both sites passes both emit and validate!
+    let mut with_req = two_site_no_req;
+    with_req.requirements.push(Requirement {
+        port: "a".to_string(),
+        origin: MessageField::some(RequirementOrigin {
+            source: Some(requirement_origin::Source::Own(Box::default())),
+            ..Default::default()
+        }),
+        kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
+            form: EnumValue::from(ConnectForm::CONNECT_FORM_ALL_OF),
+            site_keys: vec!["left".to_string(), "right".to_string()],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    let good_authored = dir.write("two_site_with_req.binpb", &with_req.encode_to_vec());
+    let good_cand = dir.path_of("good_cand.binpb");
+    let good_rep = dir.path_of("good_rep.binpb");
+    let good_pub = dir.path_of("good_pub.binpb");
+    run(&[
+        s("emit"),
+        format!("--cells={cells}"),
+        format!("--circuit={circuit}"),
+        format!("--bindings={bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--authored-interface={good_authored}"),
+        format!("--candidate={good_cand}"),
+        format!("--report={good_rep}"),
+    ])
+    .unwrap();
+    let rep_ok: InterfaceReport = build_decode::decode(&std::fs::read(&good_rep).unwrap()).unwrap();
+    assert!(rep_ok.checked && rep_ok.passed, "{:?}", rep_ok.entries);
+    run(&[
+        s("validate"),
+        format!("--candidate={good_cand}"),
+        format!("--report={good_rep}"),
+        format!("--cells={cells}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        format!("--bindings={bindings}"),
+        format!("--output={good_pub}"),
+    ])
+    .unwrap();
+    assert!(Path::new(&good_pub).exists());
 }

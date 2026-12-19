@@ -487,6 +487,50 @@ fn child_binding_supports_legacy_two_part_and_checked_four_part_entries() {
         children_of_with_bindings(std::slice::from_ref(&child_arg), &[checked_binding])
             .expect("4-part binding");
     assert_eq!(checked.of_field("X1", "drawn", "inv", "sky130A"), Ok(0));
+    assert_eq!(checked.of_module("X1", "inv", "sky130A"), Ok(0));
+
+    // Configuring an active PDK descriptor digest enforces pdk_rules_digest matching
+    // on both of_field and unqualified of_module.
+    checked.set_pdk_rules_digest("pdk-rules".to_string());
+    assert_eq!(checked.of_field("X1", "drawn", "inv", "sky130A"), Ok(0));
+    checked.set_pdk_rules_digest("different-pdk-rules".to_string());
+    let err = checked
+        .of_field("X1", "drawn", "inv", "sky130A")
+        .expect_err("stale pdk_rules_digest must be refused by of_field");
+    assert!(err.contains("pdk_rules_digest"), "{err}");
+    let err = checked
+        .of_module("X1", "inv", "sky130A")
+        .expect_err("stale pdk_rules_digest must be refused by unqualified of_module");
+    assert!(err.contains("pdk_rules_digest"), "{err}");
+
+    // Mutating `can_leave_open` while retaining the original expectation is rejected
+    // by BOTH of_field and unqualified of_module.
+    let mut mutated_iface = iface;
+    mutated_iface
+        .ports
+        .push(physical_interface_rust_proto::ledare::InterfacePort {
+            name: "a".to_string(),
+            can_leave_open: true,
+            ..Default::default()
+        });
+    let mutated_iface_path = at.join("inv_mutated_iface.binpb");
+    std::fs::write(&mutated_iface_path, mutated_iface.encode_to_vec()).expect("mutated");
+    let mutated_binding = OsString::from(format!(
+        "drawn|//pkg:inv|{}|{}",
+        mutated_iface_path.display(),
+        expected_path.display()
+    ));
+    let mut mutated =
+        children_of_with_bindings(std::slice::from_ref(&child_arg), &[mutated_binding])
+            .expect("binding decoded");
+    let err = mutated
+        .of_field("X1", "drawn", "inv", "sky130A")
+        .expect_err("of_field must reject mutated checked interface");
+    assert!(err.contains("interface_digest"), "{err}");
+    let err = mutated
+        .of_module("X1", "inv", "sky130A")
+        .expect_err("unqualified of_module must reject mutated checked interface");
+    assert!(err.contains("interface_digest"), "{err}");
 
     // Count mismatch between --child-cells and --child-binding is refused.
     assert!(

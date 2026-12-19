@@ -586,6 +586,44 @@ fn schematic_bindings_resolve_identical_geometry_by_explicit_field_and_reject_wr
         panic!("missing instance in SchematicBindings must fail loudly");
     };
     assert!(missing.contains("X1"), "{missing}");
+
+    // Stale pdk_rules_digest is refused when active PDK descriptor digest is set on Children.
+    single.set_pdk_rules_digest("other-pdk-digest".to_string());
+    let Err(Failed::Refused(stale)) = carried(
+        &rows_of_cells(&[&["X1"]]),
+        &top,
+        Some(&bindings),
+        &mut single,
+        &[],
+        "sky130A",
+    ) else {
+        panic!("stale pdk_rules_digest must be refused");
+    };
+    assert!(stale.contains("pdk_rules_digest"), "{stale}");
+
+    // Even when SchematicBindings is omitted (unqualified of_module), a checked child whose
+    // `can_leave_open` was mutated while retaining the original expectation is refused.
+    let base_child = checked_child_for_policy("primary", "//pkg:unit_a", &unit_lib, "a", false);
+    let mut binding = base_child.binding().unwrap().clone();
+    binding.interface.as_mut().unwrap().ports[0].can_leave_open = true;
+    let mutated_child = child_cells::Child::with_binding(
+        unit_lib.clone(),
+        unit_lib.encode_to_vec(),
+        "//pkg:unit_a's layout".to_string(),
+        binding,
+    );
+    let mut unqual_children = Children::new([mutated_child]);
+    let Err(Failed::Refused(unqual_err)) = carried(
+        &rows_of_cells(&[&["X1"]]),
+        &top,
+        None,
+        &mut unqual_children,
+        &[],
+        "sky130A",
+    ) else {
+        panic!("unqualified lookup must reject mutated checked interface");
+    };
+    assert!(unqual_err.contains("interface_digest"), "{unqual_err}");
 }
 
 /// A chain of `levels` cells within cells: C<levels> at the top, placing

@@ -15,8 +15,10 @@ builds wrote them, or drawn here from their diagram at other widths."""
 
 from __future__ import annotations
 
+import copy
 import dataclasses
 import functools
+import hashlib
 import sys
 import unittest
 
@@ -499,6 +501,7 @@ class ChildCellsTest(unittest.TestCase):
         form: physical_interface_pb2.ConnectForm,
         *,
         split_region: bool = False,
+        pdk_rules_digest: str | None = None,
     ) -> tuple[
         physical_interface_pb2.PhysicalInterface,
         physical_interface_pb2.ExpectedInterfaceIdentity,
@@ -506,6 +509,13 @@ class ChildCellsTest(unittest.TestCase):
         cell = from_library(library)
         fp = cell.fingerprint()
         bbox = cell.bbox
+        rules_digest = (
+            pdk_rules_digest
+            if pdk_rules_digest is not None
+            else hashlib.sha256(
+                self.pdk.descriptor.SerializeToString(deterministic=True)
+            ).hexdigest()
+        )
         if split_region:
             mid = (bbox.x0 + bbox.x1) // 2
             region = physical_interface_pb2.CanonicalRegion(
@@ -544,7 +554,7 @@ class ChildCellsTest(unittest.TestCase):
             identity=physical_interface_pb2.InterfaceIdentity(
                 target_label=target_label,
                 pdk=library.pdk,
-                pdk_rules_digest="pdk_digest_v1",
+                pdk_rules_digest=rules_digest,
                 circuit_digest="ckt_digest_v1",
                 top_cell=library.top,
                 cell_fingerprint=fp,
@@ -1101,6 +1111,155 @@ class ChildCellsTest(unittest.TestCase):
                     drawn_cells.binding_for_field("second")
                 with self.assertRaisesRegex(LayoutError, "no child binding.*second"):
                     drawn_cells.of_field("X2", "second", block.instance("X2"), self.pdk)
+
+    def test_stale_pdk_rules_digest_is_rejected_on_all_lookups(self) -> None:
+        """A checked child interface published under a modified PDK descriptor
+        is rejected under the original PDK across of_field, cell, qualified
+        of_module, and unqualified of_module."""
+        lib = _library(1, self.pdk)
+        params = _w(1, self.pdk)
+        block = chain(_chain(1, 1, self.pdk), self.pdk)
+
+        modified_desc = copy.deepcopy(self.pdk.descriptor)
+        modified_desc.grid_nm += 5
+        stale_digest = hashlib.sha256(
+            modified_desc.SerializeToString(deterministic=True)
+        ).hexdigest()
+        current_digest = hashlib.sha256(
+            self.pdk.descriptor.SerializeToString(deterministic=True)
+        ).hexdigest()
+        self.assertNotEqual(stale_digest, current_digest)
+
+        stale_iface, stale_expected = self._checked_interface(
+            lib,
+            "@@//pkg:stage_stale",
+            physical_interface_pb2.CONNECT_FORM_ALL_OF,
+            pdk_rules_digest=stale_digest,
+        )
+        stale_children = ChildCells(
+            [
+                ChildCell(
+                    stage,
+                    params,
+                    lib,
+                    "@@//pkg:stage_stale's layout",
+                    field="first",
+                    target_label="@@//pkg:stage_stale",
+                    physical_interface=stale_iface,
+                    expected_identity=stale_expected,
+                )
+            ]
+        )
+        with self.assertRaisesRegex(LayoutError, "pdk_rules_digest"):
+            stale_children.of_field("X1", "first", block.instance("X1"), self.pdk)
+        with self.assertRaisesRegex(LayoutError, "pdk_rules_digest"):
+            stale_children.cell("X1", block.instance("X1"), self.pdk)
+        with self.assertRaisesRegex(LayoutError, "pdk_rules_digest"):
+            stale_children.of_module(
+                "X1",
+                lib.top,
+                self.pdk.name,
+                field="first",
+                pdk_rules_digest=current_digest,
+            )
+        with self.assertRaisesRegex(LayoutError, "pdk_rules_digest"):
+            stale_children.of_module(
+                "X1",
+                lib.top,
+                self.pdk.name,
+                pdk_rules_digest=current_digest,
+            )
+
+    def test_warm_diagram_drawer_cache_rejects_binding_and_contract_mutations(
+        self,
+    ) -> None:
+        """Warming DiagramLayout's cache on valid bound children must not
+        mask subsequent field renames, missing expected_identity, or stale
+        pdk_rules_digest on cached calls."""
+        parent = DiagramLayout(
+            chain_layout.schematic,
+            chain_layout.diagram,
+            chain_layout.programs,
+            chain_layout.subcell_depth,
+        )
+        parent_params = _chain(1, 1, self.pdk)
+        stage_params = _w(1, self.pdk)
+        lib = _library(1, self.pdk)
+
+        iface_a, exp_a = self._checked_interface(
+            lib,
+            "@@//pkg:stage_first",
+            physical_interface_pb2.CONNECT_FORM_ALL_OF,
+        )
+        iface_b, exp_b = self._checked_interface(
+            lib,
+            "@@//pkg:stage_second",
+            physical_interface_pb2.CONNECT_FORM_ANY_OF,
+        )
+        first_valid = ChildCell(
+            stage,
+            stage_params,
+            lib,
+            "@@//pkg:stage_first's layout",
+            field="first",
+            target_label="@@//pkg:stage_first",
+            physical_interface=iface_a,
+            expected_identity=exp_a,
+        )
+        second_valid = ChildCell(
+            stage,
+            stage_params,
+            lib,
+            "@@//pkg:stage_second's layout",
+            field="second",
+            target_label="@@//pkg:stage_second",
+            physical_interface=iface_b,
+            expected_identity=exp_b,
+        )
+        valid_children = ChildCells([first_valid, second_valid])
+
+        # Warm the cache and verify repeated valid call hits it.
+        cached_cell = parent(parent_params, self.pdk, valid_children)
+        self.assertIs(parent(parent_params, self.pdk, valid_children), cached_cell)
+
+        # 1. Renaming a bound child field (`second` -> `typo`) must raise LayoutError.
+        renamed_children = ChildCells(
+            [first_valid, dataclasses.replace(second_valid, field="typo")]
+        )
+        with self.assertRaisesRegex(LayoutError, "second"):
+            parent(parent_params, self.pdk, renamed_children)
+
+        # 2. Attaching a PhysicalInterface without expected_identity must raise LayoutError.
+        missing_expected_children = ChildCells(
+            [first_valid, dataclasses.replace(second_valid, expected_identity=None)]
+        )
+        with self.assertRaisesRegex(LayoutError, "expected_identity"):
+            parent(parent_params, self.pdk, missing_expected_children)
+
+        # 3. Attaching a PhysicalInterface with mismatched pdk_rules_digest must raise LayoutError.
+        modified_desc = copy.deepcopy(self.pdk.descriptor)
+        modified_desc.grid_nm += 5
+        stale_digest = hashlib.sha256(
+            modified_desc.SerializeToString(deterministic=True)
+        ).hexdigest()
+        stale_iface, stale_exp = self._checked_interface(
+            lib,
+            "@@//pkg:stage_second",
+            physical_interface_pb2.CONNECT_FORM_ANY_OF,
+            pdk_rules_digest=stale_digest,
+        )
+        stale_pdk_children = ChildCells(
+            [
+                first_valid,
+                dataclasses.replace(
+                    second_valid,
+                    physical_interface=stale_iface,
+                    expected_identity=stale_exp,
+                ),
+            ]
+        )
+        with self.assertRaisesRegex(LayoutError, "pdk_rules_digest"):
+            parent(parent_params, self.pdk, stale_pdk_children)
 
 
 if __name__ == "__main__":

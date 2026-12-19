@@ -34,6 +34,7 @@ and the drawing program."""
 from __future__ import annotations
 
 import argparse
+import hashlib
 import re
 import subprocess
 import sys
@@ -775,8 +776,16 @@ class TwoRowsTest(unittest.TestCase):
         bindings_path = _located(ARGUMENTS.bindings)
         variant = _variant()
 
+        pdk_rules_digest = hashlib.sha256(variant.descriptor.read_bytes()).hexdigest()
+
         def write_checked_policy(
-            work: Path, name: str, target: str, can_leave_open: bool
+            work: Path,
+            name: str,
+            target: str,
+            can_leave_open: bool,
+            *,
+            rules_digest: str = pdk_rules_digest,
+            mutate_after_expected: bool = False,
         ) -> tuple[Path, Path]:
             iface = physical_interface_pb2.PhysicalInterface(
                 format_version=1,
@@ -784,7 +793,7 @@ class TwoRowsTest(unittest.TestCase):
                 identity=physical_interface_pb2.InterfaceIdentity(
                     target_label=target,
                     pdk="gf180mcuD",
-                    pdk_rules_digest="pdk-digest",
+                    pdk_rules_digest=rules_digest,
                     top_cell=child_lib.top,
                     cell_fingerprint=child_fp,
                     declarations_digest=f"decl-{name}",
@@ -825,6 +834,9 @@ class TwoRowsTest(unittest.TestCase):
                 top_cell=child_lib.top,
                 cell_fingerprint=child_fp,
             )
+            if mutate_after_expected:
+                iface.ports[0].can_leave_open = not can_leave_open
+                iface_bytes = iface.SerializeToString(deterministic=True)
             iface_path = work / f"{name}_iface.binpb"
             expected_path = work / f"{name}_expected.binpb"
             iface_path.write_bytes(iface_bytes)
@@ -994,6 +1006,147 @@ class TwoRowsTest(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(ok_draw.returncode, 0, ok_draw.stderr)
+
+            # (c) Checked child published under a modified PDK descriptor (stale
+            # pdk_rules_digest) is rejected by BOTH place_rows and draw.
+            stale_iface, stale_expected = write_checked_policy(
+                work,
+                "stale_pdk",
+                "@@//ledare/tests/stick_block_test:drawn_a",
+                can_leave_open=False,
+                rules_digest=hashlib.sha256(b"modified-gf180mcuD-rules").hexdigest(),
+            )
+            stale_rows = subprocess.run(
+                [
+                    str(_located(ARGUMENTS.place_rows)),
+                    f"--block={_BLOCK}",
+                    "--pdk=gf180mcuD",
+                    f"--diagram={_located(ARGUMENTS.diagram)}",
+                    f"--descriptors={_located(ARGUMENTS.descriptors)}",
+                    f"--parameters-text={params_text}",
+                    f"--parameters={variant.parameters}",
+                    f"--circuit={variant.circuit}",
+                    f"--pdk-descriptor={variant.descriptor}",
+                    f"--schematic-bindings={bindings_path}",
+                    f"--declarations={declared}",
+                    f"--statements={statements}",
+                    f"--cells={child_lib_path}",
+                    f"--child-binding=drawn|@@//ledare/tests/stick_block_test:drawn_a|{stale_iface}|{stale_expected}",
+                    f"--output={rows_out}",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(stale_rows.returncode, 0)
+            self.assertIn("pdk_rules_digest", stale_rows.stderr)
+
+            stale_draw = subprocess.run(
+                [
+                    str(_located(ARGUMENTS.draw)),
+                    "draw",
+                    f"--block={_BLOCK}",
+                    "--variant=parent_drawn",
+                    "--pdk=gf180mcuD",
+                    f"--diagram={_located(ARGUMENTS.diagram)}",
+                    f"--descriptors={_located(ARGUMENTS.descriptors)}",
+                    "--pdks=gf180mcuD",
+                    f"--pdk-descriptors={_located(ARGUMENTS.pdk_descriptors)}",
+                    f"--parameters-text={params_text}",
+                    f"--parameters={variant.parameters}",
+                    f"--circuit-in={variant.circuit}",
+                    f"--images={variant.images}",
+                    f"--pdk-descriptor={variant.descriptor}",
+                    f"--schematic-bindings={bindings_path}",
+                    f"--declarations={declared}",
+                    f"--statements={statements}",
+                    f"--rows={rows_out}",
+                    f"--expanded={work / 'unused_expanded.binpb'}",
+                    f"--gds={work / 'stale.gds'}",
+                    f"--cells={work / 'stale_cells.binpb'}",
+                    f"--drawing={work / 'stale_drawing.binpb'}",
+                    f"--drawn-circuit={work / 'stale_dc.binpb'}",
+                    f"--circuit={work / 'stale_c.binpb'}",
+                    f"--child-cells=@@//ledare/tests/stick_block_test:drawn_a|{child_lib_path}",
+                    f"--child-binding=drawn|@@//ledare/tests/stick_block_test:drawn_a|{stale_iface}|{stale_expected}",
+                    f"--placed={placed_out}",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(stale_draw.returncode, 0)
+            self.assertIn("pdk_rules_digest", stale_draw.stderr)
+
+            # (d) Even when --schematic-bindings is omitted (unqualified of_module),
+            # mutating `can_leave_open` while retaining the original expectation is
+            # rejected by BOTH place_rows and draw.
+            mutated_iface, orig_expected = write_checked_policy(
+                work,
+                "mutated_unqual",
+                "@@//ledare/tests/stick_block_test:drawn_a",
+                can_leave_open=False,
+                mutate_after_expected=True,
+            )
+            unqual_rows = subprocess.run(
+                [
+                    str(_located(ARGUMENTS.place_rows)),
+                    f"--block={_BLOCK}",
+                    "--pdk=gf180mcuD",
+                    f"--diagram={_located(ARGUMENTS.diagram)}",
+                    f"--descriptors={_located(ARGUMENTS.descriptors)}",
+                    f"--parameters-text={params_text}",
+                    f"--parameters={variant.parameters}",
+                    f"--circuit={variant.circuit}",
+                    f"--pdk-descriptor={variant.descriptor}",
+                    f"--declarations={declared}",
+                    f"--statements={statements}",
+                    f"--cells={child_lib_path}",
+                    f"--child-binding=drawn|@@//ledare/tests/stick_block_test:drawn_a|{mutated_iface}|{orig_expected}",
+                    f"--output={rows_out}",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(unqual_rows.returncode, 0)
+            self.assertIn("interface_digest", unqual_rows.stderr)
+
+            unqual_draw = subprocess.run(
+                [
+                    str(_located(ARGUMENTS.draw)),
+                    "draw",
+                    f"--block={_BLOCK}",
+                    "--variant=parent_drawn",
+                    "--pdk=gf180mcuD",
+                    f"--diagram={_located(ARGUMENTS.diagram)}",
+                    f"--descriptors={_located(ARGUMENTS.descriptors)}",
+                    "--pdks=gf180mcuD",
+                    f"--pdk-descriptors={_located(ARGUMENTS.pdk_descriptors)}",
+                    f"--parameters-text={params_text}",
+                    f"--parameters={variant.parameters}",
+                    f"--circuit-in={variant.circuit}",
+                    f"--images={variant.images}",
+                    f"--pdk-descriptor={variant.descriptor}",
+                    f"--declarations={declared}",
+                    f"--statements={statements}",
+                    f"--rows={rows_out}",
+                    f"--expanded={work / 'unused_expanded.binpb'}",
+                    f"--gds={work / 'unqual.gds'}",
+                    f"--cells={work / 'unqual_cells.binpb'}",
+                    f"--drawing={work / 'unqual_drawing.binpb'}",
+                    f"--drawn-circuit={work / 'unqual_dc.binpb'}",
+                    f"--circuit={work / 'unqual_c.binpb'}",
+                    f"--child-cells=@@//ledare/tests/stick_block_test:drawn_a|{child_lib_path}",
+                    f"--child-binding=drawn|@@//ledare/tests/stick_block_test:drawn_a|{mutated_iface}|{orig_expected}",
+                    f"--placed={placed_out}",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(unqual_draw.returncode, 0)
+            self.assertIn("interface_digest", unqual_draw.stderr)
 
 
 def _main() -> None:

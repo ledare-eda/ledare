@@ -26,20 +26,27 @@ proposals/done/layout_in_rust.md).
 from __future__ import annotations
 
 import argparse
+import copy
 import dataclasses
+import hashlib
 import shlex
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 from python.runfiles import runfiles
 
 from ledare import block as block_lib
-from ledare.layout import cell_pb2
-from ledare.layout.drawers import script_drawer
+from ledare.layout import cell_pb2, physical_interface_pb2
+from ledare.layout.cell import from_library
+from ledare.layout.child_cells import ChildCell, ChildCells
+from ledare.layout.drawers import diagram_drawer, script_drawer
+from ledare.layout.errors import LayoutError
 from ledare.layout.layout_test_pb2 import Stated
+from ledare.layout.model import _physical_interface
 from ledare.layout.procedural import script_layout
 from ledare.layout.procedural.script_fixtures import BLOCK, PIN_NM, stated
 from ledare.layout.routing.lowering import messages
@@ -49,6 +56,7 @@ from ledare.parameters_pb2 import SingleCuts
 from ledare.pdk import testing as pdk_testing
 from ledare.pdk.pdk import Pdk
 from ledare.runfiles import own_path
+from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import Generator
 
 _BLOCK = BLOCK
@@ -156,6 +164,186 @@ class DrawTest(unittest.TestCase):
             ),
         )
         self.assertIs(layout(Stated(), pdk), layout(Stated(), pdk))
+
+    def test_warm_script_cache_rejects_binding_and_contract_mutations(self) -> None:
+        """Warming ScriptLayout's cache on a hierarchical parent must still
+        reject renamed child fields, missing expected_identity, and stale
+        pdk_rules_digest before returning a cached cell."""
+        pdk = _gf180()
+        parent_gen = schematic_script(
+            "parent",
+            """
+            ports([inout("d"), inp("g"), ground("s")])
+            instance("X1", child("first"), d = "mid", g = "g", s = "s")
+            instance("X2", child("second"), d = "d", g = "mid", s = "s")
+            """,
+            parameters=Stated,
+            children={"first": stated, "second": stated},
+            module=__name__,
+        )
+        parent_params = Stated()
+        parent_block = parent_gen(parent_params, pdk)
+        leaf_name = parent_block.instance("X1").name
+
+        leaf_lib = cell_pb2.Library(top=leaf_name, pdk=pdk.name)
+        leaf_cell_msg = leaf_lib.cells.add(name=leaf_name)
+        leaf_cell_msg.geometry.shapes.add(
+            layer="m1",
+            net="y",
+            rect=cell_pb2.Rect(x0=0, y0=0, x1=200, y1=200),
+        )
+        leaf_fp = from_library(leaf_lib).fingerprint()
+
+        parent_lib = cell_pb2.Library(top=parent_block.name, pdk=pdk.name)
+        parent_lib.cells.add(name=parent_block.name).geometry.SetInParent()
+
+        current_pdk_digest = hashlib.sha256(
+            pdk.descriptor.SerializeToString(deterministic=True)
+        ).hexdigest()
+
+        def make_checked(
+            target: str,
+            form: physical_interface_pb2.ConnectForm,
+            rules_digest: str,
+        ) -> tuple[
+            physical_interface_pb2.PhysicalInterface,
+            physical_interface_pb2.ExpectedInterfaceIdentity,
+        ]:
+            iface = physical_interface_pb2.PhysicalInterface(
+                format_version=1,
+                semantics_version=1,
+                identity=physical_interface_pb2.InterfaceIdentity(
+                    target_label=target,
+                    pdk=pdk.name,
+                    pdk_rules_digest=rules_digest,
+                    top_cell=leaf_name,
+                    cell_fingerprint=leaf_fp,
+                    declarations_digest=f"decls_{form}",
+                    unchecked=False,
+                ),
+                outline=cell_pb2.Rect(x0=0, y0=0, x1=200, y1=200),
+                ports=[
+                    physical_interface_pb2.InterfacePort(
+                        name="y",
+                        single_unnamed_site=True,
+                        sites=[
+                            physical_interface_pb2.Site(
+                                key="",
+                                layer="m1",
+                                region=physical_interface_pb2.CanonicalRegion(
+                                    slabs=[
+                                        physical_interface_pb2.RegionSlab(
+                                            x0=0,
+                                            x1=200,
+                                            y_intervals=[
+                                                physical_interface_pb2.YInterval(
+                                                    y0=0, y1=200
+                                                )
+                                            ],
+                                        )
+                                    ]
+                                ),
+                            )
+                        ],
+                    )
+                ],
+            )
+            digest = _physical_interface.interface_digest(
+                iface.SerializeToString(deterministic=True)
+            )
+            expected = physical_interface_pb2.ExpectedInterfaceIdentity(
+                target_label=target,
+                pdk=pdk.name,
+                interface_digest=digest,
+                top_cell=leaf_name,
+                cell_fingerprint=leaf_fp,
+            )
+            return iface, expected
+
+        iface_a, exp_a = make_checked(
+            "@@//pkg:leaf_a",
+            physical_interface_pb2.CONNECT_FORM_ALL_OF,
+            current_pdk_digest,
+        )
+        iface_b, exp_b = make_checked(
+            "@@//pkg:leaf_b",
+            physical_interface_pb2.CONNECT_FORM_ANY_OF,
+            current_pdk_digest,
+        )
+        first_valid = ChildCell.of_library(
+            leaf_lib,
+            "@@//pkg:leaf_a's layout",
+            field="first",
+            target_label="@@//pkg:leaf_a",
+            physical_interface=iface_a,
+            expected_identity=exp_a,
+        )
+        second_valid = ChildCell.of_library(
+            leaf_lib,
+            "@@//pkg:leaf_b's layout",
+            field="second",
+            target_label="@@//pkg:leaf_b",
+            physical_interface=iface_b,
+            expected_identity=exp_b,
+        )
+        valid_children = ChildCells([first_valid, second_valid])
+
+        layout = dataclasses.replace(_layout("transistor"), schematic=parent_gen)
+        with mock.patch.object(layout, "library", return_value=parent_lib) as draw_mock:
+            cached = layout(parent_params, pdk, valid_children)
+            self.assertIs(layout(parent_params, pdk, valid_children), cached)
+            self.assertEqual(draw_mock.call_count, 1)
+
+            # 1. Renaming bound child field (`second` -> `typo`) changes digest and fails.
+            renamed = ChildCells(
+                [first_valid, dataclasses.replace(second_valid, field="typo")]
+            )
+            self.assertNotEqual(
+                diagram_drawer.children_digest(valid_children),
+                diagram_drawer.children_digest(renamed),
+            )
+            with self.assertRaisesRegex(LayoutError, "second"):
+                layout(parent_params, pdk, renamed)
+
+            # 2. Attaching a PhysicalInterface without expected_identity fails.
+            no_expected = ChildCells(
+                [first_valid, dataclasses.replace(second_valid, expected_identity=None)]
+            )
+            self.assertNotEqual(
+                diagram_drawer.children_digest(valid_children),
+                diagram_drawer.children_digest(no_expected),
+            )
+            with self.assertRaisesRegex(LayoutError, "expected_identity"):
+                layout(parent_params, pdk, no_expected)
+
+            # 3. Attaching a PhysicalInterface with stale pdk_rules_digest fails.
+            modified_desc = copy.deepcopy(pdk.descriptor)
+            modified_desc.grid_nm += 5
+            stale_digest = hashlib.sha256(
+                modified_desc.SerializeToString(deterministic=True)
+            ).hexdigest()
+            stale_iface, stale_exp = make_checked(
+                "@@//pkg:leaf_b",
+                physical_interface_pb2.CONNECT_FORM_ANY_OF,
+                stale_digest,
+            )
+            stale_children = ChildCells(
+                [
+                    first_valid,
+                    dataclasses.replace(
+                        second_valid,
+                        physical_interface=stale_iface,
+                        expected_identity=stale_exp,
+                    ),
+                ]
+            )
+            self.assertNotEqual(
+                diagram_drawer.children_digest(valid_children),
+                diagram_drawer.children_digest(stale_children),
+            )
+            with self.assertRaisesRegex(LayoutError, "pdk_rules_digest"):
+                layout(parent_params, pdk, stale_children)
+            self.assertEqual(draw_mock.call_count, 1)
 
 
 def _stand_in(library: cell_pb2.Library, directory: Path) -> Path:

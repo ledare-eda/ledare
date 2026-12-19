@@ -112,13 +112,18 @@ pub fn read(arguments: &Arguments) -> Result<Inputs, Failure> {
     let front = arguments.required(&["--declarations", "--statements"])?;
     let (declarations, statements) = (front[0], front[1]);
     let parameters = parameters_of(arguments, &message)?;
-    let pdk = decoded(given(arguments, "--pdk-descriptor"))?;
+    let pdk_path = given(arguments, "--pdk-descriptor");
+    let pdk_bytes = read_bytes(pdk_path)?;
+    let pdk: Pdk = decode(&pdk_bytes).map_err(|_| undecoded(pdk_path, Pdk::FULL_NAME))?;
     let package = package_of(arguments)?;
     let bindings = bindings_of(arguments)?;
-    let children =
+    let mut children =
         children_of_with_bindings(arguments.child_cells(), arguments.all("--child-binding"))?;
     let subcells = subcells_given(arguments, part.as_ref())?;
     let tech = tech_of(arguments, pdk)?;
+    let pdk_rules_digest = physical_interface::validate_pdk_descriptor(&pdk_bytes, tech.name())
+        .map_err(|e| Failure::Refused(e.to_string()))?;
+    children.set_pdk_rules_digest(pdk_rules_digest);
     let declarations = decoded(declarations)?;
     let statements = decoded(statements)?;
     Ok(Inputs {
@@ -154,15 +159,20 @@ fn read_script(arguments: &Arguments) -> Result<Inputs, Failure> {
         arguments.required(&["--gds", "--drawn-circuit", "--circuit"])?;
     }
     let bindings = bindings_of(arguments)?;
-    let children =
+    let mut children =
         children_of_with_bindings(arguments.child_cells(), arguments.all("--child-binding"))?;
     let subcells = subcells_given(arguments, part.as_ref())?;
     let parameters_text = given(arguments, "--parameters-text");
     let message = header(parameters_text, &parameters_text.to_string_lossy())?;
     let parameters = parameters_of(arguments, &message)?;
-    let pdk = decoded(given(arguments, "--pdk-descriptor"))?;
+    let pdk_path = given(arguments, "--pdk-descriptor");
+    let pdk_bytes = read_bytes(pdk_path)?;
+    let pdk: Pdk = decode(&pdk_bytes).map_err(|_| undecoded(pdk_path, Pdk::FULL_NAME))?;
     let package = package_of(arguments)?;
     let tech = tech_of(arguments, pdk)?;
+    let pdk_rules_digest = physical_interface::validate_pdk_descriptor(&pdk_bytes, tech.name())
+        .map_err(|e| Failure::Refused(e.to_string()))?;
+    children.set_pdk_rules_digest(pdk_rules_digest);
     let declarations = decoded(given(arguments, "--declarations"))?;
     let statements = decoded(given(arguments, "--statements"))?;
     Ok(Inputs {

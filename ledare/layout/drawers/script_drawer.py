@@ -286,7 +286,7 @@ class ScriptLayout:
         the drawing program, as the build's actions draw it (`library`),
         once for each set of children's cells: every call is checked as
         `draw` checks it, a drawn cell or not."""
-        self._check(self.schematic(parameters, pdk), children)
+        self._check(self.schematic(parameters, pdk), pdk, children)
         key = (
             parameters.SerializeToString(deterministic=True),
             id(pdk),
@@ -326,7 +326,7 @@ class ScriptLayout:
         variant, as it refuses a script with subcells, whose block's run
         places the cells that their drawings draw (`drawn`)."""
         block = self.schematic(parameters, pdk)
-        self._check(block, children)
+        self._check(block, pdk, children)
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
             variant = diagram.variant_files(
@@ -355,7 +355,7 @@ class ScriptLayout:
                 "reference does"
             )
         block = self.schematic(parameters, pdk)
-        self._check(block, children)
+        self._check(block, pdk, children)
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
             variant = diagram.variant_files(
@@ -375,10 +375,11 @@ class ScriptLayout:
                 self.deadline,
             )
 
-    def _check(self, block: Block, children: ChildCells | None) -> None:
+    def _check(self, block: Block, pdk: Pdk, children: ChildCells | None) -> None:
         """A LayoutError, naming what to pass, where `children` lack the
-        cells of a module that `block` places
-        (`diagram_drawer.missing_children`)."""
+        cells of a module that `block` places (`diagram_drawer.missing_children`)
+        or violate child field bindings, checked interface contracts, or PDK
+        rules digests (`diagram_drawer.validate_child_bindings`)."""
         missing = diagram_drawer.missing_children(block, children)
         if missing:
             raise LayoutError(
@@ -389,3 +390,4 @@ class ScriptLayout:
                 "cells drawn first (ledare.layout.child_cells.drawn, by the layouts "
                 "of the children that the block's target declares)"
             )
+        diagram_drawer.validate_child_bindings(block, pdk, children)

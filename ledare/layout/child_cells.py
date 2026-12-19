@@ -33,6 +33,7 @@ as the parent's target declares its children, and theirs in turn.
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
@@ -108,13 +109,22 @@ def _check_target_label(
         )
 
 
+def _pdk_rules_digest(pdk: Pdk) -> str:
+    """Canonical SHA-256 hex digest of `pdk`'s descriptor."""
+    return hashlib.sha256(
+        pdk.descriptor.SerializeToString(deterministic=True)
+    ).hexdigest()
+
+
 def _validate_child_interface(
     child: ChildCell,
     expected: physical_interface_pb2.ExpectedInterfaceIdentity,
+    *,
+    pdk_rules_digest: str | None = None,
 ) -> None:
-    """Validates `child.physical_interface` against `child.library` and
-    `expected` in Rust, raising `LayoutError` on any mismatch or unchecked
-    interface."""
+    """Validates `child.physical_interface` against `child.library`,
+    `expected`, and optional current `pdk_rules_digest` in Rust, raising
+    `LayoutError` on any mismatch, stale PDK rules, or unchecked interface."""
     _check_target_label(child, expected)
     if child.physical_interface is None:
         raise LayoutError(
@@ -126,12 +136,17 @@ def _validate_child_interface(
             child.physical_interface.SerializeToString(deterministic=True),
             child.library.SerializeToString(deterministic=True),
             expected.SerializeToString(deterministic=True),
+            pdk_rules_digest,
         )
     except ValueError as err:
         raise LayoutError(f"{_label_of(child)}: {err}") from err
 
 
-def _validate_attached_interface(child: ChildCell) -> None:
+def _validate_attached_interface(
+    child: ChildCell,
+    *,
+    pdk_rules_digest: str | None = None,
+) -> None:
     """Whenever `physical_interface` or `expected_identity` is attached to
     `child`, requires BOTH to be present and validates via Rust (never
     self-deriving expectations)."""
@@ -142,7 +157,9 @@ def _validate_attached_interface(child: ChildCell) -> None:
             f"{_label_of(child)}: PhysicalInterface was provided without a "
             "producer-supplied expected_identity"
         )
-    _validate_child_interface(child, child.expected_identity)
+    _validate_child_interface(
+        child, child.expected_identity, pdk_rules_digest=pdk_rules_digest
+    )
 
 
 @dataclass(frozen=True)
@@ -344,7 +361,7 @@ class ChildCells:
                 f"parameters, from {_label_of(child)}, are of {child.library.top}, "
                 f"not of {block.name}, the module that the schematic made"
             )
-        _validate_attached_interface(child)
+        _validate_attached_interface(child, pdk_rules_digest=_pdk_rules_digest(pdk))
         return self._made_of(child)
 
     def of_field(self, name: str, field: str, block: Block, pdk: Pdk) -> Cell:
@@ -396,13 +413,14 @@ class ChildCells:
         pdk: str,
         *,
         field: str | None = None,
+        pdk_rules_digest: str | None = None,
     ) -> ChildCell:
         """Looks up the `ChildCell` for `module` on `pdk` (optionally scoped to
-        explicit `field`). For unqualified module lookups (`field is None`),
-        verifies that all candidates for `module` have identical geometry AND
-        identical canonical public interface semantics via Rust, failing naming
-        competing target labels and requiring an explicit `field` binding if
-        ambiguous."""
+        explicit `field` and checked against `pdk_rules_digest`). For
+        unqualified module lookups (`field is None`), verifies that all
+        candidates for `module` have identical geometry AND identical canonical
+        public interface semantics via Rust, failing naming competing target
+        labels and requiring an explicit `field` binding if ambiguous."""
         if field is not None:
             child = self.binding_for_field(field)
             if child.library.pdk != pdk:
@@ -417,7 +435,7 @@ class ChildCells:
                     f"{_label_of(child)}, are of {child.library.top}, not of "
                     f"{module}"
                 )
-            _validate_attached_interface(child)
+            _validate_attached_interface(child, pdk_rules_digest=pdk_rules_digest)
             return child
 
         candidates = [c for c in self if c.library.top == module]
@@ -445,7 +463,7 @@ class ChildCells:
                 f"{pdk}"
             )
         for candidate in candidates:
-            _validate_attached_interface(candidate)
+            _validate_attached_interface(candidate, pdk_rules_digest=pdk_rules_digest)
         return first
 
     def _missing(self, name: str, block: Block, origin: Origin) -> str:

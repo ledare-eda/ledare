@@ -4114,24 +4114,36 @@ and `interface_digest`), ordering, origins, policy, guarantees, requirements,
 and child interface digests significant; Python `child_cells.py` delegates
 canonical public comparison, digests, validation, and `ExternalGds` projection
 to Rust through `//ledare/layout/model:physical_interface_extension` rather than
-reimplementing protobuf field comparison in Python. `project_external_gds` reads
-`ExternalGds.pins` through `cell_box::pins`, preserves every declared pin
-rectangle, layer, net, and GDS digest, marks `identity.unchecked = true` and
-`report.checked = false`, and both `validate_child_interface` and
-`validate_for_publication` unconditionally refuse any `ExternalGds` cell body or
-`identity.external_gds` marker — even if `identity.unchecked` is cleared. Report
-messages use `InterfaceCheckEntry` / `InterfaceCheckEntryKind` /
-`InterfaceCheckStatus` to avoid colliding with `ledare/pdk/list.proto`'s
-`ledare.CheckEntry` in Python's shared `package ledare` descriptor pool.
-*Rejected:* embedding source spans or check reports in `PhysicalInterface`
-(breaks cache stability on comment edits and couples consumption to
-diagnostics); storing raw authored rectangles without slab canonicalization or
-hashing unnormalized regions into `declarations_digest` (fails subdivision
-invariance); duplicating interface comparison logic in Python (`child_cells.py`
-and Rust `child_cells.rs` would drift); trusting `identity.unchecked == false`
-alone without independently refusing `ExternalGds` bodies and markers; letting
-post-emission candidate or binding edits bypass `InterfaceReport` validation by
-omitting `candidate_digest` or `bindings_digest`.
+reimplementing protobuf field comparison in Python. `validate_structure`
+enforces multi-site connection policy rules on checked interfaces: rejecting
+ports whose sites are all marked `optional_site`, duplicate site keys within a
+requirement, optional sites named in a `ConnectRequirement`, mixing
+`WholeForward` and explicit `Connect` requirements on the same port, locally
+declared multi-site ports missing a `ConnectRequirement` or leaving any active
+site uncovered, and redundant choices across expanded `all_of` singletons and
+`any_of` choice sets (while permitting overlapping non-redundant choices such as
+`any_of [a, b]` with `any_of [b, c]`, single-site defaults, and unchecked
+projections with multi-site ports). `validate_pdk_descriptor` decodes
+`--pdk-descriptor` as `ledare.Pdk`, verifies `pdk.name` against the expected
+PDK, and returns its canonical SHA-256 digest (`pdk_rules_digest`).
+`project_external_gds` reads `ExternalGds.pins` through `cell_box::pins`,
+preserves every declared pin rectangle, layer, net, and GDS digest, marks
+`identity.unchecked = true` and `report.checked = false`, and both
+`validate_child_interface` and `validate_for_publication` unconditionally refuse
+any `ExternalGds` cell body or `identity.external_gds` marker — even if
+`identity.unchecked` is cleared. Report messages use `InterfaceCheckEntry` /
+`InterfaceCheckEntryKind` / `InterfaceCheckStatus` to avoid colliding with
+`ledare/pdk/list.proto`'s `ledare.CheckEntry` in Python's shared
+`package ledare` descriptor pool. *Rejected:* embedding source spans or check
+reports in `PhysicalInterface` (breaks cache stability on comment edits and
+couples consumption to diagnostics); storing raw authored rectangles without
+slab canonicalization or hashing unnormalized regions into `declarations_digest`
+(fails subdivision invariance); duplicating interface comparison logic in Python
+(`child_cells.py` and Rust `child_cells.rs` would drift); trusting
+`identity.unchecked == false` alone without independently refusing `ExternalGds`
+bodies and markers; letting post-emission candidate or binding edits bypass
+`InterfaceReport` validation by omitting `candidate_digest` or
+`bindings_digest`.
 
 **Schematic instance bindings (`SchematicBindings`) drive field-keyed placement
 and interface resolution, producer-generated `ExpectedInterfaceIdentity` files
@@ -4153,48 +4165,66 @@ rejecting missing or mismatched fields, mismatched `target_label`s on swapped
 `(interface, expectation)` pairs, and competing policies on identical geometry.
 Both Rust `child_cells::Children` and Python `child_cells.ChildCells` share
 parsed cell geometry across byte-identical libraries while preserving distinct
-`(field, target_label, PhysicalInterface, ExpectedInterfaceIdentity)` bindings
-and unconditionally requiring a producer-supplied `ExpectedInterfaceIdentity`
-whenever a `PhysicalInterface` is attached (never self-deriving expectations).
-`_BlockCellsInfo`, `LedareCellsInfo`, `LedareLayoutInfo`, and `_children_of` key
-children by canonical repository-qualified `Label` (so cross-repository blocks
-never collide) and require `cells`, `physical_interfaces`, and
-`interface_identities` PDK dicts to carry identical keys (empty dicts for
-layoutless blocks; `None` values for legacy blocks; `File` values for checked
-blocks). `block_layout` separates checked publication from legacy geometry-only
-blocks cleanly:
+`(field, target_label, PhysicalInterface, ExpectedInterfaceIdentity)` bindings,
+unconditionally requiring a producer-supplied `ExpectedInterfaceIdentity`
+whenever a `PhysicalInterface` is attached (never self-deriving expectations),
+and validating checked interface contents and the active PDK descriptor's
+`pdk_rules_digest` on both qualified field lookups and unqualified module
+lookups (`of_module`). Python drawers (`DiagramLayout` and `ScriptLayout`)
+include binding and contract identity (field, target label, library bytes,
+`PhysicalInterface`, and `ExpectedInterfaceIdentity`) in `children_digest` and
+run pre-cache `validate_child_bindings` against the active PDK descriptor before
+returning any cached cell. `_BlockCellsInfo`, `LedareCellsInfo`,
+`LedareLayoutInfo`, and `_children_of` key children by canonical
+repository-qualified `Label` (so cross-repository blocks never collide) and
+require `cells`, `physical_interfaces`, and `interface_identities` PDK dicts to
+carry identical keys (empty dicts for layoutless blocks; `None` values for
+legacy blocks; `File` values for checked blocks). `block_layout` separates
+checked publication from legacy geometry-only blocks cleanly:
 
 - **Checked blocks** (supplying `interface_declarations`) run
   `LedarePhysicalInterfaceEmit` (`--checked`) and strict
-  `LedarePhysicalInterfaceValidate`. Checked `emit` always derives or
-  cross-checks `outline` against `cell_box::bbox(&tree)`, `ports` and
-  `port_groups` against the resolved `Package` and `SchematicBindings`, exact
-  1-to-1 `SchematicBindings.instances` coverage against both `top_module`'s
-  netlist instances and cell `0`'s placed non-subcell instances (recursing only
-  into `subcell == true` geometry cells), embedded child cell names and
-  bottom-up subtree fingerprints (`cell_fingerprint::fingerprints`) against
-  validated child expectations, explicit authored `format_version` and
-  `semantics_version` values (defaulting `0` to current versions and rejecting
-  unsupported non-zero versions), and the current PDK descriptor digest
-  (`pdk_rules_digest`) against both the candidate and every consumed child
-  interface. Only child bindings whose `field` is consumed by placed occurrences
-  are validated and recorded in `identity.child_interfaces`, so unused declared
-  children do not block publication. All authored decode, version, declaration,
-  region, boundary, embedded-subtree, or contract errors route into
+  `LedarePhysicalInterfaceValidate`. Checked `emit` always decodes and checks
+  `--pdk-descriptor` (`validate_pdk_descriptor`), verifies
+  `Package.top == Library.top` (`bindings:top_cell`) and unique circuit instance
+  names (`circuit:duplicate_instance:<name>`), derives or cross-checks `outline`
+  against `cell_box::bbox(&tree)`, `ports` and `port_groups` against the
+  resolved `Package` and `SchematicBindings`, exact 1-to-1
+  `SchematicBindings.instances` coverage against both `top_module`'s netlist
+  instances and cell `0`'s placed non-subcell instances (recursing only into
+  `subcell == true` geometry cells), embedded child cell names and bottom-up
+  subtree fingerprints (`cell_fingerprint::fingerprints`) against validated
+  child expectations, explicit authored `format_version` and `semantics_version`
+  values (defaulting `0` to current versions and rejecting unsupported non-zero
+  versions), and the current PDK descriptor digest (`pdk_rules_digest`) against
+  both the candidate and every consumed child interface. At the Bazel action
+  graph level, `block_layout` statically depends on the published
+  `physical_interface` and `interface_identity` outputs of every declared
+  checked child in `children = {...}` (just as it depends on every declared
+  child's `circuit` and `cells`), preserving the separation of
+  `LedarePhysicalInterfaceValidate` and incremental build caching without ever
+  consuming unvalidated candidates or reports; every declared checked child must
+  therefore have a valid published `physical_interface`, while at runtime only
+  child bindings whose `field` is consumed by placed occurrences are validated
+  and recorded in `identity.child_interfaces` (valid unused children are
+  excluded from `identity.child_interfaces`). All authored decode, version,
+  declaration, region, boundary, embedded-subtree, or contract errors route into
   `InterfaceReport` (`passed = false`) while still writing inspectable
   `interface_candidate` and `interface_report` outputs cleanly.
   `LedarePhysicalInterfaceValidate` unconditionally requires
   `report.checked && report.passed`, `!candidate.identity.unchecked`,
   `!candidate.identity.external_gds`, a `Geometry` top cell, matching
-  `report.candidate_digest`, matching `report.bindings_digest`, exact 1-to-1
+  `report.candidate_digest`, matching `report.bindings_digest`, matching
+  `SchematicBindings.module == tree.library().top`, exact 1-to-1
   `SchematicBindings.instances` match against cell `0`'s placed non-subcell
-  instances, matching `pdk_rules_digest`, matching `cell_fingerprint`, valid
-  producer-supplied `ExpectedInterfaceIdentity` expectations on every consumed
-  child, and matching embedded child cell names and subtree fingerprints,
-  publishing BOTH `<name>_<pdk>_physical_interface.binpb` and its sibling
-  producer expectation `<name>_<pdk>_interface_identity.binpb`. Neither `emit`,
-  `validate`, nor in-process child loaders ever self-derive child expectations
-  from a supplied child interface.
+  instances, validated PDK descriptor identity and matching `pdk_rules_digest`,
+  matching `cell_fingerprint`, valid producer-supplied
+  `ExpectedInterfaceIdentity` expectations on every consumed child, and matching
+  embedded child cell names and subtree fingerprints, publishing BOTH
+  `<name>_<pdk>_physical_interface.binpb` and its sibling producer expectation
+  `<name>_<pdk>_interface_identity.binpb`. Neither `emit`, `validate`, nor
+  in-process child loaders ever self-derive child expectations from a supplied
+  child interface.
 - **Legacy geometry-only blocks** (without `interface_declarations`) keep
   `physical_interface = None` and `interface_identity = None` across
   `LedareLayoutInfo`, `LedareLayoutViewInfo`, `LedareCellsInfo`,

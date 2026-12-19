@@ -34,7 +34,7 @@ use physical_interface::{
     FORMAT_VERSION, Region, SEMANTICS_VERSION, canonical_bytes, clear_unknown_fields_interface,
     expected_identity_of, interface_digest, normalize, placed_child_instances,
     project_external_gds, proto_rect, sha256_hex, tree_fingerprints, validate_child_interface,
-    validate_for_publication, validate_structure,
+    validate_for_publication, validate_pdk_descriptor, validate_structure,
 };
 use physical_interface_rust_proto::ledare::{
     ChildInterfaceDigest, ExpectedInterfaceIdentity, InterfaceCheckEntry, InterfaceCheckEntryKind,
@@ -674,19 +674,8 @@ fn validate_checked_child(
             child.field, expected.pdk, pdk
         ));
     }
-    validate_child_interface(&c_iface, &c_tree, &expected)
+    validate_child_interface(&c_iface, &c_tree, &expected, Some(pdk_rules_digest))
         .map_err(|e| format!("child `{}`: {e}", child.field))?;
-
-    let c_id = c_iface
-        .identity
-        .as_option()
-        .ok_or_else(|| format!("child `{}` interface missing identity", child.field))?;
-    if c_id.pdk_rules_digest != pdk_rules_digest {
-        return Err(format!(
-            "child `{}` ({}) pdk_rules_digest {} does not match parent PDK descriptor digest {}",
-            child.field, child.target_label, c_id.pdk_rules_digest, pdk_rules_digest
-        ));
-    }
 
     Ok((
         expected.top_cell,
@@ -747,6 +736,13 @@ fn run_emit(args: &[String]) -> Result<(), String> {
 
     let cells_bytes = read_bytes(cells_path)?;
     let tree = Tree::read(cells_bytes).map_err(|e| format!("{cells_path}: {e}"))?;
+    if tree.library().pdk != pdk {
+        return Err(format!(
+            "{cells_path}: drawn cell library is on PDK {:?}, expected --pdk {:?}",
+            tree.library().pdk,
+            pdk
+        ));
+    }
     let circuit_bytes = read_bytes(circuit_path)?;
     let package = build_decode::decode::<Package>(&circuit_bytes)
         .map_err(|e| format!("{circuit_path}: {e}"))?;
@@ -781,7 +777,8 @@ fn run_emit(args: &[String]) -> Result<(), String> {
         .as_deref()
         .map(sha256_hex)
         .unwrap_or_default();
-    let pdk_rules_digest = sha256_hex(&pdk_desc_bytes);
+    let pdk_rules_digest = validate_pdk_descriptor(&pdk_desc_bytes, pdk)
+        .map_err(|e| format!("{pdk_desc_path}: {e}"))?;
     let circuit_digest = sha256_hex(&circuit_bytes);
     let declarations_digest = compute_declarations_digest(canonical_bindings.as_deref(), &authored);
 
@@ -830,10 +827,16 @@ fn run_emit(args: &[String]) -> Result<(), String> {
         Some(module::Body::Netlist(netlist)) => netlist.instances.as_slice(),
         _ => &[],
     };
-    let module_inst_by_name: BTreeMap<&str, &str> = module_instances
-        .iter()
-        .map(|i| (i.name.as_str(), i.module.as_str()))
-        .collect();
+    let mut module_inst_by_name: BTreeMap<&str, &str> = BTreeMap::new();
+    let mut duplicate_circuit_instances: BTreeSet<&str> = BTreeSet::new();
+    for inst in module_instances {
+        if module_inst_by_name
+            .insert(inst.name.as_str(), inst.module.as_str())
+            .is_some()
+        {
+            duplicate_circuit_instances.insert(inst.name.as_str());
+        }
+    }
 
     let mut entries: Vec<InterfaceCheckEntry> = Vec::new();
     let mut bindings_ok = true;
@@ -845,6 +848,34 @@ fn run_emit(args: &[String]) -> Result<(), String> {
     let mut placed_fields: BTreeSet<&str> = BTreeSet::new();
 
     if checked_mode {
+        if package.top != tree.library().top || top_module.name != tree.library().top {
+            bindings_ok = false;
+            entries.push(violated_entry(
+                "bindings:top_cell",
+                InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+                "bindings",
+                format!(
+                    "circuit top module {:?} (package.top {:?}) does not match drawn cell \
+                     library top {:?}",
+                    top_module.name,
+                    package.top,
+                    tree.library().top
+                ),
+            ));
+        }
+
+        for dup in &duplicate_circuit_instances {
+            bindings_ok = false;
+            entries.push(violated_entry(
+                format!("circuit:duplicate_instance:{dup}"),
+                InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
+                "child_bindings",
+                format!(
+                    "circuit top module `{}` declares duplicate instance `{dup}`",
+                    top_module.name
+                ),
+            ));
+        }
         for dup in &placed_scan.duplicates {
             children_ok = false;
             entries.push(violated_entry(
@@ -1372,7 +1403,19 @@ fn run_validate(args: &[String]) -> Result<(), String> {
     let cells_bytes = read_bytes(cells_path)?;
     let tree = Tree::read(cells_bytes).map_err(|e| format!("{cells_path}: {e}"))?;
     let pdk_desc_bytes = read_bytes(pdk_desc_path)?;
-    let pdk_rules_digest = sha256_hex(&pdk_desc_bytes);
+    let expected_pdk = flags
+        .get("--pdk")
+        .map(String::as_str)
+        .unwrap_or(tree.library().pdk.as_str());
+    if tree.library().pdk != expected_pdk {
+        return Err(format!(
+            "{cells_path}: drawn cell library is on PDK {:?}, expected --pdk {:?}",
+            tree.library().pdk,
+            expected_pdk
+        ));
+    }
+    let pdk_rules_digest = validate_pdk_descriptor(&pdk_desc_bytes, expected_pdk)
+        .map_err(|e| format!("{pdk_desc_path}: {e}"))?;
 
     let bindings = match flags.get("--bindings") {
         Some(path) => {
@@ -1481,6 +1524,13 @@ fn run_validate(args: &[String]) -> Result<(), String> {
     let mut bound_field_by_inst: BTreeMap<&str, &str> = BTreeMap::new();
     let mut placed_fields: BTreeSet<&str> = BTreeSet::new();
     if let Some(b) = bindings.as_ref() {
+        if b.module != tree.library().top {
+            return Err(format!(
+                "SchematicBindings module {:?} does not match drawn cell library top {:?}",
+                b.module,
+                tree.library().top
+            ));
+        }
         for ib in &b.instances {
             if bound_field_by_inst.contains_key(ib.name.as_str()) {
                 return Err(format!(

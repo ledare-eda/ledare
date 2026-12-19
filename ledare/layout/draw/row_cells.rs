@@ -170,7 +170,7 @@ pub fn resolve_child_instance_readonly(
             ));
         }
     }
-    children.of_module(instance, module, pdk)
+    children.binding_of_module(instance, module, pdk)
 }
 
 /// What the placement's request carries of the rows of cells that
