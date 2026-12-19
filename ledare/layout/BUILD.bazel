@@ -863,6 +863,7 @@ py_test(
         ":child_cells",
         ":errors",
         ":golden_py_pb2",
+        ":physical_interface_py_pb2",
         "//ledare:parameters_py_pb2",
         "//ledare:units_py_pb2",
         "//ledare/circuit:circuit_py_pb2",

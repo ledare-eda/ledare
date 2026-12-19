@@ -1184,10 +1184,25 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
     );
     validate_structure(&overlap_ok).expect("overlapping non-redundant any_of choices");
 
-    // 12. WholeForward on a multi-site port passes, rejects duplicate keys, and rejects
-    //     mixing with explicit Connect requirements.
+    // 12. WholeForward on a multi-site port passes when direct SiteOrigins and
+    //     site_keys declaration order match, and rejects missing origins,
+    //     reordered site_keys, duplicate keys, and mixing with Connect.
+    let mut wf_a = make_site("a", false);
+    wf_a.origins.push(SiteOrigin {
+        instance: "X1".to_string(),
+        port: "y".to_string(),
+        site_key: "a".to_string(),
+        ..Default::default()
+    });
+    let mut wf_b = make_site("b", false);
+    wf_b.origins.push(SiteOrigin {
+        instance: "X1".to_string(),
+        port: "y".to_string(),
+        site_key: "b".to_string(),
+        ..Default::default()
+    });
     let wf_ok = base_with_sites(
-        vec![make_site("a", false), make_site("b", false)],
+        vec![wf_a.clone(), wf_b.clone()],
         vec![Requirement {
             port: "y".to_string(),
             kind: Some(requirement::Kind::WholeForward(Box::new(
@@ -1203,6 +1218,46 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
         false,
     );
     validate_structure(&wf_ok).expect("whole_forward on multi-site port");
+
+    let wf_missing_origin = base_with_sites(
+        vec![make_site("a", false), wf_b.clone()],
+        vec![Requirement {
+            port: "y".to_string(),
+            kind: Some(requirement::Kind::WholeForward(Box::new(
+                WholeForwardRequirement {
+                    instance: "X1".to_string(),
+                    child_port: "y".to_string(),
+                    site_keys: vec!["a".to_string(), "b".to_string()],
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        }],
+        false,
+    );
+    let err = validate_structure(&wf_missing_origin)
+        .expect_err("whole_forward site omitting SiteOrigin must be rejected");
+    assert!(err.to_string().contains("SiteOrigin"), "{err}");
+
+    let wf_reordered_keys = base_with_sites(
+        vec![wf_a.clone(), wf_b.clone()],
+        vec![Requirement {
+            port: "y".to_string(),
+            kind: Some(requirement::Kind::WholeForward(Box::new(
+                WholeForwardRequirement {
+                    instance: "X1".to_string(),
+                    child_port: "y".to_string(),
+                    site_keys: vec!["b".to_string(), "a".to_string()],
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        }],
+        false,
+    );
+    let err = validate_structure(&wf_reordered_keys)
+        .expect_err("whole_forward site_keys out of port declaration order must be rejected");
+    assert!(err.to_string().contains("declaration order"), "{err}");
 
     let wf_dup = base_with_sites(
         vec![make_site("a", false), make_site("b", false)],
@@ -1292,7 +1347,7 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
     );
 
     let wf_duplicate = base_with_sites(
-        vec![make_site("a", false), make_site("b", false)],
+        vec![wf_a, wf_b],
         vec![
             Requirement {
                 port: "y".to_string(),
@@ -1324,9 +1379,16 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
     let err = validate_structure(&wf_duplicate).unwrap_err();
     assert!(err.to_string().contains("duplicate whole_forward"), "{err}");
 
-    // Single-unnamed-site port accepts WholeForward with [""] and rejects empty site_keys.
+    // Single-unnamed-site port accepts WholeForward with [""] and direct SiteOrigin, and rejects empty site_keys.
+    let mut wf_unnamed_site = make_site("", false);
+    wf_unnamed_site.origins.push(SiteOrigin {
+        instance: "X1".to_string(),
+        port: "y".to_string(),
+        site_key: String::new(),
+        ..Default::default()
+    });
     let wf_single_unnamed_ok = base_with_sites(
-        vec![make_site("", false)],
+        vec![wf_unnamed_site],
         vec![Requirement {
             port: "y".to_string(),
             kind: Some(requirement::Kind::WholeForward(Box::new(
@@ -1495,14 +1557,13 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
     assert!(err.to_string().contains("origin names `X1.s`"), "{err}");
 
     let mut wf_bad_site_origin = wf_single_unnamed_ok.clone();
-    wf_bad_site_origin.ports[0].sites[0].origins.push(
-        physical_interface_rust_proto::ledare::SiteOrigin {
+    wf_bad_site_origin.ports[0].sites[0].origins =
+        vec![physical_interface_rust_proto::ledare::SiteOrigin {
             instance: "X1".to_string(),
             port: "s".to_string(),
             site_key: String::new(),
             ..Default::default()
-        },
-    );
+        }];
     let err = validate_structure(&wf_bad_site_origin).unwrap_err();
     assert!(
         err.to_string().contains("contradictory origin `X1.s`"),
