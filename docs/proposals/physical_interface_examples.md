@@ -16,7 +16,10 @@ which stay with the assembly.
 In [the source](../../blocks/inverter/inverter.stk) the same supply column label
 has two conditional definitions. Its interface uses that label once. Keep the
 column widths chosen for a parent's vias. The buffer below exercises the m4
-connection in a real placement.
+connection in a real placement. Remove `edge = "top"` from the two
+[schematic ports](../../blocks/inverter/inverter.schi). Keep the top access
+promises in the guarantees below. The full input column also reaches the bottom.
+This implementation detail can change without breaking the promises.
 
 ```python
 layout(
@@ -29,6 +32,8 @@ layout(
         ],
         guarantees = [
             abut("left", "right"),
+            reaches("a", "top"),
+            reaches("y", "top"),
         ],
     ),
     frames = [
@@ -238,6 +243,12 @@ whole extension preserves the ground metal beyond the intermediate columns. The
 two bottom-plate groups expand through the actual connections, independently of
 the mirrored row.
 
+Move the assembly's schematic edges to the guarantees below. `positive` and
+`negative` are the assembly's own groups after the port group migration. For
+example, the check for `positive` visits `b0p` through `bdp`. A plate ending
+short of the bottom fails even if the other plates reach it. The two clock feeds
+must both reach the top under XC's forwarded policy.
+
 ```python
 layout(
     interface = interface(
@@ -262,6 +273,14 @@ layout(
             )),
         ],
         guarantees = [
+            reaches("topp", "bottom"),
+            reaches("topn", "bottom"),
+            reaches_group("positive", "bottom"),
+            reaches_group("negative", "bottom"),
+            reaches("clk", "top"),
+            reaches("clkb", "top"),
+            reaches("outp", "top"),
+            reaches("outn", "top"),
             continuable("vdd"),
             continuable("vss"),
         ],

@@ -137,6 +137,9 @@ forward_group(instance, group, *, without = [], when = True)
 union(first_access, second_access, *more_access)
 edge_part(run, edge) | run_at_end(run, edge) | between_joins(run, first, last)
 axis(mirror) | axis_of(instance_or_private_row, landmark)
+reaches(port, edge, *, when = True)
+reaches_group(group, edge, *, when = True)
+pins_at(positions)
 continuable(port, *, site = None, along = None, to = None, when = True)
 site(pin, key) -> named site in a filter or access expression
 site(pin) -> unnamed site in an access expression
@@ -203,11 +206,11 @@ coverage and duplicates as for a block, including variants where a crossing
 disappears. Keep the current ownership, symmetry and connectivity checks. A cut
 need not join every branch before returning it to the caller. Validate every
 individual site's connected support. Preserve the local checks of `abut`, allow
-`continuable` and named axes, and retain the existing ban on `pins_at` in
-subcells. Reject `requires_from_parent`. On an explicit private `port`,
-`optional_sites` controls bulk selection only. Require distinct known keys and
-at least one site in the default selection. No policy or open status is inferred
-at a private cut.
+`reaches`, `continuable` and named axes, and retain the existing ban on
+`pins_at` in subcells. Reject `requires_from_parent`. On an explicit private
+`port`, `optional_sites` defines which sites bulk selection omits. Require
+distinct known keys and at least one site in the default selection. No policy or
+open status is inferred at a private cut.
 
 Allow `forward` and `forward_group` in the same list as `port`. Look up the
 direct schematic instance of the owning block. It must occur inside this
@@ -296,8 +299,8 @@ For block ports each supplied requirement list is nonempty. Within each list,
 including `optional_sites`, require distinct known site names. Optional sites
 must be disjoint from all requirements. Together the lists must cover the active
 sites. Reject marking every site optional. Optional sites still need metal
-support, edge checks and electrical connectivity. Only a named request selects
-one for routing.
+support and electrical connectivity. Check any positions or continuations
+declared for them. Only a named request selects one for routing.
 
 Check redundancy **by site name before placement**. Expand `all_of` into
 singleton choices and keep each `any_of` as one choice. Reject equal choices or
@@ -324,6 +327,145 @@ For a multi-site port missing its entire policy, show both `all_sites = True`
 and an explicit `any_of` listing the available names. If some sites are marked
 optional, suggest lists over the remaining names instead. Do not select a policy
 automatically.
+
+### Edge intervals and positions
+
+Use one operation for both checks. Intersect the exact access region of **one
+site** with the named side of the final local cell box. Project onto x for top
+or bottom, y for left or right. Drop isolated points. Merge overlapping or
+touching intervals into maximal intervals. Never merge different sites, follow
+connected metal beyond the published region or use a label rectangle to fill a
+gap. Transform the intervals with the instance for inspection. Check a wrapper's
+exports against its own outline.
+
+**Reach.** Resolve `reaches(port, edge)` against the active interface. Use local
+`"left"`, `"right"`, `"top"` or `"bottom"`. Validate the policy first. Work with
+the declared choices **before** replacing sites with components. A site reaches
+a side if it has a nonempty interval there.
+
+1. For a single site require that site. Expand `all_of` and `all_sites` into
+   singleton choices. Keep each `any_of` as one choice. Use the original policy
+   for a whole forward.
+2. Require at least one reaching site in **each** choice. Optional sites cannot
+   rescue a missing feed. This test is independent of whether the port can be
+   left open and whether a future parent uses the promised side.
+3. For each missing choice show the port, edge, alternatives, sides they
+   actually reach and the requirement's source. For each passing choice keep all
+   reaching alternatives in the report. Never select one for routing. Check
+   multiple promised sides independently.
+
+For `reaches_group` expand the block's own schematic group in declaration order.
+Reject unknown groups and duplicate active (port, edge) guarantees, including
+collisions with explicit lines. Keep the group and failing member in
+diagnostics. In scripts the same calls are guarantee entries with ordinary
+script control flow. A private cut has no groups or feed policy of its own.
+There `reaches` promises that **every default contact** of the cut port reaches
+the side, exactly what an unfiltered caller takes. This checks geometry only and
+creates no connection requirement.
+
+**Position.** Extend [EdgePin](../../ledare/parameters.proto), keeping `port`
+and `at` at fields 1 and 2. Require an explicit side in `edge` (field 3). Reject
+unspecified and unknown values. Add an optional string `site` (field 4). An
+absent key resolves only on a sole site, including a sole named site. Reject an
+empty, stale or ambiguous key. Resolve before checking uniqueness across calls
+by (port, site, edge). A site can be optional. An entry does not change bulk
+selection. Keep the current
+[top-level parameter check](../../ledare/layout/rows/stated_parameters.rs) and
+require all entries to be used. Keep the existing units, grid check and local
+origin. A local `pins_at` statement and one in `guarantees` have identical solve
+and verification semantics. Only the latter publishes positions. Private layout
+subcells still take no `pins_at`.
+
+For the selected site and edge, **one maximal interval** must have
+`lo + hi == 2 * at` in integer nm. Use wide arithmetic without rounding. For
+example, adjoining pieces [0, 100] and [100, 300] give one centre at 150 nm. Two
+arms of a U at [0, 100] and [200, 300] accept 50 or 250 nm, never 150 nm. If
+those arms are separate sites, a position on one cannot be satisfied by the
+other. The author can name separate sites to control both positions. An odd sum
+cannot satisfy an integer position.
+
+- Carry the resolved key and side through Stick, scripts, expansion,
+  [PinPosition](../../ledare/layout/routing/lowering/lowering.proto) and
+  [request validation](../../ledare/layout/routing/lowering/values/messages.rs).
+  Replace uniqueness by port and the separate schematic edge lookup. Bind each
+  position to the selected contributions before solving.
+- For a single straight end reuse the existing
+  [boundary anchor](../../ledare/layout/routing/lowering/passes/graph_rows.rs).
+  For a compound end constrain the extremes of one connected interval, allowing
+  alternative intervals in the solve. Require coverage between the extremes and
+  exclude extending neighbours on the same site. Do not constrain every backing
+  piece to the same centre. A forwarded site's geometry moves with its
+  placement. Constrain available placement variables or check fixed positions.
+  Never move a wire inside a solved child.
+- Independently recompute the intervals after finishing in
+  [pinning](../../ledare/layout/finish/pinning.rs). Report missing access
+  separately from a misplaced centre. Show the port, key, side, expected
+  coordinate, actual intervals and declaration. Retain the selected interval in
+  the report. Keep extraction points and simulation weights unchanged.
+
+Test both declaration paths with the
+[StrongARM positions](physical_interface.md#positioning-a-particular-site), an
+empty variant, keys exchanged, two sides of one site, a redundant explicit key
+on a second entry for the same sole site, a mirrored wrapper and a quarter turn.
+Split, overlap and permute the rectangles of one site. Compare the solver with
+enumeration of small on-grid placements, including a case where only the second
+interval can meet the target.
+
+### Migrating schematic edges
+
+The [earlier decision](../internal/decisions/layout_library.md) used the
+schematic to preserve edge intent across layout changes. The authored interface
+now has its own checked promises. Retire the schematic field without deriving
+replacements from the drawn pins. An incidentally exposed edge is not a promise.
+A schematic-only reader loses the ability to ask about edges before the layout
+is available.
+
+1. Remove `edge` from port constructors in both schematic languages, readers,
+   formatting, validation and the Python API including `Block.edges`. Reserve
+   field 4 and the name `edge` on [Port](../../ledare/circuit/circuit.proto).
+   Keep the edge enum values used by abutment and routing. Removing the field
+   must not renumber physical sides. Reject the old keyword with a migration
+   diagnostic. Rebuild circuit and layout artifacts together.
+2. In the
+   [port group implementation](https://github.com/ledare-eda/ledare/pull/546)
+   remove `.edge` from child port records, both grouped and flat, and from the
+   block and instance group records in procedural layouts. Update Stick facts,
+   printers, viewers, tests and guides. Preserve membership, order, local names,
+   connected nets, pin selectors and complement relationships. A group can still
+   be read before placement. Read promised sides from the bound physical
+   interface. Keep schematic symbol placement, including the sides of symbols,
+   independent.
+3. Review the six in-tree block schematics with edge declarations. Keep the
+   inverter's two top promises, the StrongARM's clock, output and input sides,
+   the Miller OTA's input and bias sides, and the resistor preamp's signal and
+   bias sides. Review both GF180 bias columns together against the chosen Miller
+   policy. Use `reaches_group("controls", "bottom")` alongside the current DAC's
+   individual promises. For the DAC comparator use the
+   [complete assembly](physical_interface_examples.md#dac-comparator). Audit
+   downstream drivers, generated fixtures, and the StrongARM test that reads
+   `.edges`. Preserve stricter block-specific tests. Distinguish a side promised
+   across variants from one the present implementation happens to expose. Update
+   parameter files, variants and examples together. Add `BOTTOM` to both
+   StrongARM inputs, keeping ±590 nm on GF180 and ±650 nm on Sky130.
+4. Removing a port field can change module hashes and descendant references.
+   Compare geometry and extraction after mapping changed cell names. Keep the
+   one-layout-per-module check within each hierarchy. Two modules once
+   distinguished only by their schematic edges can now coincide. Test that
+   different drawings of the same resulting module still conflict when placed
+   together. Report both origins. Never pick one by load order. Where drawings
+   agree, bind promises by target and placement, including for equal cells with
+   different guarantees. Vary only a guarantee and check that interface
+   consumers rerun without changing circuit identity.
+
+**Migration check.** I compared the published pin rectangles in the existing
+`_cells.binpb` files with the sides of the corresponding layout golden boxes.
+The sample covers both PDKs for the inverter, current DAC, Miller OTA, StrongARM
+(both output crossings) and DAC comparator, plus the Sky130 resistor preamp.
+Across 13 drawings, 95 port occurrences had edge declarations. All 102 pin
+rectangles on those ports reached the stated edge, including both clock feeds.
+The StrongARM's clock centres were ±6,445 nm on GF180 and ±4,920 nm on Sky130 in
+both variants. These are measurements of the old drawings. Repeat after choosing
+sites and policies and solving with the new constraints.
 
 ### Selecting one region
 
@@ -899,8 +1041,8 @@ a loop over raw pin records.
 
 The array can meet the comparator and still forward `XP.top`. The public site
 carries the connection from the seam to the array's other end. Keep the
-[existing DAC seam](../../blocks/dac_comparator/README.md), schematic edge rule
-and extraction points. The comparator input terminates inside.
+[existing DAC seam](../../blocks/dac_comparator/README.md), assembly edge
+guarantees and extraction points. The comparator input terminates inside.
 
 Publish the wrapper's requirements and open status to the next parent. A wrapper
 may require more feeds than its children need. Store how it covered its children
@@ -1140,12 +1282,9 @@ reason the simplified experiment cannot serve as a standalone landing checker.
   in empty space. Use only [declared continuations](#resolving-continuations)
   for extending placed sites. The middle of the checked strip can differ from
   the midpoint of the site's bounds.
-- Keep [`pins_at` at port scope](../../ledare/layout/finish/pinning.rs). At
-  least one actual exported pin reaching the declared edge must be centred at
-  the stated coordinate. Preserve the backing pins and current lowering
-  constraints. Neither a site's bounding box nor the average of two ends
-  substitutes for a pin. Test a bent strap and two ends on the same edge with
-  just one at the stated position. Defer naming a particular site in `pins_at`.
+- Use [edge intervals and positions](#edge-intervals-and-positions) for both
+  `reaches` and `pins_at`. Verify positions against the selected site even on a
+  port with several sites on one edge.
 - Compare exact transformed regions for symmetry, independent of subdivision.
   Reflect a U and test both an equivalent split crossbar and a missing leg. Use
   the same geometry for scripts and Stick.
@@ -1179,10 +1318,13 @@ port. Record each contributing child site by direct instance, port and site key.
 A union can have several origins. Follow those references across interfaces on
 demand. Copy group order and membership from the bound schematic for standalone
 readers. Never author it twice. Retain the original requirement's source for
-diagnostics. A whole forward preserves optionality. A new port declares its own
-optional sites. Recompute the open status in either case. Keep identities
-independent of rectangle order. Keep report evidence out of these records even
-when the two are emitted by the same program.
+diagnostics. Store each published `reaches` as a port and local side after group
+expansion, and each published position with its resolved site, side and
+coordinate. Keep source group and interval witnesses in the report. A whole
+forward preserves optionality. A new port declares its own optional sites.
+Recompute the open status in either case. Keep identities independent of
+rectangle order. Keep report evidence out of these records even when the two are
+emitted by the same program.
 
 For example, the wrapper changes `X.vdd` into `vdd`. The two records below show
 the reference fields only. Each site also carries transformed support.

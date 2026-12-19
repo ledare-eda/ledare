@@ -31,9 +31,9 @@ Start with [the inverter](../../blocks/inverter/inverter.stk). Its author
 already sizes the pin columns for the pads of vias that **another block** will
 draw. Its [buffer](../../blocks/buffer/buffer.stk) places two inverters and
 joins their pins from m4. The inverter checks that its exported columns exist on
-the right nets and that it can abut its neighbours. The buffer checks whether
-its m4 route fits both instances. Keep the buffer as a test of that use of the
-inverter.
+the right nets, that its signal pins reach the top and that it can abut its
+neighbours. The buffer checks whether its m4 route fits both instances. Keep the
+buffer as a test of that use of the inverter.
 
 ```python
 layout(
@@ -46,6 +46,8 @@ layout(
         ],
         guarantees = [
             abut("left", "right"),
+            reaches("a", "top"),
+            reaches("y", "top"),
         ],
     ),
     frames = [
@@ -79,6 +81,8 @@ The interface can come first because Stick already knows a thing above its
 label. A layoutless block has no physical interface. Each
 [private subcell](#private-subcells) declares the same physical access for the
 nets crossing its cut. Only blocks impose wiring requirements on their parents.
+Schematic ports keep their logical roles and groups. Their
+[edge promises](#promising-access-at-an-edge) move into `guarantees`.
 
 ### Why only two dictionaries?
 
@@ -457,9 +461,9 @@ obstructs a route. Whole forwards, script enumeration and the viewer retain
   instructs the router to pick a site.
 - Require exactly one port entry for every schematic port in each variant,
   including forwarded ones. Reject extra exports and supports on the wrong net.
-  Keep schematic edge commitments. Each region needs actual metal of that port
-  and layer. A GDS label rectangle can be narrower than the run. Never widen
-  access by following arbitrary connected metal.
+  Each region needs actual metal of that port and layer. A GDS label rectangle
+  can be narrower than the run. Never widen access by following arbitrary
+  connected metal.
 
 **`connect` describes how to wire a pin when used.** A parent using
 [`outn = no_connect()`](../schematic_scripts.md) can still leave an unused
@@ -494,6 +498,7 @@ time of checking determines where a declaration belongs.
 | Declaration | Where it belongs |
 | -- | -- |
 | `abut` at a block or subcell boundary | `guarantees`. The parent placer already relies on this promise |
+| `reaches` and `reaches_group` | `guarantees`. Check the published sites against the local outline |
 | `pins_at` | `statements` for a local check or `guarantees` to publish the checked property |
 | `connect` | `requires_from_parent`. Check the placement or carry the duty forward |
 | `continuable` | `guarantees`. The caller decides whether to use the offered end |
@@ -532,6 +537,97 @@ in the assembly and check its finished geometry there. The
 [solver study](physical_interface_checks.md#routing-to-a-site) explains why this
 proposal omits a standalone landing search and a public query for all legal
 positions.
+
+### Promising access at an edge
+
+Move the
+[schematic port's `edge`](../layout.md#pins-and-the-edges-a-parent-joins) to the
+physical interface. In the schematic write `out("y")`. In the inverter above,
+`port("y", y_pin)` exposes the whole output column and `reaches("y", "top")`
+promises that the column reaches the top. The buffer can still land partway up
+the column. A parent needing a particular seam uses `meet` and checks the actual
+placement.
+
+**The child must offer enough sites on that edge to meet every feed requirement
+of the port.** Take just the sites with metal along the named edge. Could the
+parent fulfil the port's `connect` declarations using those sites alone? Check
+this on each finished variant, even without a parent. The test promises neither
+a route nor a legal via.
+
+Suppose the left feed reaches the top and the right feed reaches the bottom.
+
+```python
+interface = interface(
+    ports = [
+        port("vdd", sites = {
+            "left": edge_part(left_feed, "top"),
+            "right": edge_part(right_feed, "bottom"),
+        }),
+    ],
+    guarantees = [reaches("vdd", "top")],
+    requires_from_parent = [
+        connect("vdd", any_of = ["left", "right"]),
+    ],
+)
+```
+
+This passes. Change `any_of` to `all_of` and the promise fails because the right
+feed is missing at the top. A bank with one `any_of` per bit needs at least one
+top site **per bit**. Optional rail ends can face other sides and cannot
+substitute for a required feed.
+
+In the original example both `reaches("vdd", "top")` and
+`reaches("vdd", "bottom")` can hold. Each side must suffice independently. If
+the design needs a feed from each of two sides together, publish the two sites
+and require both. Omit a promise that either side alone suffices. With no
+`reaches`, the parent still sees the actual geometry.
+
+On a private cut, `reaches` checks all sites included by default in `contacts`
+on that port. The cut has no connection policy of its own. Optional sites remain
+available by name.
+
+Why keep an explicit promise when `edge_part` can already select the end of a
+wire? A promise can survive replacement of the wire, a change in the number of
+sites or a rewrite as a wrapper. Forwarding a child's column may leave it short
+of the wrapper's new boundary. Recheck the promise there. An author who only
+wants to export the current end can just use `edge_part`.
+
+The [original rationale](../internal/decisions/layout_library.md) still applies
+to sweeps. Shortening a pin can improve capacitance while losing the intended
+access. Keep the promise fixed across those variants. Putting it beside the
+sites and feed policy lets the check use both, without teaching the schematic
+about either.
+
+### Positioning a particular site
+
+Keep `pins_at(p().pins)`. Move the edge into each `EdgePin` and let it name a
+site. Here are the
+[GF180 StrongARM input positions](../../blocks/strongarm/parameters/gf180mcuD.txtpb)
+in the proposed format, followed by two extra positions a variant could fix for
+a mating clock connection.
+
+```textproto
+pins { port: "inp"  edge: BOTTOM at { nm: -590 } }
+pins { port: "inn"  edge: BOTTOM at { nm: 590 } }
+pins { port: "clkb" site: "left"  edge: TOP at { nm: -6445 } }
+pins { port: "clkb" site: "right" edge: TOP at { nm: 6445 } }
+```
+
+The clock positions are the
+[measured centres](physical_interface_checks.md#migrating-schematic-edges) on
+the current GF180 drawing. Keep the base design free to move them. A multi-site
+port requires the site name. It can be omitted for a sole site. Give at most one
+position per port, resolved site and edge. Use local x on top and bottom, local
+y on left and right. A through site can have a position at each end.
+
+A position constrains the child's own solve and requires the selected site to
+reach that edge. It says nothing about the other feeds. A position on an
+optional site leaves it optional. Neither `pins_at` nor `reaches` needs the
+other. Publish positions in `guarantees` when a parent can rely on them. Use the
+same call in `statements` for a local constraint within a block. Private layout
+subcells still have no parameterised `pins_at`. See
+[edge intervals and positions](physical_interface_checks.md#edge-intervals-and-positions)
+for irregular sites and migration.
 
 ### Continuing a conductor
 
@@ -686,6 +782,12 @@ interface = interface(
     ],
     guarantees = [
         abut("top", "bottom", "left", "right"),
+        reaches("inp", "bottom"),
+        reaches("inn", "bottom"),
+        reaches("clk", "top"),
+        reaches("clkb", "top"),
+        reaches("outp", "top"),
+        reaches("outn", "top"),
         pins_at(p().pins),
         continuable("vdd"),
         continuable("vss"),
@@ -695,6 +797,11 @@ interface = interface(
     ],
 )
 ```
+
+Here the `reaches` declarations make the intended sides explicit even when a
+variant leaves `pins` empty. The `edge_part` expressions already enforce those
+sides in this implementation. The assembly checks its own
+[forwarded ports](physical_interface_examples.md#dac-comparator) afresh.
 
 The [assembly](../../blocks/dac_comparator/dac_comparator.stk) owns these
 implementation statements.
@@ -765,6 +872,13 @@ ports = [
     ...
 ]
 ```
+
+To keep the assembly's promise as the bit count varies, use
+`reaches_group("positive", "bottom")` and `reaches_group("negative", "bottom")`
+in `guarantees`. Each expands to one `reaches` per **local schematic port** in
+that group. The source group on XP and XN is `bottom_plates`. Check each
+destination separately, even after mirroring. The separate spelling keeps a
+group distinct from a port of the same name.
 
 Use the schematic instance map to export `XP.b0` as `b0p` and `XN.b0` as `b0n`,
 and likewise through the dummy plate. Reject collisions and missing ports before
@@ -990,6 +1104,12 @@ of colour.
 [The implementation study](physical_interface_checks.md#drawing-a-boundary)
 covers how to place these features in the existing scene.
 
+For `reaches`, mark the promised side and highlight the intervals that satisfy
+each feed. Show the missing choice on failure. Draw a tick for a published
+`pins_at` position on the selected site. In the inspector distinguish observed
+contact with the outline from an authored promise. Transform the ticks and sides
+with the instance. Keep local constraints in the child's implementation view.
+
 Mark continuable ends with short outward arrows at the conductor's actual width.
 Distinguish an offered end from an extension the parent uses. Inspect its layer,
 strip, width and directions before and after placement. For a private subcell
@@ -1057,11 +1177,11 @@ check result. Reject `abut` outside `guarantees` at either boundary.
 
 ## Delivery and acceptance
 
-Implement
-[ordered schematic port groups](https://github.com/ledare-eda/ledare/pull/543)
-first. That project supplies membership, order, queries and review in the
-existing views. This one adds site-aware forwarding and the Interface
-projection.
+Build on
+[ordered schematic port groups](https://github.com/ledare-eda/ledare/pull/543),
+including the [layout queries](https://github.com/ledare-eda/ledare/pull/546)
+and [viewer support](https://github.com/ledare-eda/ledare/pull/552). This one
+adds site-aware forwarding and the Interface projection.
 
 Each step should be reviewable on its own. Update the relevant decisions, public
 language references and examples with the implementation of each step. Take the
@@ -1087,6 +1207,9 @@ language while it is still easy to change.
    - **2c.** Resolve continuations from contacts and terminals in the shared
      routing graph. Check the StrongARM and DAC assembly, including ordinary
      landings on sites with an unused offer.
+   - **2d.** Add `reaches`, group expansion and site-specific `pins_at`. Use the
+     same edge intervals in both languages and the viewer. Keep the existing
+     single-wire position tests and add the two clock positions.
 3. **Forward and check.** Add attachment validation, bank exports, open-port
    derivation and diagnostics by net, occurrence and requirement. Compare the
    component test to exhaustive hookups on small assemblies. Exercise both
@@ -1104,12 +1227,15 @@ language while it is still easy to change.
    electrical results even when child metal is unchanged. The old reader can
    coexist during development. Give old layouts no inferred policy or interim
    interface format. Switch each hierarchy to checked interfaces with its
-   dependencies. Remove inline Stick `pin` and `pass_through` in blocks and
-   private subcells together. Replace each use of automatic rail detection with
-   a reviewed offer and request where the route needs continuation. Migrate
-   procedural segment flags to requesting terminals and check which pieces
-   continue. Audit all 89 `pass_through` calls counted in `ledare`,
-   edge-filtered copies and single-ended tap rail exports. Run
+   dependencies.
+   [Migrate schematic edges](physical_interface_checks.md#migrating-schematic-edges)
+   and the group record APIs with their readers. Review cell names and
+   same-module conflicts as well as geometry. Remove inline Stick `pin` and
+   `pass_through` in blocks and private subcells together. Replace each use of
+   automatic rail detection with a reviewed offer and request where the route
+   needs continuation. Migrate procedural segment flags to requesting terminals
+   and check which pieces continue. Audit all 89 `pass_through` calls counted in
+   `ledare`, edge-filtered copies and single-ended tap rail exports. Run
    `//ledare/layout/stick:procedural_comparisons_test` including the paired
    tiles.
 6. **Review and qualify.** Build the three projections with shared identity.
@@ -1141,6 +1267,13 @@ language while it is still easy to change.
   feeding the rails alone fails. Adding optional ends leaves bulk contacts
   unchanged. Select one explicitly alongside a bare pin. Verify whole forwards
   retain both ends. Reject redundant choices. Exercise a one-site variant.
+- **Edges and positions.** Move one clock site off the top. Require a failure
+  with both feeds mandatory and a pass with either sufficient. Test a missing
+  feed in one group member and an optional site reaching the edge alone. Bury a
+  forwarded pin by enlarging its wrapper. Check that the child still passes.
+  Swap two named positions, split a backing rectangle, and try a misplaced end
+  on a through site. Check private and published positions against the same
+  geometry.
 - **Unused outputs.** Add a second site to the
   [open output fixture](../../ledare/tests/script_layout_test/open_pin.schi.star).
   Leave the output open directly and through a wrapper. Contrast a forward that
