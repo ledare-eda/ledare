@@ -18,7 +18,7 @@ use std::fmt;
 
 use geometry::{Rect, Transform};
 use physical_interface_rust_proto::ledare::{
-    CanonicalRegion, RegionSlab, YInterval as YIntervalPb,
+    Axis, CanonicalRegion, RegionSlab, YInterval as YIntervalPb,
 };
 
 /// A non-empty vertical interval `[y0, y1]` in integer nm (`y0 < y1`).
@@ -244,6 +244,158 @@ impl Region {
             }
         }
         true
+    }
+
+    /// Whether this region forms one edge-connected component: two canonical
+    /// rectangles connect iff they share an edge of positive length (corner
+    /// touches do not connect). Empty regions return `false`.
+    pub fn is_connected(&self) -> bool {
+        let total = self.rect_count();
+        if total == 0 {
+            return false;
+        }
+        if total == 1 {
+            return true;
+        }
+        let mut parent: Vec<usize> = (0..total).collect();
+        fn find(parent: &mut [usize], mut x: usize) -> usize {
+            while parent[x] != x {
+                parent[x] = parent[parent[x]];
+                x = parent[x];
+            }
+            x
+        }
+        let mut slab_offsets: Vec<usize> = Vec::with_capacity(self.slabs.len());
+        let mut offset = 0usize;
+        for slab in &self.slabs {
+            slab_offsets.push(offset);
+            offset += slab.y_intervals.len();
+        }
+        for s in 0..self.slabs.len().saturating_sub(1) {
+            let left = &self.slabs[s];
+            let right = &self.slabs[s + 1];
+            if left.x1 != right.x0 {
+                continue;
+            }
+            let left_off = slab_offsets[s];
+            let right_off = slab_offsets[s + 1];
+            let mut i = 0usize;
+            let mut j = 0usize;
+            while i < left.y_intervals.len() && j < right.y_intervals.len() {
+                let a = left.y_intervals[i];
+                let b = right.y_intervals[j];
+                if a.y0.max(b.y0) < a.y1.min(b.y1) {
+                    let ra = find(&mut parent, left_off + i);
+                    let rb = find(&mut parent, right_off + j);
+                    if ra != rb {
+                        parent[rb] = ra;
+                    }
+                }
+                if a.y1 < b.y1 {
+                    i += 1;
+                } else {
+                    j += 1;
+                }
+            }
+        }
+        let root0 = find(&mut parent, 0);
+        (1..total).all(|k| find(&mut parent, k) == root0)
+    }
+
+    /// Whether the open interiors of `self` and `other` intersect (strict
+    /// positive overlap on both axes; shared boundary edges do not count).
+    pub fn overlaps_interior(&self, other: &Self) -> bool {
+        let mut i = 0usize;
+        let mut j = 0usize;
+        while i < self.slabs.len() && j < other.slabs.len() {
+            let a = &self.slabs[i];
+            let b = &other.slabs[j];
+            if a.x0.max(b.x0) < a.x1.min(b.x1) {
+                let mut ia = 0usize;
+                let mut ib = 0usize;
+                while ia < a.y_intervals.len() && ib < b.y_intervals.len() {
+                    let ya = a.y_intervals[ia];
+                    let yb = b.y_intervals[ib];
+                    if ya.y0.max(yb.y0) < ya.y1.min(yb.y1) {
+                        return true;
+                    }
+                    if ya.y1 < yb.y1 {
+                        ia += 1;
+                    } else {
+                        ib += 1;
+                    }
+                }
+            }
+            if a.x1 < b.x1 {
+                i += 1;
+            } else {
+                j += 1;
+            }
+        }
+        false
+    }
+
+    /// Computes the unique maximal continuous full-width strip contained in
+    /// `self` along `orientation` that contains `strip` and keeps its
+    /// transverse edges fixed. Returns `None` if `strip` is not contained in
+    /// `self` or `orientation` is unspecified.
+    pub fn maximal_strip(&self, orientation: Axis, strip: &Rect) -> Option<Rect> {
+        if !self.contains_rect(strip) {
+            return None;
+        }
+        match orientation {
+            Axis::AXIS_VERTICAL => {
+                let start = self.slabs.partition_point(|slab| slab.x1 <= strip.x0);
+                let mut y0 = i64::MIN;
+                let mut y1 = i64::MAX;
+                let mut saw_any = false;
+                for slab in &self.slabs[start..] {
+                    if slab.x0 >= strip.x1 {
+                        break;
+                    }
+                    let iv = slab
+                        .y_intervals
+                        .iter()
+                        .find(|iv| iv.y0 <= strip.y0 && iv.y1 >= strip.y1)?;
+                    y0 = y0.max(iv.y0);
+                    y1 = y1.min(iv.y1);
+                    saw_any = true;
+                }
+                if !saw_any || y0 >= y1 {
+                    return None;
+                }
+                Some(Rect::new(strip.x0, y0, strip.x1, y1))
+            }
+            Axis::AXIS_HORIZONTAL => {
+                let mut lo = self.slabs.partition_point(|slab| slab.x1 <= strip.x0);
+                if lo >= self.slabs.len() || self.slabs[lo].x0 > strip.x0 {
+                    return None;
+                }
+                let mut hi = lo;
+                while hi + 1 < self.slabs.len() && self.slabs[hi].x1 < strip.x1 {
+                    hi += 1;
+                }
+                while lo > 0
+                    && self.slabs[lo - 1].x1 == self.slabs[lo].x0
+                    && slab_contains_y_interval(&self.slabs[lo - 1].y_intervals, strip.y0, strip.y1)
+                {
+                    lo -= 1;
+                }
+                while hi + 1 < self.slabs.len()
+                    && self.slabs[hi].x1 == self.slabs[hi + 1].x0
+                    && slab_contains_y_interval(&self.slabs[hi + 1].y_intervals, strip.y0, strip.y1)
+                {
+                    hi += 1;
+                }
+                Some(Rect::new(
+                    self.slabs[lo].x0,
+                    strip.y0,
+                    self.slabs[hi].x1,
+                    strip.y1,
+                ))
+            }
+            Axis::AXIS_UNSPECIFIED => None,
+        }
     }
 
     /// Transforms this region by any orthogonal [`Transform`] (all 8

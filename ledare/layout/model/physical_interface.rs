@@ -430,6 +430,7 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
             )));
         }
 
+        let mut sites_by_layer: HashMap<&str, Vec<(&str, Region)>> = HashMap::new();
         for site in &port.sites {
             if !port.single_unnamed_site && site.key.is_empty() {
                 return Err(InterfaceError::Malformed(format!(
@@ -448,7 +449,20 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
             } else {
                 active_sites.insert(site.key.as_str());
             }
-            validate_site(&port.name, site, outline_rect, !identity.unchecked)?;
+            let region = validate_site(&port.name, site, outline_rect, !identity.unchecked)?;
+            if !identity.unchecked {
+                let same_layer = sites_by_layer.entry(site.layer.as_str()).or_default();
+                for (prev_key, prev_region) in same_layer.iter() {
+                    if prev_region.overlaps_interior(&region) {
+                        return Err(InterfaceError::Malformed(format!(
+                            "port `{}` sites `{prev_key}` and `{}` have intersecting interiors on \
+                             layer `{}`",
+                            port.name, site.key, site.layer
+                        )));
+                    }
+                }
+                same_layer.push((site.key.as_str(), region));
+            }
         }
         if !identity.unchecked && !port.sites.is_empty() && active_sites.is_empty() {
             return Err(InterfaceError::Malformed(format!(
@@ -839,7 +853,7 @@ fn validate_site(
     site: &Site,
     outline: Rect,
     checked: bool,
-) -> Result<(), InterfaceError> {
+) -> Result<Region, InterfaceError> {
     if site.layer.is_empty() {
         return Err(InterfaceError::Malformed(format!(
             "site `{}` on port `{port_name}` has empty layer",
@@ -861,6 +875,12 @@ fn validate_site(
     if region.is_empty() {
         return Err(InterfaceError::Malformed(format!(
             "site `{}` on port `{port_name}` has an empty region",
+            site.key
+        )));
+    }
+    if checked && !region.is_connected() {
+        return Err(InterfaceError::Malformed(format!(
+            "site `{}` on port `{port_name}` region is disconnected",
             site.key
         )));
     }
@@ -929,7 +949,7 @@ fn validate_site(
             )));
         }
     }
-    Ok(())
+    Ok(region)
 }
 
 fn validate_designated(
@@ -955,6 +975,13 @@ fn validate_designated(
         return Err(InterfaceError::Malformed(format!(
             "designated conductor {strip} on port `{port_name}` site `{site_key}` is not \
              contained in the site's region"
+        )));
+    }
+    let maximal = region.maximal_strip(orientation, &strip);
+    if maximal != Some(strip) {
+        return Err(InterfaceError::Malformed(format!(
+            "designated conductor {strip} on port `{port_name}` site `{site_key}` is not the \
+             maximal continuous full-width strip in the site's region (maximal is {maximal:?})"
         )));
     }
     if designated.mating_ends.len() > 2 {

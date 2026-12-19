@@ -482,6 +482,7 @@ fn policy_only_change_on_identical_cells_invalidates_child_and_parent_digests() 
         format!("--report={child_rep_a}"),
         format!("--cells={child_cells}"),
         format!("--circuit={child_circuit}"),
+        format!("--authored-interface={policy_a}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={child_bindings}"),
         s("--target-label=@@//blocks/child:child"),
@@ -514,6 +515,7 @@ fn policy_only_change_on_identical_cells_invalidates_child_and_parent_digests() 
         format!("--report={child_rep_b}"),
         format!("--cells={child_cells}"),
         format!("--circuit={child_circuit}"),
+        format!("--authored-interface={policy_b}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={child_bindings}"),
         s("--target-label=@@//blocks/child:child"),
@@ -580,7 +582,7 @@ fn policy_only_change_on_identical_cells_invalidates_child_and_parent_digests() 
         format!("--pdk-descriptor={pdk_desc}"),
         s("--target-label=@@//blocks/parent:parent"),
         s("--pdk=sky130A"),
-        format!("--child=stage|@@//blocks/child:child|{child_cells}|{child_pub_a}|{child_id_a}"),
+        format!("--child=stage|{child_cells}|{child_pub_a}|{child_id_a}|@@//blocks/child:child"),
         format!("--candidate={parent_cand_a}"),
         format!("--report={parent_rep_a}"),
     ])
@@ -593,7 +595,7 @@ fn policy_only_change_on_identical_cells_invalidates_child_and_parent_digests() 
         format!("--circuit={parent_circuit}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={parent_bindings}"),
-        format!("--child=stage|@@//blocks/child:child|{child_cells}|{child_pub_a}|{child_id_a}"),
+        format!("--child=stage|{child_cells}|{child_pub_a}|{child_id_a}|@@//blocks/child:child"),
         format!("--output={parent_pub_a}"),
         format!("--output-identity={parent_id_a}"),
     ])
@@ -611,7 +613,7 @@ fn policy_only_change_on_identical_cells_invalidates_child_and_parent_digests() 
         format!("--pdk-descriptor={pdk_desc}"),
         s("--target-label=@@//blocks/parent:parent"),
         s("--pdk=sky130A"),
-        format!("--child=stage|@@//blocks/child:child|{child_cells}|{child_pub_b}|{child_id_b}"),
+        format!("--child=stage|{child_cells}|{child_pub_b}|{child_id_b}|@@//blocks/child:child"),
         format!("--candidate={parent_cand_b}"),
         format!("--report={parent_rep_b}"),
     ])
@@ -624,7 +626,7 @@ fn policy_only_change_on_identical_cells_invalidates_child_and_parent_digests() 
         format!("--circuit={parent_circuit}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={parent_bindings}"),
-        format!("--child=stage|@@//blocks/child:child|{child_cells}|{child_pub_b}|{child_id_b}"),
+        format!("--child=stage|{child_cells}|{child_pub_b}|{child_id_b}|@@//blocks/child:child"),
         format!("--output={parent_pub_b}"),
     ])
     .unwrap();
@@ -653,7 +655,7 @@ fn policy_only_change_on_identical_cells_invalidates_child_and_parent_digests() 
         format!("--pdk-descriptor={pdk_desc}"),
         s("--target-label=@@//blocks/parent:parent"),
         s("--pdk=sky130A"),
-        format!("--child=stage|@@//blocks/child:child|{child_cells}|{child_pub_b}|{child_id_a}"),
+        format!("--child=stage|{child_cells}|{child_pub_b}|{child_id_a}|@@//blocks/child:child"),
         format!("--candidate={swap_cand}"),
         format!("--report={swap_rep}"),
     ])
@@ -672,7 +674,7 @@ fn policy_only_change_on_identical_cells_invalidates_child_and_parent_digests() 
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--bindings={parent_bindings}"),
             format!(
-                "--child=stage|@@//blocks/child:child|{child_cells}|{child_pub_b}|{child_id_a}"
+                "--child=stage|{child_cells}|{child_pub_b}|{child_id_a}|@@//blocks/child:child"
             ),
             format!("--output={swap_pub}"),
         ])
@@ -704,7 +706,7 @@ fn policy_only_change_on_identical_cells_invalidates_child_and_parent_digests() 
         format!("--pdk-descriptor={pdk_desc}"),
         s("--target-label=@@//blocks/parent:parent"),
         s("--pdk=sky130A"),
-        format!("--child=stage|@@//blocks/child:child|{child_cells}|{child_pub_a}|{child_id_a}"),
+        format!("--child=stage|{child_cells}|{child_pub_a}|{child_id_a}|@@//blocks/child:child"),
         format!("--candidate={wired_cand}"),
         format!("--report={wired_rep}"),
     ])
@@ -717,7 +719,7 @@ fn policy_only_change_on_identical_cells_invalidates_child_and_parent_digests() 
         format!("--circuit={parent_circuit}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={parent_bindings}"),
-        format!("--child=stage|@@//blocks/child:child|{child_cells}|{child_pub_a}|{child_id_a}"),
+        format!("--child=stage|{child_cells}|{child_pub_a}|{child_id_a}|@@//blocks/child:child"),
         format!("--output={wired_pub}"),
     ])
     .unwrap();
@@ -801,6 +803,7 @@ fn mutating_candidate_after_emit_or_mismatched_child_pdk_rules_fails_validation(
         format!("--report={child_rep}"),
         format!("--cells={child_cells}"),
         format!("--circuit={child_circuit}"),
+        format!("--authored-interface={policy}"),
         format!("--pdk-descriptor={pdk_v1}"),
         format!("--bindings={child_bindings}"),
         format!("--output={child_pub}"),
@@ -816,6 +819,7 @@ fn mutating_candidate_after_emit_or_mismatched_child_pdk_rules_fails_validation(
         format!("--report={child_rep}"),
         format!("--cells={child_cells}"),
         format!("--circuit={child_circuit}"),
+        format!("--authored-interface={policy}"),
         format!("--pdk-descriptor={pdk_v2}"),
         format!("--bindings={child_bindings}"),
         format!("--output={wrong_pdk_pub}"),
@@ -863,7 +867,7 @@ fn mutating_candidate_after_emit_or_mismatched_child_pdk_rules_fails_validation(
         format!("--pdk-descriptor={pdk_v2}"),
         s("--target-label=@@//blocks/parent:parent"),
         s("--pdk=sky130A"),
-        format!("--child=stage|@@//blocks/child:child|{child_cells}|{child_pub}|{child_id}"),
+        format!("--child=stage|{child_cells}|{child_pub}|{child_id}|@@//blocks/child:child"),
         format!("--candidate={parent_cand}"),
         format!("--report={parent_rep}"),
     ])
@@ -885,7 +889,7 @@ fn mutating_candidate_after_emit_or_mismatched_child_pdk_rules_fails_validation(
             format!("--circuit={parent_circuit}"),
             format!("--pdk-descriptor={pdk_v2}"),
             format!("--bindings={parent_bindings}"),
-            format!("--child=stage|@@//blocks/child:child|{child_cells}|{child_pub}|{child_id}"),
+            format!("--child=stage|{child_cells}|{child_pub}|{child_id}|@@//blocks/child:child"),
             format!("--output={parent_pub}"),
         ])
         .is_err()
@@ -1007,7 +1011,7 @@ fn checked_emit_and_validate_fail_when_placed_child_is_omitted_or_wrong_field() 
         format!("--pdk-descriptor={pdk_desc}"),
         s("--target-label=@@//blocks/parent:parent"),
         s("--pdk=sky130A"),
-        format!("--child=wrong_field|@@//blocks/child:child|{child_cells}|{c_pub}|{c_id}"),
+        format!("--child=wrong_field|{child_cells}|{c_pub}|{c_id}|@@//blocks/child:child"),
         format!("--candidate={wrong_cand}"),
         format!("--report={wrong_rep}"),
     ])
@@ -1069,6 +1073,7 @@ fn checked_emit_cross_checks_authored_ports_groups_and_outline() {
                 format!("--report={rep}"),
                 format!("--cells={cells}"),
                 format!("--circuit={circuit}"),
+                format!("--authored-interface={authored_path}"),
                 format!("--pdk-descriptor={pdk_desc}"),
                 format!("--bindings={bindings}"),
                 format!("--output={pub_out}"),
@@ -1204,6 +1209,7 @@ fn invalid_zero_width_slab_still_writes_inspection_candidate_and_report() {
             format!("--report={rep}"),
             format!("--cells={cells}"),
             format!("--circuit={circuit}"),
+            format!("--authored-interface={invalid_path}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--output={pub_out}"),
         ])
@@ -1279,6 +1285,7 @@ fn failed_checked_emit_writes_report_and_validate_refuses_publication() {
         format!("--report={rep}"),
         format!("--cells={cells}"),
         format!("--circuit={circuit}"),
+        format!("--authored-interface={bad_policy}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--output={pub_out}"),
     ])
@@ -1322,6 +1329,7 @@ fn distinct_child_variants_identical_drawings_and_cross_repo_labels() {
         format!("--report={c1_rep}"),
         format!("--cells={shared_cells}"),
         format!("--circuit={circuit}"),
+        format!("--authored-interface={policy_1}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--output={c1_pub}"),
         format!("--output-identity={c1_id}"),
@@ -1351,6 +1359,7 @@ fn distinct_child_variants_identical_drawings_and_cross_repo_labels() {
         format!("--report={c2_rep}"),
         format!("--cells={shared_cells}"),
         format!("--circuit={circuit}"),
+        format!("--authored-interface={policy_2}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--output={c2_pub}"),
         format!("--output-identity={c2_id}"),
@@ -1396,8 +1405,8 @@ fn distinct_child_variants_identical_drawings_and_cross_repo_labels() {
         format!("--pdk-descriptor={pdk_desc}"),
         s("--target-label=@@//blocks/parent:parent"),
         s("--pdk=sky130A"),
-        format!("--child=second|@@ext_repo+//blocks/stage:stage_a|{shared_cells}|{c2_pub}|{c2_id}"),
-        format!("--child=first|@@//blocks/stage:stage_a|{shared_cells}|{c1_pub}|{c1_id}"),
+        format!("--child=second|{shared_cells}|{c2_pub}|{c2_id}|@@ext_repo+//blocks/stage:stage_a"),
+        format!("--child=first|{shared_cells}|{c1_pub}|{c1_id}|@@//blocks/stage:stage_a"),
         format!("--candidate={p_cand}"),
         format!("--report={p_rep}"),
     ])
@@ -1410,8 +1419,8 @@ fn distinct_child_variants_identical_drawings_and_cross_repo_labels() {
         format!("--circuit={parent_circuit}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={parent_bindings}"),
-        format!("--child=first|@@//blocks/stage:stage_a|{shared_cells}|{c1_pub}|{c1_id}"),
-        format!("--child=second|@@ext_repo+//blocks/stage:stage_a|{shared_cells}|{c2_pub}|{c2_id}"),
+        format!("--child=first|{shared_cells}|{c1_pub}|{c1_id}|@@//blocks/stage:stage_a"),
+        format!("--child=second|{shared_cells}|{c2_pub}|{c2_id}|@@ext_repo+//blocks/stage:stage_a"),
         format!("--output={p_pub}"),
     ])
     .unwrap();
@@ -1655,7 +1664,7 @@ fn external_gds_and_legacy_unchecked_projections_are_unconditionally_refused_by_
         format!("--pdk-descriptor={pdk_desc}"),
         s("--target-label=@@//blocks/parent:parent"),
         s("--pdk=sky130A"),
-        format!("--child=ext|@@//ext:macro|{ext_cells}|{ext_cand}|{ext_exp}"),
+        format!("--child=ext|{ext_cells}|{ext_cand}|{ext_exp}|@@//ext:macro"),
         format!("--candidate={p_cand}"),
         format!("--report={p_rep}"),
     ])
@@ -1671,7 +1680,7 @@ fn external_gds_and_legacy_unchecked_projections_are_unconditionally_refused_by_
             format!("--circuit={parent_circuit}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--bindings={parent_bindings}"),
-            format!("--child=ext|@@//ext:macro|{ext_cells}|{ext_cand}|{ext_exp}"),
+            format!("--child=ext|{ext_cells}|{ext_cand}|{ext_exp}|@@//ext:macro"),
             format!("--output={p_pub}"),
         ])
         .is_err()
@@ -1829,7 +1838,7 @@ fn mutating_embedded_child_contact_in_parent_tree_fails_emit_and_validate() {
         ),
     );
     let child_arg = format!(
-        "--child=drawn|@@//blocks/checked_leaf:checked_leaf|{leaf_cells}|{leaf_pub}|{leaf_id}"
+        "--child=drawn|{leaf_cells}|{leaf_pub}|{leaf_id}|@@//blocks/checked_leaf:checked_leaf"
     );
 
     // Baseline unmodified parent publishes cleanly.
@@ -2252,6 +2261,7 @@ fn occurrence_bindings_reject_duplicates_phantoms_renames_and_swapped_fields() {
             format!("--report={rep}"),
             format!("--cells={leaf_cells}"),
             format!("--circuit={leaf_circuit}"),
+            format!("--authored-interface={policy}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--bindings={leaf_bindings}"),
             format!("--output={pub_out}"),
@@ -2279,9 +2289,9 @@ fn occurrence_bindings_reject_duplicates_phantoms_renames_and_swapped_fields() {
         ),
     );
     let child_first =
-        format!("--child=first|@@//blocks/stage:strict|{leaf_cells}|{c1_pub}|{c1_id}");
+        format!("--child=first|{leaf_cells}|{c1_pub}|{c1_id}|@@//blocks/stage:strict");
     let child_second =
-        format!("--child=second|@@//blocks/stage:relaxed|{leaf_cells}|{c2_pub}|{c2_id}");
+        format!("--child=second|{leaf_cells}|{c2_pub}|{c2_id}|@@//blocks/stage:relaxed");
 
     // 1. Duplicate instance entries in SchematicBindings fail both emit and validate.
     let dup_bindings = dir.write(
@@ -2741,6 +2751,7 @@ fn declarations_digest_and_interface_digest_invariant_under_region_subdivision()
             format!("--report={rep}"),
             format!("--cells={leaf_cells}"),
             format!("--circuit={leaf_circuit}"),
+            format!("--authored-interface={authored_path}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--bindings={leaf_bindings}"),
             format!("--output={pub_out}"),
@@ -2865,8 +2876,8 @@ fn unused_checked_child_binding_publishes_cleanly_and_is_omitted_from_identity()
         ),
     );
 
-    let used_arg = format!("--child=used|@@//blocks/leaf:used|{used_cells}|{u_pub}|{u_id}");
-    let unused_arg = format!("--child=unused|@@//blocks/leaf:unused|{unused_cells}|{x_pub}|{x_id}");
+    let used_arg = format!("--child=used|{used_cells}|{u_pub}|{u_id}|@@//blocks/leaf:used");
+    let unused_arg = format!("--child=unused|{unused_cells}|{x_pub}|{x_id}|@@//blocks/leaf:unused");
 
     let p_cand = dir.path_of("p_cand.binpb");
     let p_rep = dir.path_of("p_rep.binpb");
@@ -3012,6 +3023,7 @@ fn unsupported_authored_versions_are_rejected_without_silently_downgrading() {
             format!("--report={rep}"),
             format!("--cells={cells}"),
             format!("--circuit={circuit}"),
+            format!("--authored-interface={future_path}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--bindings={bindings}"),
             format!("--output={pub_out}"),
@@ -3047,6 +3059,7 @@ fn unsupported_authored_versions_are_rejected_without_silently_downgrading() {
         format!("--report={z_rep}"),
         format!("--cells={cells}"),
         format!("--circuit={circuit}"),
+        format!("--authored-interface={zeroed_path}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={bindings}"),
         format!("--output={z_pub}"),
@@ -3100,7 +3113,8 @@ fn undecodable_authored_interface_writes_failed_inspection_outputs_and_validate_
         build_decode::decode(&std::fs::read(&cand).unwrap()).unwrap();
     let emitted_rep: InterfaceReport = build_decode::decode(&std::fs::read(&rep).unwrap()).unwrap();
 
-    assert!(!emitted_cand.identity.as_option().unwrap().unchecked);
+    assert!(emitted_cand.identity.as_option().unwrap().unchecked);
+    assert_eq!(emitted_rep.identity, emitted_cand.identity);
     assert_eq!(
         emitted_cand
             .identity
@@ -3139,6 +3153,7 @@ fn undecodable_authored_interface_writes_failed_inspection_outputs_and_validate_
             format!("--report={rep}"),
             format!("--cells={cells}"),
             format!("--circuit={circuit}"),
+            format!("--authored-interface={corrupt_path}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--bindings={bindings}"),
             format!("--output={pub_out}"),
@@ -3421,7 +3436,7 @@ fn duplicate_circuit_instance_names_fail_emit_and_validate() {
     let parent_cand = dir.path_of("parent_cand.binpb");
     let parent_rep = dir.path_of("parent_rep.binpb");
     let parent_pub = dir.path_of("parent_pub.binpb");
-    let child_arg = format!("--child=stage|@@//pkg:child|{child_cells}|{child_pub}|{child_id}");
+    let child_arg = format!("--child=stage|{child_cells}|{child_pub}|{child_id}|@@//pkg:child");
 
     run(&[
         s("emit"),
@@ -3601,6 +3616,7 @@ fn checked_multi_site_port_without_requirements_fails_emit_and_validate() {
             format!("--report={rep}"),
             format!("--cells={cells}"),
             format!("--circuit={circuit}"),
+            format!("--authored-interface={bad_authored}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--bindings={bindings}"),
             format!("--output={pub_out}"),
@@ -3649,6 +3665,7 @@ fn checked_multi_site_port_without_requirements_fails_emit_and_validate() {
         format!("--report={good_rep}"),
         format!("--cells={cells}"),
         format!("--circuit={circuit}"),
+        format!("--authored-interface={good_authored}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={bindings}"),
         format!("--output={good_pub}"),
@@ -3784,6 +3801,7 @@ fn checked_whole_forward_validates_against_placed_children_and_rejects_bogus_or_
             format!("--report={rep}"),
             format!("--cells={leaf_cells}"),
             format!("--circuit={leaf_circuit}"),
+            format!("--authored-interface={leaf_bogus_path}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--bindings={leaf_bindings}"),
             format!("--output={pub_out}"),
@@ -3801,6 +3819,7 @@ fn checked_whole_forward_validates_against_placed_children_and_rejects_bogus_or_
         format!("--report={forged_rep_path}"),
         format!("--cells={leaf_cells}"),
         format!("--circuit={leaf_circuit}"),
+        format!("--authored-interface={leaf_bogus_path}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={leaf_bindings}"),
         format!("--output={pub_out}"),
@@ -3854,6 +3873,7 @@ fn checked_whole_forward_validates_against_placed_children_and_rejects_bogus_or_
         format!("--report={c_rep}"),
         format!("--cells={leaf_cells}"),
         format!("--circuit={leaf_circuit}"),
+        format!("--authored-interface={child_authored_path}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={leaf_bindings}"),
         format!("--output={c_pub}"),
@@ -3882,7 +3902,7 @@ fn checked_whole_forward_validates_against_placed_children_and_rejects_bogus_or_
             &[("X1", "stage")],
         ),
     );
-    let child_arg = format!("--child=stage|@@//blocks/leaf:leaf|{leaf_cells}|{c_pub}|{c_id}");
+    let child_arg = format!("--child=stage|{leaf_cells}|{c_pub}|{c_id}|@@//blocks/leaf:leaf");
 
     // 3a. Valid WholeForward on both multi-site `a` and single-unnamed-site `y` passes emit and validate.
     let parent_valid_wf = PhysicalInterface {
@@ -3943,6 +3963,7 @@ fn checked_whole_forward_validates_against_placed_children_and_rejects_bogus_or_
         format!("--report={p_ok_rep}"),
         format!("--cells={parent_cells}"),
         format!("--circuit={parent_circuit}"),
+        format!("--authored-interface={p_ok_authored}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={parent_bindings}"),
         child_arg.clone(),
@@ -4016,6 +4037,7 @@ fn checked_whole_forward_validates_against_placed_children_and_rejects_bogus_or_
                 format!("--report={bad_rep}"),
                 format!("--cells={parent_cells}"),
                 format!("--circuit={parent_circuit}"),
+                format!("--authored-interface={authored_path}"),
                 format!("--pdk-descriptor={pdk_desc}"),
                 format!("--bindings={parent_bindings}"),
                 child_arg.clone(),
@@ -4123,6 +4145,7 @@ fn checked_port_with_can_leave_open_and_zero_sites_fails_emit_and_validate() {
             format!("--report={rep}"),
             format!("--cells={cells}"),
             format!("--circuit={circuit}"),
+            format!("--authored-interface={authored}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--bindings={bindings}"),
             format!("--output={pub_out}"),
@@ -4213,6 +4236,7 @@ fn impossible_mating_offer_and_invalid_site_references_are_rejected() {
             format!("--report={rep1}"),
             format!("--cells={cells}"),
             format!("--circuit={circuit}"),
+            format!("--authored-interface={mating_path}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--bindings={bindings}"),
             format!("--output={pub1}"),
@@ -4257,6 +4281,7 @@ fn impossible_mating_offer_and_invalid_site_references_are_rejected() {
             format!("--report={rep2}"),
             format!("--cells={cells}"),
             format!("--circuit={circuit}"),
+            format!("--authored-interface={layer_path}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--bindings={bindings}"),
             format!("--output={pub2}"),
@@ -4306,6 +4331,7 @@ fn impossible_mating_offer_and_invalid_site_references_are_rejected() {
             format!("--report={rep3}"),
             format!("--cells={cells}"),
             format!("--circuit={circuit}"),
+            format!("--authored-interface={origin_path}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--bindings={bindings}"),
             format!("--output={pub3}"),
@@ -4413,6 +4439,7 @@ fn unsupported_metal_and_mating_offer_on_missing_layer_are_rejected() {
         format!("--report={forged_rep}"),
         format!("--cells={cells}"),
         format!("--circuit={circuit}"),
+        format!("--authored-interface={authored}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={bindings}"),
         format!("--output={pub_out}"),
@@ -4498,6 +4525,7 @@ fn whole_forward_rejects_wrong_net_and_mismatched_origins() {
         format!("--report={c_rep}"),
         format!("--cells={leaf_cells}"),
         format!("--circuit={leaf_circuit}"),
+        format!("--authored-interface={c_auth}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={leaf_bindings}"),
         format!("--output={c_pub}"),
@@ -4526,7 +4554,7 @@ fn whole_forward_rejects_wrong_net_and_mismatched_origins() {
             &[("X1", "stage")],
         ),
     );
-    let child_arg = format!("--child=stage|@@//blocks/leaf:leaf|{leaf_cells}|{c_pub}|{c_id}");
+    let child_arg = format!("--child=stage|{leaf_cells}|{c_pub}|{c_id}|@@//blocks/leaf:leaf");
 
     // Case 1: Forward X1.y as parent port `a` even though circuit connects X1.y to `y`.
     let mut wrong_net = leaf_authored.clone();
@@ -4583,6 +4611,7 @@ fn whole_forward_rejects_wrong_net_and_mismatched_origins() {
             format!("--report={forged_path}"),
             format!("--cells={parent_cells}"),
             format!("--circuit={parent_circuit}"),
+            format!("--authored-interface={wn_auth}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--bindings={parent_bindings}"),
             child_arg.clone(),
@@ -4642,6 +4671,7 @@ fn whole_forward_rejects_wrong_net_and_mismatched_origins() {
             format!("--report={wo_rep}"),
             format!("--cells={parent_cells}"),
             format!("--circuit={parent_circuit}"),
+            format!("--authored-interface={wo_auth}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--bindings={parent_bindings}"),
             child_arg,
@@ -4745,6 +4775,7 @@ fn invalid_straight_orientation_and_duplicate_mating_guarantees_fail_publication
                 format!("--report={rep}"),
                 format!("--cells={cells}"),
                 format!("--circuit={circuit}"),
+                format!("--authored-interface={auth}"),
                 format!("--pdk-descriptor={pdk_desc}"),
                 format!("--bindings={bindings}"),
                 format!("--output={pub_out}"),
@@ -4842,6 +4873,7 @@ fn whole_forward_requires_intact_transformed_geometry_and_site_origin_containmen
         format!("--report={l_rep}"),
         format!("--cells={leaf_cells}"),
         format!("--circuit={leaf_circuit}"),
+        format!("--authored-interface={l_auth}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={leaf_bindings}"),
         format!("--output={l_pub}"),
@@ -4883,7 +4915,7 @@ fn whole_forward_requires_intact_transformed_geometry_and_site_origin_containmen
             &[("X1", "stage")],
         ),
     );
-    let child_arg = format!("--child=stage|@@//blocks/leaf:leaf|{leaf_cells}|{l_pub}|{l_id}");
+    let child_arg = format!("--child=stage|{leaf_cells}|{l_pub}|{l_id}|@@//blocks/leaf:leaf");
 
     // 1. Valid intact WholeForward preserves layer, region, straight_orientation, and designated.
     let mut valid_wf = leaf_authored.clone();
@@ -4925,6 +4957,7 @@ fn whole_forward_requires_intact_transformed_geometry_and_site_origin_containmen
         format!("--report={ok_rep}"),
         format!("--cells={parent_cells}"),
         format!("--circuit={parent_circuit}"),
+        format!("--authored-interface={ok_auth}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={parent_bindings}"),
         child_arg.clone(),
@@ -5040,6 +5073,7 @@ fn whole_forward_requires_intact_transformed_geometry_and_site_origin_containmen
                 format!("--report={flipped_path}"),
                 format!("--cells={parent_cells}"),
                 format!("--circuit={parent_circuit}"),
+                format!("--authored-interface={auth}"),
                 format!("--pdk-descriptor={pdk_desc}"),
                 format!("--bindings={parent_bindings}"),
                 child_arg.clone(),
@@ -5228,6 +5262,7 @@ fn validate_rejects_flipped_boundary_report_opposite_mating_keys_and_i64_max_pos
         format!("--report={ts_rep}"),
         format!("--cells={cells}"),
         format!("--circuit={circuit}"),
+        format!("--authored-interface={ts_auth}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={bindings}"),
         format!("--output={ts_pub}"),
@@ -5271,6 +5306,7 @@ fn validate_rejects_flipped_boundary_report_opposite_mating_keys_and_i64_max_pos
                 format!("--report={flipped_with_entries}"),
                 format!("--cells={cells}"),
                 format!("--circuit={circuit}"),
+                format!("--authored-interface={auth}"),
                 format!("--pdk-descriptor={pdk_desc}"),
                 format!("--bindings={bindings}"),
                 format!("--output={}", dir.path_of(&format!("{tag}_pub1.binpb"))),
@@ -5288,6 +5324,7 @@ fn validate_rejects_flipped_boundary_report_opposite_mating_keys_and_i64_max_pos
                 format!("--report={flipped_clean}"),
                 format!("--cells={cells}"),
                 format!("--circuit={circuit}"),
+                format!("--authored-interface={auth}"),
                 format!("--pdk-descriptor={pdk_desc}"),
                 format!("--bindings={bindings}"),
                 format!("--output={}", dir.path_of(&format!("{tag}_pub2.binpb"))),
@@ -5343,4 +5380,370 @@ fn validate_rejects_flipped_boundary_report_opposite_mating_keys_and_i64_max_pos
         "expected violated line_at:far entry, got: {:?}",
         rep_ov.entries
     );
+}
+
+#[test]
+fn overlapping_sites_disconnected_site_truncated_strip_empty_ports_undecodable_swapped_bindings_and_piped_child_labels()
+ {
+    let dir = TempDir::new("strict_site_geometry_and_validation_invariants");
+    let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("gf180mcuD", 5));
+    let leaf_bytes = simple_library("leaf", "gf180mcuD", false, vec![]);
+    let leaf_cells = dir.write("leaf_cells.binpb", &leaf_bytes);
+    let leaf_circuit = dir.write(
+        "leaf_circuit.binpb",
+        &simple_package("leaf", &[("a", "sig"), ("y", "sig")]),
+    );
+    let leaf_bindings = dir.write(
+        "leaf_bindings.binpb",
+        &simple_bindings("leaf", &[("a", false, "sig"), ("y", false, "sig")], &[]),
+    );
+
+    // 1a. Overlapping same-layer site interiors (`alpha` and `beta` on identical metal) fail.
+    let mut overlap = authored_policy_msg(false, false, None);
+    let site_a = overlap.ports[0].sites[0].clone();
+    overlap.ports[0].single_unnamed_site = false;
+    overlap.ports[0].sites = vec![
+        Site {
+            key: "alpha".to_string(),
+            ..site_a.clone()
+        },
+        Site {
+            key: "beta".to_string(),
+            ..site_a
+        },
+    ];
+    overlap.requirements.push(Requirement {
+        port: "a".to_string(),
+        origin: MessageField::some(RequirementOrigin {
+            source: Some(requirement_origin::Source::Own(Box::default())),
+            ..Default::default()
+        }),
+        kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
+            form: EnumValue::from(ConnectForm::CONNECT_FORM_ALL_OF),
+            site_keys: vec!["alpha".to_string(), "beta".to_string()],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+
+    // 1b. Disconnected two-component site on `a` fails.
+    let mut disconnected = authored_policy_msg(false, false, None);
+    disconnected.ports[0].sites[0].region = MessageField::some(
+        Region::from_rects([Rect::new(0, 0, 200, 80), Rect::new(0, 120, 200, 200)])
+            .unwrap()
+            .to_proto(),
+    );
+
+    // 1c. Truncated (non-maximal) designated strip [0, 200] x [0, 70] on [0, 200] x [0, 200] fails.
+    let mut truncated_strip = authored_policy_msg(false, false, None);
+    truncated_strip.ports[0].sites[0].designated = MessageField::some(DesignatedConductor {
+        orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+        x0: 0,
+        y0: 0,
+        x1: 200,
+        y1: 70,
+        mating_ends: vec![MatingEnd {
+            side: EnumValue::from(port::Edge::BOTTOM),
+            continuable: true,
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+
+    for (tag, bad_iface) in [
+        ("overlap", overlap),
+        ("disconnected", disconnected),
+        ("truncated_strip", truncated_strip),
+    ] {
+        let auth = dir.write(&format!("{tag}.binpb"), &bad_iface.encode_to_vec());
+        let cand = dir.path_of(&format!("{tag}_cand.binpb"));
+        let rep = dir.path_of(&format!("{tag}_rep.binpb"));
+        run(&[
+            s("emit"),
+            format!("--cells={leaf_cells}"),
+            format!("--circuit={leaf_circuit}"),
+            format!("--bindings={leaf_bindings}"),
+            format!("--pdk-descriptor={pdk_desc}"),
+            s("--target-label=@@//blocks/leaf:leaf"),
+            s("--pdk=gf180mcuD"),
+            format!("--authored-interface={auth}"),
+            format!("--candidate={cand}"),
+            format!("--report={rep}"),
+        ])
+        .unwrap();
+        let report: InterfaceReport = build_decode::decode(&std::fs::read(&rep).unwrap()).unwrap();
+        assert!(
+            report.checked && !report.passed,
+            "{tag}: {:?}",
+            report.entries
+        );
+        assert!(
+            run(&[
+                s("validate"),
+                format!("--candidate={cand}"),
+                format!("--report={rep}"),
+                format!("--cells={leaf_cells}"),
+                format!("--circuit={leaf_circuit}"),
+                format!("--authored-interface={auth}"),
+                format!("--pdk-descriptor={pdk_desc}"),
+                format!("--bindings={leaf_bindings}"),
+                format!("--output={}", dir.path_of(&format!("{tag}_pub.binpb"))),
+            ])
+            .is_err(),
+            "{tag}: validate must reject"
+        );
+    }
+
+    // 2. Clearing candidate.ports and updating report.candidate_digest must NOT pass validate.
+    let valid_auth = dir.write(
+        "valid_leaf.binpb",
+        &authored_policy_msg(false, false, None).encode_to_vec(),
+    );
+    let ok_cand = dir.path_of("ok_cand.binpb");
+    let ok_rep = dir.path_of("ok_rep.binpb");
+    run(&[
+        s("emit"),
+        format!("--cells={leaf_cells}"),
+        format!("--circuit={leaf_circuit}"),
+        format!("--bindings={leaf_bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--authored-interface={valid_auth}"),
+        format!("--candidate={ok_cand}"),
+        format!("--report={ok_rep}"),
+    ])
+    .unwrap();
+    let mut cleared_cand: PhysicalInterface =
+        build_decode::decode(&std::fs::read(&ok_cand).unwrap()).unwrap();
+    cleared_cand.ports.clear();
+    cleared_cand.port_groups.clear();
+    cleared_cand.requirements.clear();
+    cleared_cand.guarantees.clear();
+    let cleared_cand_path = dir.write("cleared_cand.binpb", &cleared_cand.encode_to_vec());
+    let mut cleared_rep: InterfaceReport =
+        build_decode::decode(&std::fs::read(&ok_rep).unwrap()).unwrap();
+    cleared_rep.candidate_digest = interface_digest(&cleared_cand);
+    let cleared_rep_path = dir.write("cleared_rep.binpb", &cleared_rep.encode_to_vec());
+    let err = run(&[
+        s("validate"),
+        format!("--candidate={cleared_cand_path}"),
+        format!("--report={cleared_rep_path}"),
+        format!("--cells={leaf_cells}"),
+        format!("--circuit={leaf_circuit}"),
+        format!("--authored-interface={valid_auth}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        format!("--bindings={leaf_bindings}"),
+        format!("--output={}", dir.path_of("cleared_pub.binpb")),
+    ])
+    .expect_err("empty candidate ports must be rejected by validate");
+    assert!(err.contains("do not match schematic ports"), "{err}");
+
+    // 3. Undecodable authored bytes (0xff) emit an unchecked candidate that cannot be
+    //    published even when report.passed is flipped and entries are cleared.
+    let bad_bytes = dir.write("undecodable.binpb", &[0xff]);
+    let ud_cand = dir.path_of("ud_cand.binpb");
+    let ud_rep = dir.path_of("ud_rep.binpb");
+    run(&[
+        s("emit"),
+        format!("--cells={leaf_cells}"),
+        format!("--circuit={leaf_circuit}"),
+        format!("--bindings={leaf_bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--authored-interface={bad_bytes}"),
+        format!("--candidate={ud_cand}"),
+        format!("--report={ud_rep}"),
+    ])
+    .unwrap();
+    let ud_cand_msg: PhysicalInterface =
+        build_decode::decode(&std::fs::read(&ud_cand).unwrap()).unwrap();
+    assert!(ud_cand_msg.identity.as_option().unwrap().unchecked);
+    let mut ud_forged: InterfaceReport =
+        build_decode::decode(&std::fs::read(&ud_rep).unwrap()).unwrap();
+    ud_forged.passed = true;
+    ud_forged.entries.clear();
+    let ud_forged_path = dir.write("ud_forged.binpb", &ud_forged.encode_to_vec());
+    assert!(
+        run(&[
+            s("validate"),
+            format!("--candidate={ud_cand}"),
+            format!("--report={ud_forged_path}"),
+            format!("--cells={leaf_cells}"),
+            format!("--circuit={leaf_circuit}"),
+            format!("--authored-interface={bad_bytes}"),
+            format!("--pdk-descriptor={pdk_desc}"),
+            format!("--bindings={leaf_bindings}"),
+            format!("--output={}", dir.path_of("ud_pub.binpb")),
+        ])
+        .is_err()
+    );
+
+    // 4. Swapped occurrence bindings on two byte-identical children with different
+    //    policies cannot publish even if report.bindings_digest is updated, AND
+    //    `--child` supports `|` inside `target_label`.
+    let c1_auth = dir.write(
+        "c1_auth.binpb",
+        &authored_policy_msg(false, false, None).encode_to_vec(),
+    );
+    let c2_auth = dir.write(
+        "c2_auth.binpb",
+        &authored_policy_msg(true, false, None).encode_to_vec(),
+    );
+    let c1_cand = dir.path_of("c1_cand.binpb");
+    let c1_rep = dir.path_of("c1_rep.binpb");
+    let c1_pub = dir.path_of("c1_pub.binpb");
+    let c1_id = dir.path_of("c1_id.binpb");
+    let c2_cand = dir.path_of("c2_cand.binpb");
+    let c2_rep = dir.path_of("c2_rep.binpb");
+    let c2_pub = dir.path_of("c2_pub.binpb");
+    let c2_id = dir.path_of("c2_id.binpb");
+    let piped_label = "@@//a:b|c";
+    run(&[
+        s("emit"),
+        format!("--cells={leaf_cells}"),
+        format!("--circuit={leaf_circuit}"),
+        format!("--bindings={leaf_bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        format!("--target-label={piped_label}"),
+        s("--pdk=gf180mcuD"),
+        format!("--authored-interface={c1_auth}"),
+        format!("--candidate={c1_cand}"),
+        format!("--report={c1_rep}"),
+    ])
+    .unwrap();
+    run(&[
+        s("validate"),
+        format!("--candidate={c1_cand}"),
+        format!("--report={c1_rep}"),
+        format!("--cells={leaf_cells}"),
+        format!("--circuit={leaf_circuit}"),
+        format!("--authored-interface={c1_auth}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        format!("--bindings={leaf_bindings}"),
+        format!("--output={c1_pub}"),
+        format!("--output-identity={c1_id}"),
+    ])
+    .unwrap();
+    run(&[
+        s("emit"),
+        format!("--cells={leaf_cells}"),
+        format!("--circuit={leaf_circuit}"),
+        format!("--bindings={leaf_bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//a:second"),
+        s("--pdk=gf180mcuD"),
+        format!("--authored-interface={c2_auth}"),
+        format!("--candidate={c2_cand}"),
+        format!("--report={c2_rep}"),
+    ])
+    .unwrap();
+    run(&[
+        s("validate"),
+        format!("--candidate={c2_cand}"),
+        format!("--report={c2_rep}"),
+        format!("--cells={leaf_cells}"),
+        format!("--circuit={leaf_circuit}"),
+        format!("--authored-interface={c2_auth}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        format!("--bindings={leaf_bindings}"),
+        format!("--output={c2_pub}"),
+        format!("--output-identity={c2_id}"),
+    ])
+    .unwrap();
+
+    let parent_bytes = parent_library_with_children(
+        "parent",
+        "gf180mcuD",
+        false,
+        &[&leaf_bytes],
+        &[("X1", "leaf"), ("X2", "leaf")],
+    );
+    let parent_cells = dir.write("parent_cells.binpb", &parent_bytes);
+    let parent_circuit = dir.write(
+        "parent_circuit.binpb",
+        &package_with_instances(
+            "parent",
+            &[("a", "sig"), ("y", "sig")],
+            &[("X1", "leaf"), ("X2", "leaf")],
+        ),
+    );
+    let bindings_orig = dir.write(
+        "bindings_orig.binpb",
+        &simple_bindings(
+            "parent",
+            &[("a", false, "sig"), ("y", false, "sig")],
+            &[("X1", "first"), ("X2", "second")],
+        ),
+    );
+    let bindings_swap_bytes = simple_bindings(
+        "parent",
+        &[("a", false, "sig"), ("y", false, "sig")],
+        &[("X1", "second"), ("X2", "first")],
+    );
+    let bindings_swap = dir.write("bindings_swap.binpb", &bindings_swap_bytes);
+    let p_auth = dir.write(
+        "p_auth.binpb",
+        &authored_policy_msg(false, false, None).encode_to_vec(),
+    );
+    let child1 = format!("--child=first|{leaf_cells}|{c1_pub}|{c1_id}|{piped_label}");
+    let child2 = format!("--child=second|{leaf_cells}|{c2_pub}|{c2_id}|@@//a:second");
+    let p_cand = dir.path_of("p_cand.binpb");
+    let p_rep = dir.path_of("p_rep.binpb");
+    let p_pub = dir.path_of("p_pub.binpb");
+
+    // Emit and validate with piped target label succeed cleanly.
+    run(&[
+        s("emit"),
+        format!("--cells={parent_cells}"),
+        format!("--circuit={parent_circuit}"),
+        format!("--bindings={bindings_orig}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/parent:parent"),
+        s("--pdk=gf180mcuD"),
+        child1.clone(),
+        child2.clone(),
+        format!("--authored-interface={p_auth}"),
+        format!("--candidate={p_cand}"),
+        format!("--report={p_rep}"),
+    ])
+    .unwrap();
+    run(&[
+        s("validate"),
+        format!("--candidate={p_cand}"),
+        format!("--report={p_rep}"),
+        format!("--cells={parent_cells}"),
+        format!("--circuit={parent_circuit}"),
+        format!("--authored-interface={p_auth}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        format!("--bindings={bindings_orig}"),
+        child1.clone(),
+        child2.clone(),
+        format!("--output={p_pub}"),
+    ])
+    .unwrap();
+
+    // Swapping X1/X2 field assignments AND forging report.bindings_digest STILL fails
+    // validate because candidate.declarations_digest is recomputed from current bindings.
+    let mut forged_swap_rep: InterfaceReport =
+        build_decode::decode(&std::fs::read(&p_rep).unwrap()).unwrap();
+    let swap_msg: SchematicBindings = build_decode::decode(&bindings_swap_bytes).unwrap();
+    forged_swap_rep.bindings_digest = sha256_hex(&canonical_bindings_bytes(&swap_msg));
+    let forged_swap_path = dir.write("forged_swap.binpb", &forged_swap_rep.encode_to_vec());
+    let err = run(&[
+        s("validate"),
+        format!("--candidate={p_cand}"),
+        format!("--report={forged_swap_path}"),
+        format!("--cells={parent_cells}"),
+        format!("--circuit={parent_circuit}"),
+        format!("--authored-interface={p_auth}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        format!("--bindings={bindings_swap}"),
+        child1,
+        child2,
+        format!("--output={}", dir.path_of("swap_pub.binpb")),
+    ])
+    .expect_err("swapped occurrence bindings must fail validate via declarations_digest");
+    assert!(err.contains("declarations_digest"), "{err}");
 }

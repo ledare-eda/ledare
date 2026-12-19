@@ -983,12 +983,23 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
     let bounds = bbox(&tree).expect("bbox");
     let reg = Region::from_rects([bounds]).expect("region").to_proto();
 
-    let make_site = |key: &str, optional_site: bool| Site {
-        key: key.to_string(),
-        layer: "m1".to_string(),
-        region: MessageField::some(reg.clone()),
-        optional_site,
-        ..Default::default()
+    let make_site = |key: &str, optional_site: bool| {
+        let (x0, x1) = match key {
+            "" | "sole" | "a" | "active" => (0, 100),
+            "b" | "opt" | "extra" => (100, 200),
+            "c" => (200, 300),
+            _ => (300, 400),
+        };
+        let slice = Region::from_rects([Rect::new(x0, bounds.y0, x1, bounds.y1)])
+            .expect("site slice")
+            .to_proto();
+        Site {
+            key: key.to_string(),
+            layer: "m1".to_string(),
+            region: MessageField::some(slice),
+            optional_site,
+            ..Default::default()
+        }
     };
     let make_connect = |form: ConnectForm, keys: &[&str]| Requirement {
         port: "y".to_string(),
@@ -1496,6 +1507,120 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
     assert!(
         err.to_string().contains("contradictory origin `X1.s`"),
         "{err}"
+    );
+
+    // 20. Overlapping same-layer site interiors, disconnected site regions, and
+    //     non-maximal (truncated) designated strips are rejected structurally.
+    let overlapping = base_with_sites(
+        vec![
+            Site {
+                key: "alpha".to_string(),
+                layer: "m1".to_string(),
+                region: MessageField::some(reg.clone()),
+                ..Default::default()
+            },
+            Site {
+                key: "beta".to_string(),
+                layer: "m1".to_string(),
+                region: MessageField::some(reg.clone()),
+                ..Default::default()
+            },
+        ],
+        vec![make_connect(
+            ConnectForm::CONNECT_FORM_ALL_OF,
+            &["alpha", "beta"],
+        )],
+        false,
+    );
+    let err = validate_structure(&overlapping).unwrap_err();
+    assert!(err.to_string().contains("intersecting interiors"), "{err}");
+
+    let disconnected_reg =
+        Region::from_rects([Rect::new(0, 0, 100, 150), Rect::new(0, 250, 100, 500)])
+            .unwrap()
+            .to_proto();
+    let disconnected = base_with_sites(
+        vec![Site {
+            key: String::new(),
+            layer: "m1".to_string(),
+            region: MessageField::some(disconnected_reg),
+            ..Default::default()
+        }],
+        vec![],
+        false,
+    );
+    let err = validate_structure(&disconnected).unwrap_err();
+    assert!(err.to_string().contains("disconnected"), "{err}");
+
+    let mut truncated_des = make_checked_interface(&tree, "@@//pkg:cell");
+    truncated_des.ports[0].sites[0].designated = MessageField::some(DesignatedConductor {
+        orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+        x0: bounds.x0,
+        y0: bounds.y1 - 70,
+        x1: bounds.x1,
+        y1: bounds.y1,
+        mating_ends: vec![MatingEnd {
+            side: EnumValue::from(port::Edge::TOP),
+            continuable: true,
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    let err = validate_structure(&truncated_des).unwrap_err();
+    assert!(
+        err.to_string()
+            .contains("not the maximal continuous full-width strip"),
+        "{err}"
+    );
+}
+
+#[test]
+fn region_connectedness_interior_disjointness_and_maximal_strip() {
+    // Connected L-shape and U-shape vs disconnected intervals and corner-touching squares.
+    let l_shape =
+        Region::from_rects([Rect::new(0, 0, 200, 100), Rect::new(0, 0, 100, 300)]).unwrap();
+    assert!(l_shape.is_connected());
+    let u_shape = Region::from_rects([
+        Rect::new(0, 0, 100, 300),
+        Rect::new(100, 0, 200, 100),
+        Rect::new(200, 0, 300, 300),
+    ])
+    .unwrap();
+    assert!(u_shape.is_connected());
+    let split_y =
+        Region::from_rects([Rect::new(0, 0, 100, 100), Rect::new(0, 200, 100, 300)]).unwrap();
+    assert!(!split_y.is_connected());
+    let corner_touch =
+        Region::from_rects([Rect::new(0, 0, 100, 100), Rect::new(100, 100, 200, 200)]).unwrap();
+    assert!(!corner_touch.is_connected());
+    assert!(!Region::empty().is_connected());
+
+    // Edge-touching rectangles have disjoint interiors; overlapping ones intersect.
+    let left = Region::from_rects([Rect::new(0, 0, 100, 200)]).unwrap();
+    let right = Region::from_rects([Rect::new(100, 0, 200, 200)]).unwrap();
+    let overlap = Region::from_rects([Rect::new(50, 0, 150, 200)]).unwrap();
+    assert!(!left.overlaps_interior(&right));
+    assert!(left.overlaps_interior(&overlap));
+
+    // Maximal strip: extends along axis through wider pads and stops at notches.
+    assert_eq!(
+        l_shape.maximal_strip(Axis::AXIS_VERTICAL, &Rect::new(0, 200, 100, 300)),
+        Some(Rect::new(0, 0, 100, 300))
+    );
+    assert_eq!(
+        l_shape.maximal_strip(Axis::AXIS_HORIZONTAL, &Rect::new(100, 0, 200, 100)),
+        Some(Rect::new(0, 0, 200, 100))
+    );
+    // Notch at [50, 100] x [0, 100] limits vertical [0, 100] strip to y=[100, 300].
+    let notched =
+        Region::from_rects([Rect::new(0, 0, 50, 300), Rect::new(50, 100, 100, 300)]).unwrap();
+    assert_eq!(
+        notched.maximal_strip(Axis::AXIS_VERTICAL, &Rect::new(0, 100, 100, 300)),
+        Some(Rect::new(0, 100, 100, 300))
+    );
+    assert_eq!(
+        notched.maximal_strip(Axis::AXIS_VERTICAL, &Rect::new(0, 200, 100, 300)),
+        Some(Rect::new(0, 100, 100, 300))
     );
 }
 
