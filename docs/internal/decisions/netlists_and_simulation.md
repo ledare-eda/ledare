@@ -2305,9 +2305,21 @@ sky130A transient from other values, 68 points becoming 69, its means moving by
 about 4.6e-5 of a series' peak. It left the double tail's sky130A readings, the
 OTA's, the voltage divider's and the CDAC's baselines, every symmetry reading,
 the fixtures' DC-only recordings and every other `captured_test` output
-unchanged. Such files' hashes are recorded again, on x86, of what the programs
-then write, and each says so beside it, with the change that moved it
-(python_baselines.proto's `Readings.rerecorded`, the comment of
+unchanged. The eighth was ideal global p-substrate extraction
+(`extresist idealsub on` in `ledare/toolbox/extraction/extract.rs` and
+`third_party/magic/extresist_idealsub.patch`; signoff.md, "Extraction omits
+lateral resistance through the global p-substrate, attaching each body to its
+nearest reachable tap"), which shrank the extracted `vss` substrate resistors
+embedded in the `symmetry` readings of the OTA (`122` to `105` resistors on
+`gf180mcuD`, `351` to `316` on `sky130A`), the voltage divider (`9` to `7` on
+`gf180mcuD`, `14` to `9` on `sky130A`), and the double tail (`142` to `127` on
+`gf180mcuD`, `246` to `215` on `sky130A`), removing only `vss.*` substrate nodes
+while leaving all capacitor counts, non-extracted protobuf fields, `cdac`, all
+electromigration pool readings, `fixture_pools_test`, and `captured_test`
+unchanged (with the three `gf180mcuD` hashes also picking up PR #501's raw GDS
+SHA-256 header comment update). Such files' hashes are recorded again, on x86,
+of what the programs then write, and each says so beside it, with the change
+that moved it (python_baselines.proto's `Readings.rerecorded`, the comment of
 fixture_pools_test.py's `_DIODE_BOTH`, and the comment of captured_test.py's
 `_RECORDED`); the files that the change doesn't reach keep the Python's hashes,
 and the parsed recordings that it reaches are recorded again by their packages'

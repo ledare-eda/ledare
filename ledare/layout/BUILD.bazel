@@ -2245,6 +2245,45 @@ _EXTRACTION_RULE_SOURCES = {
     for pdk in PDKS
 ]
 
+# Opt-in ideal global-substrate resistance extraction (`extresist idealsub on`,
+# third_party/magic/extresist_idealsub.patch); runs ~2-3 s per PDK.
+[
+    py_test(
+        name = "magic_idealsub_test_" + pdk,
+        size = "small",
+        srcs = ["magic_idealsub_test.py"],
+        args = [
+            pdk,
+            "$(rlocationpath //third_party/magic)",
+        ],
+        data = [
+            "//ledare/layout/stick/cases:cases_descriptors",
+            "//third_party/magic",
+        ],
+        main = "magic_idealsub_test.py",
+        python_version = PYTHON_VERSION,
+        deps = [
+            ":cells",
+            ":gds",
+            ":magic_testing",
+            ":placed_rows_testing",
+            "//ledare:parameters_py_pb2",
+            "//ledare:runfiles",
+            "//ledare:units",
+            "//ledare/circuit:cards",
+            "//ledare/pdk",
+            PDK_TARGETS[pdk].library,
+            "//ledare/pdk:testing",
+            "//ledare/schematic",
+            "//ledare/schematic/procedural:testing",
+            "@pypi//gdstk",
+            "@pypi//numpy",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in PDKS
+]
+
 # Procedural layout scripts for check_test's fixtures (drawn through
 # script_layout + draw, byte-identical to the replaced .stk/.txtpb fixtures).
 _CHECK_SCRIPTS = [

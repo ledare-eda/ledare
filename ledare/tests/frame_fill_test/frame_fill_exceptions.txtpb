@@ -334,6 +334,20 @@ known_violation {
 
 known_violation {
   check: "symmetry"
+  pdk: "gf180mcuD"
+  target: "heights"
+  why: "vss's cross-frame resistance between M1's and M4's sources (through "
+       "the tall right frame's vss_b column) against M2's and M3's (through "
+       "the short left frame's vss_a column): the two frames have different "
+       "heights and are joined only by the top m2 strap, so the inter-frame "
+       "wiring is asymmetric once extresist idealsub on removes Magic's "
+       "lateral p-well shunt between the bottom rails; every coupling matches "
+       "its image"
+  item { name: "resistance on vss between M1.s and M4.s" }
+}
+
+known_violation {
+  check: "symmetry"
   target: "pairs_beside"
   why: "vss's resistance between MN1's and MN4's sources against MN2's and "
        "MN3's: each frame is mirrored about its own axis, so the wiring "

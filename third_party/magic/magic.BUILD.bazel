@@ -462,6 +462,7 @@ cc_library(
         "resis/ResChecks.c",
         "resis/ResDebug.c",
         "resis/ResFract.c",
+        "resis/ResIdealSub.c",
         "resis/ResJunct.c",
         "resis/ResMain.c",
         "resis/ResMakeRes.c",
