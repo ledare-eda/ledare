@@ -6,10 +6,10 @@
     `mirror_y` that pairs their gates' joins and their sources' pins on the tie, between taps beside
     M2 over a tie over M4 under none. The rows are of two heights, so the midpoint of the
     statement's `about` pins would stand off the tie's centre, whose pins it holds about that
-    midpoint: the lowering refuses the reflection as contradictory before the drawing would compare
-    the two heights, as it refuses any frame whose sources would disagree while its statement pairs
-    nodes and so holds its gaps equal. Its devices' drains are left unrouted, as the lowering
-    refuses it first.
+    midpoint: Stick's expansion refuses the unequal image rows (`check_image_heights`) before
+    lowering and before the drawing would compare the two heights, as expansion or lowering refuses
+    any frame whose sources would disagree while its statement pairs nodes and so holds its gaps
+    equal. Its devices' drains are left unrouted, as expansion refuses it first.
 """
 
 layout(
