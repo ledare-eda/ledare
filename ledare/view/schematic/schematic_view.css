@@ -660,10 +660,6 @@ svg.schematic .part.is-intent .part-name {
 
 .sidebar > .head.tabs > button.tab .count {
   font-weight: 400;
-  opacity: 0.72;
-}
-
-.sidebar > .head.tabs > button.tab.active .count {
   opacity: 0.9;
 }
 
@@ -678,8 +674,13 @@ svg.schematic .part.is-intent .part-name {
   opacity: 0.72;
 }
 
-.sidebar > .head.tabs > button.tab:hover:not(.active) {
+.sidebar > .head.tabs > button.tab:is(:hover, :focus-visible):not(.active) {
   opacity: 1;
+}
+
+.sidebar > .head.tabs > button.tab:focus-visible {
+  outline: 2px solid var(--ring, #60a5fa);
+  outline-offset: -2px;
 }
 
 .sidebar > .head.tabs > button.tab.active {
@@ -905,21 +906,16 @@ svg.schematic .part.is-intent .part-name {
   gap: 6px;
 }
 
-:host(.narrow) .sidebar > .head {
-  border-bottom: 0;
-  border-right: 1px solid var(--lv-border);
-  padding: 2px 6px 2px 2px;
-  align-self: stretch;
-  align-items: center;
-}
-
 /* In the strip the tabs fill the head from the strip's left border to the
  * head's divider and its full height, so the active tab's line spans the
  * tab on the strip's bottom edge, as it spans it on the head's border in
  * the column. The negative margin takes back the strip's left padding. */
-:host(.narrow) .sidebar > .head.tabs {
+:host(.narrow) .sidebar > .head {
+  border-bottom: 0;
+  border-right: 1px solid var(--lv-border);
   margin-left: -4px;
   padding: 0;
+  align-self: stretch;
   align-items: stretch;
 }
 
