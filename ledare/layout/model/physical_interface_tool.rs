@@ -503,6 +503,25 @@ fn check_and_fill_authored_boundary(
     ok
 }
 
+fn edge_key(side: EnumValue<port::Edge>) -> String {
+    match side.as_known() {
+        Some(port::Edge::TOP) => "top".to_string(),
+        Some(port::Edge::BOTTOM) => "bottom".to_string(),
+        Some(port::Edge::LEFT) => "left".to_string(),
+        Some(port::Edge::RIGHT) => "right".to_string(),
+        _ => format!("edge_{}", side.to_i32()),
+    }
+}
+
+fn transform_axis(axis: EnumValue<Axis>, tf: &Transform) -> EnumValue<Axis> {
+    let swaps = matches!(tf.rotation, 90 | 270);
+    match axis.as_known() {
+        Some(Axis::AXIS_HORIZONTAL) if swaps => EnumValue::from(Axis::AXIS_VERTICAL),
+        Some(Axis::AXIS_VERTICAL) if swaps => EnumValue::from(Axis::AXIS_HORIZONTAL),
+        _ => axis,
+    }
+}
+
 fn check_local_guarantees(
     iface: &PhysicalInterface,
     tree: &Tree,
@@ -556,9 +575,10 @@ fn check_local_guarantees(
             }
             Some(guarantee::Kind::PublishedPosition(pos)) => {
                 let actual = landmark_map.get(pos.landmark.as_str()).copied();
-                let requested_qnm = pos.coordinate_nm.saturating_mul(4);
-                let passed =
-                    actual.is_some_and(|(ax, qnm)| ax == pos.axis.to_i32() && qnm == requested_qnm);
+                let requested_qnm_wide = i128::from(pos.coordinate_nm) * 4;
+                let passed = actual.is_some_and(|(ax, qnm)| {
+                    ax == pos.axis.to_i32() && i128::from(qnm) == requested_qnm_wide
+                });
                 if !passed {
                     all_ok = false;
                 }
@@ -574,7 +594,7 @@ fn check_local_guarantees(
                         label: pos.landmark.clone(),
                         unit: "quarter_nm".to_string(),
                         actual: actual.map(|(_, q)| q).unwrap_or(0),
-                        requested: requested_qnm,
+                        requested: pos.coordinate_nm.checked_mul(4).unwrap_or(0),
                         detail: format!("requested {} nm", pos.coordinate_nm),
                         ..Default::default()
                     }],
@@ -587,7 +607,7 @@ fn check_local_guarantees(
                                  requested {} quarter-nm",
                                 pos.landmark,
                                 actual.map(|(_, q)| q),
-                                requested_qnm
+                                requested_qnm_wide
                             ),
                             rule: "line_at".to_string(),
                             ..Default::default()
@@ -645,7 +665,12 @@ fn check_local_guarantees(
                     all_ok = false;
                 }
                 entries.push(InterfaceCheckEntry {
-                    key: format!("guarantee:mating_offer:{}:{}", offer.port, offer.site_key),
+                    key: format!(
+                        "guarantee:mating_offer:{}:{}:{}",
+                        offer.port,
+                        offer.site_key,
+                        edge_key(offer.side)
+                    ),
                     kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_GUARANTEE),
                     status: EnumValue::from(if passed {
                         InterfaceCheckStatus::INTERFACE_CHECK_STATUS_PASSED
@@ -749,6 +774,7 @@ struct SiteMetalCoverage {
 fn validate_site_and_origin_references(
     iface: &PhysicalInterface,
     valid_metals: &BTreeSet<&str>,
+    placed_scan: &PlacedChildInstances,
     bound_field_by_inst: &BTreeMap<&str, &str>,
     validated_children: &HashMap<&str, ValidatedChild>,
     inst_connections: Option<&HashMap<(&str, &str), &str>>,
@@ -768,6 +794,10 @@ fn validate_site_and_origin_references(
                     ),
                 ));
             }
+            let parent_region = site
+                .region
+                .as_option()
+                .and_then(|r| Region::from_proto_normalized(r).ok());
             for origin in &site.origins {
                 let Some(&child_field) = bound_field_by_inst.get(origin.instance.as_str()) else {
                     violations.push((
@@ -813,7 +843,8 @@ fn validate_site_and_origin_references(
                     ));
                     continue;
                 };
-                if !child_port.sites.iter().any(|s| s.key == origin.site_key) {
+                let Some(child_site) = child_port.sites.iter().find(|s| s.key == origin.site_key)
+                else {
                     violations.push((
                         format!("site:origin:{}:{}", port.name, site.key),
                         port.name.clone(),
@@ -824,34 +855,78 @@ fn validate_site_and_origin_references(
                         ),
                     ));
                     continue;
-                }
+                };
                 if let Some(conns) = inst_connections {
                     match conns
                         .get(&(origin.instance.as_str(), origin.port.as_str()))
                         .copied()
                     {
                         Some(net) if net == port.name => {}
-                        Some(net) => violations.push((
-                            format!("site:origin:{}:{}", port.name, site.key),
-                            port.name.clone(),
-                            site.key.clone(),
-                            format!(
-                                "site `{}` on port `{}` references origin `{}.{}`, which the \
-                                 circuit connects to net `{net}` instead of `{}`",
-                                site.key, port.name, origin.instance, origin.port, port.name
-                            ),
-                        )),
-                        None => violations.push((
-                            format!("site:origin:{}:{}", port.name, site.key),
-                            port.name.clone(),
-                            site.key.clone(),
-                            format!(
-                                "site `{}` on port `{}` references origin `{}.{}`, which is not \
-                                 connected in the circuit top module",
-                                site.key, port.name, origin.instance, origin.port
-                            ),
-                        )),
+                        Some(net) => {
+                            violations.push((
+                                format!("site:origin:{}:{}", port.name, site.key),
+                                port.name.clone(),
+                                site.key.clone(),
+                                format!(
+                                    "site `{}` on port `{}` references origin `{}.{}`, which the \
+                                     circuit connects to net `{net}` instead of `{}`",
+                                    site.key, port.name, origin.instance, origin.port, port.name
+                                ),
+                            ));
+                            continue;
+                        }
+                        None => {
+                            violations.push((
+                                format!("site:origin:{}:{}", port.name, site.key),
+                                port.name.clone(),
+                                site.key.clone(),
+                                format!(
+                                    "site `{}` on port `{}` references origin `{}.{}`, which is \
+                                     not connected in the circuit top module",
+                                    site.key, port.name, origin.instance, origin.port
+                                ),
+                            ));
+                            continue;
+                        }
                     }
+                }
+                if child_site.layer != site.layer {
+                    violations.push((
+                        format!("site:origin:{}:{}", port.name, site.key),
+                        port.name.clone(),
+                        site.key.clone(),
+                        format!(
+                            "site `{}` on port `{}` (layer {:?}) cites origin `{}.{}` site `{}` \
+                             on layer {:?}",
+                            site.key,
+                            port.name,
+                            site.layer,
+                            origin.instance,
+                            origin.port,
+                            origin.site_key,
+                            child_site.layer
+                        ),
+                    ));
+                    continue;
+                }
+                if let (Some(embedded), Some(parent_reg), Some(child_proto)) = (
+                    placed_scan.instances.get(origin.instance.as_str()),
+                    parent_region.as_ref(),
+                    child_site.region.as_option(),
+                ) && let Ok(child_reg) = Region::from_proto_normalized(child_proto)
+                    && let Ok(transformed) = child_reg.transform(&embedded.transform)
+                    && !parent_reg.contains_region(&transformed)
+                {
+                    violations.push((
+                        format!("site:origin:{}:{}", port.name, site.key),
+                        port.name.clone(),
+                        site.key.clone(),
+                        format!(
+                            "site `{}` on port `{}` region does not contain transformed origin \
+                             `{}.{}` site `{}`",
+                            site.key, port.name, origin.instance, origin.port, origin.site_key
+                        ),
+                    ));
                 }
             }
         }
@@ -948,6 +1023,7 @@ fn validate_site_and_origin_references(
 /// `optional_site` flags, or incomplete `fwd.site_keys`.
 fn validate_whole_forwards(
     iface: &PhysicalInterface,
+    placed_scan: &PlacedChildInstances,
     bound_field_by_inst: &BTreeMap<&str, &str>,
     validated_children: &HashMap<&str, ValidatedChild>,
     inst_connections: Option<&HashMap<(&str, &str), &str>>,
@@ -1091,6 +1167,146 @@ fn validate_whole_forwards(
                     req.port, fwd.site_keys, fwd.child_port, expected_keys
                 ),
             ));
+            continue;
+        }
+        let Some(embedded) = placed_scan.instances.get(fwd.instance.as_str()) else {
+            violations.push((
+                req.port.clone(),
+                format!(
+                    "whole_forward requirement on port `{}` references unplaced instance `{}`",
+                    req.port, fwd.instance
+                ),
+            ));
+            continue;
+        };
+        let child_site_by_key: HashMap<&str, &Site> = child_port
+            .sites
+            .iter()
+            .map(|s| (s.key.as_str(), s))
+            .collect();
+        for parent_site in &parent_port.sites {
+            let Some(&child_site) = child_site_by_key.get(parent_site.key.as_str()) else {
+                continue;
+            };
+            if parent_site.layer != child_site.layer {
+                violations.push((
+                    req.port.clone(),
+                    format!(
+                        "whole_forward requirement on port `{}` site `{}` declares layer {:?}, \
+                         but forwarded `{}.{}` site `{}` is on layer {:?}",
+                        req.port,
+                        parent_site.key,
+                        parent_site.layer,
+                        fwd.instance,
+                        fwd.child_port,
+                        child_site.key,
+                        child_site.layer
+                    ),
+                ));
+                continue;
+            }
+            let expected_straight =
+                transform_axis(child_site.straight_orientation, &embedded.transform);
+            if parent_site.straight_orientation != expected_straight {
+                violations.push((
+                    req.port.clone(),
+                    format!(
+                        "whole_forward requirement on port `{}` site `{}` straight_orientation \
+                         {:?} does not match transformed `{}.{}` straight_orientation {:?}",
+                        req.port,
+                        parent_site.key,
+                        parent_site.straight_orientation,
+                        fwd.instance,
+                        fwd.child_port,
+                        expected_straight
+                    ),
+                ));
+            }
+            let Some(parent_proto) = parent_site.region.as_option() else {
+                continue;
+            };
+            let Ok(parent_reg) = Region::from_proto_normalized(parent_proto) else {
+                continue;
+            };
+            let Some(child_proto) = child_site.region.as_option() else {
+                continue;
+            };
+            let Ok(child_reg) = Region::from_proto_normalized(child_proto) else {
+                continue;
+            };
+            let Ok(expected_reg) = child_reg.transform(&embedded.transform) else {
+                violations.push((
+                    req.port.clone(),
+                    format!(
+                        "whole_forward requirement on port `{}` site `{}` overflowed transforming \
+                         `{}.{}`",
+                        req.port, parent_site.key, fwd.instance, fwd.child_port
+                    ),
+                ));
+                continue;
+            };
+            if parent_reg != expected_reg {
+                violations.push((
+                    req.port.clone(),
+                    format!(
+                        "whole_forward requirement on port `{}` site `{}` region does not match \
+                         exact transformed `{}.{}` site `{}` region",
+                        req.port, parent_site.key, fwd.instance, fwd.child_port, child_site.key
+                    ),
+                ));
+            }
+            match (
+                child_site.designated.as_option(),
+                parent_site.designated.as_option(),
+            ) {
+                (Some(cd), Some(pd)) => {
+                    let expected_orient = transform_axis(cd.orientation, &embedded.transform);
+                    let expected_strip = embedded
+                        .transform
+                        .checked_rect(&Rect::new(cd.x0, cd.y0, cd.x1, cd.y1));
+                    let actual_strip = Rect::new(pd.x0, pd.y0, pd.x1, pd.y1);
+                    if pd.orientation != expected_orient || expected_strip != Some(actual_strip) {
+                        violations.push((
+                            req.port.clone(),
+                            format!(
+                                "whole_forward requirement on port `{}` site `{}` designated \
+                                 conductor ({:?}, {actual_strip}) does not match transformed \
+                                 `{}.{}` conductor ({expected_orient:?}, {expected_strip:?})",
+                                req.port,
+                                parent_site.key,
+                                pd.orientation,
+                                fwd.instance,
+                                fwd.child_port
+                            ),
+                        ));
+                    }
+                }
+                (Some(_), None) => {
+                    violations.push((
+                        req.port.clone(),
+                        format!(
+                            "whole_forward requirement on port `{}` site `{}` dropped designated \
+                             conductor metadata from `{}.{}`",
+                            req.port, parent_site.key, fwd.instance, fwd.child_port
+                        ),
+                    ));
+                }
+                (None, Some(pd)) => {
+                    let actual_strip = Rect::new(pd.x0, pd.y0, pd.x1, pd.y1);
+                    if parent_reg.single_rect() != Some(actual_strip) {
+                        violations.push((
+                            req.port.clone(),
+                            format!(
+                                "whole_forward requirement on port `{}` site `{}` declares \
+                                 designated conductor {actual_strip} not matching the intact \
+                                 forwarded rectangular site of `{}.{}`",
+                                req.port, parent_site.key, fwd.instance, fwd.child_port
+                            ),
+                        ));
+                    }
+                }
+                (None, None) => {}
+            }
         }
     }
     violations
@@ -1829,6 +2045,7 @@ fn run_emit(args: &[String]) -> Result<(), String> {
                 .collect();
             let whole_forward_violations = validate_whole_forwards(
                 &candidate,
+                &placed_scan,
                 &placed_bound_field_by_inst,
                 &validated_children,
                 Some(&inst_connections),
@@ -1847,6 +2064,7 @@ fn run_emit(args: &[String]) -> Result<(), String> {
             let ref_violations = validate_site_and_origin_references(
                 &candidate,
                 &valid_metals,
+                &placed_scan,
                 &placed_bound_field_by_inst,
                 &validated_children,
                 Some(&inst_connections),
@@ -1975,6 +2193,7 @@ fn run_emit(args: &[String]) -> Result<(), String> {
                 let ref_violations = validate_site_and_origin_references(
                     &candidate,
                     &valid_metals,
+                    &placed_scan,
                     &placed_bound_field_by_inst,
                     &validated_children,
                     Some(&inst_connections),
@@ -2105,6 +2324,7 @@ fn run_validate(args: &[String]) -> Result<(), String> {
     let candidate_path = req("--candidate")?;
     let report_path = req("--report")?;
     let cells_path = req("--cells")?;
+    let circuit_path = req("--circuit")?;
     let pdk_desc_path = req("--pdk-descriptor")?;
     let output_path = req("--output")?;
 
@@ -2360,53 +2580,113 @@ fn run_validate(args: &[String]) -> Result<(), String> {
     }
 
     let bounds = bbox(&tree).map_err(|e| e.to_string())?;
-    let circuit_pkg: Option<(Package, String)> = match flags.get("--circuit") {
-        Some(path) => {
-            let bytes = read_bytes(path)?;
-            let digest = sha256_hex(&bytes);
-            let pkg =
-                build_decode::decode::<Package>(&bytes).map_err(|e| format!("{path}: {e}"))?;
-            Some((pkg, digest))
-        }
-        None => None,
+    let circuit_bytes = read_bytes(circuit_path)?;
+    let actual_circuit_digest = sha256_hex(&circuit_bytes);
+    if actual_circuit_digest != pub_id.circuit_digest {
+        return Err(format!(
+            "candidate circuit_digest {} for {} does not match --circuit digest \
+             {actual_circuit_digest}",
+            pub_id.circuit_digest, pub_id.target_label
+        ));
+    }
+    let package = build_decode::decode::<Package>(&circuit_bytes)
+        .map_err(|e| format!("{circuit_path}: {e}"))?;
+    let top_mod = find_top_module(&package)?;
+    if package.top != tree.library().top || top_mod.name != tree.library().top {
+        return Err(format!(
+            "circuit top module {:?} (package.top {:?}) does not match drawn cell library top {:?}",
+            top_mod.name,
+            package.top,
+            tree.library().top
+        ));
+    }
+    let module_instances = match &top_mod.body {
+        Some(module::Body::Netlist(netlist)) => netlist.instances.as_slice(),
+        _ => &[],
     };
-    let mut inst_connections_owned: Option<HashMap<(&str, &str), &str>> = None;
-    if let Some((pkg, circuit_digest)) = circuit_pkg.as_ref() {
-        if *circuit_digest != pub_id.circuit_digest {
+    let mut module_inst_by_name: BTreeMap<&str, &str> = BTreeMap::new();
+    let mut inst_connections: HashMap<(&str, &str), &str> = HashMap::new();
+    for inst in module_instances {
+        if module_inst_by_name
+            .insert(inst.name.as_str(), inst.module.as_str())
+            .is_some()
+        {
             return Err(format!(
-                "candidate circuit_digest {} for {} does not match --circuit digest \
-                 {circuit_digest}",
-                pub_id.circuit_digest, pub_id.target_label
+                "circuit top module `{}` declares duplicate instance `{}`",
+                top_mod.name, inst.name
             ));
         }
-        let top_mod = find_top_module(pkg)?;
-        if pkg.top != tree.library().top || top_mod.name != tree.library().top {
-            return Err(format!(
-                "circuit top module {:?} (package.top {:?}) does not match drawn cell library top \
-                 {:?}",
-                top_mod.name,
-                pkg.top,
-                tree.library().top
-            ));
+        for conn in &inst.connections {
+            inst_connections.insert((inst.name.as_str(), conn.port.as_str()), conn.net.as_str());
         }
-        let module_instances = match &top_mod.body {
-            Some(module::Body::Netlist(netlist)) => netlist.instances.as_slice(),
-            _ => &[],
+    }
+    for inst in module_instances {
+        let Some(&child_field) = bound_field_by_inst.get(inst.name.as_str()) else {
+            return Err(format!(
+                "circuit instance `{}` (module `{}`) is missing from SchematicBindings",
+                inst.name, inst.module
+            ));
         };
-        let mut conns: HashMap<(&str, &str), &str> = HashMap::new();
-        for inst in module_instances {
-            for conn in &inst.connections {
-                conns.insert((inst.name.as_str(), conn.port.as_str()), conn.net.as_str());
-            }
+        if let Some(validated_child) = validated_children.get(child_field)
+            && validated_child.top_cell != inst.module
+        {
+            return Err(format!(
+                "placed instance `{}` (module `{}`) is bound to child field `{child_field}` \
+                 whose drawn top cell is `{}`",
+                inst.name, inst.module, validated_child.top_cell
+            ));
         }
-        inst_connections_owned = Some(conns);
+    }
+    for &inst_name in bound_field_by_inst.keys() {
+        if !module_inst_by_name.contains_key(inst_name) {
+            return Err(format!(
+                "SchematicBindings names phantom instance `{inst_name}` not present in circuit \
+                 top module `{}`",
+                top_mod.name
+            ));
+        }
+    }
+
+    // Independently re-verify published outline, ports, port groups, and
+    // SchematicBindings against the drawn cell bounds and circuit top module.
+    let (expected_groups, expected_ports) =
+        build_ports_and_groups(top_mod, bindings.as_ref(), &tree)?;
+    let mut boundary_entries = Vec::new();
+    let mut boundary_check = published.clone();
+    if !check_and_fill_authored_boundary(
+        &mut boundary_check,
+        bounds,
+        &expected_groups,
+        &expected_ports,
+        &mut boundary_entries,
+    ) {
+        let detail = boundary_entries
+            .into_iter()
+            .flat_map(|e| e.diagnostics)
+            .map(|d| d.message)
+            .next()
+            .unwrap_or_else(|| "published interface boundary does not match circuit/cell".into());
+        return Err(detail);
+    }
+    if let Some(b) = bindings.as_ref() {
+        let mut binding_entries = Vec::new();
+        if !check_bindings_match_circuit(top_mod, &expected_groups, b, &mut binding_entries) {
+            let detail = binding_entries
+                .into_iter()
+                .flat_map(|e| e.diagnostics)
+                .map(|d| d.message)
+                .next()
+                .unwrap_or_else(|| "SchematicBindings do not match circuit top module".into());
+            return Err(detail);
+        }
     }
 
     let whole_forward_violations = validate_whole_forwards(
         &published,
+        &placed_scan,
         &bound_field_by_inst,
         &validated_children,
-        inst_connections_owned.as_ref(),
+        Some(&inst_connections),
     );
     if let Some((_, first_err)) = whole_forward_violations.into_iter().next() {
         return Err(first_err);
@@ -2414,9 +2694,10 @@ fn run_validate(args: &[String]) -> Result<(), String> {
     let ref_violations = validate_site_and_origin_references(
         &published,
         &valid_metals,
+        &placed_scan,
         &bound_field_by_inst,
         &validated_children,
-        inst_connections_owned.as_ref(),
+        Some(&inst_connections),
     );
     if let Some((_, _, _, first_err)) = ref_violations.into_iter().next() {
         return Err(first_err);
@@ -2430,7 +2711,7 @@ fn run_validate(args: &[String]) -> Result<(), String> {
         &placed_scan,
         &bound_field_by_inst,
         &validated_children,
-        inst_connections_owned.as_ref(),
+        Some(&inst_connections),
     );
     if let Some((_, _, _, first_err)) = support_violations.into_iter().next() {
         return Err(first_err);

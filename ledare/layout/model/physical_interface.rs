@@ -1262,6 +1262,16 @@ pub fn validate_for_publication(
             cand_id.target_label, report.summary
         )));
     }
+    if let Some(entry) = report
+        .entries
+        .iter()
+        .find(|e| e.status.as_known() != Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_PASSED))
+    {
+        return Err(InterfaceError::ReportRejected(format!(
+            "report for {} claims passed=true but contains non-passing entry `{}` ({:?})",
+            cand_id.target_label, entry.key, entry.status
+        )));
+    }
 
     let actual_digest = interface_digest(&normalized);
     if report.candidate_digest.is_empty() {

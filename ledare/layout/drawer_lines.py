@@ -109,9 +109,14 @@ def normal(line: list[str]) -> list[str]:
         if flag == "--child-cells" and equals:
             found.append(f"{flag}={value.rpartition('|')[0]}")
         elif flag == "--child-binding" and equals:
-            parts = value.split("|")
-            if len(parts) == 4:
-                found.append(f"{flag}={parts[0]}|{parts[1]}|<checked>")
+            if value.startswith("checked|"):
+                parts = value.split("|", 4)
+                if len(parts) == 5:
+                    found.append(
+                        f"{flag}=checked|{parts[1]}|<interface>|<identity>|{parts[4]}"
+                    )
+                else:
+                    found.append(word)
             else:
                 found.append(word)
         elif flag == "--callee" and equals:
