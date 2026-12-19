@@ -40,20 +40,21 @@ the name. A keyword describes a role. A reference says what fills it.
 | -- | -- |
 | `net("M1.d")` | One net in the current module or fixture |
 | `pin("M1.d")`, `pin("X1.a")` | One device terminal or instance pin in that scope |
-| `part("M1")`, `part("X1")` | One schematic part. An operation needing a child checks that it is an instance |
+| `part("M1")`, `part("X1")` | One schematic part, either a device or a use of a child block |
 | `port("inp")` | One logical port of the current boundary |
 | `dut_port_group("outputs")` | One ordered schematic port group of the DUT in a bench |
 | `source("VDD")` | A fixture element eligible for a source role |
 | `net("DUT/X1/mid")`, `pin("DUT/M1.d")` | An internal net or pin where a measurement accepts a path |
-| `sim_node("DUT/opb.t3")` | A node found only in the netlist a look simulates |
+| `extracted_net("DUT/opb.t3")` | A net that only the extracted circuit names, including inside an extracted child |
 | `site(pin("X3.vdd"), "left")` | Physical access on one placed pin, selected by its local key |
 | `landmark("signal")`, `landmark_of(part("XC"), "signal")` | A published local line or a child's line transformed into this drawing |
 
 The table shows the **result of resolution**. The expressions themselves carry
 the kind and spelling until the appropriate scope is available. For example a
 bench measurement can choose a fixture later, and a private cut can vary by
-call. Keep the span of both the operation and its argument. Check the same
-conditions at the same stages as today, including inactive variants.
+call. A procedural layout already has the circuit, so it can resolve a part
+immediately. Keep the span of both the operation and its argument. Check the
+same conditions at the same stages as today, including inactive variants.
 
 Three details keep the rule reasonably small.
 
@@ -299,7 +300,7 @@ syntax can keep doing so.
 | [Layout script](../procedural_layouts.md) | Explicit nets for contact queries, typed pin filters and circuit subjects | Placed objects, local route names, row identifiers, routing terminal sources and script control flow |
 | [Bench](../bench_format.md) | Fixture ground, wires, labels, measurement roles, grouped source bindings | Element declarations, fixture handles, condition formulas and values |
 | [Spec](../bench_format.md#a-spec) | Circuit references in arguments that explicitly consume them | Measurement handles, result fields and map keys, test names, requirement paths |
-| [Look](../looks.md) | Circuit operands of voltage and current queries, inline and altered measurement roles | Query names, selectors for tests and activities, simulation labels, existing path and extracted node semantics |
+| [Look](../looks.md) | Circuit operands of voltage and current queries, inline and altered measurement roles | Query names, selectors for tests and activities, simulation labels, existing path and extracted net semantics |
 
 ### Schematics and scripts
 
@@ -372,9 +373,9 @@ placement in a layout script. This is a procedural sketch of the assembly drawn
 in [Stick](../../blocks/dac_comparator/dac_comparator.stk).
 
 ```python
-xp = instance("XP")
+xp = part("XP")
 positive = xp.port_group("bottom_plates")
-negative = instance("XN").port_group("bottom_plates")
+negative = part("XN").port_group("bottom_plates")
 
 def plate_contacts(member):
     if member.net == None:
@@ -398,31 +399,66 @@ order nor identity. Extend the
 [existing tests](../../ledare/layout/procedural/words_tests.rs) to pass the
 results to operations and use them as dictionary keys.
 
-**Proposed division of responsibilities for review.** Keep one general reference
-to a schematic part. Keep the two existing ways to inspect a child at different
-stages and the planned way to inspect its placement.
+### A child block in a circuit is a part
 
-| Expression | What it gives the caller | What is needed |
-| -- | -- | -- |
-| `child("dac")` | The declared child selected by parameter field, with its local port descriptions | The [schematic script's inputs](../../ledare/schematic/procedural/values.rs) |
-| `part("XP")` | A reference usable in `symmetric(part("XP"), part("XN"))`. A transistor is also a part | The owning module when resolved |
-| `instance("XP")` | A checked view of a direct child instance with its wiring. Give it `.part` equal to `part("XP")` | The [layout script's circuit](../../ledare/layout/procedural/words.rs) |
-| `placed.instance(xp.part)` | That occurrence's geometry in this placement | A successful placement containing XP |
+Use `part` wherever Stick or a layout script takes a schematic part reference.
+Replace the
+[layout script's standalone `instance("XP")` lookup](../../ledare/layout/procedural/words.rs)
+with `part("XP")`. Keep the schematic script's `instance(name, array, ...)`
+declaration. It creates one use of the child, with its own wiring.
 
-In a schematic script `instance(name, array, ...)` declares a part. In a layout
-script the circuit is already known. Reject a device at the instance lookup, and
-a part outside the placement at the placed lookup. Keep private calls addressed
-by their existing
+| Expression | What it gives the caller |
+| -- | -- |
+| `child("dac")` in the schematic script | The [child selected by parameter field](../../ledare/schematic/procedural/values.rs), with its local port descriptions |
+| `part("XP")` in the assembly's layout script | The positive array in this circuit, including its connections to parent nets |
+| `part("XN")` in that script | A different part built from the same child |
+| `part("M1")` in the comparator's layout script | A transistor in the comparator |
+
+In a layout script resolve the name against the current module at the call.
+Report an unknown part there. Return the specific kind found. Both a device and
+a child block can be passed directly to operations taking a part. Of these parts
+only the child blocks have `.port_group(...)`. For `part("M1").port_group(...)`
+explain that M1 is a transistor and that port groups belong to blocks.
+
+This distinction concerns what operations a value supports. It requires no
+inheritance mechanism in the implementation. Give a part one identity within its
+module. For example, `{xp: "positive"}[part("XP")]` must succeed. There is no
+second reference to obtain through `xp.part`. The schematic reader can still
+defer resolution while the circuit is being declared.
+
+### Looking up a placed cell
+
+**Naming suggestion for review.** Pair the
+[row declaration](../stick_format.md#rows-of-cells) `cells(...)` with
+`placed.cell(...)`. Here is how the
+[private subcell example](physical_interface_examples.md#procedural-supply-wrapper)
+would read once references are explicit.
+
+```python
+middle = subcell(slice, 1)
+x3 = part("X3")
+placed = place_rows([cells(
+    "row",
+    [subcell(slice, 0), middle, subcell(slice, 2), x3],
+    mirrored = [middle.name],
+)])
+drain = placed.cell(middle).port("d1").site()
+ground = placed.cell(x3).port("vss").site()
+```
+
+The same `x3` is usable before placement to inspect wiring and afterwards to
+select geometry in this placement. Check that the selected child occurs in the
+placement. A device such as M1 is a part, but it cannot select a cell in a row
+of child blocks. Keep private cells addressed by their existing
 [function or bound call](physical_interface_checks.md#resolving-private-interfaces).
-A private call can have geometry without any corresponding circuit part. Do not
-invent a part name for it.
+A private call can have geometry without any corresponding circuit part. Calling
+the lookup `placed.part(...)` would obscure that distinction.
 
-One alternative is `part("XP").port_group("bottom_plates")` in layout scripts.
-It would eliminate the instance view and its `.part` field, at the price of
-putting a child-only operation on every part and delaying the instance check
-until the first query. Either way a placement is a separate result. A schematic
-pin can give access at several sites. A key in `placed.pins` can describe a
-particular capacitor foot. Keep those physical keys intact.
+This changes the spelling of `placed.instance(...)` proposed in physical
+interfaces. Keep its placement and visibility rules. Keep row pattern strings
+such as `"XP | XN"` intact. A schematic pin can give access at several sites. A
+key in `placed.pins` can describe a particular capacitor foot. Keep those
+physical keys intact.
 
 ### Moving from strings to references in scripts
 
@@ -507,8 +543,8 @@ ammeters = sources_for(
 )
 ```
 
-I propose `dut_port_group` here. A bare `group` could mean a matching group. The
-DUT may only become known when the call selects a fixture. In contrast
+Use `dut_port_group` here. A bare `group` could mean a matching group. The DUT
+may only become known when the call selects a fixture. In contrast
 `xp.port_group("bottom_plates")` already has a receiver and returns the members
 immediately. Keep `port_group` for that lookup and for the existing
 [port group declaration](done/port_groups.md) in a schematic.
@@ -520,8 +556,8 @@ altered calls in a look.
 
 ### Measuring the same object in different ways
 
-**Direction for review.** Reuse `pin` and `net` for paths where an operation
-already accepts them. Let the operation say what to measure. Consider this
+Reuse `pin` and `net` for paths where an operation already accepts them. Let the
+operation say what to measure. Consider this
 [preamp recovery query](../../framework_tests/private/looks/read.look).
 
 ```python
@@ -568,30 +604,45 @@ the simulation saves and what an existing capture can supply.
 Accepting it as a different voltage would require a change to the measurement
 model. Accepting it as the terminal would contradict the reference.
 
-A [look](../../ledare/spec/look/look.rs) can read a different netlist after
-extraction or when the pool splices in child implementations. Try
-`v(sim_node("DUT/opb.t3"))` for a node that only this netlist has. Treat the
-kind as a check on the existing resolution order. Refuse it if the schematic
-already resolves the path, even if the schematic terminal cannot be read. Refuse
-a missing `pin` even if an extracted node happens to match. Defer checking the
-node's existence until the simulated netlist is available as today. Limit it to
-voltage queries that already permit this lookup.
+**A net in the extracted circuit.** Extraction can split a schematic wire into
+several nets joined by parasitic resistors. Consider a bias wire connected to
+M1's gate. Suppose extraction names one of its pieces `bias.t1`.
+
+```python
+columns = [
+    v(net("DUT/bias")),
+    v(pin("DUT/M1.g")),
+    v(extracted_net("DUT/bias.t1")),
+]
+```
+
+The first reads the schematic net at the point Ledare selects for it. The second
+reads the gate over its physical occurrences. The third reads exactly the named
+net in this extraction. Changing the routing can make that name disappear while
+the first two references remain valid.
+
+Allow `extracted_net` only in
+[look voltage queries](../../ledare/spec/look/look.rs) that already permit this
+lookup. A schematic parent can use a child's
+[extracted circuit](../writing_a_block.md) even when the parent has no layout.
+The child still supplies the extracted net. Check its existence when the netlist
+is available. Preserve schematic precedence. Refuse `extracted_net` if the
+schematic resolves the path, even if the terminal cannot be read. Refuse a
+missing `pin` even if an extracted net happens to match.
 
 Of the 41 tracked `.look` files, a search for literal `v("DUT/...")` calls found
 ten dotted operands, all spelled as device terminals or instance pins. The
 [lowering tests](../../ledare/spec/runner/lowered_tests.rs) give a more
 demanding example. The same query asks for `DUT/X1.out` and `DUT/XX1.mid`. Both
-look like pins. The former names a pin and the latter a flat node. Migration
-needs the circuit and the selected simulation, even for literals.
+look like pins. Write `v(pin("DUT/X1.out"))` for the first and
+`v(extracted_net("DUT/XX1.mid"))` for the second. Migration needs the circuit
+and the selected simulation, even for literals.
 
-Before choosing this spelling, test a query over variants where the same path
-resolves to a schematic pin in one and only an extracted node in another. A
-single typed reference cannot assert both. Migration must flag such a query for
-review. The alternative is a voltage-path reference such as
-`probe("DUT/XX1.mid")` that deliberately preserves the existing choice at
-resolution time. That covers mixed cases but hides which object the author
-meant. In either design preserve column labels such as `v(clk)`, result keys
-such as `currents["VDD"]`, saved paths and meter plans.
+Test a query over variants where the same path resolves to a schematic pin in
+one and only an extracted net in another. Flag this for manual migration with
+both variants and their resolutions. A single reference must keep its kind.
+Preserve column labels such as `v(clk)`, result keys such as `currents["VDD"]`,
+saved paths and meter plans.
 
 ## Migration and acceptance
 
@@ -634,16 +685,10 @@ Preserve a migration guide for external blocks, with before and after examples.
 Use redistributable fixtures for automated regressions. The downstream project
 is useful for design evaluation and must remain optional.
 
-## Questions for review
+## Question for review
 
-- Should a layout script keep `instance("XP")` as a checked view with a `.part`
-  reference, or query the group directly on `part("XP")`? Try a lookup before
-  placement, a tied group and a private call in the same design.
-- Is `dut_port_group("outputs")` clear enough about which schematic supplies the
-  group when several fixtures use one measurement?
-- Can we state the intended kind of every internal voltage reading, including
-  extracted nodes, without losing useful cross-variant queries? Compare the
-  explicit node spelling with a path that defers the choice.
+Does `placed.cell(xp)` make the transition from a part to its geometry clear?
+Check the same spelling for private calls, which have no schematic part.
 
 ## Future work to discuss after this proposal
 
