@@ -646,6 +646,7 @@ fn native_request(
                 matched_groups: Vec::new(),
                 placed_channels: Vec::new(),
             }),
+            bound_lines: Vec::new(),
         },
         graph: Graph::default(),
         pins: Ordered::new(),

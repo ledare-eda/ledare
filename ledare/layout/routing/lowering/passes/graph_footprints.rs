@@ -4260,6 +4260,19 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
         choices,
         completing,
     )?;
+    graph_rows::bound_lines::constrain(
+        &mut constraints,
+        &read.request.placed.bound_lines,
+        &read.graph,
+        &read.nodes,
+        &local_segments,
+        &read.terminals,
+        read.request.placed.native_rows.as_ref(),
+        &held_rows.pin_rows,
+        &held_rows.pin_frames,
+        &held_rows.rows_at,
+        tech.grid(),
+    )?;
     let (access_choice, lanes) = accesses_bounded(read, held_rows, &pad_sets);
     // Before the solve and any fill, so that what the proof takes as one
     // conductor is what the fills and the candidates do.

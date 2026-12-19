@@ -104,6 +104,8 @@ native_clippy(
 rust_library(
     name = "graph_rows_rust",
     srcs = [
+        "bound_lines.rs",
+        "bound_lines_tests.rs",
         "graph_rows.rs",
         "graph_rows_relations_tests.rs",
         "graph_rows_tests.rs",

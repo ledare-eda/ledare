@@ -72,7 +72,10 @@ use lowering_rust_proto::ledare::lowering;
 use num_bigint::BigInt;
 use placed::Align;
 use placed_rust_proto::ledare::rows as view;
-use request::{Circuit, Drawing, Edge, Placed, Request, RoomRequest, Rule};
+use request::{
+    BoundLine, Circuit, Drawing, Edge, LineAxis, LineSource, LineTerm, MirrorSource, Placed,
+    PlacedLine, Request, RoomRequest, Rule,
+};
 use results::{
     Band, Before, Candidates, Choices, Clusters, Crossing, CutChoice, DecidedBounds, DecidedLevels,
     Decision, Discovery, Drawn, Found, FrameGap, FrameGapTaken, GapTaken, Kept, LandingBound,
@@ -261,6 +264,12 @@ fn placed_of(message: &lowering::Placed, field: &str) -> Result<Placed, String> 
         terminals.into_iter().map(Ok),
         shape_repr,
     )?;
+    let bound_lines = message
+        .bound_lines
+        .iter()
+        .enumerate()
+        .map(|(i, line)| bound_line_of(line, &format!("{field}.bound_lines[{i}]")))
+        .collect::<Result<Vec<_>, String>>()?;
     Ok(Placed {
         shapes,
         extent,
@@ -269,7 +278,126 @@ fn placed_of(message: &lowering::Placed, field: &str) -> Result<Placed, String> 
         matched_terminals: matched_terminals.into_iter().collect(),
         frozen: message.frozen,
         native_rows,
+        bound_lines,
     })
+}
+
+fn bound_line_of(message: &lowering::BoundLine, field: &str) -> Result<BoundLine, String> {
+    use lowering::__buffa::oneof::bound_line::Source as S;
+    if message.label.is_empty() {
+        return Err(format!("{field}.label: empty"));
+    }
+    let axis = match word(&message.axis, &format!("{field}.axis"))? {
+        lowering::LineAxis::X => LineAxis::X,
+        _ => LineAxis::Y,
+    };
+    let source = match message.source.as_ref() {
+        None => return Err(format!("{field}.source: unset")),
+        Some(S::Single(term)) => {
+            LineSource::Single(line_term_of(term, &format!("{field}.single"))?)
+        }
+        Some(S::Midpoint(mid)) => {
+            let first = required(mid.first.as_option(), "first", &format!("{field}.midpoint"))?;
+            let second = required(
+                mid.second.as_option(),
+                "second",
+                &format!("{field}.midpoint"),
+            )?;
+            LineSource::Midpoint {
+                first: line_term_of(first, &format!("{field}.midpoint.first"))?,
+                second: line_term_of(second, &format!("{field}.midpoint.second"))?,
+            }
+        }
+        Some(S::Mirror(mirror)) => {
+            if mirror.sources.is_empty() {
+                return Err(format!("{field}.mirror.sources: empty"));
+            }
+            let sources = mirror
+                .sources
+                .iter()
+                .enumerate()
+                .map(|(i, s)| mirror_source_of(s, &format!("{field}.mirror.sources[{i}]")))
+                .collect::<Result<Vec<_>, String>>()?;
+            LineSource::Mirror {
+                name: mirror.name.clone(),
+                sources,
+            }
+        }
+    };
+    Ok(BoundLine {
+        label: message.label.clone(),
+        axis,
+        at_nm: message.at_nm,
+        source,
+    })
+}
+
+fn line_term_of(message: &lowering::LineTerm, field: &str) -> Result<LineTerm, String> {
+    use lowering::__buffa::oneof::line_term::Kind as K;
+    match message.kind.as_ref() {
+        None => Err(format!("{field}.kind: unset")),
+        Some(K::Segment(name)) => {
+            if name.is_empty() {
+                return Err(format!("{field}.segment: empty"));
+            }
+            Ok(LineTerm::Segment(name.clone()))
+        }
+        Some(K::Node(name)) => {
+            if name.is_empty() {
+                return Err(format!("{field}.node: empty"));
+            }
+            Ok(LineTerm::Node(name.clone()))
+        }
+        Some(K::RailRow(name)) => {
+            if name.is_empty() {
+                return Err(format!("{field}.rail_row: empty"));
+            }
+            Ok(LineTerm::RailRow(name.clone()))
+        }
+        Some(K::Placed(placed)) => Ok(LineTerm::Placed(PlacedLine {
+            row: placed.row.clone(),
+            frame: placed.frame.clone(),
+            local_quarter_nm: placed.local_quarter_nm,
+        })),
+    }
+}
+
+fn mirror_source_of(message: &lowering::MirrorSource, field: &str) -> Result<MirrorSource, String> {
+    use lowering::__buffa::oneof::mirror_source::Kind as K;
+    match message.kind.as_ref() {
+        None => Err(format!("{field}.kind: unset")),
+        // Empty `frame_origin` is allowed for unframed single-frame `mirror_x` at x = 0.
+        Some(K::FrameOrigin(name)) => Ok(MirrorSource::FrameOrigin(name.clone())),
+        Some(K::RailRow(name)) => {
+            if name.is_empty() {
+                return Err(format!("{field}.rail_row: empty"));
+            }
+            Ok(MirrorSource::RailRow(name.clone()))
+        }
+        Some(K::PassiveRows(pair)) => {
+            if pair.upper.is_empty() {
+                return Err(format!("{field}.passive_rows.upper: empty"));
+            }
+            if pair.lower.is_empty() {
+                return Err(format!("{field}.passive_rows.lower: empty"));
+            }
+            Ok(MirrorSource::PassiveRows {
+                upper: pair.upper.clone(),
+                lower: pair.lower.clone(),
+            })
+        }
+        Some(K::Placed(placed)) => Ok(MirrorSource::Placed(PlacedLine {
+            row: placed.row.clone(),
+            frame: placed.frame.clone(),
+            local_quarter_nm: placed.local_quarter_nm,
+        })),
+        Some(K::Correspondence(name)) => {
+            if name.is_empty() {
+                return Err(format!("{field}.correspondence: empty"));
+            }
+            Ok(MirrorSource::Correspondence(name.clone()))
+        }
+    }
 }
 
 fn drawing_of(message: &lowering::Drawing, field: &str) -> Result<Drawing, String> {

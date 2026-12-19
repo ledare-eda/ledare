@@ -1594,12 +1594,14 @@ pub fn room_of(
         return Ok(Lowered::NoRoom);
     };
     let primary = built.ordered.as_ref().unwrap_or(&built.base);
-    let reported = least_gaps::reported(
+    let allow_offsets = !request.placed.bound_lines.is_empty();
+    let reported = least_gaps::reported_for(
         &primary.made(&tech),
         native,
         &room.conflict,
         &alike,
         !request.widen,
+        allow_offsets,
     );
     // When carried completed orders were included and no gap lets them hold,
     // check whether the authored base graph alone is already infeasible so
@@ -1611,12 +1613,13 @@ pub fn room_of(
         && r.conflict.is_some()
         && r.undetermined.is_none()
     {
-        match least_gaps::reported(
+        match least_gaps::reported_for(
             &built.base.made(&tech),
             native,
             &room.conflict,
             &alike,
             !request.widen,
+            allow_offsets,
         ) {
             Ok(Some(base_room)) if base_room.gaps.is_none() && base_room.conflict.is_some() => {
                 return room_given(Ok(Some(base_room)));
@@ -2161,6 +2164,7 @@ fn build<'e>(
         build_only: true,
         choices,
         crossings: Some(crossings),
+        free_gaps: true,
         alike,
         ..How::default()
     };

@@ -134,11 +134,112 @@ message Placed {
   bool frozen = 6;
   // The native rows; unset where there are none.
   ledare.rows.Rows native_rows = 7;
+  // Bound line positions (Step 0 positioning prototype; additive to
+  // `pin_positions`). Each binds a single conductor, a bisector of two
+  // parallel conductors, a placed native/child line, or a mirror axis to an
+  // integer nm coordinate along its transverse axis.
+  repeated BoundLine bound_lines = 8;
 }
 
 message PinPosition {
   string port = 1;
   int64 at = 2;
+}
+
+// The transverse axis of a bound line: a vertical line fixes an x coordinate
+// (`X`), a horizontal line fixes a y coordinate (`Y`).
+enum LineAxis {
+  LINE_AXIS_UNSPECIFIED = 0;
+  X = 1;
+  Y = 2;
+}
+
+// A named line bound to a requested integer nm coordinate (`BoundLine`),
+// compared in exact quarter nm (`4 * at_nm`) without rounding.
+message BoundLine {
+  // Diagnostic label naming the bound line (nonempty).
+  string label = 1;
+  // Which coordinate the line fixes (`X` for vertical, `Y` for horizontal).
+  LineAxis axis = 2;
+  // Requested line coordinate in integer nm.
+  int64 at_nm = 3;
+  // What physical line is bound to `at_nm`.
+  oneof source {
+    // Single line term: routed conductor, node, native rail, or placed line.
+    LineTerm single = 4;
+    // Bisector of two parallel line terms: `(first + second) / 2 == at_nm`.
+    LineMidpoint midpoint = 5;
+    // Mirror symmetry axis whose sources must all equal `at_nm`.
+    MirrorAxis mirror = 6;
+  }
+}
+
+// One line term contributing to a single bound line or a bisector.
+message LineTerm {
+  oneof kind {
+    // Transverse centre of a routed straight segment (`Graph.segments`).
+    string segment = 1;
+    // Coordinate of a graph node (`Graph.nodes`, e.g. boundary/pin/junction/via).
+    string node = 2;
+    // Centre of a native tap rail row (`Rows.rows[i].rail`, axis `Y` only).
+    string rail_row = 3;
+    // Pre-transformed placed child/native line (`landmark_of`), anchored to a
+    // row (for `Y`) and/or frame (for `X`) with local quarter-nm offset.
+    PlacedLine placed = 4;
+  }
+}
+
+// A placed line whose coordinate is `local_quarter_nm / 4` plus the anchored
+// row's offset (for `Y`, when `row` is nonempty) or the anchored frame's
+// offset (for `X`, when `frame` is nonempty, or `row`'s frame when `row` names
+// a framed row). Leaving both `row` and `frame` empty fixes the line at
+// `local_quarter_nm / 4` in cell coordinates.
+message PlacedLine {
+  string row = 1;
+  string frame = 2;
+  int64 local_quarter_nm = 3;
+}
+
+// Bisector of two parallel line terms (`(first + second) / 2 == at_nm`).
+message LineMidpoint {
+  LineTerm first = 1;
+  LineTerm second = 2;
+}
+
+// Mirror symmetry axis (`axis(mirror) == at_nm`): every listed source of the
+// mirror must evaluate to `at_nm` (multi-source agreement).
+message MirrorAxis {
+  // Name of the mirror (for diagnostics; may be empty, falls back to label).
+  string name = 1;
+  // Physical sources defining this mirror's axis (at least one).
+  repeated MirrorSource sources = 2;
+}
+
+// One physical source of a mirror axis, matching `ledare/layout/draw/strips.rs`.
+message MirrorSource {
+  oneof kind {
+    // Frame `mirror_x` origin (`$frame.<name>`, or 0 when unframed and empty).
+    string frame_origin = 1;
+    // Self-image tap rail row (`mirror_y`, axis `Y` only).
+    string rail_row = 2;
+    // Self-image (`upper == lower`) or paired (`upper != lower`) passive rows
+    // (`mirror_y`, axis `Y` only): midpoint of `upper.y0` and `lower.y1` of
+    // netted shapes owned by those rows.
+    PassiveRowPair passive_rows = 3;
+    // Self-image private subcell axis (or placed child axis), anchored to its
+    // row/frame with local quarter-nm offset.
+    PlacedLine placed = 4;
+    // Correspondence (`Graph.correspondences`): constrains `$centre.<name>.<axis>`
+    // when free on `axis`, else the midpoint of its `about` pin windows.
+    string correspondence = 5;
+  }
+}
+
+// Two passive rows (or one row with `upper == lower` for self-image) whose
+// netted shapes define a `mirror_y` axis at `(upper.y0 + lower.y1) / 2`.
+message PassiveRowPair {
+  string upper = 1;
+  string lower = 2;
 }
 
 // A request's objects, a message of its own so that None and none differ.

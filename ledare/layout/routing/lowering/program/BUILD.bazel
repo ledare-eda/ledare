@@ -419,6 +419,61 @@ native_clippy(
     crate = ":catalogue_oracle_unit_test",
 )
 
+# Step 0 dual-PDK (`gf180mcuD` and `sky130A`) positioning solver prototype
+# tests (docs/proposals/physical_interface.md, physical_interface_checks.md):
+# Check 1 (coordinate frame consistency), Check 2 (pinned sums & freed replay),
+# all bound-line source forms, brute-force grid enumeration comparison,
+# negative shifts & all 8 orientations, grid/residue/fixed/disconnected
+# conflicts, matched/mismatched ADC preamp analogues, and the four-stage
+# comparator analogue.
+rust_test(
+    name = "bound_lines_unit_test",
+    size = "small",
+    srcs = [
+        "bound_lines_tests.rs",
+        "//ledare/layout/routing/lowering/testing:request_testing.rs",
+    ],
+    crate_root = "bound_lines_tests.rs",
+    data = REQUEST_TESTING_DATA,
+    edition = RUST_EDITION,
+    env = REQUEST_TESTING_ENV,
+    tags = ["manual"],
+    target_compatible_with = NATIVE,
+    deps = REQUEST_TESTING_DEPS + [
+        ":passes_rust",
+        "//ledare:parameters_rust_proto",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:tech_rust",
+        "//ledare/layout/routing:constructions_rust",
+        "//ledare/layout/routing/lowering/passes:graph_footprints_rust",
+        "//ledare/layout/routing/lowering/passes:graph_rows_rust",
+        "//ledare/layout/routing/lowering/passes:reading_rust",
+        "//ledare/layout/routing/lowering/solve:metric_rust",
+        "//ledare/layout/routing/lowering/solve:traces_rust",
+        "//ledare/layout/routing/lowering/values:exact_rust",
+        "//ledare/layout/routing/lowering/values:failures_rust",
+        "//ledare/layout/routing/lowering/values:lowered_rows_rust",
+        "//ledare/layout/routing/lowering/values:request_rust",
+        "//ledare/layout/routing/lowering/values:results_rust",
+        "//ledare/layout/routing/lowering/values:shapes_rust",
+    ],
+)
+
+native_test(
+    name = "bound_lines_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    test = ":bound_lines_unit_test",
+)
+
+native_clippy(
+    name = "bound_lines_unit_test_clippy",
+    testonly = True,
+    crate = ":bound_lines_unit_test",
+)
+
 rust_binary(
     name = "array_conformance_binary",
     testonly = True,

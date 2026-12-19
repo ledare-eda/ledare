@@ -162,36 +162,71 @@ pub fn reported<S: Solver + Clone>(
     alike: &[Vec<usize>],
     hold_pinned: bool,
 ) -> Result<Option<Room>, Failed> {
+    reported_for(found, placed, conflict, alike, hold_pinned, false)
+}
+
+/// Like [`reported`], additionally offering a room when `allow_offsets` is set
+/// (requests with `Placed.bound_lines`, which can constrain `$row.*` /
+/// `$frame.*` offsets directly or produce an empty-terms all-pinned sum row).
+pub fn reported_for<S: Solver + Clone>(
+    found: &Made<'_, S>,
+    placed: &Rows,
+    conflict: &Conflict,
+    alike: &[Vec<usize>],
+    hold_pinned: bool,
+    allow_offsets: bool,
+) -> Result<Option<Room>, Failed> {
     if hold_pinned && placed.any_free() {
-        let held = room(found, placed, conflict, true, alike)?;
+        let held = room(found, placed, conflict, true, alike, allow_offsets)?;
         if let Some(held) = held
             && held.widens()
         {
             return Ok(Some(held));
         }
     }
-    room(found, placed, conflict, false, alike)
+    room(found, placed, conflict, false, alike, allow_offsets)
 }
 
 /// What room between the `placed` rows the constraints need for their
 /// `conflict`: none to report where the rows are fewer than two or the
-/// conflict relates nothing across the rows; else the least gaps at which
-/// they can hold (`lowest_room`). With `hold`, the gaps that the layout
-/// pins stay as they are.
+/// conflict relates nothing across the rows (or row/frame offsets when
+/// `allow_offsets` is set); else the least gaps at which they can hold
+/// (`lowest_room`). With `hold`, the gaps that the layout pins stay as they
+/// are.
 fn room<S: Solver + Clone>(
     found: &Made<'_, S>,
     placed: &Rows,
     conflict: &Conflict,
     hold: bool,
     alike: &[Vec<usize>],
+    allow_offsets: bool,
 ) -> Result<Option<Room>, Failed> {
     if placed.rows.len() < 2 {
         return Ok(None);
     }
-    if !across_rows(conflict, !placed.frames.is_empty()) {
+    let framed = !placed.frames.is_empty();
+    let eligible = if allow_offsets {
+        room_asked(conflict, framed) || conflict.rows.iter().any(|row| row.terms.is_empty())
+    } else {
+        across_rows(conflict, framed)
+    };
+    if !eligible {
         return Ok(None);
     }
     lowest_room(found, placed, hold, alike)
+}
+
+/// Whether `conflict` relates coordinates across native rows (`across_rows`)
+/// or directly names a row offset (`$row.`) or, where frames stand side by
+/// side, a frame offset (`$frame.`), which widening gaps can move
+/// (`room_asked`).
+fn room_asked(conflict: &Conflict, framed: bool) -> bool {
+    across_rows(conflict, framed)
+        || conflict.rows.iter().any(|row| {
+            row.terms
+                .iter()
+                .any(|(n, _)| n.starts_with("$row.") || (framed && n.starts_with("$frame.")))
+        })
 }
 
 /// Whether `conflict` relates coordinates across native rows, which the
@@ -318,12 +353,12 @@ pub fn lowest_room<S: Solver + Clone>(
 
 /// The variables of the rows' and the frames' offsets that the room's
 /// solve frees (`room_free`), as `lowest_room` frees them: each row's but
-/// each frame's aligned row's, or the first frame's alone where the
-/// alignment links the frames' rows, and each frame's across but the
-/// first's. Refused as `framing` refuses the rows.
+/// the first frame's bottom row (matching `row_places::frames_free` and
+/// `place_frames`), and each frame's across but the first's. Refused as
+/// `framing` refuses the rows.
 pub fn room_free(placed: &Rows) -> Result<Vec<String>, Failed> {
     let framing = framing(placed)?;
-    let kept = kept_rows(placed, &framing);
+    let kept = kept_rows(&framing);
     let mut free: Vec<String> = placed
         .rows
         .iter()
@@ -342,19 +377,17 @@ pub fn room_free(placed: &Rows) -> Result<Vec<String>, Failed> {
 }
 
 /// The rows that the room's solve holds where they stand, by their place
-/// (`kept_rows`): each frame's aligned row, or the first frame's alone
-/// where the alignment links the frames' rows.
-fn kept_rows(placed: &Rows, framing: &Framing<'_>) -> BTreeSet<usize> {
-    if matches!(placed.align, Some(Align::Links(_))) {
-        framing
-            .stacks
-            .first()
-            .map(|s| s.aligned)
-            .into_iter()
-            .collect()
-    } else {
-        framing.stacks.iter().map(|s| s.aligned).collect()
-    }
+/// (`kept_rows`): always the first frame's bottom row (the single stack's
+/// bottom row where no frames stand), matching `row_places::frames_free`
+/// so that absolute y coordinates live in the same coordinate frame across
+/// single-cut, decide, draw, and room discovery.
+fn kept_rows(framing: &Framing<'_>) -> BTreeSet<usize> {
+    framing
+        .stacks
+        .first()
+        .and_then(|s| s.rows.last().copied())
+        .into_iter()
+        .collect()
 }
 
 /// `lowest_room` of relations whose rows' and frames' offsets `room_free`
@@ -379,15 +412,14 @@ pub fn least_room<S: Solver + Clone>(
     let framing = framing(placed)?;
     let rows = &placed.rows;
     let names: Vec<String> = rows.iter().map(|r| format!("$row.{}", r.name)).collect();
-    let linked = matches!(placed.align, Some(Align::Links(_)));
-    let kept = kept_rows(placed, &framing);
+    let kept = kept_rows(&framing);
     let frames: Vec<String> = placed
         .frames
         .iter()
         .map(|f| format!("$frame.{}", f.name))
         .collect();
     gaps_held(&mut freed, placed, &names, &kept, hold)?;
-    if linked {
+    if framed {
         let links = placed.align_links().map_err(Failed::Layout)?;
         for (_, _, k, reference) in links {
             let apart = i128::from(rows[k].offset) - i128::from(rows[reference].offset);
@@ -450,20 +482,17 @@ pub fn least_room<S: Solver + Clone>(
 /// their cuts open, ..."). A row that rules an alternative out for any
 /// other reason, a statement's or a refusal of its graph's, asks for none.
 pub fn site_room_asked(conflict: &Conflict, framed: bool) -> bool {
-    across_rows(conflict, framed)
-        || conflict.rows.iter().any(|row| {
-            row.source == conflicts::SITE_GEOMETRY
-                || row
-                    .terms
-                    .iter()
-                    .any(|(n, _)| n.starts_with("$row.") || (framed && n.starts_with("$frame.")))
-        })
+    room_asked(conflict, framed)
+        || conflict
+            .rows
+            .iter()
+            .any(|row| row.source == conflicts::SITE_GEOMETRY)
 }
 
 /// A frame of the rows as the room's solve takes it (`Stack`): its name;
-/// its rows, by their index in `rows`, top to bottom; the one that the
-/// alignment holds where it stands; and how far the frames' span reaches
-/// above its top row's offset and below its bottom row's.
+/// its rows, by their index in `rows`, top to bottom; and how far the
+/// frames' span reaches above its top row's offset and below its bottom
+/// row's.
 struct Stack<'a> {
     name: &'a str,
     rows: Vec<usize>,
@@ -473,16 +502,16 @@ struct Stack<'a> {
 }
 
 /// The frames as the room's solve takes them (`Framing`), left to right,
-/// and whether they are aligned at their tops, which the span then holds
-/// from below alone, or at their bottoms, from above alone.
+/// and whether every frame's bottom row stays fixed (`bottom`: a single
+/// stack, or frames aligned at their bottoms, where the span holds from
+/// above alone).
 struct Framing<'a> {
     stacks: Vec<Stack<'a>>,
-    top: bool,
     bottom: bool,
 }
 
 /// The frames of `placed` as the room's solve takes them (`framing`): each
-/// frame side by side, its aligned row the alignment's (`Rows::aligned`),
+/// frame side by side, validating its alignment (`Rows::align_links`),
 /// its span reaching to its envelope; where no frames stand, the rows as
 /// one frame of no name, aligned at its bottom row, which the solve keeps
 /// where it stands (row_places.rs's `free_rows`), its span its top row's
@@ -505,7 +534,6 @@ fn framing(placed: &Rows) -> Result<Framing<'_>, Failed> {
                 above: 0,
                 below: 0,
             }],
-            top: false,
             bottom: true,
         });
     }
@@ -513,14 +541,16 @@ fn framing(placed: &Rows) -> Result<Framing<'_>, Failed> {
     for (i, r) in rows.iter().enumerate() {
         own.entry(r.frame.as_str()).or_default().push(i);
     }
+    // Validates that every frame holds a row and its alignment is well-formed.
     let aligned = placed.aligned().map_err(Failed::Layout)?;
+    let _ = placed.align_links().map_err(Failed::Layout)?;
     let stacks = placed
         .frames
         .iter()
         .zip(aligned)
         .map(|(f, aligned)| {
-            // Every frame holds a row and its aligned one, which the
-            // alignment refused otherwise (`Rows::aligned`).
+            // Every frame holds a row and its aligned one, which `aligned`
+            // refused otherwise (`Rows::aligned`).
             let within = own[f.name.as_str()].clone();
             let (upper, lowest) = (&rows[within[0]], &rows[within[within.len() - 1]]);
             Stack {
@@ -534,7 +564,6 @@ fn framing(placed: &Rows) -> Result<Framing<'_>, Failed> {
         .collect();
     Ok(Framing {
         stacks,
-        top: matches!(placed.align, Some(Align::Top)),
         bottom: matches!(placed.align, Some(Align::Bottom)),
     })
 }
@@ -685,12 +714,13 @@ fn gaps_held<S: Solver + Clone>(
 /// coefficient: the frames' span, or their width.
 type Terms = Vec<(String, i64)>;
 
-/// `freed` with the frames' span, from the aligned rows to the furthest
-/// reach of the others, below them and above them (`Stack`), and where
-/// frames stand side by side, their width, to the last frame's envelope;
-/// and what the least gaps are taken by: the span, the width, and the ties,
-/// each row from its frame's aligned one on, as near it as it can be, then
-/// each frame but the first.
+/// `freed` with the frames' span, from the lowest frame envelope to the
+/// highest (`Stack`), and where frames stand side by side, their width, to
+/// the last frame's envelope; and what the least gaps are taken by: the
+/// span, the width, and the ties, each frame's gaps from the bottom up
+/// (matching `row_places::frames_span`; or a single stack's row offsets
+/// directly from the bottom up so pure-difference rooms keep the fast
+/// `least_point` path), then each frame but the first.
 fn span_least<S: Solver + Clone>(
     freed: &mut Constraints<S>,
     placed: &Rows,
@@ -699,6 +729,7 @@ fn span_least<S: Solver + Clone>(
     frames: &[String],
 ) -> Result<(Terms, Terms, Vec<String>), Failed> {
     let rows = &placed.rows;
+    let framed = !placed.frames.is_empty();
     let mut ties: Vec<String> = Vec::new();
     for stack in &framing.stacks {
         let indices = &stack.rows;
@@ -713,32 +744,64 @@ fn span_least<S: Solver + Clone>(
                 "",
             )?;
         }
-        if !framing.top {
-            freed.add(
-                &names[indices[0]],
-                "$ceiling",
-                stack.above,
-                "the frames' span",
-                &[],
-                "",
-            )?;
+        freed.add(
+            &names[indices[0]],
+            "$ceiling",
+            stack.above,
+            "the frames' span",
+            &[],
+            "",
+        )?;
+        if framed {
+            // Translation-invariant distance of each row from its frame's
+            // aligned row, ordered outward from `aligned` (below it top-down,
+            // then above it bottom-up): preserves the exact room tie-break
+            // order of every alignment mode (`Top`, `Bottom`, `Named`, `Links`)
+            // while remaining invariant as `aligned` moves relative to the
+            // first frame's anchored bottom row.
+            let at = indices
+                .iter()
+                .position(|&i| i == stack.aligned)
+                .expect("the frame's aligned row");
+            let anchor = &names[stack.aligned];
+            for &i in &indices[at + 1..] {
+                let dist = format!("$dist.{}", rows[i].name);
+                freed.summed(
+                    &[
+                        (dist.clone(), 1),
+                        (anchor.clone(), -1),
+                        (names[i].clone(), 1),
+                    ],
+                    0,
+                    &format!("{} below {}", rows[i].name, rows[stack.aligned].name),
+                    &[],
+                )?;
+                ties.push(dist);
+            }
+            for &i in indices[..at].iter().rev() {
+                let dist = format!("$dist.{}", rows[i].name);
+                freed.summed(
+                    &[
+                        (dist.clone(), 1),
+                        (names[i].clone(), -1),
+                        (anchor.clone(), 1),
+                    ],
+                    0,
+                    &format!("{} above {}", rows[i].name, rows[stack.aligned].name),
+                    &[],
+                )?;
+                ties.push(dist);
+            }
+        } else {
+            ties.extend(
+                indices[..indices.len() - 1]
+                    .iter()
+                    .rev()
+                    .map(|&i| names[i].clone()),
+            );
         }
-        // Each row as near the aligned one as it can be, from it on: below
-        // it, as high as it can be, its image as low; above it, as low.
-        let at = indices
-            .iter()
-            .position(|&i| i == stack.aligned)
-            .expect("the frame's aligned row");
-        for &i in &indices[at + 1..] {
-            let high = format!("$high.{}", rows[i].name);
-            freed.reflected(&high, &names[i], 0, "a row's height", &[], &[], "")?;
-            ties.push(high);
-        }
-        ties.extend(indices[..at].iter().rev().map(|&i| names[i].clone()));
     }
-    let span: Terms = if framing.top {
-        vec![("$floor".into(), -1)]
-    } else if framing.bottom {
+    let span: Terms = if framing.bottom {
         vec![("$ceiling".into(), 1)]
     } else {
         vec![("$ceiling".into(), 1), ("$floor".into(), -1)]
