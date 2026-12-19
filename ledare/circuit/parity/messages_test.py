@@ -198,6 +198,10 @@ _VARIANTS: dict[Key, dict[str, str]] = {
         for role in ("dummy", "switch")
         for what, pattern in (("an instance", "an instance"), ("a kind", r"[a-z_]+"))
     },
+    Key("validate.py", "_check_differential_pair", "{name} is {what}"): {
+        what: rf"\S+: differential pair .+: \S+ is {pattern}, not a MOSFET"
+        for what, pattern in (("an instance", "an instance"), ("a kind", r"[a-z_]+"))
+    },
 }
 
 # The forms of `_VARIANTS` that no input gives, each with why.

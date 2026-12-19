@@ -793,9 +793,9 @@ pub enum IntentKind {
         /// As a preset's.
         without: Names,
     },
-    /// Two parts related by a symmetry, or mirrored.
+    /// Two parts related by a symmetry, mirrored, or a differential pair.
     Pair {
-        /// `symmetric` or `mirrored`.
+        /// `symmetric`, `mirrored` or `differential_pair`.
         word: PairWord,
         /// One part.
         a: Spanned<String>,

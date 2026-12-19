@@ -179,6 +179,19 @@ pub fn speed_critical(module: &Module) -> BTreeSet<&str> {
         .collect()
 }
 
+/// The MOSFET pairs that `module` states as differential pairs
+/// (`DifferentialPair` in ledare/schematic/intents.py), in the order of its
+/// intents.
+pub fn differential_pairs(module: &Module) -> Vec<(&str, &str)> {
+    intents(module)
+        .iter()
+        .filter_map(|intent| match &intent.kind {
+            Some(intent::Kind::DifferentialPair(pair)) => Some((pair.a.as_str(), pair.b.as_str())),
+            _ => None,
+        })
+        .collect()
+}
+
 /// The devices of `module` whose cuts the rows and the resistors enclose,
 /// and the sign-off check holds, by the PDK's figure for a matched
 /// device's (`enclosed_as_matched`): the members of its matched groups

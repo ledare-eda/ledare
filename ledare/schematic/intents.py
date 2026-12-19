@@ -151,6 +151,22 @@ class Mirrored(Intent):
 
 
 @dataclass(frozen=True)
+class DifferentialPair(Intent):
+    """Two source-coupled MOSFETs that form a differential pair, without
+    requiring identical sizes or mirror symmetry."""
+
+    pair: tuple[str, str]
+
+    def expand(self) -> tuple[circuit_pb2.Intent, ...]:
+        a, b = self.pair
+        return (
+            circuit_pb2.Intent(
+                differential_pair=circuit_pb2.DifferentialPair(a=a, b=b)
+            ),
+        )
+
+
+@dataclass(frozen=True)
 class DummySwitch(Intent):
     """A dummy switch, for charge-injection and clock-feedthrough
     cancellation: `dummy`, a MOSFET of the schematic whose drain and source
@@ -565,6 +581,9 @@ def describe(intent: circuit_pb2.Intent) -> tuple[EffectiveIntent, ...]:
     if kind in ("symmetry", "mirrored"):
         pair = getattr(intent, kind)
         return (EffectiveIntent("structural", (pair.a, pair.b), kind),)
+    if kind == "differential_pair":
+        pair = intent.differential_pair
+        return (EffectiveIntent("structural", (pair.a, pair.b), "differential pair"),)
     if kind == "dummy_switch":
         # Structural, as it says how two parts relate, as a pair does.
         value = intent.dummy_switch

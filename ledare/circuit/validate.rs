@@ -21,8 +21,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 
 use circuit_rust_proto::ledare::{
-    Device, DummySwitch, MatchGroup, Module, Mosfet, Netlist, Package, Polarity, Switch, device,
-    intent, module, port,
+    Device, DifferentialPair, DummySwitch, MatchGroup, Module, Mosfet, Netlist, Package, Polarity,
+    Switch, device, intent, module, port,
 };
 use ledare_literals::quoted;
 
@@ -761,6 +761,125 @@ fn check_dummy_switch(
     Ok(())
 }
 
+/// The problems of a differential pair of `module` (`DifferentialPair` in
+/// circuit.proto): a device paired with itself, a part that isn't a MOSFET,
+/// MOSFETs of different polarities, gates on one net, no single shared
+/// source/drain net, a shorted drain/source on either device, or a shared
+/// source that is a supply, ground or gate of the pair. Unknown names are
+/// left to the caller: `_check_differential_pair`. Fails with
+/// [`Unsupported`] on a device of no kind or a MOSFET of a polarity that
+/// names none, as [`check_dummy_switch`] fails.
+fn check_differential_pair(
+    module: &Module,
+    value: &DifferentialPair,
+    problems: &mut Vec<String>,
+) -> Result<(), Unsupported> {
+    let place = format!(
+        "{}: differential pair {} and {}",
+        module.name, value.a, value.b
+    );
+    if value.a == value.b {
+        problems.push(format!("{place}: a device can't be paired with itself"));
+        return Ok(());
+    }
+    let named: HashMap<&str, &Device> = modules::devices(module)
+        .iter()
+        .map(|device| (device.name.as_str(), device))
+        .collect();
+    let instances: HashSet<&str> = modules::instances(module)
+        .iter()
+        .map(|instance| instance.name.as_str())
+        .collect();
+    let mut found: [Option<&Mosfet>; 2] = [None, None];
+    for (at, name) in [&value.a, &value.b].into_iter().enumerate() {
+        let device = named.get(name.as_str()).copied();
+        if let Some(Device {
+            kind: Some(device::Kind::Mosfet(mosfet)),
+            ..
+        }) = device
+        {
+            found[at] = Some(&**mosfet);
+        } else if device.is_some() || instances.contains(name.as_str()) {
+            let what = match device {
+                None => "an instance",
+                Some(device) => match devices::kind(device) {
+                    Some(kind) => kind.name(),
+                    None => {
+                        return Err(Unsupported(format!(
+                            "device {} has no kind",
+                            quoted(&device.name)
+                        )));
+                    }
+                },
+            };
+            problems.push(format!("{place}: {name} is {what}, not a MOSFET"));
+        }
+    }
+    let [Some(one), Some(other)] = found else {
+        return Ok(());
+    };
+    let (first_polarity, second_polarity) = (
+        polarity_name(&one.polarity)?,
+        polarity_name(&other.polarity)?,
+    );
+    if first_polarity != second_polarity {
+        problems.push(format!(
+            "{place}: {first_polarity} ({}) and {second_polarity} ({}) have different polarities",
+            value.a, value.b
+        ));
+    }
+    if one.g == other.g {
+        problems.push(format!(
+            "{place}: both gates are on {}, not distinct nets",
+            quoted(&one.g)
+        ));
+    }
+    let ends_a: BTreeSet<&str> = [one.d.as_str(), one.s.as_str()].into();
+    let ends_b: BTreeSet<&str> = [other.d.as_str(), other.s.as_str()].into();
+    let shared: Vec<&str> = ends_a.intersection(&ends_b).copied().collect();
+    match shared.as_slice() {
+        [] => problems.push(format!(
+            "{place}: {} ({}, {}) and {} ({}, {}) share no source or drain net",
+            value.a, one.d, one.s, value.b, other.d, other.s
+        )),
+        [first, second] => problems.push(format!(
+            "{place}: {} and {} share both source and drain ({first} and {second}), leaving no \
+             distinct drains",
+            value.a, value.b
+        )),
+        [tail] => {
+            if one.d == one.s {
+                problems.push(format!(
+                    "{place}: {}'s drain and source are both on {}, leaving no distinct drain",
+                    value.a,
+                    quoted(tail)
+                ));
+            }
+            if other.d == other.s {
+                problems.push(format!(
+                    "{place}: {}'s drain and source are both on {}, leaving no distinct drain",
+                    value.b,
+                    quoted(tail)
+                ));
+            }
+            if is_supply(module, tail) {
+                problems.push(format!(
+                    "{place}: their shared source, {}, is a supply or ground",
+                    quoted(tail)
+                ));
+            }
+            if *tail == one.g || *tail == other.g {
+                problems.push(format!(
+                    "{place}: their shared source, {}, is also a gate of the pair",
+                    quoted(tail)
+                ));
+            }
+        }
+        _ => unreachable!("each MOSFET has at most two source/drain nets"),
+    }
+    Ok(())
+}
+
 /// The problems of the port groups that `module`'s ports state
 /// (`Port.group`): an invalid group name (not matching `is_name`), or a
 /// group whose members do not form one contiguous run in `module.ports`:
@@ -1037,10 +1156,12 @@ fn check_netlist(
 
     let members: HashSet<&str> = element_names.iter().copied().collect();
     let mut grouped: HashSet<BTreeSet<&str>> = HashSet::new();
-    // Each dummy switch's dummy, and each switch's node, with the dummies
-    // stated for them, which the Python sorts.
+    // Each dummy switch's dummy, each switch's node, and each MOSFET in a
+    // differential pair, with the partners stated for them, which the Python
+    // sorts.
     let mut dummies: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     let mut switched: BTreeMap<(&str, &str), Vec<&str>> = BTreeMap::new();
+    let mut differential: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     // The first device of a name, `next(d for d in netlist.devices if
     // d.name == name)`.
     let first_device = |name: &str| netlist.devices.iter().find(|device| device.name == name);
@@ -1066,6 +1187,20 @@ fn check_netlist(
             }
             intent::Kind::Symmetry(pair) => vec![pair.a.as_str(), pair.b.as_str()],
             intent::Kind::Mirrored(pair) => vec![pair.a.as_str(), pair.b.as_str()],
+            intent::Kind::DifferentialPair(pair) => {
+                if pair.a != pair.b {
+                    differential
+                        .entry(pair.a.as_str())
+                        .or_default()
+                        .push(pair.b.as_str());
+                    differential
+                        .entry(pair.b.as_str())
+                        .or_default()
+                        .push(pair.a.as_str());
+                }
+                check_differential_pair(module, pair, problems)?;
+                vec![pair.a.as_str(), pair.b.as_str()]
+            }
             intent::Kind::Sensitive(value) => {
                 check_classified(module, netlist, &nets, "sensitive", &value.net, problems);
                 Vec::new()
@@ -1210,6 +1345,16 @@ fn check_netlist(
                  each of its nodes",
                 stated.len(),
                 stated.join(", ")
+            ));
+        }
+    }
+    for (device, partners) in &differential {
+        if partners.len() > 1 {
+            problems.push(format!(
+                "{name}: {device} is in {} differential pairs ({}); a MOSFET belongs to one \
+                 differential pair",
+                partners.len(),
+                partners.join(", ")
             ));
         }
     }

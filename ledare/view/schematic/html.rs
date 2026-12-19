@@ -1014,7 +1014,7 @@ fn intent_row(index: usize, intent: &IntentView) -> Markup {
 /// have one a kind.
 fn accent(word: &str) -> &'static str {
     match word {
-        "symmetric" | "mirrored" => "acc-pair",
+        "symmetric" | "mirrored" | "differential_pair" => "acc-pair",
         "precise_match" | "moderate_match" | "minimal_match" | "preset_match" => "acc-match",
         "parasitic_symmetry" => "acc-wires",
         "sensitive" | "aggressor" | "speed_critical" | "resistance_critical" => "acc-net",
@@ -1029,6 +1029,7 @@ fn short_kind(word: &str) -> &str {
     match word {
         "symmetric" => "symmetric",
         "mirrored" => "mirrored",
+        "differential_pair" => "differential",
         "precise_match" => "precise",
         "moderate_match" => "moderate",
         "minimal_match" => "minimal",

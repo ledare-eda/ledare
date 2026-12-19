@@ -36,6 +36,22 @@ parts the layout must mirror in an asymmetric circuit. Both preserve the
 physical relationship; neither implies electrical equality. A ratioed mirror can
 be a matched group without either structural declaration.
 
+Use `differential_pair("M1", "M2")` to name two same-polarity MOSFETs that form
+a source-coupled differential pair independently of symmetry or matching — for
+example, an intentionally mismatched input pair that cannot be `symmetric` or
+`mirrored`. Validation checks topology alone: two distinct MOSFETs of one
+polarity with distinct gates, exactly one shared source or drain net that is
+neither a supply, ground nor gate of the pair, distinct opposite ends (neither
+device's drain and source shorted), and each MOSFET in at most one
+`differential_pair`. It allows unequal widths, lengths, device classes or
+models, imposes no layout mirroring or matching rule, establishes no mirror map
+for `parasitic_symmetry`, and may overlap freely with `symmetric` or `mirrored`
+so a schematic can declare it unconditionally alongside a conditional
+`symmetric`. When its gates reach two distinct input ports (directly, or through
+a placed child whose explicit differential pair connects directly to two
+inputs), the electromigration steering check recognizes it alongside pairs
+established by `symmetric` and `mirrored`.
+
 Validation requires at least two members of one kind and one unit in each
 matched group. Members are MOSFETs of one polarity, cell, finger width and
 length, PDK resistors or capacitors of one cell and size, or instances of one

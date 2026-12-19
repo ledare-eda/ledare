@@ -782,3 +782,22 @@ fn port_group_refusals_report_clear_diagnostics_and_locations() {
         ["test.schi:3:25: `port_group`'s `ports` is a list of ports, `[...]`"]
     );
 }
+
+#[test]
+fn differential_pair_reads_formats_and_round_trips() {
+    let intents = "        differential_pair(\"M1\", \"M2\"),\n";
+    let text = file(
+        "",
+        "nmos(\"core\", w = p().width, l = p().length, at = (10, 10))",
+        intents,
+        "",
+    );
+    let schema = schema();
+    let document = read(&text, &schema).unwrap();
+    let printed = print(&document);
+    assert_eq!(printed, text);
+    assert_eq!(
+        without_ranges(&read(&printed, &schema).unwrap()),
+        without_ranges(&document)
+    );
+}

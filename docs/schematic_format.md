@@ -405,9 +405,9 @@ both.
 
 `intents` is a list of the scripts' intent words with the scripts' arguments
 ([schematic_scripts.md, The words](schematic_scripts.md#the-words);
-[intents.md](intents.md)): `symmetric` and `mirrored` of two parts,
-`parasitic_symmetry`, the presets `precise_match`, `moderate_match` and
-`minimal_match`, each group property alone, as `common_centroid([...])`,
+[intents.md](intents.md)): `symmetric`, `mirrored` and `differential_pair` of
+two parts, `parasitic_symmetry`, the presets `precise_match`, `moderate_match`
+and `minimal_match`, each group property alone, as `common_centroid([...])`,
 `sensitive`, `aggressor`, `speed_critical` and `resistance_critical` of a net,
 `aging_critical` of a MOSFET, `forward_biased` and `dummy_switch`. The list is
 the author's order of the declarations, which the declarations keep, and in

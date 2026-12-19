@@ -56,7 +56,9 @@ fn named(intent: &Intent) -> (Vec<&str>, Vec<&str>) {
             group.members.iter().map(String::as_str).collect(),
             Vec::new(),
         ),
-        Intent::Symmetric(pair) | Intent::Mirrored(pair) => (vec![&pair.a, &pair.b], Vec::new()),
+        Intent::Symmetric(pair) | Intent::Mirrored(pair) | Intent::DifferentialPair(pair) => {
+            (vec![&pair.a, &pair.b], Vec::new())
+        }
         Intent::ParasiticSymmetry(symmetry) => (
             Vec::new(),
             symmetry

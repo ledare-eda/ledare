@@ -124,6 +124,7 @@ modules {
     }
     intents { aging_critical { device: "M0" } }
     intents { symmetry { a: "M2" b: "M1" } }
+    intents { differential_pair { a: "M2" b: "M1" } }
     intents { sensitive { net: "i1" } }
     intents {
       match {

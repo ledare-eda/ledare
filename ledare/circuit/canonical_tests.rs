@@ -4,8 +4,8 @@
 use super::*;
 use crate::in_child::in_child;
 use circuit_rust_proto::ledare::{
-    Cards, Connection, Device, IdealResistor, Instance, MirroredPair, Mosfet, Polarity, Port,
-    Sensitive, SymmetryPair, device, match_group,
+    Cards, Connection, Device, DifferentialPair, IdealResistor, Instance, MirroredPair, Mosfet,
+    Polarity, Port, Sensitive, SymmetryPair, device, match_group,
 };
 
 fn nmos(name: &str, [d, g, s, b]: [&str; 4]) -> Device {
@@ -770,5 +770,35 @@ fn port_groups_change_canonical_bytes_and_hash_while_ungrouped_stays_unchanged()
     assert_ne!(
         module_hash(&renamed_group, "pair").expect("renamed group hash"),
         grouped_hash
+    );
+}
+
+#[test]
+fn differential_pairs_canonicalize_order_deduplicate_and_change_hash() {
+    let diff = |a: &str, b: &str| {
+        stated(intent::Kind::from(DifferentialPair {
+            a: a.to_string(),
+            b: b.to_string(),
+            ..Default::default()
+        }))
+    };
+    let base = package(vec![pair(vec![])]);
+    let forward = package(vec![pair(vec![diff("M1", "M2")])]);
+    let reversed = package(vec![pair(vec![diff("M2", "M1"), diff("M1", "M2")])]);
+
+    let canon_forward = canonical(&forward);
+    let canon_reversed = canonical(&reversed);
+    assert_eq!(canon_forward, canon_reversed);
+    assert_eq!(
+        crate::intents::differential_pairs(&canon_forward.modules[0]),
+        vec![("M1", "M2")]
+    );
+    assert_ne!(
+        module_hash(&forward, "pair").expect("forward hash"),
+        module_hash(&base, "pair").expect("base hash")
+    );
+    assert_eq!(
+        module_hash(&forward, "pair"),
+        module_hash(&reversed, "pair")
     );
 }

@@ -404,6 +404,20 @@ fn every_other_word_is_its_intent_as_stated() {
         )
     );
     assert_eq!(
+        the_one(declared_intent::Intent::DifferentialPair(Box::new(pair(
+            "M1", "M2"
+        )))),
+        (
+            "DifferentialPair",
+            circuit::DifferentialPair {
+                a: "M1".to_string(),
+                b: "M2".to_string(),
+                ..Default::default()
+            }
+            .into()
+        )
+    );
+    assert_eq!(
         the_one(declared_intent::Intent::Sensitive(Box::new(net("a")))),
         (
             "Sensitive",

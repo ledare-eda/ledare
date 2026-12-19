@@ -400,6 +400,12 @@ class Block(Part):
         source schematic."""
         return circuit_intents.resistance_critical((self.schematic or self).module)
 
+    @property
+    def differential_pairs(self) -> frozenset[tuple[str, str]]:
+        """MOSFET pairs that the block states as differential pairs, from the
+        source schematic."""
+        return circuit_intents.differential_pairs((self.schematic or self).module)
+
     def describe_intents(self) -> str:
         """A readable inventory generated from the effective intents."""
         return "\n".join(

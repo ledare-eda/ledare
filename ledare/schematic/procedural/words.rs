@@ -1387,6 +1387,17 @@ fn intent_words(builder: &mut GlobalsBuilder) {
         pair_word(PairWord::Mirrored, a, b, kwargs, eval)
     }
 
+    /// Two source-coupled MOSFETs that form a differential pair, without
+    /// requiring identical sizes or mirror symmetry.
+    fn differential_pair<'v>(
+        #[starlark(require = pos)] a: Value<'v>,
+        #[starlark(require = pos)] b: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        pair_word(PairWord::DifferentialPair, a, b, kwargs, eval)
+    }
+
     /// A net that is a victim of capacitive coupling.
     fn sensitive<'v>(
         #[starlark(require = pos)] net: Value<'v>,

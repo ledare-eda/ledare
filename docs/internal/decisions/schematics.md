@@ -77,6 +77,31 @@ impose its own equality on its flattened circuit; a child's declarations remain
 in its module and its own checks. This does not export behavioral budgets or
 prove performance in a new parent environment.
 
+**A block may state a source-coupled differential pair independently of symmetry
+with `DifferentialPair(a, b)` (`differential_pair("M1", "M2")`).** Intentional
+mismatch — such as a comparator preamplifier variant whose input devices are
+skewed in width to inject a deliberate offset — cannot declare `Symmetric` or
+`Mirrored` because both require identical devices and govern layout mirroring.
+Without a separate circuit-level declaration, the electromigration steering
+check saw no differential pair at that variant's inputs and refused its shared
+spec's `steered` hooks. `DifferentialPair` states the circuit role without
+implying symmetry, matching or layout mirroring: validation checks topology
+alone (two distinct MOSFETs of one polarity, distinct gates, exactly one shared
+source/drain net that is neither a supply/ground nor a gate of the pair, neither
+device with shorted drain and source, and each MOSFET in at most one
+`DifferentialPair`), allowing unequal sizes, device classes and cells, and
+preserving drain/source interchangeability. It overlaps freely with `Symmetric`
+and `Mirrored` so a parametric schematic can declare `differential_pair`
+unconditionally while gating `symmetric` on its matched flag, and existing
+matched blocks keep unchanged circuit hashes. It establishes no mirror map for
+`ParasiticSymmetry`, adds no symmetry axis to layout or schematic views, and
+imposes no mirror-alignment rule on `.schi` drawings. *Rejected:* inferring
+differential pairs purely from topology (misclassifies current-steering DAC
+switches, CMOS logic stacks, and switches sharing an internal node); relaxing
+`Mirrored` to allow unequal sizes (breaks layout mirroring invariants); dropping
+`steered` hooks per variant or downgrading a steering refusal to a note (weakens
+electromigration steering enforcement).
+
 The electrical intent is named `ParasiticSymmetry`: it states the required
 property of wiring parasitics under the declared mirror correspondence.
 *Rejected:* `MirrorEquivalent` (suggests a broader equivalence than the C/R

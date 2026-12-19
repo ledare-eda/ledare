@@ -130,7 +130,7 @@ def canonicalize(package: circuit_pb2.Package) -> circuit_pb2.Package:
                 value.CopyFrom(intent.mirror_parasitics)
                 mirrors.setdefault(module.name, []).append(value)
             else:
-                if kind in ("symmetry", "mirrored"):
+                if kind in ("symmetry", "mirrored", "differential_pair"):
                     pair = getattr(intent, kind)
                     pair.a, pair.b = sorted((pair.a, pair.b))
                 others[_serialize(intent)] = intent

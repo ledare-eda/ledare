@@ -374,6 +374,12 @@ def _declared_intents(
             return (declared.Symmetric((intent.symmetric.a, intent.symmetric.b)),)
         case "mirrored":
             return (declared.Mirrored((intent.mirrored.a, intent.mirrored.b)),)
+        case "differential_pair":
+            return (
+                declared.DifferentialPair(
+                    (intent.differential_pair.a, intent.differential_pair.b)
+                ),
+            )
         case "sensitive" | "aggressor" | "speed_critical" | "resistance_critical":
             return (_NETS[word](getattr(intent, word).net),)
         case "forward_biased":
@@ -737,7 +743,12 @@ def _split(intent: circuit_pb2.Intent) -> list[circuit_pb2.Intent]:
 
 
 def _swap(
-    pair: circuit_pb2.SymmetryPair | circuit_pb2.MirroredPair | circuit_pb2.NetPair,
+    pair: (
+        circuit_pb2.SymmetryPair
+        | circuit_pb2.MirroredPair
+        | circuit_pb2.DifferentialPair
+        | circuit_pb2.NetPair
+    ),
 ) -> None:
     pair.a, pair.b = pair.b, pair.a
 
@@ -775,6 +786,8 @@ def scrambled(package: circuit_pb2.Package) -> circuit_pb2.Package:
                 _swap(intent.symmetry)
             elif kind == "mirrored":
                 _swap(intent.mirrored)
+            elif kind == "differential_pair":
+                _swap(intent.differential_pair)
             elif kind == "mirror_parasitics":
                 parasitics = intent.mirror_parasitics
                 parasitics.nets.reverse()

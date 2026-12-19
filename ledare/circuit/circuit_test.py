@@ -1441,5 +1441,138 @@ class PortGroupsTest(unittest.TestCase):
         )
 
 
+class DifferentialPairTest(unittest.TestCase):
+    def _pair_package(
+        self,
+        *extra_devices: circuit_pb2.Device,
+        intents_list: list[circuit_pb2.Intent],
+        extra_nets: tuple[str, ...] = (),
+    ) -> circuit_pb2.Package:
+        m1 = _nmos("M1", "outn", "inp", "t", "vss")
+        m1.mosfet.finger_width_nm = 500
+        m2 = _nmos("M2", "outp", "inn", "t", "vss")
+        return circuit_pb2.Package(
+            top="pair",
+            modules=[
+                circuit_pb2.Module(
+                    name="pair",
+                    kind=circuit_pb2.Module.MANUFACTURABLE,
+                    ports=[
+                        circuit_pb2.Port(
+                            name="inp",
+                            direction=circuit_pb2.Port.INPUT,
+                            role=circuit_pb2.Port.SIGNAL,
+                        ),
+                        circuit_pb2.Port(
+                            name="inn",
+                            direction=circuit_pb2.Port.INPUT,
+                            role=circuit_pb2.Port.SIGNAL,
+                        ),
+                        circuit_pb2.Port(
+                            name="outp",
+                            direction=circuit_pb2.Port.OUTPUT,
+                            role=circuit_pb2.Port.SIGNAL,
+                        ),
+                        circuit_pb2.Port(
+                            name="outn",
+                            direction=circuit_pb2.Port.OUTPUT,
+                            role=circuit_pb2.Port.SIGNAL,
+                        ),
+                        circuit_pb2.Port(
+                            name="vss",
+                            direction=circuit_pb2.Port.INOUT,
+                            role=circuit_pb2.Port.GROUND,
+                        ),
+                    ],
+                    netlist=circuit_pb2.Netlist(
+                        nets=["inp", "inn", "outp", "outn", "t", "vss", *extra_nets],
+                        devices=[m1, m2, *extra_devices],
+                        intents=intents_list,
+                    ),
+                )
+            ],
+        )
+
+    def test_canonicalizes_and_validates_mismatched_pair(self) -> None:
+        base = self._pair_package(intents_list=[])
+        forward = self._pair_package(
+            intents_list=[
+                circuit_pb2.Intent(
+                    differential_pair=circuit_pb2.DifferentialPair(a="M1", b="M2")
+                )
+            ]
+        )
+        reversed_dup = self._pair_package(
+            intents_list=[
+                circuit_pb2.Intent(
+                    differential_pair=circuit_pb2.DifferentialPair(a="M2", b="M1")
+                ),
+                circuit_pb2.Intent(
+                    differential_pair=circuit_pb2.DifferentialPair(a="M1", b="M2")
+                ),
+            ]
+        )
+        self.assertEqual(validate.problems(forward), [])
+        canon = canonical.canonicalize(reversed_dup)
+        self.assertEqual(validate.problems(canon), [])
+        self.assertEqual(
+            canon.SerializeToString(deterministic=True),
+            canonical.canonicalize(forward).SerializeToString(deterministic=True),
+        )
+        self.assertEqual(
+            circuit_intents.differential_pairs(_module(canon, "pair")),
+            frozenset({("M1", "M2")}),
+        )
+        self.assertNotEqual(
+            canonical.module_hash(forward, "pair"),
+            canonical.module_hash(base, "pair"),
+        )
+
+    def test_refuses_invalid_topology_and_kindless_device(self) -> None:
+        m3 = _nmos("M3", "outp", "inp", "t", "vss")
+        m_rail_1 = _nmos("MR1", "outn", "inp", "vss", "vss")
+        m_rail_2 = _nmos("MR2", "outp", "inn", "vss", "vss")
+        package = self._pair_package(
+            m3,
+            m_rail_1,
+            m_rail_2,
+            intents_list=[
+                circuit_pb2.Intent(
+                    differential_pair=circuit_pb2.DifferentialPair(a="M1", b="M1")
+                ),
+                circuit_pb2.Intent(
+                    differential_pair=circuit_pb2.DifferentialPair(a="M1", b="M3")
+                ),
+                circuit_pb2.Intent(
+                    differential_pair=circuit_pb2.DifferentialPair(a="MR1", b="MR2")
+                ),
+            ],
+        )
+        found = validate.problems(package)
+        self.assertIn(
+            "pair: differential pair M1 and M1: a device can't be paired with itself",
+            found,
+        )
+        self.assertIn(
+            "pair: differential pair M1 and M3: both gates are on 'inp', not distinct nets",
+            found,
+        )
+        self.assertIn(
+            "pair: differential pair MR1 and MR2: their shared source, 'vss', is a supply or ground",
+            found,
+        )
+
+        kindless = self._pair_package(
+            circuit_pb2.Device(name="Q1"),
+            intents_list=[
+                circuit_pb2.Intent(
+                    differential_pair=circuit_pb2.DifferentialPair(a="M1", b="Q1")
+                )
+            ],
+        )
+        with self.assertRaises(ValueError):
+            validate.problems(kindless)
+
+
 if __name__ == "__main__":
     unittest.main()

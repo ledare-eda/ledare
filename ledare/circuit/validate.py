@@ -454,6 +454,80 @@ def _check_dummy_switch(
         )
 
 
+def _check_differential_pair(
+    module: circuit_pb2.Module, value: circuit_pb2.DifferentialPair, problems: list[str]
+) -> None:
+    """The problems of a differential pair of `module` (`DifferentialPair` in
+    circuit.proto): a device paired with itself, a part that isn't a MOSFET,
+    MOSFETs of different polarities, gates on one net, no single shared
+    source/drain net, a shorted drain/source on either device, or a shared
+    source that is a supply, ground or gate of the pair. Unknown names are
+    left to the caller."""
+    where = f"{module.name}: differential pair {value.a} and {value.b}"
+    if value.a == value.b:
+        problems.append(f"{where}: a device can't be paired with itself")
+        return
+    named = {d.name: d for d in module.netlist.devices}
+    instances = {i.name for i in module.netlist.instances}
+    found: list[circuit_pb2.Mosfet] = []
+    for name in (value.a, value.b):
+        device = named.get(name)
+        if device is not None and device.WhichOneof("kind") == "mosfet":
+            found.append(device.mosfet)
+        elif device is not None or name in instances:
+            what = "an instance" if device is None else devices.kind(device)
+            problems.append(f"{where}: {name} is {what}, not a MOSFET")
+    if len(found) < 2:
+        return
+    one, other = found
+    first_polarity = circuit_pb2.Polarity.Name(one.polarity)
+    second_polarity = circuit_pb2.Polarity.Name(other.polarity)
+    if first_polarity != second_polarity:
+        problems.append(
+            f"{where}: {first_polarity} ({value.a}) and {second_polarity} "
+            f"({value.b}) have different polarities"
+        )
+    if one.g == other.g:
+        problems.append(
+            f"{where}: both gates are on {spelled(one.g)}, not distinct nets"
+        )
+    shared = sorted({one.d, one.s} & {other.d, other.s})
+    if not shared:
+        problems.append(
+            f"{where}: {value.a} ({one.d}, {one.s}) and {value.b} "
+            f"({other.d}, {other.s}) share no source or drain net"
+        )
+    elif len(shared) == 2:
+        problems.append(
+            f"{where}: {value.a} and {value.b} share both source and drain "
+            f"({shared[0]} and {shared[1]}), leaving no distinct drains"
+        )
+    else:
+        tail = shared[0]
+        if one.d == one.s:
+            problems.append(
+                f"{where}: {value.a}'s drain and source are both on "
+                f"{spelled(tail)}, leaving no distinct drain"
+            )
+        if other.d == other.s:
+            problems.append(
+                f"{where}: {value.b}'s drain and source are both on "
+                f"{spelled(tail)}, leaving no distinct drain"
+            )
+        if any(
+            p.name == tail
+            and p.role in (circuit_pb2.Port.SUPPLY, circuit_pb2.Port.GROUND)
+            for p in module.ports
+        ):
+            problems.append(
+                f"{where}: their shared source, {spelled(tail)}, is a supply or ground"
+            )
+        if tail in (one.g, other.g):
+            problems.append(
+                f"{where}: their shared source, {spelled(tail)}, is also a gate of the pair"
+            )
+
+
 def _check_port_groups(module: circuit_pb2.Module, problems: list[str]) -> None:
     """The problems of the port groups that `module`'s ports state
     (`Port.group`): an invalid group name (not matching `_NAME`), or a group
@@ -632,10 +706,11 @@ def _check_netlist(
 
     members = set(element_names)
     grouped: set[frozenset[str]] = set()
-    # Each dummy switch's dummy, and each switch's node, with the dummies
-    # stated for them.
+    # Each dummy switch's dummy, each switch's node, and each MOSFET in a
+    # differential pair, with the partners stated for them.
     dummies: dict[str, list[str]] = {}
     switched: dict[tuple[str, str], list[str]] = {}
+    differential: dict[str, list[str]] = {}
     for intent in netlist.intents:
         kind = intent.WhichOneof("kind")
         if kind == "match":
@@ -651,6 +726,13 @@ def _check_netlist(
             referenced = [intent.symmetry.a, intent.symmetry.b]
         elif kind == "mirrored":
             referenced = [intent.mirrored.a, intent.mirrored.b]
+        elif kind == "differential_pair":
+            pair = intent.differential_pair
+            referenced = [pair.a, pair.b]
+            if pair.a != pair.b:
+                differential.setdefault(pair.a, []).append(pair.b)
+                differential.setdefault(pair.b, []).append(pair.a)
+            _check_differential_pair(module, pair, problems)
         elif kind in (
             "sensitive",
             "aggressor",
@@ -763,6 +845,12 @@ def _check_netlist(
             problems.append(
                 f"{name}: {switch_name} has {len(stated)} dummy switches on {node} "
                 f"({', '.join(stated)}); a switch has one on each of its nodes"
+            )
+    for device, partners in sorted(differential.items()):
+        if len(partners) > 1:
+            problems.append(
+                f"{name}: {device} is in {len(partners)} differential pairs "
+                f"({', '.join(partners)}); a MOSFET belongs to one differential pair"
             )
 
 

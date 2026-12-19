@@ -756,3 +756,57 @@ fn geometry_port_groups_declare_shift_and_places_preserve_members() {
     assert!(report.contains("  inp a at (4, 10)"), "{report}");
     assert!(report.contains("  out y at (18, 10)"), "{report}");
 }
+
+#[test]
+fn geometry_differential_pair_declares_without_requiring_mirrored_drawing() {
+    let text = r#"schematic(
+    ports = [
+        inp("inp", edge = "left", at = (4, 10)),
+        inp("inn", edge = "left", at = (4, 18)),
+        out("outp", edge = "right", at = (26, 6)),
+        out("outn", edge = "right", at = (26, 14)),
+        ground("vss"),
+    ],
+    parts = {
+        "M1": nmos("core", w = 1200, l = 500, at = (12, 10)),
+        "M2": nmos("core", w = 1000, l = 500, at = (18, 18)),
+    },
+    wires = [
+        wire("inp", [port("inp"), "M1.g"]),
+        wire("inn", [port("inn"), "M2.g"]),
+        wire("outp", ["M1.d", y(6), port("outp")]),
+        wire("outn", ["M2.d", y(14), port("outn")]),
+        wire("tail", ["M1.s", y(22), "M2.s"]),
+    ],
+    labels = [
+        label("vss", at = "M1.b"),
+        label("vss", at = "M2.b"),
+    ],
+    intents = [
+        differential_pair("M1", "M2"),
+    ],
+)
+"#;
+    let inputs = Inputs::new(
+        "blocks/pair/pair.schi",
+        text.to_string(),
+        empty_parameters(),
+        &BTreeMap::new(),
+    )
+    .unwrap();
+    let declared = declare_with_scene(&inputs)
+        .expect("differential_pair imposes no mirror alignment on the schematic drawing");
+    assert_eq!(declared.declarations.intents.len(), 1);
+    let intent = declared.declarations.intents[0]
+        .intent
+        .as_ref()
+        .expect("declared intent");
+    assert!(
+        matches!(
+            intent,
+            declarations_rust_proto::ledare::procedural::declared_intent::Intent::DifferentialPair(pair)
+                if pair.a == "M1" && pair.b == "M2"
+        ),
+        "unexpected intent: {intent:?}"
+    );
+}

@@ -4,9 +4,9 @@
 use super::*;
 use crate::in_child::in_child;
 use circuit_rust_proto::ledare::{
-    Connection, Device, DummySwitch, ForwardBiased, Instance, Intent, MatchGroup, MirrorParasitics,
-    Module, Mosfet, NetPair, Netlist, Package, PdkResistor, Polarity, Port, Sensitive, Switch,
-    SymmetryPair, device, intent, match_group, module, port,
+    Connection, Device, DifferentialPair, DummySwitch, ForwardBiased, Instance, Intent, MatchGroup,
+    MirrorParasitics, MirroredPair, Module, Mosfet, NetPair, Netlist, Package, PdkResistor,
+    Polarity, Port, Sensitive, Switch, SymmetryPair, device, intent, match_group, module, port,
 };
 
 fn mosfet(name: &str, [d, g, s, b]: [&str; 4], polarity: Polarity) -> Device {
@@ -895,4 +895,177 @@ fn port_groups_must_have_valid_names_and_form_contiguous_runs() {
             "invalid: invalid port group name 'a-b'",
         ]
     );
+}
+
+#[test]
+fn differential_pairs_validate_topology_and_allow_overlap() {
+    let diff = |a: &str, b: &str| {
+        stated(intent::Kind::from(DifferentialPair {
+            a: a.to_string(),
+            b: b.to_string(),
+            ..Default::default()
+        }))
+    };
+    let mirrored = |a: &str, b: &str| {
+        stated(intent::Kind::from(MirroredPair {
+            a: a.to_string(),
+            b: b.to_string(),
+            ..Default::default()
+        }))
+    };
+    let mut wider = nmos("M1", ["t", "inp", "outn", "vss"]); // swapped d/s + wider + different class
+    if let Some(device::Kind::Mosfet(ref mut m)) = wider.kind {
+        m.finger_width_nm = 1170;
+        m.device_class = "thick_oxide".to_string();
+    }
+    let m2 = nmos("M2", ["outp", "inn", "t", "vss"]);
+    let ports = vec![
+        port("inp", port::Role::SIGNAL),
+        port("inn", port::Role::SIGNAL),
+        port("outp", port::Role::SIGNAL),
+        port("outn", port::Role::SIGNAL),
+        port("vdd", port::Role::SUPPLY),
+        port("vss", port::Role::GROUND),
+    ];
+    // Unequal width, different device_class, swapped d/s, and no symmetry intent: valid.
+    let valid_mismatched = module(
+        "mismatched",
+        ports.clone(),
+        &["t"],
+        vec![wider.clone(), m2.clone()],
+        vec![],
+        vec![diff("M1", "M2")],
+    );
+    assert_eq!(problems_of(vec![valid_mismatched]), Vec::<String>::new());
+
+    // Overlapping symmetric + differential_pair is allowed.
+    let matched_overlap = module(
+        "overlap_sym",
+        ports.clone(),
+        &["t"],
+        vec![
+            nmos("M1", ["outn", "inp", "t", "vss"]),
+            nmos("M2", ["outp", "inn", "t", "vss"]),
+        ],
+        vec![],
+        vec![symmetric("M1", "M2"), diff("M1", "M2")],
+    );
+    assert_eq!(problems_of(vec![matched_overlap]), Vec::<String>::new());
+
+    // Overlapping mirrored + differential_pair (asymmetric load so mirrored is valid) is allowed.
+    let mirrored_overlap = module(
+        "overlap_mir",
+        ports.clone(),
+        &["t"],
+        vec![
+            nmos("M1", ["outn", "inp", "t", "vss"]),
+            nmos("M2", ["outp", "inn", "t", "vss"]),
+            resistor("R1", "vdd", "outn"),
+        ],
+        vec![],
+        vec![mirrored("M1", "M2"), diff("M1", "M2")],
+    );
+    assert_eq!(problems_of(vec![mirrored_overlap]), Vec::<String>::new());
+
+    // Every refusal of differential_pair topology and duplicate membership.
+    let child = module(
+        "child",
+        vec![port("p", port::Role::SIGNAL)],
+        &[],
+        vec![],
+        vec![],
+        vec![],
+    );
+    let bad = module(
+        "bad",
+        ports.clone(),
+        &["t", "t2", "n1", "n2"],
+        vec![
+            nmos("M1", ["outn", "inp", "t", "vss"]),
+            nmos("M2", ["outp", "inn", "t", "vss"]),
+            nmos("MDup1", ["outn", "inp", "t2", "vss"]),
+            nmos("MDup2", ["outp", "inn", "t2", "vss"]),
+            nmos("MDup3", ["n1", "n2", "t2", "vss"]),
+            mosfet("MP1", ["outp", "inn", "t", "vdd"], Polarity::PMOS),
+            nmos("MSameGate", ["outp", "inp", "t", "vss"]),
+            nmos("MNoShare", ["n1", "inn", "n2", "vss"]),
+            nmos("MBothShare", ["outn", "inn", "t", "vss"]),
+            nmos("MShort", ["t", "inn", "t", "vss"]),
+            nmos("MRail1", ["outn", "inp", "vss", "vss"]),
+            nmos("MRail2", ["outp", "inn", "vss", "vss"]),
+            nmos("MGateTail1", ["outn", "inp", "inn", "vss"]),
+            nmos("MGateTail2", ["outp", "inn", "inn", "vss"]),
+            resistor("R1", "outn", "t"),
+        ],
+        vec![Instance {
+            name: "X1".to_string(),
+            module: "child".to_string(),
+            connections: vec![Connection {
+                port: "p".to_string(),
+                net: "inp".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        vec![
+            diff("M1", "M1"),
+            diff("M1", "MGhost"),
+            diff("R1", "X1"),
+            diff("M1", "MP1"),
+            diff("M1", "MSameGate"),
+            diff("M1", "MNoShare"),
+            diff("M1", "MBothShare"),
+            diff("M1", "MShort"),
+            diff("MShort", "M1"),
+            diff("MRail1", "MRail2"),
+            diff("MGateTail1", "MGateTail2"),
+            diff("MDup1", "MDup2"),
+            diff("MDup1", "MDup3"),
+        ],
+    );
+    let found = problems_of(vec![bad, child]);
+    for expected in [
+        "bad: differential pair M1 and M1: a device can't be paired with itself",
+        "bad: intent refers to unknown 'MGhost'",
+        "bad: differential pair R1 and X1: R1 is pdk_resistor, not a MOSFET",
+        "bad: differential pair R1 and X1: X1 is an instance, not a MOSFET",
+        "bad: differential pair M1 and MP1: NMOS (M1) and PMOS (MP1) have different polarities",
+        "bad: differential pair M1 and MSameGate: both gates are on 'inp', not distinct nets",
+        "bad: differential pair M1 and MNoShare: M1 (outn, t) and MNoShare (n1, n2) share no source or drain net",
+        "bad: differential pair M1 and MBothShare: M1 and MBothShare share both source and drain (outn and t), leaving no distinct drains",
+        "bad: differential pair M1 and MShort: MShort's drain and source are both on 't', leaving no distinct drain",
+        "bad: differential pair MShort and M1: MShort's drain and source are both on 't', leaving no distinct drain",
+        "bad: differential pair MRail1 and MRail2: their shared source, 'vss', is a supply or ground",
+        "bad: differential pair MGateTail1 and MGateTail2: their shared source, 'inn', is also a gate of the pair",
+        "bad: MDup1 is in 2 differential pairs (MDup2, MDup3); a MOSFET belongs to one differential pair",
+    ] {
+        assert!(
+            found.iter().any(|p| p == expected),
+            "missing expected problem:\n  {expected}\nin:\n  {found:#?}"
+        );
+    }
+
+    // A device with no kind raises Unsupported, matching Python's ValueError.
+    let kindless = module(
+        "kindless",
+        ports,
+        &["t"],
+        vec![
+            nmos("M1", ["outn", "inp", "t", "vss"]),
+            Device {
+                name: "Q1".to_string(),
+                ..Default::default()
+            },
+        ],
+        vec![],
+        vec![diff("M1", "Q1")],
+    );
+    assert!(matches!(
+        problems(&Package {
+            top: "kindless".to_string(),
+            modules: vec![kindless],
+            ..Default::default()
+        }),
+        Err(Unsupported(_))
+    ));
 }

@@ -459,3 +459,46 @@ fn port_items_follow_declaration_order_with_groups_lines_and_no_connect_ports() 
     assert_eq!(net_sub.line, 11);
     assert!(net_sub.pins.is_empty());
 }
+
+#[test]
+fn a_differential_pair_marks_its_parts_without_an_axis() {
+    let text = "schematic(\n    ports = [inp(\"a\")],\n    parts = {},\n    intents = [\n        \
+                differential_pair(\"M1\", \"M2\", doc = \"The mismatched input pair.\"),\n    ],\n)\n";
+    let offset = text.find("differential_pair(").unwrap();
+    let (line, column) = line_and_column(text, offset);
+    let declarations = Declarations {
+        intents: vec![DeclaredIntent {
+            place: MessageField::some(Place {
+                call: MessageField::some(Span {
+                    line,
+                    column,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            intent: Some(declared_intent::Intent::DifferentialPair(Box::new(
+                procedural::Pair {
+                    a: "M1".into(),
+                    b: "M2".into(),
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let m = model(&scene(), &declarations, text, "diff.schi").expect("a model");
+    assert_eq!(m.intents.len(), 1);
+    let intent = &m.intents[0];
+    assert_eq!(intent.word, "differential_pair");
+    assert_eq!(intent.kind, "Differential pair");
+    assert_eq!(intent.label, "M1 \u{21c4} M2");
+    assert_eq!(intent.declaration, "differential_pair(\"M1\", \"M2\")");
+    assert_eq!(intent.reason, "The mismatched input pair.");
+    assert_eq!(intent.parts, ["M1", "M2"]);
+    assert_eq!(intent.boxes.len(), 2);
+    assert!(intent.axis.is_none());
+    assert_eq!(m.groups.len(), 1);
+    assert_eq!(m.groups[0].label, "Differential pairs");
+    assert_eq!(m.groups[0].intents, [0]);
+}
