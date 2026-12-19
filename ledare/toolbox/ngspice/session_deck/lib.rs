@@ -26,7 +26,6 @@ pub mod find;
 pub mod raw;
 pub mod run;
 
-use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::fmt::Write as _;
 use std::fs;
@@ -38,7 +37,7 @@ use deck_words::{MODELS, OUTPUT as SESSION_DIRECTORY};
 use request_rust_proto::ledare::toolbox::ngspice::SessionRequest;
 use request_rust_proto::ledare::toolbox::ngspice::output::Kind;
 
-use crate::find::Request;
+use crate::find::{PoolIndexes, Request, StageIndex};
 use crate::run::{DECK, LOG, Ngspice, OUTPUT};
 
 /// What a PDK's program was built with: the runfiles paths of ngspice's
@@ -69,16 +68,32 @@ impl Bundle {
 /// each session's result's protobuf, not its plots.
 pub const DOWNLOAD_PATTERN: &str = r".*/([a-z][a-z0-9]*_requests_[0-9]+/[0-9a-f]{64}\.binpb|(compiled|simulations)_[0-9]+\.binpb|solve/[a-z][a-z0-9]*_results/[0-9a-f]{64}/session\.binpb)$";
 
-/// Says how a pool's requests come to disk.
-pub fn download_advice() -> String {
+/// Says how a pool's files come to disk when a cache left some of them off disk.
+fn download_advice_for(opening: &str) -> String {
     format!(
-        "A pool whose compile action a disk or remote cache answered has its requests in the \
-         cache alone. Build the pool's target again with them downloaded:\n\
+        "{opening} Build the pool's target again with them downloaded:\n\
          \n  bazel build --remote_download_regex='{DOWNLOAD_PATTERN}' //<package>:<pool>\n\n\
          where <pool> is the pool's directory under bazel-bin/<package>/: a block's spec pool \
          `<block>_<pdk>_simulations` or `<block>_<pdk>_postlayout_simulations`, a sign-off \
          pool such as `<block>_<pdk>_electromigration_simulations`, or a look's own pool \
          `<look>_simulations`. Building the test or the look that reads it works too."
+    )
+}
+
+/// Says how a pool's requests come to disk.
+pub fn download_advice() -> String {
+    download_advice_for(
+        "A pool whose compile action a disk or remote cache answered has its requests in the \
+         cache alone.",
+    )
+}
+
+/// Says how a pool's indexes and simulations come to disk when its requests
+/// are already on disk.
+fn index_download_advice() -> String {
+    download_advice_for(
+        "A pool whose compile or planning action a disk or remote cache answered can leave its \
+         indexes and simulations in the cache even when its requests are on disk.",
     )
 }
 
@@ -316,14 +331,15 @@ pub fn list(root: &Path) -> Result<String, Failure> {
     }
     let mut printed = String::new();
     let mut pool: Option<&Path> = None;
-    let mut named: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut indexes = PoolIndexes::default();
+    let mut missing_indexes = false;
     for request in &found.requests {
         if pool != Some(request.pool.as_path()) {
             pool = Some(request.pool.as_path());
-            let problems;
-            (named, problems) = find::simulations(&request.pool);
+            indexes = find::simulations(&request.pool);
+            missing_indexes |= indexes.missing_on_disk;
             let _ = writeln!(printed, "pool {}", pool_name(&request.pool));
-            for problem in problems {
+            for problem in &indexes.problems {
                 let _ = writeln!(printed, "  index: {problem}");
             }
         }
@@ -336,16 +352,30 @@ pub fn list(root: &Path) -> Result<String, Failure> {
             "  {}  {} stage {}  {} bytes  {}",
             request.digest, request.set, request.stage, request.size, outcome
         );
-        match named.get(&request.digest) {
+        match indexes.named.get(&request.digest) {
             Some(simulations) => {
                 for simulation in simulations {
                     let _ = writeln!(printed, "      {simulation}");
                 }
             }
             None => {
-                let _ = writeln!(printed, "      no index on disk names it");
+                let note = match indexes.stages.get(&request.stage) {
+                    Some(StageIndex::Read) => {
+                        format!("not named by stage {}'s index", request.stage)
+                    }
+                    Some(StageIndex::Unread) => {
+                        format!("stage {}'s index didn't read", request.stage)
+                    }
+                    Some(StageIndex::Missing) | None => {
+                        format!("stage {}'s index is not on disk", request.stage)
+                    }
+                };
+                let _ = writeln!(printed, "      {note}");
             }
         }
+    }
+    if missing_indexes {
+        let _ = writeln!(printed, "\n{}", index_download_advice());
     }
     Ok(printed)
 }

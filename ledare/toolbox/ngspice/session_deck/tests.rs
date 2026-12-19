@@ -15,11 +15,14 @@ use std::time::{Duration, Instant};
 
 use arrow_array::Float64Array;
 use arrow_ipc::reader::FileReader;
+use buffa::Message;
+use index_rust_proto::ledare::sim::{Compiled, Located, Member};
+use simulations_rust_proto::ledare::sim::{StageSimulation, StageSimulations};
 
 use super::find::{Request, requests_directory};
 use super::raw::{self, SOURCE_KEY};
 use super::run::{Change, Ngspice, OUTPUT, Snapshot, change, run, sha256};
-use super::{Bundle, Failure, Lookup, command, filled, lookup, model_files, spiceinit};
+use super::{Bundle, Failure, Lookup, command, filled, list, lookup, model_files, spiceinit};
 
 /// A directory of the test's own, empty.
 fn scratch(name: &str) -> PathBuf {
@@ -887,4 +890,251 @@ fn a_wrong_command_line_is_a_usage_error() {
             "{timeout}"
         );
     }
+}
+
+fn write_request(pool: &Path, set: &str, stage: u32, session: &str) {
+    let directory = pool.join(format!("{set}_requests_{stage}"));
+    fs::create_dir_all(&directory).unwrap();
+    fs::write(directory.join(format!("{session}.binpb")), b"request").unwrap();
+}
+
+fn write_compiled(pool: &Path, stage: u32, members: Vec<Member>, simulations: Vec<Located>) {
+    let compiled = Compiled {
+        stage,
+        members,
+        simulations,
+        ..Default::default()
+    };
+    fs::write(
+        pool.join(format!("compiled_{stage}.binpb")),
+        compiled.encode_to_vec(),
+    )
+    .unwrap();
+}
+
+fn write_simulations(pool: &Path, stage: u32, simulations: Vec<StageSimulation>) {
+    let given = StageSimulations {
+        simulations,
+        ..Default::default()
+    };
+    fs::write(
+        pool.join(format!("simulations_{stage}.binpb")),
+        given.encode_to_vec(),
+    )
+    .unwrap();
+}
+
+fn member(stage: u32, session: &str) -> Member {
+    Member {
+        stage,
+        session: session.to_string(),
+        ..Default::default()
+    }
+}
+
+fn located(member: u32, seed: u32) -> Located {
+    Located {
+        member,
+        seed,
+        ..Default::default()
+    }
+}
+
+fn simulation(invocation: &str, position: u32, name: &str) -> StageSimulation {
+    StageSimulation {
+        invocation: invocation.to_string(),
+        position,
+        name: name.to_string(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn list_names_missing_compiled_indexes_and_gives_download_advice_once() {
+    let root = scratch("list_missing_compiled");
+    let first = root.join("pool_a");
+    let second = root.join("pool_b");
+    let session_a = digest("aa");
+    let session_b = digest("bb");
+    write_request(&first, "ordinary", 0, &session_a);
+    write_request(&second, "ordinary", 0, &session_b);
+    let printed = list(&root).unwrap();
+    assert!(
+        printed.contains(&format!(
+            "  index: {}: not on disk\n",
+            first.join("compiled_0.binpb").display()
+        )),
+        "{printed}"
+    );
+    assert!(
+        printed.contains(&format!(
+            "  index: {}: not on disk\n",
+            second.join("compiled_0.binpb").display()
+        )),
+        "{printed}"
+    );
+    assert_eq!(
+        printed
+            .matches("      stage 0's index is not on disk\n")
+            .count(),
+        2,
+        "{printed}"
+    );
+    assert_eq!(
+        printed
+            .matches("bazel build --remote_download_regex=")
+            .count(),
+        1,
+        "{printed}"
+    );
+}
+
+#[test]
+fn list_names_missing_simulations_file_and_gives_download_advice() {
+    let root = scratch("list_missing_simulations");
+    let pool = root.join("pool");
+    let session = digest("cc");
+    write_request(&pool, "ordinary", 0, &session);
+    write_compiled(&pool, 0, vec![member(0, &session)], vec![located(0, 0)]);
+    let printed = list(&root).unwrap();
+    assert!(
+        printed.contains(&format!(
+            "  index: {}: not on disk\n",
+            pool.join("simulations_0.binpb").display()
+        )),
+        "{printed}"
+    );
+    assert!(
+        printed.contains("      stage 0's simulation 0\n"),
+        "{printed}"
+    );
+    assert_eq!(
+        printed
+            .matches("bazel build --remote_download_regex=")
+            .count(),
+        1,
+        "{printed}"
+    );
+}
+
+#[test]
+fn list_reports_decode_errors_without_download_advice() {
+    let root = scratch("list_corrupt_indexes");
+    // Corrupt simulations_0.binpb beside a readable compiled_0.binpb.
+    let bad_simulations = root.join("pool_a");
+    let session_a = digest("dd");
+    write_request(&bad_simulations, "ordinary", 0, &session_a);
+    write_compiled(
+        &bad_simulations,
+        0,
+        vec![member(0, &session_a)],
+        vec![located(0, 0)],
+    );
+    // Wire type 7 is invalid in protobuf, so decoding always returns a DecodeError.
+    fs::write(bad_simulations.join("simulations_0.binpb"), [0x0f]).unwrap();
+    // Corrupt compiled_0.binpb.
+    let bad_compiled = root.join("pool_b");
+    let session_b = digest("ee");
+    write_request(&bad_compiled, "ordinary", 0, &session_b);
+    fs::write(bad_compiled.join("compiled_0.binpb"), [0x0f]).unwrap();
+
+    let printed = list(&root).unwrap();
+    let sim_prefix = format!(
+        "  index: {}: ",
+        bad_simulations.join("simulations_0.binpb").display()
+    );
+    let sim_line = printed
+        .lines()
+        .find(|line| line.starts_with(&sim_prefix))
+        .unwrap_or_else(|| panic!("missing simulations error in:\n{printed}"));
+    assert!(!sim_line.contains("not on disk"), "{sim_line}");
+    assert!(
+        printed.contains("      stage 0's simulation 0\n"),
+        "{printed}"
+    );
+    let compiled_prefix = format!(
+        "  index: {}: ",
+        bad_compiled.join("compiled_0.binpb").display()
+    );
+    let compiled_line = printed
+        .lines()
+        .find(|line| line.starts_with(&compiled_prefix))
+        .unwrap_or_else(|| panic!("missing compiled error in:\n{printed}"));
+    assert!(!compiled_line.contains("not on disk"), "{compiled_line}");
+    assert!(
+        printed.contains("      stage 0's index didn't read\n"),
+        "{printed}"
+    );
+    assert!(
+        !printed.contains("bazel build --remote_download_regex="),
+        "{printed}"
+    );
+}
+
+#[test]
+fn list_distinguishes_an_unmatched_digest_when_its_stages_index_reads() {
+    let root = scratch("list_unmatched_digest");
+    let pool = root.join("pool");
+    let named = digest("11");
+    let unmatched = digest("22");
+    write_request(&pool, "ordinary", 0, &named);
+    write_request(&pool, "ordinary", 0, &unmatched);
+    write_compiled(&pool, 0, vec![member(0, &named)], vec![located(0, 0)]);
+    write_simulations(&pool, 0, vec![simulation("gain/0/dc/0", 0, "")]);
+    let printed = list(&root).unwrap();
+    assert!(!printed.contains("  index:"), "{printed}");
+    assert!(!printed.contains("--remote_download_regex"), "{printed}");
+    assert!(printed.contains("      gain/0/dc/0 #0\n"), "{printed}");
+    assert!(
+        printed.contains("      not named by stage 0's index\n"),
+        "{printed}"
+    );
+}
+
+#[test]
+fn list_handles_cross_stage_reuse_final_round_simulations_and_missing_later_stage() {
+    let root = scratch("list_multistage");
+    let pool = root.join("pool");
+    let session = digest("33");
+    write_request(&pool, "ordinary", 0, &session);
+    // Stage 1 reused stage 0's session, so its requests directory is empty.
+    fs::create_dir_all(pool.join("ordinary_requests_1")).unwrap();
+    write_compiled(&pool, 0, vec![member(0, &session)], vec![located(0, 0)]);
+    write_simulations(&pool, 0, vec![simulation("search/0/step/0", 0, "")]);
+    write_compiled(&pool, 1, vec![member(0, &session)], vec![located(0, 0)]);
+    write_simulations(&pool, 1, vec![simulation("search/0/step/1", 0, "iter 1")]);
+    // Final planning round writes simulations_2.binpb with no compiled_2.binpb.
+    write_simulations(&pool, 2, vec![]);
+
+    let printed = list(&root).unwrap();
+    assert!(!printed.contains("  index:"), "{printed}");
+    assert!(!printed.contains("--remote_download_regex"), "{printed}");
+    assert!(printed.contains("      search/0/step/0 #0\n"), "{printed}");
+    assert!(
+        printed.contains("      \"iter 1\" (search/0/step/1 #0), of stage 1\n"),
+        "{printed}"
+    );
+
+    // Removing compiled_1.binpb while ordinary_requests_1 remains on disk
+    // reports stage 1's missing index and prints download advice.
+    fs::remove_file(pool.join("compiled_1.binpb")).unwrap();
+    let missing_later = list(&root).unwrap();
+    assert!(
+        missing_later.contains(&format!(
+            "  index: {}: not on disk\n",
+            pool.join("compiled_1.binpb").display()
+        )),
+        "{missing_later}"
+    );
+    assert!(
+        missing_later.contains("      search/0/step/0 #0\n"),
+        "{missing_later}"
+    );
+    assert_eq!(
+        missing_later
+            .matches("bazel build --remote_download_regex=")
+            .count(),
+        1,
+        "{missing_later}"
+    );
 }

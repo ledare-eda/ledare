@@ -458,10 +458,14 @@ sign-off's electromigration, hot-carrier and symmetry pools. A simulation is
 named by its invocation and its position, and by its name where its type gave
 one.
 
-A pool whose compile action a disk or remote cache answered leaves its requests
-in the cache: Bazel downloads only what a build asks for. `list` and `deck` then
-find nothing and print the command that brings them to disk, the pool's target
-built again with its requests, indexes and results' protobufs downloaded:
+A pool whose compile or planning action a disk or remote cache answered can
+leave its requests, its indexes (`compiled_<stage>.binpb`), or its simulations
+(`simulations_<stage>.binpb`) in the cache: Bazel downloads only what a build
+asks for. Where no request is on disk, `list` and `deck` say so and print the
+command that brings them to disk; where a pool's requests are on disk without
+its indexes or simulations, `list` names each missing file and prints the same
+command, the pool's target built again with its requests, indexes and results'
+protobufs downloaded:
 
 ```sh
 bazel build --remote_download_regex='.*/([a-z][a-z0-9]*_requests_[0-9]+/[0-9a-f]{64}\.binpb|(compiled|simulations)_[0-9]+\.binpb|solve/[a-z][a-z0-9]*_results/[0-9a-f]{64}/session\.binpb)$' //blocks/inverter:inverter_gf180mcuD_simulations
