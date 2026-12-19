@@ -1146,3 +1146,164 @@ fn wrapper_topology_changes_invalidate_lifted_pair_and_deep_hierarchy_succeeds()
         vec![(format!("{prefix}M1"), "d".to_string())]
     );
 }
+
+/// A matched child declaring both `symmetric("M1", "M2")` and
+/// `differential_pair("M1", "M2")` is also dropped when an enclosing wrapper
+/// grounds its exposed tail or shorts its drains — `coupled` does not
+/// resurrect it, and a sibling valid explicit pair on those inputs succeeds
+/// without spurious conflict.
+#[test]
+fn wrapper_topology_invalidation_applies_to_overlapping_symmetric_child() {
+    let child = Module {
+        name: "matched_exposed".to_string(),
+        kind: module::Kind::MANUFACTURABLE.into(),
+        ports: vec![
+            make_port("inp", port::Direction::INPUT, port::Role::SIGNAL),
+            make_port("inn", port::Direction::INPUT, port::Role::SIGNAL),
+            make_port("tail", port::Direction::INOUT, port::Role::SIGNAL),
+            make_port("outp", port::Direction::OUTPUT, port::Role::SIGNAL),
+            make_port("outn", port::Direction::OUTPUT, port::Role::SIGNAL),
+            make_port("vss", port::Direction::INOUT, port::Role::GROUND),
+        ],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["inp", "inn", "tail", "outp", "outn", "vss"]
+                .into_iter()
+                .map(str::to_string)
+                .collect(),
+            devices: vec![
+                mosfet_device("M1", ["outn", "inp", "tail", "vss"], Polarity::NMOS, 1000),
+                mosfet_device("M2", ["outp", "inn", "tail", "vss"], Polarity::NMOS, 1000),
+            ],
+            intents: vec![
+                Intent {
+                    kind: Some(intent::Kind::Symmetry(Box::new(SymmetryPair {
+                        a: "M1".to_string(),
+                        b: "M2".to_string(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                diff_intent("M1", "M2"),
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+
+    let wrap = |name: &str, tail_net: &str, outp_net: &str, outn_net: &str| Package {
+        top: name.to_string(),
+        modules: vec![
+            child.clone(),
+            Module {
+                name: name.to_string(),
+                kind: module::Kind::MANUFACTURABLE.into(),
+                ports: vec![
+                    make_port("inp", port::Direction::INPUT, port::Role::SIGNAL),
+                    make_port("inn", port::Direction::INPUT, port::Role::SIGNAL),
+                    make_port("outp", port::Direction::OUTPUT, port::Role::SIGNAL),
+                    make_port("outn", port::Direction::OUTPUT, port::Role::SIGNAL),
+                    make_port("vss", port::Direction::INOUT, port::Role::GROUND),
+                ],
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    nets: vec!["inp", "inn", "t_int", "outp", "outn", "vss"]
+                        .into_iter()
+                        .map(str::to_string)
+                        .collect(),
+                    instances: vec![Instance {
+                        name: "X1".to_string(),
+                        module: "matched_exposed".to_string(),
+                        connections: vec![
+                            ("inp", "inp"),
+                            ("inn", "inn"),
+                            ("tail", tail_net),
+                            ("outp", outp_net),
+                            ("outn", outn_net),
+                            ("vss", "vss"),
+                        ]
+                        .into_iter()
+                        .map(|(port, net)| Connection {
+                            port: port.to_string(),
+                            net: net.to_string(),
+                            ..Default::default()
+                        })
+                        .collect(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    // Valid tail wiring still reports XX1.M2 / XX1.M1 once (deduplicated).
+    assert_eq!(
+        pairs(differential_inputs(&wrap("valid_sym", "t_int", "outp", "outn")).unwrap()),
+        one("inn", "inp", "XX1.M2", "XX1.M1")
+    );
+    // Grounding the child's tail or shorting its drains drops it from both `coupled` and `explicit_pairs`.
+    for (label, pkg) in [
+        ("grounded_tail", wrap("sym_gnd", "vss", "outp", "outn")),
+        ("shorted_drains", wrap("sym_short", "t_int", "outp", "outp")),
+        ("drain_to_tail", wrap("sym_dtail", "t_int", "outp", "t_int")),
+    ] {
+        assert!(
+            differential_inputs(&pkg).unwrap().is_empty(),
+            "{label} should not report the invalidated child pair"
+        );
+    }
+
+    // With the child's tail grounded, symmetry::partial still maps inp <-> inn
+    // (through X1 and mirrored MA1/MB1 on separate tails), while a valid
+    // explicit pair MA1/MA2 pairs (inp, aux): because grounded X1 is dropped
+    // from `coupled`, only the valid explicit pair is reported with no
+    // spurious SymmetryError.
+    let mut with_other = wrap("sym_gnd_with_aux", "vss", "outp", "outn");
+    let top = with_other.top.clone();
+    let module = with_other
+        .modules
+        .iter_mut()
+        .find(|m| m.name == top)
+        .unwrap();
+    module
+        .ports
+        .push(make_port("aux", port::Direction::INPUT, port::Role::SIGNAL));
+    let Some(module::Body::Netlist(netlist)) = &mut module.body else {
+        panic!("netlist expected");
+    };
+    for net in ["aux", "t_aux", "t_bux", "da1", "da2", "db1"] {
+        netlist.nets.push(net.to_string());
+    }
+    netlist.devices.push(mosfet_device(
+        "MA1",
+        ["da1", "inp", "t_aux", "vss"],
+        Polarity::NMOS,
+        1000,
+    ));
+    netlist.devices.push(mosfet_device(
+        "MB1",
+        ["db1", "inn", "t_bux", "vss"],
+        Polarity::NMOS,
+        1000,
+    ));
+    netlist.devices.push(mosfet_device(
+        "MA2",
+        ["da2", "aux", "t_aux", "vss"],
+        Polarity::NMOS,
+        1100,
+    ));
+    netlist.intents.push(Intent {
+        kind: Some(intent::Kind::Mirrored(Box::new(MirroredPair {
+            a: "MA1".to_string(),
+            b: "MB1".to_string(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    netlist.intents.push(diff_intent("MA1", "MA2"));
+    assert_eq!(
+        pairs(differential_inputs(&with_other).unwrap()),
+        one("aux", "inp", "MA2", "MA1")
+    );
+}

@@ -1488,13 +1488,43 @@ fn symmetry_failure(failure: symmetry::Failure) -> Raised {
 /// terminal that carries its side of the tail.
 type Sides = Vec<(String, String)>;
 
+/// Resolved identity of a net inside a placed module in [`coupled`]: the
+/// highest enclosing scope that owns the net, its name in that scope, and
+/// whether any scope along the path marks it as a supply or ground rail.
+type ResolvedNet = (usize, String, bool);
+
+fn resolve_net(
+    scope: usize,
+    bindings: &HashMap<String, ResolvedNet>,
+    rails: &HashSet<&str>,
+    net: &str,
+) -> ResolvedNet {
+    if let Some((owner, name, rail)) = bindings.get(net) {
+        (*owner, name.clone(), *rail || rails.contains(net))
+    } else {
+        (scope, net.to_string(), rails.contains(net))
+    }
+}
+
+/// One stack frame of [`coupled`]'s explicit traversal down axis instances.
+struct CoupledFrame {
+    name: String,
+    a: String,
+    b: String,
+    path: Vec<String>,
+    scope: usize,
+    bindings: HashMap<String, ResolvedNet>,
+}
+
 /// check.py's `_coupled`, of the module `name` placed at `path`: the
 /// MOSFETs of its symmetric or mirrored pairs whose gates are on its nets
 /// `a` and `b`, sharing their source, a net other than a supply's or
 /// ground's, and not their drains; and those of each block on its axis,
 /// in neither pair, whose ports `a` and `b` reach, each block's after its
 /// parent's, in the order placed. A stack of its own holds the blocks to
-/// visit, where the Python recursed.
+/// visit, where the Python recursed, carrying port bindings so wrapper-level
+/// rail ties or shorted drains invalidate child pairs just as
+/// [`explicit_pairs`] does.
 fn coupled(
     modules: &HashMap<&str, &circuit_rust_proto::ledare::Module>,
     name: &str,
@@ -1502,9 +1532,24 @@ fn coupled(
     b: &str,
 ) -> Result<(Sides, Sides), Raised> {
     let (mut on_a, mut on_b) = (Vec::new(), Vec::new());
-    let mut stack: Vec<(String, String, String, Vec<String>)> =
-        vec![(name.to_string(), a.to_string(), b.to_string(), Vec::new())];
-    while let Some((name, a, b, path)) = stack.pop() {
+    let mut next_scope = 1usize;
+    let mut stack = vec![CoupledFrame {
+        name: name.to_string(),
+        a: a.to_string(),
+        b: b.to_string(),
+        path: Vec::new(),
+        scope: 0,
+        bindings: HashMap::new(),
+    }];
+    while let Some(CoupledFrame {
+        name,
+        a,
+        b,
+        path,
+        scope,
+        bindings,
+    }) = stack.pop()
+    {
         if path.len() > 1000 {
             return Err(Raised::recursion());
         }
@@ -1530,6 +1575,11 @@ fn coupled(
             })
             .map(|p| p.name.as_str())
             .collect();
+        let gate_a = resolve_net(scope, &bindings, &rails, &a);
+        let gate_b = resolve_net(scope, &bindings, &rails, &b);
+        if (gate_a.0, &gate_a.1) == (gate_b.0, &gate_b.1) {
+            continue;
+        }
         for (x, y) in &partners {
             let (Some(first), Some(second)) = (devices.get(x.as_str()), devices.get(y.as_str()))
             else {
@@ -1561,6 +1611,24 @@ fn coupled(
                 continue;
             }
             let source = &shared[0];
+            let drain_one_net = if one.d == *source { &one.s } else { &one.d };
+            let drain_other_net = if other.d == *source {
+                &other.s
+            } else {
+                &other.d
+            };
+            let resolved_source = resolve_net(scope, &bindings, &rails, source);
+            let resolved_one = resolve_net(scope, &bindings, &rails, drain_one_net);
+            let resolved_other = resolve_net(scope, &bindings, &rails, drain_other_net);
+            if resolved_source.2
+                || (resolved_source.0, &resolved_source.1) == (gate_a.0, &gate_a.1)
+                || (resolved_source.0, &resolved_source.1) == (gate_b.0, &gate_b.1)
+                || (resolved_one.0, &resolved_one.1) == (resolved_source.0, &resolved_source.1)
+                || (resolved_other.0, &resolved_other.1) == (resolved_source.0, &resolved_source.1)
+                || (resolved_one.0, &resolved_one.1) == (resolved_other.0, &resolved_other.1)
+            {
+                continue;
+            }
             for (device, mosfet) in [(x, one), (y, other)] {
                 let drain = if mosfet.d == *source { "s" } else { "d" };
                 let named = (
@@ -1582,16 +1650,30 @@ fn coupled(
                 continue;
             }
             let mut ports: Dict<String, Vec<String>> = Dict::new();
+            let mut child_bindings: HashMap<String, ResolvedNet> = HashMap::new();
             for connection in &instance.connections {
                 let mut held = ports.get(&connection.net).cloned().unwrap_or_default();
                 held.push(connection.port.clone());
                 ports.insert(connection.net.clone(), held);
+                child_bindings.insert(
+                    connection.port.clone(),
+                    resolve_net(scope, &bindings, &rails, &connection.net),
+                );
             }
             for port_a in ports.get(&a).cloned().unwrap_or_default() {
                 for port_b in ports.get(&b).cloned().unwrap_or_default() {
                     let mut inner = path.clone();
                     inner.push(instance.name.clone());
-                    visits.push((instance.module.clone(), port_a.clone(), port_b, inner));
+                    let child_scope = next_scope;
+                    next_scope += 1;
+                    visits.push(CoupledFrame {
+                        name: instance.module.clone(),
+                        a: port_a.clone(),
+                        b: port_b,
+                        path: inner,
+                        scope: child_scope,
+                        bindings: child_bindings.clone(),
+                    });
                 }
             }
         }
