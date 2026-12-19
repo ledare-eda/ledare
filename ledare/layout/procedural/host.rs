@@ -283,15 +283,8 @@ impl Inputs {
                             )
                         ));
                     };
-                    if children.has_field_bindings() {
-                        if !ib.child_field.is_empty() {
-                            children.of_field(&instance, &ib.child_field, of, pdk)
-                        } else {
-                            Err(format!(
-                                "{instance} ({of}): schematic bindings have an empty child_field \
-                                 for `{instance}` while explicit child bindings were provided"
-                            ))
-                        }
+                    if children.has_field_bindings() && !ib.child_field.is_empty() {
+                        children.of_field(&instance, &ib.child_field, of, pdk)
                     } else {
                         children.of_module(&instance, of, pdk)
                     }

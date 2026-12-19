@@ -35,6 +35,7 @@ from ledare.layout.stick.cases import case_drawing, fixture_goldens
 from ledare.pdk import pdk as pdk_lib
 from ledare.pdk import testing as pdk_testing
 from ledare.schematic.procedural.testing import schematic_script
+from ledare.schematic.schematic import Generator
 from ledare.tests.chain_fixture import testing
 from ledare.tests.chain_fixture.chain_fixture_pb2 import (
     ChainParameters,
@@ -1406,6 +1407,189 @@ class ChildCellsTest(unittest.TestCase):
         self.assertEqual(
             placed.library(self.pdk.name).SerializeToString(deterministic=True),
             drawn.cell.library(self.pdk.name).SerializeToString(deterministic=True),
+        )
+
+    def test_drawn_validates_all_equivalent_candidates_regardless_of_order(
+        self,
+    ) -> None:
+        """`drawn()` with equal parameters, absent `child_fields`, and two
+        equivalent `ChildLayout` candidates validates EVERY candidate regardless
+        of order (rejecting missing expected_identity, stale top_cell, and
+        mismatched target_label), and rejects duplicate declared field names."""
+        parent_params = _chain(1, 1, self.pdk)
+        parent_block = dataclasses.replace(
+            chain(parent_params, self.pdk), _child_fields={}
+        )
+        lib = _library(1, self.pdk)
+        iface, expected = self._checked_interface(
+            lib,
+            "@@//pkg:stage_a",
+            physical_interface_pb2.CONNECT_FORM_ALL_OF,
+        )
+        valid = ChildLayout(
+            "first",
+            stage_layout,
+            target_label="@@//pkg:stage_a",
+            physical_interface=iface,
+            expected_identity=expected,
+        )
+
+        # Duplicate declared fields raise ValueError immediately.
+        with self.assertRaisesRegex(ValueError, "duplicate child field"):
+            child_cells.drawn(
+                parent_block,
+                self.pdk,
+                (valid, dataclasses.replace(valid, field="first")),
+            )
+
+        # 1. Missing expected_identity on the second candidate fails in BOTH orders.
+        missing_exp = ChildLayout(
+            "second",
+            stage_layout,
+            target_label="@@//pkg:stage_a",
+            physical_interface=iface,
+            expected_identity=None,
+        )
+        for valid_first in (True, False):
+            with self.subTest(case="missing_expected", valid_first=valid_first):
+                pair = (valid, missing_exp) if valid_first else (missing_exp, valid)
+                cells = child_cells.drawn(parent_block, self.pdk, pair)
+                with self.assertRaisesRegex(LayoutError, "expected_identity"):
+                    cells.of_module("X1", lib.top, self.pdk.name)
+                with self.assertRaisesRegex(LayoutError, "expected_identity"):
+                    chain_layout(parent_params, self.pdk, cells)
+
+        # 2. Stale expected.top_cell fails in BOTH orders.
+        stale_top = copy.deepcopy(expected)
+        stale_top.top_cell = "wrong_module"
+        bad_top = ChildLayout(
+            "second",
+            stage_layout,
+            target_label="@@//pkg:stage_a",
+            physical_interface=iface,
+            expected_identity=stale_top,
+        )
+        for valid_first in (True, False):
+            with self.subTest(case="stale_top_cell", valid_first=valid_first):
+                pair = (valid, bad_top) if valid_first else (bad_top, valid)
+                with self.assertRaisesRegex(LayoutError, "top_cell|wrong_module"):
+                    child_cells.drawn(parent_block, self.pdk, pair)
+
+        # 3. Mismatched target_label fails in BOTH orders.
+        bad_target = ChildLayout(
+            "second",
+            stage_layout,
+            target_label="@@//pkg:wrong_label",
+            physical_interface=iface,
+            expected_identity=expected,
+        )
+        for valid_first in (True, False):
+            with self.subTest(case="mismatched_target", valid_first=valid_first):
+                pair = (valid, bad_target) if valid_first else (bad_target, valid)
+                with self.assertRaisesRegex(LayoutError, "target_label"):
+                    child_cells.drawn(parent_block, self.pdk, pair)
+
+    def test_hand_built_parent_without_child_fields_succeeds_with_inferred_fields(
+        self,
+    ) -> None:
+        """A hand-built parent block lacking `child_fields` whose two stages
+        have distinct unambiguous modules succeeds when `drawn()` infers child
+        fields via parameter matching while `SchematicBindings` retains empty
+        `child_field` entries."""
+        p = _chain(1, 2, self.pdk)
+        bare_schematic = Generator(
+            "bare_chain",
+            chain.parameters_type,
+            lambda params, pdk: dataclasses.replace(
+                chain(params, pdk), _child_fields={}
+            ),
+        )
+        bare_parent = DiagramLayout(
+            bare_schematic,
+            chain_layout.diagram,
+            chain_layout.programs,
+            chain_layout.subcell_depth,
+        )
+        block = bare_schematic(p, self.pdk)
+        self.assertEqual(block.child_fields, {})
+        children = child_cells.drawn(
+            block,
+            self.pdk,
+            (
+                ChildLayout("first", stage_layout),
+                ChildLayout("second", low_offset_layout),
+            ),
+        )
+        # Inferred fields are populated on the ChildCells entries.
+        self.assertEqual(
+            {c.field for c in children},
+            {"first", "second"},
+        )
+        placed = bare_parent.draw(p, self.pdk, children).cell
+        expected_cell = chain_layout.draw(p, self.pdk, children).cell
+        self.assertEqual(
+            placed.library(self.pdk.name).SerializeToString(deterministic=True),
+            expected_cell.library(self.pdk.name).SerializeToString(deterministic=True),
+        )
+
+    def test_legacy_field_bound_source_with_pipe_matches_cached_and_fresh_draw(
+        self,
+    ) -> None:
+        """A field-bound legacy child whose diagnostic `source` label contains
+        `|` succeeds identically on both cached and fresh draws and keeps the
+        same cache digest as another diagnostic source label."""
+        parent = DiagramLayout(
+            chain_layout.schematic,
+            chain_layout.diagram,
+            chain_layout.programs,
+            chain_layout.subcell_depth,
+        )
+        p = _chain(1, 2, self.pdk)
+        lib1 = _library(1, self.pdk)
+        lib2 = _library(2, self.pdk)
+        plain = ChildCells(
+            [
+                ChildCell(
+                    stage,
+                    _w(1, self.pdk),
+                    lib1,
+                    "//a:first's layout",
+                    field="first",
+                ),
+                ChildCell(
+                    stage,
+                    _w(2, self.pdk),
+                    lib2,
+                    "//a:second's layout",
+                    field="second",
+                ),
+            ]
+        )
+        piped = ChildCells(
+            [
+                ChildCell(
+                    stage,
+                    _w(1, self.pdk),
+                    lib1,
+                    "//a:b|c's layout",
+                    field="first",
+                ),
+                ChildCell(
+                    stage,
+                    _w(2, self.pdk),
+                    lib2,
+                    "//a:d|e|f's layout",
+                    field="second",
+                ),
+            ]
+        )
+        self.assertEqual(children_digest(plain), children_digest(piped))
+        warmed = parent(p, self.pdk, plain)
+        self.assertIs(parent(p, self.pdk, piped), warmed)
+        fresh = parent.draw(p, self.pdk, piped).cell
+        self.assertEqual(
+            fresh.library(self.pdk.name).SerializeToString(deterministic=True),
+            warmed.library(self.pdk.name).SerializeToString(deterministic=True),
         )
 
 

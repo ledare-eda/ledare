@@ -147,6 +147,12 @@ def _hosted(
                         f"{target_label}: a child's physical interface requires a "
                         "producer-supplied expected_identity"
                     )
+                if "|" in str(work):
+                    raise LayoutError(
+                        f"{work}: checked child bindings are written here for the script "
+                        "host, whose `--child-binding` paths hold no `|`: draw in a "
+                        "directory whose path holds none"
+                    )
                 iface_path = work / f"child_{k}_interface.binpb"
                 iface_path.write_bytes(
                     child.physical_interface.SerializeToString(deterministic=True)
@@ -156,10 +162,10 @@ def _hosted(
                     child.expected_identity.SerializeToString(deterministic=True)
                 )
                 cells.append(
-                    f"--child-binding={field_name}|{target_label}|{iface_path}|{expected_path}"
+                    f"--child-binding=checked|{field_name}|{iface_path}|{expected_path}|{target_label}"
                 )
             else:
-                cells.append(f"--child-binding={field_name}|{target_label}")
+                cells.append(f"--child-binding=legacy|{field_name}|{target_label}")
     bindings_flag = (
         [f"--schematic-bindings={variant.bindings}"]
         if variant.bindings is not None

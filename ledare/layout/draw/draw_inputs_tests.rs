@@ -435,10 +435,11 @@ fn child_binding_supports_legacy_two_part_and_checked_four_part_entries() {
 
     let child_arg = OsString::from(format!("//pkg:inv|{}", lib_path.display()));
 
-    // 2-part legacy binding (`field|target_label`) attaches field & target without interface.
-    let legacy_binding = OsString::from("drawn|//pkg:inv");
+    // Legacy binding (`legacy|field|target_label`) attaches field & target without interface,
+    // including diagnostic target labels containing `|`.
+    let legacy_binding = OsString::from("legacy|drawn|//pkg:inv|with|pipes");
     let mut legacy = children_of_with_bindings(std::slice::from_ref(&child_arg), &[legacy_binding])
-        .expect("2-part binding");
+        .expect("legacy binding");
     assert!(legacy.has_field_bindings());
     assert_eq!(
         legacy.of_field("X1", "drawn", "inv", "sky130A"),
@@ -505,21 +506,21 @@ fn child_binding_supports_legacy_two_part_and_checked_four_part_entries() {
     std::fs::write(&expected_path, expected.encode_to_vec()).expect("expected");
 
     let checked_binding = OsString::from(format!(
-        "drawn|//pkg:inv|{}|{}",
+        "checked|drawn|{}|{}|//pkg:inv",
         iface_path.display(),
         expected_path.display()
     ));
     let mut checked =
         children_of_with_bindings(std::slice::from_ref(&child_arg), &[checked_binding])
-            .expect("4-part binding");
+            .expect("checked binding");
     assert_eq!(checked.of_field("X1", "drawn", "inv", "sky130A"), Ok(0));
     assert_eq!(checked.of_module("X1", "inv", "sky130A"), Ok(0));
 
-    // Empty-field 4-part binding (`|target_label|interface|expected_identity`) parses cleanly,
-    // keeps `has_field_bindings() == false`, and validates checked pair + pdk_rules_digest via
-    // unqualified `of_module`.
+    // Empty-field checked binding (`checked||interface|expected_identity|target_label`) parses
+    // cleanly, keeps `has_field_bindings() == false`, and validates checked pair +
+    // pdk_rules_digest via unqualified `of_module`.
     let empty_field_binding = OsString::from(format!(
-        "|//pkg:inv|{}|{}",
+        "checked||{}|{}|//pkg:inv",
         iface_path.display(),
         expected_path.display()
     ));
@@ -556,7 +557,7 @@ fn child_binding_supports_legacy_two_part_and_checked_four_part_entries() {
     let mutated_iface_path = at.join("inv_mutated_iface.binpb");
     std::fs::write(&mutated_iface_path, mutated_iface.encode_to_vec()).expect("mutated");
     let mutated_binding = OsString::from(format!(
-        "drawn|//pkg:inv|{}|{}",
+        "checked|drawn|{}|{}|//pkg:inv",
         mutated_iface_path.display(),
         expected_path.display()
     ));
@@ -573,7 +574,7 @@ fn child_binding_supports_legacy_two_part_and_checked_four_part_entries() {
     assert!(err.contains("interface_digest"), "{err}");
 
     let mutated_empty_field = OsString::from(format!(
-        "|//pkg:inv|{}|{}",
+        "checked||{}|{}|//pkg:inv",
         mutated_iface_path.display(),
         expected_path.display()
     ));
@@ -583,22 +584,25 @@ fn child_binding_supports_legacy_two_part_and_checked_four_part_entries() {
     assert!(!mutated_unqual.has_field_bindings());
     let err = mutated_unqual
         .of_module("X1", "inv", "sky130A")
-        .expect_err("empty-field 4-part binding must reject mutated checked interface");
+        .expect_err("empty-field checked binding must reject mutated checked interface");
     assert!(err.contains("interface_digest"), "{err}");
 
     // Count mismatch between --child-cells and --child-binding is refused.
     assert!(
         children_of_with_bindings(
             std::slice::from_ref(&child_arg),
-            &[OsString::from("a|//x"), OsString::from("b|//y")]
+            &[
+                OsString::from("legacy|a|//x"),
+                OsString::from("legacy|b|//y")
+            ]
         )
         .is_err()
     );
-    // Malformed 3-part --child-binding or empty target_label in 4-part binding is refused.
+    // Missing kind tag or empty target_label is refused.
     assert!(
         children_of_with_bindings(
             std::slice::from_ref(&child_arg),
-            &[OsString::from("drawn|//pkg:inv|only_three")]
+            &[OsString::from("drawn|//pkg:inv")]
         )
         .is_err()
     );
@@ -606,7 +610,7 @@ fn child_binding_supports_legacy_two_part_and_checked_four_part_entries() {
         children_of_with_bindings(
             &[child_arg],
             &[OsString::from(format!(
-                "||{}|{}",
+                "checked||{}|{}|",
                 iface_path.display(),
                 expected_path.display()
             ))]

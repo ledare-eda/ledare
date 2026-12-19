@@ -73,12 +73,16 @@ def mapped(line: list[str], found: runfiles.Runfiles) -> list[str]:
             words.append(located(word, found))
         elif flag in _BARRED and "|" in value:
             if flag == "--child-binding":
-                parts = value.split("|")
-                if len(parts) == 4:
-                    words.append(
-                        f"{flag}={parts[0]}|{parts[1]}|"
-                        f"{located(parts[2], found)}|{located(parts[3], found)}"
-                    )
+                if value.startswith("checked|"):
+                    parts = value.split("|", 4)
+                    if len(parts) == 5:
+                        words.append(
+                            f"{flag}=checked|{parts[1]}|"
+                            f"{located(parts[2], found)}|{located(parts[3], found)}|"
+                            f"{parts[4]}"
+                        )
+                    else:
+                        words.append(f"{flag}={value}")
                 else:
                     words.append(f"{flag}={value}")
             elif flag == "--child-cells":

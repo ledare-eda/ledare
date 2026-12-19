@@ -181,27 +181,31 @@ def children_given(line: list[str]) -> ChildCells:
         if not word.startswith("--child-binding="):
             continue
         given = word.removeprefix("--child-binding=")
-        parts = given.split("|")
-        if len(parts) == 2 and parts[1]:
-            bindings.append((parts[0] or None, parts[1], None, None))
-        elif len(parts) == 4 and parts[1] and parts[2] and parts[3]:
-            bindings.append(
-                (
-                    parts[0] or None,
-                    parts[1],
-                    physical_interface_pb2.PhysicalInterface.FromString(
-                        Path(parts[2]).read_bytes()
-                    ),
-                    physical_interface_pb2.ExpectedInterfaceIdentity.FromString(
-                        Path(parts[3]).read_bytes()
-                    ),
+        if given.startswith("legacy|"):
+            parts = given.split("|", 2)
+            if len(parts) == 3 and parts[2]:
+                bindings.append((parts[1] or None, parts[2], None, None))
+                continue
+        elif given.startswith("checked|"):
+            parts = given.split("|", 4)
+            if len(parts) == 5 and parts[2] and parts[3] and parts[4]:
+                bindings.append(
+                    (
+                        parts[1] or None,
+                        parts[4],
+                        physical_interface_pb2.PhysicalInterface.FromString(
+                            Path(parts[2]).read_bytes()
+                        ),
+                        physical_interface_pb2.ExpectedInterfaceIdentity.FromString(
+                            Path(parts[3]).read_bytes()
+                        ),
+                    )
                 )
-            )
-        else:
-            raise ValueError(
-                f"--child-binding={given}: give <field>|<target_label> or "
-                "<field>|<target_label>|<interface>|<expected_identity>"
-            )
+                continue
+        raise ValueError(
+            f"--child-binding={given}: give legacy|<field>|<target_label> or "
+            "checked|<field>|<interface>|<expected_identity>|<target_label>"
+        )
     found = []
     cell_index = 0
     for word in line:
