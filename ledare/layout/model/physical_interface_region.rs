@@ -234,6 +234,18 @@ impl Region {
         covered_x >= rect.x1
     }
 
+    /// Whether every point of `other` is covered by this region.
+    pub fn contains_region(&self, other: &Self) -> bool {
+        for slab in &other.slabs {
+            for iv in &slab.y_intervals {
+                if !self.contains_rect(&Rect::new(slab.x0, iv.y0, slab.x1, iv.y1)) {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
     /// Transforms this region by any orthogonal [`Transform`] (all 8
     /// orientations: rotations `0, 90, 180, 270` with optional mirror, plus
     /// translation) and re-canonicalizes the resulting vertical slabs.

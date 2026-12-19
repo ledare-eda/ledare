@@ -1404,4 +1404,97 @@ fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_red
         validate_structure(&non_reaching),
         Err(InterfaceError::Malformed(_))
     ));
+
+    // 17. Unknown straight_orientation enum, contradictory straight_orientation vs
+    // designated orientation, and straight_orientation on a non-rectangular region
+    // are all rejected structurally.
+    let mut bad_enum_orient = make_checked_interface(&tree, "@@//pkg:cell");
+    bad_enum_orient.ports[0].sites[0].straight_orientation = EnumValue::from(78);
+    let err = validate_structure(&bad_enum_orient).unwrap_err();
+    assert!(
+        err.to_string().contains("unknown straight_orientation"),
+        "{err}"
+    );
+
+    let mut contradictory_orient = make_checked_interface(&tree, "@@//pkg:cell");
+    contradictory_orient.ports[0].sites[0].straight_orientation =
+        EnumValue::from(Axis::AXIS_HORIZONTAL);
+    let err = validate_structure(&contradictory_orient).unwrap_err();
+    assert!(
+        err.to_string().contains("contradicts designated conductor"),
+        "{err}"
+    );
+
+    let l_region = Region::from_rects([Rect::new(0, 0, 200, 100), Rect::new(0, 0, 100, 300)])
+        .unwrap()
+        .to_proto();
+    let mut non_rect_straight = base_with_sites(
+        vec![Site {
+            key: "l_shape".to_string(),
+            layer: "m1".to_string(),
+            region: MessageField::some(l_region),
+            straight_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+            ..Default::default()
+        }],
+        vec![],
+        false,
+    );
+    let err = validate_structure(&non_rect_straight).unwrap_err();
+    assert!(err.to_string().contains("non-rectangular region"), "{err}");
+    non_rect_straight.ports[0].sites[0].straight_orientation =
+        EnumValue::from(Axis::AXIS_UNSPECIFIED);
+    validate_structure(&non_rect_straight).expect("unspecified orientation on L-shape allowed");
+
+    // 18. Duplicate explicit MatingOffer guarantees on the same (port, site_key, side) are rejected.
+    let mut dup_mating = make_checked_interface(&tree, "@@//pkg:cell");
+    let cloned_offer = dup_mating.guarantees[2].clone();
+    dup_mating.guarantees.push(cloned_offer);
+    let err = validate_structure(&dup_mating).unwrap_err();
+    assert!(
+        err.to_string().contains("duplicate mating offer guarantee"),
+        "{err}"
+    );
+
+    // 19. WholeForward rejects contradictory requirement origin and contradictory site origin.
+    let mut wf_bad_req_origin = wf_single_unnamed_ok.clone();
+    wf_bad_req_origin.requirements[0].origin = MessageField::some(RequirementOrigin {
+        source: Some(requirement_origin::Source::Child(Box::new(
+            physical_interface_rust_proto::ledare::ChildRequirementOrigin {
+                instance: "X1".to_string(),
+                child_port: "s".to_string(),
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    });
+    let err = validate_structure(&wf_bad_req_origin).unwrap_err();
+    assert!(err.to_string().contains("origin names `X1.s`"), "{err}");
+
+    let mut wf_bad_site_origin = wf_single_unnamed_ok.clone();
+    wf_bad_site_origin.ports[0].sites[0].origins.push(
+        physical_interface_rust_proto::ledare::SiteOrigin {
+            instance: "X1".to_string(),
+            port: "s".to_string(),
+            site_key: String::new(),
+            ..Default::default()
+        },
+    );
+    let err = validate_structure(&wf_bad_site_origin).unwrap_err();
+    assert!(
+        err.to_string().contains("contradictory origin `X1.s`"),
+        "{err}"
+    );
+}
+
+#[test]
+fn region_contains_region_covers_l_shape_and_detects_missing_corner() {
+    let l_shape =
+        Region::from_rects([Rect::new(0, 0, 200, 100), Rect::new(0, 0, 100, 300)]).unwrap();
+    let sub_rect = Region::from_rects([Rect::new(0, 0, 100, 250)]).unwrap();
+    let full_box = Region::from_rects([Rect::new(0, 0, 200, 300)]).unwrap();
+    assert!(l_shape.contains_region(&l_shape));
+    assert!(l_shape.contains_region(&sub_rect));
+    assert!(l_shape.contains_region(&Region::empty()));
+    assert!(!l_shape.contains_region(&full_box));
+    assert!(full_box.contains_region(&l_shape));
 }

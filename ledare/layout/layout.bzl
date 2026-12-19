@@ -1289,13 +1289,14 @@ def _physical_interface_actions(ctx, info, pdk, descriptor, children, bindings, 
         "--candidate=" + candidate.path,
         "--report=" + report.path,
         "--cells=" + ctx.outputs.cells.path,
+        "--circuit=" + ctx.outputs.circuit.path,
         "--pdk-descriptor=" + descriptor.path,
         "--target-label=" + str(info.label),
         "--pdk=" + pdk,
         "--output=" + physical_interface.path,
         "--output-identity=" + interface_identity.path,
     ]
-    validate_inputs = [candidate, report, ctx.outputs.cells, descriptor] + child_inputs
+    validate_inputs = [candidate, report, ctx.outputs.cells, ctx.outputs.circuit, descriptor] + child_inputs
     if bindings != None:
         validate_args.append("--bindings=" + bindings.path)
         validate_inputs.append(bindings)

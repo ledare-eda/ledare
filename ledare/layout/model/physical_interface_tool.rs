@@ -26,15 +26,17 @@ use std::process::ExitCode;
 
 use buffa::{EnumValue, Message, MessageField};
 use cell_box::bbox;
+use cell_rust_proto::ledare::cell;
 use cell_tree::Tree;
 use circuit_rust_proto::ledare::{Module, Package, module, port};
 use declarations_rust_proto::ledare::procedural::SchematicBindings;
-use geometry::Rect;
+use geometry::{Rect, Transform};
 use physical_interface::{
-    FORMAT_VERSION, Region, SEMANTICS_VERSION, canonical_bytes, clear_unknown_fields_interface,
-    expected_identity_of, interface_digest, normalize, placed_child_instances,
-    project_external_gds, proto_rect, sha256_hex, tree_fingerprints, validate_child_interface,
-    validate_for_publication, validate_pdk_descriptor_with_metals, validate_structure,
+    FORMAT_VERSION, PlacedChildInstances, Region, SEMANTICS_VERSION, canonical_bytes,
+    clear_unknown_fields_interface, expected_identity_of, interface_digest, normalize,
+    placed_child_instances, project_external_gds, proto_rect, sha256_hex, tree_fingerprints,
+    validate_child_interface, validate_for_publication, validate_pdk_descriptor_with_metals,
+    validate_structure,
 };
 use physical_interface_rust_proto::ledare::{
     Axis, ChildInterfaceDigest, ExpectedInterfaceIdentity, InterfaceCheckEntry,
@@ -505,6 +507,7 @@ fn check_local_guarantees(
     iface: &PhysicalInterface,
     tree: &Tree,
     bounds: Rect,
+    support_by_site: &HashMap<(String, String), Region>,
     entries: &mut Vec<InterfaceCheckEntry>,
 ) -> bool {
     let mut all_ok = true;
@@ -629,7 +632,13 @@ fn check_local_guarantees(
                             && d.x1 <= bounds.x1
                             && d.y0 >= bounds.y0
                             && d.y1 <= bounds.y1;
-                        end_matches && reaches_outline && within_bounds
+                        let metal_supported = within_bounds
+                            && support_by_site
+                                .get(&(offer.port.clone(), offer.site_key.clone()))
+                                .is_some_and(|support| {
+                                    support.contains_rect(&Rect::new(d.x0, d.y0, d.x1, d.y1))
+                                });
+                        end_matches && reaches_outline && within_bounds && metal_supported
                     })
                 });
                 if !passed {
@@ -650,8 +659,9 @@ fn check_local_guarantees(
                     } else {
                         vec![InterfaceDiagnostic {
                             message: format!(
-                                "mating offer on `{}` site `{}` is not backed by a matching \
-                                 designated conductor end reaching cell outline {bounds}",
+                                "mating offer on `{}` site `{}` is not backed by drawn same-net \
+                                 metal on a matching designated conductor end reaching cell \
+                                 outline {bounds}",
                                 offer.port, offer.site_key
                             ),
                             rule: "mating_offer".to_string(),
@@ -722,16 +732,27 @@ fn validate_checked_child(
     ))
 }
 
+/// One site-level or requirement-origin violation `(entry_key, port, site_key, message)`.
+type SiteViolation = (String, String, String, String);
+
+/// Result of verifying drawn same-net, same-layer metal coverage for every site.
+struct SiteMetalCoverage {
+    violations: Vec<SiteViolation>,
+    support_by_site: HashMap<(String, String), Region>,
+}
+
 /// Verifies that every site layer is a metal layer declared by the active PDK
 /// descriptor and that every `SiteOrigin` and child `RequirementOrigin`
 /// references a real placed direct-child instance, port, and (for sites) site
-/// key on that validated child's `PhysicalInterface`.
+/// key on that validated child's `PhysicalInterface`, and (when circuit
+/// instance connections are available) matches the destination parent port net.
 fn validate_site_and_origin_references(
     iface: &PhysicalInterface,
     valid_metals: &BTreeSet<&str>,
     bound_field_by_inst: &BTreeMap<&str, &str>,
     validated_children: &HashMap<&str, ValidatedChild>,
-) -> Vec<(String, String, String, String)> {
+    inst_connections: Option<&HashMap<(&str, &str), &str>>,
+) -> Vec<SiteViolation> {
     let mut violations = Vec::new();
     for port in &iface.ports {
         for site in &port.sites {
@@ -802,6 +823,35 @@ fn validate_site_and_origin_references(
                             site.key, port.name, origin.site_key, origin.instance, origin.port
                         ),
                     ));
+                    continue;
+                }
+                if let Some(conns) = inst_connections {
+                    match conns
+                        .get(&(origin.instance.as_str(), origin.port.as_str()))
+                        .copied()
+                    {
+                        Some(net) if net == port.name => {}
+                        Some(net) => violations.push((
+                            format!("site:origin:{}:{}", port.name, site.key),
+                            port.name.clone(),
+                            site.key.clone(),
+                            format!(
+                                "site `{}` on port `{}` references origin `{}.{}`, which the \
+                                 circuit connects to net `{net}` instead of `{}`",
+                                site.key, port.name, origin.instance, origin.port, port.name
+                            ),
+                        )),
+                        None => violations.push((
+                            format!("site:origin:{}:{}", port.name, site.key),
+                            port.name.clone(),
+                            site.key.clone(),
+                            format!(
+                                "site `{}` on port `{}` references origin `{}.{}`, which is not \
+                                 connected in the circuit top module",
+                                site.key, port.name, origin.instance, origin.port
+                            ),
+                        )),
+                    }
                 }
             }
         }
@@ -852,6 +902,35 @@ fn validate_site_and_origin_references(
                         req.port, child.child_port, child.instance
                     ),
                 ));
+                continue;
+            }
+            if let Some(conns) = inst_connections {
+                match conns
+                    .get(&(child.instance.as_str(), child.child_port.as_str()))
+                    .copied()
+                {
+                    Some(net) if net == req.port => {}
+                    Some(net) => violations.push((
+                        format!("requirements:origin:{}", req.port),
+                        req.port.clone(),
+                        String::new(),
+                        format!(
+                            "requirement on port `{}` references origin `{}.{}`, which the \
+                             circuit connects to net `{net}` instead of `{}`",
+                            req.port, child.instance, child.child_port, req.port
+                        ),
+                    )),
+                    None => violations.push((
+                        format!("requirements:origin:{}", req.port),
+                        req.port.clone(),
+                        String::new(),
+                        format!(
+                            "requirement on port `{}` references origin `{}.{}`, which is not \
+                             connected in the circuit top module",
+                            req.port, child.instance, child.child_port
+                        ),
+                    )),
+                }
             }
         }
     }
@@ -859,17 +938,19 @@ fn validate_site_and_origin_references(
 }
 
 /// Verifies every `WholeForward` requirement on `iface` against actual placed
-/// direct-child instances (`bound_field_by_inst`) and their validated
-/// `PhysicalInterface`s (`validated_children`).
+/// direct-child instances (`bound_field_by_inst`), their validated
+/// `PhysicalInterface`s (`validated_children`), and (when circuit connections
+/// are available) the parent's netlist connections.
 ///
 /// Returns `(parent_port, message)` violations for any forward targeting an
-/// unplaced/nonexistent instance, a missing child port, mismatched
-/// `single_unnamed_site`/site keys/per-site `optional_site` flags, or
-/// incomplete `fwd.site_keys`.
+/// unplaced/nonexistent instance, a missing child port, a child port connected
+/// to a different parent net, mismatched `single_unnamed_site`/site keys/per-site
+/// `optional_site` flags, or incomplete `fwd.site_keys`.
 fn validate_whole_forwards(
     iface: &PhysicalInterface,
     bound_field_by_inst: &BTreeMap<&str, &str>,
     validated_children: &HashMap<&str, ValidatedChild>,
+    inst_connections: Option<&HashMap<(&str, &str), &str>>,
 ) -> Vec<(String, String)> {
     let mut violations = Vec::new();
     let parent_ports: HashMap<&str, &InterfacePort> =
@@ -926,6 +1007,36 @@ fn validate_whole_forwards(
             ));
             continue;
         };
+        if let Some(conns) = inst_connections {
+            match conns
+                .get(&(fwd.instance.as_str(), fwd.child_port.as_str()))
+                .copied()
+            {
+                Some(net) if net == req.port => {}
+                Some(net) => {
+                    violations.push((
+                        req.port.clone(),
+                        format!(
+                            "whole_forward requirement on port `{}` forwards `{}.{}`, which the \
+                             circuit connects to net `{net}` instead of `{}`",
+                            req.port, fwd.instance, fwd.child_port, req.port
+                        ),
+                    ));
+                    continue;
+                }
+                None => {
+                    violations.push((
+                        req.port.clone(),
+                        format!(
+                            "whole_forward requirement on port `{}` forwards `{}.{}`, which is \
+                             not connected in the circuit top module",
+                            req.port, fwd.instance, fwd.child_port
+                        ),
+                    ));
+                    continue;
+                }
+            }
+        }
         if parent_port.single_unnamed_site != child_port.single_unnamed_site {
             violations.push((
                 req.port.clone(),
@@ -983,6 +1094,174 @@ fn validate_whole_forwards(
         }
     }
     violations
+}
+
+/// Verifies that every declared site's region is covered by actual same-net,
+/// same-layer drawn metal in `tree` (cell `0` and any private `subcell == true`
+/// subcells, plus validated direct-child sites referenced by `WholeForward` or
+/// `SiteOrigin` transformed into cell `0`'s frame).
+///
+/// Returns `(violations, support_by_site)` where `support_by_site` holds the
+/// actual same-net, same-layer metal `Region` collected for each `(port, site_key)`.
+fn validate_site_metal_coverage(
+    iface: &PhysicalInterface,
+    tree: &Tree,
+    placed_scan: &PlacedChildInstances,
+    bound_field_by_inst: &BTreeMap<&str, &str>,
+    validated_children: &HashMap<&str, ValidatedChild>,
+    inst_connections: Option<&HashMap<(&str, &str), &str>>,
+) -> SiteMetalCoverage {
+    let mut own_metal_rects: HashMap<(&str, &str), Vec<Rect>> = HashMap::new();
+    let identity = Transform {
+        x: 0,
+        y: 0,
+        rotation: 0,
+        mirror: false,
+    };
+    let mut stack: Vec<(usize, Transform)> = vec![(0, identity)];
+    while let Some((cell_idx, cur_tf)) = stack.pop() {
+        let Some(cell::Body::Geometry(geom)) = &tree.message(cell_idx).body else {
+            continue;
+        };
+        for (shape, rect) in geom.shapes.iter().zip(&tree.cells()[cell_idx].rects) {
+            if shape.net.is_empty() || shape.layer.is_empty() {
+                continue;
+            }
+            if let Some(moved) = cur_tf.checked_rect(rect) {
+                own_metal_rects
+                    .entry((shape.net.as_str(), shape.layer.as_str()))
+                    .or_default()
+                    .push(moved);
+            }
+        }
+        for inst in &tree.cells()[cell_idx].instances {
+            let is_subcell = matches!(
+                &tree.message(inst.cell).body,
+                Some(cell::Body::Geometry(cg)) if cg.subcell
+            );
+            if is_subcell && let Some(next_tf) = inst.transform.checked_then(&cur_tf) {
+                stack.push((inst.cell, next_tf));
+            }
+        }
+    }
+
+    let mut whole_forward_by_port: HashMap<&str, (&str, &str)> = HashMap::new();
+    for req in &iface.requirements {
+        if let Some(requirement::Kind::WholeForward(fwd)) = &req.kind {
+            whole_forward_by_port.insert(
+                req.port.as_str(),
+                (fwd.instance.as_str(), fwd.child_port.as_str()),
+            );
+        }
+    }
+
+    let add_child_site_rects = |inst_name: &str,
+                                child_port_name: &str,
+                                child_site_key: &str,
+                                expected_parent_net: &str,
+                                expected_layer: &str,
+                                out: &mut Vec<Rect>| {
+        if let Some(conns) = inst_connections
+            && conns.get(&(inst_name, child_port_name)).copied() != Some(expected_parent_net)
+        {
+            return;
+        }
+        let Some(embedded) = placed_scan.instances.get(inst_name) else {
+            return;
+        };
+        let Some(&child_field) = bound_field_by_inst.get(inst_name) else {
+            return;
+        };
+        let Some(validated_child) = validated_children.get(child_field) else {
+            return;
+        };
+        let Some(child_port) = validated_child
+            .interface
+            .ports
+            .iter()
+            .find(|p| p.name == child_port_name)
+        else {
+            return;
+        };
+        let Some(child_site) = child_port
+            .sites
+            .iter()
+            .find(|s| s.key == child_site_key && s.layer == expected_layer)
+        else {
+            return;
+        };
+        let Some(proto_region) = child_site.region.as_option() else {
+            return;
+        };
+        let Ok(child_region) = Region::from_proto_normalized(proto_region) else {
+            return;
+        };
+        if let Ok(transformed) = child_region.transform(&embedded.transform) {
+            out.extend(transformed.rects());
+        }
+    };
+
+    let mut violations = Vec::new();
+    let mut support_by_site: HashMap<(String, String), Region> = HashMap::new();
+    for port in &iface.ports {
+        for site in &port.sites {
+            let Some(proto_region) = site.region.as_option() else {
+                continue;
+            };
+            let Ok(site_region) = Region::from_proto_normalized(proto_region) else {
+                continue;
+            };
+            if site_region.is_empty() {
+                continue;
+            }
+            let mut support_rects: Vec<Rect> = own_metal_rects
+                .get(&(port.name.as_str(), site.layer.as_str()))
+                .cloned()
+                .unwrap_or_default();
+            if let Some(&(fwd_inst, fwd_port)) = whole_forward_by_port.get(port.name.as_str()) {
+                add_child_site_rects(
+                    fwd_inst,
+                    fwd_port,
+                    site.key.as_str(),
+                    port.name.as_str(),
+                    site.layer.as_str(),
+                    &mut support_rects,
+                );
+            }
+            for origin in &site.origins {
+                add_child_site_rects(
+                    origin.instance.as_str(),
+                    origin.port.as_str(),
+                    origin.site_key.as_str(),
+                    port.name.as_str(),
+                    site.layer.as_str(),
+                    &mut support_rects,
+                );
+            }
+            let support_region = if support_rects.is_empty() {
+                Region::empty()
+            } else {
+                Region::from_rects(support_rects).unwrap_or_else(|_| Region::empty())
+            };
+            if !support_region.contains_region(&site_region) {
+                violations.push((
+                    format!("site:support:{}:{}", port.name, site.key),
+                    port.name.clone(),
+                    site.key.clone(),
+                    format!(
+                        "site `{}` on port `{}` (layer {:?}) is not covered by drawn same-net \
+                         metal on that layer",
+                        site.key, port.name, site.layer
+                    ),
+                ));
+            }
+            support_by_site.insert((port.name.clone(), site.key.clone()), support_region);
+        }
+    }
+    SiteMetalCoverage {
+        violations,
+        support_by_site,
+    }
 }
 
 fn run_emit(args: &[String]) -> Result<(), String> {
@@ -1131,12 +1410,16 @@ fn run_emit(args: &[String]) -> Result<(), String> {
     };
     let mut module_inst_by_name: BTreeMap<&str, &str> = BTreeMap::new();
     let mut duplicate_circuit_instances: BTreeSet<&str> = BTreeSet::new();
+    let mut inst_connections: HashMap<(&str, &str), &str> = HashMap::new();
     for inst in module_instances {
         if module_inst_by_name
             .insert(inst.name.as_str(), inst.module.as_str())
             .is_some()
         {
             duplicate_circuit_instances.insert(inst.name.as_str());
+        }
+        for conn in &inst.connections {
+            inst_connections.insert((inst.name.as_str(), conn.port.as_str()), conn.net.as_str());
         }
     }
 
@@ -1548,6 +1831,7 @@ fn run_emit(args: &[String]) -> Result<(), String> {
                 &candidate,
                 &placed_bound_field_by_inst,
                 &validated_children,
+                Some(&inst_connections),
             );
             let whole_forwards_ok = whole_forward_violations.is_empty();
             for (port, msg) in whole_forward_violations {
@@ -1565,6 +1849,7 @@ fn run_emit(args: &[String]) -> Result<(), String> {
                 &valid_metals,
                 &placed_bound_field_by_inst,
                 &validated_children,
+                Some(&inst_connections),
             );
             let refs_ok = ref_violations.is_empty();
             for (key, port, site_key, msg) in ref_violations {
@@ -1578,7 +1863,31 @@ fn run_emit(args: &[String]) -> Result<(), String> {
                 entry.site_key = site_key;
                 entries.push(entry);
             }
-            let guarantees_ok = check_local_guarantees(&candidate, &tree, bounds, &mut entries);
+            let SiteMetalCoverage {
+                violations: support_violations,
+                support_by_site,
+            } = validate_site_metal_coverage(
+                &candidate,
+                &tree,
+                &placed_scan,
+                &placed_bound_field_by_inst,
+                &validated_children,
+                Some(&inst_connections),
+            );
+            let support_ok = support_violations.is_empty();
+            for (key, port, site_key, msg) in support_violations {
+                let mut entry = violated_entry(
+                    key,
+                    InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+                    "site_metal_support",
+                    msg,
+                );
+                entry.port = port;
+                entry.site_key = site_key;
+                entries.push(entry);
+            }
+            let guarantees_ok =
+                check_local_guarantees(&candidate, &tree, bounds, &support_by_site, &mut entries);
             let ok = children_ok
                 && bindings_ok
                 && version_ok
@@ -1587,6 +1896,7 @@ fn run_emit(args: &[String]) -> Result<(), String> {
                 && structure_ok
                 && whole_forwards_ok
                 && refs_ok
+                && support_ok
                 && guarantees_ok;
             let summary = if ok {
                 "checked physical interface passed".to_string()
@@ -1657,7 +1967,59 @@ fn run_emit(args: &[String]) -> Result<(), String> {
                 } else {
                     false
                 };
-                let ok = children_ok && bindings_ok && normalize_ok && structure_ok;
+                let placed_bound_field_by_inst: BTreeMap<&str, &str> = bound_field_by_inst
+                    .iter()
+                    .filter(|&(&inst, _)| placed_scan.instances.contains_key(inst))
+                    .map(|(&inst, &field)| (inst, field))
+                    .collect();
+                let ref_violations = validate_site_and_origin_references(
+                    &candidate,
+                    &valid_metals,
+                    &placed_bound_field_by_inst,
+                    &validated_children,
+                    Some(&inst_connections),
+                );
+                let refs_ok = ref_violations.is_empty();
+                for (key, port, site_key, msg) in ref_violations {
+                    let mut entry = violated_entry(
+                        key,
+                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+                        "reference",
+                        msg,
+                    );
+                    entry.port = port;
+                    entry.site_key = site_key;
+                    entries.push(entry);
+                }
+                let SiteMetalCoverage {
+                    violations: support_violations,
+                    ..
+                } = validate_site_metal_coverage(
+                    &candidate,
+                    &tree,
+                    &placed_scan,
+                    &placed_bound_field_by_inst,
+                    &validated_children,
+                    Some(&inst_connections),
+                );
+                let support_ok = support_violations.is_empty();
+                for (key, port, site_key, msg) in support_violations {
+                    let mut entry = violated_entry(
+                        key,
+                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+                        "site_metal_support",
+                        msg,
+                    );
+                    entry.port = port;
+                    entry.site_key = site_key;
+                    entries.push(entry);
+                }
+                let ok = children_ok
+                    && bindings_ok
+                    && normalize_ok
+                    && structure_ok
+                    && refs_ok
+                    && support_ok;
                 let summary = if ok {
                     "checked physical interface passed".to_string()
                 } else {
@@ -1717,6 +2079,7 @@ fn run_validate(args: &[String]) -> Result<(), String> {
             "--candidate"
             | "--report"
             | "--cells"
+            | "--circuit"
             | "--pdk-descriptor"
             | "--bindings"
             | "--output"
@@ -1996,8 +2359,55 @@ fn run_validate(args: &[String]) -> Result<(), String> {
         }
     }
 
-    let whole_forward_violations =
-        validate_whole_forwards(&published, &bound_field_by_inst, &validated_children);
+    let bounds = bbox(&tree).map_err(|e| e.to_string())?;
+    let circuit_pkg: Option<(Package, String)> = match flags.get("--circuit") {
+        Some(path) => {
+            let bytes = read_bytes(path)?;
+            let digest = sha256_hex(&bytes);
+            let pkg =
+                build_decode::decode::<Package>(&bytes).map_err(|e| format!("{path}: {e}"))?;
+            Some((pkg, digest))
+        }
+        None => None,
+    };
+    let mut inst_connections_owned: Option<HashMap<(&str, &str), &str>> = None;
+    if let Some((pkg, circuit_digest)) = circuit_pkg.as_ref() {
+        if *circuit_digest != pub_id.circuit_digest {
+            return Err(format!(
+                "candidate circuit_digest {} for {} does not match --circuit digest \
+                 {circuit_digest}",
+                pub_id.circuit_digest, pub_id.target_label
+            ));
+        }
+        let top_mod = find_top_module(pkg)?;
+        if pkg.top != tree.library().top || top_mod.name != tree.library().top {
+            return Err(format!(
+                "circuit top module {:?} (package.top {:?}) does not match drawn cell library top \
+                 {:?}",
+                top_mod.name,
+                pkg.top,
+                tree.library().top
+            ));
+        }
+        let module_instances = match &top_mod.body {
+            Some(module::Body::Netlist(netlist)) => netlist.instances.as_slice(),
+            _ => &[],
+        };
+        let mut conns: HashMap<(&str, &str), &str> = HashMap::new();
+        for inst in module_instances {
+            for conn in &inst.connections {
+                conns.insert((inst.name.as_str(), conn.port.as_str()), conn.net.as_str());
+            }
+        }
+        inst_connections_owned = Some(conns);
+    }
+
+    let whole_forward_violations = validate_whole_forwards(
+        &published,
+        &bound_field_by_inst,
+        &validated_children,
+        inst_connections_owned.as_ref(),
+    );
     if let Some((_, first_err)) = whole_forward_violations.into_iter().next() {
         return Err(first_err);
     }
@@ -2006,9 +2416,43 @@ fn run_validate(args: &[String]) -> Result<(), String> {
         &valid_metals,
         &bound_field_by_inst,
         &validated_children,
+        inst_connections_owned.as_ref(),
     );
     if let Some((_, _, _, first_err)) = ref_violations.into_iter().next() {
         return Err(first_err);
+    }
+    let SiteMetalCoverage {
+        violations: support_violations,
+        support_by_site,
+    } = validate_site_metal_coverage(
+        &published,
+        &tree,
+        &placed_scan,
+        &bound_field_by_inst,
+        &validated_children,
+        inst_connections_owned.as_ref(),
+    );
+    if let Some((_, _, _, first_err)) = support_violations.into_iter().next() {
+        return Err(first_err);
+    }
+    let mut check_entries = Vec::new();
+    if !check_local_guarantees(
+        &published,
+        &tree,
+        bounds,
+        &support_by_site,
+        &mut check_entries,
+    ) {
+        let detail = check_entries
+            .into_iter()
+            .filter(|e| {
+                e.status == EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+            })
+            .flat_map(|e| e.diagnostics)
+            .map(|d| d.message)
+            .next()
+            .unwrap_or_else(|| "published guarantee failed verification".to_string());
+        return Err(detail);
     }
 
     let bytes = canonical_bytes(&published).map_err(|e| e.to_string())?;

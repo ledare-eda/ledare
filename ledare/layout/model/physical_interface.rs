@@ -18,7 +18,7 @@ use cell_fingerprint::FingerprintError;
 use cell_rust_proto::ledare::{Rect as ProtoRect, cell};
 use cell_tree::Tree;
 use circuit_rust_proto::ledare::port;
-use geometry::Rect;
+use geometry::{Rect, Transform};
 use pdk_rust_proto::ledare::Pdk;
 use physical_interface_rust_proto::ledare::{
     Axis, ConnectForm, DesignatedConductor, ExpectedInterfaceIdentity, ExternalGdsIdentity,
@@ -481,6 +481,9 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
     }
 
     // Validate guarantees.
+    let mut seen_abutment_edges: HashSet<i32> = HashSet::new();
+    let mut seen_published_positions: HashSet<&str> = HashSet::new();
+    let mut seen_mating_offers: HashSet<(&str, &str, i32)> = HashSet::new();
     for g in &iface.guarantees {
         match &g.kind {
             Some(guarantee::Kind::Abutment(abut)) => {
@@ -489,14 +492,13 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
                         "abutment guarantee must specify at least one edge".to_string(),
                     ));
                 }
-                let mut edges = HashSet::new();
                 for edge in &abut.edges {
                     let known = known_edge(*edge).ok_or_else(|| {
                         InterfaceError::Malformed(
                             "abutment guarantee contains unspecified or unknown edge".to_string(),
                         )
                     })?;
-                    if !edges.insert(known as i32) {
+                    if !seen_abutment_edges.insert(known as i32) {
                         return Err(InterfaceError::Malformed(
                             "abutment guarantee lists duplicate edge".to_string(),
                         ));
@@ -522,6 +524,12 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
                         pos.landmark
                     )));
                 }
+                if !seen_published_positions.insert(pos.landmark.as_str()) {
+                    return Err(InterfaceError::Malformed(format!(
+                        "duplicate published position guarantee on landmark `{}`",
+                        pos.landmark
+                    )));
+                }
             }
             Some(guarantee::Kind::MatingOffer(offer)) => {
                 let Some(sites) = port_sites.get(offer.port.as_str()) else {
@@ -536,10 +544,20 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
                         offer.site_key, offer.port
                     )));
                 }
-                if known_edge(offer.side).is_none() {
-                    return Err(InterfaceError::Malformed(format!(
+                let side = known_edge(offer.side).ok_or_else(|| {
+                    InterfaceError::Malformed(format!(
                         "mating offer on port `{}` has unspecified or unknown side",
                         offer.port
+                    ))
+                })?;
+                if !seen_mating_offers.insert((
+                    offer.port.as_str(),
+                    offer.site_key.as_str(),
+                    side as i32,
+                )) {
+                    return Err(InterfaceError::Malformed(format!(
+                        "duplicate mating offer guarantee on port `{}` site `{}` side {side:?}",
+                        offer.port, offer.site_key
                     )));
                 }
             }
@@ -700,6 +718,53 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
                         missing.join(", ")
                     )));
                 }
+                if let Some(origin) = req.origin.as_option() {
+                    match &origin.source {
+                        Some(requirement_origin::Source::Child(child))
+                            if child.instance == fwd.instance
+                                && child.child_port == fwd.child_port => {}
+                        Some(requirement_origin::Source::Child(child)) => {
+                            return Err(InterfaceError::Malformed(format!(
+                                "whole_forward requirement on port `{}` forwards `{}.{}`, but \
+                                 origin names `{}.{}`",
+                                req.port,
+                                fwd.instance,
+                                fwd.child_port,
+                                child.instance,
+                                child.child_port
+                            )));
+                        }
+                        _ => {
+                            return Err(InterfaceError::Malformed(format!(
+                                "whole_forward requirement on port `{}` forwarding `{}.{}` cannot \
+                                 have a non-child origin",
+                                req.port, fwd.instance, fwd.child_port
+                            )));
+                        }
+                    }
+                }
+                if let Some(port_msg) = iface.ports.iter().find(|p| p.name == req.port) {
+                    for site in &port_msg.sites {
+                        for origin in &site.origins {
+                            if origin.instance != fwd.instance
+                                || origin.port != fwd.child_port
+                                || origin.site_key != site.key
+                            {
+                                return Err(InterfaceError::Malformed(format!(
+                                    "site `{}` on whole_forward port `{}` (forwarding `{}.{}`) \
+                                     has contradictory origin `{}.{}` site `{}`",
+                                    site.key,
+                                    req.port,
+                                    fwd.instance,
+                                    fwd.child_port,
+                                    origin.instance,
+                                    origin.port,
+                                    origin.site_key
+                                )));
+                            }
+                        }
+                    }
+                }
             }
             None => {
                 return Err(InterfaceError::Malformed(format!(
@@ -812,6 +877,27 @@ fn validate_site(
             site.key
         )));
     }
+    let straight_orientation = match site.straight_orientation.as_known() {
+        Some(Axis::AXIS_UNSPECIFIED) => None,
+        Some(axis @ (Axis::AXIS_HORIZONTAL | Axis::AXIS_VERTICAL)) => Some(axis),
+        None => {
+            return Err(InterfaceError::Malformed(format!(
+                "site `{}` on port `{port_name}` has unknown straight_orientation ({})",
+                site.key,
+                site.straight_orientation.to_i32()
+            )));
+        }
+    };
+    if let Some(axis) = straight_orientation
+        && !region.is_rectangle()
+    {
+        return Err(InterfaceError::Malformed(format!(
+            "site `{}` on port `{port_name}` declares straight_orientation ({axis:?}) on a \
+             non-rectangular region",
+            site.key
+        )));
+    }
+    let mut seen_origins: HashSet<(&str, &str, &str)> = HashSet::new();
     for origin in &site.origins {
         if origin.instance.is_empty() || origin.port.is_empty() {
             return Err(InterfaceError::Malformed(format!(
@@ -819,9 +905,29 @@ fn validate_site(
                 site.key
             )));
         }
+        if !seen_origins.insert((
+            origin.instance.as_str(),
+            origin.port.as_str(),
+            origin.site_key.as_str(),
+        )) {
+            return Err(InterfaceError::Malformed(format!(
+                "site `{}` on port `{port_name}` lists duplicate origin `{}.{}` site `{}`",
+                site.key, origin.instance, origin.port, origin.site_key
+            )));
+        }
     }
     if let Some(designated) = site.designated.as_option() {
-        validate_designated(port_name, &site.key, designated, &region, outline)?;
+        let designated_axis =
+            validate_designated(port_name, &site.key, designated, &region, outline)?;
+        if let Some(axis) = straight_orientation
+            && axis != designated_axis
+        {
+            return Err(InterfaceError::Malformed(format!(
+                "site `{}` on port `{port_name}` straight_orientation ({axis:?}) contradicts \
+                 designated conductor orientation ({designated_axis:?})",
+                site.key
+            )));
+        }
     }
     Ok(())
 }
@@ -832,7 +938,7 @@ fn validate_designated(
     designated: &DesignatedConductor,
     region: &Region,
     outline: Rect,
-) -> Result<(), InterfaceError> {
+) -> Result<Axis, InterfaceError> {
     let orientation = known_axis(designated.orientation).ok_or_else(|| {
         InterfaceError::Malformed(format!(
             "designated conductor on port `{port_name}` site `{site_key}` has unspecified or \
@@ -895,7 +1001,7 @@ fn validate_designated(
             )));
         }
     }
-    Ok(())
+    Ok(orientation)
 }
 
 /// Validates a child [`PhysicalInterface`] against its drawn [`Tree`] and the
@@ -1410,14 +1516,15 @@ pub fn tree_fingerprints(tree: &Tree) -> Result<Vec<String>, InterfaceError> {
 pub struct EmbeddedChildInstance {
     pub cell_name: String,
     pub cell_fingerprint: String,
+    pub transform: Transform,
 }
 
 /// Result of walking cell `0`'s placed non-subcell child instances in a
 /// [`Tree`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlacedChildInstances {
-    /// Map from placed non-subcell instance name to embedded cell name and
-    /// bottom-up subtree fingerprint.
+    /// Map from placed non-subcell instance name to embedded cell name,
+    /// bottom-up subtree fingerprint, and accumulated transform into cell `0`.
     pub instances: BTreeMap<String, EmbeddedChildInstance>,
     /// Sorted unique instance names encountered more than once across subcells.
     pub duplicates: Vec<String>,
@@ -1439,9 +1546,16 @@ pub fn placed_child_instances(tree: &Tree, fingerprints: &[String]) -> PlacedChi
         };
     }
 
-    let mut stack: Vec<(usize, usize)> = vec![(0, 0)];
-    while let Some((cell_idx, next_idx)) = stack.last_mut() {
+    let identity = Transform {
+        x: 0,
+        y: 0,
+        rotation: 0,
+        mirror: false,
+    };
+    let mut stack: Vec<(usize, usize, Transform)> = vec![(0, 0, identity)];
+    while let Some((cell_idx, next_idx, cur_tf)) = stack.last_mut() {
         let cur_cell = *cell_idx;
+        let parent_tf = *cur_tf;
         if !matches!(tree.message(cur_cell).body, Some(cell::Body::Geometry(_))) {
             stack.pop();
             continue;
@@ -1453,12 +1567,16 @@ pub fn placed_child_instances(tree: &Tree, fingerprints: &[String]) -> PlacedChi
         };
         *next_idx += 1;
         let child_idx = inst.cell;
+        let child_tf = inst
+            .transform
+            .checked_then(&parent_tf)
+            .unwrap_or(inst.transform);
         let is_subcell = matches!(
             &tree.message(child_idx).body,
             Some(cell::Body::Geometry(geom)) if geom.subcell
         );
         if is_subcell {
-            stack.push((child_idx, 0));
+            stack.push((child_idx, 0, child_tf));
         } else if instances.contains_key(&inst.name) {
             if !duplicates.contains(&inst.name) {
                 duplicates.push(inst.name.clone());
@@ -1469,6 +1587,7 @@ pub fn placed_child_instances(tree: &Tree, fingerprints: &[String]) -> PlacedChi
                 EmbeddedChildInstance {
                     cell_name: tree.name(child_idx).to_string(),
                     cell_fingerprint: fingerprints.get(child_idx).cloned().unwrap_or_default(),
+                    transform: child_tf,
                 },
             );
         }
