@@ -147,45 +147,168 @@ fn placed_line_from_child_stays_invariant_under_row_and_frame_shifts() {
         rotation: 90,
         mirror: true,
     };
-    let (axis, placed) = placed_line_from_child(&initial, LineAxis::Y, 401, "r1", -500, "f1", 1000)
-        .expect("placed line");
-    assert_eq!(axis, LineAxis::X);
-    // Parent X = +401 + 4 * 1200 = 5201; relative to frame offset 1000 -> 5201 - 4000 = 1201.
-    assert_eq!(placed.local_quarter_nm, 1201);
-
-    // Shifting frame f1 from 1000 to 1350 moves the parent X coordinate by +1400 quarter-nm.
     let mut rows = empty_rows();
+    rows.rows.push(Row {
+        name: "r1".into(),
+        offset: -500,
+        envelope: Rect::new(1000, -500, 1200, -300),
+        frame: "f1".into(),
+        rail: None,
+        contacts: Vec::new(),
+        clearance: 0,
+        markers: Vec::new(),
+    });
     rows.frames.push(Frame {
         name: "f1".into(),
         rows: vec!["r1".into()],
-        offset: 1350,
-        envelope: Rect::new(1350, -500, 1550, -300),
-        extent: Rect::new(1350, -500, 1550, -300),
+        offset: 1000,
+        envelope: Rect::new(1000, -500, 1200, -300),
+        extent: Rect::new(1000, -500, 1200, -300),
         shapes: Vec::new(),
         cells: Vec::new(),
         fill_markers: Vec::new(),
         bridges: Vec::new(),
         device_class: String::new(),
     });
-    let measured = measure_term(
-        LineAxis::X,
-        &LineTerm::Placed(placed),
-        &graph::Graph::default(),
-        &empty_drawn(),
-        Some(&rows),
-    )
-    .expect("measured");
-    assert_eq!(measured, 1201 + 4 * 1350);
+
+    // Both explicit (row, frame) and row-only (frame = "") MUST subtract `f1.offset = 1000`
+    // identically when the transformed axis is `X` (no double-counting!).
+    for frame_arg in ["f1", ""] {
+        let (axis, placed) =
+            placed_line_from_child(&initial, LineAxis::Y, 401, "r1", frame_arg, Some(&rows))
+                .expect("placed line");
+        assert_eq!(axis, LineAxis::X);
+        // Parent X = +401 + 4 * 1200 = 5201; relative to frame offset 1000 -> 5201 - 4000 = 1201.
+        assert_eq!(
+            placed.local_quarter_nm, 1201,
+            "frame_arg={frame_arg:?}: must subtract frame offset once"
+        );
+        // Before frame shift: measures back to exact parent X = 5201.
+        let before = measure_term(
+            LineAxis::X,
+            &LineTerm::Placed(placed.clone()),
+            &graph::Graph::default(),
+            &empty_drawn(),
+            Some(&rows),
+        )
+        .expect("measured before shift");
+        assert_eq!(before, 5201);
+
+        // Shifting frame f1 from 1000 to 1350 moves the parent X coordinate by +1400 quarter-nm.
+        let mut shifted_rows = rows.clone();
+        shifted_rows.frames[0].offset = 1350;
+        let after = measure_term(
+            LineAxis::X,
+            &LineTerm::Placed(placed),
+            &graph::Graph::default(),
+            &empty_drawn(),
+            Some(&shifted_rows),
+        )
+        .expect("measured after shift");
+        assert_eq!(after, 1201 + 4 * 1350);
+    }
 }
 
 #[test]
-fn quarter_nm_formatting_and_midpoint_refuse_eighth_nm_rounding() {
+fn quarter_and_eighth_nm_formatting_and_midpoint_refuse_rounding() {
     assert_eq!(format_quarter_nm(400), "100 nm");
     assert_eq!(format_quarter_nm(401), "100.25 nm");
     assert_eq!(format_quarter_nm(402), "100.5 nm");
     assert_eq!(format_quarter_nm(-403), "-100.75 nm");
+    assert_eq!(format_eighth_nm(800), "100 nm");
+    assert_eq!(format_eighth_nm(801), "100.125 nm");
+    assert_eq!(format_eighth_nm(802), "100.25 nm");
+    assert_eq!(format_eighth_nm(803), "100.375 nm");
+    assert_eq!(format_eighth_nm(804), "100.5 nm");
+    assert_eq!(format_eighth_nm(-805), "-100.625 nm");
+    assert_eq!(format_eighth_nm(-807), "-100.875 nm");
     assert_eq!(measure_midpoint_quarter_nm(400, 402), Ok(401));
     assert!(measure_midpoint_quarter_nm(400, 401).is_err());
+
+    // Odd midpoint sum (100.25 nm and 100 nm -> exact midpoint 100.125 nm = 801 eighth-nm)
+    // must be reported accurately as 801 eighth-nm ("100.125 nm"), never fabricated as 100.25 nm!
+    let odd_mid = BoundLine {
+        label: "odd_mid".into(),
+        axis: LineAxis::Y,
+        at_nm: 100,
+        source: LineSource::Midpoint {
+            first: LineTerm::Placed(PlacedLine {
+                row: String::new(),
+                frame: String::new(),
+                local_quarter_nm: 401,
+            }),
+            second: LineTerm::Placed(PlacedLine {
+                row: String::new(),
+                frame: String::new(),
+                local_quarter_nm: 400,
+            }),
+        },
+    };
+    let errs = verify_line(
+        &odd_mid,
+        &graph::Graph::default(),
+        &empty_drawn(),
+        None,
+        &Ordered::new(),
+    )
+    .expect_err("odd eighth-nm midpoint must fail verification");
+    assert_eq!(
+        errs,
+        vec![VerifyError::WrongCoordinate {
+            label: "odd_mid".into(),
+            axis: LineAxis::Y,
+            source:
+                "midpoint(placed(row='', frame='', 100.25 nm), placed(row='', frame='', 100 nm))"
+                    .into(),
+            requested_nm: 100,
+            measured_eighth_nm: 801,
+        }]
+    );
+    assert!(
+        errs[0].to_string().contains("100.125 nm"),
+        "expected exact 100.125 nm diagnostic, got: {}",
+        errs[0]
+    );
+
+    // Negative odd midpoint sum (-100.25 nm and -100 nm -> -100.125 nm = -801 eighth-nm).
+    let neg_odd_mid = BoundLine {
+        label: "neg_odd_mid".into(),
+        axis: LineAxis::Y,
+        at_nm: -100,
+        source: LineSource::Midpoint {
+            first: LineTerm::Placed(PlacedLine {
+                row: String::new(),
+                frame: String::new(),
+                local_quarter_nm: -401,
+            }),
+            second: LineTerm::Placed(PlacedLine {
+                row: String::new(),
+                frame: String::new(),
+                local_quarter_nm: -400,
+            }),
+        },
+    };
+    let neg_errs = verify_line(
+        &neg_odd_mid,
+        &graph::Graph::default(),
+        &empty_drawn(),
+        None,
+        &Ordered::new(),
+    )
+    .expect_err("negative odd eighth-nm midpoint must fail");
+    assert_eq!(
+        neg_errs[0],
+        VerifyError::WrongCoordinate {
+            label: "neg_odd_mid".into(),
+            axis: LineAxis::Y,
+            source:
+                "midpoint(placed(row='', frame='', -100.25 nm), placed(row='', frame='', -100 nm))"
+                    .into(),
+            requested_nm: -100,
+            measured_eighth_nm: -801,
+        }
+    );
+    assert!(neg_errs[0].to_string().contains("-100.125 nm"));
 }
 
 #[test]
@@ -220,6 +343,11 @@ fn post_draw_verifier_distinguishes_missing_support_from_wrong_coordinate_and_ig
     });
 
     let mut drawn = empty_drawn();
+    drawn.points.push(("a".into(), 0, 200));
+    drawn.points.push(("b".into(), 250, 200));
+    drawn.points.push(("c".into(), 500, 200));
+    drawn.points.push(("d".into(), 0, 600));
+    drawn.points.push(("e".into(), 500, 600));
     drawn
         .runs
         .push(("s1".into(), vec!["s1".into(), "s2".into()]));
@@ -274,9 +402,65 @@ fn post_draw_verifier_distinguishes_missing_support_from_wrong_coordinate_and_ig
             axis: LineAxis::Y,
             source: "segment 's2'".into(),
             requested_nm: 205,
-            measured_quarter_nm: 800,
+            measured_eighth_nm: 1600,
         }]
     );
+
+    // Removing metal covering `s2` ([250, 500]) while retaining `s1` ([0, 250]) on the same
+    // multi-segment run must fail with `MissingSupport` for `s2`, while `s1` still passes!
+    let mut only_s1 = drawn.clone();
+    only_s1.shapes[0].1 = Shape::new("m1", Rect::new(0, 130, 250, 270), "sig");
+    let errs = verify_line(&single_ok, &g, &only_s1, None, &pins)
+        .expect_err("absent s2 backing must fail");
+    assert!(
+        matches!(errs.as_slice(), [VerifyError::MissingSupport { .. }]),
+        "expected MissingSupport for s2, got {errs:?}"
+    );
+    let s1_ok = BoundLine {
+        label: "s1_member".into(),
+        axis: LineAxis::Y,
+        at_nm: 200,
+        source: LineSource::Single(LineTerm::Segment("s1".into())),
+    };
+    assert!(
+        verify_line(&s1_ok, &g, &only_s1, None, &pins).is_ok(),
+        "s1 itself is still continuously covered over [0, 250]"
+    );
+
+    // Split and reordered backing pieces covering [250, 500] pass even alongside via pads on
+    // other owners and layers, while a gap in the middle of [250, 500] fails with MissingSupport.
+    let mut split_ok = drawn.clone();
+    split_ok.shapes.retain(|(owner, _)| owner != "s1");
+    split_ok.shapes.push((
+        "s1".into(),
+        Shape::new("m1", Rect::new(380, 130, 500, 270), "sig"),
+    ));
+    split_ok.shapes.push((
+        "s1".into(),
+        Shape::new("m1", Rect::new(0, 130, 260, 270), "sig"),
+    ));
+    split_ok.shapes.push((
+        "s1".into(),
+        Shape::new("m1", Rect::new(260, 130, 380, 270), "sig"),
+    ));
+    split_ok.shapes.push((
+        "other_pad".into(),
+        Shape::new("m2", Rect::new(200, 0, 500, 500), "sig"),
+    ));
+    assert!(
+        verify_line(&single_ok, &g, &split_ok, None, &pins).is_ok(),
+        "contiguous split & reordered pieces covering [250, 500] must pass"
+    );
+    let mut split_gap = split_ok.clone();
+    split_gap
+        .shapes
+        .retain(|(owner, shape)| !(owner == "s1" && shape.rect.x0 == 260));
+    let gap_errs = verify_line(&single_ok, &g, &split_gap, None, &pins)
+        .expect_err("discontinuous coverage with gap must fail");
+    assert!(matches!(
+        gap_errs.as_slice(),
+        [VerifyError::MissingSupport { .. }]
+    ));
 
     // Missing drawn metal -> `VerifyError::MissingSupport`.
     let missing_seg = BoundLine {
@@ -444,7 +628,41 @@ fn post_draw_verifier_checks_multi_source_mirror_agreement_and_correspondences()
             axis: LineAxis::Y,
             source: "mirror 'm' (correspondence 'free_sym' pair (j1, j2))".into(),
             requested_nm: 400,
-            measured_quarter_nm: 1700,
+            measured_eighth_nm: 3400,
         }
     );
+
+    // HALF_TURN correspondence must be rejected by `verify` on both X and Y.
+    g.correspondences.push(graph::Correspondence {
+        name: "ht_sym".into(),
+        transform: buffa::EnumValue::from(CorrTransform::HALF_TURN),
+        about: MessageField::some(graph::Pair {
+            first: "p1".into(),
+            second: "p2".into(),
+            ..Default::default()
+        }),
+        pairs: vec![graph::Pair {
+            first: "j1".into(),
+            second: "j2".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    for axis in [LineAxis::X, LineAxis::Y] {
+        let ht_line = BoundLine {
+            label: "bad_ht".into(),
+            axis,
+            at_nm: 400,
+            source: LineSource::Mirror {
+                name: "ht".into(),
+                sources: vec![MirrorSource::Correspondence("ht_sym".into())],
+            },
+        };
+        let errs = verify_line(&ht_line, &g, &drawn, Some(&rows), &pins)
+            .expect_err("HALF_TURN must be rejected by verify");
+        assert!(matches!(
+            errs.as_slice(),
+            [VerifyError::MissingSupport { .. }]
+        ));
+    }
 }

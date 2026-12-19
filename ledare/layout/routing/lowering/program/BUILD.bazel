@@ -307,6 +307,7 @@ rust_library(
         "//ledare/layout/model:tech_rust",
         "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/routing/lowering/passes:graph_order_rust",
+        "//ledare/layout/routing/lowering/passes:graph_rows_rust",
         "//ledare/layout/routing/lowering/passes:least_gaps_rust",
         "//ledare/layout/routing/lowering/passes:open_orders_rust",
         "//ledare/layout/routing/lowering/passes:proofs_rust",
@@ -456,6 +457,7 @@ rust_test(
         "//ledare/layout/routing/lowering/values:request_rust",
         "//ledare/layout/routing/lowering/values:results_rust",
         "//ledare/layout/routing/lowering/values:shapes_rust",
+        "//ledare/layout/routing/lowering/values:sites_rust",
     ],
 )
 

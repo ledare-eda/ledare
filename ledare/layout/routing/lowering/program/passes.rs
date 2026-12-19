@@ -44,7 +44,7 @@ use ledare_literals::quoted;
 use lowered_rows::{Object, Rows};
 use metric::{Limits, Solver};
 use open_orders::held_as_drawn;
-use request::{Drawing, Request, RoomRequest};
+use request::{BoundLine, Drawing, LineSource, MirrorSource, Placed, Request, RoomRequest};
 use results::{
     Clusters, Crossing, CutChoice, DecidedBounds, Decision, Discovery, Drawn, Found, Objective,
     OrderTaken, Room, RuledOutPair, SideDecided, Work,
@@ -262,6 +262,7 @@ pub fn first(
     let drawn = drew_checked(
         request,
         &stated,
+        &request.pins,
         &drawn,
         &found.nodes,
         &found.targets,
@@ -421,6 +422,7 @@ fn sites_first(
     let drawn = drew_checked(
         &plain,
         &plain_graph,
+        &plain.pins,
         &drawn,
         &merged.nodes,
         &merged.targets,
@@ -439,8 +441,10 @@ fn sites_first(
 }
 
 /// The request of the graph without its sites (`site_base`): every site's
-/// alternatives left out (`sites::materialized`), and the correspondences
-/// whose pairs only those would give.
+/// alternatives left out (`sites::materialized`), the correspondences whose
+/// pairs only those would give, and any `bound_lines` mirror sources naming
+/// pending site-only correspondences (which `site_decide` emits once the site
+/// correspondences and their free centres / `about` pairs are assembled).
 fn site_base(request: &Request, checked: &sites::Sites<'_>) -> Result<Request, Stopped> {
     let (mut base_raw, base_stated) =
         sites::materialized(checked, &request.stated, &[], false, None).map_err(refused)?;
@@ -449,11 +453,65 @@ fn site_base(request: &Request, checked: &sites::Sites<'_>) -> Result<Request, S
     // non-site correspondences intact so `graph_rows::correspondences` still
     // refuses them).
     strip_pending_correspondences(&mut base_raw, checked);
+    let base_bound_lines =
+        filter_pending_bound_lines(&request.placed.bound_lines, &base_raw, checked);
     Ok(Request {
         graph: base_raw,
         stated: base_stated,
+        placed: Placed {
+            bound_lines: base_bound_lines,
+            ..request.placed.clone()
+        },
         ..request.clone()
     })
+}
+
+/// Remove `MirrorSource::Correspondence` entries from `bound_lines` whose
+/// correspondence is pending site materialization in `base_raw` (either
+/// stripped because all its pairs come from pending `graph.sites`, or a free
+/// correspondence whose only base pairs are `across` while sites supply pairs).
+/// `site_decide::made` emits those deferred equations once site correspondences
+/// are assembled.
+fn filter_pending_bound_lines(
+    bound_lines: &[BoundLine],
+    base_raw: &Graph,
+    sites: &sites::Sites<'_>,
+) -> Vec<BoundLine> {
+    if bound_lines.is_empty() {
+        return Vec::new();
+    }
+    let mut out = Vec::with_capacity(bound_lines.len());
+    for line in bound_lines {
+        match &line.source {
+            LineSource::Mirror { name, sources } => {
+                let kept: Vec<MirrorSource> = sources
+                    .iter()
+                    .filter(|s| match s {
+                        MirrorSource::Correspondence(corr_name) => {
+                            !assembly::site_decide::is_pending_site_correspondence(
+                                corr_name, line.axis, base_raw, sites,
+                            )
+                        }
+                        _ => true,
+                    })
+                    .cloned()
+                    .collect();
+                if !kept.is_empty() {
+                    out.push(BoundLine {
+                        label: line.label.clone(),
+                        axis: line.axis,
+                        at_nm: line.at_nm,
+                        source: LineSource::Mirror {
+                            name: name.clone(),
+                            sources: kept,
+                        },
+                    });
+                }
+            }
+            _ => out.push(line.clone()),
+        }
+    }
+    out
 }
 
 /// `parts` with each construction site of `graph` a member of every part
@@ -1313,6 +1371,7 @@ pub fn drawing(
     let drawn = drew_checked(
         &placed,
         &stated,
+        &moved_pins,
         &drawn,
         &nodes,
         &decision.targets,
@@ -1419,12 +1478,16 @@ fn orders_taken(drawn: &Drawn) -> Vec<OrderTaken> {
 /// `drawn`, a lowering of `graph` on `request` that drew, its connections
 /// by one cut held to the single-cut pass's (`targets`) and those that
 /// statements of single cuts name (`stated`), a fault of the lowering's own
-/// where they aren't (`proofs::check_single_cuts`), with what statements of
-/// single and of two cuts and of sides name found (`via_choices::drew`).
+/// where they aren't (`proofs::check_single_cuts`), any `placed.bound_lines`
+/// independently verified against the finished drawing, final `native_rows`,
+/// final `pins`, and materialized `graph` (`graph_rows::bound_lines::verify`),
+/// with what statements of single and of two cuts and of sides name found
+/// (`via_choices::drew`).
 #[allow(clippy::too_many_arguments)]
 fn drew_checked(
     request: &Request,
     graph: &Graph,
+    pins: &Ordered<String, Shape>,
     drawn: &Drawn,
     nodes: &Ordered<String, Node>,
     targets: &Ordered<String, BTreeSet<String>>,
@@ -1437,6 +1500,26 @@ fn drew_checked(
             Pass::Draw,
         )
     })?;
+    if !request.placed.bound_lines.is_empty() {
+        graph_rows::bound_lines::verify(
+            &request.placed.bound_lines,
+            graph,
+            drawn,
+            request.placed.native_rows.as_ref(),
+            pins,
+        )
+        .map_err(|errors| {
+            let detail: Vec<String> = errors.iter().map(ToString::to_string).collect();
+            failed(
+                assembly::Error::Metric(metric::Error::Fault(format!(
+                    "{}: bound-line verification failed after drawing, a fault of the lowering: {}",
+                    request.circuit.name,
+                    detail.join("; ")
+                ))),
+                Pass::Draw,
+            )
+        })?;
+    }
     // Each via's net, as its drawn shapes have it.
     let mut nets: HashMap<String, String> = HashMap::new();
     for (owner, shape) in &drawn.shapes {

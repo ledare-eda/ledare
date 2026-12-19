@@ -5494,3 +5494,146 @@ fn bound_lines_decode_all_sources_and_refuse_malformed_fields() {
         "request.placed.bound_lines[0].mirror.sources[0].passive_rows.lower: empty"
     );
 }
+
+#[test]
+fn bound_lines_reject_duplicate_canonical_positions_and_allow_distinct_coincident_lines() {
+    use lowering::__buffa::oneof::bound_line::Source as S;
+    use lowering::__buffa::oneof::line_term::Kind as TK;
+    use lowering::__buffa::oneof::mirror_source::Kind as MK;
+
+    let seg_term = |name: &str| lowering::LineTerm {
+        kind: Some(TK::Segment(name.into())),
+        ..Default::default()
+    };
+    let single =
+        |label: &str, axis: lowering::LineAxis, at_nm: i64, seg: &str| lowering::BoundLine {
+            label: label.into(),
+            axis: EnumValue::from(axis),
+            at_nm,
+            source: Some(S::Single(Box::new(seg_term(seg)))),
+            ..Default::default()
+        };
+    let mid =
+        |label: &str, axis: lowering::LineAxis, at_nm: i64, a: &str, b: &str| lowering::BoundLine {
+            label: label.into(),
+            axis: EnumValue::from(axis),
+            at_nm,
+            source: Some(S::Midpoint(Box::new(lowering::LineMidpoint {
+                first: MessageField::some(seg_term(a)),
+                second: MessageField::some(seg_term(b)),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+    let mirror = |label: &str, axis: lowering::LineAxis, at_nm: i64, name: &str, srcs: Vec<MK>| {
+        lowering::BoundLine {
+            label: label.into(),
+            axis: EnumValue::from(axis),
+            at_nm,
+            source: Some(S::Mirror(Box::new(lowering::MirrorAxis {
+                name: name.into(),
+                sources: srcs
+                    .into_iter()
+                    .map(|k| lowering::MirrorSource {
+                        kind: Some(k),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }
+    };
+
+    // 1. Duplicate single segment under different labels -> rejected.
+    let mut dup_single = request();
+    placed(&mut dup_single).bound_lines = vec![
+        single("first_alias", lowering::LineAxis::Y, 200, "w1"),
+        single("second_alias", lowering::LineAxis::Y, 200, "w1"),
+    ];
+    let err = request_of_message(&dup_single).expect_err("duplicate single rejected");
+    assert!(
+        err.contains("request.placed.bound_lines")
+            && err.contains("duplicate y position")
+            && err.contains("'first_alias'")
+            && err.contains("'second_alias'"),
+        "unexpected error: {err}"
+    );
+
+    // 2. Reversed bisector operands under different labels -> rejected.
+    let mut dup_mid = request();
+    placed(&mut dup_mid).bound_lines = vec![
+        mid("mid_ab", lowering::LineAxis::Y, 400, "s_a", "s_b"),
+        mid("mid_ba", lowering::LineAxis::Y, 400, "s_b", "s_a"),
+    ];
+    let err = request_of_message(&dup_mid).expect_err("reversed midpoint rejected");
+    assert!(
+        err.contains("request.placed.bound_lines")
+            && err.contains("duplicate y position")
+            && err.contains("'mid_ab'")
+            && err.contains("'mid_ba'"),
+        "unexpected error: {err}"
+    );
+
+    // 3. Reordered / deduplicated mirror source sets under different labels/names -> rejected.
+    let mut dup_mirror = request();
+    placed(&mut dup_mirror).bound_lines = vec![
+        mirror(
+            "m1",
+            lowering::LineAxis::Y,
+            500,
+            "alpha",
+            vec![MK::RailRow("mid".into()), MK::Correspondence("sym".into())],
+        ),
+        mirror(
+            "m2",
+            lowering::LineAxis::Y,
+            500,
+            "beta",
+            vec![
+                MK::Correspondence("sym".into()),
+                MK::RailRow("mid".into()),
+                MK::RailRow("mid".into()),
+            ],
+        ),
+    ];
+    let err = request_of_message(&dup_mirror).expect_err("canonical mirror duplicate rejected");
+    assert!(
+        err.contains("request.placed.bound_lines")
+            && err.contains("duplicate y position")
+            && err.contains("'m1'")
+            && err.contains("'m2'"),
+        "unexpected error: {err}"
+    );
+
+    // 4. Distinct sources that happen to coincide at the same coordinate (and same node on
+    //    different axes) MUST be permitted!
+    let mut distinct = request();
+    placed(&mut distinct).bound_lines = vec![
+        single("w1_at_400", lowering::LineAxis::Y, 400, "w1"),
+        single("w2_at_400", lowering::LineAxis::Y, 400, "w2"),
+        mid("mid_at_400", lowering::LineAxis::Y, 400, "w1", "w2"),
+        lowering::BoundLine {
+            label: "node_x".into(),
+            axis: EnumValue::from(lowering::LineAxis::X),
+            at_nm: 400,
+            source: Some(S::Single(Box::new(lowering::LineTerm {
+                kind: Some(TK::Node("p".into())),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        },
+        lowering::BoundLine {
+            label: "node_y".into(),
+            axis: EnumValue::from(lowering::LineAxis::Y),
+            at_nm: 400,
+            source: Some(S::Single(Box::new(lowering::LineTerm {
+                kind: Some(TK::Node("p".into())),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        },
+    ];
+    let decoded = request_of_message(&distinct).expect("distinct coincident lines permitted");
+    assert_eq!(decoded.placed.bound_lines.len(), 5);
+}

@@ -26,8 +26,8 @@ use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::correspondence::{
     Axis as CorrAxis, Transform as CorrTransform,
 };
-use graph_rust_proto::ledare::routing::{Graph, Node};
-use lowered_rows::{Row, Rows};
+use graph_rust_proto::ledare::routing::{Correspondence, Graph, Node};
+use lowered_rows::{Frame, Row, Rows};
 use metric::{Held, Solver};
 use placing::{Expr, Footprint};
 use proofs::direction;
@@ -51,6 +51,122 @@ pub fn format_quarter_nm(quarter_nm: i128) -> String {
         _ => ".75",
     };
     format!("{sign}{whole}{frac} nm")
+}
+
+/// Format an eighth-nm quantity cleanly for diagnostics (e.g., `800 -> "100 nm"`,
+/// `801 -> "100.125 nm"`, `802 -> "100.25 nm"`, `-807 -> "-100.875 nm"`).
+pub fn format_eighth_nm(eighth_nm: i128) -> String {
+    let sign = if eighth_nm < 0 { "-" } else { "" };
+    let mag = eighth_nm.unsigned_abs();
+    let whole = mag / 8;
+    let frac = match mag % 8 {
+        0 => "",
+        1 => ".125",
+        2 => ".25",
+        3 => ".375",
+        4 => ".5",
+        5 => ".625",
+        6 => ".75",
+        _ => ".875",
+    };
+    format!("{sign}{whole}{frac} nm")
+}
+
+/// Resolved anchor of a [`PlacedLine`] along a parent coordinate axis, shared
+/// identically by [`placed_line_from_child`], constraint emission
+/// (`placed_line_expr`), and post-draw verification (`measure_placed_line`).
+enum PlacedAnchor<'a> {
+    Fixed,
+    Row(&'a Row),
+    Frame(&'a Frame),
+}
+
+fn resolve_placed_anchor<'a>(
+    axis: LineAxis,
+    row: &str,
+    frame: &str,
+    rows: Option<&'a Rows>,
+) -> Result<PlacedAnchor<'a>, String> {
+    let row_record = if row.is_empty() {
+        None
+    } else {
+        let rows = rows
+            .ok_or_else(|| format!("row '{row}' requires native rows, but the request has none"))?;
+        let found = rows
+            .rows
+            .iter()
+            .find(|r| r.name == row)
+            .ok_or_else(|| format!("unknown native row '{row}'"))?;
+        Some(found)
+    };
+    let frame_record = if frame.is_empty() {
+        None
+    } else {
+        let rows = rows.ok_or_else(|| {
+            format!("frame '{frame}' requires native rows, but the request has none")
+        })?;
+        let found = rows
+            .frames
+            .iter()
+            .find(|f| f.name == frame)
+            .ok_or_else(|| format!("unknown frame '{frame}'"))?;
+        if let Some(r) = row_record
+            && r.frame != frame
+        {
+            return Err(format!(
+                "row '{}' belongs to frame '{}', not '{frame}'",
+                r.name, r.frame
+            ));
+        }
+        Some(found)
+    };
+    match axis {
+        LineAxis::Y => Ok(match row_record {
+            Some(r) => PlacedAnchor::Row(r),
+            None => PlacedAnchor::Fixed,
+        }),
+        LineAxis::X => {
+            if let Some(f) = frame_record {
+                return Ok(PlacedAnchor::Frame(f));
+            }
+            if let Some(r) = row_record
+                && !r.frame.is_empty()
+            {
+                let rows = rows.expect("row_record came from rows");
+                let f = rows
+                    .frames
+                    .iter()
+                    .find(|f| f.name == r.frame)
+                    .ok_or_else(|| format!("unknown frame '{}'", r.frame))?;
+                return Ok(PlacedAnchor::Frame(f));
+            }
+            Ok(PlacedAnchor::Fixed)
+        }
+    }
+}
+
+/// Whether `transform` can supply a mirror symmetry axis along `axis`.
+/// Per `docs/proposals/physical_interface_checks.md`, only `MIRROR_X` supplies
+/// an `X` mirror axis and only `MIRROR_Y` supplies a `Y` mirror axis;
+/// `HALF_TURN` cannot supply a mirror axis on either axis.
+pub fn correspondence_supplies_axis(
+    transform: &buffa::EnumValue<CorrTransform>,
+    axis: LineAxis,
+) -> bool {
+    matches!(
+        (transform.as_known(), axis),
+        (Some(CorrTransform::MIRROR_X), LineAxis::X) | (Some(CorrTransform::MIRROR_Y), LineAxis::Y)
+    )
+}
+
+/// Whether `correspondence` has a free centre along `axis`.
+pub fn correspondence_is_free(correspondence: &Correspondence, axis: LineAxis) -> bool {
+    correspondence.free.iter().any(|a| {
+        matches!(
+            (a.as_known(), axis),
+            (Some(CorrAxis::X), LineAxis::X) | (Some(CorrAxis::Y), LineAxis::Y)
+        )
+    })
 }
 
 /// Transform a line `(axis, quarter_nm)` from child coordinates into parent
@@ -91,26 +207,29 @@ pub fn transform_line(
 }
 
 /// Build an offset-invariant [`PlacedLine`] for a child landmark transformed
-/// into parent coordinates by `transform` and anchored to `(row, frame)`.
+/// into parent coordinates by `transform` and anchored to `(row, frame)` in
+/// `rows`.
 ///
-/// The stored `local_quarter_nm` subtracts `4 * row_offset_nm` (when the
-/// transformed axis is `Y` and `row` is nonempty) or `4 * frame_offset_nm`
-/// (when the transformed axis is `X` and `frame` is nonempty), so the
-/// resulting `PlacedLine` stays valid across `place_again` without rewriting.
+/// Uses the exact same anchor resolution as constraint emission and post-draw
+/// verification: subtracts `4 * row.offset` (when the transformed axis is `Y`
+/// and `row` is nonempty) or `4 * frame.offset` (when the transformed axis is
+/// `X` and `frame` is nonempty, or `row`'s owning frame when `frame` is empty
+/// and `row` names a framed row). The resulting `PlacedLine` stays valid
+/// across `place_again` without rewriting and cannot double-count frame
+/// offsets.
 pub fn placed_line_from_child(
     transform: &Transform,
     child_axis: LineAxis,
     child_quarter_nm: i128,
     row: &str,
-    row_offset_nm: i64,
     frame: &str,
-    frame_offset_nm: i64,
+    rows: Option<&Rows>,
 ) -> Result<(LineAxis, PlacedLine), String> {
     let (parent_axis, parent_q) = transform_line(transform, child_axis, child_quarter_nm)?;
-    let base_nm: i128 = match parent_axis {
-        LineAxis::Y if !row.is_empty() => i128::from(row_offset_nm),
-        LineAxis::X if !frame.is_empty() => i128::from(frame_offset_nm),
-        _ => 0,
+    let base_nm: i128 = match resolve_placed_anchor(parent_axis, row, frame, rows)? {
+        PlacedAnchor::Row(r) => i128::from(r.offset),
+        PlacedAnchor::Frame(f) => i128::from(f.offset),
+        PlacedAnchor::Fixed => 0,
     };
     let local_q = parent_q
         .checked_sub(
@@ -192,6 +311,22 @@ impl ExprQ {
     }
 }
 
+fn check_target_grid(line: &BoundLine, grid: i128) -> Result<(), Error> {
+    if i128::from(line.at_nm) % grid != 0 {
+        return Err(Error::Constraint(metric::Error::held(
+            Held::OffGrid,
+            &format!(
+                "{}: bound {} target {} nm is not on the {} nm manufacturing grid",
+                line.label,
+                line.axis.name(),
+                line.at_nm,
+                grid
+            ),
+        )));
+    }
+    Ok(())
+}
+
 /// Emit exact quarter-nm constraints for every [`BoundLine`] in `bound_lines`.
 #[allow(clippy::too_many_arguments)]
 pub fn constrain<S: Solver + Clone>(
@@ -225,6 +360,7 @@ pub fn constrain<S: Solver + Clone>(
         if line.label.is_empty() {
             return Err(Error::Layout("bound line label must be nonempty".into()));
         }
+        check_target_grid(line, ctx.grid)?;
         match &line.source {
             LineSource::Single(term) => {
                 let expr = ctx.term_expr(&line.label, line.axis, term)?;
@@ -279,6 +415,121 @@ pub fn constrain<S: Solver + Clone>(
         }
     }
     Ok(())
+}
+
+/// Emit the exact bound-line equation for a deferred construction-site-only
+/// `MirrorSource::Correspondence` once `site_decide` has assembled the site
+/// correspondences and ensured active suppliers exist.
+#[allow(clippy::too_many_arguments)]
+pub fn constrain_deferred_correspondence<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    line: &BoundLine,
+    mirror_name: &str,
+    correspondence: &Correspondence,
+    terminals: &Ordered<String, Shape>,
+    pin_rows: &Ordered<String, String>,
+    pin_frames: &Ordered<String, String>,
+    rows_at: &Ordered<String, i64>,
+    grid: i64,
+) -> Result<(), Error> {
+    if line.label.is_empty() {
+        return Err(Error::Layout("bound line label must be nonempty".into()));
+    }
+    let grid_w = i128::from(grid);
+    check_target_grid(line, grid_w)?;
+    let (what, expr) = correspondence_expr(
+        &line.label,
+        line.axis,
+        correspondence,
+        None,
+        terminals,
+        pin_rows,
+        pin_frames,
+        rows_at,
+    )?;
+    let target_q = i128::from(line.at_nm) * 4;
+    let reason = format!(
+        "{}: mirror '{}' ({what}) at {} = {} nm",
+        line.label,
+        mirror_name,
+        line.axis.name(),
+        line.at_nm
+    );
+    emit_equation(constraints, expr, target_q, grid_w, &reason)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn correspondence_expr(
+    label: &str,
+    axis: LineAxis,
+    c: &Correspondence,
+    check_active_nodes: Option<&Ordered<String, Node>>,
+    terminals: &Ordered<String, Shape>,
+    pin_rows: &Ordered<String, String>,
+    pin_frames: &Ordered<String, String>,
+    rows_at: &Ordered<String, i64>,
+) -> Result<(String, ExprQ), Error> {
+    let corr_name = c.name.as_str();
+    if !correspondence_supplies_axis(&c.transform, axis) {
+        return Err(Error::Layout(format!(
+            "{label}: correspondence '{corr_name}' ({}) cannot supply a {} mirror axis",
+            transform_name(&c.transform),
+            axis.name()
+        )));
+    }
+    if correspondence_is_free(c, axis) {
+        if let Some(nodes) = check_active_nodes {
+            let has_active_pair = c.pairs.iter().any(|pair| {
+                !across(nodes.get(pair.first.as_str()), axis.name())
+                    && !across(nodes.get(pair.second.as_str()), axis.name())
+            });
+            if !has_active_pair {
+                return Err(Error::Layout(format!(
+                    "{label}: correspondence '{corr_name}' has no active pair along {}",
+                    axis.name()
+                )));
+            }
+        }
+        let mut expr = ExprQ::default();
+        expr.add_term(&format!("$centre.{corr_name}.{}", axis.name()), 4)?;
+        return Ok((format!("correspondence '{corr_name}' free centre"), expr));
+    }
+    let about = c.about.as_option().cloned().unwrap_or_default();
+    let (p, q) = (about.first.as_str(), about.second.as_str());
+    let (Some(first), Some(second)) = (terminals.get(p), terminals.get(q)) else {
+        return Err(Error::Layout(format!(
+            "{label}: correspondence '{corr_name}' about ({p}, {q}) must name two native pins"
+        )));
+    };
+    let (first_sum, second_sum) = match axis {
+        LineAxis::X => (
+            i128::from(first.rect.x0) + i128::from(first.rect.x1),
+            i128::from(second.rect.x0) + i128::from(second.rect.x1),
+        ),
+        LineAxis::Y => (
+            i128::from(first.rect.y0) + i128::from(first.rect.y1),
+            i128::from(second.rect.y0) + i128::from(second.rect.y1),
+        ),
+    };
+    let pin_bases = match axis {
+        LineAxis::Y => pin_rows,
+        LineAxis::X => pin_frames,
+    };
+    let mut expr = ExprQ::default();
+    expr.add_const(first_sum + second_sum)?;
+    for pin in [p, q] {
+        expr.add_name(pin);
+        if let Some(base) = pin_bases.get(pin) {
+            let at = rows_at
+                .get(base.as_str())
+                .copied()
+                .map(i128::from)
+                .ok_or_else(|| Error::Layout(format!("{label}: missing offset for '{base}'")))?;
+            expr.add_const(-2 * at)?;
+            expr.add_term(base, 2)?;
+        }
+    }
+    Ok((format!("correspondence '{corr_name}' about {p}, {q}"), expr))
 }
 
 struct ConstrainContext<'a> {
@@ -402,51 +653,21 @@ impl<'a> ConstrainContext<'a> {
         axis: LineAxis,
         placed: &PlacedLine,
     ) -> Result<ExprQ, Error> {
-        let row_record = if placed.row.is_empty() {
-            None
-        } else {
-            Some(self.row_named(label, &placed.row)?)
-        };
-        if !placed.frame.is_empty() {
-            let rows = self.rows(label, &format!("frame '{}'", placed.frame))?;
-            if !rows.frames.iter().any(|f| f.name == placed.frame) {
-                return Err(Error::Layout(format!(
-                    "{label}: unknown frame '{}'",
-                    placed.frame
-                )));
-            }
-            if let Some(row) = row_record
-                && row.frame != placed.frame
-            {
-                return Err(Error::Layout(format!(
-                    "{label}: row '{}' belongs to frame '{}', not '{}'",
-                    row.name, row.frame, placed.frame
-                )));
-            }
-        }
+        let anchor = resolve_placed_anchor(axis, &placed.row, &placed.frame, self.native_rows)
+            .map_err(|msg| Error::Layout(format!("{label}: {msg}")))?;
         let mut expr = ExprQ::default();
         expr.add_const(i128::from(placed.local_quarter_nm))?;
-        match axis {
-            LineAxis::Y => {
-                if let Some(row) = row_record {
-                    let var = format!("$row.{}", row.name);
-                    let _ = self.offset_of(label, &var)?;
-                    expr.add_term(&var, 4)?;
-                }
+        match anchor {
+            PlacedAnchor::Fixed => {}
+            PlacedAnchor::Row(row) => {
+                let var = format!("$row.{}", row.name);
+                let _ = self.offset_of(label, &var)?;
+                expr.add_term(&var, 4)?;
             }
-            LineAxis::X => {
-                let frame_name = if !placed.frame.is_empty() {
-                    Some(placed.frame.as_str())
-                } else {
-                    row_record
-                        .filter(|row| !row.frame.is_empty())
-                        .map(|row| row.frame.as_str())
-                };
-                if let Some(frame_name) = frame_name {
-                    let var = format!("$frame.{frame_name}");
-                    let _ = self.offset_of(label, &var)?;
-                    expr.add_term(&var, 4)?;
-                }
+            PlacedAnchor::Frame(frame) => {
+                let var = format!("$frame.{}", frame.name);
+                let _ = self.offset_of(label, &var)?;
+                expr.add_term(&var, 4)?;
             }
         }
         Ok(expr)
@@ -554,73 +775,16 @@ impl<'a> ConstrainContext<'a> {
                     .ok_or_else(|| {
                         Error::Layout(format!("{label}: unknown correspondence '{corr_name}'"))
                     })?;
-                let reflects = matches!(
-                    (c.transform.as_known(), axis),
-                    (Some(CorrTransform::HALF_TURN), _)
-                        | (Some(CorrTransform::MIRROR_X), LineAxis::X)
-                        | (Some(CorrTransform::MIRROR_Y), LineAxis::Y)
-                );
-                if !reflects {
-                    return Err(Error::Layout(format!(
-                        "{label}: correspondence '{corr_name}' ({}) does not reflect along {}",
-                        transform_name(&c.transform),
-                        axis.name()
-                    )));
-                }
-                let has_active_pair = c.pairs.iter().any(|pair| {
-                    !across(self.nodes.get(pair.first.as_str()), axis.name())
-                        && !across(self.nodes.get(pair.second.as_str()), axis.name())
-                });
-                if !has_active_pair {
-                    return Err(Error::Layout(format!(
-                        "{label}: correspondence '{corr_name}' has no active pair along {}",
-                        axis.name()
-                    )));
-                }
-                let is_free = c.free.iter().any(|a| {
-                    matches!(
-                        (a.as_known(), axis),
-                        (Some(CorrAxis::X), LineAxis::X) | (Some(CorrAxis::Y), LineAxis::Y)
-                    )
-                });
-                if is_free {
-                    let mut expr = ExprQ::default();
-                    expr.add_term(&format!("$centre.{corr_name}.{}", axis.name()), 4)?;
-                    return Ok((format!("correspondence '{corr_name}' free centre"), expr));
-                }
-                let about = c.about.as_option().cloned().unwrap_or_default();
-                let (p, q) = (about.first.as_str(), about.second.as_str());
-                let (Some(first), Some(second)) = (self.terminals.get(p), self.terminals.get(q))
-                else {
-                    return Err(Error::Layout(format!(
-                        "{label}: correspondence '{corr_name}' about ({p}, {q}) must name two native pins"
-                    )));
-                };
-                let (first_sum, second_sum) = match axis {
-                    LineAxis::X => (
-                        i128::from(first.rect.x0) + i128::from(first.rect.x1),
-                        i128::from(second.rect.x0) + i128::from(second.rect.x1),
-                    ),
-                    LineAxis::Y => (
-                        i128::from(first.rect.y0) + i128::from(first.rect.y1),
-                        i128::from(second.rect.y0) + i128::from(second.rect.y1),
-                    ),
-                };
-                let pin_bases = match axis {
-                    LineAxis::Y => self.pin_rows,
-                    LineAxis::X => self.pin_frames,
-                };
-                let mut expr = ExprQ::default();
-                expr.add_const(first_sum + second_sum)?;
-                for pin in [p, q] {
-                    expr.add_name(pin);
-                    if let Some(base) = pin_bases.get(pin) {
-                        let at = self.offset_of(label, base)?;
-                        expr.add_const(-2 * at)?;
-                        expr.add_term(base, 2)?;
-                    }
-                }
-                Ok((format!("correspondence '{corr_name}' about {p}, {q}"), expr))
+                correspondence_expr(
+                    label,
+                    axis,
+                    c,
+                    Some(self.nodes),
+                    self.terminals,
+                    self.pin_rows,
+                    self.pin_frames,
+                    self.rows_at,
+                )
             }
         }
     }
@@ -749,8 +913,40 @@ pub enum VerifyError {
         axis: LineAxis,
         source: String,
         requested_nm: i64,
-        measured_quarter_nm: i128,
+        /// Exact reconstructed coordinate in eighth nm (`8 * requested_nm`
+        /// when satisfied), preserving odd midpoint sums such as `100.125 nm`
+        /// without truncation or rounding.
+        measured_eighth_nm: i128,
     },
+}
+
+impl std::fmt::Display for VerifyError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            VerifyError::MissingSupport {
+                label,
+                axis,
+                source,
+                detail,
+            } => write!(
+                f,
+                "{label} ({}, {source}): missing support: {detail}",
+                axis.name()
+            ),
+            VerifyError::WrongCoordinate {
+                label,
+                axis,
+                source,
+                requested_nm,
+                measured_eighth_nm,
+            } => write!(
+                f,
+                "{label} ({}, {source}): requested {requested_nm} nm, measured {}",
+                axis.name(),
+                format_eighth_nm(*measured_eighth_nm)
+            ),
+        }
+    }
 }
 
 /// Combine two measured line terms `(4 * L_1, 4 * L_2)` into their exact
@@ -804,6 +1000,23 @@ pub fn measure_term(
                     axis.name()
                 ));
             }
+            let point_along = |node_name: &str| -> Result<i64, String> {
+                let (_, x, y) = drawn
+                    .points
+                    .iter()
+                    .find(|(n, _, _)| n == node_name)
+                    .ok_or_else(|| {
+                        format!("drawn points omit endpoint '{node_name}' of segment '{seg_name}'")
+                    })?;
+                Ok(match axis {
+                    LineAxis::Y => *x,
+                    LineAxis::X => *y,
+                })
+            };
+            let start_along = point_along(&seg.start)?;
+            let end_along = point_along(&seg.end)?;
+            let lo_along = start_along.min(end_along);
+            let hi_along = start_along.max(end_along);
             let run_owner = drawn
                 .runs
                 .iter()
@@ -815,6 +1028,7 @@ pub fn measure_term(
                 })
                 .unwrap_or(seg_name.as_str());
             let mut measured: Option<i128> = None;
+            let mut spans: Vec<(i64, i64)> = Vec::new();
             for (owner, shape) in &drawn.shapes {
                 if owner != run_owner || shape.layer != seg.layer {
                     continue;
@@ -835,6 +1049,11 @@ pub fn measure_term(
                     }
                     Some(_) => {}
                 }
+                let (s_lo, s_hi) = match axis {
+                    LineAxis::Y => (shape.rect.x0, shape.rect.x1),
+                    LineAxis::X => (shape.rect.y0, shape.rect.y1),
+                };
+                spans.push((s_lo, s_hi));
             }
             let twice = measured.ok_or_else(|| {
                 format!(
@@ -842,6 +1061,29 @@ pub fn measure_term(
                     seg.layer
                 )
             })?;
+            spans.sort_unstable();
+            let mut merged: Vec<(i64, i64)> = Vec::with_capacity(spans.len());
+            for (s_lo, s_hi) in spans {
+                if let Some((_, prev_hi)) = merged.last_mut()
+                    && s_lo <= *prev_hi
+                {
+                    if s_hi > *prev_hi {
+                        *prev_hi = s_hi;
+                    }
+                } else {
+                    merged.push((s_lo, s_hi));
+                }
+            }
+            let covered = merged
+                .iter()
+                .any(|&(m_lo, m_hi)| m_lo <= lo_along && hi_along <= m_hi);
+            if !covered {
+                return Err(format!(
+                    "drawn shapes for segment '{seg_name}' (run '{run_owner}') on layer '{}' do \
+                     not continuously cover longitudinal span [{lo_along}, {hi_along}]",
+                    seg.layer
+                ));
+            }
             Ok(2 * twice)
         }
         LineTerm::Node(node_name) => {
@@ -884,57 +1126,10 @@ fn measure_placed_line(
     placed: &PlacedLine,
     rows: Option<&Rows>,
 ) -> Result<i128, String> {
-    let offset_nm: i128 = match axis {
-        LineAxis::Y => {
-            if placed.row.is_empty() {
-                0
-            } else {
-                let rows = rows.ok_or_else(|| {
-                    format!("no placed rows for placed line row '{}'", placed.row)
-                })?;
-                let row = rows
-                    .rows
-                    .iter()
-                    .find(|r| r.name == placed.row)
-                    .ok_or_else(|| format!("placed rows omit row '{}'", placed.row))?;
-                if !placed.frame.is_empty() && row.frame != placed.frame {
-                    return Err(format!(
-                        "row '{}' belongs to frame '{}', not '{}'",
-                        row.name, row.frame, placed.frame
-                    ));
-                }
-                i128::from(row.offset)
-            }
-        }
-        LineAxis::X => {
-            let frame_name = if !placed.frame.is_empty() {
-                Some(placed.frame.as_str())
-            } else if !placed.row.is_empty() {
-                let rows = rows.ok_or_else(|| {
-                    format!("no placed rows for placed line row '{}'", placed.row)
-                })?;
-                let row = rows
-                    .rows
-                    .iter()
-                    .find(|r| r.name == placed.row)
-                    .ok_or_else(|| format!("placed rows omit row '{}'", placed.row))?;
-                (!row.frame.is_empty()).then_some(row.frame.as_str())
-            } else {
-                None
-            };
-            if let Some(frame_name) = frame_name {
-                let rows =
-                    rows.ok_or_else(|| format!("no placed rows for frame '{frame_name}'"))?;
-                let frame = rows
-                    .frames
-                    .iter()
-                    .find(|f| f.name == frame_name)
-                    .ok_or_else(|| format!("placed rows omit frame '{frame_name}'"))?;
-                i128::from(frame.offset)
-            } else {
-                0
-            }
-        }
+    let offset_nm: i128 = match resolve_placed_anchor(axis, &placed.row, &placed.frame, rows)? {
+        PlacedAnchor::Fixed => 0,
+        PlacedAnchor::Row(row) => i128::from(row.offset),
+        PlacedAnchor::Frame(frame) => i128::from(frame.offset),
     };
     Ok(i128::from(placed.local_quarter_nm) + 4 * offset_nm)
 }
@@ -1002,26 +1197,16 @@ fn measure_mirror_source(
                 .iter()
                 .find(|c| c.name == *corr_name)
                 .ok_or_else(|| format!("graph holds no correspondence '{corr_name}'"))?;
-            let reflects = matches!(
-                (c.transform.as_known(), axis),
-                (Some(CorrTransform::HALF_TURN), _)
-                    | (Some(CorrTransform::MIRROR_X), LineAxis::X)
-                    | (Some(CorrTransform::MIRROR_Y), LineAxis::Y)
-            );
-            if !reflects {
+            if !correspondence_supplies_axis(&c.transform, axis) {
                 return Err(format!(
-                    "correspondence '{corr_name}' does not reflect along {}",
+                    "correspondence '{corr_name}' ({}) cannot supply a {} mirror axis",
+                    transform_name(&c.transform),
                     axis.name()
                 ));
             }
             let nodes: HashMap<&str, &Node> =
                 graph.nodes.iter().map(|n| (proofs::name(n), n)).collect();
-            let is_free = c.free.iter().any(|a| {
-                matches!(
-                    (a.as_known(), axis),
-                    (Some(CorrAxis::X), LineAxis::X) | (Some(CorrAxis::Y), LineAxis::Y)
-                )
-            });
+            let is_free = correspondence_is_free(c, axis);
             if is_free {
                 let points: HashMap<&str, (i64, i64)> = drawn
                     .points
@@ -1132,7 +1317,7 @@ pub fn verify_line(
                     axis: line.axis,
                     source: source_desc,
                     requested_nm: line.at_nm,
-                    measured_quarter_nm: measured,
+                    measured_eighth_nm: measured * 2,
                 }]);
             }
             Ok(MeasuredLine {
@@ -1177,30 +1362,12 @@ pub fn verify_line(
             let sum = a + b;
             let source_desc = format!("midpoint({first_desc}, {second_desc})");
             if sum != i128::from(line.at_nm) * 8 {
-                let measured_q = if sum % 2 == 0 {
-                    sum / 2
-                } else {
-                    // Preserve exact mismatch; caller sees `measured != 4 * requested`.
-                    sum / 2
-                };
-                // Even if `sum` is odd (eighth-nm), `sum != 8 * at_nm` guarantees
-                // we fail; report the closest distinct quarter-nm if truncation
-                // would alias `target_q`.
-                let reported_q = if measured_q == target_q {
-                    if sum > i128::from(line.at_nm) * 8 {
-                        target_q + 1
-                    } else {
-                        target_q - 1
-                    }
-                } else {
-                    measured_q
-                };
                 return Err(vec![VerifyError::WrongCoordinate {
                     label: line.label.clone(),
                     axis: line.axis,
                     source: source_desc,
                     requested_nm: line.at_nm,
-                    measured_quarter_nm: reported_q,
+                    measured_eighth_nm: sum,
                 }]);
             }
             Ok(MeasuredLine {
@@ -1244,7 +1411,7 @@ pub fn verify_line(
                                     axis: line.axis,
                                     source: format!("mirror '{mirror_name}' ({what})"),
                                     requested_nm: line.at_nm,
-                                    measured_quarter_nm: measured,
+                                    measured_eighth_nm: measured * 2,
                                 });
                             }
                         }

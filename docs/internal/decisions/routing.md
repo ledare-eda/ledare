@@ -5700,11 +5700,16 @@ each pinned one that needs room that it is pinned. Keeping the first frame's
 bottom row fixed across every stage (`single_cut`, `decide`, `drawing`,
 `room_of`, `needed_room`, `site_room_of`, `place_frames`, and `place_again`)
 gives one shared coordinate frame so absolute y constraints (bound lines on
-tracks, boundary anchors, rails, or aligned frame rows) yield the exact same
-admissible gaps, feasibility, and final coordinates in every stage, and removes
-the mismatch where `site_locals::room_freed` previously unpinned both frame 0's
-bottom row and the aligned row under `Align::Top`/`Align::Named`. *Rejected for
-the room's coordinate frame:* keeping each frame's `aligned` row fixed and
+tracks, boundary anchors, rails, or aligned frame rows) share the same
+coordinate consistency, feasibility, and admissible gap set across `decide`,
+`drawing`, `room_of`, `needed_room`, and `site_room_of`, and removes the
+mismatch where `site_locals::room_freed` previously unpinned both frame 0's
+bottom row and the aligned row under `Align::Top`/`Align::Named`. When multiple
+gap splits achieve the same minimum span and target coordinate, room discovery
+(which breaks ties by `$dist.<row>` outward from each frame's `aligned` row) and
+placement (`frames_span`, which breaks ties bottom-up on gaps) keep their
+distinct tie-break orders rather than promising identical gap splits. *Rejected
+for the room's coordinate frame:* keeping each frame's `aligned` row fixed and
 translating every absolute y equation into that temporary frame (would force
 `Constraints`, which treats variable names opaquely, to classify y variables
 across `Add`, `Summed`, `Reflected`, `OneOf`, and `Enforced`, and still break
@@ -5912,36 +5917,61 @@ independently without reopening child solves (Step 0 of
 Every physical line source along axis `X` (vertical line) or `Y` (horizontal
 line) evaluates to an exact affine expression in quarter nm,
 `4 * L = c_0 + sum(k_i * v_i)` over solver coordinates `v_i` in nm (keeping
-`$row.*`, `$frame.*`, track coordinates, and `$centre.*` symbolic). Single lines
-and mirror sources equate `4 * L == 4 * at_nm`; bisectors equate
+`$row.*`, `$frame.*`, track coordinates, and `$centre.*` symbolic). Request
+decoding (`values/messages.rs`) canonicalizes each `BoundLine` source identity
+per `(axis, canonical_source)`—sorting unordered bisector operands
+(`Midpoint { first, second }`), canonicalizing mirror source sets, and resolving
+row-only `PlacedLine` frames—and rejects duplicate bindings even under different
+labels while permitting distinct sources that coincide at the same coordinate.
+Every `BoundLine` target MUST lie on the manufacturing grid
+(`at_nm % grid == 0`, per `physical_interface_checks.md`), validated explicitly
+up front (`Held::OffGrid`) independently of equation solvability; off-grid
+midpoints can still be published and aligned to another line via exact
+`(a - b) / 4` frame translations when the shift is legal. Single lines and
+mirror sources equate `4 * L == 4 * at_nm`; bisectors equate
 `4 * L_1 + 4 * L_2 == 8 * at_nm`. Before substituting `pinned`, `emit_equation`
-combines like terms in `i128`, computes `d = gcd(|k_i|)`, and checks the exact
-necessary-and-sufficient integrality condition `rhs % (d * grid) == 0` (or
-`rhs % (4 * grid) == 0` for constant lines when `rhs != 0`), diagnosing off-grid
-targets and quarter-/half-/eighth-nm residue mismatches with `Held::OffGrid`
-without rounding. Single-variable reduced equations emit two opposite
-differences (`$zero <-> var == value_nm`) so `between()`, `open_orders`,
-`access_bounds`, `keep_off`, and `frames_apart` read the exact bound directly;
-multi-variable equations and constant-line conflicts emit through
-`Constraints::summed`. Orthogonal child placements transform
-`(axis, quarter_nm)` through `Transform::wide_point` across all 8 orientations
-(swapping `X` and `Y` on 90°/270° turns and negating on reflections/180° turns),
-and `PlacedLine` stores `local_quarter_nm` relative to its row offset (`Y`) or
-frame offset (`X`) so it stays invariant across `first` -> `place_again` ->
-`drawing` without rewriting and never reopens a child's solve.
-`bound_lines::constrain` runs in `graph_footprints::assembled` immediately after
-`orders` (so `correspondences` has validated correspondences and created
-`$centre.<name>.<axis>` and both plain and site lowering receive the
-constraints). An independent post-draw verifier (`bound_lines::verify`)
-reconstructs exact quarter-nm line coordinates directly from finished `Drawn`
-shapes (run metal only, ignoring via pads and fills and checking backing-piece
-agreement), `Drawn.points`, final `Rows`, and final `pins`, distinguishing
-`VerifyError::MissingSupport` from `VerifyError::WrongCoordinate`. All source
-forms are verified on both `gf180mcuD` and `sky130A` in
-`//ledare/layout/routing/lowering/program:bound_lines_test` (including
+combines like terms in `i128`, computes `d = gcd(|k_i|)`, and also checks the
+exact Bézout/quarter-nm integrality condition `rhs % (d * grid) == 0` (or
+`rhs % (4 * grid) == 0` for constant lines when `rhs != 0`), diagnosing
+quarter-/half-/eighth-nm residue mismatches with `Held::OffGrid` without
+rounding. Single-variable reduced equations emit two opposite differences
+(`$zero <-> var == value_nm`) so `between()`, `open_orders`, `access_bounds`,
+`keep_off`, and `frames_apart` read the exact bound directly; multi-variable
+equations and constant-line conflicts emit through `Constraints::summed`.
+Orthogonal child placements transform `(axis, quarter_nm)` through
+`Transform::wide_point` across all 8 orientations (swapping `X` and `Y` on
+90°/270° turns and negating on reflections/180° turns), and `PlacedLine`
+resolves its anchor identically across `placed_line_from_child`,
+`placed_line_expr`, and `measure_placed_line` (`local_quarter_nm` relative to
+`$row.<row>` for `Y`, or `$frame.<frame>` / `$frame.<row.frame>` for `X`, never
+double-counting a framed row's horizontal offset) so it stays invariant across
+`first` -> `place_again` -> `drawing` without rewriting and never reopens a
+child's solve. `bound_lines::constrain` runs in `graph_footprints::assembled`
+immediately after `orders` (so `correspondences` has validated correspondences
+and created `$centre.<name>.<axis>`). For construction-site graphs, `site_base`
+defers `MirrorSource::Correspondence` bindings whose correspondences are pending
+site materialization, and `site_decide::made` (covering both `decided` and
+`site_room_built` for `site_room_of` / `needed_room`) emits those deferred
+correspondence equations once intra-orbit and cross-orbit site correspondences
+are assembled, requiring at least one active site supplier. In production,
+`passes::drew_checked` (for `first`, `sites_first`, and `drawing`) runs the
+independent post-draw verifier (`bound_lines::verify`) against the finished
+`Drawn`, final placed `Rows`, final `pins`, and materialized `Graph` whenever
+`!request.placed.bound_lines.is_empty()`, turning any verification failure into
+a lowering `Fault` (matching `proofs::check_single_cuts`). The verifier
+reconstructs exact line coordinates directly from finished `Drawn` shapes (run
+metal only, ignoring via pads and fills, checking backing-piece agreement and
+continuous longitudinal coverage over each segment's `[lo_along, hi_along]`
+interval from `Drawn.points`), `Drawn.points`, final `Rows`, and final `pins`,
+distinguishing `VerifyError::MissingSupport` from `VerifyError::WrongCoordinate`
+(preserving exact eighth-nm values in `measured_eighth_nm` and
+`format_eighth_nm` so odd midpoint sums such as `100.125 nm` are never truncated
+or perturbed). All source forms are verified on both `gf180mcuD` and `sky130A`
+in `//ledare/layout/routing/lowering/program:bound_lines_test` (including
 brute-force grid enumeration comparison, negative shifts, all 8 orientations,
-matched and mismatched ADC preamp analogues with independent `early`, and the
-four-stage comparator analogue):
+row-only later-frame quarter turns, site-only mirror correspondences, matched
+and mismatched ADC preamp analogues with whole-frame alignment and independent
+`early`, and the four-stage comparator analogue):
 
 | Source form | Axis | Symbolic equation (`i128` quarter nm) | Movable when |
 | -- | -- | -- | -- |
@@ -5952,26 +5982,28 @@ four-stage comparator analogue):
 | Mirror: frame `mirror_x` origin (`FrameOrigin`) | `X` | `4*$frame == 4*at_nm` (or `0` unframed) | Frame `>= 1` |
 | Mirror: self-image rail / passive row / placed subcell axis | `Y` (`X` for placed) | Row/frame offset + local quarter-nm offset | Row/frame movable |
 | Mirror: paired passive rows (`PassiveRows`, `upper != lower`) | `Y` | `2*(u.y0 + l.y1 - u_at - l_at) + 2*$row.u + 2*$row.l == 4*at_nm` | Either or both rows movable |
-| Mirror: `about` correspondence (`Correspondence`) | `X`, `Y` | `(lo1+hi1+lo2+hi2) + sum(2*(v - at)) == 4*at_nm` | Either or both `about` pin rows/frames movable |
-| Mirror: free correspondence centre (`Correspondence`) | `X`, `Y` | `4*$centre.<name>.<axis> == 4*at_nm` | Always (when active non-`across` pair exists) |
+| Mirror: `about` correspondence (`Correspondence`, `MIRROR_X`/`MIRROR_Y`) | `X`, `Y` | `(lo1+hi1+lo2+hi2) + sum(2*(v - at)) == 4*at_nm` | Either or both `about` pin rows/frames movable (even if all pairs are `across`) |
+| Mirror: free correspondence centre (`Correspondence`, `MIRROR_X`/`MIRROR_Y`) | `X`, `Y` | `4*$centre.<name>.<axis> == 4*at_nm` | Always (when active non-`across` pair exists) |
 
 Multi-source mirrors require every listed source to equal `at_nm` and reject
 missing or unavailable sources (unknown segment/node/row/frame/correspondence,
 wrong-axis segment, row without rail, passive row without netted shapes,
-non-reflecting or all-`across` correspondence) with `Layout` errors. Two solver
-nuances observed in Step 0 to keep in mind for Steps 1–4: (1) when a bound line
-constrains a wire landing through an unstated 2-cut via choice on a wide rail,
-`decide` may widen a gap further than `room_of`/`needed_room` because `decide`
-prefers 2-cut vias over box height while rooms relax unstated vias to 1 cut
-(with stated `single_cuts`, all stages agree to the nm); (2) `needed_room` holds
-pinned `Nm` gaps fixed (`hold_pinned = true`), while `room_of` falls back to
-freeing pinned gaps when holding them is infeasible. *Rejected:* rounding
+non-mirror or wrong-axis correspondence including `HALF_TURN`, or a free-centre
+correspondence with no active non-`across` pair) with `Layout` errors. Two
+solver nuances observed in Step 0 to keep in mind for Steps 1–4: (1) when a
+bound line constrains a wire landing through an unstated 2-cut via choice on a
+wide rail, `decide` may widen a gap further than `room_of`/`needed_room` because
+`decide` prefers 2-cut vias over box height while rooms relax unstated vias to 1
+cut (with stated `single_cuts`, all stages agree to the nm); (2) `needed_room`
+holds pinned `Nm` gaps fixed (`hold_pinned = true`), while `room_of` falls back
+to freeing pinned gaps when holding them is infeasible. *Rejected:* rounding
 half-/quarter-nm landmarks to the nearest integer nm or grid step (breaks exact
-bisector parity and hides off-grid placement bugs); restricting `BoundLine`
-targets with `at_nm % grid == 0` unconditionally before dividing by `gcd(|k_i|)`
-(rejects valid integer-nm midpoints on even grids or with complementary placed
-residues); reopening a child's solve during parent placement (violates modular
-child freeze and explodes solve size).
+bisector parity and hides off-grid placement bugs); skipping `at_nm % grid == 0`
+when the reduced linear equation happens to be solvable (violates the proposal's
+rule that requested targets lie on the manufacturing grid, allowing targets like
+103 nm or 1203 nm); allowing `HALF_TURN` to supply a mirror axis (contradicts
+`physical_interface_checks.md` and `strips.rs`); reopening a child's solve
+during parent placement (violates modular child freeze and explodes solve size).
 
 **A clearance proof is sought only where a pass draws and its chosen coordinates
 keep the shapes apart, and holds by the differences' longest path, else by the

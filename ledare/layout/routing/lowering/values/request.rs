@@ -89,9 +89,9 @@ impl LineAxis {
 
 /// A placed line (`PlacedLine`) whose exact coordinate in quarter nm is
 /// `local_quarter_nm` plus `4 * row.offset` (for `Y`, when `row` is nonempty)
-/// or `4 * frame.offset` (for `X`, when `frame` is nonempty, or `row`'s frame
-/// when `row` names a framed row).
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// or `4 * frame.offset` (for `X`, when `frame` is nonempty, or `row`'s owning
+/// frame when `frame` is empty and `row` names a framed row).
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct PlacedLine {
     pub row: String,
     pub frame: String,
@@ -99,7 +99,7 @@ pub struct PlacedLine {
 }
 
 /// One line term contributing to a single bound line or a bisector (`LineTerm`).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum LineTerm {
     Segment(String),
     Node(String),
@@ -109,7 +109,7 @@ pub enum LineTerm {
 
 /// One physical source of a mirror symmetry axis (`MirrorSource`), matching
 /// `ledare/layout/draw/strips.rs`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum MirrorSource {
     FrameOrigin(String),
     RailRow(String),

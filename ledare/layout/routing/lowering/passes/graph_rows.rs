@@ -1162,7 +1162,7 @@ fn limit_of(
 }
 
 /// Whether `node` is a boundary on a side that `axis` crosses.
-fn across(node: Option<&Node>, axis: &str) -> bool {
+pub fn across(node: Option<&Node>, axis: &str) -> bool {
     match boundary_of(node) {
         None => false,
         Some(b) => {

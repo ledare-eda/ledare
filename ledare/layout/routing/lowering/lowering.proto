@@ -189,11 +189,19 @@ message LineTerm {
   }
 }
 
-// A placed line whose coordinate is `local_quarter_nm / 4` plus the anchored
-// row's offset (for `Y`, when `row` is nonempty) or the anchored frame's
-// offset (for `X`, when `frame` is nonempty, or `row`'s frame when `row` names
-// a framed row). Leaving both `row` and `frame` empty fixes the line at
+// A placed line whose coordinate is `local_quarter_nm / 4` plus the resolved
+// anchor offset:
+// - for `Y`: the offset of `row` (`$row.<row>`) when `row` is nonempty;
+// - for `X`: the offset of `frame` (`$frame.<frame>`) when `frame` is
+//   nonempty, or the offset of `row`'s owning frame (`$frame.<row.frame>`)
+//   when `frame` is empty and `row` names a framed row.
+// When both `row` and `frame` are nonempty, `row` must belong to `frame`.
+// Leaving both `row` and `frame` empty (or leaving `row` empty for `Y`, or
+// leaving `frame` empty for `X` on an unframed row) fixes the line at
 // `local_quarter_nm / 4` in cell coordinates.
+// `local_quarter_nm` is ALWAYS relative to that resolved anchor offset so
+// row-only references on `X` in a framed layout never double-count the frame's
+// horizontal offset.
 message PlacedLine {
   string row = 1;
   string frame = 2;

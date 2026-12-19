@@ -33,7 +33,8 @@ use exact::Ordered;
 use failures::{Failure, RefusedKind};
 use geometry::{Rect, Transform};
 use graph_rows::bound_lines::{
-    MeasuredLine, measure_midpoint_quarter_nm, measure_term, placed_line_from_child, verify,
+    MeasuredLine, format_quarter_nm, measure_midpoint_quarter_nm, measure_term,
+    placed_line_from_child, verify,
 };
 use graph_rust_proto::ledare::routing as graph;
 use graph_rust_proto::ledare::routing::boundary::Side as BoundarySide;
@@ -520,6 +521,21 @@ fn failure_of(stopped: &Stopped) -> &Failure {
     f
 }
 
+/// Materialize `req.graph` with `site_choices` (if `req.graph` carries
+/// construction sites) so independent post-draw verification checks against the
+/// materialized graph matching production `drew_checked`.
+fn materialized_graph_for_verify(req: &Request, site_choices: &[(String, String)]) -> graph::Graph {
+    if req.graph.sites.is_empty() {
+        return req.graph.clone();
+    }
+    let checked = sites::checked(&req.graph).expect("valid sites");
+    let tech = Tech::new(req.rules.clone()).expect("tech");
+    let release = passes::release_context(&tech, &req.pins);
+    sites::materialized(&checked, &req.stated, site_choices, true, Some(&release))
+        .expect("materialized graph")
+        .0
+}
+
 /// Run the full `first -> (place_again + drawing) -> independent post-draw verify`
 /// pipeline on `proto_req`.
 fn lower_and_verify(proto_req: &lowering::Request) -> Result<FullResult, Stopped> {
@@ -527,9 +543,10 @@ fn lower_and_verify(proto_req: &lowering::Request) -> Result<FullResult, Stopped
     match first(&req, Limits::DEFAULT, &mut Untraced)? {
         Lowered::Drawn(drawn) => {
             let drawn = *drawn;
+            let verify_graph = materialized_graph_for_verify(&req, &drawn.choices.sites);
             let verified = verify(
                 &req.placed.bound_lines,
-                &req.graph,
+                &verify_graph,
                 &drawn,
                 req.placed.native_rows.as_ref(),
                 &req.pins,
@@ -544,12 +561,12 @@ fn lower_and_verify(proto_req: &lowering::Request) -> Result<FullResult, Stopped
         }
         Lowered::Decision(decision) => {
             let decision = *decision;
-            let (moved_rows, moved_shapes, moved_extent, moved_pins) =
+            let (moved_rows, moved_shapes, moved_extent, expected_pins) =
                 apply_decision(&req, &decision);
-            let mut draw_first = req.clone();
-            draw_first.pins = moved_pins.clone();
+            // Preserve the original unmoved `Drawing.first` so production
+            // `passes::drawing` -> `moved_again` moves pins exactly once!
             let draw_req = Drawing {
-                first: draw_first,
+                first: req.clone(),
                 decision: decision.clone(),
                 native_rows: moved_rows.clone(),
                 shapes: moved_shapes,
@@ -559,12 +576,18 @@ fn lower_and_verify(proto_req: &lowering::Request) -> Result<FullResult, Stopped
                 Lowered::Drawn(d) => *d,
                 other => panic!("drawing did not draw: {other:?}"),
             };
+            let site_choices: Vec<(String, String)> = decision
+                .site_choices
+                .iter()
+                .map(|(s, a)| (s.clone(), a.clone()))
+                .collect();
+            let verify_graph = materialized_graph_for_verify(&req, &site_choices);
             let verified = verify(
                 &req.placed.bound_lines,
-                &req.graph,
+                &verify_graph,
                 &drawn,
                 Some(&moved_rows),
-                &moved_pins,
+                &expected_pins,
             )
             .expect("independent post-draw bound-line verification after redraw");
             Ok(FullResult {
@@ -1883,6 +1906,171 @@ fn all_source_forms_matrix_both_pdks() {
                     failure_of(&err)
                 );
             }
+
+            // HALF_TURN correspondence MUST be rejected as a mirror axis on BOTH X and Y!
+            let mut ht_req = m.clone();
+            ht_req
+                .graph
+                .get_or_insert_default()
+                .correspondences
+                .push(graph::Correspondence {
+                    name: "ht_c".into(),
+                    transform: EnumValue::from(CorrTransform::HALF_TURN),
+                    about: MessageField::some(graph::Pair {
+                        first: "pu".into(),
+                        second: "pl".into(),
+                        ..Default::default()
+                    }),
+                    pairs: vec![graph::Pair {
+                        first: "vu".into(),
+                        second: "vl".into(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                });
+            for (tag, axis) in [("half_turn_x", LineAxis::X), ("half_turn_y", LineAxis::Y)] {
+                let mut req = ht_req.clone();
+                req.placed.get_or_insert_default().bound_lines = vec![bound_mirror(
+                    tag,
+                    axis,
+                    1500,
+                    "ht",
+                    vec![lowering::MirrorSource {
+                        kind: Some(MirrorKind::Correspondence("ht_c".into())),
+                        ..Default::default()
+                    }],
+                )];
+                let err =
+                    lower_and_verify(&req).expect_err(&format!("{pdk}/{tag} must be rejected"));
+                assert!(
+                    matches!(
+                        failure_of(&err),
+                        Failure::Refused {
+                            kind: RefusedKind::Request,
+                            ..
+                        }
+                    ),
+                    "{pdk}/{tag}: expected Refused(Request), got {:?}",
+                    failure_of(&err)
+                );
+            }
+
+            // Fixed `about` MIRROR_Y correspondence whose ONLY pair is `across` on Y
+            // (`TOP` / `BOTTOM` boundaries) MUST BE ACCEPTED (matching `strips.rs`), whereas a
+            // free-centre MIRROR_Y correspondence with only `across` pairs MUST BE REJECTED!
+            {
+                let mut across_req = m.clone();
+                add_net(&mut across_req, "edge_u");
+                add_net(&mut across_req, "edge_l");
+                add_pin(
+                    &mut across_req,
+                    "ep_u",
+                    "edge_u",
+                    "m2",
+                    (1400, 2600, 1800, 2900),
+                );
+                add_pin(
+                    &mut across_req,
+                    "ep_l",
+                    "edge_l",
+                    "m2",
+                    (1400, 100, 1800, 400),
+                );
+                add_boundary(&mut across_req, "b_top", BoundarySide::TOP, "m2");
+                add_boundary(&mut across_req, "b_bot", BoundarySide::BOTTOM, "m2");
+                add_segment(
+                    &mut across_req,
+                    "s_top",
+                    "m2",
+                    "ep_u",
+                    "b_top",
+                    Direction::UP,
+                    0,
+                );
+                add_segment(
+                    &mut across_req,
+                    "s_bot",
+                    "m2",
+                    "ep_l",
+                    "b_bot",
+                    Direction::DOWN,
+                    0,
+                );
+                let g = across_req.graph.get_or_insert_default();
+                g.correspondences.push(graph::Correspondence {
+                    name: "about_across".into(),
+                    transform: EnumValue::from(CorrTransform::MIRROR_Y),
+                    about: MessageField::some(graph::Pair {
+                        first: "pu".into(),
+                        second: "pl".into(),
+                        ..Default::default()
+                    }),
+                    pairs: vec![graph::Pair {
+                        first: "b_top".into(),
+                        second: "b_bot".into(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                });
+                g.correspondences.push(graph::Correspondence {
+                    name: "free_across".into(),
+                    transform: EnumValue::from(CorrTransform::MIRROR_Y),
+                    about: MessageField::some(graph::Pair {
+                        first: "pu".into(),
+                        second: "pl".into(),
+                        ..Default::default()
+                    }),
+                    pairs: vec![graph::Pair {
+                        first: "b_top".into(),
+                        second: "b_bot".into(),
+                        ..Default::default()
+                    }],
+                    free: vec![EnumValue::from(CorrAxis::Y)],
+                    ..Default::default()
+                });
+
+                // Fixed `about` with only `across` pairs -> ACCEPTED and moves rows to y = 2000!
+                let mut ok_req = across_req.clone();
+                ok_req.placed.get_or_insert_default().bound_lines = vec![bound_mirror(
+                    "about_across_ok",
+                    LineAxis::Y,
+                    2000,
+                    "my_about_across",
+                    vec![lowering::MirrorSource {
+                        kind: Some(MirrorKind::Correspondence("about_across".into())),
+                        ..Default::default()
+                    }],
+                )];
+                let res = lower_and_verify(&ok_req)
+                    .unwrap_or_else(|e| panic!("{pdk} fixed about across mirror: {e:?}"));
+                assert_eq!(res.verified[0].measured_quarter_nm, 2000 * 4);
+
+                // Free-centre correspondence with only `across` pairs -> REJECTED!
+                let mut bad_free = across_req;
+                bad_free.placed.get_or_insert_default().bound_lines = vec![bound_mirror(
+                    "free_across_bad",
+                    LineAxis::Y,
+                    2000,
+                    "my_free_across",
+                    vec![lowering::MirrorSource {
+                        kind: Some(MirrorKind::Correspondence("free_across".into())),
+                        ..Default::default()
+                    }],
+                )];
+                let err = lower_and_verify(&bad_free)
+                    .expect_err("free-centre correspondence with only across pairs rejected");
+                assert!(
+                    matches!(
+                        failure_of(&err),
+                        Failure::Refused {
+                            kind: RefusedKind::Request,
+                            ..
+                        }
+                    ),
+                    "{pdk}: expected Refused(Request) on free all-across correspondence, got {:?}",
+                    failure_of(&err)
+                );
+            }
         }
     }
 }
@@ -1947,14 +2135,18 @@ fn brute_force_grid_enumeration_matches_solver_feasibility_both_pdks() {
         add_segment(&mut base, "s1", "m2", "a1", "a2", Direction::RIGHT, w1);
         add_segment(&mut base, "s2", "m2", "b1", "b2", Direction::RIGHT, w2);
 
-        // Exhaustively enumerate all feasible (y1, y2) on the PDK grid.
+        // Exhaustively enumerate all feasible (y1, y2) on the PDK grid whose
+        // midpoint also lies on the manufacturing grid (`mid % grid == 0`).
         let mut feasible_targets: BTreeMap<i64, (i64, i64)> = BTreeMap::new();
         let mut y1 = y1_min;
         while y1 <= y1_max {
             let mut y2 = y2_min;
             while y2 <= y2_max {
                 if (y2 - y1).abs() >= c2c && (y1 + y2) % 2 == 0 {
-                    feasible_targets.entry((y1 + y2) / 2).or_insert((y1, y2));
+                    let mid = (y1 + y2) / 2;
+                    if mid % grid == 0 {
+                        feasible_targets.entry(mid).or_insert((y1, y2));
+                    }
                 }
                 y2 += grid;
             }
@@ -1987,7 +2179,17 @@ fn brute_force_grid_enumeration_matches_solver_feasibility_both_pdks() {
                 expected,
                 actual.as_ref().err()
             );
-            if let Ok(res) = actual {
+            if target % grid != 0 {
+                let err = actual.expect_err("off-grid target must fail");
+                assert!(
+                    matches!(
+                        failure_of(&err),
+                        Failure::Constraint(cf) if cf.held == Some(Held::OffGrid)
+                    ),
+                    "{pdk}: off-grid target {target} nm must fail with Held::OffGrid, got {:?}",
+                    failure_of(&err)
+                );
+            } else if let Ok(res) = actual {
                 assert_eq!(res.verified[0].measured_quarter_nm, i128::from(target) * 4);
             }
         }
@@ -2021,14 +2223,15 @@ fn negative_shifts_orientations_grid_conflicts_incompatible_fixed_and_disconnect
                     rotation,
                     mirror,
                 };
+                let decoded = messages::request_of_message(&m).expect("decoded rows");
+                let rows_ref = decoded.placed.native_rows.as_ref();
                 let (parent_axis, placed_line) = placed_line_from_child(
                     &transform,
                     LineAxis::Y,
                     500, // child y = 125 nm
                     "right_mid",
-                    1600,
                     "right",
-                    3400,
+                    rows_ref,
                 )
                 .expect("placed line from child");
                 let swaps = rotation % 180 == 90;
@@ -2103,6 +2306,44 @@ fn negative_shifts_orientations_grid_conflicts_incompatible_fixed_and_disconnect
                     Failure::Constraint(cf) if cf.held == Some(Held::OffGrid)
                 ),
                 "{pdk}: expected Held::OffGrid, got {:?}",
+                failure_of(&err)
+            );
+
+            // Off-grid fixed placed target (103 nm == 412 quarter-nm) MUST STILL be rejected with
+            // Held::OffGrid even though `rhs == 0`!
+            let mut off_grid_fixed = m.clone();
+            off_grid_fixed.placed.get_or_insert_default().bound_lines = vec![bound_single(
+                "off_grid_fixed_103",
+                LineAxis::Y,
+                103,
+                term_placed("", "", 103 * 4),
+            )];
+            let err = lower_and_verify(&off_grid_fixed).expect_err("off-grid 103 nm rejected");
+            assert!(
+                matches!(
+                    failure_of(&err),
+                    Failure::Constraint(cf) if cf.held == Some(Held::OffGrid)
+                ),
+                "{pdk}: expected Held::OffGrid on fixed 103 nm target, got {:?}",
+                failure_of(&err)
+            );
+
+            // Off-grid movable-row target (row at 1200 nm + 3 nm local offset = 1203 nm) MUST
+            // STILL be rejected with Held::OffGrid even though `$row = 1200` is on-grid!
+            let mut off_grid_row = build_two_frame_middle_rail(pdk, "named", true, false);
+            off_grid_row.placed.get_or_insert_default().bound_lines = vec![bound_single(
+                "off_grid_row_1203",
+                LineAxis::Y,
+                1203,
+                term_placed("left_mid", "left", -400 * 4 + 3 * 4),
+            )];
+            let err = lower_and_verify(&off_grid_row).expect_err("off-grid 1203 nm rejected");
+            assert!(
+                matches!(
+                    failure_of(&err),
+                    Failure::Constraint(cf) if cf.held == Some(Held::OffGrid)
+                ),
+                "{pdk}: expected Held::OffGrid on 1203 nm target, got {:?}",
                 failure_of(&err)
             );
 
@@ -2284,10 +2525,44 @@ struct SolvedChild {
     signal_quarter_nm: i128,
 }
 
+struct SolvedCore {
+    shapes: Vec<Shape>,
+    bbox: Rect,
+    fp_quarter_nm: i128,
+    fn_quarter_nm: i128,
+    early_quarter_nm: i128,
+    signal_quarter_nm: i128,
+}
+
+/// Exact whole-frame alignment shift `(a - b) / 4` nm aligning a second frame's
+/// landmark `b` (in quarter nm) to a reference frame's landmark `a` (in quarter
+/// nm), per `docs/proposals/physical_interface_checks.md`. Requires `(a - b)`
+/// divisible by `4 * grid` without rounding.
+fn exact_align_shift_nm(
+    ref_name: &str,
+    a_quarter_nm: i128,
+    frame_name: &str,
+    b_quarter_nm: i128,
+    grid: i64,
+) -> Result<i64, String> {
+    let diff = a_quarter_nm
+        .checked_sub(b_quarter_nm)
+        .ok_or_else(|| "alignment difference overflows 128 bits".to_string())?;
+    let step = 4 * i128::from(grid);
+    if diff % step != 0 {
+        return Err(format!(
+            "cannot align {frame_name} ({}) to {ref_name} ({}) on {grid} nm grid",
+            format_quarter_nm(b_quarter_nm),
+            format_quarter_nm(a_quarter_nm),
+        ));
+    }
+    i64::try_from(diff / 4).map_err(|_| "alignment shift overflows 64 bits".to_string())
+}
+
 /// Solve the private core of an ADC preamp ONCE (never reopened by the parent!),
 /// producing `fp`, `fn`, and an independent `early` wire, and extracting exact
 /// `midline(fp, fn)` in quarter nm from the finished core geometry.
-fn solve_preamp_core(pdk: &str, matched: bool, early_y: i64) -> SolvedChild {
+fn solve_preamp_core(pdk: &str, matched: bool, early_y: i64) -> SolvedCore {
     let tech = Tech::new(request_testing::descriptor(pdk)).expect("tech");
     let m2_w = tech.width("m2").expect("m2 width");
     let (fp_w, fn_w, fp_y, fn_y) = if matched {
@@ -2356,10 +2631,11 @@ fn solve_preamp_core(pdk: &str, matched: bool, early_y: i64) -> SolvedChild {
         bound_single("core_early", LineAxis::Y, early_y, term_segment("early")),
     ];
     let res = lower_and_verify(&m).expect("private core solves cleanly");
+    let g = m.graph.as_option().expect("graph");
     let fp_q = measure_term(
         LineAxis::Y,
         &LineTerm::Segment("fp".into()),
-        m.graph.as_option().expect("graph"),
+        g,
         &res.drawn,
         None,
     )
@@ -2367,19 +2643,365 @@ fn solve_preamp_core(pdk: &str, matched: bool, early_y: i64) -> SolvedChild {
     let fn_q = measure_term(
         LineAxis::Y,
         &LineTerm::Segment("fn".into()),
-        m.graph.as_option().expect("graph"),
+        g,
         &res.drawn,
         None,
     )
     .expect("fn measured");
+    let early_q = measure_term(
+        LineAxis::Y,
+        &LineTerm::Segment("early".into()),
+        g,
+        &res.drawn,
+        None,
+    )
+    .expect("early measured");
+    assert_eq!(early_q, i128::from(early_y) * 4);
     let signal_quarter_nm =
         measure_midpoint_quarter_nm(fp_q, fn_q).expect("exact quarter-nm midline(fp, fn)");
     let shapes: Vec<Shape> = res.drawn.shapes.iter().map(|(_, s)| s.clone()).collect();
     let bbox = Rect::bounding(shapes.iter().map(|s| s.rect)).expect("core bbox");
-    SolvedChild {
+    SolvedCore {
         shapes,
         bbox,
+        fp_quarter_nm: fp_q,
+        fn_quarter_nm: fn_q,
+        early_quarter_nm: early_q,
         signal_quarter_nm,
+    }
+}
+
+struct SolvedPreamp {
+    child: SolvedChild,
+    fp_quarter_nm: i128,
+    fn_quarter_nm: i128,
+    early_quarter_nm: i128,
+    tie_rail_quarter_nm: i128,
+    logic_gap_nm: i64,
+}
+
+/// Solve the parent ADC preamp ONCE by placing the frozen private core in frame
+/// `core`, computing the exact whole-frame vertical translation aligning the
+/// `logic` frame's `tie` rail to the core's measured `midline(fp, fn)` (with a
+/// fixed internal gap above `logic_bot`, never fudging gaps), lowering the
+/// parent preamp without reopening the core, and re-exporting the actual
+/// aligned landmark in the preamp's coordinates.
+fn solve_preamp(pdk: &str, matched: bool, early_y: i64) -> SolvedPreamp {
+    let tech = Tech::new(request_testing::descriptor(pdk)).expect("tech");
+    let grid = tech.grid();
+    let core = solve_preamp_core(pdk, matched, early_y);
+    let frozen_core_fingerprint: Vec<(String, Rect, String)> = core
+        .shapes
+        .iter()
+        .map(|s| (s.layer.clone(), s.rect, s.net.clone()))
+        .collect();
+
+    // Unshifted `logic` frame geometry (fixed internal gap of 1100 nm between
+    // `logic_bot` at local y = 0..800 and `tie_row` at local y = 1900..2700;
+    // `tie` rail sits at local y = 2000..2600 -> local centre 2300 nm).
+    let fixed_logic_gap = 1100_i64;
+    let tie_local_offset = 800 + fixed_logic_gap; // 1900
+    let tie_local_centre_q = i128::from(tie_local_offset + 400) * 4; // 2300 * 4
+    let logic_shift_nm = exact_align_shift_nm(
+        "core.signal",
+        core.signal_quarter_nm,
+        "logic.tie",
+        tie_local_centre_q,
+        grid,
+    )
+    .expect("exact whole-frame alignment of logic frame to core.signal");
+
+    let logic_x0 = core.bbox.x1 + 1400;
+    let logic_x1 = logic_x0 + 1600;
+    let bot_y0 = logic_shift_nm;
+    let bot_y1 = bot_y0 + 800;
+    let tie_y0 = logic_shift_nm + tie_local_offset;
+    let tie_y1 = tie_y0 + 800;
+
+    let mut parent = empty_request(pdk);
+    add_net(&mut parent, "vss");
+    add_net(&mut parent, "tie");
+
+    let tie_rail = proto_shape(
+        "m1",
+        "tie",
+        (logic_x0, tie_y0 + 100, logic_x1, tie_y1 - 100),
+    );
+    let logic_bot_rail = proto_shape(
+        "m1",
+        "vss",
+        (logic_x0, bot_y0 + 100, logic_x1, bot_y1 - 100),
+    );
+    let mut rows_shapes: Vec<ShapeMessage> = core
+        .shapes
+        .iter()
+        .map(|s| {
+            add_net(&mut parent, &s.net);
+            proto_shape(
+                &s.layer,
+                &s.net,
+                (s.rect.x0, s.rect.y0, s.rect.x1, s.rect.y1),
+            )
+        })
+        .collect();
+    let core_count = rows_shapes.len();
+    rows_shapes.push(tie_rail.clone());
+    rows_shapes.push(logic_bot_rail.clone());
+
+    let mut owners: Vec<placed::Owner> = (0..core_count)
+        .map(|i| placed::Owner {
+            shape: i32::try_from(i).expect("idx"),
+            row: "core_row".into(),
+            ..Default::default()
+        })
+        .collect();
+    owners.push(placed::Owner {
+        shape: i32::try_from(core_count).expect("idx"),
+        row: "tie_row".into(),
+        ..Default::default()
+    });
+    owners.push(placed::Owner {
+        shape: i32::try_from(core_count + 1).expect("idx"),
+        row: "logic_bot".into(),
+        ..Default::default()
+    });
+
+    let core_env = proto_rect(core.bbox.x0, core.bbox.y0, core.bbox.x1, core.bbox.y1);
+    let logic_env = proto_rect(logic_x0, bot_y0, logic_x1, tie_y1);
+    let rows = placed::Rows {
+        rows: vec![
+            placed::Row {
+                name: "core_row".into(),
+                frame: "core".into(),
+                offset: 0,
+                envelope: MessageField::some(core_env.clone()),
+                ..Default::default()
+            },
+            placed::Row {
+                name: "tie_row".into(),
+                frame: "logic".into(),
+                offset: tie_y0,
+                envelope: MessageField::some(proto_rect(logic_x0, tie_y0, logic_x1, tie_y1)),
+                rail: MessageField::some(placed::Contact {
+                    name: "tie_row.rail".into(),
+                    shape: MessageField::some(tie_rail.clone()),
+                    region: MessageField::some(proto_rect(
+                        logic_x0,
+                        tie_y0 + 100,
+                        logic_x1,
+                        tie_y1 - 100,
+                    )),
+                    kind: EnumValue::from(placed::contact::Kind::RAIL),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            placed::Row {
+                name: "logic_bot".into(),
+                frame: "logic".into(),
+                offset: bot_y0,
+                envelope: MessageField::some(proto_rect(logic_x0, bot_y0, logic_x1, bot_y1)),
+                rail: MessageField::some(placed::Contact {
+                    name: "logic_bot.rail".into(),
+                    shape: MessageField::some(logic_bot_rail.clone()),
+                    region: MessageField::some(proto_rect(
+                        logic_x0,
+                        bot_y0 + 100,
+                        logic_x1,
+                        bot_y1 - 100,
+                    )),
+                    kind: EnumValue::from(placed::contact::Kind::RAIL),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        ],
+        frames: vec![
+            placed::Frame {
+                name: "core".into(),
+                rows: vec!["core_row".into()],
+                offset: 0,
+                envelope: MessageField::some(core_env.clone()),
+                extent: MessageField::some(core_env),
+                shapes: rows_shapes[..core_count].to_vec(),
+                ..Default::default()
+            },
+            placed::Frame {
+                name: "logic".into(),
+                rows: vec!["tie_row".into(), "logic_bot".into()],
+                offset: logic_x0,
+                envelope: MessageField::some(logic_env.clone()),
+                extent: MessageField::some(logic_env),
+                shapes: vec![tie_rail.clone(), logic_bot_rail.clone()],
+                ..Default::default()
+            },
+        ],
+        pins: vec![placed::Pin {
+            name: "tie_row.rail".into(),
+            shape: MessageField::some(tie_rail),
+            ..Default::default()
+        }],
+        anchors: vec![placed::Anchor {
+            name: "tie_row.rail".into(),
+            row: "tie_row".into(),
+            ..Default::default()
+        }],
+        owners,
+        shapes: rows_shapes.clone(),
+        // Fixed (pinned) internal logic gap: whole-frame alignment must NOT fudge this gap!
+        least: vec![fixed_logic_gap],
+        stated: vec![proto_gap(fixed_logic_gap, false)],
+        frame_gaps: vec![proto_gap(logic_x0 - core.bbox.x1, true)],
+        // Align `logic`'s `tie_row` directly to `core`'s `core_row` at the exact
+        // whole-frame translation computed from `core.signal` and `logic.tie`!
+        align: MessageField::some(placed::Align {
+            align: Some(ProtoAlign::Links(Box::new(placed::align::Links {
+                links: vec![placed::align::Link {
+                    frame: 1,
+                    reference: 0,
+                    row: "tie_row".into(),
+                    ref_row: "core_row".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let p = parent.placed.get_or_insert_default();
+    p.native_rows = MessageField::some(rows);
+    p.shapes = rows_shapes;
+    p.extent = MessageField::some(proto_rect(
+        core.bbox.x0.min(logic_x0),
+        core.bbox.y0.min(bot_y0),
+        core.bbox.x1.max(logic_x1),
+        core.bbox.y1.max(tie_y1),
+    ));
+
+    // Parent routing on `tie` (unconstrained by `bound_lines` — never used as a stand-in
+    // for the re-exported core landmark!).
+    add_pin_with_source(
+        &mut parent,
+        "p_tie",
+        "tie_row.rail",
+        "tie",
+        "m1",
+        (logic_x0, tie_y0 + 100, logic_x1, tie_y1 - 100),
+    );
+    add_via(&mut parent, "v_tie", "m1", "m2", Some("p_tie"), None);
+    add_boundary(&mut parent, "b_tie", BoundarySide::RIGHT, "m2");
+    add_segment(
+        &mut parent,
+        "tie_out",
+        "m2",
+        "v_tie",
+        "b_tie",
+        Direction::RIGHT,
+        0,
+    );
+
+    // Derive the placed child landmark via `placed_line_from_child` against the decoded rows.
+    let decoded_parent = messages::request_of_message(&parent).expect("decoded parent");
+    let (sig_axis, core_sig_placed) = placed_line_from_child(
+        &Transform {
+            x: 0,
+            y: 0,
+            rotation: 0,
+            mirror: false,
+        },
+        LineAxis::Y,
+        core.signal_quarter_nm,
+        "core_row",
+        "core",
+        decoded_parent.placed.native_rows.as_ref(),
+    )
+    .expect("core signal landmark");
+    assert_eq!(sig_axis, LineAxis::Y);
+
+    let res = lower_and_verify(&parent).unwrap_or_else(|e| {
+        panic!("{pdk} matched={matched} early={early_y}: parent preamp failed: {e:?}")
+    });
+    assert!(
+        res.decision.is_none(),
+        "{pdk} matched={matched} early={early_y}: whole-frame alignment needs no gap widening"
+    );
+    let final_rows = res.final_rows.as_ref().expect("final rows");
+
+    // Verify `logic`'s fixed internal gap above `logic_bot` stayed strictly intact!
+    let final_tie = final_rows
+        .rows
+        .iter()
+        .find(|r| r.name == "tie_row")
+        .expect("tie_row");
+    let final_bot = final_rows
+        .rows
+        .iter()
+        .find(|r| r.name == "logic_bot")
+        .expect("logic_bot");
+    let actual_logic_gap = final_tie.envelope.y0 - final_bot.envelope.y1;
+    assert_eq!(
+        actual_logic_gap, fixed_logic_gap,
+        "{pdk} matched={matched} early={early_y}: logic internal gap must not be fudged"
+    );
+
+    // Confirm child core shapes were NEVER modified (child solve never reopened!).
+    let core_frame = final_rows
+        .frames
+        .iter()
+        .find(|f| f.name == "core")
+        .expect("core frame");
+    let parent_core_shapes: Vec<(String, Rect, String)> = core_frame
+        .shapes
+        .iter()
+        .map(|s| (s.layer.clone(), s.rect, s.net.clone()))
+        .collect();
+    assert_eq!(
+        parent_core_shapes, frozen_core_fingerprint,
+        "{pdk} matched={matched} early={early_y}: child core must stay rigidly frozen"
+    );
+
+    // Measure BOTH the placed child landmark and the aligned logic `tie` rail directly from
+    // the finished parent preamp geometry, and re-export the actual aligned landmark!
+    let g = parent.graph.as_option().expect("graph");
+    let reexported_q = measure_term(
+        LineAxis::Y,
+        &LineTerm::Placed(core_sig_placed),
+        g,
+        &res.drawn,
+        Some(final_rows),
+    )
+    .expect("measured placed core signal in preamp");
+    let tie_rail_q = measure_term(
+        LineAxis::Y,
+        &LineTerm::RailRow("tie_row".into()),
+        g,
+        &res.drawn,
+        Some(final_rows),
+    )
+    .expect("measured tie rail in preamp");
+    assert_eq!(
+        reexported_q, tie_rail_q,
+        "{pdk} matched={matched} early={early_y}: logic tie rail must align exactly to core.signal"
+    );
+    assert_eq!(reexported_q, core.signal_quarter_nm);
+
+    // Collect finished preamp shapes (placed rows' shapes + routed parent shapes) as frozen child.
+    let mut shapes = final_rows.shapes.clone();
+    shapes.extend(res.drawn.shapes.iter().map(|(_, s)| s.clone()));
+    let bbox = Rect::bounding(shapes.iter().map(|s| s.rect)).expect("preamp bbox");
+
+    SolvedPreamp {
+        child: SolvedChild {
+            shapes,
+            bbox,
+            signal_quarter_nm: reexported_q,
+        },
+        fp_quarter_nm: core.fp_quarter_nm,
+        fn_quarter_nm: core.fn_quarter_nm,
+        early_quarter_nm: core.early_quarter_nm,
+        tie_rail_quarter_nm: tie_rail_q,
+        logic_gap_nm: actual_logic_gap,
     }
 }
 
@@ -2387,282 +3009,34 @@ fn solve_preamp_core(pdk: &str, matched: bool, early_y: i64) -> SolvedChild {
 fn adc_preamp_matched_and_mismatched_analogues_with_independent_early_both_pdks() {
     for pdk in PDKS {
         for matched in [true, false] {
-            let mut reexported_signals = Vec::new();
+            let expected_mid_q: i128 = if matched { 800 * 4 } else { 900 * 4 };
+            let mut solved_variants = Vec::new();
             // Vary `early` widely across runs (even extending the core's bbox far below/above!)
-            // and verify `midline(fp, fn)` and parent alignment to logic rail remain identical.
+            // and verify `early` moves independently while `fp`, `fn`, `midline(fp, fn)`, the
+            // whole-frame alignment to `logic.tie`, and the re-exported landmark stay intact!
             for early_y in [-800_i64, 800, 2600] {
-                let core = solve_preamp_core(pdk, matched, early_y);
-                let expected_core_mid_nm: i64 = if matched { 800 } else { 900 };
-                assert_eq!(
-                    core.signal_quarter_nm,
-                    i128::from(expected_core_mid_nm) * 4,
-                    "{pdk} matched={matched} early={early_y}: core midline(fp, fn)"
-                );
-                let frozen_core_fingerprint: Vec<(String, Rect, String)> = core
-                    .shapes
-                    .iter()
-                    .map(|s| (s.layer.clone(), s.rect, s.net.clone()))
-                    .collect();
-
-                // Build parent preamp placing the frozen core in frame `core` (x = 0, row `core_row`
-                // fixed at y_offset = 0) and a `logic` frame (x = 3400) with a movable `tie` rail
-                // above a `logic_bot` row (free gap below `tie`), aligning `tie` rail AND a
-                // re-exported `sig_out` wire to `core.signal`!
-                let core_transform = Transform {
-                    x: 0,
-                    y: 0,
-                    rotation: 0,
-                    mirror: false,
-                };
-                let (sig_axis, core_sig_placed) = placed_line_from_child(
-                    &core_transform,
-                    LineAxis::Y,
-                    core.signal_quarter_nm,
-                    "core_row",
-                    0,
-                    "core",
-                    0,
-                )
-                .expect("core signal landmark");
-                assert_eq!(sig_axis, LineAxis::Y);
-
-                let mut parent = empty_request(pdk);
-                add_net(&mut parent, "vss");
-                add_net(&mut parent, "tie");
-                add_net(&mut parent, "sig_bus");
-
-                // Initial logic frame: `tie` (600 nm tall, y = 200..800, centre 500) starts BELOW
-                // `expected_core_mid_nm` (800 or 900) so the free gap below `tie` must widen to
-                // bring `tie` up to `expected_core_mid_nm`!
-                let tie_rail = proto_shape("m1", "tie", (3400, 200, 5000, 800));
-                let logic_bot_rail = proto_shape("m1", "vss", (3400, -1700, 5000, -1100));
-                let mut rows_shapes: Vec<ShapeMessage> = core
-                    .shapes
-                    .iter()
-                    .map(|s| {
-                        add_net(&mut parent, &s.net);
-                        proto_shape(
-                            &s.layer,
-                            &s.net,
-                            (s.rect.x0, s.rect.y0, s.rect.x1, s.rect.y1),
-                        )
-                    })
-                    .collect();
-                let core_count = rows_shapes.len();
-                rows_shapes.push(tie_rail.clone());
-                rows_shapes.push(logic_bot_rail.clone());
-
-                let mut owners: Vec<placed::Owner> = (0..core_count)
-                    .map(|i| placed::Owner {
-                        shape: i32::try_from(i).expect("idx"),
-                        row: "core_row".into(),
-                        ..Default::default()
-                    })
-                    .collect();
-                owners.push(placed::Owner {
-                    shape: i32::try_from(core_count).expect("idx"),
-                    row: "tie_row".into(),
-                    ..Default::default()
-                });
-                owners.push(placed::Owner {
-                    shape: i32::try_from(core_count + 1).expect("idx"),
-                    row: "logic_bot".into(),
-                    ..Default::default()
-                });
-
-                let core_env = proto_rect(core.bbox.x0, core.bbox.y0, core.bbox.x1, core.bbox.y1);
-                let rows = placed::Rows {
-                    rows: vec![
-                        placed::Row {
-                            name: "core_row".into(),
-                            frame: "core".into(),
-                            offset: 0,
-                            envelope: MessageField::some(core_env.clone()),
-                            ..Default::default()
-                        },
-                        placed::Row {
-                            name: "tie_row".into(),
-                            frame: "logic".into(),
-                            offset: 100,
-                            envelope: MessageField::some(proto_rect(3400, 100, 5000, 900)),
-                            rail: MessageField::some(placed::Contact {
-                                name: "tie_row.rail".into(),
-                                shape: MessageField::some(tie_rail.clone()),
-                                region: MessageField::some(proto_rect(3400, 200, 5000, 800)),
-                                kind: EnumValue::from(placed::contact::Kind::RAIL),
-                                ..Default::default()
-                            }),
-                            ..Default::default()
-                        },
-                        placed::Row {
-                            name: "logic_bot".into(),
-                            frame: "logic".into(),
-                            offset: -1800,
-                            envelope: MessageField::some(proto_rect(3400, -1800, 5000, -1000)),
-                            rail: MessageField::some(placed::Contact {
-                                name: "logic_bot.rail".into(),
-                                shape: MessageField::some(logic_bot_rail.clone()),
-                                region: MessageField::some(proto_rect(3400, -1700, 5000, -1100)),
-                                kind: EnumValue::from(placed::contact::Kind::RAIL),
-                                ..Default::default()
-                            }),
-                            ..Default::default()
-                        },
-                    ],
-                    frames: vec![
-                        placed::Frame {
-                            name: "core".into(),
-                            rows: vec!["core_row".into()],
-                            offset: 0,
-                            envelope: MessageField::some(core_env.clone()),
-                            extent: MessageField::some(core_env),
-                            shapes: rows_shapes[..core_count].to_vec(),
-                            ..Default::default()
-                        },
-                        placed::Frame {
-                            name: "logic".into(),
-                            rows: vec!["tie_row".into(), "logic_bot".into()],
-                            offset: 3400,
-                            envelope: MessageField::some(proto_rect(3400, -1800, 5000, 900)),
-                            extent: MessageField::some(proto_rect(3400, -1800, 5000, 900)),
-                            shapes: vec![tie_rail.clone(), logic_bot_rail.clone()],
-                            ..Default::default()
-                        },
-                    ],
-                    pins: vec![placed::Pin {
-                        name: "tie_row.rail".into(),
-                        shape: MessageField::some(tie_rail.clone()),
-                        ..Default::default()
-                    }],
-                    anchors: vec![placed::Anchor {
-                        name: "tie_row.rail".into(),
-                        row: "tie_row".into(),
-                        ..Default::default()
-                    }],
-                    owners,
-                    shapes: rows_shapes.clone(),
-                    least: vec![1100],
-                    stated: vec![proto_gap(1100, true)],
-                    frame_gaps: vec![proto_gap(800, true)],
-                    align: MessageField::some(placed::Align {
-                        align: Some(ProtoAlign::Links(Box::new(placed::align::Links {
-                            links: vec![placed::align::Link {
-                                frame: 1,
-                                reference: 0,
-                                row: "logic_bot".into(),
-                                ref_row: "core_row".into(),
-                                ..Default::default()
-                            }],
-                            ..Default::default()
-                        }))),
-                        ..Default::default()
-                    }),
-                    ..Default::default()
-                };
-                let p = parent.placed.get_or_insert_default();
-                p.native_rows = MessageField::some(rows);
-                p.shapes = rows_shapes;
-                p.extent = MessageField::some(proto_rect(
-                    core.bbox.x0.min(3400),
-                    core.bbox.y0.min(-1800),
-                    core.bbox.x1.max(5000),
-                    core.bbox.y1.max(900),
-                ));
-
-                // Re-exported parent output wire on m2 coming from `tie_row.rail`.
-                add_pin_with_source(
-                    &mut parent,
-                    "p_tie",
-                    "tie_row.rail",
-                    "tie",
-                    "m1",
-                    (3400, 200, 5000, 800),
-                );
-                add_via(&mut parent, "v_tie", "m1", "m2", Some("p_tie"), None);
-                add_boundary(&mut parent, "b_sig", BoundarySide::RIGHT, "m2");
-                add_segment(
-                    &mut parent,
-                    "sig_out",
-                    "m2",
-                    "v_tie",
-                    "b_sig",
-                    Direction::RIGHT,
-                    0,
-                );
-
-                // Bind core landmark, logic `tie` rail, and re-exported `sig_out` to `expected_core_mid_nm`.
-                parent.placed.get_or_insert_default().bound_lines = vec![
-                    bound_single(
-                        "core_signal",
-                        LineAxis::Y,
-                        expected_core_mid_nm,
-                        term_placed(
-                            &core_sig_placed.row,
-                            &core_sig_placed.frame,
-                            core_sig_placed.local_quarter_nm,
-                        ),
-                    ),
-                    bound_single(
-                        "logic_tie",
-                        LineAxis::Y,
-                        expected_core_mid_nm,
-                        term_rail("tie_row"),
-                    ),
-                    bound_single(
-                        "reexported_signal",
-                        LineAxis::Y,
-                        expected_core_mid_nm,
-                        term_segment("sig_out"),
-                    ),
-                ];
-
-                let res = lower_and_verify(&parent).unwrap_or_else(|e| {
-                    panic!("{pdk} matched={matched} early={early_y}: parent preamp failed: {e:?}")
-                });
-                assert_eq!(
-                    res.verified[0].measured_quarter_nm,
-                    i128::from(expected_core_mid_nm) * 4
-                );
-                assert_eq!(
-                    res.verified[1].measured_quarter_nm,
-                    i128::from(expected_core_mid_nm) * 4
-                );
-                assert_eq!(
-                    res.verified[2].measured_quarter_nm,
-                    i128::from(expected_core_mid_nm) * 4
-                );
-
-                // Confirm child core shapes were NEVER modified (child solve never reopened!).
-                let final_rows = res.final_rows.as_ref().expect("final rows");
-                let core_frame = final_rows
-                    .frames
-                    .iter()
-                    .find(|f| f.name == "core")
-                    .expect("core frame");
-                let parent_core_shapes: Vec<(String, Rect, String)> = core_frame
-                    .shapes
-                    .iter()
-                    .map(|s| (s.layer.clone(), s.rect, s.net.clone()))
-                    .collect();
-                assert_eq!(
-                    parent_core_shapes, frozen_core_fingerprint,
-                    "{pdk} matched={matched} early={early_y}: child core must stay rigidly frozen"
-                );
-                // Re-export parent's `sig_out` coordinate and confirm invariance across `early_y`!
-                let reexported = measure_term(
-                    LineAxis::Y,
-                    &LineTerm::Segment("sig_out".into()),
-                    parent.graph.as_option().expect("graph"),
-                    &res.drawn,
-                    Some(final_rows),
-                )
-                .expect("re-exported signal");
-                reexported_signals.push(reexported);
+                let preamp = solve_preamp(pdk, matched, early_y);
+                assert_eq!(preamp.early_quarter_nm, i128::from(early_y) * 4);
+                assert_eq!(preamp.child.signal_quarter_nm, expected_mid_q);
+                assert_eq!(preamp.tie_rail_quarter_nm, expected_mid_q);
+                assert_eq!(preamp.logic_gap_nm, 1100);
+                solved_variants.push(preamp);
             }
-            assert!(
-                reexported_signals.windows(2).all(|w| w[0] == w[1]),
-                "{pdk} matched={matched}: varying `early` must not shift re-exported `signal`: {reexported_signals:?}"
+            // Confirm `early` actually varied while `fp`, `fn`, and re-exported `signal` stayed constant.
+            assert_ne!(
+                solved_variants[0].early_quarter_nm,
+                solved_variants[1].early_quarter_nm
             );
+            assert_ne!(
+                solved_variants[1].early_quarter_nm,
+                solved_variants[2].early_quarter_nm
+            );
+            for w in solved_variants.windows(2) {
+                assert_eq!(w[0].fp_quarter_nm, w[1].fp_quarter_nm);
+                assert_eq!(w[0].fn_quarter_nm, w[1].fn_quarter_nm);
+                assert_eq!(w[0].child.signal_quarter_nm, w[1].child.signal_quarter_nm);
+                assert_eq!(w[0].tie_rail_quarter_nm, w[1].tie_rail_quarter_nm);
+            }
         }
     }
 }
@@ -2712,304 +3086,411 @@ fn solve_simple_stage(pdk: &str, stage_name: &str, signal_y_nm: i64) -> SolvedCh
 #[test]
 fn four_stage_comparator_analogue_switch_preamp_latch_pump_both_pdks() {
     for pdk in PDKS {
+        let tech = Tech::new(request_testing::descriptor(pdk)).expect("tech");
+        let grid = tech.grid();
+
+        // First exercise exact `(a - b) / 4` fractional alignment on the PDK grid:
+        //   - Compatible fractional landmarks (410 quarter-nm = 102.5 nm vs
+        //     390 quarter-nm = 97.5 nm on a 5 nm grid) align with a legal 5 nm shift!
+        //   - Incompatible fractional landmarks (410 vs 400 on a 5 nm grid) are refused
+        //     without rounding, naming both occurrences, values, and grid!
+        {
+            let shift = exact_align_shift_nm("XS.signal", 410, "XA.signal", 390, grid)
+                .expect("410 vs 390 aligns with 5 nm shift on 5 nm grid");
+            assert_eq!(shift, 5, "{pdk}: (410 - 390) / 4 == 5 nm");
+
+            // End-to-end check: two aligned frames with fractional landmarks `a = 410` and
+            // `b = 390` translated by `shift = +5 nm` agree at exact 410 quarter-nm (102.5 nm)
+            // and their midpoint with a complementary 390 quarter-nm line binds cleanly to 100 nm.
+            let mut frac_req = build_two_frame_middle_rail(pdk, "named", true, false);
+            frac_req.placed.get_or_insert_default().bound_lines = vec![bound_midpoint(
+                "fractional_aligned_mid",
+                LineAxis::Y,
+                100,
+                term_placed("", "", 390 + 4 * shift), // shifted frame landmark = 410 (102.5 nm)
+                term_placed("", "", 390),             // complementary 97.5 nm -> midpoint = 100 nm
+            )];
+            let frac_res = lower_and_verify(&frac_req)
+                .unwrap_or_else(|e| panic!("{pdk} compatible fractional alignment: {e:?}"));
+            assert_eq!(frac_res.verified[0].measured_quarter_nm, 400);
+
+            let bad_err = exact_align_shift_nm("XS.signal", 410, "XA.signal", 400, grid)
+                .expect_err("410 vs 400 cannot align on 5 nm grid");
+            assert!(
+                bad_err.contains("XS.signal")
+                    && bad_err.contains("XA.signal")
+                    && bad_err.contains("102.5 nm")
+                    && bad_err.contains("100 nm")
+                    && bad_err.contains(&format!("{grid} nm")),
+                "{pdk}: incompatible alignment diagnostic must name occurrences, values, and grid: {bad_err}"
+            );
+        }
+
         // Solve all 4 child stages ONCE (each child is frozen; parent NEVER reopens any child!):
         //   XS (switch): signal at child y = 400 nm
-        //   XA (preamp): mismatched core signal at child y = 900 nm
+        //   XA (actual parent preamp, mismatched variant!): re-exported aligned signal = 900 nm
         //   XL (latch):  signal at child y = 500 nm
         //   XC (pump):   signal at child y = 300 nm (plus an upper row `pump_top` above it!)
         let xs = solve_simple_stage(pdk, "xs", 400);
-        let xa = solve_preamp_core(pdk, false, 100); // mismatched core: signal = 900 nm
+        let xa_preamp = solve_preamp(pdk, false, 100);
+        let xa = &xa_preamp.child;
         let xl = solve_simple_stage(pdk, "xl", 500);
         let xc = solve_simple_stage(pdk, "xc", 300);
 
-        // Place all 4 stages so their `signal` landmarks are collinear at y_comp = 1200 nm:
-        //   XS placed at y_off = 800  (800 + 400 = 1200) in frame `xs` (frame 0, fixed!)
-        //   XA placed at y_off = 300  (300 + 900 = 1200) in frame `xa` (frame 1, linked to XS)
-        //   XL placed at y_off = 700  (700 + 500 = 1200) in frame `xl` (frame 2, linked to XA)
-        //   XC placed at y_off = 900  (900 + 300 = 1200) in frame `xc` (frame 3, linked to XL)
-        let y_comp = 1200_i64;
-        let build_comparator =
-            |signal_target: i64, upper_target: Option<i64>| -> lowering::Request {
-                let mut m = empty_request(pdk);
-                add_net(&mut m, "pump_hi");
-                add_net(&mut m, "comp_bus");
+        // Compute every stage's aligned vertical frame offset via exact `(a - b) / 4` alignment!
+        let xs_y = 800_i64;
+        let y_comp_q = xs.signal_quarter_nm + 4 * i128::from(xs_y);
+        assert_eq!(y_comp_q % 4, 0);
+        let y_comp = i64::try_from(y_comp_q / 4).expect("y_comp");
+        let xa_y = exact_align_shift_nm(
+            "XS.signal",
+            y_comp_q,
+            "XA.signal",
+            xa.signal_quarter_nm,
+            grid,
+        )
+        .expect("align XA to XS");
+        let xl_y = exact_align_shift_nm(
+            "XA.signal",
+            xa.signal_quarter_nm + 4 * i128::from(xa_y),
+            "XL.signal",
+            xl.signal_quarter_nm,
+            grid,
+        )
+        .expect("align XL to XA");
+        let xc_y = exact_align_shift_nm(
+            "XL.signal",
+            xl.signal_quarter_nm + 4 * i128::from(xl_y),
+            "XC.signal",
+            xc.signal_quarter_nm,
+            grid,
+        )
+        .expect("align XC to XL");
+        assert_eq!(y_comp, 1200);
+        assert_eq!((xs_y, xa_y, xl_y, xc_y), (800, 300, 700, 900));
 
-                let stage_specs: [(&str, &str, &SolvedChild, i64, i64); 4] = [
-                    ("xs", "xs_row", &xs, 0, 800),
-                    ("xa", "xa_row", &xa, 3400, 300),
-                    ("xl", "xl_row", &xl, 6800, 700),
-                    ("xc", "xc_row", &xc, 10200, 900),
-                ];
+        // Lay out horizontal frame offsets non-overlappingly from each stage's actual bbox.
+        let frame_gap = 1000_i64;
+        let xs_x = 0_i64;
+        let xa_x = xs_x + xs.bbox.x1 + frame_gap - xa.bbox.x0;
+        let xl_x = xa_x + xa.bbox.x1 + frame_gap - xl.bbox.x0;
+        let xc_x = xl_x + xl.bbox.x1 + frame_gap - xc.bbox.x0;
 
-                let mut all_shapes: Vec<ShapeMessage> = Vec::new();
-                let mut owners: Vec<placed::Owner> = Vec::new();
-                let mut rows_vec: Vec<placed::Row> = Vec::new();
-                let mut frames_vec: Vec<placed::Frame> = Vec::new();
-                let mut placed_signals: Vec<(&str, request::PlacedLine)> = Vec::new();
+        let build_comparator = |xa_signal_target: i64,
+                                upper_target: Option<i64>|
+         -> (
+            lowering::Request,
+            Vec<(&'static str, request::PlacedLine)>,
+        ) {
+            let mut m = empty_request(pdk);
+            add_net(&mut m, "pump_hi");
+            add_net(&mut m, "comp_bus");
 
-                for (frame_name, row_name, child, fx, ry) in &stage_specs {
-                    let mut frame_shapes = Vec::new();
-                    for s in &child.shapes {
-                        add_net(&mut m, &s.net);
-                        let shifted = shift_shape(s, *fx, *ry);
-                        let msg = proto_shape(
-                            &shifted.layer,
-                            &shifted.net,
-                            (
-                                shifted.rect.x0,
-                                shifted.rect.y0,
-                                shifted.rect.x1,
-                                shifted.rect.y1,
-                            ),
-                        );
-                        owners.push(placed::Owner {
-                            shape: i32::try_from(all_shapes.len()).expect("idx"),
-                            row: (*row_name).into(),
-                            ..Default::default()
-                        });
-                        all_shapes.push(msg.clone());
-                        frame_shapes.push(msg);
-                    }
-                    let env = shift_rect(child.bbox, *fx, *ry);
-                    let env_msg = proto_rect(env.x0, env.y0, env.x1, env.y1);
-                    let (_, sig_pl) = placed_line_from_child(
-                        &Transform {
-                            x: *fx,
-                            y: *ry,
-                            rotation: 0,
-                            mirror: false,
-                        },
-                        LineAxis::Y,
-                        child.signal_quarter_nm,
-                        row_name,
-                        *ry,
-                        frame_name,
-                        *fx,
-                    )
-                    .expect("stage landmark");
-                    placed_signals.push((frame_name, sig_pl));
+            let stage_specs: [(&'static str, &'static str, &SolvedChild, i64, i64); 4] = [
+                ("xs", "xs_row", &xs, xs_x, xs_y),
+                ("xa", "xa_row", xa, xa_x, xa_y),
+                ("xl", "xl_row", &xl, xl_x, xl_y),
+                ("xc", "xc_row", &xc, xc_x, xc_y),
+            ];
 
-                    if *frame_name == "xc" {
-                        // Upper row `pump_top` sits above `xc_row` in frame `xc` (top-to-bottom order).
-                        let top_y0 = env.y1 + 600;
-                        let top_rail = proto_shape(
-                            "m1",
-                            "pump_hi",
-                            (*fx, top_y0 + 100, *fx + 1200, top_y0 + 300),
-                        );
-                        owners.push(placed::Owner {
-                            shape: i32::try_from(all_shapes.len()).expect("idx"),
-                            row: "pump_top".into(),
-                            ..Default::default()
-                        });
-                        all_shapes.push(top_rail.clone());
-                        frame_shapes.push(top_rail.clone());
-                        rows_vec.push(placed::Row {
-                            name: "pump_top".into(),
-                            frame: "xc".into(),
-                            offset: top_y0,
-                            envelope: MessageField::some(proto_rect(
-                                *fx,
-                                top_y0,
-                                *fx + 1200,
-                                top_y0 + 400,
-                            )),
-                            rail: MessageField::some(placed::Contact {
-                                name: "pump_top.rail".into(),
-                                shape: MessageField::some(top_rail),
-                                region: MessageField::some(proto_rect(
-                                    *fx,
-                                    top_y0 + 100,
-                                    *fx + 1200,
-                                    top_y0 + 300,
-                                )),
-                                kind: EnumValue::from(placed::contact::Kind::RAIL),
-                                ..Default::default()
-                            }),
-                            ..Default::default()
-                        });
-                        rows_vec.push(placed::Row {
-                            name: (*row_name).into(),
-                            frame: (*frame_name).into(),
-                            offset: *ry,
-                            envelope: MessageField::some(env_msg),
-                            ..Default::default()
-                        });
-                        let frame_env = proto_rect(
-                            env.x0.min(*fx),
-                            env.y0,
-                            env.x1.max(*fx + 1200),
-                            top_y0 + 400,
-                        );
-                        frames_vec.push(placed::Frame {
-                            name: "xc".into(),
-                            rows: vec!["pump_top".into(), "xc_row".into()],
-                            offset: *fx,
-                            envelope: MessageField::some(frame_env.clone()),
-                            extent: MessageField::some(frame_env),
-                            shapes: frame_shapes,
-                            ..Default::default()
-                        });
-                    } else {
-                        rows_vec.push(placed::Row {
-                            name: (*row_name).into(),
-                            frame: (*frame_name).into(),
-                            offset: *ry,
-                            envelope: MessageField::some(env_msg.clone()),
-                            ..Default::default()
-                        });
-                        frames_vec.push(placed::Frame {
-                            name: (*frame_name).into(),
-                            rows: vec![(*row_name).into()],
-                            offset: *fx,
-                            envelope: MessageField::some(env_msg.clone()),
-                            extent: MessageField::some(env_msg),
-                            shapes: frame_shapes,
-                            ..Default::default()
-                        });
-                    }
-                }
+            let mut all_shapes: Vec<ShapeMessage> = Vec::new();
+            let mut owners: Vec<placed::Owner> = Vec::new();
+            let mut rows_vec: Vec<placed::Row> = Vec::new();
+            let mut frames_vec: Vec<placed::Frame> = Vec::new();
+            let mut max_x1 = 0_i64;
 
-                let rows = placed::Rows {
-                    rows: rows_vec,
-                    frames: frames_vec,
-                    owners,
-                    shapes: all_shapes.clone(),
-                    least: vec![600],
-                    stated: vec![proto_gap(600, true)],
-                    frame_gaps: vec![proto_gap(400, true); 3],
-                    align: MessageField::some(placed::Align {
-                        align: Some(ProtoAlign::Links(Box::new(placed::align::Links {
-                            links: vec![
-                                placed::align::Link {
-                                    frame: 1,
-                                    reference: 0,
-                                    row: "xa_row".into(),
-                                    ref_row: "xs_row".into(),
-                                    ..Default::default()
-                                },
-                                placed::align::Link {
-                                    frame: 2,
-                                    reference: 1,
-                                    row: "xl_row".into(),
-                                    ref_row: "xa_row".into(),
-                                    ..Default::default()
-                                },
-                                placed::align::Link {
-                                    frame: 3,
-                                    reference: 2,
-                                    row: "xc_row".into(),
-                                    ref_row: "xl_row".into(),
-                                    ..Default::default()
-                                },
-                            ],
-                            ..Default::default()
-                        }))),
+            for (frame_name, row_name, child, fx, ry) in &stage_specs {
+                let mut frame_shapes = Vec::new();
+                for s in &child.shapes {
+                    add_net(&mut m, &s.net);
+                    let shifted = shift_shape(s, *fx, *ry);
+                    let msg = proto_shape(
+                        &shifted.layer,
+                        &shifted.net,
+                        (
+                            shifted.rect.x0,
+                            shifted.rect.y0,
+                            shifted.rect.x1,
+                            shifted.rect.y1,
+                        ),
+                    );
+                    owners.push(placed::Owner {
+                        shape: i32::try_from(all_shapes.len()).expect("idx"),
+                        row: (*row_name).into(),
                         ..Default::default()
-                    }),
+                    });
+                    all_shapes.push(msg.clone());
+                    frame_shapes.push(msg);
+                }
+                let env = shift_rect(child.bbox, *fx, *ry);
+                let env_msg = proto_rect(env.x0, env.y0, env.x1, env.y1);
+                max_x1 = max_x1.max(env.x1);
+
+                if *frame_name == "xc" {
+                    let top_y0 = env.y1 + 600;
+                    let top_x0 = env.x0;
+                    let top_x1 = env.x1.max(env.x0 + 1200);
+                    max_x1 = max_x1.max(top_x1);
+                    let top_rail = proto_shape(
+                        "m1",
+                        "pump_hi",
+                        (top_x0, top_y0 + 100, top_x1, top_y0 + 300),
+                    );
+                    owners.push(placed::Owner {
+                        shape: i32::try_from(all_shapes.len()).expect("idx"),
+                        row: "pump_top".into(),
+                        ..Default::default()
+                    });
+                    all_shapes.push(top_rail.clone());
+                    frame_shapes.push(top_rail.clone());
+                    rows_vec.push(placed::Row {
+                        name: "pump_top".into(),
+                        frame: "xc".into(),
+                        offset: top_y0,
+                        envelope: MessageField::some(proto_rect(
+                            top_x0,
+                            top_y0,
+                            top_x1,
+                            top_y0 + 400,
+                        )),
+                        rail: MessageField::some(placed::Contact {
+                            name: "pump_top.rail".into(),
+                            shape: MessageField::some(top_rail),
+                            region: MessageField::some(proto_rect(
+                                top_x0,
+                                top_y0 + 100,
+                                top_x1,
+                                top_y0 + 300,
+                            )),
+                            kind: EnumValue::from(placed::contact::Kind::RAIL),
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    });
+                    rows_vec.push(placed::Row {
+                        name: (*row_name).into(),
+                        frame: (*frame_name).into(),
+                        offset: *ry,
+                        envelope: MessageField::some(env_msg),
+                        ..Default::default()
+                    });
+                    let frame_env =
+                        proto_rect(env.x0.min(top_x0), env.y0, env.x1.max(top_x1), top_y0 + 400);
+                    frames_vec.push(placed::Frame {
+                        name: "xc".into(),
+                        rows: vec!["pump_top".into(), "xc_row".into()],
+                        offset: *fx,
+                        envelope: MessageField::some(frame_env.clone()),
+                        extent: MessageField::some(frame_env),
+                        shapes: frame_shapes,
+                        ..Default::default()
+                    });
+                } else {
+                    rows_vec.push(placed::Row {
+                        name: (*row_name).into(),
+                        frame: (*frame_name).into(),
+                        offset: *ry,
+                        envelope: MessageField::some(env_msg.clone()),
+                        ..Default::default()
+                    });
+                    frames_vec.push(placed::Frame {
+                        name: (*frame_name).into(),
+                        rows: vec![(*row_name).into()],
+                        offset: *fx,
+                        envelope: MessageField::some(env_msg.clone()),
+                        extent: MessageField::some(env_msg),
+                        shapes: frame_shapes,
+                        ..Default::default()
+                    });
+                }
+            }
+
+            let rows = placed::Rows {
+                rows: rows_vec,
+                frames: frames_vec,
+                owners,
+                shapes: all_shapes.clone(),
+                least: vec![600],
+                stated: vec![proto_gap(600, true)],
+                frame_gaps: vec![proto_gap(frame_gap, true); 3],
+                align: MessageField::some(placed::Align {
+                    align: Some(ProtoAlign::Links(Box::new(placed::align::Links {
+                        links: vec![
+                            placed::align::Link {
+                                frame: 1,
+                                reference: 0,
+                                row: "xa_row".into(),
+                                ref_row: "xs_row".into(),
+                                ..Default::default()
+                            },
+                            placed::align::Link {
+                                frame: 2,
+                                reference: 1,
+                                row: "xl_row".into(),
+                                ref_row: "xa_row".into(),
+                                ..Default::default()
+                            },
+                            placed::align::Link {
+                                frame: 3,
+                                reference: 2,
+                                row: "xc_row".into(),
+                                ref_row: "xl_row".into(),
+                                ..Default::default()
+                            },
+                        ],
+                        ..Default::default()
+                    }))),
                     ..Default::default()
-                };
-                let ext = Rect::bounding(all_shapes.iter().map(|s| {
-                    let r = s.rect.as_option().expect("rect");
-                    Rect::new(r.x0, r.y0, r.x1, r.y1)
-                }))
-                .expect("comparator extent");
-                let p = m.placed.get_or_insert_default();
-                p.native_rows = MessageField::some(rows);
-                p.shapes = all_shapes;
-                p.extent = MessageField::some(proto_rect(ext.x0, ext.y0, ext.x1, ext.y1));
-
-                // Top-level bus wire running right from a pin at x = 12400 to the right edge.
-                add_pin(
-                    &mut m,
-                    "bus_in",
-                    "comp_bus",
-                    "m2",
-                    (12400, 600, 13200, 1800),
-                );
-                add_boundary(&mut m, "bus_out", BoundarySide::RIGHT, "m2");
-                add_segment(
-                    &mut m,
-                    "comp_sig",
-                    "m2",
-                    "bus_in",
-                    "bus_out",
-                    Direction::RIGHT,
-                    0,
-                );
-
-                // Bind all 4 stages' signal landmarks + top-level `comp_sig` to `signal_target`.
-                let mut bound = Vec::new();
-                for (stage, pl) in placed_signals {
-                    bound.push(bound_single(
-                        &format!("{stage}_signal"),
-                        LineAxis::Y,
-                        signal_target,
-                        term_placed(&pl.row, &pl.frame, pl.local_quarter_nm),
-                    ));
-                }
-                bound.push(bound_single(
-                    "comparator_signal",
-                    LineAxis::Y,
-                    signal_target,
-                    term_segment("comp_sig"),
-                ));
-                if let Some(up_y) = upper_target {
-                    bound.push(bound_single(
-                        "pump_top_rail",
-                        LineAxis::Y,
-                        up_y,
-                        term_rail("pump_top"),
-                    ));
-                }
-                m.placed.get_or_insert_default().bound_lines = bound;
-                m
+                }),
+                ..Default::default()
             };
+            let ext = Rect::bounding(all_shapes.iter().map(|s| {
+                let r = s.rect.as_option().expect("rect");
+                Rect::new(r.x0, r.y0, r.x1, r.y1)
+            }))
+            .expect("comparator extent");
+            let p = m.placed.get_or_insert_default();
+            p.native_rows = MessageField::some(rows);
+            p.shapes = all_shapes;
+            p.extent = MessageField::some(proto_rect(ext.x0, ext.y0, ext.x1, ext.y1));
 
-        // Initial `pump_top` rail centre = `xc.bbox.y1 + 900 + 600 + 200`.
-        let initial_pump_top_centre = xc.bbox.y1 + 900 + 600 + 200;
+            // Top-level bus wire running right past XC to the right edge.
+            let bus_x0 = max_x1 + 1000;
+            add_pin(
+                &mut m,
+                "bus_in",
+                "comp_bus",
+                "m2",
+                (bus_x0, y_comp - 600, bus_x0 + 800, y_comp + 600),
+            );
+            add_boundary(&mut m, "bus_out", BoundarySide::RIGHT, "m2");
+            add_segment(
+                &mut m,
+                "comp_sig",
+                "m2",
+                "bus_in",
+                "bus_out",
+                Direction::RIGHT,
+                0,
+            );
 
-        // Case 1: Fixed comparator height (`y_comp = 1000`) ACCEPTED!
+            // Derive each stage's `PlacedLine` from the decoded rows.
+            let decoded_m = messages::request_of_message(&m).expect("decoded comparator");
+            let rows_ref = decoded_m.placed.native_rows.as_ref();
+            let mut placed_signals = Vec::new();
+            for (frame_name, row_name, child, fx, ry) in &stage_specs {
+                let (_, sig_pl) = placed_line_from_child(
+                    &Transform {
+                        x: *fx,
+                        y: *ry,
+                        rotation: 0,
+                        mirror: false,
+                    },
+                    LineAxis::Y,
+                    child.signal_quarter_nm,
+                    row_name,
+                    frame_name,
+                    rows_ref,
+                )
+                .expect("stage landmark");
+                placed_signals.push((*frame_name, sig_pl));
+            }
+
+            // Constrain **XA ALONE** (NEVER XS!) so alignment propagation from XS -> XA is
+            // genuinely tested by the solver!
+            let xa_pl = &placed_signals
+                .iter()
+                .find(|(s, _)| *s == "xa")
+                .expect("xa landmark")
+                .1;
+            let mut bound = vec![bound_single(
+                "xa_signal",
+                LineAxis::Y,
+                xa_signal_target,
+                term_placed(&xa_pl.row, &xa_pl.frame, xa_pl.local_quarter_nm),
+            )];
+            if let Some(up_y) = upper_target {
+                bound.push(bound_single(
+                    "pump_top_rail",
+                    LineAxis::Y,
+                    up_y,
+                    term_rail("pump_top"),
+                ));
+            }
+            m.placed.get_or_insert_default().bound_lines = bound;
+            (m, placed_signals)
+        };
+
+        let initial_pump_top_centre = xc.bbox.y1 + xc_y + 600 + 200;
+
+        // Case 1: Constrain XA alone to the fixed height anchored by XS (`y_comp = 1200`) ->
+        // passes, verifies, and ALL 4 stages stay collinear at `y_comp`!
         {
-            let req = build_comparator(y_comp, None);
+            let (req, placed_signals) = build_comparator(y_comp, None);
             let res = lower_and_verify(&req)
-                .unwrap_or_else(|e| panic!("{pdk} comparator fixed height accepted: {e:?}"));
-            assert_eq!(res.verified.len(), 5);
-            for v in &res.verified {
-                assert_eq!(v.measured_quarter_nm, i128::from(y_comp) * 4);
+                .unwrap_or_else(|e| panic!("{pdk} comparator XA at fixed XS height: {e:?}"));
+            assert_eq!(res.verified.len(), 1);
+            assert_eq!(res.verified[0].measured_quarter_nm, y_comp_q);
+            let final_rows = res.final_rows.as_ref().expect("final rows");
+            let g = req.graph.as_option().expect("graph");
+            for (stage, pl) in &placed_signals {
+                let measured = measure_term(
+                    LineAxis::Y,
+                    &LineTerm::Placed(pl.clone()),
+                    g,
+                    &res.drawn,
+                    Some(final_rows),
+                )
+                .expect("measure stage signal");
+                assert_eq!(
+                    measured, y_comp_q,
+                    "{pdk}: stage {stage} signal must remain aligned at {y_comp} nm"
+                );
             }
         }
 
-        // Case 2: Conflicting comparator height (`y_comp + 200 = 1200`) REJECTED with clear conflict!
+        // Case 2: Constrain XA ALONE to a conflicting height (`y_comp + 200`) with NO direct
+        // constraint on XS -> fails with a certified conflict explicitly identifying BOTH
+        // `xa_signal` AND the alignment linking XA to XS's fixed frame-0 anchor!
         {
-            let req = build_comparator(y_comp + 200, None);
+            let (req, _) = build_comparator(y_comp + 200, None);
             let (stopped, room) = room_for_failed(&req);
             let Failure::Constraint(cf) = failure_of(&stopped) else {
                 panic!(
-                    "{pdk}: conflicting comparator height must fail with certified conflict, got {:?}",
+                    "{pdk}: conflicting XA height must fail with certified conflict, got {:?}",
                     failure_of(&stopped)
                 );
             };
             let conflict = cf.conflict.as_ref().expect("certified conflict");
             assert!(
+                conflict.rows.iter().any(|r| r.reason.contains("xa_signal")),
+                "{pdk}: conflict must name XA's bound line: {:?}",
+                conflict.rows
+            );
+            assert!(
                 conflict
                     .rows
                     .iter()
-                    .any(|r| r.reason.contains("xs_signal") || r.reason.contains("signal")),
-                "{pdk}: conflict must name the fixed comparator signal line: {:?}",
+                    .any(|r| r.reason.contains("xs") && r.reason.contains("aligned")),
+                "{pdk}: conflict must explicitly identify the XS anchor / alignment linking XA to XS: {:?}",
+                conflict.rows
+            );
+            assert!(
+                !conflict.rows.iter().any(|r| r.reason.contains("xs_signal")),
+                "{pdk}: conflict must not rely on a direct constraint on XS: {:?}",
                 conflict.rows
             );
             assert!(
                 room.is_none_or(|r| r.gaps.is_none()),
-                "{pdk}: no gap can move fixed frame 0 comparator height"
+                "{pdk}: no gap can move XA past its fixed XS alignment anchor"
             );
         }
 
-        // Case 3: Feasible upper-row request (`pump_top` raised by +500 nm) ACCEPTED without
-        // reopening any child solve!
+        // Case 3: Feasible upper-row request (`pump_top` raised by +500 nm) alongside XA at
+        // `y_comp` -> ACCEPTED without reopening any child solve!
         {
             let target_upper = initial_pump_top_centre + 500;
-            let req = build_comparator(y_comp, Some(target_upper));
+            let (req, _) = build_comparator(y_comp, Some(target_upper));
             let res = lower_and_verify(&req)
                 .unwrap_or_else(|e| panic!("{pdk} comparator feasible upper row: {e:?}"));
             let dec = res
@@ -3017,13 +3498,11 @@ fn four_stage_comparator_analogue_switch_preamp_latch_pump_both_pdks() {
                 .as_ref()
                 .expect("raising pump_top widens XC's upper gap");
             assert_eq!(dec.gaps, vec![1100], "{pdk}: XC upper gap 600 -> 1100");
-            assert_eq!(res.verified.len(), 6);
+            assert_eq!(res.verified.len(), 2);
             assert_eq!(
-                res.verified[5].measured_quarter_nm,
+                res.verified[1].measured_quarter_nm,
                 i128::from(target_upper) * 4
             );
-            // Verify XC's child shapes were strictly rigid-translated by `(xc_frame.offset, xc_row.offset)`
-            // (parent only translates child frame/row; child solve is NEVER reopened!).
             let final_rows = res.final_rows.as_ref().expect("final rows");
             let xc_row = final_rows
                 .rows
@@ -3036,7 +3515,7 @@ fn four_stage_comparator_analogue_switch_preamp_latch_pump_both_pdks() {
                 .find(|f| f.name == "xc")
                 .expect("xc frame");
             assert_eq!(
-                xc_row.offset, 900,
+                xc_row.offset, xc_y,
                 "{pdk}: xc_row stayed at signal alignment"
             );
             let expected_xc_shapes: Vec<Shape> = xc
@@ -3054,13 +3533,38 @@ fn four_stage_comparator_analogue_switch_preamp_latch_pump_both_pdks() {
                 actual_xc_shapes, expected_xc_shapes,
                 "{pdk}: XC child shapes must remain untouched (child solve never reopened)"
             );
+            let xa_row = final_rows
+                .rows
+                .iter()
+                .find(|r| r.name == "xa_row")
+                .expect("xa_row");
+            let xa_frame = final_rows
+                .frames
+                .iter()
+                .find(|f| f.name == "xa")
+                .expect("xa frame");
+            let expected_xa_shapes: Vec<Shape> = xa
+                .shapes
+                .iter()
+                .map(|s| shift_shape(s, xa_frame.offset, xa_row.offset))
+                .collect();
+            let actual_xa_shapes: Vec<Shape> = final_rows
+                .owners
+                .iter()
+                .filter(|(_, owner)| owner.as_str() == "xa_row")
+                .map(|(s, _)| s.clone())
+                .collect();
+            assert_eq!(
+                actual_xa_shapes, expected_xa_shapes,
+                "{pdk}: XA parent preamp shapes must remain untouched (child solve never reopened)"
+            );
         }
 
         // Case 4: Infeasible upper-row request (`pump_top` pushed 300 nm BELOW its minimum gap floor)
         // REJECTED with clear conflict and no feasible room!
         {
             let impossible_upper = initial_pump_top_centre - 300;
-            let req = build_comparator(y_comp, Some(impossible_upper));
+            let (req, _) = build_comparator(y_comp, Some(impossible_upper));
             let (stopped, room) = room_for_failed(&req);
             let Failure::Constraint(cf) = failure_of(&stopped) else {
                 panic!(
@@ -3082,5 +3586,537 @@ fn four_stage_comparator_analogue_switch_preamp_latch_pump_both_pdks() {
                 "{pdk}: infeasible upper-row below floor has no room"
             );
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 8. Row-only PlacedLine anchoring in a later frame (before & after X movement,
+//    including 90°/270° quarter turns) on both PDKs
+// ---------------------------------------------------------------------------
+
+#[test]
+fn row_only_placed_line_in_later_frame_with_quarter_turns_and_frame_shift_both_pdks() {
+    for pdk in PDKS {
+        for rotation in [0, 90, 180, 270] {
+            for mirror in [false, true] {
+                let base = build_two_frame_middle_rail(pdk, "named", true, false);
+                let decoded = messages::request_of_message(&base).expect("decoded rows");
+                let rows_ref = decoded.placed.native_rows.as_ref();
+                // Place child on `right_mid` in later frame `right` (frame.offset = 3400,
+                // row.offset = 1600) with a non-zero local shift inside that frame!
+                let transform = Transform {
+                    x: 3400 + 250,
+                    y: 1600 + 100,
+                    rotation,
+                    mirror,
+                };
+                // Row-only reference (`frame = ""`) — MUST subtract `right.offset = 3400`
+                // on X (90°/270° turns) so `placed_line_from_child`, `placed_line_expr`,
+                // and `measure_placed_line` agree identically without double-counting!
+                let (parent_axis, row_only) = placed_line_from_child(
+                    &transform,
+                    LineAxis::Y,
+                    125 * 4,
+                    "right_mid",
+                    "",
+                    rows_ref,
+                )
+                .expect("row-only placed line");
+                assert!(row_only.frame.is_empty());
+
+                let initial_nm = match parent_axis {
+                    LineAxis::Y => (row_only.local_quarter_nm / 4) + 1600,
+                    LineAxis::X => (row_only.local_quarter_nm / 4) + 3400,
+                };
+
+                // (a) Before frame/row movement: binding to exact `initial_nm` draws without
+                //     moving frame `right` or double-counting its 3400 nm offset!
+                let mut at_initial = base.clone();
+                at_initial.placed.get_or_insert_default().bound_lines = vec![bound_single(
+                    "row_only_initial",
+                    parent_axis,
+                    initial_nm,
+                    term_placed(&row_only.row, &row_only.frame, row_only.local_quarter_nm),
+                )];
+                let res0 = lower_and_verify(&at_initial).unwrap_or_else(|e| {
+                    panic!("{pdk} rot={rotation} mirror={mirror} initial={initial_nm}: {e:?}")
+                });
+                assert!(
+                    res0.decision.is_none(),
+                    "{pdk} rot={rotation} mirror={mirror}: initial row-only line needs no movement"
+                );
+                assert_eq!(
+                    res0.verified[0].measured_quarter_nm,
+                    i128::from(initial_nm) * 4
+                );
+
+                // (b) After movement (+400 nm): on 90°/270° turns (`LineAxis::X`), frame `right`
+                //     moves horizontally from 3400 to 3800 nm; on 0°/180° (`LineAxis::Y`),
+                //     `right_mid` moves vertically from 1600 to 2000 nm!
+                let moved_nm = initial_nm + 400;
+                let mut shifted = base;
+                shifted.placed.get_or_insert_default().bound_lines = vec![bound_single(
+                    "row_only_shifted",
+                    parent_axis,
+                    moved_nm,
+                    term_placed(&row_only.row, &row_only.frame, row_only.local_quarter_nm),
+                )];
+                let res1 = lower_and_verify(&shifted).unwrap_or_else(|e| {
+                    panic!("{pdk} rot={rotation} mirror={mirror} shifted={moved_nm}: {e:?}")
+                });
+                let dec = res1
+                    .decision
+                    .as_ref()
+                    .expect("shifted row-only placed line moves frame/row");
+                match parent_axis {
+                    LineAxis::X => {
+                        assert_eq!(
+                            dec.frame_offsets.get("right").copied(),
+                            Some(3800),
+                            "{pdk} rot={rotation} mirror={mirror}: later frame right shifts 3400 -> 3800"
+                        );
+                    }
+                    LineAxis::Y => {
+                        assert_eq!(
+                            dec.row_offsets.get("right_mid").copied(),
+                            Some(2000),
+                            "{pdk} rot={rotation} mirror={mirror}: right_mid shifts 1600 -> 2000"
+                        );
+                    }
+                }
+                assert_eq!(
+                    res1.verified[0].measured_quarter_nm,
+                    i128::from(moved_nm) * 4
+                );
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 9. Construction-site-only mirror correspondences (site-supplied `about` pairs
+//    and site-supplied free centres across `sites_first`, `drawing`,
+//    `site_room_of`, and `needed_room`) on both PDKs
+// ---------------------------------------------------------------------------
+
+fn build_site_only_mirror_request(
+    pdk: &str,
+    free_gap: bool,
+    free_centre: bool,
+    cross_orbit: bool,
+    transform: CorrTransform,
+) -> lowering::Request {
+    let mut m = empty_request(pdk);
+    add_net(&mut m, "su");
+    add_net(&mut m, "sl");
+
+    // Two-row stack: `row_l` fixed at offset 0 (pins `pl`/`ql` y = 200..600, centre 400),
+    // `row_u` at offset 1600 (gap = 800, pins `pu`/`qu` y = 1800..2200, centre 2000).
+    let pu_shape = proto_shape("m1", "su", (200, 1800, 700, 2200));
+    let qu_shape = proto_shape("m2", "su", (1800, 1800, 2300, 2200));
+    let pl_shape = proto_shape("m1", "sl", (200, 200, 700, 600));
+    let ql_shape = proto_shape("m2", "sl", (1800, 200, 2300, 600));
+    let row_shapes = vec![
+        pu_shape.clone(),
+        qu_shape.clone(),
+        pl_shape.clone(),
+        ql_shape.clone(),
+    ];
+    let rows = placed::Rows {
+        rows: vec![
+            placed::Row {
+                name: "row_u".into(),
+                offset: 1600,
+                envelope: MessageField::some(proto_rect(0, 1600, 2500, 2400)),
+                ..Default::default()
+            },
+            placed::Row {
+                name: "row_l".into(),
+                offset: 0,
+                envelope: MessageField::some(proto_rect(0, 0, 2500, 800)),
+                ..Default::default()
+            },
+        ],
+        pins: vec![
+            placed::Pin {
+                name: "pu".into(),
+                shape: MessageField::some(pu_shape),
+                ..Default::default()
+            },
+            placed::Pin {
+                name: "qu".into(),
+                shape: MessageField::some(qu_shape),
+                ..Default::default()
+            },
+            placed::Pin {
+                name: "pl".into(),
+                shape: MessageField::some(pl_shape),
+                ..Default::default()
+            },
+            placed::Pin {
+                name: "ql".into(),
+                shape: MessageField::some(ql_shape),
+                ..Default::default()
+            },
+        ],
+        anchors: vec![
+            placed::Anchor {
+                name: "pu".into(),
+                row: "row_u".into(),
+                ..Default::default()
+            },
+            placed::Anchor {
+                name: "qu".into(),
+                row: "row_u".into(),
+                ..Default::default()
+            },
+            placed::Anchor {
+                name: "pl".into(),
+                row: "row_l".into(),
+                ..Default::default()
+            },
+            placed::Anchor {
+                name: "ql".into(),
+                row: "row_l".into(),
+                ..Default::default()
+            },
+        ],
+        owners: vec![
+            placed::Owner {
+                shape: 0,
+                row: "row_u".into(),
+                ..Default::default()
+            },
+            placed::Owner {
+                shape: 1,
+                row: "row_u".into(),
+                ..Default::default()
+            },
+            placed::Owner {
+                shape: 2,
+                row: "row_l".into(),
+                ..Default::default()
+            },
+            placed::Owner {
+                shape: 3,
+                row: "row_l".into(),
+                ..Default::default()
+            },
+        ],
+        shapes: row_shapes.clone(),
+        least: vec![800],
+        stated: vec![proto_gap(800, free_gap)],
+        ..Default::default()
+    };
+    let p = m.placed.get_or_insert_default();
+    p.native_rows = MessageField::some(rows);
+    p.shapes = row_shapes;
+    p.extent = MessageField::some(proto_rect(0, 0, 2500, 2400));
+
+    add_pin_with_source(&mut m, "pu", "pu", "su", "m1", (200, 1800, 700, 2200));
+    add_pin_with_source(&mut m, "qu", "qu", "su", "m2", (1800, 1800, 2300, 2200));
+    add_pin_with_source(&mut m, "pl", "pl", "sl", "m1", (200, 200, 700, 600));
+    add_pin_with_source(&mut m, "ql", "ql", "sl", "m2", (1800, 200, 2300, 600));
+    for net in ["su", "sl"] {
+        m.stated.push(statements_rust_proto::ledare::Statement {
+            kind: Some(
+                statements_rust_proto::ledare::__buffa::oneof::statement::Kind::SingleCuts(
+                    Box::new(parameters_rust_proto::ledare::SingleCuts {
+                        nets: vec![net.into()],
+                        why: Some("hold site vias at one cut for room parity".into()),
+                        ..Default::default()
+                    }),
+                ),
+            ),
+            ..Default::default()
+        });
+    }
+
+    let make_site = |site_name: &str, pin: &str, dst_pin: &str, slot: Option<&str>| {
+        let v1 = format!("{site_name}.direct.v");
+        let w1 = format!("{site_name}.direct.w");
+        let v2 = format!("{site_name}.staged.v");
+        let j2 = format!("{site_name}.staged.j");
+        let w2a = format!("{site_name}.staged.wa");
+        let w2b = format!("{site_name}.staged.wb");
+        let mk_bindings = |v: &str| {
+            slot.map(|s| {
+                vec![graph::SlotBinding {
+                    slot: s.into(),
+                    node: v.into(),
+                    ..Default::default()
+                }]
+            })
+            .unwrap_or_default()
+        };
+        graph::Site {
+            name: site_name.into(),
+            slots: slot.into_iter().map(String::from).collect(),
+            alternatives: vec![
+                graph::Alternative {
+                    name: "direct".into(),
+                    nodes: vec![request_testing::via(&v1, "m1", "m2", Some(pin), None)],
+                    segments: vec![graph::Segment {
+                        name: w1,
+                        layer: "m2".into(),
+                        start: v1.clone(),
+                        end: dst_pin.into(),
+                        direction: EnumValue::from(Direction::RIGHT),
+                        width: 0,
+                        ..Default::default()
+                    }],
+                    bindings: mk_bindings(&v1),
+                    preference_tier: 0,
+                    ..Default::default()
+                },
+                graph::Alternative {
+                    name: "staged".into(),
+                    nodes: vec![
+                        request_testing::via(&v2, "m1", "m2", Some(pin), None),
+                        request_testing::junction(&j2, "m2", false),
+                    ],
+                    segments: vec![
+                        graph::Segment {
+                            name: w2a,
+                            layer: "m2".into(),
+                            start: v2.clone(),
+                            end: j2.clone(),
+                            direction: EnumValue::from(Direction::RIGHT),
+                            width: 0,
+                            ..Default::default()
+                        },
+                        graph::Segment {
+                            name: w2b,
+                            layer: "m2".into(),
+                            start: j2,
+                            end: dst_pin.into(),
+                            direction: EnumValue::from(Direction::RIGHT),
+                            width: 0,
+                            ..Default::default()
+                        },
+                    ],
+                    bindings: mk_bindings(&v2),
+                    preference_tier: 1,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }
+    };
+
+    let mut site_u = make_site("site_u", "pu", "qu", cross_orbit.then_some("slot_u"));
+    let mut site_l = make_site("site_l", "pl", "ql", cross_orbit.then_some("slot_l"));
+
+    let mut pairs = Vec::new();
+    if cross_orbit {
+        // Cross-orbit slot pair: `site_u` and `site_l` are in distinct orbits, and `site_sym`
+        // has ZERO base pairs!
+        pairs.push(graph::Pair {
+            first: "slot_u".into(),
+            second: "slot_l".into(),
+            ..Default::default()
+        });
+    } else {
+        // Intra-orbit `site.images` pairs: `site_sym.pairs` is completely EMPTY in base!
+        let make_image = |from: &str, onto: &str| graph::SiteImage {
+            correspondence: "site_sym".into(),
+            site: onto.into(),
+            alternatives: vec![
+                graph::AlternativeImage {
+                    alternative: "direct".into(),
+                    image: "direct".into(),
+                    nodes: vec![graph::Pair {
+                        first: format!("{from}.direct.v"),
+                        second: format!("{onto}.direct.v"),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                graph::AlternativeImage {
+                    alternative: "staged".into(),
+                    image: "staged".into(),
+                    nodes: vec![
+                        graph::Pair {
+                            first: format!("{from}.staged.v"),
+                            second: format!("{onto}.staged.v"),
+                            ..Default::default()
+                        },
+                        graph::Pair {
+                            first: format!("{from}.staged.j"),
+                            second: format!("{onto}.staged.j"),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        site_u.images.push(make_image("site_u", "site_l"));
+        site_l.images.push(make_image("site_l", "site_u"));
+    }
+
+    let g = m.graph.get_or_insert_default();
+    g.sites.push(site_u);
+    g.sites.push(site_l);
+    g.correspondences.push(graph::Correspondence {
+        name: "site_sym".into(),
+        transform: EnumValue::from(transform),
+        about: MessageField::some(graph::Pair {
+            first: "pu".into(),
+            second: "pl".into(),
+            ..Default::default()
+        }),
+        pairs,
+        free: if free_centre {
+            vec![EnumValue::from(CorrAxis::Y)]
+        } else {
+            Vec::new()
+        },
+        ..Default::default()
+    });
+    m
+}
+
+#[test]
+fn site_only_mirror_correspondences_pairs_and_free_centres_both_pdks() {
+    for pdk in PDKS {
+        let site_mirror = |at_nm: i64| {
+            bound_mirror(
+                "site_mirror_y",
+                LineAxis::Y,
+                at_nm,
+                "site_my",
+                vec![lowering::MirrorSource {
+                    kind: Some(MirrorKind::Correspondence("site_sym".into())),
+                    ..Default::default()
+                }],
+            )
+        };
+
+        // (a) Site-supplied fixed `about` mirror pairs (intra-orbit `site.images`),
+        // (b) Site-supplied free-centre mirror (intra-orbit `site.images`), AND
+        // (c) Site-supplied free-centre mirror (cross-orbit slot pairs)!
+        for (tag, free_centre, cross_orbit) in [
+            ("intra_about", false, false),
+            ("intra_free", true, false),
+            ("cross_orbit_free", true, true),
+        ] {
+            // 1. Direct draw via `sites_first` (no row movement needed at y = 1200 nm).
+            let mut direct = build_site_only_mirror_request(
+                pdk,
+                true,
+                free_centre,
+                cross_orbit,
+                CorrTransform::MIRROR_Y,
+            );
+            direct.placed.get_or_insert_default().bound_lines = vec![site_mirror(1200)];
+            let res0 = lower_and_verify(&direct)
+                .unwrap_or_else(|e| panic!("{pdk}/{tag} direct draw: {e:?}"));
+            assert!(
+                res0.decision.is_none(),
+                "{pdk}/{tag}: y = 1200 draws directly via sites_first"
+            );
+            assert_eq!(res0.verified[0].measured_quarter_nm, 1200 * 4);
+
+            // 2. Row-moving draw (`sites_first` -> `Decision` -> `drawing`) at y = 1600 nm!
+            //    For `about`, pu centre moves 2000 -> 2800 (+800 nm -> gap 800 -> 1600).
+            //    For `free`, v_u.y + v_l.y = 3200 exceeds initial pin top sum 2200 + 600 = 2800,
+            //    so `row_u` MUST widen above 800!
+            let mut moving = build_site_only_mirror_request(
+                pdk,
+                true,
+                free_centre,
+                cross_orbit,
+                CorrTransform::MIRROR_Y,
+            );
+            moving.placed.get_or_insert_default().bound_lines = vec![site_mirror(1600)];
+            let res1 = lower_and_verify(&moving)
+                .unwrap_or_else(|e| panic!("{pdk}/{tag} moving draw: {e:?}"));
+            let dec = res1
+                .decision
+                .as_ref()
+                .expect("y = 1600 requires widening row_u gap");
+            assert_eq!(res1.verified[0].measured_quarter_nm, 1600 * 4);
+            assert!(
+                dec.gaps[0] > 800,
+                "{pdk}/{tag}: gap must widen past 800, got {:?}",
+                dec.gaps
+            );
+            if !free_centre {
+                assert_eq!(dec.gaps, vec![1600], "{pdk}/{tag}: exact about gap 1600");
+            }
+
+            // 3. `needed_room` on the free-gap request agrees with `sites_first` decision!
+            let needed = needed_room_for(&moving)
+                .unwrap_or_else(|| panic!("{pdk}/{tag}: needed_room returned None"));
+            let needed_gaps: Vec<i64> = needed
+                .gaps
+                .as_ref()
+                .expect("needed_room gaps")
+                .iter()
+                .map(|g| g.least)
+                .collect();
+            assert_eq!(
+                needed_gaps, dec.gaps,
+                "{pdk}/{tag}: needed_room must match sites_first decision gaps"
+            );
+
+            // 4. Pinned-gap conflict -> `site_room_of` recommends the exact same gap widening!
+            let mut pinned = build_site_only_mirror_request(
+                pdk,
+                false,
+                free_centre,
+                cross_orbit,
+                CorrTransform::MIRROR_Y,
+            );
+            pinned.placed.get_or_insert_default().bound_lines = vec![site_mirror(1600)];
+            let (_stopped, site_room) = room_for_failed(&pinned);
+            let site_room =
+                site_room.unwrap_or_else(|| panic!("{pdk}/{tag}: site_room_of returned None"));
+            let site_gaps: Vec<i64> = site_room
+                .gaps
+                .as_ref()
+                .expect("site_room_of gaps")
+                .iter()
+                .map(|g| g.least)
+                .collect();
+            assert_eq!(
+                site_gaps, dec.gaps,
+                "{pdk}/{tag}: site_room_of must match sites_first decision gaps"
+            );
+        }
+
+        // (d) Negative checks on site-only correspondences:
+        //     - HALF_TURN site-only correspondence -> Refused(Request)
+        let mut ht_site =
+            build_site_only_mirror_request(pdk, true, false, false, CorrTransform::HALF_TURN);
+        ht_site.placed.get_or_insert_default().bound_lines = vec![site_mirror(1200)];
+        let err = lower_and_verify(&ht_site).expect_err("site-only HALF_TURN rejected");
+        assert!(
+            matches!(
+                failure_of(&err),
+                Failure::Refused {
+                    kind: RefusedKind::Request,
+                    ..
+                }
+            ),
+            "{pdk}: expected Refused(Request) for site-only HALF_TURN, got {:?}",
+            failure_of(&err)
+        );
+
+        //     - Off-grid target on site-only correspondence -> Held::OffGrid
+        let mut off_site =
+            build_site_only_mirror_request(pdk, true, true, false, CorrTransform::MIRROR_Y);
+        off_site.placed.get_or_insert_default().bound_lines = vec![site_mirror(1203)];
+        let err = lower_and_verify(&off_site).expect_err("site-only off-grid target rejected");
+        assert!(
+            matches!(
+                failure_of(&err),
+                Failure::Constraint(cf) if cf.held == Some(Held::OffGrid)
+            ),
+            "{pdk}: expected Held::OffGrid for site-only 1203 nm, got {:?}",
+            failure_of(&err)
+        );
     }
 }
