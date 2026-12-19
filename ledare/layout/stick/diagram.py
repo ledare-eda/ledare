@@ -81,9 +81,8 @@ from typing import Any
 from google.protobuf import descriptor_pb2, message_factory, text_format
 from google.protobuf.message import Message
 
-from ledare.circuit import devices as circuit_devices
 from ledare.circuit.net_images import images
-from ledare.layout import cell_pb2
+from ledare.layout import cell_pb2, child_cells
 from ledare.layout.errors import LayoutError
 from ledare.layout.model import part_pb2
 from ledare.layout.routing.lowering import lowering_pb2
@@ -108,7 +107,6 @@ from ledare.layout.rows import placement_pb2
 from ledare.layout.stick import choices_pb2
 from ledare.layout.stick.expansion import expansion_pb2
 from ledare.pdk.pdk import Pdk
-from ledare.schematic.procedural import declarations_pb2
 from ledare.schematic.schematic import Block
 
 # The stages at which a diagram fails with a DiagramError, in order: the
@@ -824,66 +822,7 @@ def variant_files(
     `name_<pdk>_schematic_circuit` writes them; and its PDK's descriptor.
     Named `name`, which its diagnostics name."""
     package = schematic.package
-    module = schematic.module
-    port_names = {port.name for port in module.ports}
-    net_pin_counts: dict[str, int] = {}
-    for device in module.netlist.devices:
-        for _, net in circuit_devices.terminals(device):
-            net_pin_counts[net] = net_pin_counts.get(net, 0) + 1
-    for inst in module.netlist.instances:
-        for conn in inst.connections:
-            net_pin_counts[conn.net] = net_pin_counts.get(conn.net, 0) + 1
-    is_manufacturable = not schematic.ideal
-
-    group_order: list[str] = []
-    last_group: str | None = None
-    port_bindings: list[declarations_pb2.PortBinding] = []
-    for port in module.ports:
-        if port.group and last_group != port.group:
-            group_order.append(port.group)
-            last_group = port.group
-        elif not port.group:
-            last_group = None
-        is_no_connect = port.name in schematic.no_connect_ports or (
-            is_manufacturable
-            and not schematic.no_connect_ports
-            and net_pin_counts.get(port.name, 0) == 0
-        )
-        port_bindings.append(
-            declarations_pb2.PortBinding(
-                name=port.name,
-                no_connect=is_no_connect,
-                group=port.group,
-            )
-        )
-    instance_bindings: list[declarations_pb2.InstanceBinding] = []
-    for inst in sorted(module.netlist.instances, key=lambda item: item.name):
-        declared_open = schematic.open_pins.get(inst.name)
-        if declared_open is not None:
-            open_pins = [
-                declarations_pb2.OpenPin(pin=pin, net=net) for pin, net in declared_open
-            ]
-        elif is_manufacturable and not schematic.open_pins:
-            open_pins = [
-                declarations_pb2.OpenPin(pin=conn.port, net=conn.net)
-                for conn in sorted(inst.connections, key=lambda item: item.port)
-                if conn.net not in port_names and net_pin_counts.get(conn.net, 0) == 1
-            ]
-        else:
-            open_pins = []
-        instance_bindings.append(
-            declarations_pb2.InstanceBinding(
-                name=inst.name,
-                child_field=schematic.child_fields.get(inst.name, ""),
-                open_pins=open_pins,
-            )
-        )
-    bindings_msg = declarations_pb2.SchematicBindings(
-        module=module.name,
-        ports=port_bindings,
-        port_group_order=group_order,
-        instances=instance_bindings,
-    )
+    bindings_msg = child_cells.schematic_bindings_of(schematic)
     written = {
         "parameters": parameters.SerializeToString(deterministic=True),
         "circuit": package.SerializeToString(deterministic=True),

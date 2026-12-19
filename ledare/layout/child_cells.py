@@ -41,12 +41,105 @@ from typing import Any, Protocol
 
 from google.protobuf.message import Message
 
+from ledare.circuit import devices as circuit_devices
 from ledare.layout import cell_pb2, golden_pb2, physical_interface_pb2
 from ledare.layout.cell import Cell, from_library
 from ledare.layout.errors import LayoutError
 from ledare.layout.model import _physical_interface
 from ledare.pdk.pdk import Pdk
+from ledare.schematic.procedural import declarations_pb2
 from ledare.schematic.schematic import Block, Generator, Origin
+
+
+def schematic_bindings_of(schematic: Block) -> declarations_pb2.SchematicBindings:
+    """Builds deterministic, span-free `SchematicBindings` for `schematic`,
+    matching `script_circuit --bindings`."""
+    module = schematic.module
+    port_names = {port.name for port in module.ports}
+    net_pin_counts: dict[str, int] = {}
+    for device in module.netlist.devices:
+        for _, net in circuit_devices.terminals(device):
+            net_pin_counts[net] = net_pin_counts.get(net, 0) + 1
+    for inst in module.netlist.instances:
+        for conn in inst.connections:
+            net_pin_counts[conn.net] = net_pin_counts.get(conn.net, 0) + 1
+    is_manufacturable = not schematic.ideal
+
+    group_order: list[str] = []
+    last_group: str | None = None
+    port_bindings: list[declarations_pb2.PortBinding] = []
+    for port in module.ports:
+        if port.group and last_group != port.group:
+            group_order.append(port.group)
+            last_group = port.group
+        elif not port.group:
+            last_group = None
+        is_no_connect = port.name in schematic.no_connect_ports or (
+            is_manufacturable
+            and not schematic.no_connect_ports
+            and net_pin_counts.get(port.name, 0) == 0
+        )
+        port_bindings.append(
+            declarations_pb2.PortBinding(
+                name=port.name,
+                no_connect=is_no_connect,
+                group=port.group,
+            )
+        )
+    instance_bindings: list[declarations_pb2.InstanceBinding] = []
+    for inst in sorted(module.netlist.instances, key=lambda item: item.name):
+        declared_open = schematic.open_pins.get(inst.name)
+        if declared_open is not None:
+            open_pins = [
+                declarations_pb2.OpenPin(pin=pin, net=net) for pin, net in declared_open
+            ]
+        elif is_manufacturable and not schematic.open_pins:
+            open_pins = [
+                declarations_pb2.OpenPin(pin=conn.port, net=conn.net)
+                for conn in sorted(inst.connections, key=lambda item: item.port)
+                if conn.net not in port_names and net_pin_counts.get(conn.net, 0) == 1
+            ]
+        else:
+            open_pins = []
+        instance_bindings.append(
+            declarations_pb2.InstanceBinding(
+                name=inst.name,
+                child_field=schematic.child_fields.get(inst.name, ""),
+                open_pins=open_pins,
+            )
+        )
+    return declarations_pb2.SchematicBindings(
+        module=module.name,
+        ports=port_bindings,
+        port_group_order=group_order,
+        instances=instance_bindings,
+    )
+
+
+def schematic_bindings_digest(schematic: Block) -> str:
+    """SHA-256 hex digest of canonical `SchematicBindings` for `schematic`."""
+    return hashlib.sha256(
+        schematic_bindings_of(schematic).SerializeToString(deterministic=True)
+    ).hexdigest()
+
+
+def _verify_block_bindings_digest(
+    block: Block,
+    iface: physical_interface_pb2.PhysicalInterface | None,
+    label: str,
+) -> None:
+    """Rejects a checked interface whose `identity.bindings_digest` disagrees
+    with `block`'s canonical `SchematicBindings` (catching swapped occurrence
+    assignments or changed open-pin metadata on identical geometry)."""
+    if iface is None or iface.identity.unchecked or not iface.identity.bindings_digest:
+        return
+    actual = schematic_bindings_digest(block)
+    if actual != iface.identity.bindings_digest:
+        raise LayoutError(
+            f"{label}: checked interface bindings_digest "
+            f"{iface.identity.bindings_digest} does not match `{block.name}` "
+            f"SchematicBindings digest {actual}"
+        )
 
 
 def _label_of(child: ChildCell) -> str:
@@ -406,6 +499,7 @@ class ChildCells:
                 f"not of {block.name}, the module that the schematic made"
             )
         _validate_attached_interface(child, pdk_rules_digest=_pdk_rules_digest(pdk))
+        _verify_block_bindings_digest(block, child.physical_interface, _label_of(child))
         return self._made_of(child)
 
     def of_field(self, name: str, field: str, block: Block, pdk: Pdk) -> Cell:
@@ -908,6 +1002,7 @@ def _verify_nested_child_interfaces(
     actual grandchild contracts consumed when drawing `child_block` in process."""
     if iface is None or iface.identity.unchecked:
         return
+    _verify_block_bindings_digest(child_block, iface, label)
     pdk_rules_digest = _pdk_rules_digest(pdk)
     consumed_by_field: dict[str, tuple[str, str]] = {}
     for inst_name, grandchild in child_block.blocks.items():

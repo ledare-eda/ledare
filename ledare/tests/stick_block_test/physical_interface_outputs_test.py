@@ -83,6 +83,7 @@ class PhysicalInterfaceOutputsTest(unittest.TestCase):
         leaf_digest = _physical_interface.interface_digest(leaf_iface_bytes)
         self.assertEqual(leaf_rep.candidate_digest, leaf_digest)
         self.assertEqual(len(leaf_rep.bindings_digest), 64)
+        self.assertEqual(leaf_iface.identity.bindings_digest, leaf_rep.bindings_digest)
         self.assertEqual(leaf_ident.target_label, leaf_iface.identity.target_label)
         self.assertEqual(leaf_ident.pdk, "gf180mcuD")
         self.assertEqual(leaf_ident.interface_digest, leaf_digest)
@@ -109,6 +110,10 @@ class PhysicalInterfaceOutputsTest(unittest.TestCase):
         self.assertEqual(
             parent_rep.bindings_digest,
             hashlib.sha256(parent_bind_bytes).hexdigest(),
+        )
+        self.assertEqual(
+            parent_iface.identity.bindings_digest,
+            parent_rep.bindings_digest,
         )
         self.assertEqual(parent_ident.interface_digest, parent_digest)
         self.assertEqual(parent_ident.target_label, parent_iface.identity.target_label)

@@ -40,9 +40,11 @@ py_library(
         ":golden_py_pb2",
         ":physical_interface_py_pb2",
         "//ledare:parameters",
+        "//ledare/circuit",
         "//ledare/layout/model:physical_interface_extension",
         "//ledare/pdk",
         "//ledare/schematic",
+        "//ledare/schematic/procedural:declarations_py_pb2",
         "//third_party/python:protobuf",
     ],
 )
