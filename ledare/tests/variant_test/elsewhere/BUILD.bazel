@@ -925,15 +925,22 @@ py_test(
 
 # Physical interface child-override verification: `chain_replaced` overrides child `first`
 # with `stage_alt` while keeping `second` as `chain_fixture:stage`; both
-# LedareBlockInfo.children and block_layout's emit/validate actions bind the
-# overridden canonical label and published physical interface.
+# LedareBlockInfo.children and block_layout keep exact PDK key parity with
+# `physical_interface = None` for legacy layouts without checked declarations.
 block_physical_interfaces_test(
     name = "chain_replaced_physical_interfaces_info_test",
-    child_interfaces = {
-        "first": ["gf180mcuD=ledare/tests/variant_test/elsewhere/stage_alt_gf180mcuD_physical_interface.binpb"],
+    child_identities = {
+        "first": ["gf180mcuD=NONE"],
         "second": [
-            "gf180mcuD=ledare/tests/chain_fixture/stage_gf180mcuD_physical_interface.binpb",
-            "sky130A=ledare/tests/chain_fixture/stage_sky130A_physical_interface.binpb",
+            "gf180mcuD=NONE",
+            "sky130A=NONE",
+        ],
+    },
+    child_interfaces = {
+        "first": ["gf180mcuD=NONE"],
+        "second": [
+            "gf180mcuD=NONE",
+            "sky130A=NONE",
         ],
     },
     child_labels = {
@@ -948,13 +955,8 @@ physical_interface_actions_test(
     name = "chain_replaced_physical_interface_actions_test",
     bindings = "ledare/tests/variant_test/elsewhere/chain_replaced_gf180mcuD_bindings.binpb",
     candidate = "ledare/tests/variant_test/elsewhere/chain_replaced_gf180mcuD_interface_candidate.binpb",
-    expected_children = [
-        "first|@@//ledare/tests/variant_test/elsewhere:stage_alt|ledare/tests/variant_test/elsewhere/stage_alt_gf180mcuD_cells.binpb|ledare/tests/variant_test/elsewhere/stage_alt_gf180mcuD_physical_interface.binpb",
-        "second|@@//ledare/tests/chain_fixture:stage|ledare/tests/chain_fixture/stage_gf180mcuD_cells.binpb|ledare/tests/chain_fixture/stage_gf180mcuD_physical_interface.binpb",
-    ],
     label = "@@//ledare/tests/variant_test/elsewhere:chain_replaced",
     pdk = "gf180mcuD",
-    physical_interface = "ledare/tests/variant_test/elsewhere/chain_replaced_gf180mcuD_physical_interface.binpb",
     report = "ledare/tests/variant_test/elsewhere/chain_replaced_gf180mcuD_interface_report.binpb",
     target_under_test = ":chain_replaced_gf180mcuD_layout",
 )

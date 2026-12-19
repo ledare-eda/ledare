@@ -938,6 +938,7 @@ py_test(
         "//ledare/layout/stick/cases:fixture_goldens",
         "//ledare/pdk",
         "//ledare/pdk:testing",
+        "//ledare/schematic/procedural:declarations_py_pb2",
         "//ledare/schematic/procedural:testing",
         "//ledare/tests/chain_fixture:chain",
         "//ledare/tests/chain_fixture:chain_description",

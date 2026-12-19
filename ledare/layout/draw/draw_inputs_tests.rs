@@ -410,3 +410,98 @@ fn a_descriptor_sets_files_are_added_as_get_messages_added_them() {
         started.elapsed()
     );
 }
+
+#[test]
+fn child_binding_supports_legacy_two_part_and_checked_four_part_entries() {
+    use buffa::{Message, MessageField};
+    use cell_rust_proto::ledare::{Rect as RectMsg, cell};
+    use cell_tree::Tree;
+    use physical_interface_rust_proto::ledare::{InterfaceIdentity, PhysicalInterface};
+
+    let at = directory("child_binding_modes");
+    let lib_bytes = Library {
+        cells: vec![Cell {
+            name: "inv".to_string(),
+            body: Some(cell::Body::Geometry(Box::default())),
+            ..Default::default()
+        }],
+        top: "inv".to_string(),
+        pdk: "sky130A".to_string(),
+        ..Default::default()
+    }
+    .encode_to_vec();
+    let lib_path = at.join("inv.binpb");
+    std::fs::write(&lib_path, &lib_bytes).expect("written");
+
+    let child_arg = OsString::from(format!("//pkg:inv|{}", lib_path.display()));
+
+    // 2-part legacy binding (`field|target_label`) attaches field & target without interface.
+    let legacy_binding = OsString::from("drawn|//pkg:inv");
+    let mut legacy = children_of_with_bindings(std::slice::from_ref(&child_arg), &[legacy_binding])
+        .expect("2-part binding");
+    assert!(legacy.has_field_bindings());
+    assert_eq!(
+        legacy.of_field("X1", "drawn", "inv", "sky130A"),
+        Ok(0),
+        "field lookup must succeed"
+    );
+    assert!(legacy.of_field("X1", "other", "inv", "sky130A").is_err());
+
+    // 4-part checked binding (`field|target_label|interface|expected_identity`).
+    let tree = Tree::read(lib_bytes).expect("tree");
+    let fp = physical_interface::top_cell_fingerprint(&tree).expect("fingerprint");
+    let iface = PhysicalInterface {
+        format_version: physical_interface::FORMAT_VERSION,
+        semantics_version: physical_interface::SEMANTICS_VERSION,
+        identity: MessageField::some(InterfaceIdentity {
+            target_label: "//pkg:inv".to_string(),
+            top_cell: "inv".to_string(),
+            pdk: "sky130A".to_string(),
+            pdk_rules_digest: "pdk-rules".to_string(),
+            cell_fingerprint: fp,
+            declarations_digest: "decl".to_string(),
+            unchecked: false,
+            ..Default::default()
+        }),
+        outline: MessageField::some(RectMsg {
+            x0: 0,
+            y0: 0,
+            x1: 10,
+            y1: 10,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let expected = physical_interface::expected_identity_of(&iface).expect("expected identity");
+    let iface_path = at.join("inv_iface.binpb");
+    let expected_path = at.join("inv_expected.binpb");
+    std::fs::write(&iface_path, iface.encode_to_vec()).expect("iface");
+    std::fs::write(&expected_path, expected.encode_to_vec()).expect("expected");
+
+    let checked_binding = OsString::from(format!(
+        "drawn|//pkg:inv|{}|{}",
+        iface_path.display(),
+        expected_path.display()
+    ));
+    let mut checked =
+        children_of_with_bindings(std::slice::from_ref(&child_arg), &[checked_binding])
+            .expect("4-part binding");
+    assert_eq!(checked.of_field("X1", "drawn", "inv", "sky130A"), Ok(0));
+
+    // Count mismatch between --child-cells and --child-binding is refused.
+    assert!(
+        children_of_with_bindings(
+            std::slice::from_ref(&child_arg),
+            &[OsString::from("a|//x"), OsString::from("b|//y")]
+        )
+        .is_err()
+    );
+    // Malformed 3-part --child-binding is refused.
+    assert!(
+        children_of_with_bindings(
+            &[child_arg],
+            &[OsString::from("drawn|//pkg:inv|only_three")]
+        )
+        .is_err()
+    );
+}

@@ -57,6 +57,7 @@ py_library(
     visibility = ["//visibility:public"],
     deps = [
         ":choices_py_pb2",
+        "//ledare/circuit",
         "//ledare/circuit:net_images",
         "//ledare/layout:cells",
         "//ledare/layout:errors",

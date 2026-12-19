@@ -15,7 +15,7 @@ use std::fmt;
 use buffa::{EnumValue, Message, MessageField};
 use cell_box::{BboxError, bbox};
 use cell_fingerprint::FingerprintError;
-use cell_rust_proto::ledare::Rect as ProtoRect;
+use cell_rust_proto::ledare::{Rect as ProtoRect, cell};
 use cell_tree::Tree;
 use circuit_rust_proto::ledare::port;
 use geometry::Rect;
@@ -664,8 +664,11 @@ fn validate_designated(
 /// Rejects:
 /// - unsupported format or semantics versions,
 /// - malformed structure or invalid regions,
-/// - unchecked interfaces (`identity.unchecked == true`, including external GDS
-///   and unmigrated legacy projections),
+/// - any `ExternalGds` cell (`tree.external(0).is_some()`) or interface carrying
+///   `identity.external_gds`, regardless of `identity.unchecked`,
+/// - any non-`Geometry` top cell body,
+/// - unchecked interfaces (`identity.unchecked == true`, including unmigrated
+///   legacy projections),
 /// - target label, PDK, or top cell mismatches (against both `expected` and
 ///   `tree`),
 /// - stale cell fingerprints (verified against `cell_fingerprint::fingerprints`),
@@ -682,16 +685,26 @@ pub fn validate_child_interface(
         .as_option()
         .ok_or_else(|| InterfaceError::Malformed("missing identity".to_string()))?;
 
-    if identity.unchecked {
-        let detail = if identity.external_gds.as_option().is_some() {
-            "external GDS projection cannot be used as a checked child interface".to_string()
-        } else {
-            "legacy/unmigrated interface is unchecked and cannot satisfy a checked consumer"
-                .to_string()
-        };
+    if identity.external_gds.as_option().is_some() || tree.external(0).is_some() {
         return Err(InterfaceError::UncheckedInterface {
             target_label: identity.target_label.clone(),
-            detail,
+            detail: "external GDS projection cannot be used as a checked child interface"
+                .to_string(),
+        });
+    }
+    if !matches!(tree.message(0).body, Some(cell::Body::Geometry(_))) {
+        return Err(InterfaceError::Malformed(format!(
+            "top cell `{}` for {} must have Geometry body",
+            tree.name(0),
+            identity.target_label
+        )));
+    }
+    if identity.unchecked {
+        return Err(InterfaceError::UncheckedInterface {
+            target_label: identity.target_label.clone(),
+            detail:
+                "legacy/unmigrated interface is unchecked and cannot satisfy a checked consumer"
+                    .to_string(),
         });
     }
 
@@ -771,21 +784,33 @@ pub fn validate_child_interface(
 
 /// Publishing gate run by the separate validation action
 /// (`LedarePhysicalInterfaceValidate`): verifies `candidate` and `report`
-/// against the drawn `tree` (and optional `expected` identity), returning the
-/// canonical normalized [`PhysicalInterface`] ONLY on success.
+/// against the drawn `tree`, the current `pdk_rules_digest`, and optional
+/// `expected` identity, returning the canonical normalized [`PhysicalInterface`]
+/// ONLY on success.
 ///
-/// Always refuses:
-/// - external-GDS projections (whether `require_checked` is true or false),
-/// - any failed checked report (`report.checked && !report.passed`),
-/// - any unchecked interface when `require_checked` is true,
-/// - any identity, cell fingerprint, version, or structure mismatch.
+/// Unconditionally requires:
+/// - matching schema format and semantics versions,
+/// - valid canonical structure and non-empty regions,
+/// - `report.checked == true`, `report.passed == true`, and
+///   `!candidate.identity.unchecked`,
+/// - `cell::Body::Geometry` top cell (refusing `ExternalGds` and unset bodies),
+///   and `!candidate.identity.external_gds.is_set()`,
+/// - `report.candidate_digest == interface_digest(&normalized)` so any
+///   post-emission mutation to any candidate field is rejected,
+/// - `candidate.identity.pdk_rules_digest == pdk_rules_digest` (non-empty),
+/// - matching `top_cell`, `pdk`, `cell_fingerprint`, and optional `expected`.
 pub fn validate_for_publication(
     candidate: &PhysicalInterface,
     report: &InterfaceReport,
     tree: &Tree,
+    pdk_rules_digest: &str,
     expected: Option<&ExpectedInterfaceIdentity>,
-    require_checked: bool,
 ) -> Result<PhysicalInterface, InterfaceError> {
+    if pdk_rules_digest.is_empty() {
+        return Err(InterfaceError::Malformed(
+            "expected pdk_rules_digest must be non-empty".to_string(),
+        ));
+    }
     if report.format_version != FORMAT_VERSION {
         return Err(InterfaceError::UnsupportedFormatVersion {
             found: report.format_version,
@@ -826,6 +851,53 @@ pub fn validate_for_publication(
             detail: "external GDS projection is unchecked and cannot be published".to_string(),
         });
     }
+    if !matches!(tree.message(0).body, Some(cell::Body::Geometry(_))) {
+        return Err(InterfaceError::Malformed(format!(
+            "top cell `{}` for {} must have Geometry body",
+            tree.name(0),
+            cand_id.target_label
+        )));
+    }
+
+    if cand_id.unchecked || !report.checked {
+        return Err(InterfaceError::UncheckedInterface {
+            target_label: cand_id.target_label.clone(),
+            detail: "interface publication requires checked=true and unchecked=false".to_string(),
+        });
+    }
+    if !report.passed {
+        return Err(InterfaceError::ReportRejected(format!(
+            "interface checks failed for {}: {}",
+            cand_id.target_label, report.summary
+        )));
+    }
+
+    let actual_digest = interface_digest(&normalized);
+    if report.candidate_digest.is_empty() {
+        return Err(InterfaceError::ReportRejected(format!(
+            "report for {} is missing candidate_digest",
+            cand_id.target_label
+        )));
+    }
+    if report.candidate_digest != actual_digest {
+        return Err(InterfaceError::ReportRejected(format!(
+            "report candidate_digest {} for {} does not match candidate interface_digest {}",
+            report.candidate_digest, cand_id.target_label, actual_digest
+        )));
+    }
+
+    if cand_id.pdk_rules_digest.is_empty() {
+        return Err(InterfaceError::IdentityMismatch(format!(
+            "candidate for {} is missing pdk_rules_digest",
+            cand_id.target_label
+        )));
+    }
+    if cand_id.pdk_rules_digest != pdk_rules_digest {
+        return Err(InterfaceError::IdentityMismatch(format!(
+            "candidate pdk_rules_digest {} for {} does not match current PDK descriptor digest {}",
+            cand_id.pdk_rules_digest, cand_id.target_label, pdk_rules_digest
+        )));
+    }
 
     if tree.library().top != cand_id.top_cell {
         return Err(InterfaceError::IdentityMismatch(format!(
@@ -846,40 +918,6 @@ pub fn validate_for_publication(
         return Err(InterfaceError::IdentityMismatch(format!(
             "candidate cell_fingerprint {} does not match library fingerprint {}",
             cand_id.cell_fingerprint, actual_fingerprint
-        )));
-    }
-
-    if require_checked {
-        if cand_id.unchecked || !report.checked {
-            return Err(InterfaceError::UncheckedInterface {
-                target_label: cand_id.target_label.clone(),
-                detail: "checked interface publication requires checked=true and unchecked=false"
-                    .to_string(),
-            });
-        }
-        if !report.passed {
-            return Err(InterfaceError::ReportRejected(format!(
-                "interface checks failed for {}: {}",
-                cand_id.target_label, report.summary
-            )));
-        }
-    } else if report.checked {
-        if cand_id.unchecked {
-            return Err(InterfaceError::ReportRejected(format!(
-                "checked report for {} cannot accompany an unchecked candidate interface",
-                cand_id.target_label
-            )));
-        }
-        if !report.passed {
-            return Err(InterfaceError::ReportRejected(format!(
-                "interface checks failed for {}: {}",
-                cand_id.target_label, report.summary
-            )));
-        }
-    } else if !cand_id.unchecked {
-        return Err(InterfaceError::ReportRejected(format!(
-            "unchecked report for {} cannot publish a checked candidate interface",
-            cand_id.target_label
         )));
     }
 
@@ -908,7 +946,6 @@ pub fn validate_for_publication(
                 cand_id.cell_fingerprint, expected.cell_fingerprint
             )));
         }
-        let actual_digest = interface_digest(&normalized);
         if actual_digest != expected.interface_digest {
             return Err(InterfaceError::IdentityMismatch(format!(
                 "candidate interface_digest {} does not match expected {}",
@@ -1023,12 +1060,14 @@ pub fn project_external_gds(
         ..Default::default()
     };
 
+    let candidate_digest = interface_digest(&iface);
     let report = InterfaceReport {
         format_version: FORMAT_VERSION,
         semantics_version: SEMANTICS_VERSION,
         identity: MessageField::some(identity),
         passed: false,
         checked: false,
+        candidate_digest,
         summary: format!(
             "unchecked ExternalGds projection of cell `{gds_cell}` (sha256:{gds_digest}); \
              cannot establish grouping, internal wiring, or provenance"
@@ -1102,7 +1141,10 @@ fn clear_unknown_fields_identity(identity: &mut InterfaceIdentity) {
     }
 }
 
-fn clear_unknown_fields_interface(iface: &mut PhysicalInterface) {
+/// Strips all protobuf unknown fields recursively from `iface` without
+/// normalizing regions so raw declaration hashing cannot fail on invalid
+/// regions.
+pub fn clear_unknown_fields_interface(iface: &mut PhysicalInterface) {
     iface.__buffa_unknown_fields.clear();
     if let Some(identity) = iface.identity.as_option_mut() {
         clear_unknown_fields_identity(identity);

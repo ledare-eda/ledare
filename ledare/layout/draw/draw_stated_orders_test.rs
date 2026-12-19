@@ -170,6 +170,7 @@ fn lowered(stated: Statement, after: bool, tag: &str) -> (Drawing, Inputs) {
         parameters: empty_parameters(),
         tech,
         package,
+        bindings: None,
         children: Children::new([]),
         subcells: Vec::new(),
         declarations,

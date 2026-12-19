@@ -12,7 +12,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:runfiles.bzl", _rlocationpath = "rlocationpath")
-load("//ledare/layout:layout.bzl", "LedareCellsInfo", "LedareCircuitInfo", "LedareExtractionInfo", "LedareLayoutInfo", "LedareLvsInfo", "block_layout", "extraction_result", "layout_extraction", "layout_gds", "layout_lvs", "layout_process", "layout_view")
+load("//ledare/layout:layout.bzl", "LedareCellsInfo", "LedareCircuitInfo", "LedareExtractionInfo", "LedareLayoutInfo", "LedareLvsInfo", "block_layout", "extraction_result", "layout_extraction", "layout_gds", "layout_lvs", "layout_output_files", "layout_process", "layout_view")
 load("//ledare/lint:pdk_names.bzl", "BLOCK_CODE")
 load("//ledare/schematic/procedural:script.bzl", "FINISH", "GENERATOR_FILE_ATTRS", "SCHEMATIC_KINDS", "generator_file_action", "generator_identity_action", "schematic_kind", "schematic_problems", "schematic_stem", "script_circuit_actions")
 load("//ledare/signoff/table:table.bzl", "signoff_table_binary", "signoff_table_consistency_test")
@@ -616,8 +616,9 @@ def _single_file(target):
     return files[0]
 
 _BlockCellsInfo = provider(
-    doc = """A block's cells and published physical interfaces on each process on
-which it has a layout, as its layout actions drew and validated them, which its
+    doc = """A block's cells, optional published physical interfaces, and optional
+producer-generated interface identity expectations on each process on which it
+has a layout, as its layout actions drew and validated them, which its
 `name_cells` gathers from its `name_<pdk>_gds` (LedareCellsInfo), for the layout
 actions of the blocks that place it (`_children_cells`). Keyed by canonical
 repository-qualified `label` so cross-repository blocks never collide.""",
@@ -625,10 +626,15 @@ repository-qualified `label` so cross-repository blocks never collide.""",
         "block": "The block's label, as its LedareBlockInfo's `block`.",
         "cells": """Dict from each of the block's processes to the File of
 its cells there, a binary Library; empty for a block without a layout.""",
+        "interface_identities": """Dict from each of the block's processes to
+the File of its producer-generated ExpectedInterfaceIdentity there, or None for
+a legacy layout without checked interface declarations; has the exact same PDK
+keys as `cells` (empty for a block without a layout).""",
         "label": "The canonical repository-qualified Label of this block or variant.",
         "physical_interfaces": """Dict from each of the block's processes to
-the File of its published PhysicalInterface there; has the exact same PDK keys
-as `cells` (empty for a block without a layout).""",
+the File of its published PhysicalInterface there, or None for a legacy layout
+without checked interface declarations; has the exact same PDK keys as `cells`
+(empty for a block without a layout).""",
     },
 )
 
@@ -642,13 +648,16 @@ def _block_cells_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     found = [target[LedareCellsInfo] for target in ctx.attr.gds]
     cells_map = {cells.pdk: cells.cells for cells in found}
-    interfaces_map = {cells.pdk: cells.physical_interface for cells in found if cells.physical_interface != None}
-    if sorted(cells_map.keys()) != sorted(interfaces_map.keys()):
-        fail("%s: cells PDKs %r do not match physical_interfaces PDKs %r" % (
-            info.label,
-            sorted(cells_map.keys()),
-            sorted(interfaces_map.keys()),
-        ))
+    interfaces_map = {cells.pdk: cells.physical_interface for cells in found}
+    identities_map = {cells.pdk: cells.interface_identity for cells in found}
+    for pdk_key in cells_map:
+        if (interfaces_map[pdk_key] == None) != (identities_map[pdk_key] == None):
+            fail("%s: PDK %s has mismatched physical_interface (%r) and interface_identity (%r)" % (
+                info.label,
+                pdk_key,
+                interfaces_map[pdk_key],
+                identities_map[pdk_key],
+            ))
     validations = [
         v
         for v in [_output_group_validation(ctx.attr.block)] + [
@@ -660,6 +669,7 @@ def _block_cells_impl(ctx):
     providers = [_BlockCellsInfo(
         block = info.block,
         cells = cells_map,
+        interface_identities = identities_map,
         label = info.label,
         physical_interfaces = interfaces_map,
     )]
@@ -1011,6 +1021,7 @@ def _children_of(targets, cells = [], circuits = []):
     """
     drawn = {found.label: found.cells for found in [target[_BlockCellsInfo] for target in cells]}
     drawn_interfaces = {found.label: found.physical_interfaces for found in [target[_BlockCellsInfo] for target in cells]}
+    drawn_identities = {found.label: found.interface_identities for found in [target[_BlockCellsInfo] for target in cells]}
     built = {found.label: found.circuits for found in [target[_BlockCircuitsInfo] for target in circuits]}
     built_symbols = {found.label: found.symbols for found in [target[_BlockCircuitsInfo] for target in circuits]}
     children = {}
@@ -1018,17 +1029,28 @@ def _children_of(targets, cells = [], circuits = []):
         info = target[LedareBlockInfo]
         child_cells = drawn.get(info.label, {})
         child_interfaces = drawn_interfaces.get(info.label, {})
-        if sorted(child_cells.keys()) != sorted(child_interfaces.keys()):
-            fail("%s: child `%s` cells PDKs %r != physical_interfaces PDKs %r" % (
+        child_identities = drawn_identities.get(info.label, {})
+        cell_keys = sorted(child_cells.keys())
+        if cell_keys != sorted(child_interfaces.keys()) or cell_keys != sorted(child_identities.keys()):
+            fail("%s: child `%s` has mismatched PDK keys (cells=%r, physical_interfaces=%r, interface_identities=%r)" % (
                 info.label,
                 field,
-                sorted(child_cells.keys()),
+                cell_keys,
                 sorted(child_interfaces.keys()),
+                sorted(child_identities.keys()),
             ))
+        for pdk_key in cell_keys:
+            if (child_interfaces[pdk_key] == None) != (child_identities[pdk_key] == None):
+                fail("%s: child `%s` on %s has mismatched physical_interface and interface_identity" % (
+                    info.label,
+                    field,
+                    pdk_key,
+                ))
         children[field] = struct(
             info = info,
             cells = child_cells,
             physical_interfaces = child_interfaces,
+            interface_identities = child_identities,
             circuits = built.get(info.label, {}),
             symbols = built_symbols.get(info.label, {}),
         )
@@ -5209,6 +5231,7 @@ def _ledare_block_impl(
         processes,
         layout,
         layout_edit,
+        interface_declarations,
         exceptions,
         unfinished,
         unsimulated,
@@ -5252,6 +5275,13 @@ def _ledare_block_impl(
     if simulation_stages < 1:
         fail("simulation_stages: %s's simulation_stages is %d, not a positive int" % (name, simulation_stages))
     spec = verification != None
+
+    if interface_declarations:
+        if not layout:
+            fail("interface_declarations: %s has no layout" % name)
+        unknown = [p for p in interface_declarations if p not in processes]
+        if unknown:
+            fail("interface_declarations: %s lists processes %r not in %r" % (name, unknown, processes))
 
     # Its layout, a stick diagram or a procedural layout (`layout`), told
     # apart by its extension. Its BUILD file fails to load
@@ -5462,6 +5492,7 @@ def _ledare_block_impl(
         raw_requirements_files = raw_requirements_files,
         stages = simulation_stages,
         children = children,
+        interface_declarations = interface_declarations,
     )
 
     # The circuit that the block's generator builds from its parameters,
@@ -6112,6 +6143,15 @@ read the reasons from files of their own.""",
         "golden_spdx": attr.label(
             doc = """Optional label of a `golden_spdx_header` target whose
 notice is written into the layout golden. Only with `layout_golden`.""",
+            configurable = False,
+        ),
+        "interface_declarations": attr.string_keyed_label_dict(
+            doc = """Optional map from PDK name to a binary `PhysicalInterface`
+declaration proto (`.binpb`) that opts the block's layout on that PDK into
+checked physical interface emission and strict publication via
+`LedarePhysicalInterfaceValidate`. Blocks without `interface_declarations` stay
+geometry-only and publish no unchecked `PhysicalInterface`.""",
+            default = {},
             configurable = False,
         ),
         "layout": attr.label(
@@ -8636,7 +8676,7 @@ _lvs_arguments = rule(
     },
 )
 
-def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, unsimulated = [], test_tags = [], testonly = None, manual = False):
+def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, unsimulated = [], test_tags = [], testonly = None, manual = False, interface_declarations = None):
     """A block's layout on `pdk`, what checks it, and its GDS for others.
 
     The layout's rule reads the layout, a diagram or a script, and the
@@ -8670,6 +8710,10 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         (`_block_checks`), or None for the package's default.
       manual: Whether its build targets that a wildcard would build are
         `manual` too, of a sweep's variant (`_block_checks`' `swept`).
+      interface_declarations: Optional label of a binary `PhysicalInterface`
+        declarations file for `pdk`; when provided, `block_layout` runs checked
+        interface emission and strict publication validation, publishing both
+        `<name>_physical_interface.binpb` and `<name>_interface_identity.binpb`.
     """
 
     # What its build targets that a wildcard would build are tagged.
@@ -8688,6 +8732,13 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
     )
     layout = ":" + layout_name(name)
     gds = name + ".gds"
+    checked_interface_attrs = {}
+    if interface_declarations != None:
+        checked_interface_attrs = {
+            "interface_declarations": interface_declarations,
+            "interface_identity": name + "_interface_identity.binpb",
+            "physical_interface": name + "_physical_interface.binpb",
+        }
     block_layout(
         name = layout_name(name),
         testonly = testonly,
@@ -8697,29 +8748,32 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         cells = name + "_cells.binpb",
         drawing = name + "_drawing.binpb",
         circuit = name + "_circuit.binpb",
-        physical_interface = name + "_physical_interface.binpb",
         # What a block drawn from its stick diagram reads of the variant
         # beside its parameters, as Stick's programs read it.
         parameters_binary = ":" + name + "_parameters_binary",
         schematic_circuit = ":" + name + "_schematic_circuit",
         tags = built_tags,
         visibility = private,
+        **checked_interface_attrs
     )
 
     # Unvalidated candidate PhysicalInterface and InterfaceReport written even
     # when validation fails so inspection never depends on validation success.
-    native.filegroup(
+    # Exposed via `layout_output_files` (rather than `filegroup`) so placing
+    # them in `data` does not inherit `block_layout`'s default runfiles and
+    # pull `LedarePhysicalInterfaceValidate` into inspection consumers.
+    layout_output_files(
         name = name + "_interface_candidate",
         testonly = testonly,
-        srcs = [layout],
+        layout = layout,
         output_group = "interface_candidate",
         tags = ["manual"],
         visibility = private,
     )
-    native.filegroup(
+    layout_output_files(
         name = name + "_interface_report",
         testonly = testonly,
-        srcs = [layout],
+        layout = layout,
         output_group = "interface_report",
         tags = ["manual"],
         visibility = private,
@@ -10845,7 +10899,8 @@ def _block_checks(
         undrawable = False,
         base = None,
         children = {},
-        child_forms = {}):
+        child_forms = {},
+        interface_declarations = {}):
     """Every check of a block, its sweep and its description.
 
     And its parameters in binary and its circuit from its schematic alone,
@@ -10944,6 +10999,10 @@ def _block_checks(
       child_forms: Dict from child field to stated simulation form on a
         layoutless variant (`ledare_variant`'s `child_forms`), or None/empty
         when no child forms are carried.
+      interface_declarations: Optional dict mapping PDK name to a binary
+        `PhysicalInterface` declarations label; PDKs listed here run checked
+        interface emission and strict publication validation, while unlisted
+        PDKs stay geometry-only with unvalidated inspection outputs.
     """
 
     # What its tests are tagged beside each one's check's tag.
@@ -11344,6 +11403,7 @@ def _block_checks(
             test_tags = test_tags,
             testonly = testonly,
             manual = swept,
+            interface_declarations = interface_declarations.get(pdk),
         )
         _layout_checks(
             name = checks_name(name, pdk),

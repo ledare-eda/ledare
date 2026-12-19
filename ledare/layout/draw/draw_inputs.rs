@@ -40,7 +40,7 @@ use draw_arguments::{Arguments, written_alone};
 use ledare_literals::quoted;
 use part_rust_proto::ledare::stick::Part;
 use pdk_rust_proto::ledare::Pdk;
-use physical_interface_rust_proto::ledare::PhysicalInterface;
+use physical_interface_rust_proto::ledare::{ExpectedInterfaceIdentity, PhysicalInterface};
 use placement_rust_proto::ledare::rows::{Declarations, Subcell};
 use statements_rust_proto::ledare::Statements;
 use std::collections::{HashMap, HashSet};
@@ -73,6 +73,7 @@ pub struct Inputs {
     pub parameters: DynamicMessage,
     pub tech: Tech,
     pub package: Package,
+    pub bindings: Option<SchematicBindings>,
     pub children: Children,
     pub subcells: Vec<Subcell>,
     pub declarations: Declarations,
@@ -113,9 +114,9 @@ pub fn read(arguments: &Arguments) -> Result<Inputs, Failure> {
     let parameters = parameters_of(arguments, &message)?;
     let pdk = decoded(given(arguments, "--pdk-descriptor"))?;
     let package = package_of(arguments)?;
-    let _bindings = bindings_of(arguments)?;
+    let bindings = bindings_of(arguments)?;
     let children =
-        children_of_with_interfaces(arguments.child_cells(), arguments.all("--child-interface"))?;
+        children_of_with_bindings(arguments.child_cells(), arguments.all("--child-binding"))?;
     let subcells = subcells_given(arguments, part.as_ref())?;
     let tech = tech_of(arguments, pdk)?;
     let declarations = decoded(declarations)?;
@@ -127,6 +128,7 @@ pub fn read(arguments: &Arguments) -> Result<Inputs, Failure> {
         parameters,
         tech,
         package,
+        bindings,
         children,
         subcells,
         declarations,
@@ -151,9 +153,9 @@ fn read_script(arguments: &Arguments) -> Result<Inputs, Failure> {
     if part.is_none() {
         arguments.required(&["--gds", "--drawn-circuit", "--circuit"])?;
     }
-    let _bindings = bindings_of(arguments)?;
+    let bindings = bindings_of(arguments)?;
     let children =
-        children_of_with_interfaces(arguments.child_cells(), arguments.all("--child-interface"))?;
+        children_of_with_bindings(arguments.child_cells(), arguments.all("--child-binding"))?;
     let subcells = subcells_given(arguments, part.as_ref())?;
     let parameters_text = given(arguments, "--parameters-text");
     let message = header(parameters_text, &parameters_text.to_string_lossy())?;
@@ -170,6 +172,7 @@ fn read_script(arguments: &Arguments) -> Result<Inputs, Failure> {
         parameters,
         tech,
         package,
+        bindings,
         children,
         subcells,
         declarations,
@@ -476,47 +479,95 @@ fn bindings_of(arguments: &Arguments) -> Result<Option<SchematicBindings>, Failu
 }
 
 /// The children's cells that `--child-cells` arguments give, each
-/// "<target>|<path>", optionally paired with `--child-interface` arguments,
-/// each "<field>|<target_label>|<path>".
+/// "<target>|<path>", optionally paired with `--child-binding` arguments, each
+/// "<field>|<target_label>" (legacy child) or
+/// "<field>|<target_label>|<interface_path>|<expected_identity_path>" (checked
+/// child).
 pub fn children_of(arguments: &[OsString]) -> Result<Children, Failure> {
-    children_of_with_interfaces(arguments, &[])
+    children_of_with_bindings(arguments, &[])
 }
 
-/// Decodes `--child-cells` alongside optional `--child-interface` bindings so
-/// each child preserves its distinct `(field, target_label, PhysicalInterface)`
+/// Decodes `--child-cells` alongside optional `--child-binding` arguments so
+/// each child preserves its distinct
+/// `(field, target_label, PhysicalInterface, ExpectedInterfaceIdentity)`
 /// binding while sharing parsed [`Tree`] geometry across identical libraries.
-pub fn children_of_with_interfaces(
+pub fn children_of_with_bindings(
     arguments: &[OsString],
-    interfaces: &[OsString],
+    bindings: &[OsString],
 ) -> Result<Children, Failure> {
-    let mut parsed_interfaces: Vec<(String, String, PhysicalInterface)> =
-        Vec::with_capacity(interfaces.len());
-    for iface_arg in interfaces {
-        let Some((field_bytes, rest)) = barred(iface_arg.as_bytes()) else {
-            return Err(Failure::Refused(format!(
-                "--child-interface={}: give <field>|<target_label>|<path>",
-                iface_arg.to_string_lossy()
-            )));
-        };
-        let Some((target_bytes, path_bytes)) = last_barred(rest) else {
-            return Err(Failure::Refused(format!(
-                "--child-interface={}: give <field>|<target_label>|<path>",
-                iface_arg.to_string_lossy()
-            )));
-        };
-        let field = std::str::from_utf8(field_bytes)
-            .map_err(|_| Failure::Unread("--child-interface field is not UTF-8".to_string()))?;
-        let target_label = std::str::from_utf8(target_bytes).map_err(|_| {
-            Failure::Unread("--child-interface target_label is not UTF-8".to_string())
-        })?;
-        let iface: PhysicalInterface = decoded(OsStr::from_bytes(path_bytes))?;
-        parsed_interfaces.push((field.to_string(), target_label.to_string(), iface));
+    let mut parsed_bindings: Vec<Option<ChildBinding>> = Vec::with_capacity(bindings.len());
+    for binding_arg in bindings {
+        let raw = binding_arg.as_bytes();
+        let parts: Vec<&[u8]> = raw.split(|&b| b == b'|').collect();
+        match parts.as_slice() {
+            [field_bytes, target_bytes] => {
+                if target_bytes.is_empty() {
+                    return Err(Failure::Refused(format!(
+                        "--child-binding={}: give <field>|<target_label> or \
+                         <field>|<target_label>|<interface>|<expected_identity>",
+                        binding_arg.to_string_lossy()
+                    )));
+                }
+                let field = std::str::from_utf8(field_bytes).map_err(|_| {
+                    Failure::Unread("--child-binding field is not UTF-8".to_string())
+                })?;
+                let target_label = std::str::from_utf8(target_bytes).map_err(|_| {
+                    Failure::Unread("--child-binding target_label is not UTF-8".to_string())
+                })?;
+                if field.is_empty() {
+                    // Explicit unbound sentinel for an unplaced extra library in mixed ChildCells.
+                    parsed_bindings.push(None);
+                } else {
+                    parsed_bindings.push(Some(ChildBinding {
+                        field: field.to_string(),
+                        target_label: target_label.to_string(),
+                        interface: None,
+                        expected: None,
+                    }));
+                }
+            }
+            [field_bytes, target_bytes, iface_bytes, expected_bytes] => {
+                if field_bytes.is_empty()
+                    || target_bytes.is_empty()
+                    || iface_bytes.is_empty()
+                    || expected_bytes.is_empty()
+                {
+                    return Err(Failure::Refused(format!(
+                        "--child-binding={}: give <field>|<target_label> or \
+                         <field>|<target_label>|<interface>|<expected_identity>",
+                        binding_arg.to_string_lossy()
+                    )));
+                }
+                let field = std::str::from_utf8(field_bytes).map_err(|_| {
+                    Failure::Unread("--child-binding field is not UTF-8".to_string())
+                })?;
+                let target_label = std::str::from_utf8(target_bytes).map_err(|_| {
+                    Failure::Unread("--child-binding target_label is not UTF-8".to_string())
+                })?;
+                let iface: PhysicalInterface = decoded(OsStr::from_bytes(iface_bytes))?;
+                let expected: ExpectedInterfaceIdentity =
+                    decoded(OsStr::from_bytes(expected_bytes))?;
+                parsed_bindings.push(Some(ChildBinding {
+                    field: field.to_string(),
+                    target_label: target_label.to_string(),
+                    interface: Some(iface),
+                    expected: Some(expected),
+                }));
+            }
+            _ => {
+                return Err(Failure::Refused(format!(
+                    "--child-binding={}: give <field>|<target_label> or \
+                     <field>|<target_label>|<interface>|<expected_identity>",
+                    binding_arg.to_string_lossy()
+                )));
+            }
+        }
     }
 
-    if !parsed_interfaces.is_empty() && parsed_interfaces.len() != arguments.len() {
+    if !parsed_bindings.is_empty() && parsed_bindings.len() != arguments.len() {
         return Err(Failure::Refused(format!(
-            "--child-interface count ({}) does not match --child-cells count ({})",
-            parsed_interfaces.len(),
+            "--child-binding count ({}) does not match --child-cells count ({})",
+            parsed_bindings.len(),
             arguments.len()
         )));
     }
@@ -539,18 +590,8 @@ pub fn children_of_with_interfaces(
             return Err(Failure::Refused(words));
         }
         let source = format!("{target}'s layout");
-        if let Some((field, target_label, iface)) = parsed_interfaces.get(idx) {
-            found.push(Child::with_binding(
-                library,
-                bytes,
-                source,
-                ChildBinding {
-                    field: field.clone(),
-                    target_label: target_label.clone(),
-                    interface: Some(iface.clone()),
-                    expected: None,
-                },
-            ));
+        if let Some(Some(binding)) = parsed_bindings.get(idx) {
+            found.push(Child::with_binding(library, bytes, source, binding.clone()));
         } else {
             found.push(Child::new(library, bytes, source));
         }

@@ -230,6 +230,7 @@ fn drawn(tag: &str, sides: &[(i64, i64)], rows: Vec<DeclaredRow>) -> (Drawing, I
         parameters: empty_parameters(),
         tech,
         package,
+        bindings: None,
         children: Children::new([]),
         subcells: Vec::new(),
         declarations,

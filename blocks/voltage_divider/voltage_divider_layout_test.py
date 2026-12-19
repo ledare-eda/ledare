@@ -221,7 +221,11 @@ class DividerLayoutTest(unittest.TestCase):
                         _Files.cells[target, pdk_name].read_bytes()
                     )
                     children = ChildCells(
-                        [ChildCell.of_library(built, f"{target}'s build")]
+                        [
+                            ChildCell.of_library(
+                                built, f"{target}'s build", field="divider"
+                            )
+                        ]
                     )
                     drawn = _parent().draw(params(target, pdk_name), pdk, children)
                     own = {s.net for s in drawn.cell.shapes if s.layer == "m4"}

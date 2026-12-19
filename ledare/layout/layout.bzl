@@ -62,6 +62,10 @@ own fill and the marks that keep a chip's fill off it
         "interface_candidate": """The File of the candidate PhysicalInterface
 emitted by `LedarePhysicalInterfaceEmit` (`name_<pdk>_interface_candidate.binpb`),
 available for inspection even when validation fails.""",
+        "interface_identity": """The File of the producer-generated
+ExpectedInterfaceIdentity (`name_<pdk>_interface_identity.binpb`) written by
+`LedarePhysicalInterfaceValidate` alongside `physical_interface`, or None for a
+legacy layout without checked physical interface declarations.""",
         "interface_report": """The File of the InterfaceReport emitted by
 `LedarePhysicalInterfaceEmit` (`name_<pdk>_interface_report.binpb`), written
 even when interface checks fail.""",
@@ -71,7 +75,8 @@ variant, as `LedareBlockInfo.label`.""",
         "pdk_info": "The `PdkInfo` provider of the layout's process.",
         "physical_interface": """The File of the validated published
 PhysicalInterface (`name_<pdk>_physical_interface.binpb`), written by the
-separate `LedarePhysicalInterfaceValidate` gate action only on success.""",
+separate `LedarePhysicalInterfaceValidate` gate action only on success, or None
+for a legacy layout without checked physical interface declarations.""",
     },
 )
 
@@ -88,6 +93,7 @@ LedareLayoutViewInfo = provider(
         "expanded": "The File of the stick/script Expanded message, or None.",
         "gds": "The File of the filled GDS.",
         "interface_candidate": "The File of the unvalidated candidate PhysicalInterface, or None.",
+        "interface_identity": "The File of the producer-generated ExpectedInterfaceIdentity, or None.",
         "interface_report": "The File of the InterfaceReport (written even on check failure), or None.",
         "lowered_rows": "The File of the lowered Rows message, or None.",
         "pdk": "The process.",
@@ -108,10 +114,14 @@ the one that its own layout drew, given to the parent as data, ...").""",
         "block": "The block's label, as LedareLayoutInfo's `block`.",
         "cells": """The File of the cells, a binary Library, as
 LedareLayoutInfo's `cells`.""",
+        "interface_identity": """The File of the producer-generated
+ExpectedInterfaceIdentity, as LedareLayoutInfo's `interface_identity`, or None
+for a legacy layout without checked physical interface declarations.""",
         "label": "The canonical repository-qualified Label of this block or variant.",
         "pdk": "The process.",
         "physical_interface": """The File of the published PhysicalInterface,
-as LedareLayoutInfo's `physical_interface`.""",
+as LedareLayoutInfo's `physical_interface`, or None for a legacy layout without
+checked physical interface declarations.""",
     },
 )
 
@@ -247,27 +257,64 @@ def _children_cells(info, pdk):
     Returns:
       A list of `(field, child, cells, physical_interface)`, each child's
       field, its LedareBlockInfo, the File of its cells on `pdk` (a binary
-      Library), and the File of its published PhysicalInterface on `pdk`;
-      failing, naming the child, where one has no layout there or its cells
-      and physical_interfaces PDK maps disagree.
+      Library), the optional File of its published PhysicalInterface on `pdk`,
+      and the optional File of its producer-generated ExpectedInterfaceIdentity
+      on `pdk`; failing, naming the child, where one has no layout there or its
+      cells, physical_interfaces, and interface_identities PDK maps disagree.
     """
     found = []
     for field, placed in info.children.items():
         child = placed.info
         check_process(child, pdk)
         interfaces = placed.physical_interfaces
-        if sorted(placed.cells.keys()) != sorted(interfaces.keys()):
-            fail("%s: its child in `%s`, %s, has cells PDKs %r != physical_interfaces PDKs %r" % (
+        identities = placed.interface_identities
+        cell_keys = sorted(placed.cells.keys())
+        if cell_keys != sorted(interfaces.keys()) or cell_keys != sorted(identities.keys()):
+            fail("%s: its child in `%s`, %s, has mismatched PDK keys (cells=%r, physical_interfaces=%r, interface_identities=%r)" % (
                 info.block,
                 field,
                 child.block,
-                sorted(placed.cells.keys()),
+                cell_keys,
                 sorted(interfaces.keys()),
+                sorted(identities.keys()),
             ))
         if pdk not in placed.cells:
             fail("%s: its child in `%s`, %s, has no layout on %s, which its layout would place" % (info.block, field, child.block, pdk))
-        found.append((field, child, placed.cells[pdk], interfaces[pdk]))
+        iface = interfaces[pdk]
+        ident = identities[pdk]
+        if (iface == None) != (ident == None):
+            fail("%s: its child in `%s`, %s, on %s must provide both physical_interface and interface_identity or neither" % (
+                info.block,
+                field,
+                child.block,
+                pdk,
+            ))
+        found.append((field, child, placed.cells[pdk], iface, ident))
     return found
+
+def _child_binding_inputs(children):
+    """Builds child cell/binding CLI flags and input File lists for placement and drawing.
+
+    Legacy children pass 2-part `--child-binding=<field>|<target_label>`;
+    checked children pass 4-part
+    `--child-binding=<field>|<target_label>|<interface>|<expected_identity>`.
+    """
+    cells = [c for _, _, c, _, _ in children]
+    child_files = list(cells)
+    binding_flags = []
+    for field, child, _, iface, ident in children:
+        if iface != None:
+            child_files.append(iface)
+            child_files.append(ident)
+            binding_flags.append("--child-binding=%s|%s|%s|%s" % (field, str(child.label), iface.path, ident.path))
+        else:
+            binding_flags.append("--child-binding=%s|%s" % (field, str(child.label)))
+    draw_flags = [
+        # Each child's target, which errors name, and its cells.
+        "--child-cells=%s|%s" % (child.block, c.path)
+        for _, child, c, _, _ in children
+    ] + binding_flags
+    return cells, child_files, binding_flags, draw_flags
 
 def _subcells_of(directory, level):
     """The files of each subcell of `level` in `directory`, by its def.
@@ -776,23 +823,11 @@ def _stick_actions(ctx, info, pdk, descriptor, made):
     variant = [ctx.file._pdk_descriptors, diagram.descriptors, parameters_text, parameters, circuit, images, descriptor]
     draw_variant = variant + bindings_files
 
-    # The children's cells and published physical interfaces: both the rows'
-    # step and the drawing receive each child's cells and distinct
-    # (field, target_label, interface) binding.
+    # The children's cells and field-keyed bindings (with published physical
+    # interface + producer expectation for checked children): both the rows'
+    # step and the drawing receive each child's cells and distinct binding.
     children = _children_cells(info, pdk)
-    cells = [c for _, _, c, _ in children]
-    child_ifaces = [iface for _, _, _, iface in children if iface != None]
-    child_files = cells + child_ifaces
-    child_iface_flags = [
-        "--child-interface=%s|%s|%s" % (field, str(child.label), iface.path)
-        for field, child, _, iface in children
-        if iface != None
-    ]
-    child_cells = [
-        # Each child's target, which errors name, and its cells.
-        "--child-cells=%s|%s" % (child.block, c.path)
-        for _, child, c, _ in children
-    ] + child_iface_flags
+    cells, child_files, child_binding_flags, child_cells = _child_binding_inputs(children)
     rows_variant = [
         "--block=" + info.block,
         "--pdk=" + pdk,
@@ -801,7 +836,7 @@ def _stick_actions(ctx, info, pdk, descriptor, made):
         "--parameters=" + parameters.path,
         "--circuit=" + circuit.path,
         "--pdk-descriptor=" + descriptor.path,
-    ] + bindings_flag + ["--cells=" + c.path for c in cells] + child_iface_flags
+    ] + bindings_flag + ["--cells=" + c.path for c in cells] + child_binding_flags
     program = ctx.attr._stick_steps[DefaultInfo].files_to_run
     declare = ctx.attr._stick_declarations[DefaultInfo].files_to_run
     expand = ctx.attr._stick_expand[DefaultInfo].files_to_run
@@ -997,19 +1032,7 @@ def _script_actions(ctx, info, pdk, descriptor, made):
     variant = [script.file, script.descriptors, parameters_text, parameters, circuit, descriptor]
     draw_variant = variant + bindings_files
     children = _children_cells(info, pdk)
-    cells = [c for _, _, c, _ in children]
-    child_ifaces = [iface for _, _, _, iface in children if iface != None]
-    child_files = cells + child_ifaces
-    child_iface_flags = [
-        "--child-interface=%s|%s|%s" % (field, str(child.label), iface.path)
-        for field, child, _, iface in children
-        if iface != None
-    ]
-    child_cells = [
-        # Each child's target, which errors name, and its cells.
-        "--child-cells=%s|%s" % (child.block, c.path)
-        for _, child, c, _ in children
-    ] + child_iface_flags
+    cells, child_files, child_binding_flags, child_cells = _child_binding_inputs(children)
     host = ctx.attr._script_layout[DefaultInfo].files_to_run
     draw = ctx.attr._draw[DefaultInfo].files_to_run
     written_line = ctx.attr._written_line[DefaultInfo].files_to_run
@@ -1035,7 +1058,7 @@ def _script_actions(ctx, info, pdk, descriptor, made):
         mnemonic = "LedareScriptPlan",
         progress_message = "Planning the subcells of the procedural layout of %{label}",
     )
-    hosted = hosted + bindings_flag + ["--cells=" + c.path for c in cells] + child_iface_flags
+    hosted = hosted + bindings_flag + ["--cells=" + c.path for c in cells] + child_binding_flags
     drawing = [
         "--block=" + info.block,
         "--variant=" + info.block.rpartition(":")[2],
@@ -1197,29 +1220,37 @@ def _require_layout_tool(ctx, pdk_info, kind):
         ))
     return tool
 
-def _physical_interface_actions(ctx, info, pdk, descriptor, children, bindings, candidate, report, physical_interface):
-    """Emits the candidate physical interface + report and gates publication.
+def _physical_interface_actions(ctx, info, pdk, descriptor, children, bindings, authored, candidate, report, physical_interface, interface_identity):
+    """Emits the candidate physical interface + report and (when checked) gates publication.
 
     Action 1 (`LedarePhysicalInterfaceEmit`) always writes `candidate` and
     `report` (even on check failure) so viewers and inspection targets never
     depend on validation success.
 
-    Action 2 (`LedarePhysicalInterfaceValidate`) is the separate publishing
-    gate that emits `physical_interface` ONLY on success, verifying identity,
-    cell fingerprint, report status, and direct child bindings. Neither action
-    depends on any child's matching judgment, bench, simulation, or sign-off.
+    When `authored` (`interface_declarations`) is provided, Action 2
+    (`LedarePhysicalInterfaceValidate`) runs as the strict publishing gate that
+    emits BOTH `physical_interface` and its sibling producer expectation
+    `interface_identity` ONLY when `report.checked && report.passed`, all
+    digests/fingerprints/PDK rules match, and every consumed child's checked
+    interface matches its producer-generated expectation.
+
+    Legacy blocks without `interface_declarations` stay geometry-only: they
+    emit unvalidated inspection outputs (`checked=false, passed=false`) and
+    NEVER run `LedarePhysicalInterfaceValidate` or publish an unchecked
+    `physical_interface`. Neither action depends on any child's matching
+    judgment, bench, simulation, or sign-off.
     """
     tool = ctx.attr._physical_interface_tool[DefaultInfo].files_to_run
     child_args = [
-        "--child=%s|%s|%s|%s" % (field, str(child.label), c.path, iface.path)
-        for field, child, c, iface in children
+        "--child=%s|%s|%s|%s|%s" % (field, str(child.label), c.path, iface.path, ident.path)
+        for field, child, c, iface, ident in children
         if iface != None
     ]
     child_inputs = [
         f
-        for _, _, c, iface in children
+        for _, _, c, iface, ident in children
         if iface != None
-        for f in (c, iface)
+        for f in (c, iface, ident)
     ]
     emit_args = [
         "emit",
@@ -1232,6 +1263,10 @@ def _physical_interface_actions(ctx, info, pdk, descriptor, children, bindings, 
         "--report=" + report.path,
     ]
     emit_inputs = [ctx.outputs.cells, ctx.outputs.circuit, descriptor] + child_inputs
+    if authored != None:
+        emit_args.append("--checked")
+        emit_args.append("--authored-interface=" + authored.path)
+        emit_inputs.append(authored)
     if bindings != None:
         emit_args.append("--bindings=" + bindings.path)
         emit_inputs.append(bindings)
@@ -1245,21 +1280,30 @@ def _physical_interface_actions(ctx, info, pdk, descriptor, children, bindings, 
         progress_message = "Emitting the physical interface candidate and report of %{label}",
     )
 
+    if authored == None:
+        return
+
     validate_args = [
         "validate",
         "--candidate=" + candidate.path,
         "--report=" + report.path,
         "--cells=" + ctx.outputs.cells.path,
+        "--pdk-descriptor=" + descriptor.path,
         "--target-label=" + str(info.label),
         "--pdk=" + pdk,
         "--output=" + physical_interface.path,
-    ] + child_args
-    validate_inputs = [candidate, report, ctx.outputs.cells] + child_inputs
+        "--output-identity=" + interface_identity.path,
+    ]
+    validate_inputs = [candidate, report, ctx.outputs.cells, descriptor] + child_inputs
+    if bindings != None:
+        validate_args.append("--bindings=" + bindings.path)
+        validate_inputs.append(bindings)
+    validate_args += child_args
     ctx.actions.run(
         executable = tool,
         arguments = validate_args,
         inputs = validate_inputs,
-        outputs = [physical_interface],
+        outputs = [physical_interface, interface_identity],
         mnemonic = "LedarePhysicalInterfaceValidate",
         progress_message = "Validating and publishing the physical interface of %{label}",
     )
@@ -1277,10 +1321,26 @@ def _block_layout_impl(ctx):
     # The layout as drawn, which the fill action fills.
     stem = ctx.label.name.removesuffix("_layout")
     drawn = ctx.actions.declare_file(ctx.outputs.gds.basename.removesuffix(".gds") + "_drawn.gds")
-    physical_interface = ctx.outputs.physical_interface or ctx.actions.declare_file(stem + "_physical_interface.binpb")
+    authored = ctx.file.interface_declarations
     interface_candidate = ctx.actions.declare_file(stem + "_interface_candidate.binpb")
     interface_report = ctx.actions.declare_file(stem + "_interface_report.binpb")
-    outputs = [ctx.outputs.gds, ctx.outputs.cells, ctx.outputs.drawing, ctx.outputs.circuit, physical_interface]
+    if authored != None:
+        physical_interface = ctx.outputs.physical_interface or ctx.actions.declare_file(stem + "_physical_interface.binpb")
+        interface_identity = ctx.outputs.interface_identity or ctx.actions.declare_file(stem + "_interface_identity.binpb")
+        outputs = [
+            ctx.outputs.gds,
+            ctx.outputs.cells,
+            ctx.outputs.drawing,
+            ctx.outputs.circuit,
+            physical_interface,
+            interface_identity,
+        ]
+    else:
+        if ctx.outputs.physical_interface != None or ctx.outputs.interface_identity != None:
+            fail("%s: physical_interface and interface_identity outputs require interface_declarations" % ctx.label)
+        physical_interface = None
+        interface_identity = None
+        outputs = [ctx.outputs.gds, ctx.outputs.cells, ctx.outputs.drawing, ctx.outputs.circuit]
 
     # The circuit as drawn, its cells' dummies and turned capacitors among
     # its devices, of which `layout_lvs` writes LVS's reference netlist.
@@ -1314,9 +1374,11 @@ def _block_layout_impl(ctx):
         descriptor,
         children,
         _schematic_bindings(ctx),
+        authored,
         interface_candidate,
         interface_report,
         physical_interface,
+        interface_identity,
     )
 
     # What the fill left out of each placement of a block's fill, beside the
@@ -1346,7 +1408,9 @@ def _block_layout_impl(ctx):
         # block's fill (ledare/layout/fill/fill_removed.proto), in binary.
         # `interface_candidate` and `interface_report`: unvalidated candidate
         # and inspection report written even when validation fails.
-        # `physical_interface`: validated published interface contract.
+        # `physical_interface` and `interface_identity`: validated published
+        # interface contract and its sibling producer expectation (empty for
+        # legacy layouts without `interface_declarations`).
         OutputGroupInfo(
             choices = depset(choices),
             drawing_lines = depset([lines.manifest]),
@@ -1356,9 +1420,10 @@ def _block_layout_impl(ctx):
             fill_removed = depset([fill_removed]),
             gds = depset([drawn, ctx.outputs.gds]),
             interface_candidate = depset([interface_candidate]),
+            interface_identity = depset([interface_identity] if interface_identity != None else []),
             interface_report = depset([interface_report]),
             layout_script = depset(script),
-            physical_interface = depset([physical_interface]),
+            physical_interface = depset([physical_interface] if physical_interface != None else []),
             stick = depset(stick),
         ),
         LedareLayoutInfo(
@@ -1371,6 +1436,7 @@ def _block_layout_impl(ctx):
             fill_removed = fill_removed,
             gds = ctx.outputs.gds,
             interface_candidate = interface_candidate,
+            interface_identity = interface_identity,
             interface_report = interface_report,
             label = info.label,
             pdk = pdk,
@@ -1386,6 +1452,7 @@ def _block_layout_impl(ctx):
             expanded = view.expanded if view else None,
             gds = ctx.outputs.gds,
             interface_candidate = interface_candidate,
+            interface_identity = interface_identity,
             interface_report = interface_report,
             lowered_rows = view.lowered_rows if view else None,
             pdk = pdk,
@@ -1552,6 +1619,8 @@ block_layout = rule(
         "circuit": attr.output(mandatory = True),
         "drawing": attr.output(mandatory = True),
         "gds": attr.output(mandatory = True),
+        "interface_declarations": attr.label(allow_single_file = [".binpb"]),
+        "interface_identity": attr.output(),
         # The block's parameters on the process in binary, its circuit from
         # its schematic alone with its nets' images, and the PDK's
         # descriptor in binary: what the actions that draw a block from its
@@ -1879,6 +1948,7 @@ def _layout_gds_impl(ctx):
         LedareCellsInfo(
             block = layout.block,
             cells = layout.cells,
+            interface_identity = layout.interface_identity,
             label = layout.label,
             pdk = layout.pdk,
             physical_interface = layout.physical_interface,
@@ -2036,5 +2106,28 @@ layout_view = rule(
             executable = True,
             cfg = "exec",
         ),
+    },
+)
+
+def _layout_output_files_impl(ctx):
+    files = ctx.attr.layout[OutputGroupInfo][ctx.attr.output_group]
+    return [
+        DefaultInfo(
+            files = files,
+            runfiles = ctx.runfiles(transitive_files = files),
+        ),
+    ]
+
+# Exposes a single output group of `block_layout` (such as
+# `interface_candidate` or `interface_report`) as both default files and
+# runfiles WITHOUT forwarding `block_layout`'s default runfiles. Built-in
+# `filegroup(output_group = ...)` forwards `srcs`'s `data_runfiles`, which
+# would otherwise pull `LedarePhysicalInterfaceValidate` outputs into any
+# inspection consumer or test that lists the report in `data`.
+layout_output_files = rule(
+    implementation = _layout_output_files_impl,
+    attrs = {
+        "layout": attr.label(mandatory = True, providers = [LedareLayoutInfo]),
+        "output_group": attr.string(mandatory = True),
     },
 )

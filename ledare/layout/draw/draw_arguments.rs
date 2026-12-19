@@ -33,7 +33,7 @@ const OWN: [&str; 12] = [
     "--failure",
     "--placed-again",
     "--schematic-bindings",
-    "--child-interface",
+    "--child-binding",
     LIMITS[0],
     LIMITS[1],
     LIMITS[2],

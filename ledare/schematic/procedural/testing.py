@@ -120,7 +120,7 @@ def _evaluate(
         for field, block in sorted(children.items())
     ]
     try:
-        package_bytes, sources_bytes, instances = _script_testing.build(
+        package_bytes, sources_bytes, instances, bindings_bytes = _script_testing.build(
             script,
             text,
             descriptors,
@@ -133,10 +133,17 @@ def _evaluate(
         raise ScriptError(str(error)) from None
     package = circuit_pb2.Package.FromString(package_bytes)
     expanded = declarations_pb2.IntentSources.FromString(sources_bytes)
+    bindings = declarations_pb2.SchematicBindings.FromString(bindings_bytes)
     return Block(
         package,
         _blocks={instance: children[field] for instance, field in instances},
-        _child_fields=dict(instances),
+        _child_fields={ib.name: ib.child_field for ib in bindings.instances},
+        _no_connect_ports=frozenset(pb.name for pb in bindings.ports if pb.no_connect),
+        _open_pins={
+            ib.name: tuple((op.pin, op.net) for op in ib.open_pins)
+            for ib in bindings.instances
+            if ib.open_pins
+        },
         _intent_sources=_sources(expanded),
     )
 

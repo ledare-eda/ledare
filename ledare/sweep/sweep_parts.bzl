@@ -167,7 +167,6 @@ _DRAWN_OUTPUTS = [
     "{pdk}_gds_view.html",
     "{pdk}_lvs.report",
     "{pdk}_lvs_report.binpb",
-    "{pdk}_physical_interface.binpb",
     "{pdk}_verification_view.binpb",
     "{pdk}_verification_view.html",
     "{pdk}_verification_view_summary.txt",

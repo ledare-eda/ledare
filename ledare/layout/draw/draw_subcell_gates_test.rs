@@ -381,6 +381,7 @@ fn place_drawing(
         parameters: empty_parameters(),
         tech,
         package,
+        bindings: None,
         children: Children::new(child_items),
         subcells,
         declarations,

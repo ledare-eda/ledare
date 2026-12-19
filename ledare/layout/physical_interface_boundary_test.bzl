@@ -36,63 +36,114 @@ def _physical_interface_actions_test_impl(ctx):
     # Verify provider fields & canonical label.
     asserts.equals(env, ctx.attr.label, str(layout.label))
     asserts.equals(env, ctx.attr.pdk, layout.pdk)
-    asserts.equals(env, ctx.attr.physical_interface, layout.physical_interface.short_path)
     asserts.equals(env, ctx.attr.candidate, layout.interface_candidate.short_path)
     asserts.equals(env, ctx.attr.report, layout.interface_report.short_path)
+
+    checked = bool(ctx.attr.physical_interface)
+    if checked:
+        asserts.true(env, layout.physical_interface != None, "checked layout publishes physical_interface")
+        asserts.true(env, layout.interface_identity != None, "checked layout publishes interface_identity")
+        if layout.physical_interface != None:
+            asserts.equals(env, ctx.attr.physical_interface, layout.physical_interface.short_path)
+        if layout.interface_identity != None:
+            asserts.equals(env, ctx.attr.interface_identity, layout.interface_identity.short_path)
+    else:
+        asserts.equals(env, None, layout.physical_interface, "legacy layout publishes no physical_interface")
+        asserts.equals(env, None, layout.interface_identity, "legacy layout publishes no interface_identity")
 
     # LedareLayoutViewInfo mirrors candidate/report/published handles.
     asserts.equals(env, layout.interface_candidate, view.interface_candidate)
     asserts.equals(env, layout.interface_report, view.interface_report)
     asserts.equals(env, layout.physical_interface, view.physical_interface)
+    asserts.equals(env, layout.interface_identity, view.interface_identity)
 
     # OutputGroupInfo exposes unvalidated candidate and report separately from
-    # the validated physical_interface.
+    # validated physical_interface and interface_identity.
     out_groups = target[OutputGroupInfo]
     asserts.equals(env, [layout.interface_candidate], out_groups.interface_candidate.to_list())
     asserts.equals(env, [layout.interface_report], out_groups.interface_report.to_list())
-    asserts.equals(env, [layout.physical_interface], out_groups.physical_interface.to_list())
+    if checked:
+        asserts.equals(env, [layout.physical_interface], out_groups.physical_interface.to_list())
+        asserts.equals(env, [layout.interface_identity], out_groups.interface_identity.to_list())
+    else:
+        asserts.equals(env, [], out_groups.physical_interface.to_list())
+        asserts.equals(env, [], out_groups.interface_identity.to_list())
 
-    # Separate emit and validate actions.
+    # Separate emit and (for checked layouts only) validate actions.
     emits = [a for a in actions if a.mnemonic == "LedarePhysicalInterfaceEmit"]
     validates = [a for a in actions if a.mnemonic == "LedarePhysicalInterfaceValidate"]
     asserts.equals(env, 1, len(emits), "%s has one LedarePhysicalInterfaceEmit action" % target.label)
-    asserts.equals(env, 1, len(validates), "%s has one LedarePhysicalInterfaceValidate action" % target.label)
-    if len(emits) == 1 and len(validates) == 1:
+    expected_validates = 1 if checked else 0
+    asserts.equals(env, expected_validates, len(validates), "%s has %d LedarePhysicalInterfaceValidate action(s)" % (target.label, expected_validates))
+    if len(emits) == 1:
         emit = emits[0]
-        validate = validates[0]
         asserts.equals(
             env,
             sorted([ctx.attr.candidate, ctx.attr.report]),
             sorted([f.short_path for f in emit.outputs.to_list()]),
             "emit writes candidate and report only",
         )
-        asserts.equals(
-            env,
-            [ctx.attr.physical_interface],
-            [f.short_path for f in validate.outputs.to_list()],
-            "validate publishes physical_interface only",
-        )
         emit_inputs = [f.short_path for f in emit.inputs.to_list()]
-        validate_inputs = [f.short_path for f in validate.inputs.to_list()]
         if ctx.attr.bindings:
             asserts.true(env, ctx.attr.bindings in emit_inputs, "emit reads bindings %s" % ctx.attr.bindings)
-        asserts.true(env, ctx.attr.candidate in validate_inputs, "validate reads candidate")
-        asserts.true(env, ctx.attr.report in validate_inputs, "validate reads report")
+        if checked:
+            asserts.true(env, "--checked" in emit.argv, "checked emit passes --checked")
+            asserts.true(
+                env,
+                any([a.startswith("--authored-interface=") for a in emit.argv]),
+                "checked emit passes --authored-interface",
+            )
+        else:
+            asserts.false(env, "--checked" in emit.argv, "legacy emit does not pass --checked")
 
-        # Verify expected direct child bindings on both emit and validate.
-        for child_spec in ctx.attr.expected_children:
-            # Format: "<field>|<target_label>|<cells_short_path>|<iface_short_path>"
-            parts = child_spec.split("|")
-            field, child_label, cells_sp, iface_sp = parts[0], parts[1], parts[2], parts[3]
-            asserts.true(env, cells_sp in emit_inputs, "emit reads child cells %s" % cells_sp)
-            asserts.true(env, iface_sp in emit_inputs, "emit reads child interface %s" % iface_sp)
-            asserts.true(env, cells_sp in validate_inputs, "validate reads child cells %s" % cells_sp)
-            asserts.true(env, iface_sp in validate_inputs, "validate reads child interface %s" % iface_sp)
-            prefix = "--child=%s|%s|" % (field, child_label)
-            emit_matched = [a for a in emit.argv if a.startswith(prefix) and a.endswith("|" + iface_sp) or (a.startswith(prefix) and ("/" + iface_sp) in a)]
-            val_matched = [a for a in validate.argv if a.startswith(prefix) and (a.endswith("|" + iface_sp) or ("/" + iface_sp) in a)]
-            asserts.equals(env, 1, len(emit_matched), "emit passes child %s" % child_spec)
-            asserts.equals(env, 1, len(val_matched), "validate passes child %s" % child_spec)
+        if checked and len(validates) == 1:
+            validate = validates[0]
+            asserts.equals(
+                env,
+                sorted([ctx.attr.physical_interface, ctx.attr.interface_identity]),
+                sorted([f.short_path for f in validate.outputs.to_list()]),
+                "validate publishes physical_interface and interface_identity",
+            )
+            validate_inputs = [f.short_path for f in validate.inputs.to_list()]
+            asserts.true(env, ctx.attr.candidate in validate_inputs, "validate reads candidate")
+            asserts.true(env, ctx.attr.report in validate_inputs, "validate reads report")
+            asserts.true(
+                env,
+                any([a.startswith("--pdk-descriptor=") for a in validate.argv]),
+                "validate passes --pdk-descriptor",
+            )
+            asserts.true(
+                env,
+                any([a.startswith("--output-identity=") for a in validate.argv]),
+                "validate passes --output-identity",
+            )
+            if ctx.attr.bindings:
+                asserts.true(env, ctx.attr.bindings in validate_inputs, "validate reads bindings %s" % ctx.attr.bindings)
+
+            # Verify expected direct checked child bindings (5-part) on both emit and validate.
+            for child_spec in ctx.attr.expected_children:
+                # Format: "<field>|<target_label>|<cells_sp>|<iface_sp>|<ident_sp>"
+                parts = child_spec.split("|")
+                field, child_label, cells_sp, iface_sp, ident_sp = parts[0], parts[1], parts[2], parts[3], parts[4]
+                asserts.true(env, cells_sp in emit_inputs, "emit reads child cells %s" % cells_sp)
+                asserts.true(env, iface_sp in emit_inputs, "emit reads child interface %s" % iface_sp)
+                asserts.true(env, ident_sp in emit_inputs, "emit reads child identity %s" % ident_sp)
+                asserts.true(env, cells_sp in validate_inputs, "validate reads child cells %s" % cells_sp)
+                asserts.true(env, iface_sp in validate_inputs, "validate reads child interface %s" % iface_sp)
+                asserts.true(env, ident_sp in validate_inputs, "validate reads child identity %s" % ident_sp)
+                prefix = "--child=%s|%s|" % (field, child_label)
+                emit_matched = [
+                    a
+                    for a in emit.argv
+                    if a.startswith(prefix) and (a.endswith("|" + ident_sp) or ("/" + ident_sp) in a)
+                ]
+                val_matched = [
+                    a
+                    for a in validate.argv
+                    if a.startswith(prefix) and (a.endswith("|" + ident_sp) or ("/" + ident_sp) in a)
+                ]
+                asserts.equals(env, 1, len(emit_matched), "emit passes 5-part child %s" % child_spec)
+                asserts.equals(env, 1, len(val_matched), "validate passes 5-part child %s" % child_spec)
 
     # Zero action on block_layout may read matching judgment, bench, simulation,
     # LVS, extraction, or sign-off artifacts.
@@ -113,9 +164,10 @@ physical_interface_actions_test = analysistest.make(
         "bindings": attr.string(),
         "candidate": attr.string(mandatory = True),
         "expected_children": attr.string_list(),
+        "interface_identity": attr.string(),
         "label": attr.string(mandatory = True),
         "pdk": attr.string(mandatory = True),
-        "physical_interface": attr.string(mandatory = True),
+        "physical_interface": attr.string(),
         "report": attr.string(mandatory = True),
     },
 )
@@ -126,13 +178,20 @@ def _block_physical_interfaces_test_impl(ctx):
     info = target[LedareBlockInfo]
     asserts.equals(env, ctx.attr.label, str(info.label))
 
-    # Every child must have identical PDK key sets in cells and physical_interfaces.
+    # Every child must have identical PDK key sets in cells, physical_interfaces,
+    # and interface_identities.
     for field, child in info.children.items():
         asserts.equals(
             env,
             sorted(child.cells.keys()),
             sorted(child.physical_interfaces.keys()),
             "%s child `%s` cells and physical_interfaces PDK keys match" % (info.label, field),
+        )
+        asserts.equals(
+            env,
+            sorted(child.cells.keys()),
+            sorted(child.interface_identities.keys()),
+            "%s child `%s` cells and interface_identities PDK keys match" % (info.label, field),
         )
 
     if ctx.attr.child_labels:
@@ -147,20 +206,30 @@ def _block_physical_interfaces_test_impl(ctx):
         for field, child in info.children.items():
             asserts.equals(env, {}, child.cells, "%s child `%s` cells empty for layoutless parent" % (info.label, field))
             asserts.equals(env, {}, child.physical_interfaces, "%s child `%s` physical_interfaces empty for layoutless parent" % (info.label, field))
+            asserts.equals(env, {}, child.interface_identities, "%s child `%s` interface_identities empty for layoutless parent" % (info.label, field))
 
     for field, expected_entries in ctx.attr.child_interfaces.items():
         asserts.true(env, field in info.children, "%s has child field `%s`" % (info.label, field))
         if field in info.children:
             actual = sorted([
-                "%s=%s" % (pdk, f.short_path)
+                "%s=%s" % (pdk, f.short_path if f != None else "NONE")
                 for pdk, f in info.children[field].physical_interfaces.items()
             ])
             asserts.equals(env, sorted(expected_entries), actual, "%s child `%s` physical_interfaces" % (info.label, field))
+    for field, expected_entries in ctx.attr.child_identities.items():
+        asserts.true(env, field in info.children, "%s has child field `%s`" % (info.label, field))
+        if field in info.children:
+            actual = sorted([
+                "%s=%s" % (pdk, f.short_path if f != None else "NONE")
+                for pdk, f in info.children[field].interface_identities.items()
+            ])
+            asserts.equals(env, sorted(expected_entries), actual, "%s child `%s` interface_identities" % (info.label, field))
     return analysistest.end(env)
 
 block_physical_interfaces_test = analysistest.make(
     _block_physical_interfaces_test_impl,
     attrs = {
+        "child_identities": attr.string_list_dict(),
         "child_interfaces": attr.string_list_dict(),
         "child_labels": attr.string_dict(),
         "expect_empty_children_pdks": attr.bool(default = False),
@@ -174,15 +243,25 @@ def _cells_info_interface_test_impl(ctx):
     info = target[LedareCellsInfo]
     asserts.equals(env, ctx.attr.label, str(info.label))
     asserts.equals(env, ctx.attr.pdk, info.pdk)
-    asserts.equals(env, ctx.attr.physical_interface, info.physical_interface.short_path)
+    if ctx.attr.physical_interface:
+        asserts.true(env, info.physical_interface != None, "checked cells info has physical_interface")
+        asserts.true(env, info.interface_identity != None, "checked cells info has interface_identity")
+        if info.physical_interface != None:
+            asserts.equals(env, ctx.attr.physical_interface, info.physical_interface.short_path)
+        if info.interface_identity != None:
+            asserts.equals(env, ctx.attr.interface_identity, info.interface_identity.short_path)
+    else:
+        asserts.equals(env, None, info.physical_interface, "legacy cells info has no physical_interface")
+        asserts.equals(env, None, info.interface_identity, "legacy cells info has no interface_identity")
     return analysistest.end(env)
 
 cells_info_interface_test = analysistest.make(
     _cells_info_interface_test_impl,
     attrs = {
+        "interface_identity": attr.string(),
         "label": attr.string(mandatory = True),
         "pdk": attr.string(mandatory = True),
-        "physical_interface": attr.string(mandatory = True),
+        "physical_interface": attr.string(),
     },
 )
 

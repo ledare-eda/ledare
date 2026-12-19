@@ -686,3 +686,52 @@ fn of_field_rejects_swapped_contracts_stale_fingerprints_wrong_pdk_and_unchecked
         .expect_err("unchecked external GDS must be refused");
     assert!(err.contains("unchecked"), "{err}");
 }
+
+#[test]
+fn of_field_rejects_swapped_interface_and_expectation_pair_from_another_target() {
+    use physical_interface_rust_proto::ledare::ConnectForm;
+
+    let bytes = library("inv_pair", 10, "sky130A");
+    // Build a completely consistent (iface_b, exp_b) pair belonging to target B.
+    let (iface_b, exp_b) =
+        checked_iface_for(&bytes, "@@//pkg:target_b", ConnectForm::CONNECT_FORM_ANY_OF);
+
+    // Attach target B's (iface_b, exp_b) pair to a binding whose selected
+    // target_label is target A (on identical drawing geometry).
+    let swapped_pair = Child::with_binding(
+        Tree::decoded(&bytes).unwrap(),
+        bytes.clone(),
+        "@@//pkg:target_a's layout".to_string(),
+        ChildBinding {
+            field: "stage".to_string(),
+            target_label: "@@//pkg:target_a".to_string(),
+            interface: Some(iface_b.clone()),
+            expected: Some(exp_b),
+        },
+    );
+    let mut children = Children::new([swapped_pair]);
+    let err = children
+        .of_field("XA", "stage", "inv_pair", "sky130A")
+        .expect_err("swapped (interface, expectation) pair from target_b must be rejected");
+    assert!(err.contains("@@//pkg:target_b"), "{err}");
+    assert!(err.contains("@@//pkg:target_a"), "{err}");
+
+    // Also reject when only iface_b (no expected) disagrees with binding.target_label.
+    let iface_only_wrong = Child::with_binding(
+        Tree::decoded(&bytes).unwrap(),
+        bytes,
+        "@@//pkg:target_a's layout".to_string(),
+        ChildBinding {
+            field: "stage".to_string(),
+            target_label: "@@//pkg:target_a".to_string(),
+            interface: Some(iface_b),
+            expected: None,
+        },
+    );
+    let mut children = Children::new([iface_only_wrong]);
+    let err = children
+        .of_field("XA", "stage", "inv_pair", "sky130A")
+        .expect_err("interface from target_b must not satisfy binding for target_a");
+    assert!(err.contains("@@//pkg:target_b"), "{err}");
+    assert!(err.contains("@@//pkg:target_a"), "{err}");
+}

@@ -31,10 +31,10 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-# The flags whose values hold barred segments ending in a file path:
+# The flags whose values hold barred segments ending in one or more file paths:
 # a callee's part and its cells, a child's target and its cells, and a child's
-# field, target, and published physical interface.
-_BARRED = ("--callee", "--child-cells", "--child-interface")
+# field-keyed binding (`<field>|<target>` or `<field>|<target>|<iface>|<ident>`).
+_BARRED = ("--callee", "--child-cells", "--child-binding")
 
 
 def located(word: str, found: runfiles.Runfiles) -> str:
@@ -72,14 +72,24 @@ def mapped(line: list[str], found: runfiles.Runfiles) -> list[str]:
         if not equals:
             words.append(located(word, found))
         elif flag in _BARRED and "|" in value:
-            # A child's at its last `|`, as the programs split it, its target
-            # a label that may hold one; a callee's at its first, its two
-            # paths.
-            if flag in ("--child-cells", "--child-interface"):
+            if flag == "--child-binding":
+                parts = value.split("|")
+                if len(parts) == 4:
+                    words.append(
+                        f"{flag}={parts[0]}|{parts[1]}|"
+                        f"{located(parts[2], found)}|{located(parts[3], found)}"
+                    )
+                else:
+                    words.append(f"{flag}={value}")
+            elif flag == "--child-cells":
+                # A child's at its last `|`, as the programs split it, its
+                # target a label that may hold one.
                 first, _, second = value.rpartition("|")
+                words.append(f"{flag}={located(first, found)}|{located(second, found)}")
             else:
+                # A callee's at its first `|`, its two paths.
                 first, _, second = value.partition("|")
-            words.append(f"{flag}={located(first, found)}|{located(second, found)}")
+                words.append(f"{flag}={located(first, found)}|{located(second, found)}")
         else:
             words.append(f"{flag}={located(value, found)}")
     return words

@@ -174,6 +174,7 @@ fn finished_close_pins_child() -> (Library, Vec<u8>) {
         parameters: empty_parameters(),
         tech: gf180_tech(),
         package,
+        bindings: None,
         children: Children::new([]),
         subcells: Vec::new(),
         declarations: Declarations::default(),
@@ -259,6 +260,7 @@ fn placed_parent_with_pass_through(
         parameters: empty_parameters(),
         tech: gf180_tech(),
         package,
+        bindings: None,
         children: Children::new([Child::new(
             child_library.clone(),
             child_bytes.to_vec(),
@@ -570,6 +572,7 @@ fn finish_ports_child(
         parameters: empty_parameters(),
         tech: gf180_tech(),
         package,
+        bindings: None,
         children: Children::new([]),
         subcells: Vec::new(),
         declarations: Declarations::default(),
@@ -671,6 +674,7 @@ fn place_merged_ports_parent(
         parameters: empty_parameters(),
         tech: gf180_tech(),
         package,
+        bindings: None,
         children: Children::new([Child::new(
             child_library.clone(),
             child_bytes.to_vec(),

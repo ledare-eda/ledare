@@ -44,6 +44,7 @@ from pathlib import Path
 from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
+from ledare.layout import cell_pb2, physical_interface_pb2
 from ledare.layout.cell import from_library
 from ledare.layout.cell_pb2 import Library, Rect
 from ledare.layout.child_cells import ChildCell, ChildCells
@@ -51,6 +52,7 @@ from ledare.layout.draw import placed_pb2 as draw_placed_pb2
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.geometry import Rect as Box
 from ledare.layout.geometry import Transform
+from ledare.layout.model import _physical_interface
 from ledare.layout.rows import placement_pb2
 from ledare.layout.rows.placed_pb2 import Rows
 from ledare.layout.stick import diagram
@@ -758,6 +760,241 @@ class TwoRowsTest(unittest.TestCase):
                 pins = sorted((p.layer, p.rect) for p in top.pins if p.net == "s")
                 self.assertEqual(pins, lower)
 
+    def test_schematic_bindings_enforce_child_field_and_disambiguate_identical_geometry(
+        self,
+    ) -> None:
+        """Replaying parent_drawn with --schematic-bindings fails loudly when a
+        wrong child field name is supplied, and resolves X1 unambiguously via
+        its declared `drawn` field when a second child with identical geometry
+        and a different physical interface policy is also provided."""
+        child_lib_path = _located(ARGUMENTS.child_cells)
+        child_lib_bytes = child_lib_path.read_bytes()
+        child_lib = Library.FromString(child_lib_bytes)
+        child_cell = from_library(child_lib)
+        child_fp = child_cell.fingerprint()
+        bindings_path = _located(ARGUMENTS.bindings)
+        variant = _variant()
+
+        def write_checked_policy(
+            work: Path, name: str, target: str, can_leave_open: bool
+        ) -> tuple[Path, Path]:
+            iface = physical_interface_pb2.PhysicalInterface(
+                format_version=1,
+                semantics_version=1,
+                identity=physical_interface_pb2.InterfaceIdentity(
+                    target_label=target,
+                    pdk="gf180mcuD",
+                    pdk_rules_digest="pdk-digest",
+                    top_cell=child_lib.top,
+                    cell_fingerprint=child_fp,
+                    declarations_digest=f"decl-{name}",
+                    unchecked=False,
+                ),
+                outline=cell_pb2.Rect(x0=0, y0=0, x1=100, y1=100),
+                ports=[
+                    physical_interface_pb2.InterfacePort(
+                        name="d",
+                        can_leave_open=can_leave_open,
+                        sites=[
+                            physical_interface_pb2.Site(
+                                key="d:0",
+                                layer="m3",
+                                region=physical_interface_pb2.CanonicalRegion(
+                                    slabs=[
+                                        physical_interface_pb2.RegionSlab(
+                                            x0=0,
+                                            x1=100,
+                                            y_intervals=[
+                                                physical_interface_pb2.YInterval(
+                                                    y0=0, y1=100
+                                                )
+                                            ],
+                                        )
+                                    ]
+                                ),
+                            )
+                        ],
+                    )
+                ],
+            )
+            iface_bytes = iface.SerializeToString(deterministic=True)
+            expected = physical_interface_pb2.ExpectedInterfaceIdentity(
+                target_label=target,
+                pdk="gf180mcuD",
+                interface_digest=_physical_interface.interface_digest(iface_bytes),
+                top_cell=child_lib.top,
+                cell_fingerprint=child_fp,
+            )
+            iface_path = work / f"{name}_iface.binpb"
+            expected_path = work / f"{name}_expected.binpb"
+            iface_path.write_bytes(iface_bytes)
+            expected_path.write_bytes(expected.SerializeToString(deterministic=True))
+            return iface_path, expected_path
+
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            declared = work / "declarations.binpb"
+            statements = work / "statements.binpb"
+            diagram.declarations(
+                diagram.Programs(
+                    _located(ARGUMENTS.stick_declarations),
+                    Path(),
+                    _located(ARGUMENTS.pdk_descriptors),
+                ),
+                _diagram(),
+                variant,
+                declared,
+                statements,
+            )
+            rows_out = work / "rows.binpb"
+            params_text = _parameters_text(work)
+
+            # (a) Replaying place_rows with --schematic-bindings and a wrong
+            # child field name MUST fail loudly.
+            bad_rows = subprocess.run(
+                [
+                    str(_located(ARGUMENTS.place_rows)),
+                    f"--block={_BLOCK}",
+                    "--pdk=gf180mcuD",
+                    f"--diagram={_located(ARGUMENTS.diagram)}",
+                    f"--descriptors={_located(ARGUMENTS.descriptors)}",
+                    f"--parameters-text={params_text}",
+                    f"--parameters={variant.parameters}",
+                    f"--circuit={variant.circuit}",
+                    f"--pdk-descriptor={variant.descriptor}",
+                    f"--schematic-bindings={bindings_path}",
+                    f"--declarations={declared}",
+                    f"--statements={statements}",
+                    f"--cells={child_lib_path}",
+                    "--child-binding=wrong_field|@@//ledare/tests/stick_block_test:drawn_opened",
+                    f"--output={rows_out}",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(bad_rows.returncode, 0)
+            self.assertIn("drawn", bad_rows.stderr)
+
+            # (b) Adding a second child with identical geometry and a different
+            # physical interface policy resolves unambiguously for X1 via X1's
+            # `drawn` field in BOTH place_rows and draw.
+            drawn_iface, drawn_expected = write_checked_policy(
+                work,
+                "drawn",
+                "@@//ledare/tests/stick_block_test:drawn_a",
+                can_leave_open=False,
+            )
+            alt_iface, alt_expected = write_checked_policy(
+                work,
+                "alt",
+                "@@//ledare/tests/stick_block_test:drawn_b",
+                can_leave_open=True,
+            )
+            ok_rows = subprocess.run(
+                [
+                    str(_located(ARGUMENTS.place_rows)),
+                    f"--block={_BLOCK}",
+                    "--pdk=gf180mcuD",
+                    f"--diagram={_located(ARGUMENTS.diagram)}",
+                    f"--descriptors={_located(ARGUMENTS.descriptors)}",
+                    f"--parameters-text={params_text}",
+                    f"--parameters={variant.parameters}",
+                    f"--circuit={variant.circuit}",
+                    f"--pdk-descriptor={variant.descriptor}",
+                    f"--schematic-bindings={bindings_path}",
+                    f"--declarations={declared}",
+                    f"--statements={statements}",
+                    f"--cells={child_lib_path}",
+                    f"--cells={child_lib_path}",
+                    f"--child-binding=drawn|@@//ledare/tests/stick_block_test:drawn_a|{drawn_iface}|{drawn_expected}",
+                    f"--child-binding=alternate|@@//ledare/tests/stick_block_test:drawn_b|{alt_iface}|{alt_expected}",
+                    f"--output={rows_out}",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(ok_rows.returncode, 0, ok_rows.stderr)
+
+            # Same replay through `draw --placed`: wrong field fails, explicit
+            # `drawn` + competing `alternate` succeeds unambiguously.
+            placed_out = work / "placed.binpb"
+            bad_draw = subprocess.run(
+                [
+                    str(_located(ARGUMENTS.draw)),
+                    "draw",
+                    f"--block={_BLOCK}",
+                    "--variant=parent_drawn",
+                    "--pdk=gf180mcuD",
+                    f"--diagram={_located(ARGUMENTS.diagram)}",
+                    f"--descriptors={_located(ARGUMENTS.descriptors)}",
+                    "--pdks=gf180mcuD",
+                    f"--pdk-descriptors={_located(ARGUMENTS.pdk_descriptors)}",
+                    f"--parameters-text={params_text}",
+                    f"--parameters={variant.parameters}",
+                    f"--circuit-in={variant.circuit}",
+                    f"--images={variant.images}",
+                    f"--pdk-descriptor={variant.descriptor}",
+                    f"--schematic-bindings={bindings_path}",
+                    f"--declarations={declared}",
+                    f"--statements={statements}",
+                    f"--rows={rows_out}",
+                    f"--expanded={work / 'unused_expanded.binpb'}",
+                    f"--gds={work / 'bad.gds'}",
+                    f"--cells={work / 'bad_cells.binpb'}",
+                    f"--drawing={work / 'bad_drawing.binpb'}",
+                    f"--drawn-circuit={work / 'bad_dc.binpb'}",
+                    f"--circuit={work / 'bad_c.binpb'}",
+                    f"--child-cells=@@//ledare/tests/stick_block_test:drawn_opened|{child_lib_path}",
+                    "--child-binding=wrong_field|@@//ledare/tests/stick_block_test:drawn_opened",
+                    f"--placed={placed_out}",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(bad_draw.returncode, 0)
+            self.assertIn("drawn", bad_draw.stderr)
+
+            ok_draw = subprocess.run(
+                [
+                    str(_located(ARGUMENTS.draw)),
+                    "draw",
+                    f"--block={_BLOCK}",
+                    "--variant=parent_drawn",
+                    "--pdk=gf180mcuD",
+                    f"--diagram={_located(ARGUMENTS.diagram)}",
+                    f"--descriptors={_located(ARGUMENTS.descriptors)}",
+                    "--pdks=gf180mcuD",
+                    f"--pdk-descriptors={_located(ARGUMENTS.pdk_descriptors)}",
+                    f"--parameters-text={params_text}",
+                    f"--parameters={variant.parameters}",
+                    f"--circuit-in={variant.circuit}",
+                    f"--images={variant.images}",
+                    f"--pdk-descriptor={variant.descriptor}",
+                    f"--schematic-bindings={bindings_path}",
+                    f"--declarations={declared}",
+                    f"--statements={statements}",
+                    f"--rows={rows_out}",
+                    f"--expanded={work / 'unused_expanded.binpb'}",
+                    f"--gds={work / 'ok.gds'}",
+                    f"--cells={work / 'ok_cells.binpb'}",
+                    f"--drawing={work / 'ok_drawing.binpb'}",
+                    f"--drawn-circuit={work / 'ok_dc.binpb'}",
+                    f"--circuit={work / 'ok_c.binpb'}",
+                    f"--child-cells=@@//ledare/tests/stick_block_test:drawn_a|{child_lib_path}",
+                    f"--child-cells=@@//ledare/tests/stick_block_test:drawn_b|{child_lib_path}",
+                    f"--child-binding=drawn|@@//ledare/tests/stick_block_test:drawn_a|{drawn_iface}|{drawn_expected}",
+                    f"--child-binding=alternate|@@//ledare/tests/stick_block_test:drawn_b|{alt_iface}|{alt_expected}",
+                    f"--placed={placed_out}",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(ok_draw.returncode, 0, ok_draw.stderr)
+
 
 def _main() -> None:
     parser = argparse.ArgumentParser()
@@ -767,6 +1004,7 @@ def _main() -> None:
         "--message",
         "--parameters",
         "--circuit",
+        "--bindings",
         "--images",
         "--pdk-descriptor",
         "--pdk-descriptors",

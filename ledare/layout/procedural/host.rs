@@ -7,16 +7,23 @@
 //! (proposals/done/procedural_layouts.md, "The host", "The interpreter").
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 
+use buffa::Message;
 use buffa_descriptor::reflect::DynamicMessage;
 use cell_rust_proto::ledare::Library;
-use circuit_rust_proto::ledare::{Module, Package};
+use child_cells::{Child, Children};
+use circuit_rust_proto::ledare::{Module, Package, module};
+use declarations_rust_proto::ledare::procedural::SchematicBindings;
 use expansion_rust_proto::ledare::stick::Expanded;
 use part_rust_proto::ledare::stick::Part;
 use pdk_rust_proto::ledare::Pdk;
 use placed_rust_proto::ledare::rows::Rows;
 use placement_rust_proto::ledare::rows::{Declarations, Subcell};
 use procedural_host::{Diagnostic, Host, MAX_STEPS, Script};
+use rows::declarations::{instances_repr, located};
+use rows::messages::native_of;
+use rows::native::Native;
 use starlark::any::ProvidesStaticType;
 use statements::Stated;
 use statements_rust_proto::ledare::Statements;
@@ -44,6 +51,8 @@ pub struct Inputs {
     top: usize,
     tech: Tech,
     cells: Vec<Library>,
+    bindings: Option<SchematicBindings>,
+    children: Option<RefCell<Children>>,
     part: Option<Part>,
     subcells: Vec<Subcell>,
     depth: usize,
@@ -80,6 +89,8 @@ impl Inputs {
             top,
             tech,
             cells: Vec::new(),
+            bindings: None,
+            children: None,
             part: None,
             subcells: Vec::new(),
             depth: 1,
@@ -95,6 +106,26 @@ impl Inputs {
     /// leaf.
     pub fn with_cells(self, cells: Vec<Library>) -> Inputs {
         Inputs { cells, ..self }
+    }
+
+    /// Attaches schematic instance-to-field bindings (`SchematicBindings`) so
+    /// placed child instances resolve through their declared child field rather
+    /// than falling back to unqualified module matching.
+    pub fn with_bindings(self, bindings: SchematicBindings) -> Inputs {
+        Inputs {
+            bindings: Some(bindings),
+            ..self
+        }
+    }
+
+    /// Attaches field-keyed child bindings (`Children`) alongside cell libraries
+    /// so placed child instances validate their selected field, module, PDK,
+    /// target label, and checked physical interfaces during placement.
+    pub fn with_children(self, children: Children) -> Inputs {
+        Inputs {
+            children: Some(RefCell::new(children)),
+            ..self
+        }
     }
 
     /// The inputs given `subcells`, the subcells that the rows of cells of
@@ -178,8 +209,128 @@ impl Inputs {
     }
 
     /// The cells of the blocks that the rows of cells place.
+    #[cfg(test)]
     pub(crate) fn cells(&self) -> &[Library] {
         &self.cells
+    }
+
+    /// Resolves placed child instances in `declarations` through `bindings`
+    /// (`SchematicBindings.instances -> child_field -> Children::of_field`)
+    /// whenever `bindings` or field-keyed `children` are attached; otherwise
+    /// returns `self.cells` directly.
+    pub(crate) fn resolve_placed_cells(
+        &self,
+        declarations: &Declarations,
+    ) -> Result<Vec<Library>, String> {
+        if self.bindings.is_none() && self.children.is_none() {
+            return Ok(self.cells.clone());
+        }
+        let mut fallback;
+        let mut borrowed;
+        let children: &mut Children = match &self.children {
+            Some(cell) => {
+                borrowed = cell.borrow_mut();
+                &mut borrowed
+            }
+            None => {
+                fallback = Children::new(self.cells.iter().map(|lib| {
+                    Child::new(
+                        lib.clone(),
+                        lib.encode_to_vec(),
+                        format!("{}'s layout", lib.top),
+                    )
+                }));
+                &mut fallback
+            }
+        };
+        let top_module = self.module();
+        let name = top_module.name.as_str();
+        let pdk = self.tech.pdk().name.as_str();
+        let modules: HashMap<&str, &str> = match &top_module.body {
+            Some(module::Body::Netlist(netlist)) => netlist
+                .instances
+                .iter()
+                .map(|i| (i.name.as_str(), i.module.as_str()))
+                .collect(),
+            _ => HashMap::new(),
+        };
+        let mut found: Vec<(String, usize)> = Vec::new();
+        for row in declarations.frames.iter().flat_map(|frame| &frame.rows) {
+            let Native::Instances(insts) = native_of(row) else {
+                continue;
+            };
+            for instance in insts.names() {
+                let Some(&of) = modules.get(instance.as_str()) else {
+                    continue;
+                };
+                let resolved = if let Some(bindings) = self.bindings.as_ref() {
+                    let Some(ib) = bindings.instances.iter().find(|ib| ib.name == instance) else {
+                        return Err(format!(
+                            "{name}: {}",
+                            located(
+                                &insts.source,
+                                &format!(
+                                    "{}: {instance} ({of}): schematic bindings do not declare an \
+                                     instance entry for `{instance}`",
+                                    instances_repr(&insts)
+                                )
+                            )
+                        ));
+                    };
+                    if !ib.child_field.is_empty() {
+                        children.of_field(&instance, &ib.child_field, of, pdk)
+                    } else if children.has_field_bindings() {
+                        Err(format!(
+                            "{instance} ({of}): schematic bindings have an empty child_field for \
+                             `{instance}` while explicit child bindings were provided"
+                        ))
+                    } else {
+                        children.of_module(&instance, of, pdk)
+                    }
+                } else {
+                    children.of_module(&instance, of, pdk)
+                }
+                .map_err(|error| {
+                    format!(
+                        "{name}: {}",
+                        located(
+                            &insts.source,
+                            &format!("{}: {error}", instances_repr(&insts))
+                        )
+                    )
+                })?;
+                match found.iter_mut().find(|(n, _)| *n == instance) {
+                    Some(entry) => entry.1 = resolved,
+                    None => found.push((instance, resolved)),
+                }
+            }
+        }
+        let mut tops: Vec<(&str, &str, &Library)> = Vec::new();
+        let mut resolved_cells = Vec::new();
+        for (instance, at) in &found {
+            let child = children.child(*at);
+            let Some(library) = child.library() else {
+                return Err(format!("{}: its cells were refused", child.source()));
+            };
+            if let Some(&(_, prev_label, prev_lib)) =
+                tops.iter().find(|(t, _, _)| *t == child.top())
+            {
+                if prev_lib != library {
+                    return Err(format!(
+                        "{name}: {instance}: the cells given of its module, {}, differ, from \
+                         {prev_label} and from {}, and a layout holds one cell of a name: two \
+                         different cells are named {}",
+                        child.top(),
+                        child.label(),
+                        child.top()
+                    ));
+                }
+                continue;
+            }
+            tops.push((child.top(), child.label(), library));
+            resolved_cells.push(library.clone());
+        }
+        Ok(resolved_cells)
     }
 
     /// The script, as every host runs it.

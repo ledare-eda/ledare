@@ -370,6 +370,11 @@ impl Children {
         self.children.is_empty()
     }
 
+    /// Whether any child carries an explicit schematic child-field binding.
+    pub fn has_field_bindings(&self) -> bool {
+        !self.by_field.is_empty()
+    }
+
     /// The child at `at`, of `of_module`'s or `of_field`'s.
     pub fn child(&self, at: usize) -> &Child {
         &self.children[at]
@@ -466,6 +471,27 @@ impl Children {
         }
         let binding = self.children[at].binding.clone();
         if let Some(binding) = binding {
+            if !binding.target_label.is_empty() {
+                if let Some(expected) = binding.expected.as_ref()
+                    && expected.target_label != binding.target_label
+                {
+                    return Err(format!(
+                        "{instance} ({label}): expected interface identity target_label {:?} does \
+                         not match selected binding target_label {:?}",
+                        expected.target_label, binding.target_label
+                    ));
+                }
+                if let Some(iface) = binding.interface.as_ref()
+                    && let Some(id) = iface.identity.as_option()
+                    && id.target_label != binding.target_label
+                {
+                    return Err(format!(
+                        "{instance} ({label}): physical interface target_label {:?} does not match \
+                         selected binding target_label {:?}",
+                        id.target_label, binding.target_label
+                    ));
+                }
+            }
             match (binding.interface.as_ref(), binding.expected.as_ref()) {
                 (Some(iface), Some(expected)) => {
                     let tree = self

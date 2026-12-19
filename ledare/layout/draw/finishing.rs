@@ -241,10 +241,14 @@ fn with_finishing<T>(
             }
             None => {
                 let of = modules.get(p.name.as_str()).copied().unwrap_or_default();
-                let at = inputs
-                    .children
-                    .of_module(&p.name, of, &pdk)
-                    .map_err(Failure::Refused)?;
+                let at = draw_rows::row_cells::resolve_child_instance(
+                    &p.name,
+                    of,
+                    &pdk,
+                    inputs.bindings.as_ref(),
+                    &mut inputs.children,
+                )
+                .map_err(Failure::Refused)?;
                 inputs
                     .children
                     .tree(at)

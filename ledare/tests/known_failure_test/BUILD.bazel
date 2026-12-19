@@ -4843,8 +4843,8 @@ fails_to_build_test(
 )
 
 # Physical interface unfinished `_library` alias verification: `unfinished_library`
-# carries canonical label and its `block_layout` still emits candidate,
-# report, and physical_interface through the separate gate.
+# carries canonical label and its legacy `block_layout` emits inspection
+# candidate + report without publishing an unchecked physical_interface.
 block_physical_interfaces_test(
     name = "unfinished_library_physical_interfaces_test",
     label = "@@//ledare/tests/known_failure_test:unfinished",
@@ -4857,7 +4857,6 @@ physical_interface_actions_test(
     candidate = "ledare/tests/known_failure_test/unfinished_gf180mcuD_interface_candidate.binpb",
     label = "@@//ledare/tests/known_failure_test:unfinished",
     pdk = "gf180mcuD",
-    physical_interface = "ledare/tests/known_failure_test/unfinished_gf180mcuD_physical_interface.binpb",
     report = "ledare/tests/known_failure_test/unfinished_gf180mcuD_interface_report.binpb",
     target_under_test = ":unfinished_gf180mcuD_layout",
 )
