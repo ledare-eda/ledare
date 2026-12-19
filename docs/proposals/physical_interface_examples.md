@@ -3,13 +3,13 @@ SPDX-FileCopyrightText: Lumiary AB
 SPDX-License-Identifier: Apache-2.0
 -->
 
-# Four layouts with explicit physical interfaces
+# Layouts with explicit physical interfaces
 
-These are complete replacements for the final `layout(...)` calls, on paper, for
-the [physical interface proposal](physical_interface.md). Keep the formulas and
-definitions above each call. The current reader cannot accept these yet. The
-point of including the routing is to see which choices move to the interface and
-which stay with the assembly.
+The [physical interface proposal](physical_interface.md) changes the final
+`layout(...)` call in Stick and the return value of each drawing function in
+scripts. Keep the existing formulas and definitions above each Stick call. The
+examples show which choices belong to the interface and which stay with the
+assembly. The current readers cannot accept them yet.
 
 ## Inverter
 
@@ -246,8 +246,11 @@ the mirrored row.
 Move the assembly's schematic edges to the guarantees below. `positive` and
 `negative` are the assembly's own groups after the port group migration. For
 example, the check for `positive` visits `b0p` through `bdp`. A plate ending
-short of the bottom fails even if the other plates reach it. The two clock feeds
-must both reach the top under XC's forwarded policy.
+short of the bottom fails even if the other plates reach it. The assembly offers
+each clock end independently of XC's feed policy. At the seam each CDAC offers
+`reaches("top", "top")` and the comparator offers the bottom ends of `inp` and
+`inn`. These offers let the assembly use `meet` even in a variant with no fixed
+input positions.
 
 ```python
 layout(
@@ -278,7 +281,8 @@ layout(
             reaches_group("positive", "bottom"),
             reaches_group("negative", "bottom"),
             reaches("clk", "top"),
-            reaches("clkb", "top"),
+            reaches("clkb", "top", site = "left"),
+            reaches("clkb", "top", site = "right"),
             reaches("outp", "top"),
             reaches("outn", "top"),
             continuable("vdd"),
@@ -368,6 +372,7 @@ ports = [
     }),
 ],
 guarantees = [
+    # Keep the mating guarantees above.
     continuable("vdd", site = "left", to = "left"),
     continuable("vdd", site = "right", to = "right"),
     continuable("vss", site = "left", to = "left"),
@@ -392,6 +397,72 @@ abutment guarantee. Use an abuttable fixture for the seam test if the assembly
 needs space for other layers. Compare the DAC exports and parent routes on both
 PDKs, including changes to labels, extraction and excitation when the middle
 becomes public.
+
+## Procedural supply wrapper
+
+This is the complete proposed
+[supply parent](../../blocks/resistor_preamp/resistor_preamp_supply_parent.stk.star).
+The helper builds metal and returns the segment it made. The author can read the
+whole boundary at the end of `layout`. The two m3 connections on each supply use
+ordinary access. The parent joins them locally on m4, so it exports just one
+site per supply.
+
+```python
+def _join_supply(net, direction):
+    pins = contacts("preamp", net)
+    vias = []
+    for k, pin in enumerate(pins):
+        v = via("%s_via_%d" % (net, k), bottom = "m3", top = "m4", cuts = "two_y")
+        segment("%s_run_%d" % (net, k), pin, v, layer = "m3", direction = direction)
+        vias.append(v)
+    track = segment("%s_track" % net, vias[0], vias[1], layer = "m4", direction = "right")
+    if direction == "up":
+        above(track, bound("preamp"), name = "%s_above" % net)
+    else:
+        above(bound("preamp"), track, name = "%s_below" % net)
+    return track
+
+def layout():
+    place_rows([cells("preamp", "X")])
+    supply = _join_supply("vdd", "up")
+    ground = _join_supply("vss", "down")
+    return interface(
+        landmarks = {
+            "supply": midline(supply),
+            "ground": midline(ground),
+        },
+        ports = [
+            port("vdd", supply),
+            port("vss", ground),
+            forward("X.inp"),
+            forward("X.inn"),
+            forward("X.outp"),
+            forward("X.outn"),
+            forward("X.ibias"),
+        ],
+    )
+```
+
+A private drawing returns the same kind of value. For example, in the
+[mixed row](../../ledare/tests/script_layout_test/sliced_row.stk.star) keep the
+bound call for the middle slice. Here are the two lookups after placement, each
+using its own local port name.
+
+```python
+middle = subcell(slice, 1)
+placed = place_rows([cells(
+    "row",
+    [subcell(slice, 0), middle, subcell(slice, 2), "X3"],
+    mirrored = [middle.name],
+)])
+drain = placed.instance(middle).port("d1").site()
+ground = placed.instance("X3").port("vss").site()
+```
+
+For a private function `pair` placed without arguments use
+`placed.instance(pair)`. A string always selects a schematic instance. The slice
+can publish `pin_at("d1", x = offset)` in its own coordinates or keep the
+position local with `statement(pin_at("d1", x = offset))`.
 
 ## Joining two rails in a script
 
@@ -424,7 +495,7 @@ Reversing the middle call to
 same constraints. Drop the request on c alone to allow an ordinary landing
 there. Drop both to use ordinary routing across the gap. Requests on a and d
 remain unchanged. To offer one through site in the compatible case, use
-`export("s", union(left, s1, bridge, s2, right))` and declare the assembly's own
+`port("s", union(left, s1, bridge, s2, right))` and declare the assembly's own
 `continuable("s")`. This expands access beyond the fixture's outer pieces.
 
 An intermediate via does not need its own continuation flag. Replace the bridge
