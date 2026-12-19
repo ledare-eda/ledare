@@ -122,25 +122,26 @@ def _physical_interface_actions_test_impl(ctx):
 
             # Verify expected direct checked child bindings (5-part) on both emit and validate.
             for child_spec in ctx.attr.expected_children:
-                # Format: "<field>|<target_label>|<cells_sp>|<iface_sp>|<ident_sp>"
-                parts = child_spec.split("|")
-                field, child_label, cells_sp, iface_sp, ident_sp = parts[0], parts[1], parts[2], parts[3], parts[4]
+                # Format: "<field>|<cells_sp>|<iface_sp>|<ident_sp>|<target_label>"
+                parts = child_spec.split("|", 4)
+                field, cells_sp, iface_sp, ident_sp, child_label = parts[0], parts[1], parts[2], parts[3], parts[4]
                 asserts.true(env, cells_sp in emit_inputs, "emit reads child cells %s" % cells_sp)
                 asserts.true(env, iface_sp in emit_inputs, "emit reads child interface %s" % iface_sp)
                 asserts.true(env, ident_sp in emit_inputs, "emit reads child identity %s" % ident_sp)
                 asserts.true(env, cells_sp in validate_inputs, "validate reads child cells %s" % cells_sp)
                 asserts.true(env, iface_sp in validate_inputs, "validate reads child interface %s" % iface_sp)
                 asserts.true(env, ident_sp in validate_inputs, "validate reads child identity %s" % ident_sp)
-                prefix = "--child=%s|%s|" % (field, child_label)
+                prefix = "--child=%s|" % field
+                suffix = "|%s" % child_label
                 emit_matched = [
                     a
                     for a in emit.argv
-                    if a.startswith(prefix) and (a.endswith("|" + ident_sp) or ("/" + ident_sp) in a)
+                    if a.startswith(prefix) and a.endswith(suffix) and (("/" + ident_sp + suffix) in a or ("|" + ident_sp + suffix) in a)
                 ]
                 val_matched = [
                     a
                     for a in validate.argv
-                    if a.startswith(prefix) and (a.endswith("|" + ident_sp) or ("/" + ident_sp) in a)
+                    if a.startswith(prefix) and a.endswith(suffix) and (("/" + ident_sp + suffix) in a or ("|" + ident_sp + suffix) in a)
                 ]
                 asserts.equals(env, 1, len(emit_matched), "emit passes 5-part child %s" % child_spec)
                 asserts.equals(env, 1, len(val_matched), "validate passes 5-part child %s" % child_spec)

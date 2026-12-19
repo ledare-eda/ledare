@@ -59,27 +59,27 @@ struct ChildInput {
 }
 
 fn parse_child_arg(raw: &str) -> Result<ChildInput, String> {
-    // Format: <field>|<target_label>|<cells_path>|<interface_path>|<expected_identity_path>
-    // Field names are identifiers (no `|`); labels and paths have no `|`.
-    let parts: Vec<&str> = raw.split('|').collect();
+    // Format: <field>|<cells_path>|<interface_path>|<expected_identity_path>|<target_label>
+    // Keeping `target_label` last lets diagnostic target labels contain `|` unambiguously.
+    let parts: Vec<&str> = raw.splitn(5, '|').collect();
     if parts.len() != 5 {
         return Err(format!(
             "--child={raw}: expected \
-             <field>|<target_label>|<cells>|<interface>|<expected_identity>"
+             <field>|<cells>|<interface>|<expected_identity>|<target_label>"
         ));
     }
     if parts.iter().any(|p| p.is_empty()) {
         return Err(format!(
-            "--child={raw}: field, target_label, cells, interface, and expected_identity must all \
+            "--child={raw}: field, cells, interface, expected_identity, and target_label must all \
              be non-empty"
         ));
     }
     Ok(ChildInput {
         field: parts[0].to_string(),
-        target_label: parts[1].to_string(),
-        cells_path: parts[2].to_string(),
-        interface_path: parts[3].to_string(),
-        expected_identity_path: parts[4].to_string(),
+        cells_path: parts[1].to_string(),
+        interface_path: parts[2].to_string(),
+        expected_identity_path: parts[3].to_string(),
+        target_label: parts[4].to_string(),
     })
 }
 
@@ -2130,10 +2130,12 @@ fn run_emit(args: &[String]) -> Result<(), String> {
                 "decode",
                 format!("failed to decode authored physical interface: {error}"),
             ));
+            let mut undecodable_id = identity.clone();
+            undecodable_id.unchecked = true;
             let base = PhysicalInterface {
                 format_version: FORMAT_VERSION,
                 semantics_version: SEMANTICS_VERSION,
-                identity: MessageField::some(identity.clone()),
+                identity: MessageField::some(undecodable_id),
                 outline: MessageField::some(proto_rect(bounds)),
                 port_groups: expected_groups,
                 ports: expected_ports,
@@ -2267,7 +2269,7 @@ fn run_emit(args: &[String]) -> Result<(), String> {
     let report = InterfaceReport {
         format_version: FORMAT_VERSION,
         semantics_version: SEMANTICS_VERSION,
-        identity: MessageField::some(identity),
+        identity: candidate.identity.clone(),
         passed,
         checked: checked_mode,
         summary,
@@ -2301,6 +2303,7 @@ fn run_validate(args: &[String]) -> Result<(), String> {
             | "--circuit"
             | "--pdk-descriptor"
             | "--bindings"
+            | "--authored-interface"
             | "--output"
             | "--output-identity"
             | "--expected-identity"
@@ -2362,6 +2365,20 @@ fn run_validate(args: &[String]) -> Result<(), String> {
             )
         }
         None => None,
+    };
+    let authored = match flags.get("--authored-interface") {
+        Some(path) => {
+            let bytes = read_bytes(path)?;
+            match build_decode::decode::<PhysicalInterface>(&bytes) {
+                Ok(decoded) => AuthoredInput::Decoded(Box::new(decoded)),
+                Err(e) => {
+                    return Err(format!(
+                        "cannot publish undecodable --authored-interface {path}: {e}"
+                    ));
+                }
+            }
+        }
+        None => AuthoredInput::Absent,
     };
     let expected = match flags.get("--expected-identity") {
         Some(path) => {
@@ -2647,26 +2664,71 @@ fn run_validate(args: &[String]) -> Result<(), String> {
         }
     }
 
+    // Recompute declarations_digest independently from `--bindings` and
+    // `--authored-interface` so swapped bindings or stale authored inputs cannot
+    // evade publication even if `report.bindings_digest` is tampered with.
+    let canonical_bindings = bindings.as_ref().map(canonical_bindings_bytes);
+    let actual_decl_digest = compute_declarations_digest(canonical_bindings.as_deref(), &authored);
+    if actual_decl_digest != pub_id.declarations_digest {
+        return Err(format!(
+            "candidate declarations_digest {} for {} does not match current declarations/bindings \
+             digest {actual_decl_digest}",
+            pub_id.declarations_digest, pub_id.target_label
+        ));
+    }
+
     // Independently re-verify published outline, ports, port groups, and
-    // SchematicBindings against the drawn cell bounds and circuit top module.
+    // SchematicBindings against the drawn cell bounds and circuit top module
+    // without filling in omitted fields.
     let (expected_groups, expected_ports) =
         build_ports_and_groups(top_mod, bindings.as_ref(), &tree)?;
-    let mut boundary_entries = Vec::new();
-    let mut boundary_check = published.clone();
-    if !check_and_fill_authored_boundary(
-        &mut boundary_check,
-        bounds,
-        &expected_groups,
-        &expected_ports,
-        &mut boundary_entries,
-    ) {
-        let detail = boundary_entries
-            .into_iter()
-            .flat_map(|e| e.diagnostics)
-            .map(|d| d.message)
-            .next()
-            .unwrap_or_else(|| "published interface boundary does not match circuit/cell".into());
-        return Err(detail);
+    let expected_outline = proto_rect(bounds);
+    if published.outline.as_option() != Some(&expected_outline) {
+        return Err(format!(
+            "published outline {:?} does not match drawn cell bounding box {bounds}",
+            published.outline.as_option()
+        ));
+    }
+    let actual_port_names: Vec<&str> = published.ports.iter().map(|p| p.name.as_str()).collect();
+    let expected_port_names: Vec<&str> = expected_ports.iter().map(|p| p.name.as_str()).collect();
+    if actual_port_names != expected_port_names {
+        return Err(format!(
+            "published ports {actual_port_names:?} do not match schematic ports \
+             {expected_port_names:?}"
+        ));
+    }
+    for (p, exp) in published.ports.iter().zip(&expected_ports) {
+        if p.group != exp.group {
+            return Err(format!(
+                "published port `{}` group {:?} does not match schematic group {:?}",
+                p.name, p.group, exp.group
+            ));
+        }
+    }
+    let actual_group_tuples: Vec<(&str, Vec<&str>)> = published
+        .port_groups
+        .iter()
+        .map(|g| {
+            (
+                g.name.as_str(),
+                g.ports.iter().map(String::as_str).collect(),
+            )
+        })
+        .collect();
+    let expected_group_tuples: Vec<(&str, Vec<&str>)> = expected_groups
+        .iter()
+        .map(|g| {
+            (
+                g.name.as_str(),
+                g.ports.iter().map(String::as_str).collect(),
+            )
+        })
+        .collect();
+    if actual_group_tuples != expected_group_tuples {
+        return Err(format!(
+            "published port_groups {actual_group_tuples:?} do not match schematic port_groups \
+             {expected_group_tuples:?}"
+        ));
     }
     if let Some(b) = bindings.as_ref() {
         let mut binding_entries = Vec::new();

@@ -2521,7 +2521,7 @@ physical_interface_actions_test(
     bindings = "ledare/tests/stick_block_test/checked_parent_gf180mcuD_bindings.binpb",
     candidate = "ledare/tests/stick_block_test/checked_parent_gf180mcuD_interface_candidate.binpb",
     expected_children = [
-        "drawn|@@//ledare/tests/stick_block_test:checked_leaf|ledare/tests/stick_block_test/checked_leaf_gf180mcuD_cells.binpb|ledare/tests/stick_block_test/checked_leaf_gf180mcuD_physical_interface.binpb|ledare/tests/stick_block_test/checked_leaf_gf180mcuD_interface_identity.binpb",
+        "drawn|ledare/tests/stick_block_test/checked_leaf_gf180mcuD_cells.binpb|ledare/tests/stick_block_test/checked_leaf_gf180mcuD_physical_interface.binpb|ledare/tests/stick_block_test/checked_leaf_gf180mcuD_interface_identity.binpb|@@//ledare/tests/stick_block_test:checked_leaf",
     ],
     interface_identity = "ledare/tests/stick_block_test/checked_parent_gf180mcuD_interface_identity.binpb",
     label = "@@//ledare/tests/stick_block_test:checked_parent",
@@ -2536,8 +2536,8 @@ physical_interface_actions_test(
     bindings = "ledare/tests/stick_block_test/checked_unused_parent_gf180mcuD_bindings.binpb",
     candidate = "ledare/tests/stick_block_test/checked_unused_parent_gf180mcuD_interface_candidate.binpb",
     expected_children = [
-        "drawn|@@//ledare/tests/stick_block_test:checked_leaf|ledare/tests/stick_block_test/checked_leaf_gf180mcuD_cells.binpb|ledare/tests/stick_block_test/checked_leaf_gf180mcuD_physical_interface.binpb|ledare/tests/stick_block_test/checked_leaf_gf180mcuD_interface_identity.binpb",
-        "unused|@@//ledare/tests/stick_block_test:checked_leaf_unused|ledare/tests/stick_block_test/checked_leaf_unused_gf180mcuD_cells.binpb|ledare/tests/stick_block_test/checked_leaf_unused_gf180mcuD_physical_interface.binpb|ledare/tests/stick_block_test/checked_leaf_unused_gf180mcuD_interface_identity.binpb",
+        "drawn|ledare/tests/stick_block_test/checked_leaf_gf180mcuD_cells.binpb|ledare/tests/stick_block_test/checked_leaf_gf180mcuD_physical_interface.binpb|ledare/tests/stick_block_test/checked_leaf_gf180mcuD_interface_identity.binpb|@@//ledare/tests/stick_block_test:checked_leaf",
+        "unused|ledare/tests/stick_block_test/checked_leaf_unused_gf180mcuD_cells.binpb|ledare/tests/stick_block_test/checked_leaf_unused_gf180mcuD_physical_interface.binpb|ledare/tests/stick_block_test/checked_leaf_unused_gf180mcuD_interface_identity.binpb|@@//ledare/tests/stick_block_test:checked_leaf_unused",
     ],
     interface_identity = "ledare/tests/stick_block_test/checked_unused_parent_gf180mcuD_interface_identity.binpb",
     label = "@@//ledare/tests/stick_block_test:checked_unused_parent",
