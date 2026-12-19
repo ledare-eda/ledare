@@ -481,6 +481,7 @@ fn policy_only_change_on_identical_cells_invalidates_child_and_parent_digests() 
         format!("--candidate={child_cand_a}"),
         format!("--report={child_rep_a}"),
         format!("--cells={child_cells}"),
+        format!("--circuit={child_circuit}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={child_bindings}"),
         s("--target-label=@@//blocks/child:child"),
@@ -512,6 +513,7 @@ fn policy_only_change_on_identical_cells_invalidates_child_and_parent_digests() 
         format!("--candidate={child_cand_b}"),
         format!("--report={child_rep_b}"),
         format!("--cells={child_cells}"),
+        format!("--circuit={child_circuit}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={child_bindings}"),
         s("--target-label=@@//blocks/child:child"),
@@ -588,6 +590,7 @@ fn policy_only_change_on_identical_cells_invalidates_child_and_parent_digests() 
         format!("--candidate={parent_cand_a}"),
         format!("--report={parent_rep_a}"),
         format!("--cells={parent_cells}"),
+        format!("--circuit={parent_circuit}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={parent_bindings}"),
         format!("--child=stage|@@//blocks/child:child|{child_cells}|{child_pub_a}|{child_id_a}"),
@@ -618,6 +621,7 @@ fn policy_only_change_on_identical_cells_invalidates_child_and_parent_digests() 
         format!("--candidate={parent_cand_b}"),
         format!("--report={parent_rep_b}"),
         format!("--cells={parent_cells}"),
+        format!("--circuit={parent_circuit}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={parent_bindings}"),
         format!("--child=stage|@@//blocks/child:child|{child_cells}|{child_pub_b}|{child_id_b}"),
@@ -664,6 +668,7 @@ fn policy_only_change_on_identical_cells_invalidates_child_and_parent_digests() 
             format!("--candidate={swap_cand}"),
             format!("--report={swap_rep}"),
             format!("--cells={parent_cells}"),
+            format!("--circuit={parent_circuit}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--bindings={parent_bindings}"),
             format!(
@@ -709,6 +714,7 @@ fn policy_only_change_on_identical_cells_invalidates_child_and_parent_digests() 
         format!("--candidate={wired_cand}"),
         format!("--report={wired_rep}"),
         format!("--cells={parent_cells_wired}"),
+        format!("--circuit={parent_circuit}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={parent_bindings}"),
         format!("--child=stage|@@//blocks/child:child|{child_cells}|{child_pub_a}|{child_id_a}"),
@@ -779,6 +785,7 @@ fn mutating_candidate_after_emit_or_mismatched_child_pdk_rules_fails_validation(
         format!("--candidate={mutated_cand}"),
         format!("--report={child_rep}"),
         format!("--cells={child_cells}"),
+        format!("--circuit={child_circuit}"),
         format!("--pdk-descriptor={pdk_v1}"),
         format!("--bindings={child_bindings}"),
         format!("--output={mutated_pub}"),
@@ -793,6 +800,7 @@ fn mutating_candidate_after_emit_or_mismatched_child_pdk_rules_fails_validation(
         format!("--candidate={child_cand}"),
         format!("--report={child_rep}"),
         format!("--cells={child_cells}"),
+        format!("--circuit={child_circuit}"),
         format!("--pdk-descriptor={pdk_v1}"),
         format!("--bindings={child_bindings}"),
         format!("--output={child_pub}"),
@@ -807,6 +815,7 @@ fn mutating_candidate_after_emit_or_mismatched_child_pdk_rules_fails_validation(
         format!("--candidate={child_cand}"),
         format!("--report={child_rep}"),
         format!("--cells={child_cells}"),
+        format!("--circuit={child_circuit}"),
         format!("--pdk-descriptor={pdk_v2}"),
         format!("--bindings={child_bindings}"),
         format!("--output={wrong_pdk_pub}"),
@@ -873,6 +882,7 @@ fn mutating_candidate_after_emit_or_mismatched_child_pdk_rules_fails_validation(
             format!("--candidate={parent_cand}"),
             format!("--report={parent_rep}"),
             format!("--cells={parent_cells}"),
+            format!("--circuit={parent_circuit}"),
             format!("--pdk-descriptor={pdk_v2}"),
             format!("--bindings={parent_bindings}"),
             format!("--child=stage|@@//blocks/child:child|{child_cells}|{child_pub}|{child_id}"),
@@ -915,6 +925,7 @@ fn checked_emit_and_validate_fail_when_placed_child_is_omitted_or_wrong_field() 
         format!("--candidate={c_cand}"),
         format!("--report={c_rep}"),
         format!("--cells={child_cells}"),
+        format!("--circuit={child_circuit}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--output={c_pub}"),
         format!("--output-identity={c_id}"),
@@ -976,6 +987,7 @@ fn checked_emit_and_validate_fail_when_placed_child_is_omitted_or_wrong_field() 
             format!("--candidate={omit_cand}"),
             format!("--report={omit_rep}"),
             format!("--cells={parent_cells}"),
+            format!("--circuit={parent_circuit}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--bindings={parent_bindings}"),
             format!("--output={omit_pub}"),
@@ -1056,6 +1068,7 @@ fn checked_emit_cross_checks_authored_ports_groups_and_outline() {
                 format!("--candidate={cand}"),
                 format!("--report={rep}"),
                 format!("--cells={cells}"),
+                format!("--circuit={circuit}"),
                 format!("--pdk-descriptor={pdk_desc}"),
                 format!("--bindings={bindings}"),
                 format!("--output={pub_out}"),
@@ -1190,6 +1203,7 @@ fn invalid_zero_width_slab_still_writes_inspection_candidate_and_report() {
             format!("--candidate={cand}"),
             format!("--report={rep}"),
             format!("--cells={cells}"),
+            format!("--circuit={circuit}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--output={pub_out}"),
         ])
@@ -1264,6 +1278,7 @@ fn failed_checked_emit_writes_report_and_validate_refuses_publication() {
         format!("--candidate={cand}"),
         format!("--report={rep}"),
         format!("--cells={cells}"),
+        format!("--circuit={circuit}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--output={pub_out}"),
     ])
@@ -1306,6 +1321,7 @@ fn distinct_child_variants_identical_drawings_and_cross_repo_labels() {
         format!("--candidate={c1_cand}"),
         format!("--report={c1_rep}"),
         format!("--cells={shared_cells}"),
+        format!("--circuit={circuit}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--output={c1_pub}"),
         format!("--output-identity={c1_id}"),
@@ -1334,6 +1350,7 @@ fn distinct_child_variants_identical_drawings_and_cross_repo_labels() {
         format!("--candidate={c2_cand}"),
         format!("--report={c2_rep}"),
         format!("--cells={shared_cells}"),
+        format!("--circuit={circuit}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--output={c2_pub}"),
         format!("--output-identity={c2_id}"),
@@ -1390,6 +1407,7 @@ fn distinct_child_variants_identical_drawings_and_cross_repo_labels() {
         format!("--candidate={p_cand}"),
         format!("--report={p_rep}"),
         format!("--cells={parent_cells}"),
+        format!("--circuit={parent_circuit}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={parent_bindings}"),
         format!("--child=first|@@//blocks/stage:stage_a|{shared_cells}|{c1_pub}|{c1_id}"),
@@ -1457,6 +1475,7 @@ fn stale_fingerprint_stale_descriptor_and_group_order_change_detected() {
             format!("--candidate={cand1}"),
             format!("--report={rep1}"),
             format!("--cells={cells_v2}"),
+            format!("--circuit={circuit_g1}"),
             format!("--pdk-descriptor={pdk_v1}"),
             format!("--output={pub1}"),
         ])
@@ -1470,6 +1489,7 @@ fn stale_fingerprint_stale_descriptor_and_group_order_change_detected() {
         format!("--candidate={cand1}"),
         format!("--report={rep1}"),
         format!("--cells={cells_v1}"),
+        format!("--circuit={circuit_g1}"),
         format!("--pdk-descriptor={pdk_v1}"),
         format!("--output={pub1}"),
     ])
@@ -1588,6 +1608,7 @@ fn external_gds_and_legacy_unchecked_projections_are_unconditionally_refused_by_
             format!("--candidate={ext_cand}"),
             format!("--report={ext_rep}"),
             format!("--cells={ext_cells}"),
+            format!("--circuit={ext_circuit}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--output={ext_pub}"),
         ])
@@ -1647,6 +1668,7 @@ fn external_gds_and_legacy_unchecked_projections_are_unconditionally_refused_by_
             format!("--candidate={p_cand}"),
             format!("--report={p_rep}"),
             format!("--cells={parent_cells}"),
+            format!("--circuit={parent_circuit}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--bindings={parent_bindings}"),
             format!("--child=ext|@@//ext:macro|{ext_cells}|{ext_cand}|{ext_exp}"),
@@ -1682,6 +1704,7 @@ fn external_gds_and_legacy_unchecked_projections_are_unconditionally_refused_by_
             format!("--candidate={leg_cand}"),
             format!("--report={leg_rep}"),
             format!("--cells={legacy_leaf_cells}"),
+            format!("--circuit={leg_circuit}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--output={leg_pub}"),
         ])
@@ -1773,6 +1796,7 @@ fn mutating_embedded_child_contact_in_parent_tree_fails_emit_and_validate() {
         format!("--candidate={leaf_cand}"),
         format!("--report={leaf_rep}"),
         format!("--cells={leaf_cells}"),
+        format!("--circuit={leaf_circuit}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={leaf_bindings}"),
         format!("--output={leaf_pub}"),
@@ -1831,6 +1855,7 @@ fn mutating_embedded_child_contact_in_parent_tree_fails_emit_and_validate() {
         format!("--candidate={ok_cand}"),
         format!("--report={ok_rep}"),
         format!("--cells={parent_cells}"),
+        format!("--circuit={parent_circuit}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={parent_bindings}"),
         child_arg.clone(),
@@ -1900,6 +1925,7 @@ fn mutating_embedded_child_contact_in_parent_tree_fails_emit_and_validate() {
             format!("--candidate={bad_cand}"),
             format!("--report={bad_rep}"),
             format!("--cells={mutated_parent_cells}"),
+            format!("--circuit={parent_circuit}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--bindings={parent_bindings}"),
             child_arg.clone(),
@@ -1909,16 +1935,19 @@ fn mutating_embedded_child_contact_in_parent_tree_fails_emit_and_validate() {
     );
     assert!(!Path::new(&bad_pub).exists());
 
-    // Even if a forged report claims `passed = true` for the mutated parent,
-    // `validate` independently rejects the embedded child fingerprint mismatch.
+    // Even if a forged report claims `passed = true` with cleared entries for
+    // the mutated parent, `validate` independently rejects the embedded child
+    // fingerprint mismatch.
     let mut forged_rep = rep;
     forged_rep.passed = true;
+    forged_rep.entries.clear();
     let forged_rep_path = dir.write("forged_rep.binpb", &forged_rep.encode_to_vec());
     let err = run(&[
         s("validate"),
         format!("--candidate={bad_cand}"),
         format!("--report={forged_rep_path}"),
         format!("--cells={mutated_parent_cells}"),
+        format!("--circuit={parent_circuit}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={parent_bindings}"),
         child_arg.clone(),
@@ -2136,12 +2165,14 @@ fn mutating_embedded_child_contact_in_parent_tree_fails_emit_and_validate() {
     );
     let mut forged_dup_sub = dup_sub_report;
     forged_dup_sub.passed = true;
+    forged_dup_sub.entries.clear();
     let forged_dup_sub_rep = dir.write("forged_dup_sub.binpb", &forged_dup_sub.encode_to_vec());
     let err = run(&[
         s("validate"),
         format!("--candidate={dup_sub_cand}"),
         format!("--report={forged_dup_sub_rep}"),
         format!("--cells={dup_sub_cells}"),
+        format!("--circuit={parent_circuit}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={parent_bindings}"),
         child_arg,
@@ -2220,6 +2251,7 @@ fn occurrence_bindings_reject_duplicates_phantoms_renames_and_swapped_fields() {
             format!("--candidate={cand}"),
             format!("--report={rep}"),
             format!("--cells={leaf_cells}"),
+            format!("--circuit={leaf_circuit}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--bindings={leaf_bindings}"),
             format!("--output={pub_out}"),
@@ -2293,6 +2325,7 @@ fn occurrence_bindings_reject_duplicates_phantoms_renames_and_swapped_fields() {
             format!("--candidate={dup_cand}"),
             format!("--report={dup_rep}"),
             format!("--cells={parent_cells}"),
+            format!("--circuit={parent_circuit}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--bindings={dup_bindings}"),
             child_first.clone(),
@@ -2303,12 +2336,14 @@ fn occurrence_bindings_reject_duplicates_phantoms_renames_and_swapped_fields() {
     );
     let mut forged_dup = dup_report;
     forged_dup.passed = true;
+    forged_dup.entries.clear();
     let forged_dup_rep = dir.write("forged_dup_rep.binpb", &forged_dup.encode_to_vec());
     let err = run(&[
         s("validate"),
         format!("--candidate={dup_cand}"),
         format!("--report={forged_dup_rep}"),
         format!("--cells={parent_cells}"),
+        format!("--circuit={parent_circuit}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={dup_bindings}"),
         child_first.clone(),
@@ -2363,6 +2398,7 @@ fn occurrence_bindings_reject_duplicates_phantoms_renames_and_swapped_fields() {
             format!("--candidate={ph_cand}"),
             format!("--report={ph_rep}"),
             format!("--cells={parent_cells}"),
+            format!("--circuit={parent_circuit}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--bindings={phantom_bindings}"),
             child_first.clone(),
@@ -2379,6 +2415,7 @@ fn occurrence_bindings_reject_duplicates_phantoms_renames_and_swapped_fields() {
         format!("--candidate={ph_cand}"),
         format!("--report={forged_ph_rep}"),
         format!("--cells={parent_cells}"),
+        format!("--circuit={parent_circuit}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={phantom_bindings}"),
         child_first.clone(),
@@ -2436,6 +2473,7 @@ fn occurrence_bindings_reject_duplicates_phantoms_renames_and_swapped_fields() {
         format!("--candidate={good_cand}"),
         format!("--report={good_rep}"),
         format!("--cells={parent_cells}"),
+        format!("--circuit={parent_circuit}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={renamed_bindings}"),
         child_first.clone(),
@@ -2453,6 +2491,7 @@ fn occurrence_bindings_reject_duplicates_phantoms_renames_and_swapped_fields() {
         format!("--candidate={good_cand}"),
         format!("--report={forged_renamed_rep}"),
         format!("--cells={parent_cells}"),
+        format!("--circuit={parent_circuit}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={renamed_bindings}"),
         child_first.clone(),
@@ -2477,6 +2516,7 @@ fn occurrence_bindings_reject_duplicates_phantoms_renames_and_swapped_fields() {
         format!("--candidate={good_cand}"),
         format!("--report={good_rep}"),
         format!("--cells={parent_cells}"),
+        format!("--circuit={parent_circuit}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={swapped_bindings}"),
         child_first.clone(),
@@ -2492,6 +2532,7 @@ fn occurrence_bindings_reject_duplicates_phantoms_renames_and_swapped_fields() {
         format!("--candidate={good_cand}"),
         format!("--report={good_rep}"),
         format!("--cells={parent_cells}"),
+        format!("--circuit={parent_circuit}"),
         format!("--pdk-descriptor={pdk_desc}"),
         child_first,
         child_second,
@@ -2699,6 +2740,7 @@ fn declarations_digest_and_interface_digest_invariant_under_region_subdivision()
             format!("--candidate={cand}"),
             format!("--report={rep}"),
             format!("--cells={leaf_cells}"),
+            format!("--circuit={leaf_circuit}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--bindings={leaf_bindings}"),
             format!("--output={pub_out}"),
@@ -2792,6 +2834,7 @@ fn unused_checked_child_binding_publishes_cleanly_and_is_omitted_from_identity()
             format!("--candidate={cand}"),
             format!("--report={rep}"),
             format!("--cells={cells}"),
+            format!("--circuit={circuit}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--output={pub_out}"),
             format!("--output-identity={id_out}"),
@@ -2856,6 +2899,7 @@ fn unused_checked_child_binding_publishes_cleanly_and_is_omitted_from_identity()
         format!("--candidate={p_cand}"),
         format!("--report={p_rep}"),
         format!("--cells={parent_cells}"),
+        format!("--circuit={parent_circuit}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={parent_bindings}"),
         used_arg.clone(),
@@ -2967,6 +3011,7 @@ fn unsupported_authored_versions_are_rejected_without_silently_downgrading() {
             format!("--candidate={cand}"),
             format!("--report={rep}"),
             format!("--cells={cells}"),
+            format!("--circuit={circuit}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--bindings={bindings}"),
             format!("--output={pub_out}"),
@@ -3001,6 +3046,7 @@ fn unsupported_authored_versions_are_rejected_without_silently_downgrading() {
         format!("--candidate={z_cand}"),
         format!("--report={z_rep}"),
         format!("--cells={cells}"),
+        format!("--circuit={circuit}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={bindings}"),
         format!("--output={z_pub}"),
@@ -3092,6 +3138,7 @@ fn undecodable_authored_interface_writes_failed_inspection_outputs_and_validate_
             format!("--candidate={cand}"),
             format!("--report={rep}"),
             format!("--cells={cells}"),
+            format!("--circuit={circuit}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--bindings={bindings}"),
             format!("--output={pub_out}"),
@@ -3183,6 +3230,7 @@ fn mismatched_pdk_descriptor_is_rejected_by_both_emit_and_validate() {
         format!("--candidate={cand}"),
         format!("--report={rep}"),
         format!("--cells={gf_cells}"),
+        format!("--circuit={circuit}"),
         format!("--pdk-descriptor={sky_desc}"),
         format!("--bindings={bindings}"),
         s("--pdk=gf180mcuD"),
@@ -3198,6 +3246,7 @@ fn mismatched_pdk_descriptor_is_rejected_by_both_emit_and_validate() {
         format!("--candidate={cand}"),
         format!("--report={rep}"),
         format!("--cells={gf_cells}"),
+        format!("--circuit={circuit}"),
         format!("--pdk-descriptor={sky_desc}"),
         format!("--bindings={bindings}"),
         format!("--output={pub_out}"),
@@ -3264,6 +3313,7 @@ fn mismatched_package_top_and_library_top_fails_emit_and_validate() {
             format!("--candidate={cand}"),
             format!("--report={rep}"),
             format!("--cells={stage_cells}"),
+            format!("--circuit={stage_x2_circuit}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--bindings={stage_x2_bindings}"),
             format!("--output={pub_out}"),
@@ -3275,12 +3325,14 @@ fn mismatched_package_top_and_library_top_fails_emit_and_validate() {
     // validate still rejects `bindings.module ("stage_x2") != tree.library().top ("stage")`.
     let mut forged_rep = emitted_rep;
     forged_rep.passed = true;
+    forged_rep.entries.clear();
     let forged_rep_path = dir.write("forged_rep.binpb", &forged_rep.encode_to_vec());
     let err = run(&[
         s("validate"),
         format!("--candidate={cand}"),
         format!("--report={forged_rep_path}"),
         format!("--cells={stage_cells}"),
+        format!("--circuit={stage_x2_circuit}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={stage_x2_bindings}"),
         format!("--output={pub_out}"),
@@ -3331,6 +3383,7 @@ fn duplicate_circuit_instance_names_fail_emit_and_validate() {
         format!("--candidate={child_cand}"),
         format!("--report={child_rep}"),
         format!("--cells={child_cells}"),
+        format!("--circuit={child_circuit}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={child_bindings}"),
         format!("--output={child_pub}"),
@@ -3404,6 +3457,7 @@ fn duplicate_circuit_instance_names_fail_emit_and_validate() {
             format!("--candidate={parent_cand}"),
             format!("--report={parent_rep}"),
             format!("--cells={parent_cells}"),
+            format!("--circuit={dup_circuit}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--bindings={parent_bindings}"),
             child_arg,
@@ -3546,6 +3600,7 @@ fn checked_multi_site_port_without_requirements_fails_emit_and_validate() {
             format!("--candidate={cand}"),
             format!("--report={rep}"),
             format!("--cells={cells}"),
+            format!("--circuit={circuit}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--bindings={bindings}"),
             format!("--output={pub_out}"),
@@ -3593,6 +3648,7 @@ fn checked_multi_site_port_without_requirements_fails_emit_and_validate() {
         format!("--candidate={good_cand}"),
         format!("--report={good_rep}"),
         format!("--cells={cells}"),
+        format!("--circuit={circuit}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={bindings}"),
         format!("--output={good_pub}"),
@@ -3727,6 +3783,7 @@ fn checked_whole_forward_validates_against_placed_children_and_rejects_bogus_or_
             format!("--candidate={cand}"),
             format!("--report={rep}"),
             format!("--cells={leaf_cells}"),
+            format!("--circuit={leaf_circuit}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--bindings={leaf_bindings}"),
             format!("--output={pub_out}"),
@@ -3736,12 +3793,14 @@ fn checked_whole_forward_validates_against_placed_children_and_rejects_bogus_or_
     // Even with a forged passing report, validate itself rejects the bogus WholeForward.
     let mut forged_rep = emitted_rep;
     forged_rep.passed = true;
+    forged_rep.entries.clear();
     let forged_rep_path = dir.write("leaf_bogus_forged_rep.binpb", &forged_rep.encode_to_vec());
     let err = run(&[
         s("validate"),
         format!("--candidate={cand}"),
         format!("--report={forged_rep_path}"),
         format!("--cells={leaf_cells}"),
+        format!("--circuit={leaf_circuit}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={leaf_bindings}"),
         format!("--output={pub_out}"),
@@ -3794,6 +3853,7 @@ fn checked_whole_forward_validates_against_placed_children_and_rejects_bogus_or_
         format!("--candidate={c_cand}"),
         format!("--report={c_rep}"),
         format!("--cells={leaf_cells}"),
+        format!("--circuit={leaf_circuit}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={leaf_bindings}"),
         format!("--output={c_pub}"),
@@ -3882,6 +3942,7 @@ fn checked_whole_forward_validates_against_placed_children_and_rejects_bogus_or_
         format!("--candidate={p_ok_cand}"),
         format!("--report={p_ok_rep}"),
         format!("--cells={parent_cells}"),
+        format!("--circuit={parent_circuit}"),
         format!("--pdk-descriptor={pdk_desc}"),
         format!("--bindings={parent_bindings}"),
         child_arg.clone(),
@@ -3954,6 +4015,7 @@ fn checked_whole_forward_validates_against_placed_children_and_rejects_bogus_or_
                 format!("--candidate={bad_cand}"),
                 format!("--report={bad_rep}"),
                 format!("--cells={parent_cells}"),
+                format!("--circuit={parent_circuit}"),
                 format!("--pdk-descriptor={pdk_desc}"),
                 format!("--bindings={parent_bindings}"),
                 child_arg.clone(),
@@ -4060,6 +4122,7 @@ fn checked_port_with_can_leave_open_and_zero_sites_fails_emit_and_validate() {
             format!("--candidate={cand}"),
             format!("--report={rep}"),
             format!("--cells={cells}"),
+            format!("--circuit={circuit}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--bindings={bindings}"),
             format!("--output={pub_out}"),
@@ -4136,7 +4199,7 @@ fn impossible_mating_offer_and_invalid_site_references_are_rejected() {
     assert!(r1.checked && !r1.passed, "report should fail: {r1:?}");
     assert!(
         r1.entries.iter().any(|e| {
-            e.key == "guarantee:mating_offer:a:"
+            e.key == "guarantee:mating_offer:a::left"
                 && e.status
                     == EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
         }),
@@ -4149,6 +4212,7 @@ fn impossible_mating_offer_and_invalid_site_references_are_rejected() {
             format!("--candidate={cand1}"),
             format!("--report={rep1}"),
             format!("--cells={cells}"),
+            format!("--circuit={circuit}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--bindings={bindings}"),
             format!("--output={pub1}"),
@@ -4192,6 +4256,7 @@ fn impossible_mating_offer_and_invalid_site_references_are_rejected() {
             format!("--candidate={cand2}"),
             format!("--report={rep2}"),
             format!("--cells={cells}"),
+            format!("--circuit={circuit}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--bindings={bindings}"),
             format!("--output={pub2}"),
@@ -4240,6 +4305,7 @@ fn impossible_mating_offer_and_invalid_site_references_are_rejected() {
             format!("--candidate={cand3}"),
             format!("--report={rep3}"),
             format!("--cells={cells}"),
+            format!("--circuit={circuit}"),
             format!("--pdk-descriptor={pdk_desc}"),
             format!("--bindings={bindings}"),
             format!("--output={pub3}"),
@@ -4328,7 +4394,7 @@ fn unsupported_metal_and_mating_offer_on_missing_layer_are_rejected() {
     );
     assert!(
         report.entries.iter().any(|e| {
-            e.key == "guarantee:mating_offer:a:"
+            e.key == "guarantee:mating_offer:a::left"
                 && e.status
                     == EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
         }),
@@ -4339,6 +4405,7 @@ fn unsupported_metal_and_mating_offer_on_missing_layer_are_rejected() {
     // Even with a forged passing report, validate itself rejects unsupported metal.
     let mut forged = report.clone();
     forged.passed = true;
+    forged.entries.clear();
     let forged_rep = dir.write("forged_rep.binpb", &forged.encode_to_vec());
     let err = run(&[
         s("validate"),
@@ -4507,6 +4574,7 @@ fn whole_forward_rejects_wrong_net_and_mismatched_origins() {
     );
     let mut forged = rep1.clone();
     forged.passed = true;
+    forged.entries.clear();
     let forged_path = dir.write("wn_forged.binpb", &forged.encode_to_vec());
     assert!(
         run(&[
@@ -4685,4 +4753,594 @@ fn invalid_straight_orientation_and_duplicate_mating_guarantees_fail_publication
             "{tag}: validate must reject"
         );
     }
+}
+
+#[test]
+fn whole_forward_requires_intact_transformed_geometry_and_site_origin_containment() {
+    let dir = TempDir::new("whole_forward_intact");
+    let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("gf180mcuD", 5));
+
+    // Leaf with port `a` on m1 [0, 200] x [0, 200] (vertical designated conductor)
+    // and port `y` on m1 [800, 1000] x [0, 200].
+    let leaf_bytes = simple_library("leaf", "gf180mcuD", false, vec![]);
+    let leaf_cells = dir.write("leaf_cells.binpb", &leaf_bytes);
+    let leaf_circuit = dir.write(
+        "leaf_circuit.binpb",
+        &simple_package("leaf", &[("a", ""), ("y", "")]),
+    );
+    let leaf_bindings = dir.write(
+        "leaf_bindings.binpb",
+        &simple_bindings("leaf", &[("a", false, ""), ("y", false, "")], &[]),
+    );
+    let leaf_authored = PhysicalInterface {
+        format_version: FORMAT_VERSION,
+        semantics_version: SEMANTICS_VERSION,
+        ports: vec![
+            InterfacePort {
+                name: "a".to_string(),
+                single_unnamed_site: true,
+                sites: vec![Site {
+                    key: String::new(),
+                    layer: "m1".to_string(),
+                    straight_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+                    region: MessageField::some(
+                        Region::from_rects([Rect::new(0, 0, 200, 200)])
+                            .unwrap()
+                            .to_proto(),
+                    ),
+                    designated: MessageField::some(DesignatedConductor {
+                        orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+                        x0: 0,
+                        y0: 0,
+                        x1: 200,
+                        y1: 200,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            InterfacePort {
+                name: "y".to_string(),
+                single_unnamed_site: true,
+                sites: vec![Site {
+                    key: String::new(),
+                    layer: "m1".to_string(),
+                    region: MessageField::some(
+                        Region::from_rects([Rect::new(800, 0, 1000, 200)])
+                            .unwrap()
+                            .to_proto(),
+                    ),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let l_auth = dir.write("leaf_auth.binpb", &leaf_authored.encode_to_vec());
+    let l_cand = dir.path_of("l_cand.binpb");
+    let l_rep = dir.path_of("l_rep.binpb");
+    let l_pub = dir.path_of("l_pub.binpb");
+    let l_id = dir.path_of("l_id.binpb");
+    run(&[
+        s("emit"),
+        format!("--cells={leaf_cells}"),
+        format!("--circuit={leaf_circuit}"),
+        format!("--bindings={leaf_bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--authored-interface={l_auth}"),
+        format!("--candidate={l_cand}"),
+        format!("--report={l_rep}"),
+    ])
+    .unwrap();
+    run(&[
+        s("validate"),
+        format!("--candidate={l_cand}"),
+        format!("--report={l_rep}"),
+        format!("--cells={leaf_cells}"),
+        format!("--circuit={leaf_circuit}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        format!("--bindings={leaf_bindings}"),
+        format!("--output={l_pub}"),
+        format!("--output-identity={l_id}"),
+    ])
+    .unwrap();
+
+    // Parent has own m4 metal on `a` ([0, 500] x [0, 500]) and places X1 at identity.
+    let mut parent_lib: Library = build_decode::decode(&parent_library_with_children(
+        "parent",
+        "gf180mcuD",
+        false,
+        &[&leaf_bytes],
+        &[("X1", "leaf")],
+    ))
+    .unwrap();
+    for cell in &mut parent_lib.cells {
+        if cell.name == "parent"
+            && let Some(cell::Body::Geometry(geom)) = &mut cell.body
+        {
+            geom.shapes.push(Shape {
+                layer: "m4".to_string(),
+                rect: MessageField::some(rect_msg(0, 0, 500, 500)),
+                net: "a".to_string(),
+                ..Default::default()
+            });
+        }
+    }
+    let parent_cells = dir.write("parent_cells.binpb", &parent_lib.encode_to_vec());
+    let parent_circuit = dir.write(
+        "parent_circuit.binpb",
+        &package_with_instances("parent", &[("a", ""), ("y", "")], &[("X1", "leaf")]),
+    );
+    let parent_bindings = dir.write(
+        "parent_bindings.binpb",
+        &simple_bindings(
+            "parent",
+            &[("a", false, ""), ("y", false, "")],
+            &[("X1", "stage")],
+        ),
+    );
+    let child_arg = format!("--child=stage|@@//blocks/leaf:leaf|{leaf_cells}|{l_pub}|{l_id}");
+
+    // 1. Valid intact WholeForward preserves layer, region, straight_orientation, and designated.
+    let mut valid_wf = leaf_authored.clone();
+    valid_wf.requirements.push(Requirement {
+        port: "a".to_string(),
+        kind: Some(requirement::Kind::WholeForward(Box::new(
+            WholeForwardRequirement {
+                instance: "X1".to_string(),
+                child_port: "a".to_string(),
+                site_keys: vec![String::new()],
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    });
+    let ok_auth = dir.write("valid_wf.binpb", &valid_wf.encode_to_vec());
+    let ok_cand = dir.path_of("ok_cand.binpb");
+    let ok_rep = dir.path_of("ok_rep.binpb");
+    let ok_pub = dir.path_of("ok_pub.binpb");
+    run(&[
+        s("emit"),
+        format!("--cells={parent_cells}"),
+        format!("--circuit={parent_circuit}"),
+        format!("--bindings={parent_bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/parent:parent"),
+        s("--pdk=gf180mcuD"),
+        child_arg.clone(),
+        format!("--authored-interface={ok_auth}"),
+        format!("--candidate={ok_cand}"),
+        format!("--report={ok_rep}"),
+    ])
+    .unwrap();
+    let rep_ok: InterfaceReport = build_decode::decode(&std::fs::read(&ok_rep).unwrap()).unwrap();
+    assert!(rep_ok.checked && rep_ok.passed, "{:?}", rep_ok.entries);
+    run(&[
+        s("validate"),
+        format!("--candidate={ok_cand}"),
+        format!("--report={ok_rep}"),
+        format!("--cells={parent_cells}"),
+        format!("--circuit={parent_circuit}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        format!("--bindings={parent_bindings}"),
+        child_arg.clone(),
+        format!("--output={ok_pub}"),
+    ])
+    .unwrap();
+
+    // 2. Omitting --circuit from validate is unconditionally refused.
+    assert!(
+        run(&[
+            s("validate"),
+            format!("--candidate={ok_cand}"),
+            format!("--report={ok_rep}"),
+            format!("--cells={parent_cells}"),
+            format!("--pdk-descriptor={pdk_desc}"),
+            format!("--bindings={parent_bindings}"),
+            child_arg.clone(),
+            format!("--output={}", dir.path_of("no_ckt_pub.binpb")),
+        ])
+        .is_err()
+    );
+
+    // 3. WholeForward substituting parent m4 site (wrong layer vs child m1) fails.
+    let mut subst_layer = valid_wf.clone();
+    subst_layer.ports[0].sites[0].layer = "m4".to_string();
+
+    // 4. WholeForward shrinking the forwarded m1 region ([0, 200] -> [0, 10]) fails.
+    let mut shrunk = valid_wf.clone();
+    shrunk.ports[0].sites[0].region = MessageField::some(
+        Region::from_rects([Rect::new(0, 0, 10, 200)])
+            .unwrap()
+            .to_proto(),
+    );
+    shrunk.ports[0].sites[0]
+        .designated
+        .as_option_mut()
+        .unwrap()
+        .x1 = 10;
+
+    // 5. WholeForward dropping child designated metadata fails.
+    let mut dropped_des = valid_wf.clone();
+    dropped_des.ports[0].sites[0].designated = MessageField::none();
+
+    // 6. Explicit SiteOrigin(X1, a, "") attached to an unrelated parent m4 site fails.
+    let mut unrelated_origin = leaf_authored.clone();
+    unrelated_origin.ports[0].sites[0].layer = "m4".to_string();
+    unrelated_origin.ports[0].sites[0].origins.push(
+        physical_interface_rust_proto::ledare::SiteOrigin {
+            instance: "X1".to_string(),
+            port: "a".to_string(),
+            site_key: String::new(),
+            ..Default::default()
+        },
+    );
+
+    // 7. Explicit SiteOrigin(X1, a, "") on m1 whose region excludes part of X1.a fails.
+    let mut disjoint_origin = leaf_authored.clone();
+    disjoint_origin.ports[0].sites[0].region = MessageField::some(
+        Region::from_rects([Rect::new(250, 0, 450, 200)])
+            .unwrap()
+            .to_proto(),
+    );
+    disjoint_origin.ports[0].sites[0].designated = MessageField::none();
+    disjoint_origin.ports[0].sites[0].origins.push(
+        physical_interface_rust_proto::ledare::SiteOrigin {
+            instance: "X1".to_string(),
+            port: "a".to_string(),
+            site_key: String::new(),
+            ..Default::default()
+        },
+    );
+
+    for (tag, bad) in [
+        ("subst_layer", subst_layer),
+        ("shrunk", shrunk),
+        ("dropped_des", dropped_des),
+        ("unrelated_origin", unrelated_origin),
+        ("disjoint_origin", disjoint_origin),
+    ] {
+        let auth = dir.write(&format!("{tag}.binpb"), &bad.encode_to_vec());
+        let cand = dir.path_of(&format!("{tag}_cand.binpb"));
+        let rep = dir.path_of(&format!("{tag}_rep.binpb"));
+        let pub_out = dir.path_of(&format!("{tag}_pub.binpb"));
+        run(&[
+            s("emit"),
+            format!("--cells={parent_cells}"),
+            format!("--circuit={parent_circuit}"),
+            format!("--bindings={parent_bindings}"),
+            format!("--pdk-descriptor={pdk_desc}"),
+            s("--target-label=@@//blocks/parent:parent"),
+            s("--pdk=gf180mcuD"),
+            child_arg.clone(),
+            format!("--authored-interface={auth}"),
+            format!("--candidate={cand}"),
+            format!("--report={rep}"),
+        ])
+        .unwrap();
+        let report: InterfaceReport = build_decode::decode(&std::fs::read(&rep).unwrap()).unwrap();
+        assert!(
+            report.checked && !report.passed,
+            "{tag}: emit must fail, got {:?}",
+            report.entries
+        );
+        // Even if report.passed is flipped to true, validate refuses publication.
+        let mut flipped = report.clone();
+        flipped.passed = true;
+        flipped.entries.clear();
+        let flipped_path = dir.write(&format!("{tag}_flipped.binpb"), &flipped.encode_to_vec());
+        assert!(
+            run(&[
+                s("validate"),
+                format!("--candidate={cand}"),
+                format!("--report={flipped_path}"),
+                format!("--cells={parent_cells}"),
+                format!("--circuit={parent_circuit}"),
+                format!("--pdk-descriptor={pdk_desc}"),
+                format!("--bindings={parent_bindings}"),
+                child_arg.clone(),
+                format!("--output={pub_out}"),
+            ])
+            .is_err(),
+            "{tag}: validate must reject even with forged passing report"
+        );
+    }
+}
+
+#[test]
+fn validate_rejects_flipped_boundary_report_opposite_mating_keys_and_i64_max_position() {
+    let dir = TempDir::new("boundary_mating_keys_and_overflow");
+    // Leaf with full-width horizontal m1 conductor on `a` ([0, 1000] x [0, 200])
+    // and `y` ([500, 1000] x [250, 500]) so `a` can legally offer BOTH LEFT and RIGHT.
+    let lib = Library {
+        pdk: "gf180mcuD".to_string(),
+        top: "leaf".to_string(),
+        cells: vec![Cell {
+            name: "leaf".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes: vec![
+                    Shape {
+                        layer: "m1".to_string(),
+                        rect: MessageField::some(rect_msg(0, 0, 1000, 200)),
+                        net: "a".to_string(),
+                        ..Default::default()
+                    },
+                    Shape {
+                        layer: "m1".to_string(),
+                        rect: MessageField::some(rect_msg(500, 250, 1000, 500)),
+                        net: "y".to_string(),
+                        ..Default::default()
+                    },
+                ],
+                pins: vec![
+                    Pin {
+                        layer: "m1".to_string(),
+                        rect: MessageField::some(rect_msg(0, 0, 1000, 200)),
+                        net: "a".to_string(),
+                        ..Default::default()
+                    },
+                    Pin {
+                        layer: "m1".to_string(),
+                        rect: MessageField::some(rect_msg(500, 250, 1000, 500)),
+                        net: "y".to_string(),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let cells = dir.write("cells.binpb", &lib.encode_to_vec());
+    let circuit = dir.write(
+        "circuit.binpb",
+        &simple_package("leaf", &[("a", "sig"), ("y", "sig")]),
+    );
+    let bindings = dir.write(
+        "bindings.binpb",
+        &simple_bindings("leaf", &[("a", false, "sig"), ("y", false, "sig")], &[]),
+    );
+    let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("gf180mcuD", 5));
+
+    // 1. Opposite LEFT and RIGHT mating offers on one full-width conductor produce
+    //    distinct report entry keys (`...:left` and `...:right`).
+    let two_sided = PhysicalInterface {
+        format_version: FORMAT_VERSION,
+        semantics_version: SEMANTICS_VERSION,
+        port_groups: vec![PortGroup {
+            name: "sig".to_string(),
+            ports: vec!["a".to_string(), "y".to_string()],
+            ..Default::default()
+        }],
+        ports: vec![
+            InterfacePort {
+                name: "a".to_string(),
+                group: "sig".to_string(),
+                single_unnamed_site: true,
+                sites: vec![Site {
+                    key: String::new(),
+                    layer: "m1".to_string(),
+                    straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                    region: MessageField::some(
+                        Region::from_rects([Rect::new(0, 0, 1000, 200)])
+                            .unwrap()
+                            .to_proto(),
+                    ),
+                    designated: MessageField::some(DesignatedConductor {
+                        orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                        x0: 0,
+                        y0: 0,
+                        x1: 1000,
+                        y1: 200,
+                        mating_ends: vec![
+                            MatingEnd {
+                                side: EnumValue::from(port::Edge::LEFT),
+                                continuable: true,
+                                ..Default::default()
+                            },
+                            MatingEnd {
+                                side: EnumValue::from(port::Edge::RIGHT),
+                                continuable: true,
+                                ..Default::default()
+                            },
+                        ],
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            InterfacePort {
+                name: "y".to_string(),
+                group: "sig".to_string(),
+                single_unnamed_site: true,
+                sites: vec![Site {
+                    key: String::new(),
+                    layer: "m1".to_string(),
+                    region: MessageField::some(
+                        Region::from_rects([Rect::new(500, 250, 1000, 500)])
+                            .unwrap()
+                            .to_proto(),
+                    ),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        guarantees: vec![
+            Guarantee {
+                kind: Some(guarantee::Kind::MatingOffer(Box::new(
+                    MatingOfferGuarantee {
+                        port: "a".to_string(),
+                        site_key: String::new(),
+                        side: EnumValue::from(port::Edge::LEFT),
+                        continuable: true,
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            },
+            Guarantee {
+                kind: Some(guarantee::Kind::MatingOffer(Box::new(
+                    MatingOfferGuarantee {
+                        port: "a".to_string(),
+                        site_key: String::new(),
+                        side: EnumValue::from(port::Edge::RIGHT),
+                        continuable: true,
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let ts_auth = dir.write("two_sided.binpb", &two_sided.encode_to_vec());
+    let ts_cand = dir.path_of("ts_cand.binpb");
+    let ts_rep = dir.path_of("ts_rep.binpb");
+    let ts_pub = dir.path_of("ts_pub.binpb");
+    run(&[
+        s("emit"),
+        format!("--cells={cells}"),
+        format!("--circuit={circuit}"),
+        format!("--bindings={bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--authored-interface={ts_auth}"),
+        format!("--candidate={ts_cand}"),
+        format!("--report={ts_rep}"),
+    ])
+    .unwrap();
+    let rep_ts: InterfaceReport = build_decode::decode(&std::fs::read(&ts_rep).unwrap()).unwrap();
+    assert!(rep_ts.checked && rep_ts.passed, "{:?}", rep_ts.entries);
+    let keys: BTreeSet<&str> = rep_ts.entries.iter().map(|e| e.key.as_str()).collect();
+    assert!(keys.contains("guarantee:mating_offer:a::left"), "{keys:?}");
+    assert!(keys.contains("guarantee:mating_offer:a::right"), "{keys:?}");
+    run(&[
+        s("validate"),
+        format!("--candidate={ts_cand}"),
+        format!("--report={ts_rep}"),
+        format!("--cells={cells}"),
+        format!("--circuit={circuit}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        format!("--bindings={bindings}"),
+        format!("--output={ts_pub}"),
+    ])
+    .unwrap();
+
+    // 2. Flipping report.passed = true after boundary failure (missing port or wrong outline)
+    //    is rejected both for contradictory report entries AND even if entries are cleared.
+    let mut bad_outline = two_sided.clone();
+    bad_outline.outline = MessageField::some(proto_rect(Rect::new(-100, 0, 1000, 500)));
+    let mut missing_port = two_sided.clone();
+    missing_port.ports.pop();
+    for (tag, bad) in [("bad_outline", bad_outline), ("missing_port", missing_port)] {
+        let auth = dir.write(&format!("{tag}.binpb"), &bad.encode_to_vec());
+        let cand = dir.path_of(&format!("{tag}_cand.binpb"));
+        let rep = dir.path_of(&format!("{tag}_rep.binpb"));
+        run(&[
+            s("emit"),
+            format!("--cells={cells}"),
+            format!("--circuit={circuit}"),
+            format!("--bindings={bindings}"),
+            format!("--pdk-descriptor={pdk_desc}"),
+            s("--target-label=@@//blocks/leaf:leaf"),
+            s("--pdk=gf180mcuD"),
+            format!("--authored-interface={auth}"),
+            format!("--candidate={cand}"),
+            format!("--report={rep}"),
+        ])
+        .unwrap();
+        let mut report: InterfaceReport =
+            build_decode::decode(&std::fs::read(&rep).unwrap()).unwrap();
+        assert!(!report.passed);
+        // Flip only report.passed = true leaving violation entries intact -> rejected.
+        report.passed = true;
+        let flipped_with_entries =
+            dir.write(&format!("{tag}_flip1.binpb"), &report.encode_to_vec());
+        assert!(
+            run(&[
+                s("validate"),
+                format!("--candidate={cand}"),
+                format!("--report={flipped_with_entries}"),
+                format!("--cells={cells}"),
+                format!("--circuit={circuit}"),
+                format!("--pdk-descriptor={pdk_desc}"),
+                format!("--bindings={bindings}"),
+                format!("--output={}", dir.path_of(&format!("{tag}_pub1.binpb"))),
+            ])
+            .is_err(),
+            "{tag}: contradictory passed=true report must fail validate"
+        );
+        // Even clearing entries fails validate's independent boundary verification.
+        report.entries.clear();
+        let flipped_clean = dir.write(&format!("{tag}_flip2.binpb"), &report.encode_to_vec());
+        assert!(
+            run(&[
+                s("validate"),
+                format!("--candidate={cand}"),
+                format!("--report={flipped_clean}"),
+                format!("--cells={cells}"),
+                format!("--circuit={circuit}"),
+                format!("--pdk-descriptor={pdk_desc}"),
+                format!("--bindings={bindings}"),
+                format!("--output={}", dir.path_of(&format!("{tag}_pub2.binpb"))),
+            ])
+            .is_err(),
+            "{tag}: independent boundary check must fail validate"
+        );
+    }
+
+    // 3. Saturating i64::MAX coordinate_nm vs i64::MAX coordinate_quarter_nm must NOT match.
+    let mut overflow_pos = two_sided.clone();
+    overflow_pos.landmarks.push(Landmark {
+        name: "far".to_string(),
+        axis: EnumValue::from(Axis::AXIS_VERTICAL),
+        coordinate_quarter_nm: i64::MAX,
+        ..Default::default()
+    });
+    overflow_pos.guarantees.push(Guarantee {
+        kind: Some(guarantee::Kind::PublishedPosition(Box::new(
+            PublishedPositionGuarantee {
+                landmark: "far".to_string(),
+                axis: EnumValue::from(Axis::AXIS_VERTICAL),
+                coordinate_nm: i64::MAX,
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    });
+    let ov_auth = dir.write("ov_pos.binpb", &overflow_pos.encode_to_vec());
+    let ov_cand = dir.path_of("ov_cand.binpb");
+    let ov_rep = dir.path_of("ov_rep.binpb");
+    run(&[
+        s("emit"),
+        format!("--cells={cells}"),
+        format!("--circuit={circuit}"),
+        format!("--bindings={bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--authored-interface={ov_auth}"),
+        format!("--candidate={ov_cand}"),
+        format!("--report={ov_rep}"),
+    ])
+    .unwrap();
+    let rep_ov: InterfaceReport = build_decode::decode(&std::fs::read(&ov_rep).unwrap()).unwrap();
+    assert!(rep_ov.checked && !rep_ov.passed, "{:?}", rep_ov.entries);
+    assert!(
+        rep_ov.entries.iter().any(|e| {
+            e.key == "guarantee:line_at:far"
+                && e.status
+                    == EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+        }),
+        "expected violated line_at:far entry, got: {:?}",
+        rep_ov.entries
+    );
 }

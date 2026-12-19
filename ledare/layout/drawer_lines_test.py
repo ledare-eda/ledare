@@ -17,7 +17,7 @@ import unittest
 from pathlib import Path
 
 from ledare.layout import cell_pb2
-from ledare.layout.drawer_lines import children_given
+from ledare.layout.drawer_lines import children_given, normal
 
 
 class ChildrenGivenTest(unittest.TestCase):
@@ -100,6 +100,30 @@ class ChildrenGivenTest(unittest.TestCase):
                     "--child-binding=checked||iface.binpb|expected.binpb|",
                 ]
             )
+
+    def test_normal_normalizes_checked_child_binding_paths(self) -> None:
+        built = [
+            "draw",
+            "--child-cells=@@//pkg:child|bazel-out/bin/pkg/child_cells.binpb",
+            "--child-binding=checked|drawn|runfiles/pkg/iface.binpb|runfiles/pkg/id.binpb|@@//pkg:child|extra",
+            "--child-binding=legacy|aux|//a:b|c",
+        ]
+        in_process = [
+            "draw",
+            "--child-cells=@@//pkg:child|/tmp/work/child_0.binpb",
+            "--child-binding=checked|drawn|/tmp/work/child_0_interface.binpb|/tmp/work/child_0_expected_identity.binpb|@@//pkg:child|extra",
+            "--child-binding=legacy|aux|//a:b|c",
+        ]
+        self.assertEqual(normal(built), normal(in_process))
+        self.assertEqual(
+            normal(built),
+            [
+                "draw",
+                "--child-cells=@@//pkg:child",
+                "--child-binding=checked|drawn|<interface>|<identity>|@@//pkg:child|extra",
+                "--child-binding=legacy|aux|//a:b|c",
+            ],
+        )
 
 
 if __name__ == "__main__":

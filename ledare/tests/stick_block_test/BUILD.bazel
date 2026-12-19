@@ -2711,4 +2711,27 @@ py_test(
     ],
 )
 
+py_test(
+    name = "checked_parent_drawer_lines_test",
+    size = "medium",
+    args = [
+        "$(rlocationpath :checked_parent_gf180mcuD_drawing_lines)",
+        "$(rlocationpath :checked_parent_gf180mcuD_layout_reference)",
+        "$(rlocationpath :checked_parent_gf180mcuD_cells.binpb)",
+    ],
+    data = [
+        ":checked_parent_gf180mcuD_cells.binpb",
+        ":checked_parent_gf180mcuD_drawing_lines",
+        ":checked_parent_gf180mcuD_drawing_lines_files",
+        ":checked_parent_gf180mcuD_layout_reference",
+    ],
+    main_module = "ledare.layout.drawer_lines",
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":checked_parent",
+        "//ledare/layout:drawer_lines",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+    ],
+)
+
 license_check(name = "license_query")

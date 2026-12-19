@@ -31,9 +31,9 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-# The flags whose values hold barred segments ending in one or more file paths:
-# a callee's part and its cells, a child's target and its cells, and a child's
-# field-keyed binding (`<field>|<target>` or `<field>|<target>|<iface>|<ident>`).
+# The flags whose values hold barred segments containing file paths: a callee's
+# part and its cells, a child's target and its cells, and a child's field-keyed
+# binding (`legacy|<field>|<target>` or `checked|<field>|<iface>|<ident>|<target>`).
 _BARRED = ("--callee", "--child-cells", "--child-binding")
 
 

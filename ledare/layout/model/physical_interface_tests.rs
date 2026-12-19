@@ -742,6 +742,19 @@ fn validate_for_publication_enforces_checked_gate_candidate_digest_and_pdk_rules
         Err(InterfaceError::ReportRejected(_))
     ));
 
+    // Contradictory report (passed=true while an entry is VIOLATED or UNCHECKED) is rejected.
+    let mut contradictory = report.clone();
+    contradictory.entries.push(InterfaceCheckEntry {
+        key: "boundary:outline".to_string(),
+        kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION),
+        status: EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
+        ..Default::default()
+    });
+    assert!(matches!(
+        validate_for_publication(&iface, &contradictory, &tree, &pdk_digest, None),
+        Err(InterfaceError::ReportRejected(_))
+    ));
+
     // Missing candidate_digest is rejected.
     let mut no_digest_report = report.clone();
     no_digest_report.candidate_digest.clear();
