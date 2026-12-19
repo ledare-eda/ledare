@@ -313,9 +313,10 @@ wire(
 Compare the [complete assembly](physical_interface_examples.md#dac-comparator)
 with the same layout below. Use `cell` for XC and keep the pattern for the two
 arrays in `cells`. The `mirrored` list names a part. In `forward_group` the part
-selects the child whose group supplies the pins. In `reaches_group` the
-receiving interface selects the local group. Keys on those selected objects stay
-strings.
+selects the child whose group supplies the pins. In `reaches`, `port` and
+`port_group` select an individual port and an ordered group on the assembly. The
+first positive plate is `b0` on XP and `b0p` on the assembly. The corresponding
+negative plate belongs to XN and reaches the same edge as `b0n`.
 
 ```python
 layout(
@@ -343,8 +344,8 @@ layout(
         guarantees = [
             reaches(port("topp"), to = "bottom"),
             reaches(port("topn"), to = "bottom"),
-            reaches_group("positive", to = "bottom"),
-            reaches_group("negative", to = "bottom"),
+            reaches(port_group("positive"), to = "bottom"),
+            reaches(port_group("negative"), to = "bottom"),
             reaches(port("clk"), to = "top"),
             reaches(port("clkb"), to = "top", site = "left"),
             reaches(port("clkb"), to = "top", site = "right"),
