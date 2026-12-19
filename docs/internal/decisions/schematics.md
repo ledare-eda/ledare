@@ -2288,3 +2288,24 @@ both drawn and scripted children. *Rejected:* making **Ports** the default tab
 child `.schi.star` sources in the viewer (duplicates script evaluation and
 breaks action isolation); collapsing tied pins into one net entry (hides which
 child port belongs to the group).
+
+**The schematic view's sidebar marks its active tab by a 2 px line in the
+selection colour along the tab's bottom edge, and dims the other tab, rather
+than by the shared chrome's filled primary background.** The user's decision of
+2026-12-19, who disliked the selected tab's solid blue fill. The line spans the
+whole tab, from the sidebar's border to the next tab, which it meets with no gap
+so that the line runs up to that tab's hover background, and lies on the head's
+bottom border; in the narrow strip the tabs fill the head's height and run from
+the strip's left border to the head's divider, so the line lies on the strip's
+bottom edge there too. The tabs are 28 px tall in the wide layout and 24 px in
+the compact one, whose sidebar row is a fixed 128 px that a 28 px tab cramped
+(the user's choice, halfway between the earlier 21 px and 28 px); the narrow
+strip's 30 px is unchanged. The other tab is dimmed, as with no fill the weight
+of the label alone barely told the tabs apart. The rule lives in
+`schematic_view.css`, so the layout view's tabs and the toolbars' segmented
+buttons keep the fill. *Rejected:* a line inset from the tab's edges (it read as
+a text underline, most of all under the narrow strip's short tabs); a gap
+between the tabs (a strip of card between the line and the other tab's hover
+background, which the user rejected); moving the rule into `chrome.css` for
+every view (not asked for; the toolbars' buttons switch a mode, where a fill
+still fits).

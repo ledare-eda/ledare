@@ -638,10 +638,12 @@ svg.schematic .part.is-intent .part-name {
   grid-area: side;
 }
 
+/* The tabs meet with no gap, so the active tab's line runs up to the other
+ * tab's hover background. */
 .sidebar > .head {
   flex: none;
   display: flex;
-  gap: 2px;
+  gap: 0;
   align-items: stretch;
   padding: 0;
   border-bottom: 1px solid var(--lv-border);
@@ -653,18 +655,49 @@ svg.schematic .part.is-intent .part-name {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  padding: 6px 8px 5px;
+  padding: 9px 8px 8px;
   font-size: 11px;
   border-radius: 0;
 }
 
 .sidebar > .head.tabs > button.tab .count {
   font-weight: 400;
+  opacity: 0.9;
+}
+
+/* The active tab is marked by a primary-colored underline on the head's
+ * bottom border, not the shared chrome's filled primary background: the
+ * tabs label the panel below them rather than switch a mode. */
+.sidebar > .head.tabs > button.tab {
+  position: relative;
+}
+
+.sidebar > .head.tabs > button.tab:not(.active) {
   opacity: 0.72;
 }
 
-.sidebar > .head.tabs > button.tab.active .count {
-  opacity: 0.9;
+.sidebar > .head.tabs > button.tab:is(:hover, :focus-visible):not(.active) {
+  opacity: 1;
+}
+
+.sidebar > .head.tabs > button.tab:focus-visible {
+  outline: 2px solid var(--ring, #60a5fa);
+  outline-offset: -2px;
+}
+
+.sidebar > .head.tabs > button.tab.active {
+  background: transparent;
+  color: inherit;
+}
+
+.sidebar > .head.tabs > button.tab.active::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--sv-select);
 }
 
 .sidebar > .none {
@@ -860,11 +893,12 @@ svg.schematic .part.is-intent .part-name {
 
 :host(.compact) .sidebar > .head.tabs {
   display: flex;
+  gap: 0;
 }
 
 :host(.compact) .sidebar > .head.tabs > button.tab {
   flex: 1 1 0;
-  padding: 5px 6px;
+  padding: 7px 8px 6px;
   border-radius: 0;
 }
 
@@ -875,18 +909,27 @@ svg.schematic .part.is-intent .part-name {
   gap: 6px;
 }
 
+/* In the strip the tabs fill the head from the strip's left border to the
+ * head's divider and its full height, so the active tab's line spans the
+ * tab on the strip's bottom edge, as it spans it on the head's border in
+ * the column. The negative margin takes back the strip's left padding. */
 :host(.narrow) .sidebar > .head {
   border-bottom: 0;
   border-right: 1px solid var(--lv-border);
-  padding: 2px 6px 2px 2px;
+  margin-left: -4px;
+  padding: 0;
   align-self: stretch;
-  align-items: center;
+  align-items: stretch;
 }
 
 :host(.narrow) .sidebar > .head.tabs > button.tab {
   flex: 0 0 auto;
-  padding: 3px 6px;
-  border-radius: 4px;
+  padding: 3px 8px;
+  border-radius: 0;
+}
+
+:host(.narrow) .sidebar > .head.tabs > button.tab.active::after {
+  bottom: 0;
 }
 
 :host(.narrow) .sidebar > .panel {
