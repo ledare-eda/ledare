@@ -7278,104 +7278,108 @@ boxes of their cuts more than the reach apart on one side, a grid step past it
 (`b.x0 ≥ a.x1 + reach + grid`, or the like on another side), as the decks join
 two cuts that stand at most the reach apart across x and across y. The rule
 holds apart, at their gap, each two vias of these: a via whose own cuts are an
-array, `array_cuts` by `array_cuts` or more, and every via that can stand within
-the reach of it; and two vias whose cuts a width makes a block of two by two or
-more and which can stand within the reach of each other, where the blocks that
-can, transitively, make a component of `array_cuts` squared cuts or more, the
-extent across left unread, which is conservative: the component says whether its
-pairs are held, and only its pairs that can stand within the reach are, never
-two that it joins through others. A via of one row or column of cuts, a room's
-or one cut, joins no component, and an array that only such vias would make
-together, a field or a stagger of single cuts, is outside the rule's input: no
-layout draws one, and the final check refuses one, naming its vias, for the
-block to part them by its routing. Each two vias that the rule holds keep their
-gap, the array's space where both keep it among their own cuts, else a grid step
-past the reach, by the room that the solve takes for each, which the orders and
-the separation proof keep, a gap that needs an order the graph doesn't give
-failing the proof for `draw` to complete it; the selection holds in the decide
-and the draw passes. A via that the rule holds apart from a group of cuts drawn
-before keeps its gap from every cut drawn before on that layer that the group's
-placed objects hold, "existing geometry" for those that none does
-(`Clusters.before`): the objects keep their names across the passes, where the
-rows placed again between a decide pass and its draw pass move the cuts, so the
-rule names the objects, not the cuts, an allowance stricter than the decks where
-an object holds other cuts that make no array with the via. The proof, the order
-completion's candidates and a via's larger ways keep that gap from the cuts, and
-an order between the via and such an object keeps it from the object's extent,
-as they keep two vias' gap. After the solve, the drawn cuts' check reads every
-cut on those layers, the lowering's and those drawn before it, as the decks read
-them (the closing above), and refuses, as the lowering's fault, naming the vias
-and the groups of those drawn before, a cluster that the decks would read as an
-array under its space in which two vias' cuts, or a via's and a group's, stand
-nearer than the gap that the rule asks of them, the array's space corner to
-corner, or within the reach across both axes where the gap is past it; it never
-solves again: in step 5's code no layout has one. The cuts drawn before count in
-the rule as in the check, as the decks read them with the lowering's: a via kept
-from an array drawn before by its pads' space alone stands within the decks'
-reach under the array's space, as the lowering's case of one would
-(routing/lowering/cases/no_rows.rs's `arrays_before`), 0.35 um from the array
-where the decks ask 0.36 um (commit f1211b3e2 measures how near the layouts'
-cuts stand to those drawn before). The soundness test reads each lowering's cuts
-as the two decks read them together, narrow parts and cores as they do
-(`unspaced_arrays`, `Cut.array_narrow_nm`), not as the rule's stricter reading,
-which would call cuts that both decks pass an error ("The separation proof holds
-whatever the solve prefers, ..."). The rule holds 3 pairs of vias on the buck
-stage on gf180mcuD and none on the Miller OTA, the folded cascode or the power
-switch, nor on sky130A, whose descriptor describes no array: the discovery
-problem holds the graph's own orders, a diagram's among them, which prove most
-pairs farther apart than the reach. The rule moves no cell: the buck stage, the
-folded cascode and the power switch draw as on main, and the widths fixtures,
-NEIGHBOURS and SQUARE among them, which main solved again, and the Miller OTA's
-cell moves by its frames alone. Step 5's probe, which selected in the single-cut
-pass before the graph's orders, held 470, 139, 84 and 3 pairs. Before step 5,
-the lowering solved again with the gaps that the drawn cuts asked, until none
-asked more, which only the widths fixtures NEIGHBOURS and SQUARE on gf180mcuD
-did, once each. Whether cuts of different vias form an array is no open choice
-but the rule of the set that this entry's title states, which the contract
-writes down ("The lowering's input, the IR and the statements, ..."): two vias
-that each keep the array's space among their own cuts may stand at that space,
-one array at its space, which the decks accept, so the rule doesn't prevent an
-array; it never repacks separate vias' cuts into one, and parts any other two
-past the reach. No statement changes it, as no block has needed separate vias
-repacked into one array, and a choice there would add a disjunction for every
-pair of nearby vias. A lowering without such a cluster solved once before step
-5; when this was built, the reading took 0.02 s on gf180mcuD's folded cascode,
-whose lowering then took 176 s. The descriptor gives no reach for contacts, as
-the lowering draws none and the rows keep their contacts apart by their own
-figure (rows.md, "A tap row draws as many rows of contacts as it states, ...").
-No golden of a block or a size variant moved; the widths golden gained the two
-cases. *Rejected:* respacing the vias' cuts into one array (a via's cuts would
-depend on neighbours that the solve places after it draws them, and arrays of
-fewer than 4 x 4 would lose cuts to keep a space that alone they don't need);
-the array's space between any two vias that could count an array both ways
-(pairs alone missed four small vias that make one together, and held a 4 x 3
-array and a cut, which no deck selects, a pitch apart); a cut and the array's
-space as the reach, Ledare's conservative figure, as the rows' for contacts
-(joined cuts 0.40 to 0.62 um apart, which no deck joins); clusters of the cuts
-at most the reach apart either way (joined the crossings fixture's latches'
-chains of two cuts' vias, which meet only at corners and which both decks pass,
-and drew them 0.52 to 0.62 um wider); clusters of facing cuts alone (missed a
-stagger, which the PDK's deck reads as an array); the PDK's selector alone
-(drops the clusters with narrow parts, whose 4 x 4 cores the package's deck
-holds); solving again with the gaps that the drawn cuts ask, as before step 5 (a
-loop that decides by failing, whose result follows its search); every via of a
-layer selected by the vias that can stand within reach of each other,
-transitively, a component's cuts counted (a first form of step 5's probe: the
-folded cascode on gf180mcuD could then not hold, its single-cut via2s on one
-column held at the array's space); an exact disjunction for each pair (whether a
-cluster is an array is its count's, no pair's); a selection read with the rooms
-and gaps that statements give (a pin would change which vias the rule holds);
-the cuts drawn before the routing counted in the final check alone, asking
-nothing (the solve may stand a via within the reach of an array drawn before,
-under its space, which the decks flag and the check passed, as above); each cut
-drawn before a vertex of its own (an array drawn before would be a field of
-single cuts, which the rule leaves out); all those on a layer one vertex (a via
-near two of them in a row would be held as if near an array); the rule naming
-the cuts drawn before by their rectangles (a draw pass whose rows the decide
-pass placed again finds them elsewhere); the cut's space from every cut drawn
-before raised to the array's (stricter than the decks where no array stands, and
-the proof would ask it of every such pair, most of which only a chain of
-differences proves apart, the more by the larger gap).
+array, `array_cuts` by `array_cuts` or more (or a non-square multi-cut array
+such as `3 x 5` or `2 x 7` within two cuts and one 2-cut neighbor's reach of
+`array_cuts` squared cuts and `array_extent_nm` on both axes), and every via
+that can stand within the reach of it; and two vias whose cuts a width makes a
+multi-cut array (two cuts or more, including single-column and single-row arrays
+such as `1 x 4` on narrow terminal pins under wide wires) and which can stand
+within the reach of each other, where the multi-cut blocks that can,
+transitively, make a component of `array_cuts` squared cuts or more, the extent
+across left unread, which is conservative: the component says whether its pairs
+are held, and only its pairs that can stand within the reach are, never two that
+it joins through others. A single-cut or open two-cut-choice via (which carries
+one footprint before the solve) joins no component, and an array that only such
+vias would make together, a field or a stagger of single cuts, is outside the
+rule's input: no layout draws one, and the final check refuses one, naming its
+vias, for the block to part them by its routing. Each two vias that the rule
+holds keep their gap, the array's space where both keep it among their own cuts,
+else a grid step past the reach, by the room that the solve takes for each,
+which the orders and the separation proof keep, a gap that needs an order the
+graph doesn't give failing the proof for `draw` to complete it; the selection
+holds in the decide and the draw passes. A via that the rule holds apart from a
+group of cuts drawn before keeps its gap from every cut drawn before on that
+layer that the group's placed objects hold, "existing geometry" for those that
+none does (`Clusters.before`): the objects keep their names across the passes,
+where the rows placed again between a decide pass and its draw pass move the
+cuts, so the rule names the objects, not the cuts, an allowance stricter than
+the decks where an object holds other cuts that make no array with the via. The
+proof, the order completion's candidates and a via's larger ways keep that gap
+from the cuts, and an order between the via and such an object keeps it from the
+object's extent, as they keep two vias' gap. After the solve, the drawn cuts'
+check reads every cut on those layers, the lowering's and those drawn before it,
+as the decks read them (the closing above), and refuses, as the lowering's
+fault, naming the vias and the groups of those drawn before, a cluster that the
+decks would read as an array under its space in which two vias' cuts, or a via's
+and a group's, stand nearer than the gap that the rule asks of them, the array's
+space corner to corner, or within the reach across both axes where the gap is
+past it; it never solves again: in step 5's code no layout has one. The cuts
+drawn before count in the rule as in the check, as the decks read them with the
+lowering's: a via kept from an array drawn before by its pads' space alone
+stands within the decks' reach under the array's space, as the lowering's case
+of one would (routing/lowering/cases/no_rows.rs's `arrays_before`), 0.35 um from
+the array where the decks ask 0.36 um (commit f1211b3e2 measures how near the
+layouts' cuts stand to those drawn before). The soundness test reads each
+lowering's cuts as the two decks read them together, narrow parts and cores as
+they do (`unspaced_arrays`, `Cut.array_narrow_nm`), not as the rule's stricter
+reading, which would call cuts that both decks pass an error ("The separation
+proof holds whatever the solve prefers, ..."). The rule holds 3 pairs of vias on
+the buck stage on gf180mcuD and none on the Miller OTA, the folded cascode or
+the power switch, nor on sky130A, whose descriptor describes no array: the
+discovery problem holds the graph's own orders, a diagram's among them, which
+prove most pairs farther apart than the reach. The rule moves no cell: the buck
+stage, the folded cascode and the power switch draw as on main, and the widths
+fixtures, NEIGHBOURS and SQUARE among them, which main solved again, and the
+Miller OTA's cell moves by its frames alone. Step 5's probe, which selected in
+the single-cut pass before the graph's orders, held 470, 139, 84 and 3 pairs.
+Before step 5, the lowering solved again with the gaps that the drawn cuts
+asked, until none asked more, which only the widths fixtures NEIGHBOURS and
+SQUARE on gf180mcuD did, once each. Whether cuts of different vias form an array
+is no open choice but the rule of the set that this entry's title states, which
+the contract writes down ("The lowering's input, the IR and the statements,
+..."): two vias that each keep the array's space among their own cuts may stand
+at that space, one array at its space, which the decks accept, so the rule
+doesn't prevent an array; it never repacks separate vias' cuts into one, and
+parts any other two past the reach. No statement changes it, as no block has
+needed separate vias repacked into one array, and a choice there would add a
+disjunction for every pair of nearby vias. A lowering without such a cluster
+solved once before step 5; when this was built, the reading took 0.02 s on
+gf180mcuD's folded cascode, whose lowering then took 176 s. The descriptor gives
+no reach for contacts, as the lowering draws none and the rows keep their
+contacts apart by their own figure (rows.md, "A tap row draws as many rows of
+contacts as it states, ..."). No golden of a block or a size variant moved; the
+widths golden gained the two cases. *Rejected:* respacing the vias' cuts into
+one array (a via's cuts would depend on neighbours that the solve places after
+it draws them, and arrays of fewer than 4 x 4 would lose cuts to keep a space
+that alone they don't need); the array's space between any two vias that could
+count an array both ways (pairs alone missed four small vias that make one
+together, and held a 4 x 3 array and a cut, which no deck selects, a pitch
+apart); a cut and the array's space as the reach, Ledare's conservative figure,
+as the rows' for contacts (joined cuts 0.40 to 0.62 um apart, which no deck
+joins); clusters of the cuts at most the reach apart either way (joined the
+crossings fixture's latches' chains of two cuts' vias, which meet only at
+corners and which both decks pass, and drew them 0.52 to 0.62 um wider);
+clusters of facing cuts alone (missed a stagger, which the PDK's deck reads as
+an array); the PDK's selector alone (drops the clusters with narrow parts, whose
+4 x 4 cores the package's deck holds); solving again with the gaps that the
+drawn cuts ask, as before step 5 (a loop that decides by failing, whose result
+follows its search); every via of a layer selected by the vias that can stand
+within reach of each other, transitively, a component's cuts counted (a first
+form of step 5's probe: the folded cascode on gf180mcuD could then not hold, its
+single-cut via2s on one column held at the array's space); an exact disjunction
+for each pair (whether a cluster is an array is its count's, no pair's); a
+selection read with the rooms and gaps that statements give (a pin would change
+which vias the rule holds); the cuts drawn before the routing counted in the
+final check alone, asking nothing (the solve may stand a via within the reach of
+an array drawn before, under its space, which the decks flag and the check
+passed, as above); each cut drawn before a vertex of its own (an array drawn
+before would be a field of single cuts, which the rule leaves out); all those on
+a layer one vertex (a via near two of them in a row would be held as if near an
+array); the rule naming the cuts drawn before by their rectangles (a draw pass
+whose rows the decide pass placed again finds them elsewhere); the cut's space
+from every cut drawn before raised to the array's (stricter than the decks where
+no array stands, and the proof would ask it of every such pair, most of which
+only a chain of differences proves apart, the more by the larger gap).
 
 **A wire width is a minimum-width statement on nets, `min_width(nets, nm)`,
 which the lowering draws deterministically at `nm` (with arrays of cuts where
@@ -7499,20 +7503,31 @@ two cuts, after which `contact_cuts` skipped it). Allowing unmatched
 `matched_terminals`) through `widths::arrays` with `held` clamping both axes and
 requiring at least two cuts to fit (`fits_two`, matching `primitives::cuts`
 including `array_space_nm`) gives wide column pins their full cut array while
-preserving `array_rule` spacing before the solve. Narrow terminals that cannot
-hold two cuts (including pins narrower than twice the end enclosure) emit no
-region and fall back cleanly to one-cut or two-cut choices without failing
-`pads_drawable_as` or polluting `widened_by`. Matched terminals (such as matched
-resistor heads, `Contact.matched`) stay excluded so `cuts::matched_vias` retains
-its single-cut / two-cut `within` enclosure below (`V1.3iii`), and transistor
-contacts (`Kind::Gate`, `Kind::Sd`) and bare pins without native rows stay
-excluded so `m1` landings keep their existing behavior. *Rejected:* removing the
-rail guard unconditionally (crashes `pads_drawable_as` and `primitives::via` on
-pins narrower than twice the array inset, bypasses `matched_vias`'s `within`
-enclosure on matched resistor terminals where `via.bottom` is stripped from
-`around`, and changes `m1` arrays on bare or transistor contacts); letting
-`contact_cuts` refill two-cut vias after the solve (post-solve filling cannot
-move neighboring landings apart to satisfy `array_space_nm` / `array_reach_nm`).
+preserving `array_rule` spacing before the solve. Because narrow terminal pins
+under wide wires can produce single-column or non-square arrays (`1 x 4`,
+`3 x 5`, etc.), `array_rule::is_block` admits every multi-cut array (`>= 2`
+cuts) and `array_rule::is_array` admits non-square arrays within two cuts and
+one 2-cut neighbor's reach of `array_cuts²` and `array_extent_nm`, mirrored in
+`site_orders::cross_clusters`. Site lowering (`site_locals::private_choices`,
+`site_decide`) also intersects base cut targets with each alternative's
+`raw_targets` so an alternative supplying a width-sized segment onto a base pin
+via reconciles base cut choices and `two_cuts` validation with the resulting
+natural array (refusing `two_cuts` just like the materialized plain graph, and
+deactivating or guarding the base choice when no `two_cuts` is stated). Narrow
+terminals that cannot hold two cuts (including pins narrower than twice the end
+enclosure) emit no region and fall back cleanly to one-cut or two-cut choices
+without failing `pads_drawable_as` or polluting `widened_by`. Matched terminals
+(such as matched resistor heads, `Contact.matched`) stay excluded so
+`cuts::matched_vias` retains its single-cut / two-cut `within` enclosure below
+(`V1.3iii`), and transistor contacts (`Kind::Gate`, `Kind::Sd`) and bare pins
+without native rows stay excluded so `m1` landings keep their existing behavior.
+*Rejected:* removing the rail guard unconditionally (crashes `pads_drawable_as`
+and `primitives::via` on pins narrower than twice the array inset, bypasses
+`matched_vias`'s `within` enclosure on matched resistor terminals where
+`via.bottom` is stripped from `around`, and changes `m1` arrays on bare or
+transistor contacts); letting `contact_cuts` refill two-cut vias after the solve
+(post-solve filling cannot move neighboring landings apart to satisfy
+`array_space_nm` / `array_reach_nm`).
 
 **The lowering makes room for a second cut at every via that would make a
 connection by one, but on the nets that the block states keep single cuts and at

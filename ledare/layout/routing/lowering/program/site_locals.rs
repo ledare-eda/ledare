@@ -155,6 +155,10 @@ pub(crate) struct Local<S: Solver + Clone> {
     pub run_ends: Ordered<String, (String, bool)>,
     pub choices: Vec<CutChoice>,
     pub coupled: Vec<CoupledGroup>,
+    pub dropped_base_choices: BTreeSet<String>,
+    pub dropped_base_cuts: Ordered<String, BTreeSet<String>>,
+    pub changed_base_vias: BTreeSet<String>,
+    pub changed_base_cuts: Ordered<String, Vec<Footprint>>,
     pub targets: Ordered<String, BTreeSet<String>>,
     pub stated: BTreeSet<String>,
     pub option_rows: OptionRows,
@@ -200,6 +204,10 @@ impl<S: Solver + Clone> Local<S> {
             run_ends: Ordered::new(),
             choices: Vec::new(),
             coupled: Vec::new(),
+            dropped_base_choices: BTreeSet::new(),
+            dropped_base_cuts: Ordered::new(),
+            changed_base_vias: BTreeSet::new(),
+            changed_base_cuts: Ordered::new(),
             targets: Ordered::new(),
             stated: BTreeSet::new(),
             option_rows: OptionRows::default(),
@@ -338,11 +346,14 @@ pub(crate) fn private_items(sites: &Sites<'_>, choice: &[(String, String)]) -> B
 }
 
 /// Result of [`private_choices`]: pure-private cut choices, conditional
-/// couplings onto unconditional base choices, private target vias, and
-/// explicitly stated single-cut private vias.
+/// couplings onto unconditional base choices, base choices and cuts that this
+/// alternative turns into natural multi-cut arrays or parallel-via connections,
+/// private target vias, and explicitly stated single-cut private vias.
 struct PrivateChoices {
     choices: Vec<CutChoice>,
     coupled: Vec<CoupledGroup>,
+    dropped_base_choices: BTreeSet<String>,
+    dropped_base_cuts: Ordered<String, BTreeSet<String>>,
     targets: Ordered<String, BTreeSet<String>>,
     stated: BTreeSet<String>,
 }
@@ -411,9 +422,49 @@ fn private_choices(
             targets.insert(v.clone(), cuts.clone());
         }
     }
-    // The base's targets too, which a statement of two cuts or an access
-    // envelope may couple with a private via.
-    let mut every = given.targets.clone();
+    // Base targets that remain single-cut connections in this alternative
+    // (dropping any base cut that this alternative turns into a natural array
+    // or parallel via so `two_cuts` validation and cut choices match the
+    // materialized graph), plus private targets.
+    let mut dropped_base_cuts: Ordered<String, BTreeSet<String>> = Ordered::new();
+    for bc in given.every {
+        for (v, base_cuts) in &bc.members {
+            let raw_cuts = raw_targets.get(v.as_str());
+            let mut lost = BTreeSet::new();
+            for cut in base_cuts {
+                if !raw_cuts.is_some_and(|s| s.contains(cut)) {
+                    lost.insert(cut.clone());
+                }
+            }
+            if !lost.is_empty() {
+                dropped_base_cuts
+                    .setdefault(v.clone(), BTreeSet::new)
+                    .extend(lost);
+            }
+        }
+    }
+    let mut dropped_base_choices: BTreeSet<String> = BTreeSet::new();
+    for bc in given.every {
+        let all_dropped = !bc.members.is_empty()
+            && bc.members.iter().all(|(v, cuts)| {
+                dropped_base_cuts
+                    .get(v.as_str())
+                    .is_some_and(|lost| cuts.is_subset(lost))
+            });
+        if all_dropped {
+            dropped_base_choices.insert(bc.name.clone());
+        }
+    }
+    let mut every: Ordered<String, BTreeSet<String>> = Ordered::new();
+    for (v, base_cuts) in given.targets.iter() {
+        let kept_cuts: BTreeSet<String> = match dropped_base_cuts.get(v.as_str()) {
+            Some(lost) => base_cuts.difference(lost).cloned().collect(),
+            None => base_cuts.clone(),
+        };
+        if !kept_cuts.is_empty() {
+            every.insert(v.clone(), kept_cuts);
+        }
+    }
     for (v, cuts) in targets.iter() {
         every.insert(v.clone(), cuts.clone());
     }
@@ -512,7 +563,11 @@ fn private_choices(
                 .filter(|w| !bc.left_out.contains(w))
                 .collect();
             let new_ways: BTreeSet<results::Way> = c.options.iter().map(|o| way(o)).collect();
-            if c.axis != bc.axis || c.line != bc.line || new_ways != base_ways {
+            if c.axis != bc.axis
+                || c.line != bc.line
+                || new_ways != base_ways
+                || c.members != bc.members
+            {
                 coupled.push(CoupledGroup {
                     orbit,
                     guard: guard.to_string(),
@@ -537,6 +592,8 @@ fn private_choices(
     Ok(PrivateChoices {
         choices,
         coupled,
+        dropped_base_choices,
+        dropped_base_cuts,
         targets,
         stated,
     })
@@ -753,13 +810,59 @@ pub(crate) fn local<S: Solver + Clone>(
     let PrivateChoices {
         choices,
         coupled,
+        dropped_base_choices,
+        dropped_base_cuts,
         targets,
         stated,
     } = match private_choices(given, &request, &graph, &read, &private, orbit, &guard) {
         Ok(found) => found,
         Err(e) => return classify(e),
     };
-    let mut every: Vec<CutChoice> = given.every.to_vec();
+    let mut every: Vec<CutChoice> = Vec::with_capacity(given.every.len() + choices.len());
+    for bc in given.every {
+        if dropped_base_choices.contains(&bc.name) {
+            continue;
+        }
+        let has_drop = bc
+            .members
+            .iter()
+            .any(|(v, _)| dropped_base_cuts.contains_key(v.as_str()));
+        if !has_drop {
+            every.push(bc.clone());
+            continue;
+        }
+        let members: Vec<(String, BTreeSet<String>)> = bc
+            .members
+            .iter()
+            .filter_map(|(v, cuts)| {
+                let kept: BTreeSet<String> = match dropped_base_cuts.get(v.as_str()) {
+                    Some(lost) => cuts.difference(lost).cloned().collect(),
+                    None => cuts.clone(),
+                };
+                (!kept.is_empty()).then(|| (v.clone(), kept))
+            })
+            .collect();
+        if members.is_empty() {
+            continue;
+        }
+        let cuts: BTreeSet<String> = members
+            .iter()
+            .flat_map(|(_, cs)| cs.iter().cloned())
+            .collect();
+        let options: Vec<Vec<(String, results::Way)>> = bc
+            .options
+            .iter()
+            .map(|opt| {
+                let w = way(opt);
+                cuts.iter().map(|cut| (cut.clone(), w)).collect()
+            })
+            .collect();
+        every.push(CutChoice {
+            members,
+            options,
+            ..bc.clone()
+        });
+    }
     every.extend(choices.iter().map(CutChoice::every_way));
     let mut held_rows =
         match reading::rows_held(&request, &read.graph, given.pins, &read.objects, true) {
@@ -818,11 +921,25 @@ pub(crate) fn local<S: Solver + Clone>(
     if let Err(e) = asm.constraints.check_differences() {
         return classify(Error::from(e));
     }
-    // The pairs of its own shapes (and any base via whose `$room.*`/`$pad.*`
-    // bindings or room footprints changed relative to `D_uncond`) that the
+    // The pairs of its own shapes (and any base via whose footprints, rooms, or
+    // `$room.*`/`$pad.*` bindings changed relative to `D_uncond`) that the
     // completion orders, among themselves and with the graph's, proved by its
     // own differences.
+    let base_vias: HashSet<&str> = read
+        .graph
+        .nodes
+        .iter()
+        .filter_map(|n| match &n.kind {
+            Some(Kind::Via(v)) if !private.contains(&v.name) => Some(v.name.as_str()),
+            _ => None,
+        })
+        .collect();
     let mut changed_base_vias: BTreeSet<String> = BTreeSet::new();
+    for f in &asm.footprints {
+        if base_vias.contains(f.owner.as_str()) && !uncond.shapes.contains(&shape_key(f)) {
+            changed_base_vias.insert(f.owner.clone());
+        }
+    }
     for f in asm.pad_sets.rooms() {
         if !private.contains(&f.owner) && !uncond.shapes.contains(&shape_key(&f)) {
             changed_base_vias.insert(f.owner);
@@ -849,6 +966,14 @@ pub(crate) fn local<S: Solver + Clone>(
                     }
                 }
             }
+        }
+    }
+    let mut changed_base_cuts: Ordered<String, Vec<Footprint>> = Ordered::new();
+    for f in &asm.footprints {
+        if changed_base_vias.contains(&f.owner) && array_rule::arrayed(read.tech, &f.layer) {
+            changed_base_cuts
+                .setdefault(f.owner.clone(), Vec::new)
+                .push(f.clone());
         }
     }
     let owned = |name: &str| private.contains(name);
@@ -1102,6 +1227,10 @@ pub(crate) fn local<S: Solver + Clone>(
         run_ends,
         choices,
         coupled,
+        dropped_base_choices,
+        dropped_base_cuts,
+        changed_base_vias,
+        changed_base_cuts,
         targets,
         stated,
         option_rows,

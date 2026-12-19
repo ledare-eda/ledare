@@ -348,9 +348,23 @@ fn sites_first(
     for n in &plain_graph.nodes {
         nodes.insert(proofs::name(n).to_string(), n.clone());
     }
-    let mut merged_choices = base_census.choices.clone();
+    let mut merged_choices: Vec<CutChoice> = base_census
+        .choices
+        .iter()
+        .filter(|c| !projected.dropped_choices.contains(&c.name))
+        .cloned()
+        .collect();
     merged_choices.extend(projected.choices.iter().cloned());
-    let mut merged_targets = base_census.targets.clone();
+    let mut merged_targets: Ordered<String, BTreeSet<String>> = Ordered::new();
+    for (v, cuts) in base_census.targets.iter() {
+        let kept: BTreeSet<String> = match projected.dropped_targets.get(v.as_str()) {
+            Some(lost) => cuts.difference(lost).cloned().collect(),
+            None => cuts.clone(),
+        };
+        if !kept.is_empty() {
+            merged_targets.insert(v.clone(), kept);
+        }
+    }
     for (v, cuts) in projected.targets.iter() {
         merged_targets.insert(v.clone(), cuts.clone());
     }

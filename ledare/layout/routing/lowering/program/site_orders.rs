@@ -1253,7 +1253,7 @@ struct ClusterVia {
     before_holders: BTreeSet<String>,
     before_crowded: bool,
     cut_count: i128,
-    extent: usize,
+    is_block: bool,
     is_array: bool,
     /// Tight by its fixed cut footprints alone (matching `array_rule::tight`),
     /// which `project` exports to `decided.clusters.tight`; open cut choices
@@ -1296,20 +1296,6 @@ pub(crate) struct CrossClusters {
     layers: Vec<LayerClusters>,
 }
 
-/// How many distinct grid positions `fs` span on the shorter axis, matching
-/// `array_rule::arrays_near`.
-fn cut_extent(fs: &[Footprint]) -> usize {
-    let across: BTreeSet<(&str, i128)> = fs
-        .iter()
-        .map(|f| (f.x0.variable.as_str(), f.x0.offset))
-        .collect();
-    let up: BTreeSet<(&str, i128)> = fs
-        .iter()
-        .map(|f| (f.y0.variable.as_str(), f.y0.offset))
-        .collect();
-    across.len().min(up.len())
-}
-
 /// Bounding box of `fs` (all sharing one `(x, y)` variable pair), optionally
 /// grown by `grow` nm on all four sides.
 fn cuts_bbox(fs: &[Footprint], grow: i128) -> Footprint {
@@ -1326,6 +1312,9 @@ fn cuts_bbox(fs: &[Footprint], grow: i128) -> Footprint {
 }
 
 fn via_compatible(a: &ClusterVia, b: &ClusterVia) -> bool {
+    if !a.is_before && !b.is_before && a.name == b.name {
+        return false;
+    }
     !(a.owner_alt.is_some()
         && b.owner_alt.is_some()
         && a.orbit == b.orbit
@@ -1654,7 +1643,6 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
         let base_bb = precompute_boxes(uncond_probe, &base_boxes_req)?;
         let base_gb = precompute_boxes(uncond_probe, &base_grown_req)?;
         for (idx, (name, fs)) in base_meta.into_iter().enumerate() {
-            let ext = cut_extent(&fs);
             let fixed_tight = array_rule::tight(&fs, array_space);
             let can_be_tight =
                 fixed_tight || choice_can_two.contains(&(name.clone(), layer.clone()));
@@ -1666,8 +1654,8 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                 before_holders: BTreeSet::new(),
                 before_crowded: false,
                 cut_count: fs.len() as i128,
-                extent: ext,
-                is_array: ext as i128 >= array_cuts,
+                is_block: array_rule::is_block(&fs),
+                is_array: array_rule::is_array_on(tech, &layer, &fs),
                 fixed_tight,
                 can_be_tight,
                 bbox: base_boxes_req[idx].0.clone(),
@@ -1681,7 +1669,7 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
         let drawn_offset = vias.len();
         for (k, g) in drawn.into_iter().enumerate() {
             let idx = drawn_offset + k;
-            let ext = cut_extent(&g.footprints);
+            let is_block = array_rule::is_block(&g.footprints);
             vias.push(ClusterVia {
                 name: format!("$before:{k}"),
                 owner_alt: None,
@@ -1690,7 +1678,7 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                 before_holders: g.holders,
                 before_crowded: g.crowded,
                 cut_count: g.footprints.len() as i128,
-                extent: ext,
+                is_block,
                 is_array: g.is_array,
                 fixed_tight: g.crowded,
                 can_be_tight: g.crowded,
@@ -1703,13 +1691,21 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
             });
         }
 
-        // Private routed vias per live alternative on `layer`.
+        // Private routed vias (and base vias whose cuts changed in `l`) per
+        // live alternative on `layer`.
         for &n in live {
             let l = &locals[n];
             let mut by_via: Ordered<String, Vec<Footprint>> = Ordered::new();
             for f in &l.footprints {
                 if f.layer == layer && l.private.contains(&f.owner) {
                     by_via.setdefault(f.owner.clone(), Vec::new).push(f.clone());
+                }
+            }
+            for (name, fs) in l.changed_base_cuts.iter() {
+                let on_layer: Vec<Footprint> =
+                    fs.iter().filter(|f| f.layer == layer).cloned().collect();
+                if !on_layer.is_empty() {
+                    by_via.insert(name.clone(), on_layer);
                 }
             }
             if by_via.is_empty() {
@@ -1728,7 +1724,6 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
             let bb = precompute_boxes(probe, &req_bb)?;
             let gb = precompute_boxes(probe, &req_gb)?;
             for (idx, (name, fs)) in meta.into_iter().enumerate() {
-                let ext = cut_extent(&fs);
                 let fixed_tight = array_rule::tight(&fs, array_space);
                 let can_be_tight =
                     fixed_tight || choice_can_two.contains(&(name.clone(), layer.clone()));
@@ -1743,8 +1738,8 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                     before_holders: BTreeSet::new(),
                     before_crowded: false,
                     cut_count: fs.len() as i128,
-                    extent: ext,
-                    is_array: ext as i128 >= array_cuts,
+                    is_block: array_rule::is_block(&fs),
+                    is_array: array_rule::is_array_on(tech, &layer, &fs),
                     fixed_tight,
                     can_be_tight,
                     bbox: req_bb[idx].0.clone(),
@@ -1851,11 +1846,11 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
             }
         }
         // Rule 2: exact co-active connected components of `blocks`
-        // (`extent >= 2`) via `near` edges whose active cut sum >= `n * n`.
-        // Using the exact same active-block BFS predicate as `project`:
-        // edge `(u, v)` triggers under assignment `A` iff some recorded
-        // minimal witness `W` satisfies `W ⊆ A`.
-        let blocks: Vec<usize> = (0..vias.len()).filter(|&i| vias[i].extent >= 2).collect();
+        // (`array_rule::is_block`) via `near` edges whose active cut sum >=
+        // `n * n`. Using the exact same active-block BFS predicate as
+        // `project`: edge `(u, v)` triggers under assignment `A` iff some
+        // recorded minimal witness `W` satisfies `W ⊆ A`.
+        let blocks: Vec<usize> = (0..vias.len()).filter(|&i| vias[i].is_block).collect();
         let mut adj: Vec<Vec<usize>> = vec![Vec::new(); blocks.len()];
         for (bi, &vi) in blocks.iter().enumerate() {
             for (bj, &vj) in blocks.iter().enumerate().skip(bi + 1) {
@@ -1934,10 +1929,18 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
             let member_set: HashSet<usize> = members.iter().copied().collect();
             for state in &states {
                 let active_alts: BTreeSet<usize> = state.iter().flatten().copied().collect();
+                let overridden_names: HashSet<&str> = members
+                    .iter()
+                    .map(|&bi| &vias[blocks[bi]])
+                    .filter(|v| v.owner_alt.is_some_and(|a| active_alts.contains(&a)))
+                    .map(|v| v.name.as_str())
+                    .collect();
                 let is_active = |bi: usize| {
-                    vias[blocks[bi]]
-                        .owner_alt
-                        .is_none_or(|a| active_alts.contains(&a))
+                    let v = &vias[blocks[bi]];
+                    match v.owner_alt {
+                        Some(a) => active_alts.contains(&a),
+                        None => v.is_before || !overridden_names.contains(v.name.as_str()),
+                    }
                 };
                 let mut seen: HashSet<usize> = HashSet::new();
                 for &start in members {

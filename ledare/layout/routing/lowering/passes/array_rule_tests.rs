@@ -1004,3 +1004,40 @@ fn a_geometric_array_order_reaches_the_grid_boundary_before_the_gap_message() {
         }
     }
 }
+
+#[test]
+fn mixed_single_column_and_rectangular_arrays_are_selected_as_blocks() {
+    let tech = tech();
+    // 3x4 (12 cuts) + 1x4 (4 cuts) = 16 cuts: single-column multi-cut arrays
+    // must join multi-via block discovery so the solver enforces past-reach
+    // separation instead of tripping the post-solve cluster fault.
+    let mut routed = footprints("wide", grid(0, 0, 3, 4, SPACE));
+    routed.extend(footprints("slim", grid(0, 0, 1, 4, SPACE)));
+    let mut c = Constraints::new(tech.grid(), &[], metric::Native);
+    let found = array_rule(&tech, &mut c, &routed, &[]).unwrap();
+    assert_eq!(
+        found.pairs,
+        BTreeSet::from([(LAYER.into(), BTreeSet::from(["slim".into(), "wide".into()]),)])
+    );
+
+    // Non-square 3x5 (15 cuts) next to a 1-cut via reaches 16 cuts and
+    // array_extent_nm on both axes, so Rule 1 selects it against any via;
+    // 3x4 (12 cuts) + 1-cut via stays at most 14 < 16 and is not selected.
+    let mut tall = footprints("tall", grid(0, 0, 3, 5, SPACE));
+    tall.extend(one("single"));
+    let mut c = Constraints::new(tech.grid(), &[], metric::Native);
+    let found_tall = array_rule(&tech, &mut c, &tall, &[]).unwrap();
+    assert_eq!(
+        found_tall.pairs,
+        BTreeSet::from([(
+            LAYER.into(),
+            BTreeSet::from(["single".into(), "tall".into()]),
+        )])
+    );
+
+    let mut short = footprints("short", grid(0, 0, 3, 4, SPACE));
+    short.extend(one("single"));
+    let mut c = Constraints::new(tech.grid(), &[], metric::Native);
+    let found_short = array_rule(&tech, &mut c, &short, &[]).unwrap();
+    assert!(found_short.pairs.is_empty(), "{:?}", found_short.pairs);
+}

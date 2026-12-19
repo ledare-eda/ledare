@@ -532,6 +532,81 @@ pub fn tight(cuts: &[Footprint], space: i64) -> bool {
     })
 }
 
+/// How many distinct cut positions `fs` span on the shorter axis.
+pub fn extent(fs: &[Footprint]) -> usize {
+    let across: BTreeSet<(&str, i128)> = fs
+        .iter()
+        .map(|f| (f.x0.variable.as_str(), f.x0.offset))
+        .collect();
+    let up: BTreeSet<(&str, i128)> = fs
+        .iter()
+        .map(|f| (f.y0.variable.as_str(), f.y0.offset))
+        .collect();
+    across.len().min(up.len())
+}
+
+/// Whether `fs`, a via's cuts or a drawn-before-routing cut group on an
+/// arrayed layer, participates in multi-via array-cluster discovery (`is_block`):
+/// any multi-cut array (including single-column or single-row arrays such as
+/// `1 x 4` on a narrow terminal pin under a wide wire), while excluding
+/// single-cut and open cut-choice vias (which carry one footprint before the
+/// solve).
+pub fn is_block(fs: &[Footprint]) -> bool {
+    fs.len() >= 2
+}
+
+/// Whether `fs`, a routed via's fixed cuts on `cut`'s layer, can form or
+/// complete an array by itself or with a single neighboring 1-cut or 2-cut via
+/// (`is_array`): an `n x n` block, or a non-square multi-cut array (such as
+/// `3 x 5`, `3 x 6`, `2 x 7`, or `2 x 8` on GF180MCU) that is within two cuts
+/// and one 2-cut neighbor's reach of `n * n` cuts and `array_extent_nm` on
+/// both axes.
+fn is_array(fs: &[Footprint], cut: &Cut) -> bool {
+    if !is_block(fs) {
+        return false;
+    }
+    let n = i128::from(cut.array_cuts);
+    if extent(fs) as i128 >= n {
+        return true;
+    }
+    let count = fs.len() as i128;
+    if count + 2 < n * n {
+        return false;
+    }
+    let low = |e: fn(&Footprint) -> i128| fs.iter().map(e).min().expect("cuts");
+    let high = |e: fn(&Footprint) -> i128| fs.iter().map(e).max().expect("cuts");
+    let w = high(|g| g.x1.offset) - low(|g| g.x0.offset);
+    let h = high(|g| g.y1.offset) - low(|g| g.y0.offset);
+    let max_neighbor =
+        i128::from(cut.array_reach_nm) + 2 * i128::from(cut.size_nm) + i128::from(cut.space_nm);
+    let need = i128::from(cut.array_extent_nm);
+    w.max(h) >= need && w.min(h) + max_neighbor >= need
+}
+
+/// [`is_array`] for callers holding `tech` and the arrayed cut `layer` name.
+pub fn is_array_on(tech: &Tech, layer: &str, fs: &[Footprint]) -> bool {
+    is_array(fs, cut_of(tech, layer))
+}
+
+/// Whether a drawn-before-routing cut group `rects` already forms an array as
+/// the decks read it (`read`), or is a non-square cut group that a single
+/// neighboring 1-cut or 2-cut routed via can complete into one.
+fn drawn_is_array(rects: &[Rect], cut: &Cut) -> Result<bool, Error> {
+    if !read(rects, cut)?.arrays.is_empty() {
+        return Ok(true);
+    }
+    let n = i128::from(cut.array_cuts);
+    if rects.len() < 2 || (rects.len() as i128) + 2 < n * n {
+        return Ok(false);
+    }
+    let all: Vec<usize> = (0..rects.len()).collect();
+    let (w, h) = spans(rects, &all);
+    let max_neighbor =
+        i128::from(cut.array_reach_nm) + 2 * i128::from(cut.size_nm) + i128::from(cut.space_nm);
+    let need = i128::from(cut.array_extent_nm);
+    Ok(w.max(h) >= need && w.min(h) + max_neighbor >= need)
+}
+
 /// One group of cuts drawn before the routing on an arrayed cut layer
 /// (`DrawnGroup`), moving together with one row and frame: its cut footprints,
 /// its placed holders, whether its own cuts already form an array, and whether
@@ -572,7 +647,7 @@ pub fn drawn_groups(
             out.push(DrawnGroup {
                 footprints: found.iter().map(|(f, _)| f.clone()).collect(),
                 holders: found.iter().map(|(f, _)| f.owner.clone()).collect(),
-                is_array: !read(&grects, cut)?.arrays.is_empty(),
+                is_array: drawn_is_array(&grects, cut)?,
                 crowded: crowded(&grects, cut)?,
             });
         }
@@ -596,18 +671,6 @@ fn arrays_near<S: Solver + Clone>(
 ) -> Result<BTreeSet<BTreeSet<String>>, Error> {
     let n = i128::from(cut.array_cuts);
     let reach = cut.array_reach_nm;
-    // How many cuts it has, across or up, the fewer.
-    let extent = |fs: &[Footprint]| {
-        let across: BTreeSet<(&str, i128)> = fs
-            .iter()
-            .map(|f| (f.x0.variable.as_str(), f.x0.offset))
-            .collect();
-        let up: BTreeSet<(&str, i128)> = fs
-            .iter()
-            .map(|f| (f.y0.variable.as_str(), f.y0.offset))
-            .collect();
-        across.len().min(up.len())
-    };
     // Its cuts' box, a single cut's grown to two along either axis, as
     // every room's, but of cuts drawn before the routing.
     let boxed = |v: &str, fs: &[Footprint]| {
@@ -632,14 +695,13 @@ fn arrays_near<S: Solver + Clone>(
     };
     let blocks: BTreeSet<&String> = vias
         .iter()
-        .filter(|(_, fs)| extent(fs) >= 2)
+        .filter(|(_, fs)| is_block(fs))
         .map(|(v, _)| v)
         .collect();
     let mut arrays: BTreeSet<String> = blocks
         .iter()
         .filter(|v| {
-            drawn.get(v.as_str()).is_none()
-                && extent(vias.get(v.as_str()).expect("a via")) as i128 >= n
+            drawn.get(v.as_str()).is_none() && is_array(vias.get(v.as_str()).expect("a via"), cut)
         })
         .map(|v| (*v).clone())
         .collect();
@@ -757,11 +819,11 @@ fn array_rule<S: Solver + Clone>(
             }
         }
         // A group is an array where its own cuts make one as the decks count
-        // them.
+        // them, or where a single 1-cut or 2-cut neighbor can complete one.
         let mut arrays: BTreeSet<String> = BTreeSet::new();
         for (name, members) in groups.iter() {
             let rects: Vec<Rect> = members.iter().map(|(_, s)| s.rect).collect();
-            if !read(&rects, cut)?.arrays.is_empty() {
+            if drawn_is_array(&rects, cut)? {
                 arrays.insert(name.clone());
             }
         }

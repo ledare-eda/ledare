@@ -1447,6 +1447,7 @@ fn coupled_rows(
     };
     let enforce_le = |a: Option<WaySlot>,
                       b: Option<WaySlot>,
+                      guard: Option<&str>,
                       why: &str,
                       names: &[String],
                       st: &mut Choosing|
@@ -1454,7 +1455,8 @@ fn coupled_rows(
         match (a, b) {
             (None, _) | (_, Some(WaySlot::Always)) => Ok(()),
             (Some(WaySlot::Var(va) | WaySlot::Guard(va)), None) => {
-                st.rows.push(row(vec![(va, 1)], 0, Some(0), why, names)?);
+                st.rows
+                    .push(guarded(row(vec![(va, 1)], 0, Some(0), why, names)?, guard));
                 Ok(())
             }
             (
@@ -1462,8 +1464,10 @@ fn coupled_rows(
                 Some(WaySlot::Var(vb) | WaySlot::Guard(vb)),
             ) => {
                 if va != vb {
-                    st.rows
-                        .push(row(vec![(vb, 1), (va, -1)], 0, None, why, names)?);
+                    st.rows.push(guarded(
+                        row(vec![(vb, 1), (va, -1)], 0, None, why, names)?,
+                        guard,
+                    ));
                 }
                 Ok(())
             }
@@ -1549,10 +1553,11 @@ fn coupled_rows(
         let allowed: BTreeSet<Way> = cg.combined.options.iter().map(|o| way(o)).collect();
         if let Some(priv_name) = &cg.priv_choice {
             for base_name in &cg.base_choices {
+                let base_guard = guards.choice(base_name);
                 for w in Way::ALL {
                     let p = way_slot(st, priv_name, w);
                     let b = way_slot(st, base_name, w);
-                    enforce_le(p, b, &why, &names, st)?;
+                    enforce_le(p, b, base_guard, &why, &names, st)?;
                 }
             }
         } else if let Some(base0) = cg.base_choices.first() {

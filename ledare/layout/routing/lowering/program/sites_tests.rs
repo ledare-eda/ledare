@@ -6205,4 +6205,274 @@ mod dead_zones {
             vec![1500, 1500]
         );
     }
+
+    #[test]
+    fn site_widening_base_pin_via_reconciles_two_cuts_and_natural_arrays() {
+        // Two 800 x 10000 nm m3 terminal pins on gf180mcuD, 3000 nm apart,
+        // with base vias `v0`/`v1` (`m3 -> m4`) and a 2000 nm width stated on
+        // `m3` and `m4`. When a site alternative supplies the 2000 nm m4
+        // connecting segment, `v0` and `v1` become 1x4 vertical natural arrays
+        // (4 cuts each). Verify:
+        // (a) With `two_cuts(..., along="x")` and only the widening
+        //     alternative, the sited request refuses the statement just like
+        //     the materialized plain graph (never drawing 4 vertical cuts
+        //     while reporting `STATED X`).
+        // (b) With `two_cuts(..., along="x")` and a second non-widening
+        //     alternative, the widening alternative is ruled out and the
+        //     non-widening alternative wins with `STATED X`, matching oracle().
+        // (c) Without `two_cuts`, both single-alternative and two-alternative
+        //     (either tier winner) match oracle(), with `v0`/`v1` omitted from
+        //     `drawn.choices.cuts` when the widening alternative wins.
+        let build = |with_plain_alt: bool, wide_tier: i32, plain_tier: i32, state_two: bool| {
+            let mut m = empty("gf180mcuD");
+            net(&mut m, "vref");
+            let pin_specs = [
+                ("cells.X0.vref", "p0", (0, 0, 800, 10000)),
+                ("cells.X1.vref", "p1", (3800, 0, 4600, 10000)),
+                // Auxiliary base pins far to the right so `width` on `vref` is
+                // always consumed even when the non-widening alternative runs.
+                ("cells.A0.vref", "a0", (12000, 0, 14500, 10000)),
+                ("cells.A1.vref", "a1", (16000, 0, 18500, 10000)),
+            ];
+            let mut rows = placed::Rows {
+                rows: vec![placed::Row {
+                    name: "cells".into(),
+                    envelope: MessageField::some(RectMessage {
+                        x0: -1000,
+                        y0: -1000,
+                        x1: 20000,
+                        y1: 12000,
+                        ..Default::default()
+                    }),
+                    contacts: pin_specs
+                        .iter()
+                        .map(|(cname, _, (x0, y0, x1, y1))| placed::Contact {
+                            name: (*cname).into(),
+                            shape: MessageField::some(shape("m3", "vref", (*x0, *y0, *x1, *y1))),
+                            region: MessageField::some(RectMessage {
+                                x0: *x0,
+                                y0: *y0,
+                                x1: *x1,
+                                y1: *y1,
+                                ..Default::default()
+                            }),
+                            kind: placed::contact::Kind::TERMINAL.into(),
+                            ..Default::default()
+                        })
+                        .collect(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            for (cname, node_name, r) in pin_specs {
+                let s = shape("m3", "vref", r);
+                let pin_msg = placed::Pin {
+                    name: cname.into(),
+                    shape: MessageField::some(s.clone()),
+                    ..Default::default()
+                };
+                rows.pins.push(pin_msg.clone());
+                let obj = placed::Object {
+                    name: format!("native.{cname}"),
+                    rect: MessageField::some(RectMessage {
+                        x0: r.0,
+                        y0: r.1,
+                        x1: r.2,
+                        y1: r.3,
+                        ..Default::default()
+                    }),
+                    row: "cells".into(),
+                    role: placed::object::Role::SUPPORT.into(),
+                    net: "vref".into(),
+                    ..Default::default()
+                };
+                rows.objects.push(obj.clone());
+                for anchor in [cname.to_string(), format!("native.{cname}")] {
+                    rows.anchors.push(placed::Anchor {
+                        name: anchor,
+                        row: "cells".into(),
+                        ..Default::default()
+                    });
+                }
+                m.placed.get_or_insert_default().shapes.push(s);
+                m.pins.push(pin_msg);
+                m.objects.get_or_insert_default().objects.push(obj);
+                the_graph(&mut m).nodes.push(request_testing::pin(
+                    node_name,
+                    cname,
+                    graph::pin::NativeArea::OFF,
+                ));
+            }
+            m.placed.get_or_insert_default().native_rows = MessageField::some(rows);
+            the_graph(&mut m).nodes.extend([
+                request_testing::via("v0", "m3", "m4", Some("p0"), None),
+                request_testing::via("v1", "m3", "m4", Some("p1"), None),
+                request_testing::via("va0", "m3", "m4", Some("a0"), None),
+                request_testing::via("va1", "m3", "m4", Some("a1"), None),
+            ]);
+            the_graph(&mut m)
+                .segments
+                .push(seg("aux_m4", "m4", "va0", "va1", Direction::RIGHT));
+            the_graph(&mut m).widths.push(graph::Width {
+                name: "supply".into(),
+                nets: vec!["vref".into()],
+                nm: 2000,
+                layers: vec!["m3".into(), "m4".into()],
+                ..Default::default()
+            });
+            if state_two {
+                two_cuts(&mut m, "v0", CutsAxis::X);
+                two_cuts(&mut m, "v1", CutsAxis::X);
+            }
+            let wide_alt = if wide_tier > plain_tier {
+                // Place an m4 obstacle across the pin span so `wide` must
+                // detour above the pins, making `plain` strictly shorter when
+                // exercising the `plain`-wins branch.
+                drawn(&mut m, "m4", "obs", (1800, -500, 2800, 10500));
+                graph::Alternative {
+                    name: "wide".into(),
+                    preference_tier: wide_tier,
+                    nodes: vec![
+                        request_testing::junction("s.wide.j0", "m4", false),
+                        request_testing::junction("s.wide.j1", "m4", false),
+                    ],
+                    segments: vec![
+                        seg("s.wide.m4a", "m4", "v0", "s.wide.j0", Direction::UP),
+                        seg(
+                            "s.wide.m4b",
+                            "m4",
+                            "s.wide.j0",
+                            "s.wide.j1",
+                            Direction::RIGHT,
+                        ),
+                        seg("s.wide.m4c", "m4", "s.wide.j1", "v1", Direction::DOWN),
+                    ],
+                    ..Default::default()
+                }
+            } else {
+                graph::Alternative {
+                    name: "wide".into(),
+                    preference_tier: wide_tier,
+                    segments: vec![seg("s.wide.m4", "m4", "v0", "v1", Direction::RIGHT)],
+                    ..Default::default()
+                }
+            };
+            let mut alts = vec![wide_alt];
+            if with_plain_alt {
+                // Connects `p0` and `p1` on `m2` (outside `width`'s `layers`),
+                // leaving `v0`/`v1` as single-cut targets without an m4 wire.
+                alts.push(graph::Alternative {
+                    name: "plain".into(),
+                    preference_tier: plain_tier,
+                    nodes: vec![
+                        request_testing::via("s.plain.u0", "m2", "m3", Some("p0"), None),
+                        request_testing::via("s.plain.u1", "m2", "m3", Some("p1"), None),
+                    ],
+                    segments: vec![seg(
+                        "s.plain.m2",
+                        "m2",
+                        "s.plain.u0",
+                        "s.plain.u1",
+                        Direction::RIGHT,
+                    )],
+                    ..Default::default()
+                });
+            }
+            the_graph(&mut m).sites.push(graph::Site {
+                name: "s".into(),
+                family: "wide_pin".into(),
+                alternatives: alts,
+                ..Default::default()
+            });
+            m
+        };
+
+        // (a) `two_cuts(..., along="x")` with only `wide`: refused like plain graph.
+        let m_only_stated = build(false, 0, 1, true);
+        let plain_err = lowered_plain(&m_only_stated, &[("s".into(), "wide".into())])
+            .expect_err("plain graph must refuse two_cuts on 1x4 natural array");
+        assert!(
+            plain_err.contains("makes no connection by one cut"),
+            "unexpected plain error: {plain_err}"
+        );
+        let sited_err =
+            lowered(&m_only_stated).expect_err("sited graph must refuse two_cuts on 1x4 array");
+        assert!(
+            sited_err.contains("makes no connection by one cut"),
+            "unexpected sited error: {sited_err}"
+        );
+        assert!(oracle("site-widening-stated-only/gf180mcuD", &m_only_stated).is_none());
+
+        // (b) `two_cuts(..., along="x")` with `wide` + `plain`: `wide` ruled
+        // out structurally, `plain` wins with genuine 2 cuts along x.
+        let m_both_stated = build(true, 0, 1, true);
+        let d_both_stated = oracle("site-widening-stated-both/gf180mcuD", &m_both_stated)
+            .expect("plain alternative must succeed");
+        assert_eq!(chose(&d_both_stated, "s"), "plain");
+        for v in ["v0", "v1"] {
+            let cuts: Vec<_> = d_both_stated
+                .shapes
+                .iter()
+                .filter(|(o, s)| o == v && s.layer == "via3")
+                .collect();
+            assert_eq!(cuts.len(), 2, "{v} must draw 2 cuts along x");
+            assert_eq!(cuts[0].1.rect.y0, cuts[1].1.rect.y0, "{v} must be along x");
+        }
+
+        // (c) Without `two_cuts`: single-alt (`wide`), two-alt (`wide` wins),
+        // and two-alt (`plain` wins) all match oracle() cleanly.
+        let m_only_open = build(false, 0, 1, false);
+        let d_only_open =
+            oracle("site-widening-open-only/gf180mcuD", &m_only_open).expect("wide draws");
+        assert_eq!(chose(&d_only_open, "s"), "wide");
+        for v in ["v0", "v1"] {
+            let count = d_only_open
+                .shapes
+                .iter()
+                .filter(|(o, s)| o == v && s.layer == "via3")
+                .count();
+            assert_eq!(count, 4, "{v} must draw 1x4 natural array");
+            assert!(
+                !d_only_open.choices.ways().contains_key(v),
+                "{v} must not appear in drawn.choices.rooms: {:?}",
+                d_only_open.choices.rooms
+            );
+        }
+
+        let m_wide_wins = build(true, 0, 1, false);
+        let d_wide_wins =
+            oracle("site-widening-open-wide-wins/gf180mcuD", &m_wide_wins).expect("wide wins");
+        assert_eq!(chose(&d_wide_wins, "s"), "wide");
+        for v in ["v0", "v1"] {
+            let count = d_wide_wins
+                .shapes
+                .iter()
+                .filter(|(o, s)| o == v && s.layer == "via3")
+                .count();
+            assert_eq!(count, 4, "{v} must draw 1x4 natural array");
+            assert!(
+                !d_wide_wins.choices.ways().contains_key(v),
+                "{v} must not appear in drawn.choices.rooms: {:?}",
+                d_wide_wins.choices.rooms
+            );
+        }
+
+        let m_plain_wins = build(true, 1, 0, false);
+        let d_plain_wins =
+            oracle("site-widening-open-plain-wins/gf180mcuD", &m_plain_wins).expect("plain wins");
+        assert_eq!(chose(&d_plain_wins, "s"), "plain");
+        for v in ["v0", "v1"] {
+            let count = d_plain_wins
+                .shapes
+                .iter()
+                .filter(|(o, s)| o == v && s.layer == "via3")
+                .count();
+            assert_eq!(count, 2, "{v} must draw 2-cut room when plain wins");
+            assert!(
+                d_plain_wins.choices.ways().contains_key(v),
+                "{v} must appear in drawn.choices.rooms when plain wins: {:?}",
+                d_plain_wins.choices.rooms
+            );
+        }
+    }
 }

@@ -69,6 +69,8 @@ pub struct Projected {
     pub decided: Box<Decided>,
     pub choices: Vec<CutChoice>,
     pub coupled: Vec<CoupledGroup>,
+    pub dropped_choices: BTreeSet<String>,
+    pub dropped_targets: Ordered<String, BTreeSet<String>>,
     pub targets: Ordered<String, BTreeSet<String>>,
     pub stated: BTreeSet<String>,
 }
@@ -915,6 +917,156 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
     let mut ov_none_cache: HashMap<Vec<usize>, String> = HashMap::new();
     let mut ov_and_cache: HashMap<Vec<String>, String> = HashMap::new();
     let mut ov_id = 0usize;
+    // Snapshot `D_uncond`'s `Way::One` `$pad.*`/`$room.*` edge differences for
+    // each base choice BEFORE `overridden` drains `found.option_rows.by`, so
+    // any base choice dropped when a site alternative turns its via into a
+    // natural array (or parallel via) can pin its stale base edge variables to
+    // `Way::One` (always within `D_uncond`'s `edge_bounds` and contained
+    // inside any natural array).
+    let mut base_one_edge_diffs: HashMap<String, Vec<Wide>> = HashMap::new();
+    let mut base_one_index: HashMap<String, usize> = HashMap::new();
+    for bc in given.every {
+        if let Some(k_one) = bc
+            .options
+            .iter()
+            .position(|o| results::way(o) == results::Way::One)
+        {
+            base_one_index.insert(bc.name.clone(), k_one);
+            if let Some(slot) = found
+                .option_rows
+                .by
+                .get(bc.name.as_str())
+                .and_then(|opts| opts.get(k_one))
+            {
+                let diffs: Vec<Wide> = slot
+                    .iter()
+                    .filter(|d| edge_var_of(d).is_some())
+                    .cloned()
+                    .collect();
+                base_one_edge_diffs.insert(bc.name.clone(), diffs);
+            }
+        }
+    }
+    // Reconcile base choices whose cuts are completely dropped by one or more
+    // live site alternatives (e.g., an alternative supplies a stated-width
+    // segment that turns a base via into a natural multi-cut array, or adds a
+    // parallel via). A base choice dropped by every live alternative of some
+    // orbit is deactivated unconditionally (`always_dropped_choices`); one
+    // dropped by only some alternatives is guarded by the boolean indicator
+    // that no dropping alternative is chosen (`base_keep_guard`).
+    let mut always_dropped_choices: BTreeSet<String> = BTreeSet::new();
+    let mut base_keep_guard: Ordered<String, String> = Ordered::new();
+    for bc in given.every {
+        let drop_alts: BTreeSet<usize> = live
+            .iter()
+            .copied()
+            .filter(|&n| locals[n].dropped_base_choices.contains(&bc.name))
+            .collect();
+        if drop_alts.is_empty() {
+            continue;
+        }
+        let drop_orbits: Vec<usize> = drop_alts
+            .iter()
+            .map(|&n| locals[n].orbit)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let mut orbit_keep_lits: Vec<String> = Vec::with_capacity(drop_orbits.len());
+        let mut impossible = false;
+        for &o in &drop_orbits {
+            let keepers: Vec<usize> = live
+                .iter()
+                .copied()
+                .filter(|&m| locals[m].orbit == o && !drop_alts.contains(&m))
+                .collect();
+            match keepers.as_slice() {
+                [] => {
+                    impossible = true;
+                    break;
+                }
+                [one] => orbit_keep_lits.push(locals[*one].guard.clone()),
+                _ => {
+                    let u = if let Some(existing) = ov_none_cache.get(&keepers) {
+                        existing.clone()
+                    } else {
+                        let z = format!("{OWN}ov_none.{ov_id}");
+                        ov_id += 1;
+                        let mut terms: Vec<(String, i128)> = Vec::with_capacity(keepers.len() + 1);
+                        terms.push((z.clone(), 1));
+                        for &m in &keepers {
+                            terms.push((locals[m].guard.clone(), -1));
+                        }
+                        let names = vec![locals[keepers[0]].choice[0].0.clone()];
+                        found.constraints.add_row(row(
+                            terms,
+                            0,
+                            Some(0),
+                            "base choice active-orbit indicator",
+                            &names,
+                            "",
+                            "",
+                        )?);
+                        ov_none_cache.insert(keepers, z.clone());
+                        z
+                    };
+                    orbit_keep_lits.push(u);
+                }
+            }
+        }
+        if impossible {
+            always_dropped_choices.insert(bc.name.clone());
+            continue;
+        }
+        let state_names: Vec<String> = bc.members.iter().map(|(v, _)| v.clone()).collect();
+        let g_keep = match orbit_keep_lits.as_slice() {
+            [one] => one.clone(),
+            [a, b] => both(
+                &mut found.constraints,
+                &mut ordering.boths,
+                a,
+                b,
+                &state_names,
+            )?,
+            lits => {
+                let key = lits.to_vec();
+                if let Some(existing) = ov_and_cache.get(&key) {
+                    existing.clone()
+                } else {
+                    let z = format!("{OWN}ov_and.{ov_id}");
+                    ov_id += 1;
+                    for lit in lits {
+                        found.constraints.add_row(row(
+                            vec![(lit.clone(), 1), (z.clone(), -1)],
+                            0,
+                            None,
+                            "base choice active-state upper bound",
+                            &state_names,
+                            "",
+                            "",
+                        )?);
+                    }
+                    let mut lower_terms: Vec<(String, i128)> = Vec::with_capacity(lits.len() + 1);
+                    lower_terms.push((z.clone(), 1));
+                    for lit in lits {
+                        lower_terms.push((lit.clone(), -1));
+                    }
+                    let cnt = i128::try_from(lits.len()).expect("a count");
+                    found.constraints.add_row(row(
+                        lower_terms,
+                        1 - cnt,
+                        None,
+                        "base choice active-state lower bound",
+                        &state_names,
+                        "",
+                        "",
+                    )?);
+                    ov_and_cache.insert(key, z.clone());
+                    z
+                }
+            }
+        };
+        base_keep_guard.insert(bc.name.clone(), g_keep);
+    }
     let mut combo_cache: HashMap<Vec<usize>, Option<Combination>> = HashMap::new();
     // Each state of several orbits' alternatives taken together whose model
     // was built, by its literal, and the orbits' alternatives.
@@ -1206,6 +1358,43 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
             }
         }
     }
+    // Pin `$pad.*`/`$room.*` edge variables of dropped base choices to
+    // `Way::One`: unconditionally when dropped by every surviving alternative
+    // (before `keep_off_guarded` and `orders_opened`), or guarded by `!g_keep`
+    // when dropped by only some alternatives.
+    for bc_name in &always_dropped_choices {
+        if let Some(diffs) = base_one_edge_diffs.get(bc_name.as_str()) {
+            for d in diffs {
+                found
+                    .constraints
+                    .add(&d.before, &d.after, d.distance, &d.reason, &d.names, "")?;
+                frozen.add(&d.before, &d.after, d.distance, &d.reason, &d.names, "")?;
+            }
+        }
+    }
+    for (bc_name, g_keep) in base_keep_guard.iter() {
+        if let Some(diffs) = base_one_edge_diffs.get(bc_name.as_str()) {
+            for d in diffs {
+                let (a, b, units) = found.constraints.unpinned(&d.before, &d.after, d.distance);
+                if a == b && units <= 0 {
+                    continue;
+                }
+                let mut terms: Vec<(String, i128)> = Vec::new();
+                if a != b {
+                    if b != "$zero" {
+                        terms.push((b, 1));
+                    }
+                    if a != "$zero" {
+                        terms.push((a, -1));
+                    }
+                }
+                found.constraints.add_row(
+                    row(terms, units, None, &d.reason, &d.names, "", "")?
+                        .with_enforcement(g_keep.clone(), true),
+                );
+            }
+        }
+    }
     // Every authored `width` statement unused by `D_uncond` must be consumed
     // by at least one selected site alternative so `draw_pass`'s complete-graph
     // `widths::sized` check never refuses a Decide winner.
@@ -1398,18 +1587,120 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
                     known: &uncond.variables,
                     cache: HashMap::new(),
                 };
+                let add_guarded_wide =
+                    |constraints: &mut Constraints<S>, lit: &str, d: &Wide| -> Result<(), Error> {
+                        let (a, b, units) = constraints.unpinned(&d.before, &d.after, d.distance);
+                        if a == b && units <= 0 {
+                            return Ok(());
+                        }
+                        let mut terms: Vec<(String, i128)> = Vec::new();
+                        if a != b {
+                            if b != "$zero" {
+                                terms.push((b, 1));
+                            }
+                            if a != "$zero" {
+                                terms.push((a, -1));
+                            }
+                        }
+                        constraints.add_row(
+                            row(terms, units, None, &d.reason, &d.names, "", "")?
+                                .with_enforcement(lit.to_string(), false),
+                        );
+                        Ok(())
+                    };
                 for &n in &live {
                     let l = &locals[n];
-                    let filtered: Vec<_> = l
-                        .offered
-                        .iter()
-                        .filter(|rels| {
-                            rels.first().is_none_or(|(o, _)| {
-                                !base_ordered_pairs.contains(&canonical_pair(o))
-                            })
-                        })
-                        .cloned()
-                        .collect();
+                    let mut filtered = Vec::new();
+                    for rels in &l.offered {
+                        let Some((first_o, _)) = rels.first() else {
+                            filtered.push(rels.clone());
+                            continue;
+                        };
+                        let pair = canonical_pair(first_o);
+                        if !base_ordered_pairs.contains(&pair) {
+                            filtered.push(rels.clone());
+                            continue;
+                        }
+                        // When `l` widened a base via that `D_uncond`'s
+                        // `orders_opened` already ordered against another base
+                        // shape, enforce `l`'s widened clearance differences
+                        // whenever both `l` and that base order are taken.
+                        if !first_o
+                            .items
+                            .iter()
+                            .any(|item| l.changed_base_vias.contains(item))
+                        {
+                            continue;
+                        }
+                        for base_o in orders
+                            .opened
+                            .stated
+                            .iter()
+                            .filter(|o| canonical_pair(o) == pair)
+                        {
+                            if let Some((_, edges)) = rels
+                                .iter()
+                                .find(|(ro, _)| open_orders::same_side(ro, base_o))
+                            {
+                                for d in edges {
+                                    add_guarded_wide(&mut found.constraints, &l.guard, d)?;
+                                }
+                            } else {
+                                found.constraints.add_row(row(
+                                    vec![(l.guard.clone(), 1)],
+                                    0,
+                                    Some(0),
+                                    &format!(
+                                        "site {}'s alternative {} conflicts with forced base \
+                                         order on {}",
+                                        l.choice[0].0,
+                                        l.choice[0].1,
+                                        base_o.items.join(" and ")
+                                    ),
+                                    &[l.choice[0].0.clone()],
+                                    "",
+                                    "",
+                                )?);
+                            }
+                        }
+                        for opts in &orders.opened.choices {
+                            if opts.first().is_none_or(|(_, o)| canonical_pair(o) != pair) {
+                                continue;
+                            }
+                            for (b_dir, base_o) in opts {
+                                if let Some((_, edges)) = rels
+                                    .iter()
+                                    .find(|(ro, _)| open_orders::same_side(ro, base_o))
+                                {
+                                    let lit = both(
+                                        &mut found.constraints,
+                                        &mut ordering.boths,
+                                        &l.guard,
+                                        b_dir,
+                                        &[l.choice[0].0.clone()],
+                                    )?;
+                                    for d in edges {
+                                        add_guarded_wide(&mut found.constraints, &lit, d)?;
+                                    }
+                                } else {
+                                    found.constraints.add_row(row(
+                                        vec![(l.guard.clone(), -1), (b_dir.clone(), -1)],
+                                        -1,
+                                        None,
+                                        &format!(
+                                            "site {}'s alternative {} cannot take base order on {}",
+                                            l.choice[0].0,
+                                            l.choice[0].1,
+                                            base_o.items.join(" and ")
+                                        ),
+                                        &[l.choice[0].0.clone()],
+                                        "",
+                                        "",
+                                    )?);
+                                }
+                            }
+                        }
+                    }
                     offered_held(
                         &mut found.constraints,
                         &mut probes[probe_of[&n]],
@@ -1429,7 +1720,12 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
                 .filter(|s| read.tech.is_cut(&s.layer))
                 .map(|s| (found.moving(&held_rows, holders.holder(s), s), s.clone()))
                 .collect();
-            let mut all_choices_for_clusters: Vec<CutChoice> = given.every.to_vec();
+            let mut all_choices_for_clusters: Vec<CutChoice> = given
+                .every
+                .iter()
+                .filter(|c| !always_dropped_choices.contains(&c.name))
+                .cloned()
+                .collect();
             for &n in &live {
                 all_choices_for_clusters.extend(locals[n].choices.iter().map(CutChoice::every_way));
             }
@@ -1576,11 +1872,52 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
                 pair.stated = held.contains(&crate::key_of(pair, place));
             }
         }
+        let mut base_via_choice: HashMap<&str, &str> = HashMap::new();
+        for bc in given.every {
+            for (v, _) in &bc.members {
+                base_via_choice.insert(v.as_str(), bc.name.as_str());
+            }
+        }
+        near.retain(|pair| {
+            base_via_choice
+                .get(pair.via.as_str())
+                .is_none_or(|c| !always_dropped_choices.contains(*c))
+        });
         let base_near = near.len();
-        let mut near_guards: Vec<Option<String>> = vec![None; base_near];
-        let mut choices: Vec<CutChoice> = given.every.to_vec();
+        let mut near_guards: Vec<Option<String>> = near
+            .iter()
+            .map(|pair| {
+                base_via_choice
+                    .get(pair.via.as_str())
+                    .and_then(|c| base_keep_guard.get(*c).cloned())
+            })
+            .collect();
+        let mut choices: Vec<CutChoice> = given
+            .every
+            .iter()
+            .filter(|c| !always_dropped_choices.contains(&c.name))
+            .cloned()
+            .collect();
         let mut guard_of: Ordered<String, String> = Ordered::new();
+        for (bc_name, g_keep) in base_keep_guard.iter() {
+            guard_of.insert(bc_name.clone(), g_keep.clone());
+        }
         let mut option_rows: OptionRows = found.option_rows.clone();
+        option_rows.joint.retain(|(pick, _)| {
+            !pick
+                .iter()
+                .any(|(name, _)| always_dropped_choices.contains(name))
+        });
+        option_rows.barred.retain(|(pick, _)| {
+            !pick
+                .iter()
+                .any(|(name, _)| always_dropped_choices.contains(name))
+        });
+        guarded_joint.retain(|(_, pick, _)| {
+            !pick
+                .iter()
+                .any(|(name, _)| always_dropped_choices.contains(name))
+        });
         let mut guarded_barred: Vec<(String, Pick, String)> = Vec::new();
         let mut coupled: Vec<CoupledGroup> = Vec::new();
         let mut single_all: BTreeSet<String> = single_vias(&given.base.stated)
@@ -1595,7 +1932,46 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
                 guard_of.insert(c.name.clone(), l.guard.clone());
                 choices.push(c.every_way());
             }
-            coupled.extend(l.coupled.iter().cloned());
+            for cg in &l.coupled {
+                if !cg
+                    .base_choices
+                    .iter()
+                    .any(|b| always_dropped_choices.contains(b))
+                {
+                    coupled.push(cg.clone());
+                } else {
+                    let kept_bases: Vec<String> = cg
+                        .base_choices
+                        .iter()
+                        .filter(|b| !always_dropped_choices.contains(*b))
+                        .cloned()
+                        .collect();
+                    if !kept_bases.is_empty() {
+                        let dropped_vias: BTreeSet<&str> = given
+                            .every
+                            .iter()
+                            .filter(|bc| always_dropped_choices.contains(&bc.name))
+                            .flat_map(|bc| bc.members.iter().map(|(v, _)| v.as_str()))
+                            .collect();
+                        let members: Vec<(String, BTreeSet<String>)> = cg
+                            .combined
+                            .members
+                            .iter()
+                            .filter(|(v, _)| !dropped_vias.contains(v.as_str()))
+                            .cloned()
+                            .collect();
+                        if !members.is_empty() {
+                            let mut combined = cg.combined.clone();
+                            combined.members = members;
+                            coupled.push(CoupledGroup {
+                                base_choices: kept_bases,
+                                combined,
+                                ..cg.clone()
+                            });
+                        }
+                    }
+                }
+            }
             single_all.extend(l.stated.iter().cloned());
             for (name, options) in l.option_rows.by.iter() {
                 option_rows.by.insert(name.clone(), options.clone());
@@ -1609,7 +1985,16 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
             option_rows
                 .barred
                 .extend(l.option_rows.barred.iter().cloned());
-            guarded_barred.extend(l.guarded_barred.iter().cloned());
+            guarded_barred.extend(
+                l.guarded_barred
+                    .iter()
+                    .filter(|(_, pick, _)| {
+                        !pick
+                            .iter()
+                            .any(|(name, _)| always_dropped_choices.contains(name))
+                    })
+                    .cloned(),
+            );
             for (via, vars) in l.edge_vars.iter() {
                 edges.insert(via.clone(), vars.clone());
             }
@@ -1718,22 +2103,85 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
             .collect();
         let active_set: HashSet<usize> = active.iter().copied().collect();
         // The un-expanded choices of the taken alternatives' vias, plus the full
-        // set of active choice names (base + taken alternatives) for filtering
-        // `decided.chosen`.
+        // set of active choice names (surviving base + taken alternatives) for
+        // filtering `decided.chosen`.
+        let mut active_dropped_choices: BTreeSet<String> = always_dropped_choices.clone();
+        let mut active_dropped_targets: Ordered<String, BTreeSet<String>> = Ordered::new();
+        for &n in &active {
+            let l = &locals[n];
+            active_dropped_choices.extend(l.dropped_base_choices.iter().cloned());
+            for (v, cuts) in l.dropped_base_cuts.iter() {
+                active_dropped_targets
+                    .setdefault(v.clone(), BTreeSet::new)
+                    .extend(cuts.iter().cloned());
+            }
+        }
+        let active_dropped_choice_vias: BTreeSet<String> = given
+            .every
+            .iter()
+            .filter(|bc| active_dropped_choices.contains(&bc.name))
+            .flat_map(|bc| bc.members.iter().map(|(v, _)| v.clone()))
+            .collect();
         let mut kept_choices: Vec<CutChoice> = Vec::new();
         let mut active_coupled: Vec<CoupledGroup> = Vec::new();
         let mut targets = Ordered::new();
         let mut stated = BTreeSet::new();
-        let mut names: HashSet<String> = given.every.iter().map(|c| c.name.clone()).collect();
+        let mut names: HashSet<String> = given
+            .every
+            .iter()
+            .filter(|c| !active_dropped_choices.contains(&c.name))
+            .map(|c| c.name.clone())
+            .collect();
         for &n in &active {
             let l = &locals[n];
             kept_choices.extend(l.choices.iter().cloned());
-            active_coupled.extend(l.coupled.iter().cloned());
+            for cg in &l.coupled {
+                if !cg
+                    .base_choices
+                    .iter()
+                    .any(|b| active_dropped_choices.contains(b))
+                {
+                    active_coupled.push(cg.clone());
+                } else {
+                    let kept_bases: Vec<String> = cg
+                        .base_choices
+                        .iter()
+                        .filter(|b| !active_dropped_choices.contains(*b))
+                        .cloned()
+                        .collect();
+                    if !kept_bases.is_empty() {
+                        let members: Vec<(String, BTreeSet<String>)> = cg
+                            .combined
+                            .members
+                            .iter()
+                            .filter(|(v, _)| !active_dropped_choice_vias.contains(v))
+                            .cloned()
+                            .collect();
+                        if !members.is_empty() {
+                            let mut combined = cg.combined.clone();
+                            combined.members = members;
+                            active_coupled.push(CoupledGroup {
+                                base_choices: kept_bases,
+                                combined,
+                                ..cg.clone()
+                            });
+                        }
+                    }
+                }
+            }
             names.extend(l.choices.iter().map(|c| c.name.clone()));
             for (v, cuts) in l.targets.iter() {
                 targets.insert(v.clone(), cuts.clone());
             }
             stated.extend(l.stated.iter().cloned());
+        }
+        let mut chosen_for_pads = decided.chosen.clone();
+        for bc_name in &active_dropped_choices {
+            if !chosen_for_pads.contains_key(bc_name.as_str())
+                && let Some(&k_one) = base_one_index.get(bc_name.as_str())
+            {
+                chosen_for_pads.insert(bc_name.clone(), k_one);
+            }
         }
         let mut chosen: Ordered<String, usize> = Ordered::new();
         for (name, k) in decided.chosen.iter() {
@@ -1744,7 +2192,12 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
         decided.chosen = chosen;
         // The bounds: the graph's, as read, and the taken alternatives'
         // landings and rooms of their own vias.
-        let mut bounds = crate::decided_bounds(&read_bounds, &decided.chosen, &found.pad_sets);
+        let mut bounds = crate::decided_bounds(&read_bounds, &chosen_for_pads, &found.pad_sets);
+        if !active_dropped_choice_vias.is_empty() {
+            bounds
+                .rooms
+                .retain(|(via, _)| !active_dropped_choice_vias.contains(via));
+        }
         for &n in &active {
             let l = &locals[n];
             if let Some(read) = &l.read_bounds {
@@ -1761,15 +2214,25 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
             }
             if let Some(pads) = &l.pads {
                 let own =
-                    crate::decided_bounds(&crate::ReadBounds::default(), &decided.chosen, pads);
+                    crate::decided_bounds(&crate::ReadBounds::default(), &chosen_for_pads, pads);
                 for (via, shape) in own.rooms {
-                    if l.private.contains(&via) {
+                    if l.private.contains(&via)
+                        || (active_dropped_choice_vias.contains(&via)
+                            && l.dropped_base_cuts.contains_key(via.as_str())
+                            && !bounds
+                                .rooms
+                                .iter()
+                                .any(|(v, s)| v == &via && s.layer == shape.layer))
+                    {
                         bounds.rooms.push((via, shape));
                     }
                 }
             }
         }
         for ((via, layer), touching) in overridden_vias.iter() {
+            if active_dropped_choice_vias.contains(via) {
+                continue;
+            }
             let hit: Vec<usize> = touching
                 .iter()
                 .copied()
@@ -1785,7 +2248,7 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
             let Some(pads) = src_pads else {
                 continue;
             };
-            let own = crate::decided_bounds(&crate::ReadBounds::default(), &decided.chosen, pads);
+            let own = crate::decided_bounds(&crate::ReadBounds::default(), &chosen_for_pads, pads);
             if let Some((_, shape)) = own
                 .rooms
                 .into_iter()
@@ -1811,7 +2274,9 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
         let base_sides: Vec<(usize, Vec<(usize, String)>)> = decision
             .sides
             .iter()
-            .filter(|(i, _)| *i < base_near)
+            .filter(|(i, _)| {
+                *i < base_near && near_guards[*i].as_deref().is_none_or(|g| set(&point, g))
+            })
             .cloned()
             .collect();
         let mut sides = crate::sides_decided(
@@ -1936,6 +2401,8 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
             decided: Box::new(decided),
             choices: kept_choices,
             coupled: active_coupled,
+            dropped_choices: active_dropped_choices,
+            dropped_targets: active_dropped_targets,
             targets,
             stated,
         })))
