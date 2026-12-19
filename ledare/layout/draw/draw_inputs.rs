@@ -40,7 +40,9 @@ use draw_arguments::{Arguments, written_alone};
 use ledare_literals::quoted;
 use part_rust_proto::ledare::stick::Part;
 use pdk_rust_proto::ledare::Pdk;
-use physical_interface_rust_proto::ledare::{ExpectedInterfaceIdentity, PhysicalInterface};
+use physical_interface_rust_proto::ledare::{
+    DrawingBindings, ExpectedInterfaceIdentity, PhysicalInterface,
+};
 use placement_rust_proto::ledare::rows::{Declarations, Subcell};
 use statements_rust_proto::ledare::Statements;
 use std::collections::{HashMap, HashSet};
@@ -743,5 +745,65 @@ fn subcells_of(directory: &OsStr, cells: &OsStr) -> Result<Vec<Subcell>, Failure
         found.push(subcell(part, library));
     }
     found.sort_by(|a, b| name_of(a).cmp(name_of(b)));
+    Ok(found)
+}
+
+/// Reads optional subcell `DrawingBindings` supplied via `--subcell-bindings`
+/// (directory containing `<subcell_name>/drawing_bindings.binpb` for each
+/// level-1 subcell) or `--callee-bindings=<name>=<path>` (repeatable for
+/// nested subcells).
+///
+/// Returns an empty map when neither flag is supplied so callers and direct
+/// unit tests that omit subcell bindings remain compatible.
+pub fn read_subcell_bindings(
+    arguments: &Arguments,
+    subcells: &[Subcell],
+) -> Result<HashMap<String, DrawingBindings>, Failure> {
+    let known: HashSet<&str> = subcells.iter().map(name_of).collect();
+    let mut found: HashMap<String, DrawingBindings> = HashMap::new();
+    if let Some(dir) = arguments.get("--subcell-bindings") {
+        let base = PathBuf::from(dir);
+        for subcell in subcells {
+            let name = name_of(subcell);
+            let path = base.join(name).join("drawing_bindings.binpb");
+            let bindings: DrawingBindings = decoded(path.as_os_str())?;
+            found.insert(name.to_string(), bindings);
+        }
+        return Ok(found);
+    }
+    for arg in arguments.all("--callee-bindings") {
+        let bytes = arg.as_bytes();
+        let Some(eq) = bytes.iter().position(|&b| b == b'=') else {
+            return Err(Failure::Refused(format!(
+                "--callee-bindings={}: give <name>=<drawing_bindings.binpb>",
+                arg.to_string_lossy()
+            )));
+        };
+        let name_bytes = &bytes[..eq];
+        let path_bytes = &bytes[eq + 1..];
+        if name_bytes.is_empty() || path_bytes.is_empty() {
+            return Err(Failure::Refused(format!(
+                "--callee-bindings={}: give <name>=<drawing_bindings.binpb>",
+                arg.to_string_lossy()
+            )));
+        }
+        let name = std::str::from_utf8(name_bytes)
+            .map_err(|_| Failure::Unread("--callee-bindings name is not UTF-8".to_string()))?;
+        if !known.contains(name) {
+            return Err(Failure::Refused(format!(
+                "--callee-bindings={}: unknown callee {}",
+                arg.to_string_lossy(),
+                quoted(name)
+            )));
+        }
+        if found.contains_key(name) {
+            return Err(Failure::Refused(format!(
+                "--callee-bindings gives callee {} twice",
+                quoted(name)
+            )));
+        }
+        let bindings: DrawingBindings = decoded(OsStr::from_bytes(path_bytes))?;
+        found.insert(name.to_string(), bindings);
+    }
     Ok(found)
 }

@@ -514,6 +514,7 @@ layout_action_test(
     gds = "ledare/tests/subcell_test/cut_gf180mcuD.gds",
     inputs = {
         "--diagram": "ledare/tests/subcell_test/cut_gf180mcuD_stick_source",
+        "--subcell-bindings": "ledare/tests/subcell_test/cut_gf180mcuD_stick_level_1_bindings",
         "--subcell-cells": "ledare/tests/subcell_test/cut_gf180mcuD_stick_level_1_cells",
         "--subcells": "ledare/tests/subcell_test/cut_gf180mcuD_stick_parts",
     },
@@ -523,6 +524,7 @@ layout_action_test(
         "--choices": "ledare/tests/subcell_test/cut_gf180mcuD_choices.txtpb",
         "--circuit": "ledare/tests/subcell_test/cut_gf180mcuD_circuit.binpb",
         "--drawing": "ledare/tests/subcell_test/cut_gf180mcuD_drawing.binpb",
+        "--drawing-bindings": "ledare/tests/subcell_test/cut_gf180mcuD_drawing_bindings.binpb",
         "--drawn": "ledare/tests/subcell_test/cut_gf180mcuD_stick_drawn.binpb",
         "--drawn-circuit": "ledare/tests/subcell_test/cut_gf180mcuD_drawn_circuit.binpb",
         "--gds": "ledare/tests/subcell_test/cut_gf180mcuD_drawn.gds",
@@ -1080,6 +1082,48 @@ py_test(
         ":cut_nested",
         "//ledare/layout:drawer_lines",
         "//pdks/gf180mcuD:gf180mcuD_descriptor",
+    ],
+)
+
+[
+    filegroup(
+        name = "%s_gf180mcuD_drawing_bindings" % block,
+        testonly = True,
+        srcs = [":%s_gf180mcuD_layout" % block],
+        output_group = "drawing_bindings",
+    )
+    for block in (
+        "cut",
+        "cut_nested",
+        "cut_turned",
+    )
+]
+
+py_test(
+    name = "drawing_bindings_test",
+    size = "small",
+    srcs = ["drawing_bindings_test.py"],
+    data = [
+        ":cut_gf180mcuD_cells.binpb",
+        ":cut_gf180mcuD_drawing_bindings",
+        ":cut_nested_gf180mcuD_cells.binpb",
+        ":cut_nested_gf180mcuD_drawing_bindings",
+        ":cut_turned_gf180mcuD_cells.binpb",
+        ":cut_turned_gf180mcuD_drawing_bindings",
+    ],
+    env = {
+        "CUT_BINDINGS": "$(rlocationpath :cut_gf180mcuD_drawing_bindings)",
+        "CUT_CELLS": "$(rlocationpath :cut_gf180mcuD_cells.binpb)",
+        "CUT_NESTED_BINDINGS": "$(rlocationpath :cut_nested_gf180mcuD_drawing_bindings)",
+        "CUT_NESTED_CELLS": "$(rlocationpath :cut_nested_gf180mcuD_cells.binpb)",
+        "CUT_TURNED_BINDINGS": "$(rlocationpath :cut_turned_gf180mcuD_drawing_bindings)",
+        "CUT_TURNED_CELLS": "$(rlocationpath :cut_turned_gf180mcuD_cells.binpb)",
+    },
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/layout:physical_interface_py_pb2",
+        "//ledare/layout/model:physical_interface_extension",
+        "@rules_python//python/runfiles",
     ],
 )
 

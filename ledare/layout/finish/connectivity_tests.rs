@@ -2674,3 +2674,138 @@ fn components_joins_touching_conductors_and_overlapping_cuts() {
         BTreeSet::from([3])
     );
 }
+
+#[test]
+fn device_terminal_matcher_recognizes_all_terminal_kinds_and_rejects_non_terminals() {
+    for pdk in ["sky130A", "gf180mcuD"] {
+        let tech = rules(pdk);
+        let layout = &tech.pdk().layout;
+        let resistor = &layout.resistors[0];
+        let capacitor = &layout.capacitors[0];
+
+        let diff = s("diff", 0, 0, 500, 400, "d");
+        let channel = s("diff", 500, 0, 700, 400, "");
+        let gate_over_channel = s("poly", 500, -100, 700, 500, "g");
+        let poly_no_channel = s("poly", 2000, 0, 2200, 500, "g2");
+        let poly_over_netted_diff_only = s("poly", 100, 0, 300, 400, "g3");
+        let tap = s("tap", 0, 1000, 400, 1400, "vss");
+        let res_body = s(&resistor.body, 0, 3000, 350, 5000, "");
+        let res_head_touching = s(&resistor.head, 0, 5000, 350, 6000, "r1");
+        let res_head_far = s(&resistor.head, 1000, 5000, 1350, 6000, "r2");
+        let cap_plate = s(&capacitor.plate, 0, 8000, 2000, 10000, "c_top");
+        let cap_bottom = s(&capacitor.bottom, -500, 7500, 2500, 10500, "c_bot");
+        let cap_plate_alone = s(&capacitor.plate, 5000, 8000, 7000, 10000, "c_lonely_top");
+        let cap_bottom_touching_only = s(&capacitor.bottom, 7000, 8000, 9000, 10000, "c_beside");
+        let routing_metal = s("m1", 10000, 0, 11000, 300, "sig");
+
+        let shapes = [
+            diff,
+            channel,
+            gate_over_channel,
+            poly_no_channel,
+            poly_over_netted_diff_only,
+            tap,
+            res_body,
+            res_head_touching,
+            res_head_far,
+            cap_plate,
+            cap_bottom,
+            cap_plate_alone,
+            cap_bottom_touching_only,
+            routing_metal,
+        ];
+        let matcher = DeviceTerminalMatcher::new(&shapes, &tech);
+
+        assert_eq!(
+            matcher.terminal_kind(diff.layer, &diff.rect),
+            Some(DeviceTerminalKind::Diff),
+            "{pdk}: diff"
+        );
+        assert_eq!(
+            matcher.terminal_kind(tap.layer, &tap.rect),
+            Some(DeviceTerminalKind::Tap),
+            "{pdk}: tap"
+        );
+        assert_eq!(
+            matcher.terminal_kind(gate_over_channel.layer, &gate_over_channel.rect),
+            Some(DeviceTerminalKind::Gate),
+            "{pdk}: gate over channel"
+        );
+        assert_eq!(
+            matcher.terminal_kind(poly_no_channel.layer, &poly_no_channel.rect),
+            None,
+            "{pdk}: poly away from channel"
+        );
+        assert_eq!(
+            matcher.terminal_kind(
+                poly_over_netted_diff_only.layer,
+                &poly_over_netted_diff_only.rect
+            ),
+            None,
+            "{pdk}: poly over netted diff only is not a gate"
+        );
+        assert_eq!(
+            matcher.terminal_kind(res_head_touching.layer, &res_head_touching.rect),
+            Some(DeviceTerminalKind::ResistorHead),
+            "{pdk}: resistor head touching body"
+        );
+        assert_eq!(
+            matcher.terminal_kind(res_head_far.layer, &res_head_far.rect),
+            None,
+            "{pdk}: resistor head away from body"
+        );
+        assert_eq!(
+            matcher.terminal_kind(cap_plate.layer, &cap_plate.rect),
+            Some(DeviceTerminalKind::CapacitorTopPlate),
+            "{pdk}: capacitor top plate over bottom"
+        );
+        assert_eq!(
+            matcher.terminal_kind(cap_bottom.layer, &cap_bottom.rect),
+            Some(DeviceTerminalKind::CapacitorBottomPlate),
+            "{pdk}: capacitor bottom under top plate"
+        );
+        assert_eq!(
+            matcher.terminal_kind(cap_plate_alone.layer, &cap_plate_alone.rect),
+            None,
+            "{pdk}: capacitor plate without bottom"
+        );
+        assert_eq!(
+            matcher.terminal_kind(
+                cap_bottom_touching_only.layer,
+                &cap_bottom_touching_only.rect
+            ),
+            None,
+            "{pdk}: capacitor bottom merely touching plate"
+        );
+        assert!(!matcher.is_device_terminal(routing_metal.layer, &routing_metal.rect));
+    }
+}
+
+#[test]
+fn device_terminal_matcher_excludes_pin_overlap_fallback() {
+    let tech = sky130();
+    let metal = s("m1", 0, 0, 1000, 300, "out");
+    let pin = s("m1", 0, 0, 1000, 300, "out");
+    let external_pin = PlacedPin {
+        instance: "X1",
+        port: "out",
+        pin: s("m1", 2000, 0, 3000, 300, "out2"),
+        elsewhere: true,
+    };
+    let metal2 = s("m1", 2000, 0, 3000, 300, "out2");
+
+    // `floating` accepts both pieces via the pin-overlap fallback.
+    assert!(
+        floating(&[metal, metal2], &tech, &[pin], &[external_pin])
+            .unwrap()
+            .is_empty()
+    );
+
+    // `DeviceTerminalMatcher` strictly excludes pin overlap: neither routing
+    // metal shape is a device terminal.
+    let matcher = DeviceTerminalMatcher::new(&[metal, metal2], &tech);
+    assert!(!matcher.is_device_terminal(metal.layer, &metal.rect));
+    assert!(!matcher.is_device_terminal(metal2.layer, &metal2.rect));
+    assert_eq!(matcher.terminal_kind(metal.layer, &metal.rect), None);
+    assert_eq!(matcher.terminal_kind(metal2.layer, &metal2.rect), None);
+}

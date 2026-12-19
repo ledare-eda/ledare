@@ -25,7 +25,7 @@ mod tests;
 /// what its lowering drew is applied, and once `finish`'s checks ran; where it
 /// writes its failure record (`draw_failure.proto`); the request that placed
 /// its rows again, last; and the lowering's limits (`LIMITS`).
-const OWN: [&str; 12] = [
+const OWN: [&str; 15] = [
     "--read",
     "--placed",
     "--lowered",
@@ -34,6 +34,9 @@ const OWN: [&str; 12] = [
     "--placed-again",
     "--schematic-bindings",
     "--child-binding",
+    "--drawing-bindings",
+    "--subcell-bindings",
+    "--callee-bindings",
     LIMITS[0],
     LIMITS[1],
     LIMITS[2],
@@ -69,10 +72,24 @@ pub fn parse(argv: &[std::ffi::OsString]) -> Result<Arguments, Refused> {
                 .to_string(),
         ));
     }
+    if found.get("--part").is_some() && found.get("--subcell-bindings").is_some() {
+        return Err(Refused::Exit(
+            "stick_layout draw: --part and --subcell-bindings: a subcell's callees' drawing \
+             bindings are given via --callee-bindings"
+                .to_string(),
+        ));
+    }
     if !found.callees().is_empty() && found.get("--part").is_none() {
         return Err(Refused::Exit(
             "stick_layout draw: --callee without --part: a callee is given to the subcell that \
              calls it"
+                .to_string(),
+        ));
+    }
+    if !found.all("--callee-bindings").is_empty() && found.get("--part").is_none() {
+        return Err(Refused::Exit(
+            "stick_layout draw: --callee-bindings without --part: a callee's drawing bindings are \
+             given to the subcell that calls it"
                 .to_string(),
         ));
     }

@@ -22,6 +22,7 @@ use draw_inputs::Failure;
 use draw_rows::Object;
 use geometry::{Rect, Transform};
 use parameters_rust_proto::ledare::{NoMatchedEnclosures, SingleCuts};
+use physical_interface_rust_proto::ledare::PlacedInstanceBinding;
 use placement_rust_proto::ledare::rows::PlannedGroup;
 use rows::declarations::CellRow;
 use rows::native::Native;
@@ -1417,11 +1418,217 @@ impl<'t> Finishing<'_, 't> {
     /// Each subcell that the cell places flattened into it, its checks
     /// passed, in their names' order (subcells.py's `flatten`); its
     /// instance removed, however the flatten ends; then what each one's
+    /// Resolves a placed non-subcell child instance's binding metadata against
+    /// `self.inputs.bindings` and `self.inputs.children`.
+    fn resolve_placed_instance_binding(
+        &self,
+        instance: &str,
+        cell_name: &str,
+        scope: &str,
+        tf: Transform,
+    ) -> PlacedInstanceBinding {
+        let module_name = instances(self.module)
+            .iter()
+            .find(|i| i.name == instance)
+            .map(|i| i.module.as_str())
+            .unwrap_or(cell_name);
+        let mut child_field = self
+            .inputs
+            .bindings
+            .as_ref()
+            .and_then(|b| b.instances.iter().find(|ib| ib.name == instance))
+            .map(|ib| ib.child_field.clone())
+            .unwrap_or_default();
+        let (child_target_label, child_interface_digest) =
+            match draw_rows::row_cells::resolve_child_instance_readonly(
+                instance,
+                module_name,
+                self.inputs.tech.name(),
+                self.inputs.bindings.as_ref(),
+                &self.inputs.children,
+            ) {
+                Ok(at) => {
+                    let child = self.inputs.children.child(at);
+                    if child_field.is_empty()
+                        && let Some(binding) = child.binding()
+                    {
+                        child_field = binding.field.clone();
+                    }
+                    let target_label = match child.binding() {
+                        Some(b) if !b.target_label.is_empty() => b.target_label.clone(),
+                        _ => child
+                            .source()
+                            .strip_suffix("'s layout")
+                            .unwrap_or(child.source())
+                            .to_string(),
+                    };
+                    let digest = child
+                        .binding()
+                        .and_then(|b| b.expected.as_ref())
+                        .map(|e| e.interface_digest.clone())
+                        .filter(|d| !d.is_empty())
+                        .or_else(|| child.interface().map(physical_interface::interface_digest))
+                        .unwrap_or_default();
+                    (target_label, digest)
+                }
+                Err(_) => (String::new(), String::new()),
+            };
+        PlacedInstanceBinding {
+            instance: instance.to_string(),
+            scope: scope.to_string(),
+            child_field,
+            child_target_label,
+            child_top_cell: cell_name.to_string(),
+            child_interface_digest,
+            x: tf.x,
+            y: tf.y,
+            rotation: tf.rotation,
+            mirror: tf.mirror,
+            ..Default::default()
+        }
+    }
+
+    /// Records provenance for this cell's own native/row shapes (classifying
+    /// device terminals with [`connectivity::DeviceTerminalMatcher`] without
+    /// pin-overlap fallback) and its own direct non-subcell placements before
+    /// subcell flattening begins.
+    fn record_own_rows_and_instances(&mut self) -> Result<(), Stop> {
+        let mut owner_by_shape: HashMap<usize, String> = HashMap::new();
+        let native_range = if let Some(view) = RowsView::of(self)? {
+            let [start, end, _] = self.drawing.rows.native_at;
+            if let Some(rows) = view.placed.rows.as_option() {
+                for o in &rows.owners {
+                    if let Ok(k) = usize::try_from(o.shape) {
+                        owner_by_shape.insert(start + k, o.row.clone());
+                    }
+                }
+            }
+            Some(start..end)
+        } else {
+            None
+        };
+
+        let recorded_contribs: HashSet<u32> = self
+            .drawing
+            .provenance
+            .run_contributions
+            .iter()
+            .map(|c| c.shape_index)
+            .collect();
+        let recorded_owners: HashSet<u32> = self
+            .drawing
+            .provenance
+            .layer_ownership
+            .iter()
+            .map(|o| o.shape_index)
+            .collect();
+
+        let own_shapes: Vec<(usize, String, String, Rect, String)> = self
+            .drawing
+            .cell
+            .shapes
+            .iter()
+            .enumerate()
+            .map(|(idx, s)| {
+                (
+                    idx,
+                    s.layer.clone(),
+                    s.net.clone(),
+                    cell_tree::rect(s.rect.as_option()),
+                    s.scope.clone(),
+                )
+            })
+            .collect();
+        let spacing_shapes: Vec<spacing::Shape<'_>> = own_shapes
+            .iter()
+            .map(|(_, layer, net, rect, _)| spacing::Shape {
+                layer: layer.as_str(),
+                rect: *rect,
+                net: net.as_str(),
+            })
+            .collect();
+        let matcher = connectivity::DeviceTerminalMatcher::new(&spacing_shapes, &self.inputs.tech);
+
+        for (idx, layer, net, rect, scope) in &own_shapes {
+            if net.is_empty() {
+                continue;
+            }
+            let is_cut = self.inputs.tech.is_cut(layer);
+            let is_conductor = !is_cut && self.inputs.tech.is_conductor(layer);
+            if !is_cut && !is_conductor {
+                continue;
+            }
+            let shape_index = u32::try_from(*idx)
+                .map_err(|_| Stop::Failed(Failure::Unread("shapes past u32".to_string())))?;
+            let in_native = native_range.as_ref().is_some_and(|r| r.contains(idx));
+            let owner = owner_by_shape
+                .get(idx)
+                .map(String::as_str)
+                .unwrap_or(if in_native { "rows" } else { "" });
+            let need_contrib = !recorded_contribs.contains(&shape_index);
+            let need_owner = !recorded_owners.contains(&shape_index);
+
+            if is_conductor && let Some(term_kind) = matcher.terminal_kind(layer, rect) {
+                self.drawing.provenance.record_terminal_piece(
+                    shape_index,
+                    scope,
+                    owner,
+                    term_kind.as_str(),
+                    layer,
+                    net,
+                    rect,
+                    need_contrib,
+                );
+                if need_owner {
+                    self.drawing.provenance.record_row_shape(
+                        shape_index,
+                        scope,
+                        owner,
+                        layer,
+                        net,
+                        rect,
+                        false,
+                        false,
+                        true,
+                    );
+                }
+            } else if need_contrib || need_owner {
+                self.drawing.provenance.record_row_shape(
+                    shape_index,
+                    scope,
+                    owner,
+                    layer,
+                    net,
+                    rect,
+                    is_cut,
+                    need_contrib,
+                    need_owner,
+                );
+            }
+        }
+
+        let direct_placements: Vec<(String, String, Transform)> = self
+            .drawing
+            .cell
+            .placements
+            .iter()
+            .enumerate()
+            .filter(|&(k, _)| !self.placed[k].subcell())
+            .map(|(_, p)| (p.name.clone(), p.cell.clone(), crate::transform_of(p)))
+            .collect();
+        for (inst_name, cell_name, tf) in direct_placements {
+            let binding = self.resolve_placed_instance_binding(&inst_name, &cell_name, "", tf);
+            self.drawing.provenance.record_placed_instance(binding);
+        }
+        Ok(())
+    }
+
     /// drawing drew of each device that its part owns counted as drawn
     /// (`_Finishing.flatten`): a device whole, all of it, but a MIM
     /// capacitor that `fingers` counted by its plates, which the `units`
     /// record put in the tally from the plates and the subcells' records.
     fn flatten(&mut self) -> Result<(), Stop> {
+        self.record_own_rows_and_instances()?;
         let subcells: Vec<usize> = (0..self.placed.len())
             .filter(|&k| self.placed[k].subcell())
             .collect();
@@ -1551,6 +1758,8 @@ impl<'t> Finishing<'_, 't> {
         let name = self.name.clone();
         let overflow = || crate::overflow_in(&name);
         let moved = |rect: &Rect| t.checked_rect(rect).ok_or_else(overflow);
+        let shape_offset = u32::try_from(self.drawing.cell.shapes.len())
+            .map_err(|_| Stop::Failed(Failure::Unread("shapes past u32".to_string())))?;
         let mut shapes = Vec::with_capacity(drawn.shapes.len());
         for (shape, rect) in drawn.shapes.iter().zip(&made.rects) {
             shapes.push(Shape {
@@ -1564,6 +1773,102 @@ impl<'t> Finishing<'_, 't> {
             });
         }
         self.drawing.cell.shapes.extend(shapes);
+        let sub_bindings = self.drawing.provenance.subcell_bindings.get(&path).cloned();
+        if let Some(sub_bindings) = sub_bindings {
+            self.drawing
+                .provenance
+                .merge_flattened_subcell(&path, &t, shape_offset, &sub_bindings, scoped)
+                .map_err(|msg| Stop::Failed(Failure::Refused(msg)))?;
+        } else {
+            // Fallback when a direct caller or test flattens a subcell without
+            // supplying subcell `DrawingBindings`: classify flattened shapes
+            // with `DeviceTerminalMatcher` and record composed placements so
+            // index and placement integrity still hold.
+            let flat_slice: Vec<(usize, String, String, Rect, String)> = self.drawing.cell.shapes
+                [shape_offset as usize..]
+                .iter()
+                .enumerate()
+                .map(|(i, s)| {
+                    (
+                        shape_offset as usize + i,
+                        s.layer.clone(),
+                        s.net.clone(),
+                        cell_tree::rect(s.rect.as_option()),
+                        s.scope.clone(),
+                    )
+                })
+                .collect();
+            let flat_spacing: Vec<spacing::Shape<'_>> = flat_slice
+                .iter()
+                .map(|(_, layer, net, rect, _)| spacing::Shape {
+                    layer: layer.as_str(),
+                    rect: *rect,
+                    net: net.as_str(),
+                })
+                .collect();
+            let matcher =
+                connectivity::DeviceTerminalMatcher::new(&flat_spacing, &self.inputs.tech);
+            for (idx, layer, net, rect, scope) in &flat_slice {
+                if net.is_empty() {
+                    continue;
+                }
+                let is_cut = self.inputs.tech.is_cut(layer);
+                let is_conductor = !is_cut && self.inputs.tech.is_conductor(layer);
+                if !is_cut && !is_conductor {
+                    continue;
+                }
+                let shape_index = u32::try_from(*idx)
+                    .map_err(|_| Stop::Failed(Failure::Unread("shapes past u32".to_string())))?;
+                if is_conductor && let Some(term_kind) = matcher.terminal_kind(layer, rect) {
+                    self.drawing.provenance.record_terminal_piece(
+                        shape_index,
+                        scope,
+                        &path,
+                        term_kind.as_str(),
+                        layer,
+                        net,
+                        rect,
+                        true,
+                    );
+                    self.drawing.provenance.record_row_shape(
+                        shape_index,
+                        scope,
+                        &path,
+                        layer,
+                        net,
+                        rect,
+                        false,
+                        false,
+                        true,
+                    );
+                } else {
+                    self.drawing.provenance.record_row_shape(
+                        shape_index,
+                        scope,
+                        &path,
+                        layer,
+                        net,
+                        rect,
+                        is_cut,
+                        true,
+                        true,
+                    );
+                }
+            }
+            for child in &made.instances {
+                let composed = child
+                    .transform
+                    .checked_then(&t)
+                    .ok_or_else(|| self.overflow())?;
+                let binding = self.resolve_placed_instance_binding(
+                    &child.name,
+                    tree.name(child.cell),
+                    &within(&path, ""),
+                    composed,
+                );
+                self.drawing.provenance.record_placed_instance(binding);
+            }
+        }
         for child in &made.instances {
             let composed = child
                 .transform

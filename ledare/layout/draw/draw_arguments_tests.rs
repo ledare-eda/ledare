@@ -201,3 +201,45 @@ fn a_limit_given_twice_is_refused_in_the_programs_words() {
         );
     }
 }
+
+#[test]
+fn drawing_bindings_and_subcell_bindings_flags_are_parsed_and_checked() {
+    let block_args = parse(&line(&[
+        "--drawing-bindings=out.binpb",
+        "--subcell-bindings=level_1_bindings",
+    ]))
+    .expect("block drawing bindings flags");
+    assert_eq!(
+        block_args.get("--drawing-bindings"),
+        Some(OsStr::new("out.binpb"))
+    );
+    assert_eq!(
+        block_args.get("--subcell-bindings"),
+        Some(OsStr::new("level_1_bindings"))
+    );
+
+    let subcell_args = parse(&line(&[
+        "--part=outer.binpb",
+        "--drawing-bindings=outer_bindings.binpb",
+        "--callee=inner.binpb|inner_cells.binpb",
+        "--callee-bindings=inner=inner_bindings.binpb",
+    ]))
+    .expect("subcell drawing bindings flags");
+    assert_eq!(
+        subcell_args.get("--drawing-bindings"),
+        Some(OsStr::new("outer_bindings.binpb"))
+    );
+    assert_eq!(
+        subcell_args.all("--callee-bindings"),
+        &[OsString::from("inner=inner_bindings.binpb")]
+    );
+
+    assert!(
+        exit(line(&["--part=p.binpb", "--subcell-bindings=dir"]))
+            .contains("--part and --subcell-bindings")
+    );
+    assert!(
+        exit(line(&["--callee-bindings=inner=b.binpb"]))
+            .contains("--callee-bindings without --part")
+    );
+}

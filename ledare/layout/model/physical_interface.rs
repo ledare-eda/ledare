@@ -21,10 +21,11 @@ use circuit_rust_proto::ledare::port;
 use geometry::{Rect, Transform};
 use pdk_rust_proto::ledare::Pdk;
 use physical_interface_rust_proto::ledare::{
-    Axis, ConnectForm, DesignatedConductor, ExpectedInterfaceIdentity, ExternalGdsIdentity,
-    InterfaceCheckEntry, InterfaceCheckEntryKind, InterfaceCheckStatus, InterfaceIdentity,
-    InterfacePort, InterfaceReport, MeasuredWitness, PhysicalInterface, Site, guarantee,
-    requirement, requirement_origin,
+    Axis, ConnectForm, ContributionKind, DesignatedConductor, DrawingBindings,
+    ExpectedInterfaceIdentity, ExternalGdsIdentity, FinishingKind, InterfaceCheckEntry,
+    InterfaceCheckEntryKind, InterfaceCheckStatus, InterfaceIdentity, InterfacePort,
+    InterfaceReport, MeasuredWitness, PhysicalInterface, Site, guarantee, requirement,
+    requirement_origin,
 };
 use sha2::{Digest, Sha256};
 
@@ -1763,4 +1764,410 @@ pub fn clear_unknown_fields_interface(iface: &mut PhysicalInterface) {
             None => {}
         }
     }
+}
+
+fn check_proto_rect(rect: Option<&ProtoRect>, ctx: &str) -> Result<Rect, InterfaceError> {
+    let Some(r) = rect else {
+        return Err(InterfaceError::Malformed(format!("{ctx}: missing rect")));
+    };
+    Rect::checked(r.x0, r.y0, r.x1, r.y1)
+        .map_err(|_| InterfaceError::Malformed(format!("{ctx}: empty rect")))
+}
+
+fn check_shape_reference(
+    shapes: &[cell_rust_proto::ledare::Shape],
+    shape_index: u32,
+    layer: &str,
+    net: &str,
+    rect: Option<&ProtoRect>,
+    scope: &str,
+    ctx: &str,
+) -> Result<(), InterfaceError> {
+    let expected_rect = check_proto_rect(rect, ctx)?;
+    let idx = shape_index as usize;
+    let Some(shape) = shapes.get(idx) else {
+        return Err(InterfaceError::Malformed(format!(
+            "{ctx}: shape_index {shape_index} out of bounds (cell has {} shapes)",
+            shapes.len()
+        )));
+    };
+    let actual_rect = cell_tree::rect(shape.rect.as_option());
+    if shape.layer != layer {
+        return Err(InterfaceError::Malformed(format!(
+            "{ctx}: shape_index {shape_index} layer {:?} does not match cell shape layer {:?}",
+            layer, shape.layer
+        )));
+    }
+    if shape.net != net {
+        return Err(InterfaceError::Malformed(format!(
+            "{ctx}: shape_index {shape_index} net {:?} does not match cell shape net {:?}",
+            net, shape.net
+        )));
+    }
+    if actual_rect != expected_rect {
+        return Err(InterfaceError::Malformed(format!(
+            "{ctx}: shape_index {shape_index} rect {expected_rect} does not match cell shape rect \
+             {actual_rect}"
+        )));
+    }
+    if shape.scope != scope {
+        return Err(InterfaceError::Malformed(format!(
+            "{ctx}: shape_index {shape_index} scope {:?} does not match cell shape scope {:?}",
+            scope, shape.scope
+        )));
+    }
+    Ok(())
+}
+
+/// Validates index, geometry, scope, identity, and placement integrity of
+/// `bindings` against the drawn cell library `tree`.
+///
+/// Every `shape_index` must be in bounds of the top cell's `shapes` and match
+/// its `(layer, net, rect, scope)`; every `pin_index` must be in bounds of the
+/// top cell's `pins` and match its `(net, layer, rect, scope)`; every
+/// `contribution_id` referenced by `site_backings` must exist on the same net;
+/// and `instances` must match all placed non-subcell child instances in `tree`.
+pub fn validate_drawing_bindings(
+    bindings: &DrawingBindings,
+    tree: &Tree,
+) -> Result<(), InterfaceError> {
+    if bindings.format_version != FORMAT_VERSION {
+        return Err(InterfaceError::UnsupportedFormatVersion {
+            found: bindings.format_version,
+            expected: FORMAT_VERSION,
+        });
+    }
+    let id = bindings.identity.as_option().ok_or_else(|| {
+        InterfaceError::Malformed("DrawingBindings is missing identity".to_string())
+    })?;
+    if id.top_cell != tree.library().top {
+        return Err(InterfaceError::IdentityMismatch(format!(
+            "DrawingBindings top_cell {:?} does not match cell library top {:?}",
+            id.top_cell,
+            tree.library().top
+        )));
+    }
+    if id.pdk != tree.library().pdk {
+        return Err(InterfaceError::IdentityMismatch(format!(
+            "DrawingBindings pdk {:?} does not match cell library pdk {:?}",
+            id.pdk,
+            tree.library().pdk
+        )));
+    }
+    if tree.cells().is_empty() {
+        return Err(InterfaceError::Malformed(
+            "drawn cell library has no top cell".to_string(),
+        ));
+    }
+    let Some(cell::Body::Geometry(geom)) = &tree.message(0).body else {
+        return Err(InterfaceError::Malformed(format!(
+            "top cell {:?} does not have a Geometry body",
+            tree.library().top
+        )));
+    };
+
+    for (i, handle) in bindings.source_handles.iter().enumerate() {
+        if handle.handle.is_empty() {
+            return Err(InterfaceError::Malformed(format!(
+                "source_handles[{i}]: handle must be non-empty"
+            )));
+        }
+        match handle.orientation.as_known() {
+            Some(Axis::AXIS_UNSPECIFIED | Axis::AXIS_HORIZONTAL | Axis::AXIS_VERTICAL) => {}
+            _ => {
+                return Err(InterfaceError::Malformed(format!(
+                    "source_handles[{i}] ({}): unknown orientation {}",
+                    handle.handle,
+                    handle.orientation.to_i32()
+                )));
+            }
+        }
+        if let Some(loc) = handle.location.as_option()
+            && loc.end_line > 0
+            && (loc.line > loc.end_line
+                || (loc.line == loc.end_line && loc.end_column > 0 && loc.column > loc.end_column))
+        {
+            return Err(InterfaceError::Malformed(format!(
+                "source_handles[{i}] ({}): inverted source location {}:{}-{}:{}",
+                handle.handle, loc.line, loc.column, loc.end_line, loc.end_column
+            )));
+        }
+    }
+
+    let mut contribution_nets: HashMap<&str, &str> =
+        HashMap::with_capacity(bindings.run_contributions.len());
+    for (i, contrib) in bindings.run_contributions.iter().enumerate() {
+        let ctx = format!("run_contributions[{i}] ({})", contrib.contribution_id);
+        if contrib.contribution_id.is_empty() {
+            return Err(InterfaceError::Malformed(format!(
+                "run_contributions[{i}]: contribution_id must be non-empty"
+            )));
+        }
+        if contribution_nets
+            .insert(contrib.contribution_id.as_str(), contrib.net.as_str())
+            .is_some()
+        {
+            return Err(InterfaceError::Malformed(format!(
+                "run_contributions[{i}]: duplicate contribution_id {:?}",
+                contrib.contribution_id
+            )));
+        }
+        match contrib.kind.as_known() {
+            Some(ContributionKind::CONTRIBUTION_KIND_UNSPECIFIED) | None => {
+                return Err(InterfaceError::Malformed(format!(
+                    "{ctx}: invalid ContributionKind {}",
+                    contrib.kind.to_i32()
+                )));
+            }
+            Some(_) => {}
+        }
+        check_shape_reference(
+            &geom.shapes,
+            contrib.shape_index,
+            &contrib.layer,
+            &contrib.net,
+            contrib.rect.as_option(),
+            &contrib.scope,
+            &ctx,
+        )?;
+    }
+
+    for (i, owner) in bindings.layer_ownership.iter().enumerate() {
+        let ctx = format!("layer_ownership[{i}]");
+        if owner.is_via_cut && owner.is_via_pad {
+            return Err(InterfaceError::Malformed(format!(
+                "{ctx}: cannot set both is_via_cut and is_via_pad"
+            )));
+        }
+        check_shape_reference(
+            &geom.shapes,
+            owner.shape_index,
+            &owner.layer,
+            &owner.net,
+            owner.rect.as_option(),
+            &owner.scope,
+            &ctx,
+        )?;
+    }
+
+    let mut piece_ids: HashSet<&str> = HashSet::with_capacity(bindings.terminal_pieces.len());
+    for (i, piece) in bindings.terminal_pieces.iter().enumerate() {
+        let ctx = format!("terminal_pieces[{i}] ({})", piece.piece_id);
+        if piece.piece_id.is_empty() {
+            return Err(InterfaceError::Malformed(format!(
+                "terminal_pieces[{i}]: piece_id must be non-empty"
+            )));
+        }
+        if !piece_ids.insert(piece.piece_id.as_str()) {
+            return Err(InterfaceError::Malformed(format!(
+                "terminal_pieces[{i}]: duplicate piece_id {:?}",
+                piece.piece_id
+            )));
+        }
+        if piece.terminal.is_empty() {
+            return Err(InterfaceError::Malformed(format!(
+                "{ctx}: terminal must be non-empty"
+            )));
+        }
+        check_shape_reference(
+            &geom.shapes,
+            piece.shape_index,
+            &piece.layer,
+            &piece.net,
+            piece.rect.as_option(),
+            &piece.scope,
+            &ctx,
+        )?;
+    }
+
+    for (i, fin) in bindings.finishing_provenance.iter().enumerate() {
+        let ctx = format!("finishing_provenance[{i}]");
+        match fin.kind.as_known() {
+            Some(FinishingKind::FINISHING_KIND_UNSPECIFIED) | None => {
+                return Err(InterfaceError::Malformed(format!(
+                    "{ctx}: invalid FinishingKind {}",
+                    fin.kind.to_i32()
+                )));
+            }
+            Some(_) => {}
+        }
+        check_shape_reference(
+            &geom.shapes,
+            fin.shape_index,
+            &fin.layer,
+            &fin.net,
+            fin.rect.as_option(),
+            &fin.scope,
+            &ctx,
+        )?;
+    }
+
+    for (i, fwd) in bindings.forwarded_copies.iter().enumerate() {
+        let ctx = format!("forwarded_copies[{i}]");
+        if fwd.instance.is_empty() {
+            return Err(InterfaceError::Malformed(format!(
+                "{ctx}: instance must be non-empty"
+            )));
+        }
+        if fwd.child_port.is_empty() {
+            return Err(InterfaceError::Malformed(format!(
+                "{ctx}: child_port must be non-empty"
+            )));
+        }
+        if fwd.parent_port.is_empty() {
+            return Err(InterfaceError::Malformed(format!(
+                "{ctx}: parent_port must be non-empty"
+            )));
+        }
+        let expected_rect = check_proto_rect(fwd.rect.as_option(), &ctx)?;
+        let pin_idx = fwd.pin_index as usize;
+        let Some(pin) = geom.pins.get(pin_idx) else {
+            return Err(InterfaceError::Malformed(format!(
+                "{ctx}: pin_index {} out of bounds (cell has {} pins)",
+                fwd.pin_index,
+                geom.pins.len()
+            )));
+        };
+        let actual_rect = cell_tree::rect(pin.rect.as_option());
+        if pin.net != fwd.parent_port {
+            return Err(InterfaceError::Malformed(format!(
+                "{ctx}: pin_index {} net {:?} does not match parent_port {:?}",
+                fwd.pin_index, pin.net, fwd.parent_port
+            )));
+        }
+        if pin.layer != fwd.layer {
+            return Err(InterfaceError::Malformed(format!(
+                "{ctx}: pin_index {} layer {:?} does not match cell pin layer {:?}",
+                fwd.pin_index, fwd.layer, pin.layer
+            )));
+        }
+        if actual_rect != expected_rect {
+            return Err(InterfaceError::Malformed(format!(
+                "{ctx}: pin_index {} rect {expected_rect} does not match cell pin rect \
+                 {actual_rect}",
+                fwd.pin_index
+            )));
+        }
+        if pin.scope != fwd.scope {
+            return Err(InterfaceError::Malformed(format!(
+                "{ctx}: pin_index {} scope {:?} does not match cell pin scope {:?}",
+                fwd.pin_index, fwd.scope, pin.scope
+            )));
+        }
+    }
+
+    for (i, backing) in bindings.site_backings.iter().enumerate() {
+        let ctx = format!("site_backings[{i}] ({})", backing.port);
+        if backing.port.is_empty() {
+            return Err(InterfaceError::Malformed(format!(
+                "site_backings[{i}]: port must be non-empty"
+            )));
+        }
+        for &pin_index in &backing.pin_indices {
+            let Some(pin) = geom.pins.get(pin_index as usize) else {
+                return Err(InterfaceError::Malformed(format!(
+                    "{ctx}: pin_index {pin_index} out of bounds (cell has {} pins)",
+                    geom.pins.len()
+                )));
+            };
+            if pin.net != backing.port {
+                return Err(InterfaceError::Malformed(format!(
+                    "{ctx}: pin_index {pin_index} net {:?} does not match port {:?}",
+                    pin.net, backing.port
+                )));
+            }
+        }
+        for &shape_index in &backing.shape_indices {
+            let Some(shape) = geom.shapes.get(shape_index as usize) else {
+                return Err(InterfaceError::Malformed(format!(
+                    "{ctx}: shape_index {shape_index} out of bounds (cell has {} shapes)",
+                    geom.shapes.len()
+                )));
+            };
+            if shape.net != backing.port {
+                return Err(InterfaceError::Malformed(format!(
+                    "{ctx}: shape_index {shape_index} net {:?} does not match port {:?}",
+                    shape.net, backing.port
+                )));
+            }
+        }
+        for cid in &backing.contribution_ids {
+            let Some(&net) = contribution_nets.get(cid.as_str()) else {
+                return Err(InterfaceError::Malformed(format!(
+                    "{ctx}: references unknown contribution_id {cid:?}"
+                )));
+            };
+            if net != backing.port {
+                return Err(InterfaceError::Malformed(format!(
+                    "{ctx}: contribution_id {cid:?} is on net {net:?}, expected {:?}",
+                    backing.port
+                )));
+            }
+        }
+        for (j, ep) in backing.extraction_points.iter().enumerate() {
+            if ep.layer.is_empty() {
+                return Err(InterfaceError::Malformed(format!(
+                    "{ctx}: extraction_points[{j}] layer must be non-empty"
+                )));
+            }
+            if !ep.weight.is_finite() || ep.weight <= 0.0 {
+                return Err(InterfaceError::Malformed(format!(
+                    "{ctx}: extraction_points[{j}] weight {} must be finite and positive",
+                    ep.weight
+                )));
+            }
+        }
+    }
+
+    let placed_scan = placed_child_instances(tree, &[]);
+    if !placed_scan.duplicates.is_empty() {
+        return Err(InterfaceError::Malformed(format!(
+            "drawn cell {:?} places duplicate non-subcell instance(s): {:?}",
+            tree.library().top,
+            placed_scan.duplicates
+        )));
+    }
+    let mut seen_instances: HashSet<&str> = HashSet::with_capacity(bindings.instances.len());
+    for (i, inst) in bindings.instances.iter().enumerate() {
+        let ctx = format!("instances[{i}] ({})", inst.instance);
+        if inst.instance.is_empty() {
+            return Err(InterfaceError::Malformed(format!(
+                "instances[{i}]: instance name must be non-empty"
+            )));
+        }
+        if !seen_instances.insert(inst.instance.as_str()) {
+            return Err(InterfaceError::Malformed(format!(
+                "{ctx}: duplicate PlacedInstanceBinding"
+            )));
+        }
+        let Some(embedded) = placed_scan.instances.get(inst.instance.as_str()) else {
+            return Err(InterfaceError::Malformed(format!(
+                "{ctx}: instance is not placed as a non-subcell instance in {:?}",
+                tree.library().top
+            )));
+        };
+        if embedded.cell_name != inst.child_top_cell {
+            return Err(InterfaceError::Malformed(format!(
+                "{ctx}: child_top_cell {:?} does not match placed cell {:?}",
+                inst.child_top_cell, embedded.cell_name
+            )));
+        }
+        let tf = embedded.transform;
+        if (inst.x, inst.y, inst.rotation, inst.mirror) != (tf.x, tf.y, tf.rotation, tf.mirror) {
+            return Err(InterfaceError::Malformed(format!(
+                "{ctx}: placement ({}, {}, {}, {}) does not match cell placement ({}, {}, {}, {})",
+                inst.x, inst.y, inst.rotation, inst.mirror, tf.x, tf.y, tf.rotation, tf.mirror
+            )));
+        }
+    }
+    for placed_name in placed_scan.instances.keys() {
+        if !seen_instances.contains(placed_name.as_str()) {
+            return Err(InterfaceError::Malformed(format!(
+                "DrawingBindings is missing PlacedInstanceBinding for placed instance \
+                 {placed_name:?}"
+            )));
+        }
+    }
+
+    Ok(())
 }

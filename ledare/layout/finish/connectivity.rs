@@ -532,6 +532,188 @@ pub fn well_nets<'a>(shapes: &[Shape<'a>]) -> Vec<(usize, &'a str)> {
         .collect()
 }
 
+/// Classification of a netted conductor shape that acts as a device terminal.
+///
+/// This classification mirrors the device-terminal portion of [`floating`] and
+/// intentionally excludes pin-overlap fallback so drawing provenance and
+/// connectivity checks agree on device terminals without misclassifying
+/// pin-covered routing metal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum DeviceTerminalKind {
+    Diff,
+    Tap,
+    Gate,
+    ResistorHead,
+    CapacitorTopPlate,
+    CapacitorBottomPlate,
+}
+
+impl DeviceTerminalKind {
+    /// Short stable label describing this terminal kind.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            DeviceTerminalKind::Diff => "diff",
+            DeviceTerminalKind::Tap => "tap",
+            DeviceTerminalKind::Gate => "gate",
+            DeviceTerminalKind::ResistorHead => "resistor_head",
+            DeviceTerminalKind::CapacitorTopPlate => "capacitor_top_plate",
+            DeviceTerminalKind::CapacitorBottomPlate => "capacitor_bottom_plate",
+        }
+    }
+}
+
+/// Spatial matcher recognizing netted conductor shapes that act as device
+/// terminals: diffusion (`diff`), taps (`tap`), poly gates overlapping a
+/// netless channel (`CHANNEL_LAYERS`), resistor heads touching resistor
+/// bodies, and capacitor top/bottom plates overlapping their counterpart
+/// plates.
+///
+/// Strictly excludes pin-overlap fallback: a routing conductor overlapped by
+/// a pin is not a device terminal.
+pub struct DeviceTerminalMatcher {
+    heads: HashSet<String>,
+    bodies: Vec<String>,
+    under: HashMap<String, Vec<String>>,
+    over: HashMap<String, Vec<String>>,
+    mark_rects: Vec<Rect>,
+    marked: HashMap<String, (Vec<usize>, Index)>,
+}
+
+impl DeviceTerminalMatcher {
+    /// Indexes the terminal marker shapes from `shapes` using the device layer
+    /// rules in `tech`: netless transistor channels, resistor bodies, and
+    /// netted capacitor top/bottom plate conductors.
+    pub fn new(shapes: &[Shape<'_>], tech: &Tech) -> Self {
+        let layout = &tech.pdk().layout;
+        let heads: HashSet<String> = layout.resistors.iter().map(|r| r.head.clone()).collect();
+        let bodies: Vec<String> = layout
+            .resistors
+            .iter()
+            .map(|r| r.body.clone())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let mut under: HashMap<String, Vec<String>> = HashMap::new();
+        let mut over: HashMap<String, Vec<String>> = HashMap::new();
+        for c in &layout.capacitors {
+            let bottoms = under.entry(c.plate.clone()).or_default();
+            if !bottoms.contains(&c.bottom) {
+                bottoms.push(c.bottom.clone());
+            }
+            let plates = over.entry(c.bottom.clone()).or_default();
+            if !plates.contains(&c.plate) {
+                plates.push(c.plate.clone());
+            }
+        }
+        let mut mark_rects: Vec<Rect> = Vec::new();
+        let mut grouped: HashMap<String, Vec<(usize, Rect)>> = HashMap::new();
+        let mut push_mark = |layer: &str, rect: Rect| {
+            let idx = mark_rects.len();
+            mark_rects.push(rect);
+            grouped
+                .entry(layer.to_string())
+                .or_default()
+                .push((idx, rect));
+        };
+        for shape in shapes {
+            let channel = CHANNEL_LAYERS.contains(&shape.layer) && shape.net.is_empty();
+            if bodies.iter().any(|b| b == shape.layer) || channel {
+                push_mark(shape.layer, shape.rect);
+            }
+            if shape.net.is_empty() {
+                continue;
+            }
+            if !tech.is_cut(shape.layer)
+                && tech.is_conductor(shape.layer)
+                && (under.contains_key(shape.layer) || over.contains_key(shape.layer))
+            {
+                push_mark(shape.layer, shape.rect);
+            }
+        }
+        let marked: HashMap<String, (Vec<usize>, Index)> = grouped
+            .into_iter()
+            .map(|(layer, items)| {
+                let (indices, rects): (Vec<usize>, Vec<Rect>) = items.into_iter().unzip();
+                (layer, (indices, Index::new(&rects)))
+            })
+            .collect();
+        DeviceTerminalMatcher {
+            heads,
+            bodies,
+            under,
+            over,
+            mark_rects,
+            marked,
+        }
+    }
+
+    fn near_any(&self, layers: &[&str], rect: &Rect, hit: fn(&Rect, &Rect) -> bool) -> bool {
+        layers.iter().any(|layer| {
+            self.marked.get(*layer).is_some_and(|(indices, index)| {
+                index
+                    .near(rect)
+                    .into_iter()
+                    .any(|i| hit(rect, &self.mark_rects[indices[i]]))
+            })
+        })
+    }
+
+    fn near_any_owned(
+        &self,
+        layers: &[String],
+        rect: &Rect,
+        hit: fn(&Rect, &Rect) -> bool,
+    ) -> bool {
+        layers.iter().any(|layer| {
+            self.marked
+                .get(layer.as_str())
+                .is_some_and(|(indices, index)| {
+                    index
+                        .near(rect)
+                        .into_iter()
+                        .any(|i| hit(rect, &self.mark_rects[indices[i]]))
+                })
+        })
+    }
+
+    /// Classifies a netted conductor shape `(layer, rect)` as a device
+    /// terminal, returning `None` for non-terminal shapes (including routing
+    /// metal overlapped by a pin).
+    pub fn terminal_kind(&self, layer: &str, rect: &Rect) -> Option<DeviceTerminalKind> {
+        let overlaps = |a: &Rect, b: &Rect| a.overlaps(b);
+        let touches = |a: &Rect, b: &Rect| a.touches(b);
+        if layer == "diff" {
+            return Some(DeviceTerminalKind::Diff);
+        }
+        if layer == "tap" {
+            return Some(DeviceTerminalKind::Tap);
+        }
+        if layer == "poly" && self.near_any(&CHANNEL_LAYERS, rect, overlaps) {
+            return Some(DeviceTerminalKind::Gate);
+        }
+        if self.heads.contains(layer) && self.near_any_owned(&self.bodies, rect, touches) {
+            return Some(DeviceTerminalKind::ResistorHead);
+        }
+        if let Some(bottoms) = self.under.get(layer)
+            && self.near_any_owned(bottoms, rect, overlaps)
+        {
+            return Some(DeviceTerminalKind::CapacitorTopPlate);
+        }
+        if let Some(plates) = self.over.get(layer)
+            && self.near_any_owned(plates, rect, overlaps)
+        {
+            return Some(DeviceTerminalKind::CapacitorBottomPlate);
+        }
+        None
+    }
+
+    /// Returns whether a netted conductor shape `(layer, rect)` is a device
+    /// terminal (strictly excluding pin-overlap fallback).
+    pub fn is_device_terminal(&self, layer: &str, rect: &Rect) -> bool {
+        self.terminal_kind(layer, rect).is_some()
+    }
+}
+
 /// The floating conductors among `shapes`, those of a cell whose pins are
 /// `pins`: each piece of a net's shapes, as `check` joins them but within
 /// the net, that reaches no device's terminal and no pin. A terminal is a
@@ -550,41 +732,10 @@ pub fn floating(
     pins: &[Shape],
     placed: &[PlacedPin],
 ) -> Result<Vec<Problem>, tech::Error> {
-    let layout = &tech.pdk().layout;
-    let heads: HashSet<&str> = layout.resistors.iter().map(|r| r.head.as_str()).collect();
-    let bodies: Vec<&str> = layout
-        .resistors
-        .iter()
-        .map(|r| r.body.as_str())
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect();
-    // Each capacitor's top plate's layer, and its bottom plate's: a top
-    // plate is one over metal of the bottom plate's layer, and that metal
-    // under it is the bottom plate.
-    let mut under: HashMap<&str, Vec<&str>> = HashMap::new();
-    let mut over: HashMap<&str, Vec<&str>> = HashMap::new();
-    for c in &layout.capacitors {
-        let bottoms = under.entry(c.plate.as_str()).or_default();
-        if !bottoms.contains(&c.bottom.as_str()) {
-            bottoms.push(c.bottom.as_str());
-        }
-        let plates = over.entry(c.bottom.as_str()).or_default();
-        if !plates.contains(&c.plate.as_str()) {
-            plates.push(c.plate.as_str());
-        }
-    }
+    let matcher = DeviceTerminalMatcher::new(shapes, tech);
     let mut conductors: Vec<Shape> = Vec::new();
     let mut cuts: Vec<Shape> = Vec::new();
-    // What makes a terminal of a conductor that touches or overlaps it,
-    // with nets or without: channels, resistors' bodies, and the plates of
-    // capacitors, top and bottom.
-    let mut marks: Vec<Shape> = Vec::new();
     for shape in shapes {
-        let channel = CHANNEL_LAYERS.contains(&shape.layer) && shape.net.is_empty();
-        if bodies.contains(&shape.layer) || channel {
-            marks.push(*shape);
-        }
         if shape.net.is_empty() {
             continue;
         }
@@ -592,12 +743,8 @@ pub fn floating(
             cuts.push(*shape);
         } else if tech.is_conductor(shape.layer) {
             conductors.push(*shape);
-            if under.contains_key(shape.layer) || over.contains_key(shape.layer) {
-                marks.push(*shape);
-            }
         }
     }
-    let marked = Layers::new(&marks);
     let mut pinned: HashMap<(&str, &str), Vec<Rect>> = HashMap::new();
     for pin in pins {
         pinned
@@ -620,41 +767,13 @@ pub fn floating(
                 .push(placed_pin);
         }
     }
-    // Whether a mark on one of `layers` meets `rect` as `hit` says.
-    let near = |layers: &[&str], rect: &Rect, hit: fn(&Rect, &Rect) -> bool| {
-        layers.iter().any(|layer| {
-            marked
-                .near(layer, rect)
-                .into_iter()
-                .any(|k| hit(rect, &marks[k].rect))
-        })
-    };
-    let overlaps = |a: &Rect, b: &Rect| a.overlaps(b);
-    let touches = |a: &Rect, b: &Rect| a.touches(b);
-    let terminal = |shape: &Shape| -> bool {
-        let (layer, rect) = (shape.layer, &shape.rect);
-        if layer == "diff" || layer == "tap" {
-            return true;
-        }
-        if layer == "poly" && near(&CHANNEL_LAYERS, rect, overlaps) {
-            return true;
-        }
-        if heads.contains(layer) && near(&bodies, rect, touches) {
-            return true;
-        }
-        if let Some(bottoms) = under.get(layer)
-            && near(bottoms, rect, overlaps)
-        {
-            return true;
-        }
-        if let Some(plates) = over.get(layer)
-            && near(plates, rect, overlaps)
-        {
-            return true;
-        }
+    let pinned_overlap = |shape: &Shape| -> bool {
         pinned
-            .get(&(shape.net, layer))
-            .is_some_and(|rects| rects.iter().any(|p| rect.overlaps(p)))
+            .get(&(shape.net, shape.layer))
+            .is_some_and(|rects| rects.iter().any(|p| shape.rect.overlaps(p)))
+    };
+    let terminal = |shape: &Shape| -> bool {
+        matcher.is_device_terminal(shape.layer, &shape.rect) || pinned_overlap(shape)
     };
     let everything: Vec<Shape> = conductors.iter().chain(&cuts).copied().collect();
     let mut sets = Sets::new(everything.len());
