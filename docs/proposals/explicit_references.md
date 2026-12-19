@@ -42,10 +42,10 @@ the name. A keyword describes a role. A reference says what fills it.
 | `pin("M1.d")`, `pin("X1.a")` | One device terminal or instance pin in that scope |
 | `part("M1")`, `part("X1")` | One schematic part. An operation needing a child checks that it is an instance |
 | `port("inp")` | One logical port of the current boundary |
-| `group("outputs")` | One ordered schematic port group, on the DUT in a bench |
+| `dut_port_group("outputs")` | One ordered schematic port group of the DUT in a bench |
 | `source("VDD")` | A fixture element eligible for a source role |
-| `probe("DUT/X1/mid")`, `probe("DUT/M1.d")` | A voltage reading inside the DUT, using the existing path and leaf rules |
-| `device_terminal("DUT/M11.g")` | A hierarchical device terminal, subject to the consuming operation's eligibility checks |
+| `net("DUT/X1/mid")`, `pin("DUT/M1.d")` | An internal net or pin where a measurement accepts a path |
+| `sim_node("DUT/opb.t3")` | A node found only in the netlist a look simulates |
 | `site(pin("X3.vdd"), "left")` | Physical access on one placed pin, selected by its local key |
 | `landmark("signal")`, `landmark_of(part("XC"), "signal")` | A published local line or a child's line transformed into this drawing |
 
@@ -131,13 +131,9 @@ destination from connectivity. Preserve the
 [whole-forward rule](physical_interface.md#private-subcells). Re-exposing
 identical metal still ends a forwarding chain.
 
-**Alternative worth reviewing.** `expose("inp", input_column)` reads naturally
-as defining a physical entry. It saves one call per explicit entry. I prefer
-`expose(port("inp"), input_column)` because the author selects an existing
-boundary object, including in a private drawing. The same reference then works
-in `reaches`, `continuable` and `connect`. If we choose the shorter form,
-reserve it for defining an entry and keep references in the other operations.
-Avoid overloading `port` by arity to both define and select.
+Use `expose(port("inp"), input_column)` throughout. The spelling
+`expose("inp", input_column)` would make this look like a new declaration. Keep
+one meaning for `port` across exposure, geometry and wiring requirements.
 
 This is a proposed change to the spelling in
 [physical interfaces](physical_interface.md). That project can proceed
@@ -154,9 +150,9 @@ wire(net("outp"), outp_gates, gate(latch, net("outp")))
 wire(net("outp"), outp_gates, gate(latch))
 ```
 
-I would try the second form for all three owners. A join describes how to
-connect the owner's net. It has no independent electrical identity before
-binding. A contact set can stand alone and has a net of its own.
+Use the second form for all three owners. A join describes how to connect the
+owner's net. It has no independent electrical identity before binding. A contact
+set can stand alone and has a net of its own.
 
 ```python
 wire(net("tail"), contacts(pair), contacts(tail_row))
@@ -233,15 +229,15 @@ A future editor should make it easy to inspect the actual affected pins. A site
 key such as `"left"` can exist on both nets and gives no equivalent protection
 to a specific pin.
 
-### Recommendation and cost
+### Decision and cost
 
 Make the net explicit **once per route** in declarative Stick. A reviewer can
 see the changed cut choice on the two supply wires above. Swapping two otherwise
 identical unqualified joins on the same row makes no change. The real loss is a
 diagnostic on moving a join with a different row, selector, label or technique.
 A valid destination can silently change the affected pins. That risk remains for
-hand edits. Retaining both names everywhere is the conservative alternative if
-reviewers value this diagnostic more.
+hand edits. Accept that cost. Do not add a second spelling or an optional
+`expect` assertion to a join.
 
 Use the existing pin selectors when a decision belongs to a particular endpoint.
 For example, a cut choice on X3 follows that pin even if the row grows. Copying
@@ -284,10 +280,10 @@ alongside the default join. The default already omits it.
   affected endpoints and cut choices. Never carry a selection onto a different
   net during a format, reorder or migration. A source comparison tool can show
   those same differences next to a text diff.
-- Test the alternative with repeated typed nets alongside the shorter form
-  before freezing the grammar. Use the buffer swap, a copied join between unlike
-  rows, and a changed `when` that activates a different row definition. Avoid a
-  hybrid where adding a cut option changes how a join binds.
+- Keep the buffer swap as a regression for the affected endpoints. Also test a
+  copied join between unlike rows and a changed `when` that activates a
+  different row definition. Adding a cut option must never change how a join
+  binds.
 
 ## Language inventory
 
@@ -342,11 +338,133 @@ for k, bit in enumerate(bits):
 This revisits the
 [decision to use string nets in scripts](../internal/decisions/schematics.md).
 There is still no preliminary `top = net("top")` declaration. A script can use
-loops and helpers, and can call a constructor on the existing string fields of a
-[port group record](done/port_groups.md). Keep record names for display and
-computation. Test tied pins, open members and independently renamed parent nets.
-In particular never bind by the child's local name where the parent net is
-needed.
+loops and helpers to compute the name before supplying a reference.
+
+### What a script gets back
+
+A script should be able to pass the result of a lookup straight to the next
+operation. Keep a string for spelling a new name. Return a reference when the
+answer identifies a circuit object in the caller's scope.
+
+The [DAC comparator](../../blocks/dac_comparator/dac_comparator.schi.star)
+instantiates the same [array](../../blocks/cdac/cdac.schi.star) twice. At the
+first step there is only one list of bottom plates. Nothing about the array can
+tell us which side of the comparator we will wire.
+
+```python
+# Schematic script
+array = child("dac")
+plates = [member.name for member in array.port_group("bottom_plates")]
+
+for name, side in [("XP", "p"), ("XN", "n")]:
+    instance(
+        name,
+        array,
+        top = net("top" + side),
+        vss = net("vss"),
+        **{b: net(b + side) for b in plates}
+    )
+```
+
+The dictionary unpacked with `**` supplies keyword names on the selected child.
+The values are nets of the parent. Read the resulting connections before
+placement in a layout script. This is a procedural sketch of the assembly drawn
+in [Stick](../../blocks/dac_comparator/dac_comparator.stk).
+
+```python
+xp = instance("XP")
+positive = xp.port_group("bottom_plates")
+negative = instance("XN").port_group("bottom_plates")
+
+def plate_contacts(member):
+    if member.net == None:
+        fail("open plate %s" % member.pin.name)
+    return contact_set("arrays", member.net, only = [member.pin])
+```
+
+| Expression | First positive plate | First negative plate |
+| -- | -- | -- |
+| `member.name` | `"b0"` | `"b0"` |
+| `member.pin` | `pin("XP.b0")` | `pin("XN.b0")` |
+| `member.net` | `net("b0p")` | `net("b0n")` |
+
+For the supplies the two pins `XP.vss` and `XN.vss` give the **same**
+`net("vss")`. A net alone cannot tell the contact selector which side to use.
+Keep both records in a tied group. Keep the pin and give `None` for an open
+member under the existing
+[connectivity rules](../../ledare/circuit/port_groups.rs). Preserve the
+exception for named single-pin testbench nets. Mirroring XP changes neither
+order nor identity. Extend the
+[existing tests](../../ledare/layout/procedural/words_tests.rs) to pass the
+results to operations and use them as dictionary keys.
+
+**Proposed division of responsibilities for review.** Keep one general reference
+to a schematic part. Keep the two existing ways to inspect a child at different
+stages and the planned way to inspect its placement.
+
+| Expression | What it gives the caller | What is needed |
+| -- | -- | -- |
+| `child("dac")` | The declared child selected by parameter field, with its local port descriptions | The [schematic script's inputs](../../ledare/schematic/procedural/values.rs) |
+| `part("XP")` | A reference usable in `symmetric(part("XP"), part("XN"))`. A transistor is also a part | The owning module when resolved |
+| `instance("XP")` | A checked view of a direct child instance with its wiring. Give it `.part` equal to `part("XP")` | The [layout script's circuit](../../ledare/layout/procedural/words.rs) |
+| `placed.instance(xp.part)` | That occurrence's geometry in this placement | A successful placement containing XP |
+
+In a schematic script `instance(name, array, ...)` declares a part. In a layout
+script the circuit is already known. Reject a device at the instance lookup, and
+a part outside the placement at the placed lookup. Keep private calls addressed
+by their existing
+[function or bound call](physical_interface_checks.md#resolving-private-interfaces).
+A private call can have geometry without any corresponding circuit part. Do not
+invent a part name for it.
+
+One alternative is `part("XP").port_group("bottom_plates")` in layout scripts.
+It would eliminate the instance view and its `.part` field, at the price of
+putting a child-only operation on every part and delaying the instance check
+until the first query. Either way a placement is a separate result. A schematic
+pin can give access at several sites. A key in `placed.pins` can describe a
+particular capacitor foot. Keep those physical keys intact.
+
+### Moving from strings to references in scripts
+
+Change both ends of each flow together.
+
+- Give the block's own `port_group(...)` records a `.net` for the local port's
+  net. Keep `.name` for spelling. A child description from `child(...)` has no
+  parent net. Its local names, including a complement or group key, stay local.
+- Return a `Net` from each connected instance member and each
+  [placed pin](../../ledare/layout/procedural/rows.rs) with a net. In the
+  [CDAC](../../blocks/cdac/cdac.stk.star) compare the collected drop keys with
+  `[member.net for member in port_group("bottom_plates")]`. Preserve the
+  intentional sort by spelling separately from the group's declaration order.
+  Sort by `.name` where needed. A reference does not imply a physical order.
+- In the [double tail](../../blocks/double_tail/double_tail.stk.star),
+  `inputs = matched_nets(net("inp"))` gives two nets. Pass `inputs.a` directly
+  to `gate("input", inputs.a)`. Keep `gate` and `contacts` results as routing
+  terminals. Do not wrap a reference a second time.
+- Make references immutable and usable in plain script data, including at the
+  top level. Give each reference its canonical spelling as `.name`. Two ways to
+  obtain the same net must give equal keys. A pin and its identically spelled
+  net must remain distinct. Preserve a list of members or key by pin if ties
+  matter. Key by net only when grouping by connection is intended.
+
+**A migration that can quietly change a drawing.** The downstream SAR logic
+chooses a half-width using membership in a list of supplies. In a Python replay
+of that helper with stand-in reference values, the inputs `vdd`, `vss` and `clk`
+gave 1,000, 1,000 and 380 nm. Changing only the pin's `.net` gave 380 nm for all
+three. Changing the list too restored the original widths.
+
+```python
+SUPPLIES = [net("vdd"), net("vss")]
+
+def half(contact):
+    return SUPPLY_WIDTH // 2 if contact.net in SUPPLIES else SIGNAL_HALF
+```
+
+This is a test of the selection expression. No layout was built for this
+experiment. A reader checking argument types cannot catch a missed branch inside
+a script. Audit equality, membership, dictionary access, sorting and generated
+labels as well as calls. Add a small in-tree regression for supply and signal
+widths and compare the drawn geometry through migration.
 
 ### Bench roles
 
@@ -377,34 +495,103 @@ decisions = comparator_cycles(
 Here `decisions` illustrates a measurement entry. In the actual file keep it in
 the measurements dictionary. Drive validation and migration from the
 [role table](../../ledare/spec/format/roles.rs) and measurement descriptions.
-Require `net`, `source`, `probe` and `device_terminal` respectively for
-`ledare.Net`, `ledare.Source`, `ledare.Probe` and `ledare.Terminal`. Keep the
-current voltage-source and terminal eligibility rules. Check each member of a
-repeated role. For the [mirror bank](../../blocks/mirror_bank/mirror_bank.bench)
-keep the checked association with the DUT's group.
+Check each member of a repeated role. For the
+[mirror bank](../../blocks/mirror_bank/mirror_bank.bench) keep the checked
+association with the DUT's group.
 
 ```python
 ammeters = sources_for(
-    group("outputs"),
+    dut_port_group("outputs"),
     [source("AA"), source("AB"), source("AC"), source("AD")],
     terminal = "n",
 )
 ```
+
+I propose `dut_port_group` here. A bare `group` could mean a matching group. The
+DUT may only become known when the call selects a fixture. In contrast
+`xp.port_group("bottom_plates")` already has a receiver and returns the members
+immediately. Keep `port_group` for that lookup and for the existing
+[port group declaration](done/port_groups.md) in a schematic.
 
 Here `"n"` selects one end on each source. Preserve declared order and check the
 correspondence on the effective fixture before lowering. Reject a transposition
 even when the references all resolve. Preserve the same checks in inline and
 altered calls in a look.
 
-Use `v(net("clk"))` for a fixture voltage, `v(probe("DUT/tail"))` and
-`v(probe("DUT/M1.g"))` for internal voltages and
-`i(device_terminal("DUT/M1.d"))` for a device current. Retain the existing
-distinction between saving a net, reading a physical point and inserting a
-meter. The current reader and a measurement that breaks a MOSFET terminal can
-impose different restrictions on the same kind of reference. Keep postlayout
-node selections in their existing domain. Preserve the generated column names
-such as `v(clk)`, result keys such as `currents["VDD"]`, and probe paths. A key
-indexes a result that already exists.
+### Measuring the same object in different ways
+
+**Direction for review.** Reuse `pin` and `net` for paths where an operation
+already accepts them. Let the operation say what to measure. Consider this
+[preamp recovery query](../../framework_tests/private/looks/read.look).
+
+```python
+columns = [
+    v(net("DUT/tail")),
+    v(pin("DUT/M0.d")),
+    v(net("ibias")),
+    v(pin("DUT/M0.g")),
+    i(pin("DUT/M0.d")),
+]
+```
+
+M0's drain sits on `tail`. The first two voltages agree before layout. After
+layout the second reads the mean over the drain's physical occurrences. The last
+column reads current at that same drain by summing the meters.
+[The look reader](../../ledare/spec/look/terms.rs) already makes these
+distinctions. Compare `i(source("VDD"))`, which reads a fixture voltage source's
+current directly.
+
+Keep the [measurement roles](../../ledare/spec/measurements/roles.proto) and
+their restrictions. A role can accept more than one reference kind. A reference
+of the right kind can still be ineligible for a particular operation.
+
+| Consumer | Example | Check |
+| -- | -- | -- |
+| `ledare.Net` | `net("inp")` | Fixture net only. Reject `net("DUT/tail")` here |
+| `ledare.Source` | `source("VDD")` | Independent fixture voltage source |
+| `ledare.Probe` | `net("DUT/tail")` or `pin("DUT/X1.out")` | Readable internal net, device terminal or instance pin |
+| `ledare.Terminal` | `pin("DUT/M11.g")` | Breakable MOSFET drain, gate or source |
+| A look's `i` inside the DUT | `pin("DUT/M1.d")` | Meterable device terminal. Reject an instance pin |
+
+For example the
+[resistor preamp](../../blocks/resistor_preamp/resistor_preamp.bench) would use
+`probes = [net("DUT/tail"), net("DUT/ref")]`. The
+[fully differential OTA](../../blocks/fd_ota/fd_ota.bench) would use
+`broken_at = pin("DUT/M11.g")`. A terminal eligible for metering need not
+support a loop break. Keep [query-specific rules](../looks.md#columns) on what
+the simulation saves and what an existing capture can supply.
+
+**The difficult case is a dotted leaf.** A circuit can contain a net named
+`M1.d`. [Voltage resolution](done/names_and_terminals.md#in-a-look) gives
+`DUT/M1.d` the drain reading when the schematic names that terminal. Reject
+`v(net("DUT/M1.d"))` in that case and explain that the path reads a terminal.
+Accepting it as a different voltage would require a change to the measurement
+model. Accepting it as the terminal would contradict the reference.
+
+A [look](../../ledare/spec/look/look.rs) can read a different netlist after
+extraction or when the pool splices in child implementations. Try
+`v(sim_node("DUT/opb.t3"))` for a node that only this netlist has. Treat the
+kind as a check on the existing resolution order. Refuse it if the schematic
+already resolves the path, even if the schematic terminal cannot be read. Refuse
+a missing `pin` even if an extracted node happens to match. Defer checking the
+node's existence until the simulated netlist is available as today. Limit it to
+voltage queries that already permit this lookup.
+
+Of the 41 tracked `.look` files, a search for literal `v("DUT/...")` calls found
+ten dotted operands, all spelled as device terminals or instance pins. The
+[lowering tests](../../ledare/spec/runner/lowered_tests.rs) give a more
+demanding example. The same query asks for `DUT/X1.out` and `DUT/XX1.mid`. Both
+look like pins. The former names a pin and the latter a flat node. Migration
+needs the circuit and the selected simulation, even for literals.
+
+Before choosing this spelling, test a query over variants where the same path
+resolves to a schematic pin in one and only an extracted node in another. A
+single typed reference cannot assert both. Migration must flag such a query for
+review. The alternative is a voltage-path reference such as
+`probe("DUT/XX1.mid")` that deliberately preserves the existing choice at
+resolution time. That covers mixed cases but hides which object the author
+meant. In either design preserve column labels such as `v(clk)`, result keys
+such as `currents["VDD"]`, saved paths and meter plans.
 
 ## Migration and acceptance
 
@@ -449,13 +636,14 @@ is useful for design evaluation and must remain optional.
 
 ## Questions for review
 
-- Is rebinding joins worth losing the repeated-name diagnostic in text edits?
-  The buffer experiment is the decision case.
-- Does `expose(port("inp"), input_column)` make the boundary clear enough to
-  justify the second call? Compare the worked layout with its predecessor.
-- Do the benefits of typed keys in symbol and device dictionaries justify
-  extending the literal-key grammar? Compare those with the keys already scoped
-  by a receiver.
+- Should a layout script keep `instance("XP")` as a checked view with a `.part`
+  reference, or query the group directly on `part("XP")`? Try a lookup before
+  placement, a tied group and a private call in the same design.
+- Is `dut_port_group("outputs")` clear enough about which schematic supplies the
+  group when several fixtures use one measurement?
+- Can we state the intended kind of every internal voltage reading, including
+  extracted nodes, without losing useful cross-variant queries? Compare the
+  explicit node spelling with a path that defers the choice.
 
 ## Future work to discuss after this proposal
 
