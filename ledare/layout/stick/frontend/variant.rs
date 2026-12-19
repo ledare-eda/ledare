@@ -902,7 +902,7 @@ impl Variant {
                 }
             }
             for ((edge, layer), entries) in by_side_layer {
-                let mut per_strap: Vec<(usize, Vec<(Id, Option<Edge>)>)> = Vec::new();
+                let mut per_strap: Vec<(usize, Vec<DirectJoin>)> = Vec::new();
                 for s in entries {
                     if let Some((_, rails)) = per_strap.iter_mut().find(|(i, _)| *i == s.strap_idx)
                     {
