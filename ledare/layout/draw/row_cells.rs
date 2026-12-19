@@ -97,8 +97,8 @@ fn stands_alone(part: &part_rust_proto::ledare::stick::Part, module: &Module) ->
 
 /// Resolves one placed child instance against `children`, using `bindings`
 /// (`SchematicBindings.instances -> child_field -> Children::of_field`)
-/// whenever `bindings` is present rather than falling back to unqualified
-/// `of_module`.
+/// whenever `bindings` is present and `children` carries explicit child-field
+/// bindings; otherwise validates via `Children::of_module`.
 pub fn resolve_child_instance(
     instance: &str,
     module: &str,
@@ -113,10 +113,10 @@ pub fn resolve_child_instance(
                  `{instance}`"
             ));
         };
-        if !ib.child_field.is_empty() {
-            return children.of_field(instance, &ib.child_field, module, pdk);
-        }
         if children.has_field_bindings() {
+            if !ib.child_field.is_empty() {
+                return children.of_field(instance, &ib.child_field, module, pdk);
+            }
             return Err(format!(
                 "{instance} ({module}): schematic bindings have an empty child_field for \
                  `{instance}` while explicit child bindings were provided"
@@ -128,7 +128,8 @@ pub fn resolve_child_instance(
 
 /// Read-only lookup of one placed child instance against `children`, using
 /// `bindings` (`SchematicBindings.instances -> child_field -> binding_of_field`)
-/// whenever `bindings` is present.
+/// whenever `bindings` is present and `children` carries explicit child-field
+/// bindings; otherwise uses `Children::binding_of_module`.
 pub fn resolve_child_instance_readonly(
     instance: &str,
     module: &str,
@@ -143,27 +144,27 @@ pub fn resolve_child_instance_readonly(
                  `{instance}`"
             ));
         };
-        if !ib.child_field.is_empty() {
-            let at = children.binding_of_field(instance, &ib.child_field)?;
-            let child = children.child(at);
-            if child.pdk() != pdk {
-                return Err(format!(
-                    "{instance} ({module}): the cells given of it, from {}, are drawn on {}, not \
-                     on {pdk}",
-                    child.label(),
-                    child.pdk()
-                ));
-            }
-            if child.top() != module {
-                return Err(format!(
-                    "{instance}: the cells given from {} are of {}, not of {module}",
-                    child.label(),
-                    child.top()
-                ));
-            }
-            return Ok(at);
-        }
         if children.has_field_bindings() {
+            if !ib.child_field.is_empty() {
+                let at = children.binding_of_field(instance, &ib.child_field)?;
+                let child = children.child(at);
+                if child.pdk() != pdk {
+                    return Err(format!(
+                        "{instance} ({module}): the cells given of it, from {}, are drawn on {}, \
+                         not on {pdk}",
+                        child.label(),
+                        child.pdk()
+                    ));
+                }
+                if child.top() != module {
+                    return Err(format!(
+                        "{instance}: the cells given from {} are of {}, not of {module}",
+                        child.label(),
+                        child.top()
+                    ));
+                }
+                return Ok(at);
+            }
             return Err(format!(
                 "{instance} ({module}): schematic bindings have an empty child_field for \
                  `{instance}` while explicit child bindings were provided"

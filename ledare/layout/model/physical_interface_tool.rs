@@ -39,7 +39,7 @@ use physical_interface::{
 use physical_interface_rust_proto::ledare::{
     ChildInterfaceDigest, ExpectedInterfaceIdentity, InterfaceCheckEntry, InterfaceCheckEntryKind,
     InterfaceCheckStatus, InterfaceDiagnostic, InterfaceIdentity, InterfacePort, InterfaceReport,
-    MeasuredWitness, PhysicalInterface, PortGroup, Site, guarantee,
+    MeasuredWitness, PhysicalInterface, PortGroup, Site, guarantee, requirement,
 };
 use sha2::{Digest, Sha256};
 
@@ -641,18 +641,26 @@ fn check_local_guarantees(
     all_ok
 }
 
+/// Validated direct-child metadata retained after checking a child input
+/// against its drawn library, producer expectation, and active PDK rules.
+struct ValidatedChild {
+    top_cell: String,
+    cell_fingerprint: String,
+    interface: PhysicalInterface,
+}
+
 /// Validates one direct child against its drawn library, producer-supplied
 /// `ExpectedInterfaceIdentity` file, selected `target_label`, `pdk`, and the
 /// parent's current `pdk_rules_digest`. Never self-derives expectations.
 ///
-/// Returns `(top_cell, actual_interface_digest, expected_cell_fingerprint)`,
-/// all already verified against the child's drawn `Tree` and producer
-/// expectation.
+/// Returns `(top_cell, actual_interface_digest, expected_cell_fingerprint,
+/// child_interface)`, all already verified against the child's drawn `Tree` and
+/// producer expectation.
 fn validate_checked_child(
     child: &ChildInput,
     pdk: &str,
     pdk_rules_digest: &str,
-) -> Result<(String, String, String), String> {
+) -> Result<(String, String, String, PhysicalInterface), String> {
     let c_cells = read_bytes(&child.cells_path)?;
     let c_tree = Tree::read(c_cells).map_err(|e| format!("{}: {e}", child.cells_path))?;
     let c_iface_bytes = read_bytes(&child.interface_path)?;
@@ -677,11 +685,140 @@ fn validate_checked_child(
     validate_child_interface(&c_iface, &c_tree, &expected, Some(pdk_rules_digest))
         .map_err(|e| format!("child `{}`: {e}", child.field))?;
 
+    let actual_digest = interface_digest(&c_iface);
     Ok((
         expected.top_cell,
-        interface_digest(&c_iface),
+        actual_digest,
         expected.cell_fingerprint,
+        c_iface,
     ))
+}
+
+/// Verifies every `WholeForward` requirement on `iface` against actual placed
+/// direct-child instances (`bound_field_by_inst`) and their validated
+/// `PhysicalInterface`s (`validated_children`).
+///
+/// Returns `(parent_port, message)` violations for any forward targeting an
+/// unplaced/nonexistent instance, a missing child port, mismatched
+/// `single_unnamed_site`/site keys/per-site `optional_site` flags, or
+/// incomplete `fwd.site_keys`.
+fn validate_whole_forwards(
+    iface: &PhysicalInterface,
+    bound_field_by_inst: &BTreeMap<&str, &str>,
+    validated_children: &HashMap<&str, ValidatedChild>,
+) -> Vec<(String, String)> {
+    let mut violations = Vec::new();
+    let parent_ports: HashMap<&str, &InterfacePort> =
+        iface.ports.iter().map(|p| (p.name.as_str(), p)).collect();
+    for req in &iface.requirements {
+        let Some(requirement::Kind::WholeForward(fwd)) = &req.kind else {
+            continue;
+        };
+        let Some(&child_field) = bound_field_by_inst.get(fwd.instance.as_str()) else {
+            violations.push((
+                req.port.clone(),
+                format!(
+                    "whole_forward requirement on port `{}` references instance `{}` which is not \
+                     a placed direct-child instance",
+                    req.port, fwd.instance
+                ),
+            ));
+            continue;
+        };
+        let Some(validated_child) = validated_children.get(child_field) else {
+            violations.push((
+                req.port.clone(),
+                format!(
+                    "whole_forward requirement on port `{}` references instance `{}` (child field \
+                     `{child_field}`), whose validated child interface is unavailable",
+                    req.port, fwd.instance
+                ),
+            ));
+            continue;
+        };
+        let Some(parent_port) = parent_ports.get(req.port.as_str()).copied() else {
+            violations.push((
+                req.port.clone(),
+                format!(
+                    "whole_forward requirement references unknown parent port `{}`",
+                    req.port
+                ),
+            ));
+            continue;
+        };
+        let Some(child_port) = validated_child
+            .interface
+            .ports
+            .iter()
+            .find(|p| p.name == fwd.child_port)
+        else {
+            violations.push((
+                req.port.clone(),
+                format!(
+                    "whole_forward requirement on port `{}` references unknown child port `{}` on \
+                     instance `{}` (child field `{child_field}`)",
+                    req.port, fwd.child_port, fwd.instance
+                ),
+            ));
+            continue;
+        };
+        if parent_port.single_unnamed_site != child_port.single_unnamed_site {
+            violations.push((
+                req.port.clone(),
+                format!(
+                    "whole_forward requirement on port `{}` has single_unnamed_site={} but child \
+                     port `{}` on `{}` has single_unnamed_site={}",
+                    req.port,
+                    parent_port.single_unnamed_site,
+                    fwd.child_port,
+                    fwd.instance,
+                    child_port.single_unnamed_site
+                ),
+            ));
+            continue;
+        }
+        let parent_sites: BTreeMap<&str, bool> = parent_port
+            .sites
+            .iter()
+            .map(|s| (s.key.as_str(), s.optional_site))
+            .collect();
+        let child_sites: BTreeMap<&str, bool> = child_port
+            .sites
+            .iter()
+            .map(|s| (s.key.as_str(), s.optional_site))
+            .collect();
+        if parent_port.sites.len() != child_port.sites.len()
+            || parent_sites.len() != parent_port.sites.len()
+            || child_sites.len() != child_port.sites.len()
+            || parent_sites != child_sites
+        {
+            violations.push((
+                req.port.clone(),
+                format!(
+                    "whole_forward requirement on port `{}` sites do not match child port `{}` on \
+                     `{}` (parent sites {:?} vs child sites {:?})",
+                    req.port, fwd.child_port, fwd.instance, parent_sites, child_sites
+                ),
+            ));
+            continue;
+        }
+        let fwd_keys: BTreeSet<&str> = fwd.site_keys.iter().map(String::as_str).collect();
+        let expected_keys: BTreeSet<&str> = child_sites.keys().copied().collect();
+        if fwd.site_keys.is_empty()
+            || fwd_keys.len() != fwd.site_keys.len()
+            || fwd_keys != expected_keys
+        {
+            violations.push((
+                req.port.clone(),
+                format!(
+                    "whole_forward requirement on port `{}` site_keys {:?} do not cover all sites \
+                     of child port `{}` ({:?})",
+                    req.port, fwd.site_keys, fwd.child_port, expected_keys
+                ),
+            ));
+        }
+    }
+    violations
 }
 
 fn run_emit(args: &[String]) -> Result<(), String> {
@@ -1014,12 +1151,19 @@ fn run_emit(args: &[String]) -> Result<(), String> {
         .collect();
 
     let mut child_digests: Vec<ChildInterfaceDigest> = Vec::with_capacity(consumed_children.len());
-    let mut validated_children: HashMap<&str, (String, String)> = HashMap::new();
+    let mut validated_children: HashMap<&str, ValidatedChild> = HashMap::new();
 
     for child in &consumed_children {
         match validate_checked_child(child, pdk, &pdk_rules_digest) {
-            Ok((top_cell, actual_digest, expected_cell_fp)) => {
-                validated_children.insert(child.field.as_str(), (top_cell, expected_cell_fp));
+            Ok((top_cell, actual_digest, expected_cell_fp, child_iface)) => {
+                validated_children.insert(
+                    child.field.as_str(),
+                    ValidatedChild {
+                        top_cell,
+                        cell_fingerprint: expected_cell_fp,
+                        interface: child_iface,
+                    },
+                );
                 if checked_mode {
                     entries.push(InterfaceCheckEntry {
                         key: format!("child:{}", child.field),
@@ -1084,11 +1228,12 @@ fn run_emit(args: &[String]) -> Result<(), String> {
                 }
                 continue;
             }
-            let Some((expected_top_cell, expected_cell_fp)) = validated_children.get(child_field)
-            else {
+            let Some(validated_child) = validated_children.get(child_field) else {
                 // Child validation already failed and recorded `child:<field>`.
                 continue;
             };
+            let expected_top_cell = &validated_child.top_cell;
+            let expected_cell_fp = &validated_child.cell_fingerprint;
             if let Some(&expected_mod) = module_inst_by_name.get(inst_name)
                 && expected_top_cell != expected_mod
             {
@@ -1229,6 +1374,27 @@ fn run_emit(args: &[String]) -> Result<(), String> {
             } else {
                 false
             };
+            let placed_bound_field_by_inst: BTreeMap<&str, &str> = bound_field_by_inst
+                .iter()
+                .filter(|&(&inst, _)| placed_scan.instances.contains_key(inst))
+                .map(|(&inst, &field)| (inst, field))
+                .collect();
+            let whole_forward_violations = validate_whole_forwards(
+                &candidate,
+                &placed_bound_field_by_inst,
+                &validated_children,
+            );
+            let whole_forwards_ok = whole_forward_violations.is_empty();
+            for (port, msg) in whole_forward_violations {
+                let mut entry = violated_entry(
+                    format!("requirements:whole_forward:{port}"),
+                    InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT,
+                    "whole_forward",
+                    msg,
+                );
+                entry.port = port;
+                entries.push(entry);
+            }
             let guarantees_ok = check_local_guarantees(&candidate, &tree, &mut entries);
             let ok = children_ok
                 && bindings_ok
@@ -1236,6 +1402,7 @@ fn run_emit(args: &[String]) -> Result<(), String> {
                 && boundary_ok
                 && normalize_ok
                 && structure_ok
+                && whole_forwards_ok
                 && guarantees_ok;
             let summary = if ok {
                 "checked physical interface passed".to_string()
@@ -1592,11 +1759,18 @@ fn run_validate(args: &[String]) -> Result<(), String> {
         .collect();
     let mut expected_children: Vec<ChildInterfaceDigest> =
         Vec::with_capacity(consumed_children.len());
-    let mut validated_children: HashMap<&str, (String, String)> = HashMap::new();
+    let mut validated_children: HashMap<&str, ValidatedChild> = HashMap::new();
     for child in &consumed_children {
-        let (top_cell, actual_digest, expected_cell_fp) =
+        let (top_cell, actual_digest, expected_cell_fp, child_iface) =
             validate_checked_child(child, &pub_id.pdk, &pdk_rules_digest)?;
-        validated_children.insert(child.field.as_str(), (top_cell, expected_cell_fp));
+        validated_children.insert(
+            child.field.as_str(),
+            ValidatedChild {
+                top_cell,
+                cell_fingerprint: expected_cell_fp,
+                interface: child_iface,
+            },
+        );
         expected_children.push(ChildInterfaceDigest {
             field: child.field.clone(),
             target_label: child.target_label.clone(),
@@ -1615,10 +1789,11 @@ fn run_validate(args: &[String]) -> Result<(), String> {
         let child_field = bound_field_by_inst.get(inst_name.as_str()).ok_or_else(|| {
             format!("placed instance `{inst_name}` is not bound in SchematicBindings")
         })?;
-        let (expected_top_cell, expected_cell_fp) =
-            validated_children.get(child_field).ok_or_else(|| {
-                format!("placed instance `{inst_name}` requires validated field `{child_field}`")
-            })?;
+        let validated_child = validated_children.get(child_field).ok_or_else(|| {
+            format!("placed instance `{inst_name}` requires validated field `{child_field}`")
+        })?;
+        let expected_top_cell = &validated_child.top_cell;
+        let expected_cell_fp = &validated_child.cell_fingerprint;
         if &embedded.cell_name != expected_top_cell {
             return Err(format!(
                 "placed instance `{inst_name}` embeds cell `{}` in drawn tree, but validated \
@@ -1633,6 +1808,12 @@ fn run_validate(args: &[String]) -> Result<(), String> {
                 embedded.cell_name, embedded.cell_fingerprint
             ));
         }
+    }
+
+    let whole_forward_violations =
+        validate_whole_forwards(&published, &bound_field_by_inst, &validated_children);
+    if let Some((_, first_err)) = whole_forward_violations.into_iter().next() {
+        return Err(first_err);
     }
 
     let bytes = canonical_bytes(&published).map_err(|e| e.to_string())?;

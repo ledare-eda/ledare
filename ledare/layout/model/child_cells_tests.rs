@@ -947,3 +947,73 @@ fn of_module_and_of_field_reject_mutated_checked_interface_and_stale_pdk_rules()
         .expect_err("unqualified of_module must refuse ExternalGds projection");
     assert!(err.contains("unchecked"), "{err}");
 }
+
+#[test]
+fn duplicate_bound_child_with_stale_expectation_fails_regardless_of_order() {
+    use physical_interface_rust_proto::ledare::ConnectForm;
+
+    let bytes = library("inv_order", 10, "sky130A");
+    let (iface, valid_exp) =
+        checked_iface_for(&bytes, "@@//pkg:inv", ConnectForm::CONNECT_FORM_ALL_OF);
+    let mut stale_exp = valid_exp.clone();
+    stale_exp.top_cell = "stale_top".to_string();
+
+    let make_child = |field: &str, expected: Option<ExpectedInterfaceIdentity>| {
+        Child::with_binding(
+            Tree::decoded(&bytes).unwrap(),
+            bytes.clone(),
+            "@@//pkg:inv's layout".to_string(),
+            ChildBinding {
+                field: field.to_string(),
+                target_label: "@@//pkg:inv".to_string(),
+                interface: Some(iface.clone()),
+                expected,
+            },
+        )
+    };
+
+    // Stale expected.top_cell (sharing identical interface_digest) must NOT collapse
+    // into the valid entry in either insertion order, for both field-bound and
+    // empty-field bindings.
+    for stale_first in [true, false] {
+        let pair = if stale_first {
+            [
+                make_child("stage", Some(stale_exp.clone())),
+                make_child("stage", Some(valid_exp.clone())),
+            ]
+        } else {
+            [
+                make_child("stage", Some(valid_exp.clone())),
+                make_child("stage", Some(stale_exp.clone())),
+            ]
+        };
+        let mut children = Children::new(pair);
+        let err = children
+            .of_field("X1", "stage", "inv_order", "sky130A")
+            .expect_err("duplicate with stale expected.top_cell must fail of_field");
+        assert!(err.contains("competing bindings"), "{err}");
+        let err = children
+            .of_module("X1", "inv_order", "sky130A")
+            .expect_err("duplicate with stale expected.top_cell must fail of_module");
+        assert!(err.contains("stale_top"), "{err}");
+
+        // Empty-field checked duplicate with stale expected.top_cell also fails of_module in both orders.
+        let unqual_pair = if stale_first {
+            [
+                make_child("", Some(stale_exp.clone())),
+                make_child("", Some(valid_exp.clone())),
+            ]
+        } else {
+            [
+                make_child("", Some(valid_exp.clone())),
+                make_child("", Some(stale_exp.clone())),
+            ]
+        };
+        let mut unqual_children = Children::new(unqual_pair);
+        assert!(!unqual_children.has_field_bindings());
+        let err = unqual_children
+            .of_module("X1", "inv_order", "sky130A")
+            .expect_err("empty-field duplicate with stale expected.top_cell must fail of_module");
+        assert!(err.contains("stale_top"), "{err}");
+    }
+}

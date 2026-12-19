@@ -23,6 +23,7 @@
 //! others do, so that keeping one compares it with no other but one of its
 //! key, where the Python compared it with each before it.
 
+use buffa::Message;
 use cell_rust_proto::ledare::Library;
 use cell_tree::{Refusal, Tree};
 use physical_interface_rust_proto::ledare::{ExpectedInterfaceIdentity, PhysicalInterface};
@@ -145,7 +146,6 @@ impl Child {
         source: String,
         binding: Option<ChildBinding>,
     ) -> Child {
-        use buffa::Message;
         let key = library_key::key(library_key::Schema::cells(), &library.encode_to_vec())
             .map(|key| Key(key.into()));
         let top = library.top.clone();
@@ -254,8 +254,17 @@ impl Children {
         let mut slots: Vec<usize> = Vec::new();
         // Unqualified deduplication key: (source, library_key).
         let mut kept_unqualified: HashSet<(String, Key)> = HashSet::new();
-        // Bound deduplication key: (field, target_label, source, library_key, interface_digest, expected_digest).
-        type BoundKey = (String, String, String, Key, Option<String>, Option<String>);
+        // Bound deduplication key: (field, target_label, source, library_key,
+        // interface_bytes, expected_bytes) so differing expectation fields or
+        // missing expectations never collapse before validation.
+        type BoundKey = (
+            String,
+            String,
+            String,
+            Key,
+            Option<Vec<u8>>,
+            Option<Vec<u8>>,
+        );
         let mut kept_bound: HashSet<BoundKey> = HashSet::new();
         // Shared tree pool keyed by library `Key` (also tracks first child seen
         // per library key so legacy `of_module` keeps one entry per distinct library).
@@ -284,21 +293,15 @@ impl Children {
                     }
                 }
                 (Some(binding), Some(key)) => {
-                    let iface_digest = binding
-                        .interface
-                        .as_ref()
-                        .map(physical_interface::interface_digest);
-                    let exp_digest = binding
-                        .expected
-                        .as_ref()
-                        .map(|e| e.interface_digest.clone());
+                    let iface_bytes = binding.interface.as_ref().map(Message::encode_to_vec);
+                    let exp_bytes = binding.expected.as_ref().map(Message::encode_to_vec);
                     if !kept_bound.insert((
                         binding.field.clone(),
                         binding.target_label.clone(),
                         child.source.clone(),
                         key.clone(),
-                        iface_digest,
-                        exp_digest,
+                        iface_bytes,
+                        exp_bytes,
                     )) {
                         continue;
                     }

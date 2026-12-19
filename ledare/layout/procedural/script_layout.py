@@ -35,7 +35,7 @@ from pathlib import Path
 
 from google.protobuf import text_format
 
-from ledare.layout.child_cells import ChildCells
+from ledare.layout.child_cells import ChildCells, effective_target_label
 from ledare.layout.errors import LayoutError
 from ledare.layout.rows.declarations_pb2 import Declarations
 from ledare.layout.rows.placed_pb2 import Rows
@@ -130,13 +130,17 @@ def _hosted(
         path.write_bytes(child.library.SerializeToString(deterministic=True))
         cells.append(f"--cells={path}")
     has_bindings = any(
-        child.field is not None or child.physical_interface is not None
+        child.field is not None
+        or child.physical_interface is not None
+        or child.expected_identity is not None
         for child in child_list
     )
     if has_bindings:
         for k, child in enumerate(child_list):
             field_name = child.field or ""
-            target_label = child.target_label or child.source.removesuffix("'s layout")
+            target_label = effective_target_label(child) or child.source.removesuffix(
+                "'s layout"
+            )
             if child.physical_interface is not None:
                 if child.expected_identity is None:
                     raise LayoutError(

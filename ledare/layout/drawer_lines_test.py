@@ -91,6 +91,13 @@ class ChildrenGivenTest(unittest.TestCase):
                     "--child-binding=drawn|//a:child|only_three",
                 ]
             )
+        with self.assertRaisesRegex(ValueError, "--child-binding"):
+            children_given(
+                [
+                    f"--child-cells=//a:child|{path}",
+                    "--child-binding=||iface.binpb|expected.binpb",
+                ]
+            )
 
 
 if __name__ == "__main__":

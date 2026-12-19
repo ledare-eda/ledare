@@ -622,20 +622,163 @@ fn schematic_bindings_resolve_identical_geometry_by_explicit_field_and_reject_wr
         build_decode::decode(&primary_iface).expect("iface");
     mutated_iface_msg.ports[0].can_leave_open = true;
     let unqual_mutated_src = BoundSource {
-        pdk: pdk_bytes,
-        circuit,
-        decls,
-        cells: vec![unit_bytes],
+        pdk: pdk_bytes.clone(),
+        circuit: circuit.clone(),
+        decls: decls.clone(),
+        cells: vec![unit_bytes.clone()],
         bindings: None,
         child_bindings: vec![(
             "primary".to_string(),
             "//pkg:unit_a".to_string(),
             mutated_iface_msg.encode_to_vec(),
-            primary_expected,
+            primary_expected.clone(),
         )],
     };
     let Err(Failure::Placing(Failed::Refused(err))) = placed(&unqual_mutated_src) else {
         panic!("unqualified lookup must reject mutated checked interface");
     };
     assert!(err.contains("interface_digest"), "{err}");
+
+    // Unqualified empty-field 4-part checked binding (hand-built block without occurrence bindings)
+    // validates cleanly when valid and fails when tampered or stale.
+    let unqual_valid_src = BoundSource {
+        pdk: pdk_bytes.clone(),
+        circuit: circuit.clone(),
+        decls: decls.clone(),
+        cells: vec![unit_bytes.clone()],
+        bindings: None,
+        child_bindings: vec![(
+            String::new(),
+            "//pkg:unit_a".to_string(),
+            primary_iface.clone(),
+            primary_expected.clone(),
+        )],
+    };
+    let placed_unqual = placed(&unqual_valid_src).expect("empty-field checked binding succeeds");
+    assert_eq!(placed_unqual.request.cells.len(), 1);
+
+    let unqual_empty_tampered_src = BoundSource {
+        pdk: pdk_bytes.clone(),
+        circuit: circuit.clone(),
+        decls: decls.clone(),
+        cells: vec![unit_bytes.clone()],
+        bindings: None,
+        child_bindings: vec![(
+            String::new(),
+            "//pkg:unit_a".to_string(),
+            mutated_iface_msg.encode_to_vec(),
+            primary_expected,
+        )],
+    };
+    let Err(Failure::Placing(Failed::Refused(err))) = placed(&unqual_empty_tampered_src) else {
+        panic!("empty-field tampered checked binding must be refused");
+    };
+    assert!(err.contains("interface_digest"), "{err}");
+
+    // Parent with two distinct unambiguous modules (`unit_a`, `unit_b`), SchematicBindings
+    // naming child fields, and unqualified `--cells` (no child_bindings) succeeds cleanly.
+    let unit_b_lib = Library {
+        top: "unit_b".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![Cell {
+            name: "unit_b".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes: vec![Shape {
+                    layer: "m1".to_string(),
+                    net: "a".to_string(),
+                    rect: MessageField::some(Rect {
+                        x0: 0,
+                        y0: 0,
+                        x1: 1200,
+                        y1: 1000,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let two_mod_circuit = Package {
+        top: "top".to_string(),
+        modules: vec![
+            Module {
+                name: "unit".to_string(),
+                ..Default::default()
+            },
+            Module {
+                name: "unit_b".to_string(),
+                ..Default::default()
+            },
+            Module {
+                name: "top".to_string(),
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    instances: vec![
+                        Instance {
+                            name: "X1".to_string(),
+                            module: "unit".to_string(),
+                            ..Default::default()
+                        },
+                        Instance {
+                            name: "X2".to_string(),
+                            module: "unit_b".to_string(),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    }
+    .encode_to_vec();
+    let two_mod_decls = Declarations {
+        frames: vec![DeclaredFrame {
+            rows: vec![DeclaredRow {
+                row: Some(declared_row::Row::Instances(Box::new(Instances {
+                    left: vec!["X1".to_string(), "X2".to_string()],
+                    name: MessageField::some(rows::messages::value_message(&Value::Str(
+                        "stages".to_string(),
+                    ))),
+                    source: Some("b.stk:3".to_string()),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+    .encode_to_vec();
+    let two_mod_bindings = SchematicBindings {
+        module: "top".to_string(),
+        instances: vec![
+            InstanceBinding {
+                name: "X1".to_string(),
+                child_field: "first".to_string(),
+                ..Default::default()
+            },
+            InstanceBinding {
+                name: "X2".to_string(),
+                child_field: "second".to_string(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    }
+    .encode_to_vec();
+    let two_mod_unqual_src = BoundSource {
+        pdk: pdk_bytes,
+        circuit: two_mod_circuit,
+        decls: two_mod_decls,
+        cells: vec![unit_bytes, unit_b_lib.encode_to_vec()],
+        bindings: Some(two_mod_bindings),
+        child_bindings: vec![],
+    };
+    let placed_two = placed(&two_mod_unqual_src)
+        .expect("SchematicBindings with unqualified unambiguous cells must succeed");
+    assert_eq!(placed_two.request.cells.len(), 2);
 }

@@ -624,6 +624,88 @@ fn schematic_bindings_resolve_identical_geometry_by_explicit_field_and_reject_wr
         panic!("unqualified lookup must reject mutated checked interface");
     };
     assert!(unqual_err.contains("interface_digest"), "{unqual_err}");
+
+    // When SchematicBindings names child fields for a parent with two distinct unambiguous
+    // modules, but Children carries only unqualified libraries (`!has_field_bindings()`),
+    // both `carried` (resolve_child_instance) and `resolve_child_instance_readonly` succeed.
+    let two_top = module("top", &[("X1", "unit_a", &[]), ("X2", "unit_b", &[])]);
+    let lib_a = library("unit_a", &["unit_a"]);
+    let lib_b = library("unit_b", &["unit_b"]);
+    let mut unqual_two = Children::new([
+        child_cells::Child::new(
+            lib_a.clone(),
+            lib_a.encode_to_vec(),
+            "//pkg:a's layout".to_string(),
+        ),
+        child_cells::Child::new(
+            lib_b.clone(),
+            lib_b.encode_to_vec(),
+            "//pkg:b's layout".to_string(),
+        ),
+    ]);
+    assert!(!unqual_two.has_field_bindings());
+    let two_bindings = SchematicBindings {
+        module: "top".to_string(),
+        instances: vec![
+            InstanceBinding {
+                name: "X1".to_string(),
+                child_field: "first".to_string(),
+                ..Default::default()
+            },
+            InstanceBinding {
+                name: "X2".to_string(),
+                child_field: "second".to_string(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let carried_two = carried(
+        &rows_of_cells(&[&["X1", "X2"]]),
+        &two_top,
+        Some(&two_bindings),
+        &mut unqual_two,
+        &[],
+        "sky130A",
+    )
+    .expect("SchematicBindings with unqualified unambiguous children must succeed");
+    assert_eq!(carried_two.cells.len(), 2);
+    assert_eq!(
+        resolve_child_instance_readonly(
+            "X1",
+            "unit_a",
+            "sky130A",
+            Some(&two_bindings),
+            &unqual_two
+        ),
+        Ok(0)
+    );
+    assert_eq!(
+        resolve_child_instance_readonly(
+            "X2",
+            "unit_b",
+            "sky130A",
+            Some(&two_bindings),
+            &unqual_two
+        ),
+        Ok(1)
+    );
+
+    // Empty-field checked child binding (`field == ""`) keeps `has_field_bindings() == false`
+    // and still runs full checked-interface validation on unqualified lookup.
+    let empty_field_valid = checked_child_for_policy("", "//pkg:unit_a", &unit_lib, "a", false);
+    let mut empty_field_children = Children::new([empty_field_valid]);
+    assert!(!empty_field_children.has_field_bindings());
+    let found_empty = carried(
+        &rows_of_cells(&[&["X1"]]),
+        &top,
+        Some(&bindings),
+        &mut empty_field_children,
+        &[],
+        "sky130A",
+    )
+    .expect("empty-field checked binding resolves via validated of_module");
+    assert_eq!(found_empty.cells.len(), 1);
 }
 
 /// A chain of `levels` cells within cells: C<levels> at the top, placing

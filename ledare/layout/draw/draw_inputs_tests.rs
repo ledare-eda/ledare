@@ -470,6 +470,32 @@ fn child_binding_supports_legacy_two_part_and_checked_four_part_entries() {
             y1: 10,
             ..Default::default()
         }),
+        ports: vec![physical_interface_rust_proto::ledare::InterfacePort {
+            name: "a".to_string(),
+            can_leave_open: false,
+            single_unnamed_site: true,
+            sites: vec![physical_interface_rust_proto::ledare::Site {
+                key: String::new(),
+                layer: "m1".to_string(),
+                region: MessageField::some(
+                    physical_interface_rust_proto::ledare::CanonicalRegion {
+                        slabs: vec![physical_interface_rust_proto::ledare::RegionSlab {
+                            x0: 0,
+                            x1: 10,
+                            y_intervals: vec![physical_interface_rust_proto::ledare::YInterval {
+                                y0: 0,
+                                y1: 10,
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                ),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
         ..Default::default()
     };
     let expected = physical_interface::expected_identity_of(&iface).expect("expected identity");
@@ -489,6 +515,26 @@ fn child_binding_supports_legacy_two_part_and_checked_four_part_entries() {
     assert_eq!(checked.of_field("X1", "drawn", "inv", "sky130A"), Ok(0));
     assert_eq!(checked.of_module("X1", "inv", "sky130A"), Ok(0));
 
+    // Empty-field 4-part binding (`|target_label|interface|expected_identity`) parses cleanly,
+    // keeps `has_field_bindings() == false`, and validates checked pair + pdk_rules_digest via
+    // unqualified `of_module`.
+    let empty_field_binding = OsString::from(format!(
+        "|//pkg:inv|{}|{}",
+        iface_path.display(),
+        expected_path.display()
+    ));
+    let mut unqual_checked =
+        children_of_with_bindings(std::slice::from_ref(&child_arg), &[empty_field_binding])
+            .expect("empty-field 4-part binding");
+    assert!(!unqual_checked.has_field_bindings());
+    unqual_checked.set_pdk_rules_digest("pdk-rules".to_string());
+    assert_eq!(unqual_checked.of_module("X1", "inv", "sky130A"), Ok(0));
+    unqual_checked.set_pdk_rules_digest("different-pdk-rules".to_string());
+    let err = unqual_checked
+        .of_module("X1", "inv", "sky130A")
+        .expect_err("empty-field 4-part binding must reject stale pdk_rules_digest");
+    assert!(err.contains("pdk_rules_digest"), "{err}");
+
     // Configuring an active PDK descriptor digest enforces pdk_rules_digest matching
     // on both of_field and unqualified of_module.
     checked.set_pdk_rules_digest("pdk-rules".to_string());
@@ -504,15 +550,9 @@ fn child_binding_supports_legacy_two_part_and_checked_four_part_entries() {
     assert!(err.contains("pdk_rules_digest"), "{err}");
 
     // Mutating `can_leave_open` while retaining the original expectation is rejected
-    // by BOTH of_field and unqualified of_module.
+    // by BOTH of_field and unqualified of_module (including empty-field 4-part bindings).
     let mut mutated_iface = iface;
-    mutated_iface
-        .ports
-        .push(physical_interface_rust_proto::ledare::InterfacePort {
-            name: "a".to_string(),
-            can_leave_open: true,
-            ..Default::default()
-        });
+    mutated_iface.ports[0].can_leave_open = true;
     let mutated_iface_path = at.join("inv_mutated_iface.binpb");
     std::fs::write(&mutated_iface_path, mutated_iface.encode_to_vec()).expect("mutated");
     let mutated_binding = OsString::from(format!(
@@ -532,6 +572,20 @@ fn child_binding_supports_legacy_two_part_and_checked_four_part_entries() {
         .expect_err("unqualified of_module must reject mutated checked interface");
     assert!(err.contains("interface_digest"), "{err}");
 
+    let mutated_empty_field = OsString::from(format!(
+        "|//pkg:inv|{}|{}",
+        mutated_iface_path.display(),
+        expected_path.display()
+    ));
+    let mut mutated_unqual =
+        children_of_with_bindings(std::slice::from_ref(&child_arg), &[mutated_empty_field])
+            .expect("empty-field mutated binding decoded");
+    assert!(!mutated_unqual.has_field_bindings());
+    let err = mutated_unqual
+        .of_module("X1", "inv", "sky130A")
+        .expect_err("empty-field 4-part binding must reject mutated checked interface");
+    assert!(err.contains("interface_digest"), "{err}");
+
     // Count mismatch between --child-cells and --child-binding is refused.
     assert!(
         children_of_with_bindings(
@@ -540,11 +594,22 @@ fn child_binding_supports_legacy_two_part_and_checked_four_part_entries() {
         )
         .is_err()
     );
-    // Malformed 3-part --child-binding is refused.
+    // Malformed 3-part --child-binding or empty target_label in 4-part binding is refused.
+    assert!(
+        children_of_with_bindings(
+            std::slice::from_ref(&child_arg),
+            &[OsString::from("drawn|//pkg:inv|only_three")]
+        )
+        .is_err()
+    );
     assert!(
         children_of_with_bindings(
             &[child_arg],
-            &[OsString::from("drawn|//pkg:inv|only_three")]
+            &[OsString::from(format!(
+                "||{}|{}",
+                iface_path.display(),
+                expected_path.display()
+            ))]
         )
         .is_err()
     );

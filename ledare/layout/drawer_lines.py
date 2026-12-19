@@ -184,10 +184,10 @@ def children_given(line: list[str]) -> ChildCells:
         parts = given.split("|")
         if len(parts) == 2 and parts[1]:
             bindings.append((parts[0] or None, parts[1], None, None))
-        elif len(parts) == 4 and all(parts):
+        elif len(parts) == 4 and parts[1] and parts[2] and parts[3]:
             bindings.append(
                 (
-                    parts[0],
+                    parts[0] or None,
                     parts[1],
                     physical_interface_pb2.PhysicalInterface.FromString(
                         Path(parts[2]).read_bytes()

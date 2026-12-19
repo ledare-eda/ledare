@@ -53,6 +53,29 @@ def _label_of(child: ChildCell) -> str:
     return child.target_label or child.source
 
 
+def effective_target_label(child: ChildCell) -> str:
+    """Canonical target label governing validation, cache identity, and CLI
+    binding serialization for `child`.
+
+    Returns explicit `child.target_label` when non-empty; otherwise falls back
+    to `child.source.removesuffix("'s layout")` whenever a physical interface
+    or expected identity is attached; returns `""` for legacy unbound children
+    so cache entries continue to share across diagnostic source strings.
+    """
+    if child.target_label:
+        return child.target_label
+    if child.physical_interface is not None or child.expected_identity is not None:
+        return child.source.removesuffix("'s layout")
+    return ""
+
+
+def _expected_bytes(child: ChildCell) -> bytes | None:
+    """Deterministic wire bytes of `child.expected_identity`, or None."""
+    if child.expected_identity is None:
+        return None
+    return child.expected_identity.SerializeToString(deterministic=True)
+
+
 def _canonical_public_bytes(
     iface: physical_interface_pb2.PhysicalInterface,
     label: str,
@@ -88,24 +111,25 @@ def _check_target_label(
     expected: physical_interface_pb2.ExpectedInterfaceIdentity | None = None,
 ) -> None:
     """Verifies that any attached `expected` identity and `physical_interface`
-    agree with `child.target_label` whenever `child.target_label` is set."""
-    if not child.target_label:
+    agree with `effective_target_label(child)` whenever non-empty."""
+    target = effective_target_label(child)
+    if not target:
         return
-    if expected is not None and expected.target_label != child.target_label:
+    if expected is not None and expected.target_label != target:
         raise LayoutError(
             f"{_label_of(child)}: expected interface identity target_label "
             f"{expected.target_label!r} does not match selected binding "
-            f"target_label {child.target_label!r}"
+            f"target_label {target!r}"
         )
     if (
         child.physical_interface is not None
         and child.physical_interface.HasField("identity")
-        and child.physical_interface.identity.target_label != child.target_label
+        and child.physical_interface.identity.target_label != target
     ):
         raise LayoutError(
             f"{_label_of(child)}: physical interface target_label "
             f"{child.physical_interface.identity.target_label!r} does not "
-            f"match selected binding target_label {child.target_label!r}"
+            f"match selected binding target_label {target!r}"
         )
 
 
@@ -152,6 +176,7 @@ def _validate_attached_interface(
     self-deriving expectations)."""
     if child.physical_interface is None and child.expected_identity is None:
         return
+    _check_target_label(child, child.expected_identity)
     if child.expected_identity is None:
         raise LayoutError(
             f"{_label_of(child)}: PhysicalInterface was provided without a "
@@ -234,12 +259,16 @@ class ChildCells:
 
     def __init__(self, cells: Iterable[ChildCell] = ()) -> None:
         self._cells: dict[tuple[int, bytes], ChildCell] = {}
+        # All distinct keyed candidates per (generator, parameters_bytes) key,
+        # retaining entries whose field, effective target label, or expected
+        # identity differs so validation is order-independent.
+        self._key_candidates: dict[tuple[int, bytes], list[ChildCell]] = {}
         # Competing keyed candidates with distinct fields whose geometry or
         # canonical public semantics differ: retained by field, refused on
         # unqualified lookup.
         self._ambiguous_keys: dict[tuple[int, bytes], list[ChildCell]] = {}
         # Distinct keyed entries retained beyond the first per key (for
-        # distinct fields).
+        # distinct fields, effective target labels, or expected identities).
         self._extra_keyed: list[ChildCell] = []
         # Distinct schematic field bindings.
         self._by_field: dict[str, ChildCell] = {}
@@ -260,10 +289,15 @@ class ChildCells:
             if child.field is not None:
                 existing_field = self._by_field.get(child.field)
                 if existing_field is not None:
-                    same_target = existing_field.target_label == child.target_label
+                    same_target = effective_target_label(
+                        existing_field
+                    ) == effective_target_label(child)
                     same_geom = existing_field.library == child.library
                     same_sem = _same_public_semantics(existing_field, child)
-                    if not (same_target and same_geom and same_sem):
+                    same_expected = _expected_bytes(existing_field) == _expected_bytes(
+                        child
+                    )
+                    if not (same_target and same_geom and same_sem and same_expected):
                         raise LayoutError(
                             f"child field `{child.field}` has competing bindings: "
                             f"from {_label_of(existing_field)} and from "
@@ -281,12 +315,21 @@ class ChildCells:
             known = self._cells.get(key)
             if known is None:
                 self._cells[key] = child
+                self._key_candidates[key] = [child]
                 continue
 
             same_geom = known.library == child.library
             same_sem = _same_public_semantics(known, child)
             if same_geom and same_sem:
-                if child.field is not None and child.field != known.field:
+                same_target = effective_target_label(known) == effective_target_label(
+                    child
+                )
+                same_expected = _expected_bytes(known) == _expected_bytes(child)
+                distinct_field = child.field is not None and child.field != known.field
+                if distinct_field or not (same_target and same_expected):
+                    candidates = self._key_candidates[key]
+                    if child not in candidates:
+                        candidates.append(child)
                     if child not in self._extra_keyed:
                         self._extra_keyed.append(child)
                 continue
@@ -404,7 +447,10 @@ class ChildCells:
         child = self._cells.get(key)
         if child is None:
             raise LayoutError(self._missing(name, block, origin))
-        return self._check_child_matches(name, block, pdk, child)
+        made = self._check_child_matches(name, block, pdk, child)
+        for extra in self._key_candidates.get(key, ())[1:]:
+            self._check_child_matches(name, block, pdk, extra)
+        return made
 
     def of_module(
         self,
