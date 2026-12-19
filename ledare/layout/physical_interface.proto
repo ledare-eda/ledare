@@ -441,6 +441,9 @@ message InterfaceReport {
   // candidate payload (ports, sites, policy, guarantees, requirements,
   // landmarks, outline, and identity).
   string candidate_digest = 8;
+  // SHA-256 hex digest of the canonical `SchematicBindings` when supplied,
+  // or empty when no bindings were supplied.
+  string bindings_digest = 9;
 }
 
 enum InterfaceCheckEntryKind {

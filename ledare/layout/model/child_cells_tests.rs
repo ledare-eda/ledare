@@ -735,3 +735,59 @@ fn of_field_rejects_swapped_interface_and_expectation_pair_from_another_target()
     assert!(err.contains("@@//pkg:target_b"), "{err}");
     assert!(err.contains("@@//pkg:target_a"), "{err}");
 }
+
+#[test]
+fn of_field_and_of_module_reject_interface_without_expected_identity() {
+    use physical_interface_rust_proto::ledare::ConnectForm;
+
+    let bytes = library("inv_no_exp", 10, "sky130A");
+    let (mut mutated_iface, expected) =
+        checked_iface_for(&bytes, "@@//pkg:inv", ConnectForm::CONNECT_FORM_ALL_OF);
+    // Mutate `can_leave_open` on the checked leaf so any self-derived fallback
+    // would have silently accepted the tampered policy.
+    mutated_iface.ports[0].can_leave_open = true;
+
+    let without_expected = Child::with_binding(
+        Tree::decoded(&bytes).unwrap(),
+        bytes.clone(),
+        "@@//pkg:inv's layout".to_string(),
+        ChildBinding {
+            field: "stage".to_string(),
+            target_label: "@@//pkg:inv".to_string(),
+            interface: Some(mutated_iface),
+            expected: None,
+        },
+    );
+    let mut children = Children::new([without_expected]);
+    let err = children
+        .of_field("XA", "stage", "inv_no_exp", "sky130A")
+        .expect_err("PhysicalInterface without ExpectedInterfaceIdentity must be rejected");
+    assert!(err.contains("ExpectedInterfaceIdentity"), "{err}");
+
+    let err = children
+        .of_module("XA", "inv_no_exp", "sky130A")
+        .expect_err("of_module must reject PhysicalInterface without ExpectedInterfaceIdentity");
+    assert!(err.contains("ExpectedInterfaceIdentity"), "{err}");
+
+    let without_iface = Child::with_binding(
+        Tree::decoded(&bytes).unwrap(),
+        bytes,
+        "@@//pkg:inv's layout".to_string(),
+        ChildBinding {
+            field: "stage".to_string(),
+            target_label: "@@//pkg:inv".to_string(),
+            interface: None,
+            expected: Some(expected),
+        },
+    );
+    let mut children = Children::new([without_iface]);
+    let err = children
+        .of_field("XA", "stage", "inv_no_exp", "sky130A")
+        .expect_err("ExpectedInterfaceIdentity without PhysicalInterface must be rejected");
+    assert!(err.contains("PhysicalInterface"), "{err}");
+
+    let err = children
+        .of_module("XA", "inv_no_exp", "sky130A")
+        .expect_err("of_module must reject ExpectedInterfaceIdentity without PhysicalInterface");
+    assert!(err.contains("PhysicalInterface"), "{err}");
+}

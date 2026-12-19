@@ -13,10 +13,12 @@
 //! `<name>_<pdk>_physical_interface.binpb` and its sibling producer-generated
 //! `<name>_<pdk>_interface_identity.binpb` (`ExpectedInterfaceIdentity`) ONLY
 //! on success: unconditionally requiring a passing checked report, matching
-//! `report.candidate_digest`, matching `--pdk-descriptor` digest, drawn
-//! `Geometry` top cell (refusing `ExternalGds`), matching cell fingerprint,
-//! valid producer-supplied child expectations, and complete
-//! `SchematicBindings` child coverage.
+//! `report.candidate_digest`, matching `report.bindings_digest`, matching
+//! `--pdk-descriptor` digest, drawn `Geometry` top cell (refusing
+//! `ExternalGds`), matching cell fingerprint, valid producer-supplied child
+//! expectations for consumed fields, 1-to-1 `SchematicBindings` coverage of
+//! placed non-subcell instances, and matching embedded child cell names and
+//! subtree fingerprints.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
@@ -30,9 +32,9 @@ use declarations_rust_proto::ledare::procedural::SchematicBindings;
 use geometry::Rect;
 use physical_interface::{
     FORMAT_VERSION, Region, SEMANTICS_VERSION, canonical_bytes, clear_unknown_fields_interface,
-    expected_identity_of, interface_digest, normalize, project_external_gds, proto_rect,
-    sha256_hex, top_cell_fingerprint, validate_child_interface, validate_for_publication,
-    validate_structure,
+    expected_identity_of, interface_digest, normalize, placed_child_instances,
+    project_external_gds, proto_rect, sha256_hex, tree_fingerprints, validate_child_interface,
+    validate_for_publication, validate_structure,
 };
 use physical_interface_rust_proto::ledare::{
     ChildInterfaceDigest, ExpectedInterfaceIdentity, InterfaceCheckEntry, InterfaceCheckEntryKind,
@@ -197,30 +199,83 @@ fn build_ports_and_groups(
     Ok((port_groups, ports))
 }
 
-/// Computes `declarations_digest` over span-free `SchematicBindings` and the
-/// raw authored `PhysicalInterface` declaration bytes (with `identity` cleared
-/// and unknown fields stripped) BEFORE normalizing regions, so invalid authored
-/// regions never abort `emit` before it can write inspection outputs.
+enum AuthoredInput {
+    Absent,
+    Decoded(Box<PhysicalInterface>),
+    Undecodable { raw_bytes: Vec<u8>, error: String },
+}
+
+fn clear_unknown_fields_bindings(bindings: &mut SchematicBindings) {
+    bindings.__buffa_unknown_fields.clear();
+    for port in &mut bindings.ports {
+        port.__buffa_unknown_fields.clear();
+    }
+    for inst in &mut bindings.instances {
+        inst.__buffa_unknown_fields.clear();
+        for open in &mut inst.open_pins {
+            open.__buffa_unknown_fields.clear();
+        }
+    }
+}
+
+fn canonical_bindings_bytes(bindings: &SchematicBindings) -> Vec<u8> {
+    let mut clean = bindings.clone();
+    clear_unknown_fields_bindings(&mut clean);
+    clean.encode_to_vec()
+}
+
+/// Computes `declarations_digest` over canonical `SchematicBindings` (unknown
+/// fields stripped) and authored `PhysicalInterface` declarations.
+///
+/// For decoded authored declarations, strips unknown fields, clears `identity`,
+/// defaults `0` versions to `FORMAT_VERSION` / `SEMANTICS_VERSION` (preserving
+/// explicit non-zero versions), and normalizes regions before hashing under
+/// domain tag `b"norm"` so equivalent region subdivisions keep identical
+/// `declarations_digest` values. Falls back to `b"raw_invalid"` when
+/// normalization fails and `b"raw_undecodable"` over raw authored bytes when
+/// protobuf decoding fails, so `emit` always writes inspectable artifacts.
 fn compute_declarations_digest(
-    bindings_bytes: Option<&[u8]>,
-    authored: Option<&PhysicalInterface>,
+    canonical_bindings: Option<&[u8]>,
+    authored: &AuthoredInput,
 ) -> String {
     let mut hasher = Sha256::new();
-    if let Some(bytes) = bindings_bytes {
+    if let Some(bytes) = canonical_bindings {
+        hasher.update([1u8]);
         hasher.update((bytes.len() as u64).to_le_bytes());
         hasher.update(bytes);
     } else {
-        hasher.update(0u64.to_le_bytes());
+        hasher.update([0u8]);
     }
-    if let Some(authored) = authored {
-        let mut decl_only = authored.clone();
-        clear_unknown_fields_interface(&mut decl_only);
-        decl_only.identity = MessageField::none();
-        let bytes = decl_only.encode_to_vec();
-        hasher.update((bytes.len() as u64).to_le_bytes());
-        hasher.update(&bytes);
-    } else {
-        hasher.update(0u64.to_le_bytes());
+    match authored {
+        AuthoredInput::Absent => {
+            hasher.update(0u64.to_le_bytes());
+        }
+        AuthoredInput::Decoded(authored_iface) => {
+            let mut decl_only = (**authored_iface).clone();
+            clear_unknown_fields_interface(&mut decl_only);
+            decl_only.identity = MessageField::none();
+            if decl_only.format_version == 0 {
+                decl_only.format_version = FORMAT_VERSION;
+            }
+            if decl_only.semantics_version == 0 {
+                decl_only.semantics_version = SEMANTICS_VERSION;
+            }
+            let (tag, bytes): (&[u8], Vec<u8>) = match normalize(&decl_only) {
+                Ok(norm) => (b"norm", norm.encode_to_vec()),
+                Err(_) => (b"raw_invalid", decl_only.encode_to_vec()),
+            };
+            hasher.update((tag.len() as u64).to_le_bytes());
+            hasher.update(tag);
+            hasher.update((bytes.len() as u64).to_le_bytes());
+            hasher.update(&bytes);
+        }
+        AuthoredInput::Undecodable { raw_bytes, .. } => {
+            let tag: &[u8] = b"raw_undecodable";
+            hasher.update((tag.len() as u64).to_le_bytes());
+            hasher.update(tag);
+            hasher.update((raw_bytes.len() as u64).to_le_bytes());
+            hasher.update(raw_bytes);
+        }
     }
     let digest = hasher.finalize();
     let mut out = String::with_capacity(64);
@@ -589,11 +644,15 @@ fn check_local_guarantees(
 /// Validates one direct child against its drawn library, producer-supplied
 /// `ExpectedInterfaceIdentity` file, selected `target_label`, `pdk`, and the
 /// parent's current `pdk_rules_digest`. Never self-derives expectations.
+///
+/// Returns `(top_cell, actual_interface_digest, expected_cell_fingerprint)`,
+/// all already verified against the child's drawn `Tree` and producer
+/// expectation.
 fn validate_checked_child(
     child: &ChildInput,
     pdk: &str,
     pdk_rules_digest: &str,
-) -> Result<(String, String), String> {
+) -> Result<(String, String, String), String> {
     let c_cells = read_bytes(&child.cells_path)?;
     let c_tree = Tree::read(c_cells).map_err(|e| format!("{}: {e}", child.cells_path))?;
     let c_iface_bytes = read_bytes(&child.interface_path)?;
@@ -629,7 +688,11 @@ fn validate_checked_child(
         ));
     }
 
-    Ok((c_tree.library().top.clone(), interface_digest(&c_iface)))
+    Ok((
+        expected.top_cell,
+        interface_digest(&c_iface),
+        expected.cell_fingerprint,
+    ))
 }
 
 fn run_emit(args: &[String]) -> Result<(), String> {
@@ -689,32 +752,38 @@ fn run_emit(args: &[String]) -> Result<(), String> {
         .map_err(|e| format!("{circuit_path}: {e}"))?;
     let pdk_desc_bytes = read_bytes(pdk_desc_path)?;
 
-    let bindings_bytes = match flags.get("--bindings") {
-        Some(path) => Some(read_bytes(path)?),
-        None => None,
-    };
-    let bindings = match &bindings_bytes {
-        Some(bytes) => Some(
-            build_decode::decode::<SchematicBindings>(bytes)
-                .map_err(|e| format!("--bindings: {e}"))?,
-        ),
+    let bindings = match flags.get("--bindings") {
+        Some(path) => {
+            let bytes = read_bytes(path)?;
+            Some(
+                build_decode::decode::<SchematicBindings>(&bytes)
+                    .map_err(|e| format!("--bindings: {e}"))?,
+            )
+        }
         None => None,
     };
     let authored = match flags.get("--authored-interface") {
         Some(path) => {
             let bytes = read_bytes(path)?;
-            Some(
-                build_decode::decode::<PhysicalInterface>(&bytes)
-                    .map_err(|e| format!("{path}: {e}"))?,
-            )
+            match build_decode::decode::<PhysicalInterface>(&bytes) {
+                Ok(decoded) => AuthoredInput::Decoded(Box::new(decoded)),
+                Err(e) => AuthoredInput::Undecodable {
+                    raw_bytes: bytes,
+                    error: format!("{path}: {e}"),
+                },
+            }
         }
-        None => None,
+        None => AuthoredInput::Absent,
     };
 
+    let canonical_bindings = bindings.as_ref().map(canonical_bindings_bytes);
+    let bindings_digest = canonical_bindings
+        .as_deref()
+        .map(sha256_hex)
+        .unwrap_or_default();
     let pdk_rules_digest = sha256_hex(&pdk_desc_bytes);
     let circuit_digest = sha256_hex(&circuit_bytes);
-    let declarations_digest =
-        compute_declarations_digest(bindings_bytes.as_deref(), authored.as_ref());
+    let declarations_digest = compute_declarations_digest(canonical_bindings.as_deref(), &authored);
 
     // External GDS top cell always produces an unchecked projection.
     if tree.external(0).is_some() {
@@ -731,14 +800,15 @@ fn run_emit(args: &[String]) -> Result<(), String> {
             id.declarations_digest = declarations_digest;
         }
         report.candidate_digest = interface_digest(&iface);
+        report.bindings_digest = bindings_digest;
         write_bytes(candidate_path, &iface.encode_to_vec())?;
         write_bytes(report_path, &report.encode_to_vec())?;
         return Ok(());
     }
 
-    let checked_mode = checked_flag || authored.is_some();
+    let checked_mode = checked_flag || !matches!(authored, AuthoredInput::Absent);
 
-    // Sort children deterministically by field and reject duplicate fields.
+    // Sort children deterministically by field and reject duplicate `--child` flags.
     children_raw.sort_by(|a, b| a.field.cmp(&b.field));
     for pair in children_raw.windows(2) {
         if pair[0].field == pair[1].field {
@@ -746,15 +816,179 @@ fn run_emit(args: &[String]) -> Result<(), String> {
         }
     }
 
+    let bounds = bbox(&tree).map_err(|e| e.to_string())?;
+    let prints = tree_fingerprints(&tree).map_err(|e| e.to_string())?;
+    let cell_fp = prints
+        .first()
+        .cloned()
+        .ok_or_else(|| "tree has no top cell".to_string())?;
+    let placed_scan = placed_child_instances(&tree, &prints);
+    let top_module = find_top_module(&package)?;
+    let (expected_groups, expected_ports) =
+        build_ports_and_groups(top_module, bindings.as_ref(), &tree)?;
+    let module_instances = match &top_module.body {
+        Some(module::Body::Netlist(netlist)) => netlist.instances.as_slice(),
+        _ => &[],
+    };
+    let module_inst_by_name: BTreeMap<&str, &str> = module_instances
+        .iter()
+        .map(|i| (i.name.as_str(), i.module.as_str()))
+        .collect();
+
     let mut entries: Vec<InterfaceCheckEntry> = Vec::new();
-    let mut child_digests: Vec<ChildInterfaceDigest> = Vec::with_capacity(children_raw.len());
-    let mut child_tops: HashMap<String, String> = HashMap::new();
+    let mut bindings_ok = true;
     let mut children_ok = true;
 
-    for child in &children_raw {
+    // Determine consumed `placed_fields` from placed/bound occurrences FIRST so
+    // unused declared children do not fail emission or enter `child_interfaces`.
+    let mut bound_field_by_inst: BTreeMap<&str, &str> = BTreeMap::new();
+    let mut placed_fields: BTreeSet<&str> = BTreeSet::new();
+
+    if checked_mode {
+        for dup in &placed_scan.duplicates {
+            children_ok = false;
+            entries.push(violated_entry(
+                format!("child:duplicate_placed:{dup}"),
+                InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
+                "child_bindings",
+                format!(
+                    "drawn cell `{}` places duplicate non-subcell instance `{dup}`",
+                    tree.library().top
+                ),
+            ));
+        }
+
+        if let Some(b) = bindings.as_ref() {
+            if !check_bindings_match_circuit(top_module, &expected_groups, b, &mut entries) {
+                bindings_ok = false;
+            }
+            let mut bound_seen: BTreeSet<&str> = BTreeSet::new();
+            for ib in &b.instances {
+                if !bound_seen.insert(ib.name.as_str()) {
+                    bindings_ok = false;
+                    entries.push(violated_entry(
+                        format!("bindings:duplicate_instance:{}", ib.name),
+                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
+                        "child_bindings",
+                        format!("duplicate instance `{}` in SchematicBindings", ib.name),
+                    ));
+                    continue;
+                }
+                let in_circuit = module_inst_by_name.contains_key(ib.name.as_str());
+                if !in_circuit {
+                    bindings_ok = false;
+                    entries.push(violated_entry(
+                        format!("bindings:phantom_instance:{}", ib.name),
+                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
+                        "child_bindings",
+                        format!(
+                            "SchematicBindings names phantom instance `{}` not present in circuit \
+                             top module `{}`",
+                            ib.name, top_module.name
+                        ),
+                    ));
+                }
+                let in_tree = placed_scan.instances.contains_key(ib.name.as_str());
+                if !in_tree {
+                    children_ok = false;
+                    entries.push(violated_entry(
+                        format!("child:unplaced:{}", ib.name),
+                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
+                        "child_bindings",
+                        format!(
+                            "SchematicBindings instance `{}` is not placed as a non-subcell \
+                             instance in drawn cell `{}`",
+                            ib.name,
+                            tree.library().top
+                        ),
+                    ));
+                }
+                if ib.child_field.is_empty() {
+                    children_ok = false;
+                    entries.push(violated_entry(
+                        format!("child:instance:{}", ib.name),
+                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
+                        "child_bindings",
+                        format!(
+                            "placed instance `{}` has an empty child_field in SchematicBindings",
+                            ib.name
+                        ),
+                    ));
+                    continue;
+                }
+                if in_circuit || in_tree {
+                    bound_field_by_inst.insert(ib.name.as_str(), ib.child_field.as_str());
+                    placed_fields.insert(ib.child_field.as_str());
+                }
+            }
+            for inst in module_instances {
+                if !bound_seen.contains(inst.name.as_str()) {
+                    children_ok = false;
+                    entries.push(violated_entry(
+                        format!("child:unbound:{}", inst.name),
+                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
+                        "child_bindings",
+                        format!(
+                            "circuit instance `{}` (module `{}`) is missing from \
+                             SchematicBindings",
+                            inst.name, inst.module
+                        ),
+                    ));
+                }
+            }
+            for placed_name in placed_scan.instances.keys() {
+                if !bound_seen.contains(placed_name.as_str()) {
+                    children_ok = false;
+                    entries.push(violated_entry(
+                        format!("child:unexpected_placed:{placed_name}"),
+                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
+                        "child_bindings",
+                        format!(
+                            "drawn cell `{}` places unexpected non-subcell instance \
+                             `{placed_name}` not declared in SchematicBindings",
+                            tree.library().top
+                        ),
+                    ));
+                }
+            }
+        } else if !module_instances.is_empty()
+            || !placed_scan.instances.is_empty()
+            || !placed_scan.duplicates.is_empty()
+        {
+            children_ok = false;
+            entries.push(violated_entry(
+                "child:bindings_missing",
+                InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+                "child_bindings",
+                "checked hierarchical block requires --bindings to verify placed child instances"
+                    .to_string(),
+            ));
+        }
+    } else if let Some(b) = bindings.as_ref() {
+        for ib in &b.instances {
+            if !ib.child_field.is_empty() && placed_scan.instances.contains_key(ib.name.as_str()) {
+                placed_fields.insert(ib.child_field.as_str());
+            }
+        }
+    } else if !placed_scan.instances.is_empty() {
+        for child in &children_raw {
+            placed_fields.insert(child.field.as_str());
+        }
+    }
+
+    let supplied_fields: BTreeSet<&str> = children_raw.iter().map(|c| c.field.as_str()).collect();
+    let consumed_children: Vec<&ChildInput> = children_raw
+        .iter()
+        .filter(|c| placed_fields.contains(c.field.as_str()))
+        .collect();
+
+    let mut child_digests: Vec<ChildInterfaceDigest> = Vec::with_capacity(consumed_children.len());
+    let mut validated_children: HashMap<&str, (String, String)> = HashMap::new();
+
+    for child in &consumed_children {
         match validate_checked_child(child, pdk, &pdk_rules_digest) {
-            Ok((top_cell, actual_digest)) => {
-                child_tops.insert(child.field.clone(), top_cell);
+            Ok((top_cell, actual_digest, expected_cell_fp)) => {
+                validated_children.insert(child.field.as_str(), (top_cell, expected_cell_fp));
                 if checked_mode {
                     entries.push(InterfaceCheckEntry {
                         key: format!("child:{}", child.field),
@@ -801,117 +1035,73 @@ fn run_emit(args: &[String]) -> Result<(), String> {
         }
     }
 
-    let bounds = bbox(&tree).map_err(|e| e.to_string())?;
-    let cell_fp = top_cell_fingerprint(&tree).map_err(|e| e.to_string())?;
-    let top_module = find_top_module(&package)?;
-    let (expected_groups, expected_ports) =
-        build_ports_and_groups(top_module, bindings.as_ref(), &tree)?;
-
-    // In checked mode, verify SchematicBindings metadata and cross-check all
-    // placed instances against the supplied child bindings.
-    let mut bindings_ok = true;
     if checked_mode {
-        let module_instances = match &top_module.body {
-            Some(module::Body::Netlist(netlist)) => netlist.instances.as_slice(),
-            _ => &[],
-        };
-        if let Some(b) = bindings.as_ref() {
-            if !check_bindings_match_circuit(top_module, &expected_groups, b, &mut entries) {
-                bindings_ok = false;
-            }
-            let supplied_fields: BTreeSet<&str> =
-                children_raw.iter().map(|c| c.field.as_str()).collect();
-            let module_inst_by_name: HashMap<&str, &str> = module_instances
-                .iter()
-                .map(|i| (i.name.as_str(), i.module.as_str()))
-                .collect();
-            let mut placed_fields: BTreeSet<&str> = BTreeSet::new();
-            let mut bound_inst_names: BTreeSet<&str> = BTreeSet::new();
-            for ib in &b.instances {
-                bound_inst_names.insert(ib.name.as_str());
-                if ib.child_field.is_empty() {
-                    children_ok = false;
+        let mut missing_fields_reported: BTreeSet<&str> = BTreeSet::new();
+        for (&inst_name, &child_field) in &bound_field_by_inst {
+            if !supplied_fields.contains(child_field) {
+                children_ok = false;
+                if missing_fields_reported.insert(child_field) {
                     entries.push(violated_entry(
-                        format!("child:instance:{}", ib.name),
+                        format!("child:missing:{child_field}"),
                         InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
                         "child_bindings",
                         format!(
-                            "placed instance `{}` has an empty child_field in SchematicBindings",
-                            ib.name
-                        ),
-                    ));
-                    continue;
-                }
-                placed_fields.insert(ib.child_field.as_str());
-                if !supplied_fields.contains(ib.child_field.as_str()) {
-                    children_ok = false;
-                    entries.push(violated_entry(
-                        format!("child:missing:{}", ib.child_field),
-                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
-                        "child_bindings",
-                        format!(
-                            "placed instance `{}` requires child field `{}`, which was not \
-                             supplied as a checked child binding",
-                            ib.name, ib.child_field
-                        ),
-                    ));
-                } else if let (Some(&expected_mod), Some(actual_top)) = (
-                    module_inst_by_name.get(ib.name.as_str()),
-                    child_tops.get(ib.child_field.as_str()),
-                ) && actual_top != expected_mod
-                {
-                    children_ok = false;
-                    entries.push(violated_entry(
-                        format!("child:module:{}", ib.name),
-                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
-                        "child_bindings",
-                        format!(
-                            "placed instance `{}` (module `{expected_mod}`) is bound to child \
-                             field `{}` whose drawn top cell is `{actual_top}`",
-                            ib.name, ib.child_field
+                            "placed instance `{inst_name}` requires child field `{child_field}`, \
+                             which was not supplied as a checked child binding"
                         ),
                     ));
                 }
+                continue;
             }
-            for inst in module_instances {
-                if !bound_inst_names.contains(inst.name.as_str()) {
+            let Some((expected_top_cell, expected_cell_fp)) = validated_children.get(child_field)
+            else {
+                // Child validation already failed and recorded `child:<field>`.
+                continue;
+            };
+            if let Some(&expected_mod) = module_inst_by_name.get(inst_name)
+                && expected_top_cell != expected_mod
+            {
+                children_ok = false;
+                entries.push(violated_entry(
+                    format!("child:module:{inst_name}"),
+                    InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
+                    "child_bindings",
+                    format!(
+                        "placed instance `{inst_name}` (module `{expected_mod}`) is bound to \
+                         child field `{child_field}` whose drawn top cell is `{expected_top_cell}`"
+                    ),
+                ));
+            }
+            if let Some(embedded) = placed_scan.instances.get(inst_name) {
+                if &embedded.cell_name != expected_top_cell {
                     children_ok = false;
                     entries.push(violated_entry(
-                        format!("child:unbound:{}", inst.name),
+                        format!("child:embedded_cell:{inst_name}"),
                         InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
-                        "child_bindings",
+                        "child_embedded",
                         format!(
-                            "circuit instance `{}` (module `{}`) is missing from \
-                             SchematicBindings",
-                            inst.name, inst.module
+                            "placed instance `{inst_name}` embeds cell `{}` in drawn tree, but \
+                             validated child field `{child_field}` expects top cell \
+                             `{expected_top_cell}`",
+                            embedded.cell_name
+                        ),
+                    ));
+                }
+                if &embedded.cell_fingerprint != expected_cell_fp {
+                    children_ok = false;
+                    entries.push(violated_entry(
+                        format!("child:embedded_fingerprint:{inst_name}"),
+                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
+                        "child_embedded",
+                        format!(
+                            "placed instance `{inst_name}` embeds cell `{}` with fingerprint {}, \
+                             but validated child field `{child_field}` expects cell_fingerprint \
+                             {expected_cell_fp}",
+                            embedded.cell_name, embedded.cell_fingerprint
                         ),
                     ));
                 }
             }
-            for child in &children_raw {
-                if !placed_fields.contains(child.field.as_str()) {
-                    children_ok = false;
-                    entries.push(violated_entry(
-                        format!("child:unexpected:{}", child.field),
-                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
-                        "child_bindings",
-                        format!(
-                            "supplied child field `{}` is not referenced by any instance in \
-                             SchematicBindings",
-                            child.field
-                        ),
-                    ));
-                }
-            }
-        } else if !module_instances.is_empty() {
-            children_ok = false;
-            entries.push(violated_entry(
-                "child:bindings_missing",
-                InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
-                "child_bindings",
-                "checked hierarchical block requires --bindings to verify placed child instances"
-                    .to_string(),
-            ));
         }
     }
 
@@ -928,83 +1118,71 @@ fn run_emit(args: &[String]) -> Result<(), String> {
         ..Default::default()
     };
 
-    let (candidate, passed, summary) = if let Some(mut authored_iface) = authored {
-        authored_iface.format_version = FORMAT_VERSION;
-        authored_iface.semantics_version = SEMANTICS_VERSION;
-        authored_iface.identity = MessageField::some(identity.clone());
-
-        let boundary_ok = check_and_fill_authored_boundary(
-            &mut authored_iface,
-            bounds,
-            &expected_groups,
-            &expected_ports,
-            &mut entries,
-        );
-        let (candidate, normalize_ok) = match normalize(&authored_iface) {
-            Ok(norm) => (norm, true),
-            Err(err) => {
-                entries.push(violated_entry(
-                    "structure:normalize",
-                    InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
-                    "structure",
-                    err.to_string(),
-                ));
-                (authored_iface, false)
+    let (candidate, passed, summary) = match authored {
+        AuthoredInput::Decoded(mut authored_iface) => {
+            let authored_iface = &mut *authored_iface;
+            let mut version_diags: Vec<InterfaceDiagnostic> = Vec::new();
+            if authored_iface.format_version == 0 {
+                authored_iface.format_version = FORMAT_VERSION;
+            } else if authored_iface.format_version != FORMAT_VERSION {
+                version_diags.push(InterfaceDiagnostic {
+                    message: format!(
+                        "unsupported authored physical interface format_version {} (expected \
+                         {FORMAT_VERSION})",
+                        authored_iface.format_version
+                    ),
+                    rule: "version".to_string(),
+                    ..Default::default()
+                });
             }
-        };
-        let structure_ok = if normalize_ok {
-            match validate_structure(&candidate) {
-                Ok(()) => true,
+            if authored_iface.semantics_version == 0 {
+                authored_iface.semantics_version = SEMANTICS_VERSION;
+            } else if authored_iface.semantics_version != SEMANTICS_VERSION {
+                version_diags.push(InterfaceDiagnostic {
+                    message: format!(
+                        "unsupported authored physical interface semantics_version {} (expected \
+                         {SEMANTICS_VERSION})",
+                        authored_iface.semantics_version
+                    ),
+                    rule: "version".to_string(),
+                    ..Default::default()
+                });
+            }
+            let version_ok = version_diags.is_empty();
+            if !version_ok {
+                entries.push(InterfaceCheckEntry {
+                    key: "structure:version".to_string(),
+                    kind: EnumValue::from(
+                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+                    ),
+                    status: EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
+                    diagnostics: version_diags,
+                    ..Default::default()
+                });
+            }
+
+            authored_iface.identity = MessageField::some(identity.clone());
+
+            let boundary_ok = check_and_fill_authored_boundary(
+                authored_iface,
+                bounds,
+                &expected_groups,
+                &expected_ports,
+                &mut entries,
+            );
+            let (candidate, normalize_ok) = match normalize(authored_iface) {
+                Ok(norm) => (norm, true),
                 Err(err) => {
                     entries.push(violated_entry(
-                        "structure:validate",
+                        "structure:normalize",
                         InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
                         "structure",
                         err.to_string(),
                     ));
-                    false
+                    (authored_iface.clone(), false)
                 }
-            }
-        } else {
-            false
-        };
-        let guarantees_ok = check_local_guarantees(&candidate, &tree, &mut entries);
-        let ok = children_ok
-            && bindings_ok
-            && boundary_ok
-            && normalize_ok
-            && structure_ok
-            && guarantees_ok;
-        let summary = if ok {
-            "checked physical interface passed".to_string()
-        } else {
-            "checked physical interface failed; inspect report entries".to_string()
-        };
-        (candidate, ok, summary)
-    } else {
-        let candidate = PhysicalInterface {
-            format_version: FORMAT_VERSION,
-            semantics_version: SEMANTICS_VERSION,
-            identity: MessageField::some(identity.clone()),
-            outline: MessageField::some(proto_rect(bounds)),
-            port_groups: expected_groups,
-            ports: expected_ports,
-            ..Default::default()
-        };
-        let (candidate, normalize_ok) = match normalize(&candidate) {
-            Ok(norm) => (norm, true),
-            Err(err) => {
-                entries.push(violated_entry(
-                    "structure:normalize",
-                    InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
-                    "structure",
-                    err.to_string(),
-                ));
-                (candidate, false)
-            }
-        };
-        if checked_mode {
-            let structure_ok = if normalize_ok {
+            };
+            let structure_ok = if normalize_ok && version_ok {
                 match validate_structure(&candidate) {
                     Ok(()) => true,
                     Err(err) => {
@@ -1020,25 +1198,105 @@ fn run_emit(args: &[String]) -> Result<(), String> {
             } else {
                 false
             };
-            let ok = children_ok && bindings_ok && normalize_ok && structure_ok;
+            let guarantees_ok = check_local_guarantees(&candidate, &tree, &mut entries);
+            let ok = children_ok
+                && bindings_ok
+                && version_ok
+                && boundary_ok
+                && normalize_ok
+                && structure_ok
+                && guarantees_ok;
             let summary = if ok {
                 "checked physical interface passed".to_string()
             } else {
                 "checked physical interface failed; inspect report entries".to_string()
             };
             (candidate, ok, summary)
-        } else {
-            entries.push(InterfaceCheckEntry {
-                key: format!("legacy:{}", tree.library().top),
-                kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION),
-                status: EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_UNCHECKED),
+        }
+        AuthoredInput::Undecodable { error, .. } => {
+            entries.push(violated_entry(
+                "structure:decode",
+                InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+                "decode",
+                format!("failed to decode authored physical interface: {error}"),
+            ));
+            let base = PhysicalInterface {
+                format_version: FORMAT_VERSION,
+                semantics_version: SEMANTICS_VERSION,
+                identity: MessageField::some(identity.clone()),
+                outline: MessageField::some(proto_rect(bounds)),
+                port_groups: expected_groups,
+                ports: expected_ports,
                 ..Default::default()
-            });
+            };
+            let candidate = normalize(&base).unwrap_or(base);
             (
                 candidate,
                 false,
-                "unmigrated legacy projection (unchecked)".to_string(),
+                "checked physical interface failed; inspect report entries".to_string(),
             )
+        }
+        AuthoredInput::Absent => {
+            let candidate = PhysicalInterface {
+                format_version: FORMAT_VERSION,
+                semantics_version: SEMANTICS_VERSION,
+                identity: MessageField::some(identity.clone()),
+                outline: MessageField::some(proto_rect(bounds)),
+                port_groups: expected_groups,
+                ports: expected_ports,
+                ..Default::default()
+            };
+            let (candidate, normalize_ok) = match normalize(&candidate) {
+                Ok(norm) => (norm, true),
+                Err(err) => {
+                    entries.push(violated_entry(
+                        "structure:normalize",
+                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+                        "structure",
+                        err.to_string(),
+                    ));
+                    (candidate, false)
+                }
+            };
+            if checked_mode {
+                let structure_ok = if normalize_ok {
+                    match validate_structure(&candidate) {
+                        Ok(()) => true,
+                        Err(err) => {
+                            entries.push(violated_entry(
+                                "structure:validate",
+                                InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+                                "structure",
+                                err.to_string(),
+                            ));
+                            false
+                        }
+                    }
+                } else {
+                    false
+                };
+                let ok = children_ok && bindings_ok && normalize_ok && structure_ok;
+                let summary = if ok {
+                    "checked physical interface passed".to_string()
+                } else {
+                    "checked physical interface failed; inspect report entries".to_string()
+                };
+                (candidate, ok, summary)
+            } else {
+                entries.push(InterfaceCheckEntry {
+                    key: format!("legacy:{}", tree.library().top),
+                    kind: EnumValue::from(
+                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+                    ),
+                    status: EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_UNCHECKED),
+                    ..Default::default()
+                });
+                (
+                    candidate,
+                    false,
+                    "unmigrated legacy projection (unchecked)".to_string(),
+                )
+            }
         }
     };
 
@@ -1052,6 +1310,7 @@ fn run_emit(args: &[String]) -> Result<(), String> {
         summary,
         entries,
         candidate_digest,
+        bindings_digest,
         ..Default::default()
     };
 
@@ -1166,17 +1425,128 @@ fn run_validate(args: &[String]) -> Result<(), String> {
         ));
     }
 
-    // Verify direct child bindings against producer expectations, PDK descriptor
-    // digest, SchematicBindings, and candidate.identity.child_interfaces.
+    // Compute cell fingerprints once and discover all placed non-subcell
+    // child instances embedded in the parent's drawn Tree.
+    let prints = tree_fingerprints(&tree).map_err(|e| e.to_string())?;
+    let placed_scan = placed_child_instances(&tree, &prints);
+    if !placed_scan.duplicates.is_empty() {
+        return Err(format!(
+            "drawn cell `{}` for {} places duplicate non-subcell instance(s): {:?}",
+            tree.library().top,
+            pub_id.target_label,
+            placed_scan.duplicates
+        ));
+    }
+
+    // Verify `report.bindings_digest` against `--bindings`.
+    let actual_bindings_digest = bindings
+        .as_ref()
+        .map(|b| sha256_hex(&canonical_bindings_bytes(b)));
+    match actual_bindings_digest {
+        Some(actual) => {
+            if report.bindings_digest.is_empty() {
+                return Err(format!(
+                    "--bindings was supplied for {}, but report has empty bindings_digest",
+                    pub_id.target_label
+                ));
+            }
+            if report.bindings_digest != actual {
+                return Err(format!(
+                    "report bindings_digest {} for {} does not match supplied --bindings digest {}",
+                    report.bindings_digest, pub_id.target_label, actual
+                ));
+            }
+        }
+        None => {
+            if !report.bindings_digest.is_empty() {
+                return Err(format!(
+                    "report for {} records bindings_digest {}, so --bindings is required",
+                    pub_id.target_label, report.bindings_digest
+                ));
+            }
+            if !placed_scan.instances.is_empty() {
+                return Err(format!(
+                    "drawn cell `{}` for {} places non-subcell child instance(s), so --bindings \
+                     is required",
+                    tree.library().top,
+                    pub_id.target_label
+                ));
+            }
+        }
+    }
+
+    // Verify `SchematicBindings.instances` 1-to-1 against `tree`'s placed
+    // non-subcell instances and collect consumed `placed_fields` BEFORE
+    // validating child inputs.
+    let mut bound_field_by_inst: BTreeMap<&str, &str> = BTreeMap::new();
+    let mut placed_fields: BTreeSet<&str> = BTreeSet::new();
+    if let Some(b) = bindings.as_ref() {
+        for ib in &b.instances {
+            if bound_field_by_inst.contains_key(ib.name.as_str()) {
+                return Err(format!(
+                    "duplicate instance `{}` in SchematicBindings",
+                    ib.name
+                ));
+            }
+            if ib.child_field.is_empty() {
+                return Err(format!(
+                    "placed instance `{}` has an empty child_field in SchematicBindings",
+                    ib.name
+                ));
+            }
+            if !placed_scan.instances.contains_key(ib.name.as_str()) {
+                return Err(format!(
+                    "SchematicBindings instance `{}` is not placed as a non-subcell instance in \
+                     drawn cell `{}`",
+                    ib.name,
+                    tree.library().top
+                ));
+            }
+            bound_field_by_inst.insert(ib.name.as_str(), ib.child_field.as_str());
+            placed_fields.insert(ib.child_field.as_str());
+        }
+        for placed_name in placed_scan.instances.keys() {
+            if !bound_field_by_inst.contains_key(placed_name.as_str()) {
+                return Err(format!(
+                    "drawn cell `{}` places unexpected non-subcell instance `{placed_name}` not \
+                     declared in SchematicBindings",
+                    tree.library().top
+                ));
+            }
+        }
+    }
+
+    // Sort `--child` flags and reject duplicate fields even for unused children.
     children_raw.sort_by(|a, b| a.field.cmp(&b.field));
     for pair in children_raw.windows(2) {
         if pair[0].field == pair[1].field {
             return Err(format!("--child gives field `{}` twice", pair[0].field));
         }
     }
-    let mut expected_children: Vec<ChildInterfaceDigest> = Vec::with_capacity(children_raw.len());
-    for child in &children_raw {
-        let (_, actual_digest) = validate_checked_child(child, &pub_id.pdk, &pdk_rules_digest)?;
+
+    let supplied_fields: BTreeSet<&str> = children_raw.iter().map(|c| c.field.as_str()).collect();
+    for (&inst_name, &child_field) in &bound_field_by_inst {
+        if !supplied_fields.contains(child_field) {
+            return Err(format!(
+                "placed instance `{inst_name}` requires child field `{child_field}`, which was \
+                 omitted from validate inputs"
+            ));
+        }
+    }
+
+    // Filter to consumed child fields only, then validate each consumed child
+    // and cross-check candidate `child_interfaces` and embedded subtrees.
+    let consumed_children: Vec<&ChildInput> = children_raw
+        .iter()
+        .filter(|c| placed_fields.contains(c.field.as_str()))
+        .collect();
+    let mut expected_children: Vec<ChildInterfaceDigest> =
+        Vec::with_capacity(consumed_children.len());
+    let mut validated_children: HashMap<&str, (String, String)> = HashMap::new();
+    for child in &consumed_children {
+        let (top_cell, actual_digest, expected_cell_fp) =
+            validate_checked_child(child, &pub_id.pdk, &pdk_rules_digest)?;
+        validated_children.insert(child.field.as_str(), (top_cell, expected_cell_fp));
         expected_children.push(ChildInterfaceDigest {
             field: child.field.clone(),
             target_label: child.target_label.clone(),
@@ -1191,34 +1561,27 @@ fn run_validate(args: &[String]) -> Result<(), String> {
         ));
     }
 
-    if let Some(b) = bindings.as_ref() {
-        let supplied_fields: BTreeSet<&str> =
-            children_raw.iter().map(|c| c.field.as_str()).collect();
-        let mut placed_fields: BTreeSet<&str> = BTreeSet::new();
-        for ib in &b.instances {
-            if ib.child_field.is_empty() {
-                return Err(format!(
-                    "placed instance `{}` has an empty child_field in SchematicBindings",
-                    ib.name
-                ));
-            }
-            placed_fields.insert(ib.child_field.as_str());
-            if !supplied_fields.contains(ib.child_field.as_str()) {
-                return Err(format!(
-                    "placed instance `{}` requires child field `{}`, which was omitted from \
-                     validate inputs",
-                    ib.name, ib.child_field
-                ));
-            }
+    for (inst_name, embedded) in &placed_scan.instances {
+        let child_field = bound_field_by_inst.get(inst_name.as_str()).ok_or_else(|| {
+            format!("placed instance `{inst_name}` is not bound in SchematicBindings")
+        })?;
+        let (expected_top_cell, expected_cell_fp) =
+            validated_children.get(child_field).ok_or_else(|| {
+                format!("placed instance `{inst_name}` requires validated field `{child_field}`")
+            })?;
+        if &embedded.cell_name != expected_top_cell {
+            return Err(format!(
+                "placed instance `{inst_name}` embeds cell `{}` in drawn tree, but validated \
+                 child field `{child_field}` expects top cell `{expected_top_cell}`",
+                embedded.cell_name
+            ));
         }
-        for child in &children_raw {
-            if !placed_fields.contains(child.field.as_str()) {
-                return Err(format!(
-                    "supplied child field `{}` is not referenced by any instance in \
-                     SchematicBindings",
-                    child.field
-                ));
-            }
+        if &embedded.cell_fingerprint != expected_cell_fp {
+            return Err(format!(
+                "placed instance `{inst_name}` embeds cell `{}` with fingerprint {}, but \
+                 validated child field `{child_field}` expects cell_fingerprint {expected_cell_fp}",
+                embedded.cell_name, embedded.cell_fingerprint
+            ));
         }
     }
 

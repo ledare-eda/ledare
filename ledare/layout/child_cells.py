@@ -131,6 +131,20 @@ def _validate_child_interface(
         raise LayoutError(f"{_label_of(child)}: {err}") from err
 
 
+def _validate_attached_interface(child: ChildCell) -> None:
+    """Whenever `physical_interface` or `expected_identity` is attached to
+    `child`, requires BOTH to be present and validates via Rust (never
+    self-deriving expectations)."""
+    if child.physical_interface is None and child.expected_identity is None:
+        return
+    if child.expected_identity is None:
+        raise LayoutError(
+            f"{_label_of(child)}: PhysicalInterface was provided without a "
+            "producer-supplied expected_identity"
+        )
+    _validate_child_interface(child, child.expected_identity)
+
+
 @dataclass(frozen=True)
 class ChildCell:
     """The cells that a child's layout drew: `library`, whose top cell is
@@ -315,8 +329,6 @@ class ChildCells:
         block: Block,
         pdk: Pdk,
         child: ChildCell,
-        *,
-        strict_interface: bool,
     ) -> Cell:
         if child.library.pdk != pdk.name:
             raise LayoutError(
@@ -332,23 +344,7 @@ class ChildCells:
                 f"parameters, from {_label_of(child)}, are of {child.library.top}, "
                 f"not of {block.name}, the module that the schematic made"
             )
-        if strict_interface and child.physical_interface is not None:
-            if child.expected_identity is not None:
-                _validate_child_interface(child, child.expected_identity)
-            else:
-                made = self._made_of(child)
-                iface = child.physical_interface
-                target = child.target_label or iface.identity.target_label
-                expected = physical_interface_pb2.ExpectedInterfaceIdentity(
-                    target_label=target,
-                    pdk=pdk.name,
-                    interface_digest=_physical_interface.interface_digest(
-                        iface.SerializeToString(deterministic=True)
-                    ),
-                    top_cell=block.name,
-                    cell_fingerprint=made.fingerprint(),
-                )
-                _validate_child_interface(child, expected)
+        _validate_attached_interface(child)
         return self._made_of(child)
 
     def of_field(self, name: str, field: str, block: Block, pdk: Pdk) -> Cell:
@@ -360,7 +356,7 @@ class ChildCells:
             raise LayoutError(
                 f"{name} ({block.name}): no child binding is given for field `{field}`"
             )
-        return self._check_child_matches(name, block, pdk, child, strict_interface=True)
+        return self._check_child_matches(name, block, pdk, child)
 
     def cell(
         self,
@@ -391,9 +387,7 @@ class ChildCells:
         child = self._cells.get(key)
         if child is None:
             raise LayoutError(self._missing(name, block, origin))
-        return self._check_child_matches(
-            name, block, pdk, child, strict_interface=False
-        )
+        return self._check_child_matches(name, block, pdk, child)
 
     def of_module(
         self,
@@ -423,22 +417,7 @@ class ChildCells:
                     f"{_label_of(child)}, are of {child.library.top}, not of "
                     f"{module}"
                 )
-            if child.physical_interface is not None:
-                if child.expected_identity is not None:
-                    _validate_child_interface(child, child.expected_identity)
-                else:
-                    made = self._made_of(child)
-                    iface = child.physical_interface
-                    expected = physical_interface_pb2.ExpectedInterfaceIdentity(
-                        target_label=child.target_label or iface.identity.target_label,
-                        pdk=pdk,
-                        interface_digest=_physical_interface.interface_digest(
-                            iface.SerializeToString(deterministic=True)
-                        ),
-                        top_cell=module,
-                        cell_fingerprint=made.fingerprint(),
-                    )
-                    _validate_child_interface(child, expected)
+            _validate_attached_interface(child)
             return child
 
         candidates = [c for c in self if c.library.top == module]
@@ -465,6 +444,8 @@ class ChildCells:
                 f"{_label_of(first)}, are drawn on {first.library.pdk}, not on "
                 f"{pdk}"
             )
+        for candidate in candidates:
+            _validate_attached_interface(candidate)
         return first
 
     def _missing(self, name: str, block: Block, origin: Origin) -> str:
@@ -679,18 +660,21 @@ def _child_layouts_agree(a: ChildLayout, b: ChildLayout) -> bool:
 
 def _declared(children: tuple[ChildLayout, ...]) -> _Choose:
     """The layout of the one of `children`, declared by the parent's
-    target, that draws an instance placed by the parent (`drawn`). Uses
-    `Block.child_fields` directly when present, falling back to generator and
-    parameter-equality matching only for hand-crafted blocks without
-    `child_fields`."""
+    target, that draws an instance placed by the parent (`drawn`). When
+    `Block.child_fields` names an instance's field, looks up that exact
+    declared field and returns `None` if it is missing (never substituting
+    another target). Generator and parameter-equality matching applies strictly
+    to occurrences where `declared_field` is `None`."""
     by_field = {c.field: c for c in children}
 
     def choose(parent: Block, instance: str, child: Block) -> _Chosen | None:
         origin = child.origin
         assert origin is not None
         declared_field = parent.child_fields.get(instance)
-        if declared_field is not None and declared_field in by_field:
-            chosen = by_field[declared_field]
+        if declared_field is not None:
+            chosen = by_field.get(declared_field)
+            if chosen is None:
+                return None
             if chosen.layout.schematic is not origin.generator:
                 raise ValueError(
                     f"{instance} ({child.name}), bound to child field "
@@ -735,15 +719,11 @@ def _declared(children: tuple[ChildLayout, ...]) -> _Choose:
             found = held
         chosen = found[0]
         field = (
-            declared_field
-            if declared_field is not None
-            else (
-                chosen.field
-                if len(found) == 1
-                and given is not None
-                and getattr(given, chosen.field, None) == origin.parameters
-                else None
-            )
+            chosen.field
+            if len(found) == 1
+            and given is not None
+            and getattr(given, chosen.field, None) == origin.parameters
+            else None
         )
         return _Chosen(
             chosen.layout,

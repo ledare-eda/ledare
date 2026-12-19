@@ -500,30 +500,11 @@ impl Children {
                     physical_interface::validate_child_interface(iface, tree, expected)
                         .map_err(|e| format!("{instance} ({label}): {e}"))?;
                 }
-                (Some(iface), None) => {
-                    let tree = self
-                        .tree(at)
-                        .map_err(|e| format!("{instance} ({label}): {e}"))?;
-                    let fp = physical_interface::top_cell_fingerprint(tree)
-                        .map_err(|e| format!("{instance} ({label}): {e}"))?;
-                    let expected = ExpectedInterfaceIdentity {
-                        target_label: if binding.target_label.is_empty() {
-                            iface
-                                .identity
-                                .as_option()
-                                .map(|id| id.target_label.clone())
-                                .unwrap_or_default()
-                        } else {
-                            binding.target_label.clone()
-                        },
-                        pdk: pdk.to_string(),
-                        interface_digest: physical_interface::interface_digest(iface),
-                        top_cell: module.to_string(),
-                        cell_fingerprint: fp,
-                        ..Default::default()
-                    };
-                    physical_interface::validate_child_interface(iface, tree, &expected)
-                        .map_err(|e| format!("{instance} ({label}): {e}"))?;
+                (Some(_), None) => {
+                    return Err(format!(
+                        "{instance} ({label}): PhysicalInterface was provided without a \
+                         producer-supplied ExpectedInterfaceIdentity"
+                    ));
                 }
                 (None, Some(_)) => {
                     return Err(format!(
@@ -567,39 +548,66 @@ impl Children {
                 sources.join(" and from ")
             ));
         }
-        // Check semantic agreement across bound candidates with identical geometry.
-        if let Some(candidates) = self.module_candidates.get(module)
-            && candidates.len() > 1
-        {
-            let mut baseline_idx: Option<usize> = None;
-            let mut baseline_bytes: Option<Option<Vec<u8>>> = None;
-            for &idx in candidates {
-                let cand_bytes = match self.children[idx].interface() {
-                    Some(iface) => Some(
-                        physical_interface::canonical_public_bytes(iface)
-                            .map_err(|e| format!("{name} ({}): {e}", self.children[idx].label()))?,
-                    ),
-                    None => None,
-                };
-                match (&baseline_idx, &baseline_bytes) {
-                    (None, None) => {
-                        baseline_idx = Some(idx);
-                        baseline_bytes = Some(cand_bytes);
+        let check_expectation_pair = |idx: usize| -> Result<(), String> {
+            if let Some(binding) = &self.children[idx].binding {
+                let label = self.children[idx].label();
+                match (binding.interface.as_ref(), binding.expected.as_ref()) {
+                    (Some(_), None) => {
+                        return Err(format!(
+                            "{name} ({label}): PhysicalInterface was provided without a \
+                             producer-supplied ExpectedInterfaceIdentity"
+                        ));
                     }
-                    (Some(base), Some(base_bytes)) => {
-                        if base_bytes != &cand_bytes {
-                            return Err(format!(
-                                "{name}: the physical interfaces given of its module, {module}, \
-                                 differ between {} and {}: bind by child field instead of \
-                                 unqualified module lookup",
-                                self.children[*base].label(),
-                                self.children[idx].label()
-                            ));
-                        }
+                    (None, Some(_)) => {
+                        return Err(format!(
+                            "{name} ({label}): expected interface identity was provided without a \
+                             PhysicalInterface"
+                        ));
                     }
-                    _ => unreachable!(),
+                    _ => {}
                 }
             }
+            Ok(())
+        };
+        // Check semantic agreement across bound candidates with identical geometry.
+        if let Some(candidates) = self.module_candidates.get(module) {
+            for &idx in candidates {
+                check_expectation_pair(idx)?;
+            }
+            if candidates.len() > 1 {
+                let mut baseline_idx: Option<usize> = None;
+                let mut baseline_bytes: Option<Option<Vec<u8>>> = None;
+                for &idx in candidates {
+                    let cand_bytes = match self.children[idx].interface() {
+                        Some(iface) => {
+                            Some(physical_interface::canonical_public_bytes(iface).map_err(
+                                |e| format!("{name} ({}): {e}", self.children[idx].label()),
+                            )?)
+                        }
+                        None => None,
+                    };
+                    match (&baseline_idx, &baseline_bytes) {
+                        (None, None) => {
+                            baseline_idx = Some(idx);
+                            baseline_bytes = Some(cand_bytes);
+                        }
+                        (Some(base), Some(base_bytes)) => {
+                            if base_bytes != &cand_bytes {
+                                return Err(format!(
+                                    "{name}: the physical interfaces given of its module, \
+                                     {module}, differ between {} and {}: bind by child field \
+                                     instead of unqualified module lookup",
+                                    self.children[*base].label(),
+                                    self.children[idx].label()
+                                ));
+                            }
+                        }
+                        _ => unreachable!(),
+                    }
+                }
+            }
+        } else {
+            check_expectation_pair(first)?;
         }
         let child = &self.children[first];
         if child.pdk != pdk {

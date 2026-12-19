@@ -1107,11 +1107,93 @@ pub fn proto_rect(rect: Rect) -> ProtoRect {
 
 /// Top cell (cell 0) deterministic fingerprint via `cell_fingerprint::fingerprints`.
 pub fn top_cell_fingerprint(tree: &Tree) -> Result<String, InterfaceError> {
-    let prints = cell_fingerprint::fingerprints(tree).map_err(InterfaceError::Fingerprint)?;
+    let prints = tree_fingerprints(tree)?;
     prints
         .into_iter()
         .next()
         .ok_or_else(|| InterfaceError::Malformed("tree has no top cell".to_string()))
+}
+
+/// Computes deterministic bottom-up fingerprints for every cell in `tree` once.
+pub fn tree_fingerprints(tree: &Tree) -> Result<Vec<String>, InterfaceError> {
+    cell_fingerprint::fingerprints(tree).map_err(InterfaceError::Fingerprint)
+}
+
+/// One direct placed non-subcell child instance embedded in a parent's drawn
+/// [`Tree`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EmbeddedChildInstance {
+    pub cell_name: String,
+    pub cell_fingerprint: String,
+}
+
+/// Result of walking cell `0`'s placed non-subcell child instances in a
+/// [`Tree`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlacedChildInstances {
+    /// Map from placed non-subcell instance name to embedded cell name and
+    /// bottom-up subtree fingerprint.
+    pub instances: BTreeMap<String, EmbeddedChildInstance>,
+    /// Sorted unique instance names encountered more than once across subcells.
+    pub duplicates: Vec<String>,
+}
+
+/// Walks cell `0`'s placed non-subcell instances in `tree`, recursing only into
+/// `Geometry` cells marked `subcell == true`, handling `ExternalGds` (and unset
+/// cell bodies) without panicking, and detecting duplicate placed non-subcell
+/// instance names.
+///
+/// `fingerprints` must be computed once from `tree` via [`tree_fingerprints`].
+pub fn placed_child_instances(tree: &Tree, fingerprints: &[String]) -> PlacedChildInstances {
+    let mut instances: BTreeMap<String, EmbeddedChildInstance> = BTreeMap::new();
+    let mut duplicates: Vec<String> = Vec::new();
+    if tree.cells().is_empty() {
+        return PlacedChildInstances {
+            instances,
+            duplicates,
+        };
+    }
+
+    let mut stack: Vec<(usize, usize)> = vec![(0, 0)];
+    while let Some((cell_idx, next_idx)) = stack.last_mut() {
+        let cur_cell = *cell_idx;
+        if !matches!(tree.message(cur_cell).body, Some(cell::Body::Geometry(_))) {
+            stack.pop();
+            continue;
+        }
+        let placed = &tree.cells()[cur_cell].instances;
+        let Some(inst) = placed.get(*next_idx) else {
+            stack.pop();
+            continue;
+        };
+        *next_idx += 1;
+        let child_idx = inst.cell;
+        let is_subcell = matches!(
+            &tree.message(child_idx).body,
+            Some(cell::Body::Geometry(geom)) if geom.subcell
+        );
+        if is_subcell {
+            stack.push((child_idx, 0));
+        } else if instances.contains_key(&inst.name) {
+            if !duplicates.contains(&inst.name) {
+                duplicates.push(inst.name.clone());
+            }
+        } else {
+            instances.insert(
+                inst.name.clone(),
+                EmbeddedChildInstance {
+                    cell_name: tree.name(child_idx).to_string(),
+                    cell_fingerprint: fingerprints.get(child_idx).cloned().unwrap_or_default(),
+                },
+            );
+        }
+    }
+
+    duplicates.sort();
+    PlacedChildInstances {
+        instances,
+        duplicates,
+    }
 }
 
 fn known_axis(value: EnumValue<Axis>) -> Option<Axis> {
