@@ -186,6 +186,7 @@ rust_library(
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/layout/model:child_cells_rust",
         "//ledare/layout/model:part_rust_proto",
+        "//ledare/layout/model:physical_interface_rust",
         "//ledare/layout/model:tech_rust",
         "//ledare/layout/rows:placement_rust_proto",
         "//ledare/layout/rows:stated_parameters",
@@ -208,7 +209,6 @@ rust_test(
     deps = [
         "//ledare/layout:physical_interface_rust_proto",
         "//ledare/layout/model:cell_tree_rust",
-        "//ledare/layout/model:physical_interface_rust",
     ],
 )
 

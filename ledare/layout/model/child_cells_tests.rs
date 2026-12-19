@@ -98,7 +98,7 @@ fn kept(given: Vec<Vec<u8>>) -> usize {
 fn a_child_given_twice_is_kept_once_and_found_by_its_module() {
     // child_cells_test.py's ChildCellsTest.test_a_row_of_cells_finds_a_cell_by_its_module,
     // its finding by the module (F-1b).
-    let children = Children::new([
+    let mut children = Children::new([
         child("inv", 1, "sky130A", "//b:inv's layout"),
         child("inv", 1, "sky130A", "//b:inv's layout"),
         // The same library from another source: another child, as the
@@ -131,7 +131,7 @@ fn the_child_found_by_its_module_holds_the_library_given() {
     ] {
         let mut given = vec![child("stage", 1, "gf180mcuD", "//test:stage's layout")];
         given.extend((sources.iter()).map(|&source| child("stage_x2", 2, "gf180mcuD", source)));
-        let children = Children::new(given);
+        let mut children = Children::new(given);
         assert_eq!(children.len(), 1 + sources.len(), "{sources:?}");
         let found = (children.of_module("X2", "stage_x2", "gf180mcuD")).expect("found");
         assert_eq!(children.child(found).source(), sources[0]);
@@ -149,7 +149,7 @@ fn a_module_of_no_cells_two_different_or_of_another_pdk_is_refused_in_the_python
     // child_cells_test.py's ChildCellsTest.test_what_finding_a_cell_by_its_module_refuses,
     // and the refusal of ChildCellsTest.test_a_declared_child_that_draws_a_placed_module_again
     // (F-1b).
-    let children = Children::new([
+    let mut children = Children::new([
         child("inv", 1, "sky130A", "//b:inv's layout"),
         child("inv", 2, "sky130A", "//c:inv's layout"),
         child("buf", 1, "gf180mcuD", "//b:buf's layout"),
@@ -336,7 +336,7 @@ fn many_children_are_kept_and_found_by_their_key() {
         .chain((0..N).map(|at| child("inv", 1, "sky130A", &format!("//s{at}:inv's layout"))))
         .collect();
     COMPARED.with(|compared| compared.set(0));
-    let children = Children::new(given);
+    let mut children = Children::new(given);
     for at in 0..N {
         children
             .of_module("X", &format!("m{at}"), "sky130A")
@@ -561,7 +561,7 @@ fn of_module_succeeds_for_aliases_with_identical_geometry_and_public_semantics()
         },
     );
 
-    let children = Children::new([c1, c2]);
+    let mut children = Children::new([c1, c2]);
     // Both kept as distinct field bindings, and unqualified module lookup
     // succeeds because geometry and canonical public semantics match.
     assert_eq!(children.len(), 2);
@@ -790,4 +790,160 @@ fn of_field_and_of_module_reject_interface_without_expected_identity() {
         .of_module("XA", "inv_no_exp", "sky130A")
         .expect_err("of_module must reject ExpectedInterfaceIdentity without PhysicalInterface");
     assert!(err.contains("PhysicalInterface"), "{err}");
+}
+
+#[test]
+fn of_module_and_of_field_reject_mutated_checked_interface_and_stale_pdk_rules() {
+    use cell_rust_proto::ledare::{ExternalGds, Pin};
+    use physical_interface_rust_proto::ledare::ConnectForm;
+
+    let bytes = library("inv_checked", 10, "sky130A");
+    let (iface_valid, exp_valid) =
+        checked_iface_for(&bytes, "@@//pkg:inv", ConnectForm::CONNECT_FORM_ALL_OF);
+
+    // 1. Mutate `can_leave_open` while retaining the original ExpectedInterfaceIdentity.
+    let mut mutated_iface = iface_valid.clone();
+    mutated_iface.ports[0].can_leave_open = true;
+
+    let mutated = Child::with_binding(
+        Tree::decoded(&bytes).unwrap(),
+        bytes.clone(),
+        "@@//pkg:inv's layout".to_string(),
+        ChildBinding {
+            field: "stage".to_string(),
+            target_label: "@@//pkg:inv".to_string(),
+            interface: Some(mutated_iface),
+            expected: Some(exp_valid.clone()),
+        },
+    );
+    let mut children = Children::new([mutated]);
+    let err = children
+        .of_field("XA", "stage", "inv_checked", "sky130A")
+        .expect_err("of_field must reject mutated checked interface");
+    assert!(err.contains("interface_digest"), "{err}");
+    let err = children
+        .of_module("XA", "inv_checked", "sky130A")
+        .expect_err("unqualified of_module must also reject mutated checked interface");
+    assert!(err.contains("interface_digest"), "{err}");
+
+    // 2. When two candidates share geometry and one has a mutated interface,
+    //    unqualified of_module validates EVERY candidate and rejects it.
+    let (iface_a, exp_a) =
+        checked_iface_for(&bytes, "@@//pkg:inv_a", ConnectForm::CONNECT_FORM_ALL_OF);
+    let good_cand = Child::with_binding(
+        Tree::decoded(&bytes).unwrap(),
+        bytes.clone(),
+        "@@//pkg:inv_a's layout".to_string(),
+        ChildBinding {
+            field: "a".to_string(),
+            target_label: "@@//pkg:inv_a".to_string(),
+            interface: Some(iface_a),
+            expected: Some(exp_a),
+        },
+    );
+    let (mut bad_b_iface, exp_b) =
+        checked_iface_for(&bytes, "@@//pkg:inv_b", ConnectForm::CONNECT_FORM_ALL_OF);
+    bad_b_iface.ports[0].can_leave_open = true;
+    let bad_cand = Child::with_binding(
+        Tree::decoded(&bytes).unwrap(),
+        bytes.clone(),
+        "@@//pkg:inv_b's layout".to_string(),
+        ChildBinding {
+            field: "b".to_string(),
+            target_label: "@@//pkg:inv_b".to_string(),
+            interface: Some(bad_b_iface),
+            expected: Some(exp_b),
+        },
+    );
+    let mut mixed_children = Children::new([good_cand, bad_cand]);
+    let err = mixed_children
+        .of_module("XA", "inv_checked", "sky130A")
+        .expect_err("of_module must validate every matching candidate");
+    assert!(err.contains("interface_digest"), "{err}");
+
+    // 3. Stale pdk_rules_digest is rejected by both of_field and of_module when
+    //    active PDK descriptor digest is configured on Children.
+    let valid_child = Child::with_binding(
+        Tree::decoded(&bytes).unwrap(),
+        bytes.clone(),
+        "@@//pkg:inv's layout".to_string(),
+        ChildBinding {
+            field: "stage".to_string(),
+            target_label: "@@//pkg:inv".to_string(),
+            interface: Some(iface_valid.clone()),
+            expected: Some(exp_valid),
+        },
+    );
+    let mut pdk_checked = Children::new([valid_child]);
+    let matching_pdk_digest = iface_valid
+        .identity
+        .as_option()
+        .unwrap()
+        .pdk_rules_digest
+        .clone();
+    pdk_checked.set_pdk_rules_digest(matching_pdk_digest);
+    assert_eq!(
+        pdk_checked.of_field("XA", "stage", "inv_checked", "sky130A"),
+        Ok(0)
+    );
+    assert_eq!(pdk_checked.of_module("XA", "inv_checked", "sky130A"), Ok(0));
+
+    pdk_checked.set_pdk_rules_digest(physical_interface::sha256_hex(b"modified-pdk"));
+    let err = pdk_checked
+        .of_field("XA", "stage", "inv_checked", "sky130A")
+        .expect_err("of_field must reject stale pdk_rules_digest");
+    assert!(err.contains("pdk_rules_digest"), "{err}");
+    let err = pdk_checked
+        .of_module("XA", "inv_checked", "sky130A")
+        .expect_err("of_module must reject stale pdk_rules_digest");
+    assert!(err.contains("pdk_rules_digest"), "{err}");
+
+    // 4. Unqualified of_module also refuses ExternalGds projections.
+    let ext_lib = Library {
+        cells: vec![Cell {
+            name: "ext_mod".to_string(),
+            body: Some(cell::Body::ExternalGds(Box::new(ExternalGds {
+                gds: b"EXT_GDS".to_vec(),
+                cell: "ext_mod".to_string(),
+                pins: vec![Pin {
+                    net: "y".to_string(),
+                    layer: "m2".to_string(),
+                    rect: buffa::MessageField::some(Rect {
+                        x0: 0,
+                        y0: 0,
+                        x1: 100,
+                        y1: 100,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        top: "ext_mod".to_string(),
+        pdk: "sky130A".to_string(),
+        ..Default::default()
+    };
+    let ext_bytes = ext_lib.encode_to_vec();
+    let ext_tree = Tree::read(ext_bytes.clone()).unwrap();
+    let (ext_iface, _) =
+        physical_interface::project_external_gds(&ext_tree, "@@//ext:mod", "sky130A").unwrap();
+    let ext_exp = physical_interface::expected_identity_of(&ext_iface).unwrap();
+    let ext_child = Child::with_binding(
+        Tree::decoded(&ext_bytes).unwrap(),
+        ext_bytes,
+        "@@//ext:mod's layout".to_string(),
+        ChildBinding {
+            field: "ext".to_string(),
+            target_label: "@@//ext:mod".to_string(),
+            interface: Some(ext_iface),
+            expected: Some(ext_exp),
+        },
+    );
+    let mut ext_children = Children::new([ext_child]);
+    let err = ext_children
+        .of_module("XE", "ext_mod", "sky130A")
+        .expect_err("unqualified of_module must refuse ExternalGds projection");
+    assert!(err.contains("unchecked"), "{err}");
 }

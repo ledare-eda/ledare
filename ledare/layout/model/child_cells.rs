@@ -238,6 +238,9 @@ pub struct Children {
     module_candidates: HashMap<String, Vec<usize>>,
     /// Children indexed by their schematic parameter `field`.
     by_field: HashMap<String, Vec<usize>>,
+    /// Optional SHA-256 hex digest of the active PDK descriptor; when set,
+    /// checked child interfaces must match this `pdk_rules_digest`.
+    pdk_rules_digest: Option<String>,
 }
 
 impl Children {
@@ -354,7 +357,19 @@ impl Children {
             modules,
             module_candidates,
             by_field,
+            pdk_rules_digest: None,
         }
+    }
+
+    /// Sets the active PDK descriptor digest (`pdk_rules_digest`) that checked
+    /// child interfaces are held to during validation.
+    pub fn set_pdk_rules_digest(&mut self, digest: String) {
+        self.pdk_rules_digest = Some(digest);
+    }
+
+    /// Active PDK descriptor digest (`pdk_rules_digest`), if configured.
+    pub fn pdk_rules_digest(&self) -> Option<&str> {
+        self.pdk_rules_digest.as_deref()
     }
 
     /// The children, each once, in the order given.
@@ -494,11 +509,17 @@ impl Children {
             }
             match (binding.interface.as_ref(), binding.expected.as_ref()) {
                 (Some(iface), Some(expected)) => {
+                    let expected_pdk_digest = self.pdk_rules_digest.clone();
                     let tree = self
                         .tree(at)
                         .map_err(|e| format!("{instance} ({label}): {e}"))?;
-                    physical_interface::validate_child_interface(iface, tree, expected)
-                        .map_err(|e| format!("{instance} ({label}): {e}"))?;
+                    physical_interface::validate_child_interface(
+                        iface,
+                        tree,
+                        expected,
+                        expected_pdk_digest.as_deref(),
+                    )
+                    .map_err(|e| format!("{instance} ({label}): {e}"))?;
                 }
                 (Some(_), None) => {
                     return Err(format!(
@@ -518,18 +539,10 @@ impl Children {
         Ok(())
     }
 
-    /// Where the cells given of instance `name`'s module, `module`, on the
-    /// PDK named `pdk`, stand among the children, found by the module's
-    /// name, their library's top, as a row of cells finds them
-    /// (the old `ChildCells.of_module`): refused, in the Python's LayoutError's
-    /// words, where none are given, where two given differ, as a layout
-    /// holds one cell of a name, or where they are drawn on another PDK.
-    ///
-    /// Additionally, when multiple bound children share the same module and
-    /// byte-identical geometry, verifies via canonical public interface
-    /// comparison that they agree on resolved public semantics; if not,
-    /// refuses the unqualified lookup naming competing target labels.
-    pub fn of_module(&self, name: &str, module: &str, pdk: &str) -> Result<usize, String> {
+    /// Read-only lookup of the child index for `module` on `pdk` (mirroring
+    /// [`Children::binding_of_field`]), for callers that read already-validated
+    /// placed cells with an immutable borrow.
+    pub fn binding_of_module(&self, name: &str, module: &str, pdk: &str) -> Result<usize, String> {
         let found = self.modules.get(module).map_or(&[][..], Vec::as_slice);
         let Some(&first) = found.first() else {
             return Err(format!(
@@ -548,75 +561,105 @@ impl Children {
                 sources.join(" and from ")
             ));
         }
-        let check_expectation_pair = |idx: usize| -> Result<(), String> {
-            if let Some(binding) = &self.children[idx].binding {
-                let label = self.children[idx].label();
-                match (binding.interface.as_ref(), binding.expected.as_ref()) {
-                    (Some(_), None) => {
-                        return Err(format!(
-                            "{name} ({label}): PhysicalInterface was provided without a \
-                             producer-supplied ExpectedInterfaceIdentity"
-                        ));
-                    }
-                    (None, Some(_)) => {
-                        return Err(format!(
-                            "{name} ({label}): expected interface identity was provided without a \
-                             PhysicalInterface"
-                        ));
-                    }
-                    _ => {}
-                }
-            }
-            Ok(())
-        };
-        // Check semantic agreement across bound candidates with identical geometry.
-        if let Some(candidates) = self.module_candidates.get(module) {
-            for &idx in candidates {
-                check_expectation_pair(idx)?;
-            }
-            if candidates.len() > 1 {
-                let mut baseline_idx: Option<usize> = None;
-                let mut baseline_bytes: Option<Option<Vec<u8>>> = None;
-                for &idx in candidates {
-                    let cand_bytes = match self.children[idx].interface() {
-                        Some(iface) => {
-                            Some(physical_interface::canonical_public_bytes(iface).map_err(
-                                |e| format!("{name} ({}): {e}", self.children[idx].label()),
-                            )?)
-                        }
-                        None => None,
-                    };
-                    match (&baseline_idx, &baseline_bytes) {
-                        (None, None) => {
-                            baseline_idx = Some(idx);
-                            baseline_bytes = Some(cand_bytes);
-                        }
-                        (Some(base), Some(base_bytes)) => {
-                            if base_bytes != &cand_bytes {
-                                return Err(format!(
-                                    "{name}: the physical interfaces given of its module, \
-                                     {module}, differ between {} and {}: bind by child field \
-                                     instead of unqualified module lookup",
-                                    self.children[*base].label(),
-                                    self.children[idx].label()
-                                ));
-                            }
-                        }
-                        _ => unreachable!(),
-                    }
-                }
-            }
-        } else {
-            check_expectation_pair(first)?;
+        if let Some(candidates) = self.module_candidates.get(module)
+            && candidates.len() > 1
+        {
+            self.check_public_agreement(name, module, candidates)?;
         }
         let child = &self.children[first];
         if child.pdk != pdk {
             return Err(format!(
                 "{name} ({module}): the cells given of it, from {}, are drawn on {}, not on \
                  {pdk}",
-                child.source(),
+                child.label(),
                 child.pdk
             ));
+        }
+        Ok(first)
+    }
+
+    fn check_public_agreement(
+        &self,
+        name: &str,
+        module: &str,
+        candidates: &[usize],
+    ) -> Result<(), String> {
+        let mut baseline_idx: Option<usize> = None;
+        let mut baseline_bytes: Option<Option<Vec<u8>>> = None;
+        for &idx in candidates {
+            let cand_bytes = match self.children[idx].interface() {
+                Some(iface) => Some(
+                    physical_interface::canonical_public_bytes(iface)
+                        .map_err(|e| format!("{name} ({}): {e}", self.children[idx].label()))?,
+                ),
+                None => None,
+            };
+            match (&baseline_idx, &baseline_bytes) {
+                (None, None) => {
+                    baseline_idx = Some(idx);
+                    baseline_bytes = Some(cand_bytes);
+                }
+                (Some(base), Some(base_bytes)) => {
+                    if base_bytes != &cand_bytes {
+                        return Err(format!(
+                            "{name}: the physical interfaces given of its module, {module}, \
+                             differ between {} and {}: bind by child field instead of unqualified \
+                             module lookup",
+                            self.children[*base].label(),
+                            self.children[idx].label()
+                        ));
+                    }
+                }
+                _ => unreachable!(),
+            }
+        }
+        Ok(())
+    }
+
+    /// Where the cells given of instance `name`'s module, `module`, on the
+    /// PDK named `pdk`, stand among the children, found by the module's
+    /// name, their library's top, as a row of cells finds them
+    /// (the old `ChildCells.of_module`): refused, in the Python's LayoutError's
+    /// words, where none are given, where two given differ, as a layout
+    /// holds one cell of a name, or where they are drawn on another PDK.
+    ///
+    /// Validates every matching candidate via [`Children::validate_binding`]
+    /// (checking PDK, module, target label, `(PhysicalInterface,
+    /// ExpectedInterfaceIdentity)` pairing, checked interface contents, PDK
+    /// rules digest, and `ExternalGds` refusal) and, when multiple bound
+    /// candidates share the same module and byte-identical geometry, verifies
+    /// via canonical public interface comparison that they agree on resolved
+    /// public semantics; if not, refuses the unqualified lookup naming
+    /// competing target labels.
+    pub fn of_module(&mut self, name: &str, module: &str, pdk: &str) -> Result<usize, String> {
+        let found = self.modules.get(module).map_or(&[][..], Vec::as_slice);
+        let Some(&first) = found.first() else {
+            return Err(format!(
+                "{name}: no cells of its module, {module}, are given. A layout places a block as \
+                 the cell that the block's own layout drew, given to it as data, found by its \
+                 module's name in a row of cells: name the block's target in the parent's \
+                 `children` (ledare_block), whose layout's cells the build then gives the \
+                 parent's layout"
+            ));
+        };
+        if found.len() > 1 {
+            let sources: Vec<&str> = found.iter().map(|&at| self.children[at].source()).collect();
+            return Err(format!(
+                "{name}: the cells given of its module, {module}, differ, from {}, and a layout \
+                 holds one cell of a name: two different cells are named {module}",
+                sources.join(" and from ")
+            ));
+        }
+        let candidates: Vec<usize> = self
+            .module_candidates
+            .get(module)
+            .cloned()
+            .unwrap_or_else(|| vec![first]);
+        for &idx in &candidates {
+            self.validate_binding(idx, name, module, pdk)?;
+        }
+        if candidates.len() > 1 {
+            self.check_public_agreement(name, module, &candidates)?;
         }
         Ok(first)
     }

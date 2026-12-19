@@ -675,7 +675,13 @@ fn schematic_bindings_resolve_identical_geometry_by_field_and_reject_wrong_field
         .clone();
     let half_lib = libs.iter().find(|l| l.top == "half").expect("half").clone();
 
-    let checked_child = |field: &str, target: &str, lib: &Library, can_leave_open: bool| -> Child {
+    let pdk_digest = physical_interface::sha256_hex(&base.tech().pdk().encode_to_vec());
+    let checked_child = |field: &str,
+                         target: &str,
+                         lib: &Library,
+                         can_leave_open: bool,
+                         rules_digest: &str|
+     -> Child {
         let bytes = lib.encode_to_vec();
         let tree = Tree::read(bytes.clone()).expect("tree");
         let fp = physical_interface::top_cell_fingerprint(&tree).expect("fp");
@@ -686,7 +692,7 @@ fn schematic_bindings_resolve_identical_geometry_by_field_and_reject_wrong_field
                 target_label: target.to_string(),
                 top_cell: lib.top.clone(),
                 pdk: lib.pdk.clone(),
-                pdk_rules_digest: "pdk-digest".to_string(),
+                pdk_rules_digest: rules_digest.to_string(),
                 cell_fingerprint: fp,
                 declarations_digest: format!("decl-{field}"),
                 unchecked: false,
@@ -742,9 +748,15 @@ fn schematic_bindings_resolve_identical_geometry_by_field_and_reject_wrong_field
     // plus `latch` bound on `comparator`.
     let make_children = || {
         Children::new([
-            checked_child("comparator", "//pkg:latch", &latch_lib, false),
-            checked_child("half_primary", "//pkg:half_a", &half_lib, false),
-            checked_child("half_alt", "//pkg:half_b", &half_lib, true),
+            checked_child("comparator", "//pkg:latch", &latch_lib, false, &pdk_digest),
+            checked_child(
+                "half_primary",
+                "//pkg:half_a",
+                &half_lib,
+                false,
+                &pdk_digest,
+            ),
+            checked_child("half_alt", "//pkg:half_b", &half_lib, true, &pdk_digest),
         ])
     };
     let ok_bindings = SchematicBindings {
@@ -769,9 +781,41 @@ fn schematic_bindings_resolve_identical_geometry_by_field_and_reject_wrong_field
         ..Default::default()
     };
     let ok_inputs = dac_inputs(&text)
-        .with_bindings(ok_bindings)
+        .with_bindings(ok_bindings.clone())
         .with_children(make_children());
     run(&ok_inputs).expect("explicit child fields resolve identical geometry unambiguously");
+
+    // Stale pdk_rules_digest (published under a modified PDK descriptor) is rejected.
+    let mut modified_pdk = base.tech().pdk().clone();
+    modified_pdk.grid_nm += 5;
+    let stale_pdk_digest = physical_interface::sha256_hex(&modified_pdk.encode_to_vec());
+    assert_ne!(stale_pdk_digest, pdk_digest);
+    let stale_inputs = dac_inputs(&text)
+        .with_bindings(ok_bindings)
+        .with_children(Children::new([
+            checked_child(
+                "comparator",
+                "//pkg:latch",
+                &latch_lib,
+                false,
+                &stale_pdk_digest,
+            ),
+            checked_child(
+                "half_primary",
+                "//pkg:half_a",
+                &half_lib,
+                false,
+                &pdk_digest,
+            ),
+        ]));
+    let Err(diags) = run(&stale_inputs) else {
+        panic!("stale pdk_rules_digest must fail in procedural host");
+    };
+    let rendered: String = diags
+        .iter()
+        .map(|d| d.render(crate::testing::NAME, &text))
+        .collect();
+    assert!(rendered.contains("pdk_rules_digest"), "{rendered}");
 
     // Wrong field name fails loudly instead of falling back to unqualified of_module.
     let wrong_bindings = SchematicBindings {

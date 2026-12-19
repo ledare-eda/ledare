@@ -498,36 +498,63 @@ fn validate_child_interface_catches_all_mismatches_and_swapped_policies() {
     let iface = make_checked_interface(&tree, "@@//blocks/inv:inv");
     let expected = expected_identity_of(&iface).unwrap();
 
-    // Valid checked pair passes.
-    validate_child_interface(&iface, &tree, &expected).expect("valid checked child");
+    // Valid checked pair passes (both with None and with matching pdk_rules_digest).
+    let pdk_digest = iface.identity.as_option().unwrap().pdk_rules_digest.clone();
+    validate_child_interface(&iface, &tree, &expected, None).expect("valid checked child");
+    validate_child_interface(&iface, &tree, &expected, Some(&pdk_digest))
+        .expect("valid checked child with matching pdk_rules_digest");
+
+    // Stale PDK rules digest compared against caller's active PDK descriptor is caught!
+    let other_pdk_digest = sha256_hex(b"pdk-rules-other");
+    assert!(matches!(
+        validate_child_interface(&iface, &tree, &expected, Some(&other_pdk_digest)),
+        Err(InterfaceError::IdentityMismatch(_))
+    ));
+    let mut empty_pdk_digest = iface.clone();
+    empty_pdk_digest
+        .identity
+        .as_option_mut()
+        .unwrap()
+        .pdk_rules_digest
+        .clear();
+    let empty_pdk_expected = expected_identity_of(&empty_pdk_digest).unwrap();
+    assert!(matches!(
+        validate_child_interface(
+            &empty_pdk_digest,
+            &tree,
+            &empty_pdk_expected,
+            Some(&pdk_digest)
+        ),
+        Err(InterfaceError::IdentityMismatch(_))
+    ));
 
     // Swapped policy on identical geometry (same cell fingerprint, different policy) is caught!
     let mut swapped_policy = iface.clone();
     if let Some(requirement::Kind::Connect(c)) = &mut swapped_policy.requirements[0].kind {
         c.form = EnumValue::from(ConnectForm::CONNECT_FORM_ANY_OF);
     }
-    let err = validate_child_interface(&swapped_policy, &tree, &expected).unwrap_err();
+    let err = validate_child_interface(&swapped_policy, &tree, &expected, None).unwrap_err();
     assert!(matches!(err, InterfaceError::IdentityMismatch(_)), "{err}");
 
     // Stale PDK rules descriptor (different pdk_rules_digest) is caught!
     let mut stale_pdk = iface.clone();
     stale_pdk.identity.as_option_mut().unwrap().pdk_rules_digest = sha256_hex(b"pdk-rules-v2");
     assert!(matches!(
-        validate_child_interface(&stale_pdk, &tree, &expected),
+        validate_child_interface(&stale_pdk, &tree, &expected, None),
         Err(InterfaceError::IdentityMismatch(_))
     ));
 
     // Stale cell library (different geometry -> different cell fingerprint) is caught!
     let other_tree = make_drawn_tree("inv_1234", "gf180mcuD", 600);
     assert!(matches!(
-        validate_child_interface(&iface, &other_tree, &expected),
+        validate_child_interface(&iface, &other_tree, &expected, None),
         Err(InterfaceError::IdentityMismatch(_))
     ));
 
     // Wrong PDK on tree is caught!
     let sky_tree = make_drawn_tree("inv_1234", "sky130A", 500);
     assert!(matches!(
-        validate_child_interface(&iface, &sky_tree, &expected),
+        validate_child_interface(&iface, &sky_tree, &expected, None),
         Err(InterfaceError::IdentityMismatch(_))
     ));
 
@@ -536,7 +563,7 @@ fn validate_child_interface_catches_all_mismatches_and_swapped_policies() {
     unchecked.identity.as_option_mut().unwrap().unchecked = true;
     let unchecked_expected = expected_identity_of(&unchecked).unwrap();
     assert!(matches!(
-        validate_child_interface(&unchecked, &tree, &unchecked_expected),
+        validate_child_interface(&unchecked, &tree, &unchecked_expected, None),
         Err(InterfaceError::UncheckedInterface { .. })
     ));
 
@@ -544,13 +571,13 @@ fn validate_child_interface_catches_all_mismatches_and_swapped_policies() {
     let mut bad_fmt = iface.clone();
     bad_fmt.format_version = 99;
     assert!(matches!(
-        validate_child_interface(&bad_fmt, &tree, &expected),
+        validate_child_interface(&bad_fmt, &tree, &expected, None),
         Err(InterfaceError::UnsupportedFormatVersion { found: 99, .. })
     ));
     let mut bad_sem = iface.clone();
     bad_sem.semantics_version = 42;
     assert!(matches!(
-        validate_child_interface(&bad_sem, &tree, &expected),
+        validate_child_interface(&bad_sem, &tree, &expected, None),
         Err(InterfaceError::UnsupportedSemanticsVersion { found: 42, .. })
     ));
 }
@@ -636,7 +663,7 @@ fn project_external_gds_preserves_pins_and_is_refused_by_checked_gates() {
     let expected = expected_identity_of(&iface).unwrap();
     let pdk_digest = sha256_hex(b"pdk-rules-v1");
     assert!(matches!(
-        validate_child_interface(&iface, &tree, &expected),
+        validate_child_interface(&iface, &tree, &expected, None),
         Err(InterfaceError::UncheckedInterface { .. })
     ));
     assert!(matches!(
@@ -652,7 +679,7 @@ fn project_external_gds_preserves_pins_and_is_refused_by_checked_gates() {
     tampered.identity.as_option_mut().unwrap().pdk_rules_digest = pdk_digest.clone();
     let tampered_expected = expected_identity_of(&tampered).unwrap();
     assert!(matches!(
-        validate_child_interface(&tampered, &tree, &tampered_expected),
+        validate_child_interface(&tampered, &tree, &tampered_expected, None),
         Err(InterfaceError::UncheckedInterface { .. })
     ));
 
@@ -661,7 +688,7 @@ fn project_external_gds_preserves_pins_and_is_refused_by_checked_gates() {
     stripped_ext.identity.as_option_mut().unwrap().external_gds = MessageField::none();
     let stripped_expected = expected_identity_of(&stripped_ext).unwrap();
     assert!(matches!(
-        validate_child_interface(&stripped_ext, &tree, &stripped_expected),
+        validate_child_interface(&stripped_ext, &tree, &stripped_expected, None),
         Err(InterfaceError::UncheckedInterface { .. })
     ));
 
@@ -679,7 +706,7 @@ fn project_external_gds_preserves_pins_and_is_refused_by_checked_gates() {
     });
     let geom_ext_expected = expected_identity_of(&geom_with_ext_id).unwrap();
     assert!(matches!(
-        validate_child_interface(&geom_with_ext_id, &geom_tree, &geom_ext_expected),
+        validate_child_interface(&geom_with_ext_id, &geom_tree, &geom_ext_expected, None),
         Err(InterfaceError::UncheckedInterface { .. })
     ));
 }
@@ -900,4 +927,301 @@ fn placed_child_instances_recurses_only_through_subcells_and_handles_external_gd
     );
     assert_eq!(scan.instances["XE"].cell_name, "ext_child");
     assert!(!scan.instances["XE"].cell_fingerprint.is_empty());
+}
+
+#[test]
+fn validate_pdk_descriptor_checks_name_and_returns_canonical_digest() {
+    let gf = Pdk {
+        name: "gf180mcuD".to_string(),
+        grid_nm: 5,
+        ..Default::default()
+    };
+    let gf_bytes = gf.encode_to_vec();
+    let digest = validate_pdk_descriptor(&gf_bytes, "gf180mcuD").expect("valid PDK descriptor");
+    assert_eq!(digest, sha256_hex(&gf_bytes));
+
+    // Mismatched PDK name (e.g. SKY130 descriptor presented as GF180) is rejected.
+    let sky = Pdk {
+        name: "sky130A".to_string(),
+        grid_nm: 5,
+        ..Default::default()
+    };
+    let err = validate_pdk_descriptor(&sky.encode_to_vec(), "gf180mcuD").unwrap_err();
+    assert!(matches!(err, InterfaceError::IdentityMismatch(_)), "{err}");
+
+    // Empty expected PDK name is rejected.
+    assert!(matches!(
+        validate_pdk_descriptor(&gf_bytes, ""),
+        Err(InterfaceError::Malformed(_))
+    ));
+
+    // Undecodable descriptor bytes are rejected.
+    assert!(matches!(
+        validate_pdk_descriptor(&[0xff, 0xff, 0xff], "gf180mcuD"),
+        Err(InterfaceError::Malformed(_))
+    ));
+}
+
+#[test]
+fn validate_structure_enforces_multi_site_connection_policy_coverage_and_non_redundancy() {
+    use physical_interface_rust_proto::ledare::WholeForwardRequirement;
+
+    let tree = make_drawn_tree("multi_site", "gf180mcuD", 500);
+    let bounds = bbox(&tree).expect("bbox");
+    let reg = Region::from_rects([bounds]).expect("region").to_proto();
+
+    let make_site = |key: &str, optional_site: bool| Site {
+        key: key.to_string(),
+        layer: "m1".to_string(),
+        region: MessageField::some(reg.clone()),
+        optional_site,
+        ..Default::default()
+    };
+    let make_connect = |form: ConnectForm, keys: &[&str]| Requirement {
+        port: "y".to_string(),
+        origin: MessageField::some(RequirementOrigin {
+            source: Some(requirement_origin::Source::Own(Box::default())),
+            ..Default::default()
+        }),
+        kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
+            form: EnumValue::from(form),
+            site_keys: keys.iter().map(|s| (*s).to_string()).collect(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let base_with_sites = |sites: Vec<Site>, requirements: Vec<Requirement>, unchecked: bool| {
+        let mut iface = make_checked_interface(&tree, "@@//blocks/m:m");
+        iface.identity.as_option_mut().unwrap().unchecked = unchecked;
+        iface.guarantees.clear();
+        iface.ports = vec![InterfacePort {
+            name: "y".to_string(),
+            group: "sig".to_string(),
+            single_unnamed_site: sites.len() == 1 && sites[0].key.is_empty(),
+            sites,
+            ..Default::default()
+        }];
+        iface.requirements = requirements;
+        iface
+    };
+
+    // 1. Single-site port with zero requirements passes (defaults to single connection).
+    let single_no_req = base_with_sites(vec![make_site("sole", false)], vec![], false);
+    validate_structure(&single_no_req).expect("single-site port without requirements");
+    let single_unnamed_no_req = base_with_sites(vec![make_site("", false)], vec![], false);
+    validate_structure(&single_unnamed_no_req).expect("single unnamed site without requirements");
+
+    // 2. Single-site port with explicit all_of [sole] passes.
+    let single_all_of = base_with_sites(
+        vec![make_site("sole", false)],
+        vec![make_connect(ConnectForm::CONNECT_FORM_ALL_OF, &["sole"])],
+        false,
+    );
+    validate_structure(&single_all_of).expect("single-site port with all_of [sole]");
+
+    // 3. Multi-site port with zero requirements fails when checked.
+    let multi_no_req = base_with_sites(
+        vec![make_site("a", false), make_site("b", false)],
+        vec![],
+        false,
+    );
+    let err = validate_structure(&multi_no_req).unwrap_err();
+    assert!(matches!(err, InterfaceError::Malformed(_)), "{err}");
+
+    // 4. Unchecked projection with multi-site port and zero requirements still passes.
+    let multi_unchecked = base_with_sites(
+        vec![make_site("a", false), make_site("b", false)],
+        vec![],
+        true,
+    );
+    validate_structure(&multi_unchecked).expect("unchecked multi-site port without requirements");
+
+    // 5. Multi-site port leaving an active site uncovered fails.
+    let uncovered = base_with_sites(
+        vec![
+            make_site("a", false),
+            make_site("b", false),
+            make_site("c", false),
+        ],
+        vec![make_connect(ConnectForm::CONNECT_FORM_ANY_OF, &["a", "b"])],
+        false,
+    );
+    let err = validate_structure(&uncovered).unwrap_err();
+    assert!(
+        err.to_string().contains("uncovered") && err.to_string().contains("c"),
+        "{err}"
+    );
+
+    // 6. Marking all sites optional fails (single-site and multi-site).
+    let all_opt_single = base_with_sites(vec![make_site("a", true)], vec![], false);
+    assert!(matches!(
+        validate_structure(&all_opt_single),
+        Err(InterfaceError::Malformed(_))
+    ));
+    let all_opt_multi = base_with_sites(
+        vec![make_site("a", true), make_site("b", true)],
+        vec![],
+        false,
+    );
+    assert!(matches!(
+        validate_structure(&all_opt_multi),
+        Err(InterfaceError::Malformed(_))
+    ));
+
+    // 7. Naming an optional site in a ConnectRequirement fails.
+    let req_opt = base_with_sites(
+        vec![make_site("a", false), make_site("opt", true)],
+        vec![make_connect(
+            ConnectForm::CONNECT_FORM_ALL_OF,
+            &["a", "opt"],
+        )],
+        false,
+    );
+    let err = validate_structure(&req_opt).unwrap_err();
+    assert!(err.to_string().contains("optional site"), "{err}");
+
+    // 8. Multi-site port with 1 active + 1 optional site covered by all_of [active] passes.
+    let one_active_one_opt = base_with_sites(
+        vec![make_site("active", false), make_site("extra", true)],
+        vec![make_connect(ConnectForm::CONNECT_FORM_ALL_OF, &["active"])],
+        false,
+    );
+    validate_structure(&one_active_one_opt).expect("1 active + 1 optional covered by all_of");
+
+    // 9. Duplicate site key inside one ConnectRequirement fails.
+    let dup_key = base_with_sites(
+        vec![make_site("a", false), make_site("b", false)],
+        vec![make_connect(
+            ConnectForm::CONNECT_FORM_ALL_OF,
+            &["a", "b", "a"],
+        )],
+        false,
+    );
+    let err = validate_structure(&dup_key).unwrap_err();
+    assert!(err.to_string().contains("duplicate site"), "{err}");
+
+    // 10. Redundant choices fail:
+    //     - all_of [a, b] + any_of [a, b]
+    let red_all_any = base_with_sites(
+        vec![make_site("a", false), make_site("b", false)],
+        vec![
+            make_connect(ConnectForm::CONNECT_FORM_ALL_OF, &["a", "b"]),
+            make_connect(ConnectForm::CONNECT_FORM_ANY_OF, &["a", "b"]),
+        ],
+        false,
+    );
+    assert!(matches!(
+        validate_structure(&red_all_any),
+        Err(InterfaceError::Malformed(_))
+    ));
+    //     - any_of [a, b] + any_of [a, b, c]
+    let red_superset = base_with_sites(
+        vec![
+            make_site("a", false),
+            make_site("b", false),
+            make_site("c", false),
+        ],
+        vec![
+            make_connect(ConnectForm::CONNECT_FORM_ANY_OF, &["a", "b"]),
+            make_connect(ConnectForm::CONNECT_FORM_ANY_OF, &["a", "b", "c"]),
+        ],
+        false,
+    );
+    assert!(matches!(
+        validate_structure(&red_superset),
+        Err(InterfaceError::Malformed(_))
+    ));
+    //     - duplicate any_of [a, b]
+    let red_dup_any = base_with_sites(
+        vec![make_site("a", false), make_site("b", false)],
+        vec![
+            make_connect(ConnectForm::CONNECT_FORM_ANY_OF, &["a", "b"]),
+            make_connect(ConnectForm::CONNECT_FORM_ANY_OF, &["b", "a"]),
+        ],
+        false,
+    );
+    assert!(matches!(
+        validate_structure(&red_dup_any),
+        Err(InterfaceError::Malformed(_))
+    ));
+
+    // 11. Overlapping non-redundant choices (any_of [a, b] + any_of [b, c]) pass!
+    let overlap_ok = base_with_sites(
+        vec![
+            make_site("a", false),
+            make_site("b", false),
+            make_site("c", false),
+        ],
+        vec![
+            make_connect(ConnectForm::CONNECT_FORM_ANY_OF, &["a", "b"]),
+            make_connect(ConnectForm::CONNECT_FORM_ANY_OF, &["b", "c"]),
+        ],
+        false,
+    );
+    validate_structure(&overlap_ok).expect("overlapping non-redundant any_of choices");
+
+    // 12. WholeForward on a multi-site port passes, rejects duplicate keys, and rejects
+    //     mixing with explicit Connect requirements.
+    let wf_ok = base_with_sites(
+        vec![make_site("a", false), make_site("b", false)],
+        vec![Requirement {
+            port: "y".to_string(),
+            kind: Some(requirement::Kind::WholeForward(Box::new(
+                WholeForwardRequirement {
+                    instance: "X1".to_string(),
+                    child_port: "y".to_string(),
+                    site_keys: vec!["a".to_string(), "b".to_string()],
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        }],
+        false,
+    );
+    validate_structure(&wf_ok).expect("whole_forward on multi-site port");
+
+    let wf_dup = base_with_sites(
+        vec![make_site("a", false), make_site("b", false)],
+        vec![Requirement {
+            port: "y".to_string(),
+            kind: Some(requirement::Kind::WholeForward(Box::new(
+                WholeForwardRequirement {
+                    instance: "X1".to_string(),
+                    child_port: "y".to_string(),
+                    site_keys: vec!["a".to_string(), "a".to_string()],
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        }],
+        false,
+    );
+    assert!(matches!(
+        validate_structure(&wf_dup),
+        Err(InterfaceError::Malformed(_))
+    ));
+
+    let wf_mixed = base_with_sites(
+        vec![make_site("a", false), make_site("b", false)],
+        vec![
+            Requirement {
+                port: "y".to_string(),
+                kind: Some(requirement::Kind::WholeForward(Box::new(
+                    WholeForwardRequirement {
+                        instance: "X1".to_string(),
+                        child_port: "y".to_string(),
+                        site_keys: vec!["a".to_string(), "b".to_string()],
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            },
+            make_connect(ConnectForm::CONNECT_FORM_ALL_OF, &["a", "b"]),
+        ],
+        false,
+    );
+    assert!(matches!(
+        validate_structure(&wf_mixed),
+        Err(InterfaceError::Malformed(_))
+    ));
 }

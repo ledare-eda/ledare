@@ -95,6 +95,7 @@ rust_library(
         "//ledare/layout/model:child_cells_rust",
         "//ledare/layout/model:cuts_rust",
         "//ledare/layout/model:part_rust_proto",
+        "//ledare/layout/model:physical_interface_rust",
         "//ledare/layout/model:row_gaps_rust",
         "//ledare/layout/model:tech_rust",
         "//ledare/layout/routing:graph_rust_proto",
@@ -137,6 +138,7 @@ rust_binary(
         "//ledare/layout:physical_interface_rust_proto",
         "//ledare/layout/model:child_cells_rust",
         "//ledare/layout/model:part_rust_proto",
+        "//ledare/layout/model:physical_interface_rust",
         "//ledare/layout/rows:placement_rust_proto",
         "//ledare/layout/rows:stated_parameters",
         "//ledare/pdk:pdk_rust_proto",
@@ -364,7 +366,6 @@ rust_test(
     },
     deps = [
         "//ledare/layout/model:cell_tree_rust",
-        "//ledare/layout/model:physical_interface_rust",
         "//ledare/layout/routing:constructions_rust",
         "//ledare/layout/routing:constructions_rust_proto",
         "@rules_rust//rust/runfiles",

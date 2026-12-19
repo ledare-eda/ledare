@@ -426,7 +426,11 @@ fn main_run() -> Result<bool, String> {
         .merge_with_options(&read_file(path)?, &build_decode::options())
         .map_err(|e| format!("{path}: {e}"))?;
     let package: Package = decoded(flag("--circuit"))?;
-    let pdk: Pdk = decoded(flag("--pdk-descriptor"))?;
+    let pdk_desc_path = flag("--pdk-descriptor");
+    let pdk_desc_bytes = read_file(pdk_desc_path)?;
+    let pdk: Pdk =
+        build_decode::decode(&pdk_desc_bytes).map_err(|e| format!("{pdk_desc_path}: {e}"))?;
+    let pdk_name = pdk.name.clone();
     let text = text_of(flag("--script"))?;
     let name = flag("--name");
     let raw_cells = cells
@@ -494,7 +498,11 @@ fn main_run() -> Result<bool, String> {
     if let Some(bindings) = bindings {
         inputs = inputs.with_bindings(bindings);
     }
-    if let Some(children) = children {
+    if let Some(mut children) = children {
+        let pdk_rules_digest =
+            physical_interface::validate_pdk_descriptor(&pdk_desc_bytes, &pdk_name)
+                .map_err(|e| format!("{pdk_desc_path}: {e}"))?;
+        children.set_pdk_rules_digest(pdk_rules_digest);
         inputs = inputs.with_children(children);
     }
     if allow_unpinned_ports {

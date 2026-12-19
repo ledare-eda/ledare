@@ -353,7 +353,13 @@ fn schematic_bindings_resolve_identical_geometry_by_explicit_field_and_reject_wr
     let tree = Tree::read(unit_bytes.clone()).expect("tree");
     let fp = physical_interface::top_cell_fingerprint(&tree).expect("fingerprint");
 
-    let make_iface = |target: &str, field: &str, can_leave_open: bool| -> (Vec<u8>, Vec<u8>) {
+    let pdk_digest =
+        physical_interface::validate_pdk_descriptor(&pdk_bytes, "gf180mcuD").expect("pdk digest");
+    let make_iface = |target: &str,
+                      field: &str,
+                      can_leave_open: bool,
+                      rules_digest: &str|
+     -> (Vec<u8>, Vec<u8>) {
         let iface = PhysicalInterface {
             format_version: physical_interface::FORMAT_VERSION,
             semantics_version: physical_interface::SEMANTICS_VERSION,
@@ -361,7 +367,7 @@ fn schematic_bindings_resolve_identical_geometry_by_explicit_field_and_reject_wr
                 target_label: target.to_string(),
                 top_cell: "unit".to_string(),
                 pdk: "gf180mcuD".to_string(),
-                pdk_rules_digest: "pdk-digest".to_string(),
+                pdk_rules_digest: rules_digest.to_string(),
                 cell_fingerprint: fp.clone(),
                 declarations_digest: format!("decl-{field}"),
                 unchecked: false,
@@ -402,8 +408,9 @@ fn schematic_bindings_resolve_identical_geometry_by_explicit_field_and_reject_wr
         let expected = physical_interface::expected_identity_of(&iface).expect("expected");
         (iface.encode_to_vec(), expected.encode_to_vec())
     };
-    let (primary_iface, primary_expected) = make_iface("//pkg:unit_a", "primary", false);
-    let (alt_iface, alt_expected) = make_iface("//pkg:unit_b", "alternate", true);
+    let (primary_iface, primary_expected) =
+        make_iface("//pkg:unit_a", "primary", false, &pdk_digest);
+    let (alt_iface, alt_expected) = make_iface("//pkg:unit_b", "alternate", true, &pdk_digest);
 
     let circuit = Package {
         top: "top".to_string(),
@@ -453,7 +460,7 @@ fn schematic_bindings_resolve_identical_geometry_by_explicit_field_and_reject_wr
         circuit: Vec<u8>,
         decls: Vec<u8>,
         cells: Vec<Vec<u8>>,
-        bindings: Vec<u8>,
+        bindings: Option<Vec<u8>>,
         child_bindings: Vec<(String, String, Vec<u8>, Vec<u8>)>,
     }
     impl Source for BoundSource {
@@ -490,7 +497,7 @@ fn schematic_bindings_resolve_identical_geometry_by_explicit_field_and_reject_wr
             Ok(named("circuit.binpb", &self.circuit))
         }
         fn bindings(&self) -> Result<Option<Named>, Failed> {
-            Ok(Some(named("bindings.binpb", &self.bindings)))
+            Ok(self.bindings.as_ref().map(|b| named("bindings.binpb", b)))
         }
         fn child_bindings(
             &self,
@@ -521,16 +528,18 @@ fn schematic_bindings_resolve_identical_geometry_by_explicit_field_and_reject_wr
         circuit: circuit.clone(),
         decls: decls.clone(),
         cells: vec![unit_bytes.clone(), unit_bytes.clone()],
-        bindings: SchematicBindings {
-            module: "top".to_string(),
-            instances: vec![InstanceBinding {
-                name: "X1".to_string(),
-                child_field: "primary".to_string(),
+        bindings: Some(
+            SchematicBindings {
+                module: "top".to_string(),
+                instances: vec![InstanceBinding {
+                    name: "X1".to_string(),
+                    child_field: "primary".to_string(),
+                    ..Default::default()
+                }],
                 ..Default::default()
-            }],
-            ..Default::default()
-        }
-        .encode_to_vec(),
+            }
+            .encode_to_vec(),
+        ),
         child_bindings: vec![
             (
                 "primary".to_string(),
@@ -552,29 +561,81 @@ fn schematic_bindings_resolve_identical_geometry_by_explicit_field_and_reject_wr
 
     // Wrong field name in SchematicBindings fails loudly instead of falling back to of_module.
     let bad_src = BoundSource {
-        pdk: pdk_bytes,
-        circuit,
-        decls,
-        cells: vec![unit_bytes],
-        bindings: SchematicBindings {
-            module: "top".to_string(),
-            instances: vec![InstanceBinding {
-                name: "X1".to_string(),
-                child_field: "wrong_field".to_string(),
+        pdk: pdk_bytes.clone(),
+        circuit: circuit.clone(),
+        decls: decls.clone(),
+        cells: vec![unit_bytes.clone()],
+        bindings: Some(
+            SchematicBindings {
+                module: "top".to_string(),
+                instances: vec![InstanceBinding {
+                    name: "X1".to_string(),
+                    child_field: "wrong_field".to_string(),
+                    ..Default::default()
+                }],
                 ..Default::default()
-            }],
-            ..Default::default()
-        }
-        .encode_to_vec(),
+            }
+            .encode_to_vec(),
+        ),
         child_bindings: vec![(
             "primary".to_string(),
             "//pkg:unit_a".to_string(),
-            primary_iface,
-            primary_expected,
+            primary_iface.clone(),
+            primary_expected.clone(),
         )],
     };
     let Err(Failure::Placing(Failed::Refused(err))) = placed(&bad_src) else {
         panic!("wrong child_field must be refused");
     };
     assert!(err.contains("wrong_field"), "{err}");
+
+    // Checked child interface published under a modified GF180 PDK descriptor is rejected.
+    let mut modified_pdk: Pdk = build_decode::decode(&pdk_bytes).expect("pdk");
+    modified_pdk.grid_nm += 5;
+    let modified_digest =
+        physical_interface::validate_pdk_descriptor(&modified_pdk.encode_to_vec(), "gf180mcuD")
+            .expect("modified digest");
+    assert_ne!(modified_digest, pdk_digest);
+    let (stale_iface, stale_expected) =
+        make_iface("//pkg:unit_a", "primary", false, &modified_digest);
+    let stale_src = BoundSource {
+        pdk: pdk_bytes.clone(),
+        circuit: circuit.clone(),
+        decls: decls.clone(),
+        cells: vec![unit_bytes.clone()],
+        bindings: ok_src.bindings.clone(),
+        child_bindings: vec![(
+            "primary".to_string(),
+            "//pkg:unit_a".to_string(),
+            stale_iface,
+            stale_expected,
+        )],
+    };
+    let Err(Failure::Placing(Failed::Refused(err))) = placed(&stale_src) else {
+        panic!("stale pdk_rules_digest must be refused at placement");
+    };
+    assert!(err.contains("pdk_rules_digest"), "{err}");
+
+    // Even when SchematicBindings is omitted (unqualified of_module), a mutated checked
+    // interface (can_leave_open flipped while keeping original expectation) is refused.
+    let mut mutated_iface_msg: PhysicalInterface =
+        build_decode::decode(&primary_iface).expect("iface");
+    mutated_iface_msg.ports[0].can_leave_open = true;
+    let unqual_mutated_src = BoundSource {
+        pdk: pdk_bytes,
+        circuit,
+        decls,
+        cells: vec![unit_bytes],
+        bindings: None,
+        child_bindings: vec![(
+            "primary".to_string(),
+            "//pkg:unit_a".to_string(),
+            mutated_iface_msg.encode_to_vec(),
+            primary_expected,
+        )],
+    };
+    let Err(Failure::Placing(Failed::Refused(err))) = placed(&unqual_mutated_src) else {
+        panic!("unqualified lookup must reject mutated checked interface");
+    };
+    assert!(err.contains("interface_digest"), "{err}");
 }

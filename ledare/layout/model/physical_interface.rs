@@ -9,7 +9,7 @@
 //! source spans, zero local filesystem paths, zero diagnostic text, and zero
 //! report evidence.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 
 use buffa::{EnumValue, Message, MessageField};
@@ -19,6 +19,7 @@ use cell_rust_proto::ledare::{Rect as ProtoRect, cell};
 use cell_tree::Tree;
 use circuit_rust_proto::ledare::port;
 use geometry::Rect;
+use pdk_rust_proto::ledare::Pdk;
 use physical_interface_rust_proto::ledare::{
     Axis, ConnectForm, DesignatedConductor, ExpectedInterfaceIdentity, ExternalGdsIdentity,
     InterfaceCheckEntry, InterfaceCheckEntryKind, InterfaceCheckStatus, InterfaceIdentity,
@@ -141,6 +142,27 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
         let _ = write!(&mut out, "{byte:02x}");
     }
     out
+}
+
+/// Decodes `bytes` as a `ledare.Pdk` descriptor, verifies that its `name`
+/// matches `expected_pdk`, and returns the canonical SHA-256 hex digest of its
+/// deterministic protobuf encoding.
+pub fn validate_pdk_descriptor(bytes: &[u8], expected_pdk: &str) -> Result<String, InterfaceError> {
+    if expected_pdk.is_empty() {
+        return Err(InterfaceError::Malformed(
+            "expected PDK name must be non-empty".to_string(),
+        ));
+    }
+    let pdk = build_decode::decode::<Pdk>(bytes).map_err(|e| {
+        InterfaceError::Malformed(format!("PDK descriptor does not decode as ledare.Pdk: {e}"))
+    })?;
+    if pdk.name != expected_pdk {
+        return Err(InterfaceError::IdentityMismatch(format!(
+            "PDK descriptor names {:?}, expected {:?}",
+            pdk.name, expected_pdk
+        )));
+    }
+    Ok(sha256_hex(&pdk.encode_to_vec()))
 }
 
 /// Normalizes a [`PhysicalInterface`]: normalizes every site's
@@ -328,7 +350,13 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
     }
 
     // Validate ports and sites.
-    let mut port_sites: HashMap<&str, HashSet<&str>> = HashMap::new();
+    struct PortSites<'a> {
+        all: HashSet<&'a str>,
+        optional: HashSet<&'a str>,
+        active: HashSet<&'a str>,
+        site_count: usize,
+    }
+    let mut port_sites: HashMap<&str, PortSites<'_>> = HashMap::new();
     let mut port_groups_seen: Vec<(String, Vec<String>)> = Vec::new();
     let mut closed_groups: HashSet<&str> = HashSet::new();
     let mut active_group: Option<&str> = None;
@@ -369,6 +397,8 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
         }
 
         let mut site_keys = HashSet::new();
+        let mut optional_sites = HashSet::new();
+        let mut active_sites = HashSet::new();
         if port.single_unnamed_site {
             if port.sites.len() != 1 || !port.sites[0].key.is_empty() {
                 return Err(InterfaceError::Malformed(format!(
@@ -397,9 +427,28 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
                     port.name, site.key
                 )));
             }
+            if site.optional_site {
+                optional_sites.insert(site.key.as_str());
+            } else {
+                active_sites.insert(site.key.as_str());
+            }
             validate_site(&port.name, site)?;
         }
-        port_sites.insert(port.name.as_str(), site_keys);
+        if !identity.unchecked && !port.sites.is_empty() && active_sites.is_empty() {
+            return Err(InterfaceError::Malformed(format!(
+                "port `{}` marks every site as optional_site",
+                port.name
+            )));
+        }
+        port_sites.insert(
+            port.name.as_str(),
+            PortSites {
+                all: site_keys,
+                optional: optional_sites,
+                active: active_sites,
+                site_count: port.sites.len(),
+            },
+        );
     }
 
     // Validate port_groups match contiguous runs on ports in schematic order.
@@ -465,7 +514,7 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
                         offer.port
                     )));
                 };
-                if !sites.contains(offer.site_key.as_str()) {
+                if !sites.all.contains(offer.site_key.as_str()) {
                     return Err(InterfaceError::Malformed(format!(
                         "mating offer references unknown site `{}` on port `{}`",
                         offer.site_key, offer.port
@@ -486,7 +535,16 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
         }
     }
 
-    // Validate requirements.
+    // Validate requirements, per-port policy coverage, and non-redundancy.
+    #[derive(Default)]
+    struct PortPolicy<'a> {
+        has_whole_forward: bool,
+        has_connect: bool,
+        covered_sites: HashSet<&'a str>,
+        choices: Vec<BTreeSet<&'a str>>,
+    }
+    let mut port_policies: HashMap<&str, PortPolicy<'_>> = HashMap::new();
+
     for req in &iface.requirements {
         let Some(sites) = port_sites.get(req.port.as_str()) else {
             return Err(InterfaceError::Malformed(format!(
@@ -514,30 +572,65 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
                 }
             }
         }
+        let policy = port_policies.entry(req.port.as_str()).or_default();
         match &req.kind {
             Some(requirement::Kind::Connect(connect)) => {
-                match connect.form.as_known() {
-                    Some(ConnectForm::CONNECT_FORM_ANY_OF | ConnectForm::CONNECT_FORM_ALL_OF) => {}
+                let form = match connect.form.as_known() {
+                    Some(
+                        f @ (ConnectForm::CONNECT_FORM_ANY_OF | ConnectForm::CONNECT_FORM_ALL_OF),
+                    ) => f,
                     _ => {
                         return Err(InterfaceError::Malformed(format!(
                             "connect requirement on port `{}` has invalid form",
                             req.port
                         )));
                     }
-                }
+                };
                 if connect.site_keys.is_empty() {
                     return Err(InterfaceError::Malformed(format!(
                         "connect requirement on port `{}` has no site_keys",
                         req.port
                     )));
                 }
+                policy.has_connect = true;
+                let mut seen_keys = HashSet::new();
                 for key in &connect.site_keys {
-                    if !sites.contains(key.as_str()) {
+                    if !sites.all.contains(key.as_str()) {
                         return Err(InterfaceError::Malformed(format!(
                             "connect requirement on port `{}` references unknown site `{key}`",
                             req.port
                         )));
                     }
+                    if !seen_keys.insert(key.as_str()) {
+                        return Err(InterfaceError::Malformed(format!(
+                            "connect requirement on port `{}` lists duplicate site `{key}`",
+                            req.port
+                        )));
+                    }
+                    if sites.optional.contains(key.as_str()) {
+                        return Err(InterfaceError::Malformed(format!(
+                            "connect requirement on port `{}` references optional site `{key}`",
+                            req.port
+                        )));
+                    }
+                    policy.covered_sites.insert(key.as_str());
+                }
+                match form {
+                    ConnectForm::CONNECT_FORM_ALL_OF => {
+                        for key in &connect.site_keys {
+                            policy.choices.push(BTreeSet::from([key.as_str()]));
+                        }
+                    }
+                    ConnectForm::CONNECT_FORM_ANY_OF => {
+                        policy.choices.push(
+                            connect
+                                .site_keys
+                                .iter()
+                                .map(String::as_str)
+                                .collect::<BTreeSet<&str>>(),
+                        );
+                    }
+                    ConnectForm::CONNECT_FORM_UNSPECIFIED => unreachable!(),
                 }
             }
             Some(requirement::Kind::WholeForward(fwd)) => {
@@ -547,11 +640,19 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
                         req.port
                     )));
                 }
+                policy.has_whole_forward = true;
+                let mut seen_keys = HashSet::new();
                 for key in &fwd.site_keys {
-                    if !sites.contains(key.as_str()) {
+                    if !sites.all.contains(key.as_str()) {
                         return Err(InterfaceError::Malformed(format!(
                             "whole_forward requirement on port `{}` references unknown site \
                              `{key}`",
+                            req.port
+                        )));
+                    }
+                    if !seen_keys.insert(key.as_str()) {
+                        return Err(InterfaceError::Malformed(format!(
+                            "whole_forward requirement on port `{}` lists duplicate site `{key}`",
                             req.port
                         )));
                     }
@@ -562,6 +663,62 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
                     "requirement on port `{}` has no kind set",
                     req.port
                 )));
+            }
+        }
+    }
+
+    for port in &iface.ports {
+        let sites = &port_sites[port.name.as_str()];
+        let policy = port_policies.get(port.name.as_str());
+        if let Some(policy) = policy {
+            if policy.has_whole_forward && policy.has_connect {
+                return Err(InterfaceError::Malformed(format!(
+                    "port `{}` mixes whole_forward and explicit connect requirements",
+                    port.name
+                )));
+            }
+            for i in 0..policy.choices.len() {
+                for j in (i + 1)..policy.choices.len() {
+                    let a = &policy.choices[i];
+                    let b = &policy.choices[j];
+                    if a.is_subset(b) || b.is_subset(a) {
+                        let fmt_choice = |s: &BTreeSet<&str>| -> String {
+                            s.iter().copied().collect::<Vec<_>>().join(", ")
+                        };
+                        return Err(InterfaceError::Malformed(format!(
+                            "port `{}` has redundant connect choices [{}] and [{}]",
+                            port.name,
+                            fmt_choice(a),
+                            fmt_choice(b)
+                        )));
+                    }
+                }
+            }
+        }
+        if !identity.unchecked && sites.site_count > 1 {
+            let has_whole_forward = policy.is_some_and(|p| p.has_whole_forward);
+            if !has_whole_forward {
+                let Some(policy) = policy.filter(|p| p.has_connect) else {
+                    return Err(InterfaceError::Malformed(format!(
+                        "multi-site port `{}` requires at least one connect requirement",
+                        port.name
+                    )));
+                };
+                let mut uncovered: Vec<&str> = sites
+                    .active
+                    .iter()
+                    .copied()
+                    .filter(|k| !policy.covered_sites.contains(k))
+                    .collect();
+                uncovered.sort_unstable();
+                if !uncovered.is_empty() {
+                    return Err(InterfaceError::Malformed(format!(
+                        "multi-site port `{}` leaves active site(s) uncovered by connect \
+                         requirements: {}",
+                        port.name,
+                        uncovered.join(", ")
+                    )));
+                }
             }
         }
     }
@@ -671,6 +828,8 @@ fn validate_designated(
 ///   legacy projections),
 /// - target label, PDK, or top cell mismatches (against both `expected` and
 ///   `tree`),
+/// - stale PDK rules (`identity.pdk_rules_digest` vs `expected_pdk_rules_digest`
+///   whenever `Some` is provided),
 /// - stale cell fingerprints (verified against `cell_fingerprint::fingerprints`),
 /// - digest mismatches (detecting swapped policies on identical geometry,
 ///   stale descriptors, changed group order, etc.).
@@ -678,8 +837,20 @@ pub fn validate_child_interface(
     iface: &PhysicalInterface,
     tree: &Tree,
     expected: &ExpectedInterfaceIdentity,
+    expected_pdk_rules_digest: Option<&str>,
 ) -> Result<(), InterfaceError> {
-    validate_structure(iface)?;
+    if iface.format_version != FORMAT_VERSION {
+        return Err(InterfaceError::UnsupportedFormatVersion {
+            found: iface.format_version,
+            expected: FORMAT_VERSION,
+        });
+    }
+    if iface.semantics_version != SEMANTICS_VERSION {
+        return Err(InterfaceError::UnsupportedSemanticsVersion {
+            found: iface.semantics_version,
+            expected: SEMANTICS_VERSION,
+        });
+    }
     let identity = iface
         .identity
         .as_option()
@@ -707,6 +878,8 @@ pub fn validate_child_interface(
                     .to_string(),
         });
     }
+
+    validate_structure(iface)?;
 
     if expected.target_label.is_empty()
         || expected.pdk.is_empty()
@@ -779,6 +952,21 @@ pub fn validate_child_interface(
         )));
     }
 
+    if let Some(expected_pdk_digest) = expected_pdk_rules_digest {
+        if identity.pdk_rules_digest.is_empty() {
+            return Err(InterfaceError::IdentityMismatch(format!(
+                "interface for {} is missing pdk_rules_digest",
+                identity.target_label
+            )));
+        }
+        if identity.pdk_rules_digest != expected_pdk_digest {
+            return Err(InterfaceError::IdentityMismatch(format!(
+                "pdk_rules_digest for {} is {}, expected {} (PDK descriptor changed)",
+                identity.target_label, identity.pdk_rules_digest, expected_pdk_digest
+            )));
+        }
+    }
+
     Ok(())
 }
 
@@ -825,7 +1013,19 @@ pub fn validate_for_publication(
     }
 
     let normalized = normalize(candidate)?;
-    validate_structure(&normalized)?;
+
+    if normalized.format_version != FORMAT_VERSION {
+        return Err(InterfaceError::UnsupportedFormatVersion {
+            found: normalized.format_version,
+            expected: FORMAT_VERSION,
+        });
+    }
+    if normalized.semantics_version != SEMANTICS_VERSION {
+        return Err(InterfaceError::UnsupportedSemanticsVersion {
+            found: normalized.semantics_version,
+            expected: SEMANTICS_VERSION,
+        });
+    }
 
     let cand_id = normalized
         .identity
@@ -865,6 +1065,8 @@ pub fn validate_for_publication(
             detail: "interface publication requires checked=true and unchecked=false".to_string(),
         });
     }
+
+    validate_structure(&normalized)?;
     if !report.passed {
         return Err(InterfaceError::ReportRejected(format!(
             "interface checks failed for {}: {}",

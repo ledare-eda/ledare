@@ -181,7 +181,8 @@ pub fn placed(source: &dyn Source) -> Result<Placement, Failure> {
     let package: Package = decoded(&source.circuit()?)?;
     let bindings: Option<SchematicBindings> =
         source.bindings()?.as_ref().map(decoded).transpose()?;
-    let rules: Pdk = decoded(&source.pdk_descriptor()?)?;
+    let pdk_named = source.pdk_descriptor()?;
+    let rules: Pdk = decoded(&pdk_named)?;
     let tech = Tech::new(rules).map_err(Failure::Rules)?;
     let declarations: message::Declarations = decoded(&source.declarations()?)?;
     let statements = decoded(&source.statements()?)?;
@@ -206,7 +207,11 @@ pub fn placed(source: &dyn Source) -> Result<Placement, Failure> {
             },
         )?);
     }
+    let pdk_rules_digest =
+        physical_interface::validate_pdk_descriptor(&pdk_named.bytes, tech.name())
+            .map_err(|e| Failed::Refused(e.to_string()))?;
     let mut children = build_children(raw_cells, binding_specs)?;
+    children.set_pdk_rules_digest(pdk_rules_digest);
     let read_rows = read(&inputs)?;
     let cells = resolve_carried_cells(
         &read_rows.declarations,
