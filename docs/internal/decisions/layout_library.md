@@ -3992,10 +3992,11 @@ step, which would mirror the fill about a line off the wiring's; the drawing
 refuses the frame at the statement's place, naming each source and its height, a
 statement with no source, saying what to draw, and two statements about two
 heights, naming both (the user's decision 6). Where the statement pairs nodes,
-the lowering holds its correspondence's reflection, the tie's own pins among its
-pairs, and the gaps that it keeps images equal, so sources that would disagree,
-rows of two heights about a tie, are refused there first, as contradictory
-geometry (ledare/tests/frame_fill_test's sources_disagree.stk); and every whole
+Stick's expansion refuses image rows of unequal heights about a tie early
+(`check_image_heights`, ledare/tests/frame_fill_test's sources_disagree.stk),
+and the lowering holds its correspondence's reflection, the tie's own pins among
+its pairs, and the gaps that it keeps images equal, so other sources that would
+disagree are refused there first, as contradictory geometry; and every whole
 frame's `mirror_y` of one frame has the same lines and so the same rails and
 images, its correspondences held about one centre. The drawing's refusals of
 disagreeing sources and of two heights are kept for what the lowering lets

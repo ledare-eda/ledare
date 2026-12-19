@@ -12,10 +12,11 @@ fixtures' blocks, on both PDKs:
 - sources_disagree.stk: a frame whose `mirror_y` pairs its rows' gates and
   their sources' pins on a tie that is its own image, its rows of two
   heights, so that its correspondence's centre would stand off the tie's:
-  the lowering refuses the reflection as contradictory first, as it refuses
-  any frame whose sources would disagree while its statement pairs nodes
-  (the drawing's own refusal of disagreeing sources is held by
-  ledare/layout/draw/strips_tests.rs).
+  Stick's expansion refuses the unequal image rows (`check_image_heights`)
+  first, before lowering and before the drawing would compare the two
+  heights (as expansion or lowering refuses any frame whose sources would
+  disagree while its statement pairs nodes; the drawing's own refusal of
+  disagreeing sources is held by ledare/layout/draw/strips_tests.rs).
 
     refusals_test --no-source=<rlocation> --disagree=<rlocation>
         --loads-descriptors=<rlocation> --heights-descriptors=<rlocation>
@@ -203,7 +204,7 @@ class RefusalsTest(unittest.TestCase):
                     words,
                 )
 
-    def test_sources_that_would_disagree_are_refused_by_the_lowering_first(
+    def test_sources_that_would_disagree_are_refused_by_expansion_first(
         self,
     ) -> None:
         for pdk in _PDKS:
@@ -211,10 +212,22 @@ class RefusalsTest(unittest.TestCase):
                 words = _refusal(
                     _Files.disagree, _HEIGHTS, _Files.heights_descriptors, pdk
                 )
-                self.assertIn("contradictory geometry constraints", words)
                 self.assertIn(
-                    'top_a.mirror_y(nets = {"inp1": "inp2", "outn1": "outn2"}): '
-                    "mirror_y",
+                    "Stick's expansion refuses its diagram on the rows placed",
+                    words,
+                )
+                self.assertIn(
+                    "this mirror_y holds image gaps between its bands equal, "
+                    "so `upper_a`/`lower_a` and `tie_a` can't share a mirror "
+                    "height while its image rows differ in height:",
+                    words,
+                )
+                self.assertRegex(
+                    words,
+                    r"`upper_a` \(\d+ nm\) and `lower_a` \(\d+ nm\)",
+                )
+                self.assertIn(
+                    'mirror_y(nets = {"inp1": "inp2", "outn1": "outn2"})',
                     words,
                 )
 
