@@ -1212,3 +1212,172 @@ fn out_of_stack_no_end_pads_keeps_shared_via_alternatives_through_lowering() {
         assert_eq!(violations(&lowered, &tag), 0, "{label}: DRC");
     }
 }
+
+#[test]
+fn bracketed_gate_straps_at_tight_offset_lower_and_pass_drc() {
+    // Reproduces the downstream `ends` bug (420 nm off-centre facing gate
+    // straps in brackets with a column): bracketed alone on the wire, with
+    // two columns in the same bracket, and in an interior bracket between
+    // two fixed columns. Every variant opens a site, lowers cleanly, and
+    // passes DRC on both PDKs.
+    let alone_wire = "wire(\"g\", [gate(upper, \"g\"), gate(lower, \"g\"), c])";
+    let alone_text = diagram("MSA MG1", "MSB MG0", COLUMN, &track(alone_wire), "", "");
+
+    let two_cols = "                c := column(\"g\", to = \"top\", pin = True),\n\
+                    \x20               c2 := column(\"g\", to = \"top\", pin = True),\n";
+    let two_col_wire = "wire(\"g\", [gate(upper, \"g\"), gate(lower, \"g\"), c, c2])";
+    // Right-hand spacers keep both rows' right ends beyond the bracket so
+    // two m3 columns fit within `right_end(upper, lower, ground)` on both PDKs.
+    let two_col_text = diagram(
+        "MSA MG1 MSC",
+        "MSB MG0 MSD",
+        two_cols,
+        &track(two_col_wire),
+        "",
+        "",
+    );
+    let mut two_col_devices = two_rows(900, false);
+    two_col_devices.extend([("MSC", "bias", 1000), ("MSD", "bias", 1000)]);
+
+    let interior_cols = "                c_left := column(\"g\", to = \"top\", pin = True),\n\
+                         \x20               left_end(upper, lower, ground),\n\
+                         \x20               c := column(\"g\", to = \"top\", pin = True),\n\
+                         \x20               right_end(upper, lower, ground),\n\
+                         \x20               c_right := column(\"g\", to = \"top\", pin = True),\n";
+    let interior_wire = "wire(\"g\", c_left, [gate(upper, \"g\"), gate(lower, \"g\"), c], c_right)";
+    let interior_text = format!(
+        r#"layout(
+    frames = [
+        frame(
+            columns = [
+{interior_cols}            ],
+            rows = [
+                upper := row("MSA MG1", sd = "up"),
+                t := track({interior_wire}),
+                lower := row("MSB MG0", sd = "down"),
+                ground := rail("vss"),
+            ],
+        ),
+    ],
+)
+"#
+    );
+
+    for pdk in PDKS {
+        for upper_right in [false, true] {
+            let label = format!("{pdk} bracketed alone 420nm upper_right={upper_right}");
+            let tag = label.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
+            let placed = place(&tag, pdk, &alone_text, &two_rows(420, upper_right), &[]);
+            let (chosen, constructions, lowered) = drawn_whole(&label, placed);
+            assert_eq!(constructions.len(), 1, "{label}: {constructions:?}");
+            assert_eq!(chosen.len(), 1, "{label}: {chosen:?}");
+            assert_eq!(violations(&lowered, &tag), 0, "{label}: DRC");
+        }
+        // Two m3 columns in the same bracket need room for both columns' m3
+        // pitch inside the bracket span; 900 nm still opens a site on both PDKs.
+        for (kind, text, devices) in [
+            ("two_cols", &two_col_text, two_col_devices.as_slice()),
+            ("interior", &interior_text, &two_rows(420, false)[..]),
+        ] {
+            let label = format!("{pdk} bracketed {kind}");
+            let tag = label.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
+            let placed = place(&tag, pdk, text, devices, &[]);
+            let (chosen, constructions, lowered) = drawn_whole(&label, placed);
+            assert_eq!(constructions.len(), 1, "{label}: {constructions:?}");
+            assert_eq!(chosen.len(), 1, "{label}: {chosen:?}");
+            assert_eq!(violations(&lowered, &tag), 0, "{label}: DRC");
+        }
+    }
+}
+
+#[test]
+fn mirrored_bracketed_gate_straps_pass_drc() {
+    // Two mirrored bracketed pairs on one wire under `mirror_x`: each half's
+    // gate straps are 420 nm apart inside brackets with that half's column.
+    // Both open as mirrored sites, lower cleanly, and pass DRC on both PDKs.
+    let offset = 420;
+    let devices = [
+        ("MSX", "bias", 500),
+        ("MSA", "bias", 500),
+        ("MSB", "bias", 500),
+        ("MSY", "bias", 500),
+        ("MG1", "g", 500),
+        ("MG2", "g", 500),
+        ("MSC", "bias", 500 + 2 * offset),
+        ("MSD", "bias", 500 + 2 * offset),
+        ("MSE", "bias", 500),
+        ("MSF", "bias", 500),
+        ("MG0", "g", 500),
+        ("MG3", "g", 500),
+    ];
+    let pairs = [
+        ("MG1", "MG2"),
+        ("MSA", "MSB"),
+        ("MSX", "MSY"),
+        ("MG0", "MG3"),
+        ("MSC", "MSD"),
+        ("MSE", "MSF"),
+    ];
+    let columns = "                c_left := column(\"g\", to = \"top\", pin = True),\n\
+                   \x20               c_right := column(\"g\", to = \"top\", pin = True),\n";
+    let wire = "wire(\"g\", [gate(left(upper), \"g\"), gate(left(lower), \"g\"), c_left], \
+                [gate(right(upper), \"g\"), gate(right(lower), \"g\"), c_right])";
+    let text = diagram(
+        "MSX MG1 MSA | MSB MG2 MSY",
+        "MSE MG0 MSC | MSD MG3 MSF",
+        columns,
+        &track(wire),
+        "                mirror_x(columns = {c_left: c_right}),\n",
+        "",
+    );
+    for pdk in PDKS {
+        let label = format!("{pdk} mirror_x bracketed 420nm");
+        let tag = label.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
+        let placed = place(&tag, pdk, &text, &devices, &pairs);
+        let (chosen, constructions, lowered) = drawn_whole(&label, placed);
+        assert_eq!(constructions.len(), 2, "{label}: {constructions:?}");
+        assert_eq!(chosen.len(), 2, "{label}: {chosen:?}");
+        let family = constructions::family(constructions::ON_TRACK).expect("the family");
+        let image = constructions::mapped(
+            family,
+            graph_rust_proto::ledare::routing::correspondence::Transform::MIRROR_X,
+            &chosen[0].1,
+        )
+        .expect("an image");
+        assert_eq!(image.to, chosen[1].1, "{label}: {chosen:?}");
+        assert_eq!(violations(&lowered, &tag), 0, "{label}: DRC");
+    }
+}
+
+#[test]
+fn cross_bracket_facing_gate_straps_report_actionable_unproven_note() {
+    // A column in brackets with one of two facing gate straps and not the
+    // other leaves them unpaired: at 420 nm on gf180mcuD, their m1 escapes
+    // lack a proven separation, and the located error reports both the
+    // updated Unproven wording and the Stick-level facing-joins note.
+    let wire = "wire(\"g\", [gate(upper, \"g\"), c], gate(lower, \"g\"))";
+    let text = diagram("MSA MG1", "MSB MG0", COLUMN, &track(wire), "", "");
+    let placed = place(
+        "cross_bracket_unproven",
+        "gf180mcuD",
+        &text,
+        &two_rows(420, false),
+        &[],
+    );
+    let expanded = reaching::expanded(&placed).expect("expands");
+    assert!(sites(&expanded).is_empty(), "cross-bracket stays unpaired");
+    let refused = reaching::lowered(placed, expanded)
+        .err()
+        .expect("420 nm unpaired escapes must fail Unproven");
+    let said = refused.refusal.failure.said();
+    assert!(
+        said.contains("Change the constraints above, or the routing."),
+        "expected updated Unproven wording:\n{said}"
+    );
+    assert!(
+        said.contains(
+            "These two joins face each other on the wire of \"g\" on `t`, while `c` lands over only one of them"
+        ),
+        "expected Stick-level facing-joins note:\n{said}"
+    );
+}

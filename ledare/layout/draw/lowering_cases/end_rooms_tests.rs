@@ -367,7 +367,7 @@ fn where_no_room_fits_the_conflict_names_no_end_pads() {
         m2, 0.31 um apart on m2 by Ledare's relaxed space, which least_spaces(...) would let \
         stand at the least: $pad.va.m2.x0 >= 0.71 um\n    va: its m2 by its cuts: va.x >= \
         $pad.va.m2.x0 + 0.19 um\n    va at a: a.x >= va.x\n    a: native m1 pin window upper x: \
-        a.x <= 0 um\nChange what these rows state, or the explicit path. No detour was chosen."
+        a.x <= 0 um\nChange the constraints above, or the routing. No detour was chosen."
     );
     let released = applied(GF, walled(GF, TIGHT, vec![released()]).request);
     assert_eq!(rooms(&released), []);
@@ -527,7 +527,7 @@ fn a_branch_at_the_far_station_stands_within_the_room() {
         of vp on m2, 0.31 um apart on m2 by Ledare's relaxed space, which least_spaces(...) \
         would let stand at the least: $pad.vp.m2.x0 >= 0.41 um\n    vp: its m2 by its cuts: vp.x \
         >= $pad.vp.m2.x0 + 0.19 um\n    vp at p: p.x >= vp.x\n    p: native m1 pin window upper \
-        x: p.x <= 0.06 um\nChange what these rows state, or the explicit path. No detour was \
+        x: p.x <= 0.06 um\nChange the constraints above, or the routing. No detour was \
         chosen."
     );
 }

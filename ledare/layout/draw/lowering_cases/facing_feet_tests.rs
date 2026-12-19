@@ -400,3 +400,62 @@ fn a_mirror_x_pairs_two_sites_of_facing_feet_each_the_others_image() {
         assert_eq!(violations(&lowered, "mirror_x"), 0, "{label}: DRC");
     }
 }
+
+#[test]
+fn bracketed_facing_feet_at_tight_offset_lower_and_pass_drc() {
+    // Two facing capacitor-unit feet 600 nm apart in brackets with an m5
+    // `bot_col` on sky130A (m3 bottom plates -> m4 track -> m5 column; on
+    // gf180mcuD the bottom plate is m4 and the track is top metal m5, so no
+    // column metal sits above it): opens a `facing_feet_on_track` site, reuses
+    // the run's free ends for the column landing, lowers with a reach, and
+    // passes DRC.
+    let text = r#"# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                top_col := column("top", to = ["bottom", "top"], pin = True),
+                left_end(upper, lower, tie),
+                bot_col := column("bot", layer = "m5", to = ["bottom", "top"], pin = True),
+                right_end(upper, lower, tie),
+                vss_col := column("vss", to = ["bottom", "top"], pin = True),
+            ],
+            rows = [
+                upper := capacitor_units("C1 -", legs = "down"),
+                t := track(
+                    wire(
+                        "bot",
+                        [contacts(upper, "bot"), contacts(lower, "bot"), bot_col],
+                        layer = "m4",
+                    ),
+                ),
+                lower := capacitor_units("C2 -", legs = "up"),
+                tie := rail("vss", vss_col),
+            ],
+            straps = [
+                strap("top", top_col, contacts(upper, "top"), layer = "m4"),
+                strap("top", top_col, contacts(lower, "top"), layer = "m4"),
+            ],
+        ),
+    ],
+    statements = [
+        exclude_fill(upper, lower, why = "the units' own exclusions, merged"),
+    ],
+)
+"#;
+    let pdk = "sky130A";
+    let label = format!("{pdk} bracketed feet 600nm");
+    let placed = place("bracketed_feet", pdk, text, &offset_units(600), &[], &[]);
+    let expanded = reaching::expanded(&placed).unwrap_or_else(|s| panic!("{label}: {s}"));
+    let (_, alternatives) = one_site(&label, &expanded);
+    assert_eq!(alternatives.len(), 6, "{label}: {alternatives:?}");
+    let (chosen, lowered) = drawn(&label, placed, expanded);
+    assert_eq!(chosen.len(), 1, "{label}: {chosen:?}");
+    assert!(
+        chosen[0].1.starts_with("reach_"),
+        "{label}: expected reach alternative, got {chosen:?}"
+    );
+    assert_eq!(violations(&lowered, "bracketed_feet"), 0, "{label}: DRC");
+}

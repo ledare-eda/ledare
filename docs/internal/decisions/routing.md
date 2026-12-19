@@ -6004,16 +6004,21 @@ them apart on all its layers together, an order of the shapes' layer alone,
 which holds less, not ruled out, which it says to state (failures.py's
 `unproven`): two single-cut vias of m1 to m3, whose m2 pads the proof lacks
 apart, have relations of m1, m2 and m3, which their m1 and m3 pads rule out, and
-draw once the order of them on m2 alone is stated. The Unproven's pair is
-refused where its text can't be written, as a conflict's is where its error is
-made (`metric::Error::of`), so that the program writes no failure that its
-reader refuses. The lowering doesn't fail at the completion: the proof reads
-each pair of the two objects' shapes on its own, and every row of the solve
-where the differences are only some of them, so it may hold apart what no order
-can, as a column held on a mirror's axis between two boxes of one object, which
-no order of the two keeps apart, as an order keeps the column from the object's
-whole box. *Rejected:* dropping the pair silently (the proof then asks for an
-order that no order can follow: on the Miller OTA's stick diagram, a strap that
+draw once the order of them on m2 alone is stated. Both `failures.py` and
+`failure_words.rs` advise changing the constraints above or the routing (rather
+than naming LP rows or explicit paths), and for Stick diagrams
+`failure_words::located` inspects `Expanded.graph` and `Expanded.frames` to add
+a diagram-level note when an `Unproven` same-net pair names two unpaired
+opposite-direction escapes or vias on one wire. The Unproven's pair is refused
+where its text can't be written, as a conflict's is where its error is made
+(`metric::Error::of`), so that the program writes no failure that its reader
+refuses. The lowering doesn't fail at the completion: the proof reads each pair
+of the two objects' shapes on its own, and every row of the solve where the
+differences are only some of them, so it may hold apart what no order can, as a
+column held on a mirror's axis between two boxes of one object, which no order
+of the two keeps apart, as an order keeps the column from the object's whole
+box. *Rejected:* dropping the pair silently (the proof then asks for an order
+that no order can follow: on the Miller OTA's stick diagram, a strap that
 crossed its own net's via stack without joining it was reported as a segment
 against the strap's via, two steps from the cause, with the advice to add an
 order); saying that no order can keep the two apart of every such pair (an order
@@ -12038,27 +12043,32 @@ join that keeps it, so a column can't land on a via that it shares with a join
 outside its brackets, which it must stand beside; and every written occurrence
 of a stop counts, so a contact on the frame's axis, which both halves' joins
 take and the run keeps once (`twice`), holds the column on both sides that its
-joins are written on. A construction of the catalogue's takes no join that
-stands in brackets with a column (opposing.rs), so its vias never join a
-bracketed join to an outside one; a shared aligned via does, as one via is all
-that stands on two overlapping windows, and the column then can't land on it. A
-construction's joins are no stops of the run, which their vias land on between
-the stops on either side of the two, and the check places each by its contact's
-window across. Where no stop in its brackets does, the later join is refused at
-its place, naming the column: one written after the brackets that the rows place
-at or left of one written before them, or of every stop in them; the brackets'
-join, where every stop in them stands at or left of one written before; or the
-join after them, where the stops in them stand on both sides of the place left
-and none in it. A stop whose join is already refused, as two facing feet are of
-which the column stands in brackets with one alone (expansion/feet.rs), counts
-on neither side. Turning the rule on for every run moved no drawn layout in the
-repository: the goldens, Stick's suites, //ledare/tests, //blocks and the
-framework tests, 5785 tests, passed unchanged, no block's DRC or LVS ran again,
-and every block's expansion stayed byte for byte the same (step 3's review,
-rounds 4 and 5). A diagram whose column in brackets can't stand where the text
-puts it, which drew it on the wrong side before, is now refused. The expansion's
-fixtures `bracket_order_refused` and `bracket_order_landed` hold the rule on a
-row of transistors' contacts, `bracket_axis_refused` on a contact on the axis,
+joins are written on. A construction of the catalogue's never pairs a join in
+brackets with a column against one outside those brackets (opposing.rs), nor a
+bracketed pair that straddles a join of the same group written outside its
+brackets, so its vias never join a bracketed join to an outside one; a shared
+aligned via does, as one via is all that stands on two overlapping windows, and
+the column then can't land on it. A construction's joins are no stops of the
+run, which their vias land on between the stops on either side of the two, and
+the check places each by its contact's window across; a column landing whose
+first or last bracket member is a sited join lands on the run's matching free
+end (`<wire>.left`, `<wire>.right`), an existing stop at that x, or an interior
+anchor junction pinned to the join's pin by a distance of 0. Where no stop in
+its brackets does, the later join is refused at its place, naming the column:
+one written after the brackets that the rows place at or left of one written
+before them, or of every stop in them; the brackets' join, where every stop in
+them stands at or left of one written before; or the join after them, where the
+stops in them stand on both sides of the place left and none in it. A stop whose
+join is already refused, as two facing feet are of which the column stands in
+brackets with one alone (expansion/feet.rs), counts on neither side. Turning the
+rule on for every run moved no drawn layout in the repository: the goldens,
+Stick's suites, //ledare/tests, //blocks and the framework tests, 5785 tests,
+passed unchanged, no block's DRC or LVS ran again, and every block's expansion
+stayed byte for byte the same (step 3's review, rounds 4 and 5). A diagram whose
+column in brackets can't stand where the text puts it, which drew it on the
+wrong side before, is now refused. The expansion's fixtures
+`bracket_order_refused` and `bracket_order_landed` hold the rule on a row of
+transistors' contacts, `bracket_axis_refused` on a contact on the axis,
 expand_tests.rs on two gate straps that share a via, and units_feet_cases_test
 on rows of capacitor units' feet. *Rejected:* the rule for a run that takes feet
 alone, as first written (it would leave ordinary contacts silently misplaced,
@@ -12180,17 +12190,28 @@ whose `opposing_joins_direct` may join them on their metal with no via
 via opens that pair too, in another pass of the expansion; one whose orbit still
 can't open as a site keeps its one plain via, in another pass, as its fallback's
 two vias would overlap (opposing.rs, `Aligned`; expand.rs, `expand_freeing`). Of
-the rest, the expansion pairs two that are in no brackets with a column and in
-no group holding a terminal on the wire's own metal (`Pin` stop, which `Via.on`
-cannot name), each the other's nearest across of the other row's (`nearest`), as
-a construction; a join that pairs with none, as one in brackets with a column
-(the proposal's v1 scope keeps bracketed joins unconditional), one sharing a
-group with a pin stop, or one whose two nearest stand alike or whose nearest
-prefers another, takes a via of its own. It names no PDK figure to pair them:
-whether the two join on one via aligned, on one via at one join that the other's
-escape reaches along the track, or on a via each, is the lowering's choice, by
-the PDK's own rules (proposals/lowering_construction_choices.md, step 4; "Where
-a routing topology is a design choice, ..." and "A site's writer instantiates it
+the rest, the expansion pairs two that are in the same brackets with a column
+(within the family's envelope, not straddling a join of the same group written
+outside those brackets, and with distinct contact middles) or neither in such
+brackets, and in no group holding a terminal on the wire's own metal (`Pin`
+stop, which `Via.on` cannot name), each the other's nearest across of the other
+row's (`nearest`), as a construction; a join that pairs with none, as one
+separated from its facing join by a column or bracket boundary, a distant
+bracketed join past the envelope, one sharing a group with a pin stop, or one
+whose two nearest stand alike or whose nearest prefers another, takes a via of
+its own. Aligned pairs inside brackets with a column keep one shared plain via
+rather than promoting, since a sole aligned pair in brackets would collapse a
+junction-bounded landing to zero span. For a bracketed pair, the column's
+`Via.on` lands between base nodes of the straight run (never a site's via slot):
+reusing `<wire>.left`/`<wire>.right` or an existing stop at the same x where
+available, or inserting an interior `<wire>/<contact>.anchor` junction held at
+the join's pin by `Distance { most: 0 }`, while `graph_rows::unstacked` checks
+sibling landings sharing a straight run so cross-layer cut-stacking rules remain
+enforced on junction-bounded runs. It names no PDK figure to pair them: whether
+the two join on one via aligned, on one via at one join that the other's escape
+reaches along the track, or on a via each, is the lowering's choice, by the
+PDK's own rules (proposals/lowering_construction_choices.md, step 4; "Where a
+routing topology is a design choice, ..." and "A site's writer instantiates it
 from the construction catalogue, ..."). A wire of the two joins alone, with no
 column, free end, edge, pin or `width` of its net on its layer, no `cuts` or
 `no_end_pads` that names either join, and no order that holds its run (another
@@ -12325,15 +12346,17 @@ apart, which the lowering refused); their joins' `cuts` or effective
 `no_end_pads` releases on the via's stack differ (`Expander::asks_apart`), which
 one via can't be; or a correspondence maps them onto a pair that opens, in
 another pass of the expansion (opposing.rs, `Aligned`). Of the rest, two feet
-that are in no brackets with a column, under no column, in no group holding a
-terminal on the wire's own metal, and each the other's nearest across of the
-other row's (`opposing::nearest`) pair as a site of the family where they stand
-within its envelope, six times the bottom plates' metal's least width and space
-across (3360 nm on gf180mcuD's m4, 3600 nm on sky130A's m3); beyond it each
-keeps a via of its own, a stop of the run, as it did, so the envelope moves no
-fixture whose feet stand a unit's pitch apart (`units_staggered`). A foot in
-brackets with a column keeps today's rule, a shared via or a via each by where
-the column stands (`feet.rs::bracket_with_column`). The family is
+that are in the same brackets with a column (not straddling an outside join of
+the same group, with distinct contact middles) or neither in such brackets,
+under no column, in no group holding a terminal on the wire's own metal, and
+each the other's nearest across of the other row's (`opposing::nearest`) pair as
+a site of the family where they stand within its envelope, six times the bottom
+plates' metal's least width and space across (3360 nm on gf180mcuD's m4, 3600 nm
+on sky130A's m3); beyond it each keeps a via of its own, a stop of the run, as
+it did, so the envelope moves no fixture whose feet stand a unit's pitch apart
+(`units_staggered`). Overlapping feet in brackets with a column stay on one
+shared plain via (not promoted), and a foot split across brackets from its
+facing foot keeps the plain rule (`feet.rs::bracket_with_column`). The family is
 `opposing_joins_on_track`'s alternatives on `$plate` (`aligned`, `two_vias`, the
 four `reach_*`, the same tiers and symmetries) with no access: a foot is a
 terminal of the plate's own metal whose stub is a plain segment. A site of feet
@@ -12377,15 +12400,15 @@ transform and cuts two ways. *Rejected:* opening every aligned pair of feet
 (binaries on every array's solve for drawings that drew before, as for
 contacts); the catalogue's `two_vias` fallback beyond the envelope (its vias
 land on the run between stops, renaming and reordering every array's feet, for
-the same two vias); a site of feet in brackets with a column (the column lands
-among its brackets' sets, which a construction's vias, not stops, can't order);
-an access on a foot (a foot is no transistor's contact; an access's landing
-would stand in the plate's space, as the probe of a via at the foot did). Rows
-place a unit's feet at its pattern's places, a unit's pitch apart, so two rows
-of units under a `mirror_y` or a `half_turn`, each other's images, place their
-facing feet aligned, and offset feet that a diagram draws differ by their
-capacitors' widths alone; the oracle holds the family's images under every
-transform.
+the same two vias); pairing a bracketed foot with one outside its brackets or
+promoting aligned bracketed feet (which would cross bracket boundaries or
+collapse a sole-pair landing onto a single junction); an access on a foot (a
+foot is no transistor's contact; an access's landing would stand in the plate's
+space, as the probe of a via at the foot did). Rows place a unit's feet at its
+pattern's places, a unit's pitch apart, so two rows of units under a `mirror_y`
+or a `half_turn`, each other's images, place their facing feet aligned, and
+offset feet that a diagram draws differ by their capacitors' widths alone; the
+oracle holds the family's images under every transform.
 
 **A join's escape up to a track two metals or more above its contact stacks its
 vias, but where another net's wire on the contact's metal is written between the

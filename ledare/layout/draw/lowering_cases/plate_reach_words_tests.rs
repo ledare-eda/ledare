@@ -30,7 +30,7 @@ const WITHIN: &str = "stub0 (m4, bottom) and unit0 (m4, bottom) lack a proven se
                       \x20 unit0 left of stub0 on m4: these 2 can't all hold, as they add up to 0 >= 4.44 um:\n\
                       \x20   order completed: unit0 left of stub0: unit0 left of stub0 on m4, 1.2 um apart on m4 by unit0's own space: b0.x >= 7.54 um\n\
                       \x20   b0: native m4 pin window upper x: b0.x <= 3.1 um\n\
-                      Change what these rows state, or the explicit path. No detour was chosen. (3 more pairs lack one too)";
+                      Change the constraints above, or the routing. No detour was chosen. (3 more pairs lack one too)";
 
 #[test]
 fn the_plates_lack_is_worded() {

@@ -985,3 +985,310 @@ fn a_promoted_aligned_orbit_that_cannot_open_demotes_to_plain_vias() {
         });
     assert!(paired, "mirror_x must pair the demoted plain shared vias");
 }
+
+#[test]
+fn bracketed_opposing_pair_alone_reuses_free_ends_with_no_extra_junctions() {
+    // [contacts(upper, "tail"), contacts(lower, "tail"), c] at 300 nm offset:
+    // opens an opposing_joins_on_track site; the column landing reuses the
+    // run's free left/right junctions with zero extra anchor junctions and
+    // keeps both overhang flags for m2 minimum area.
+    let wire = "wire(\"tail\", [contacts(upper, \"tail\"), contacts(lower, \"tail\"), c])";
+    let (found, _) =
+        expanded_on_edited_facts(&drains(wire), |rows| moved(rows, 0, 300), |_| {}).unwrap();
+    closed(&found);
+    assert_eq!(sites(&found), [(SITE, "opposing_joins_on_track")]);
+    let graph = found.graph.as_option().unwrap();
+    // No `.anchor` junctions: the column landing reuses the run's free ends.
+    assert!(
+        !graph.nodes.iter().any(|n| match &n.kind {
+            Some(graph_rust_proto::ledare::routing::node::Kind::Junction(j)) => {
+                j.name.ends_with(".anchor")
+            }
+            _ => false,
+        }),
+        "expected no extra anchor junctions: {:?}",
+        graph.nodes
+    );
+    let col = graph
+        .nodes
+        .iter()
+        .find_map(|n| match &n.kind {
+            Some(graph_rust_proto::ledare::routing::node::Kind::Via(v)) if v.name == "c@t_tail" => {
+                Some(v)
+            }
+            _ => None,
+        })
+        .expect("column landing");
+    let on = col.on.as_option().expect("column landing on track");
+    assert_eq!(
+        (on.first.as_str(), on.second.as_str()),
+        ("t_tail.tail.left", "t_tail.tail.right")
+    );
+    let run_seg = graph
+        .segments
+        .iter()
+        .find(|s| s.start == "t_tail.tail.left" && s.end == "t_tail.tail.right")
+        .expect("free-end run segment");
+    assert!(run_seg.start_overhang && run_seg.end_overhang);
+}
+
+#[test]
+fn interior_bracketed_opposing_pair_creates_anchor_junctions() {
+    // An interior bracket between two fixed columns: the column inside the
+    // brackets lands between interior anchor junctions pinned to the two
+    // paired pins, while the site lands on the same straight run between the
+    // outer columns.
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                c_left := column(\"tail\", to = \"top\", pin = True),
+                left_end(upper, lower, ground),
+                c := column(\"tail\", to = \"top\", pin = True),
+                right_end(upper, lower, ground),
+                c_right := column(\"tail\", to = \"top\", pin = True),
+            ],
+            rows = [
+                upper := row(\"M9\", sd = \"down\"),
+                t_tail := track(
+                    wire(
+                        \"tail\",
+                        c_left,
+                        [contacts(upper, \"tail\"), contacts(lower, \"tail\"), c],
+                        c_right,
+                    ),
+                ),
+                lower := row(\"M0\", sd = \"up\"),
+                ground := rail(\"vss\"),
+            ],
+        ),
+    ],
+)
+";
+    let (found, _) = expanded_on_edited_facts(text, |rows| moved(rows, 0, 300), |_| {}).unwrap();
+    closed(&found);
+    assert_eq!(sites(&found), [(SITE, "opposing_joins_on_track")]);
+    let graph = found.graph.as_option().unwrap();
+    let a_upper = format!("t_tail.tail/{UPPER_D}.anchor");
+    let a_lower = format!("t_tail.tail/{LOWER_D}.anchor");
+    let col = graph
+        .nodes
+        .iter()
+        .find_map(|n| match &n.kind {
+            Some(graph_rust_proto::ledare::routing::node::Kind::Via(v)) if v.name == "c@t_tail" => {
+                Some(v)
+            }
+            _ => None,
+        })
+        .expect("column landing");
+    let on = col.on.as_option().expect("column landing on track");
+    assert_eq!(
+        (on.first.as_str(), on.second.as_str()),
+        (a_upper.as_str(), a_lower.as_str())
+    );
+    // Both anchor junctions are held at their pins with distance 0.
+    for (anchor, pin) in [(&a_upper, UPPER_D), (&a_lower, LOWER_D)] {
+        assert!(
+            graph
+                .distances
+                .iter()
+                .any(|d| d.first == *anchor && d.second == pin && d.most == 0),
+            "missing anchor distance for {anchor} -> {pin}"
+        );
+    }
+    // Stops form one straight run: c_left -> a_upper -> a_lower -> c_right.
+    let wire_stops = &found.frames[0].tracks[0].wires[0].stops;
+    assert_eq!(
+        wire_stops,
+        &[
+            "c_left@t_tail".to_string(),
+            a_upper,
+            a_lower,
+            "c_right@t_tail".to_string(),
+        ]
+    );
+}
+
+#[test]
+fn multi_column_bracket_shares_anchors_and_supports_pin_between() {
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower, ground),
+                c := column(\"tail\", to = \"top\"),
+                c2 := column(\"tail\", to = \"top\"),
+                right_end(upper, lower, ground),
+            ],
+            rows = [
+                upper := row(\"M9\", sd = \"down\"),
+                t_tail := track(
+                    wire(
+                        \"tail\",
+                        [contacts(upper, \"tail\"), contacts(lower, \"tail\"), c, c2],
+                        pin = [c, c2],
+                    ),
+                ),
+                lower := row(\"M0\", sd = \"up\"),
+                ground := rail(\"vss\"),
+            ],
+        ),
+    ],
+)
+";
+    let (found, _) = expanded_on_edited_facts(text, |rows| moved(rows, 0, 300), |_| {}).unwrap();
+    closed(&found);
+    assert_eq!(sites(&found), [(SITE, "opposing_joins_on_track")]);
+    let graph = found.graph.as_option().unwrap();
+    for name in ["c@t_tail", "c2@t_tail"] {
+        let col = graph
+            .nodes
+            .iter()
+            .find_map(|n| match &n.kind {
+                Some(graph_rust_proto::ledare::routing::node::Kind::Via(v)) if v.name == name => {
+                    Some(v)
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("missing {name}"));
+        let on = col.on.as_option().expect("column landing on track");
+        assert_eq!(
+            (on.first.as_str(), on.second.as_str()),
+            ("t_tail.tail.left", "t_tail.tail.right")
+        );
+    }
+    assert!(
+        graph
+            .exports
+            .iter()
+            .any(|e| e.net == "tail" && e.segment == "t_tail.tail/left-right"),
+        "expected pin = between(c, c2) export: {:?}",
+        graph.exports
+    );
+}
+
+#[test]
+fn cross_bracket_aligned_and_distant_bracketed_pairs_stay_plain() {
+    // Cross-bracket: column in brackets with upper join only -> stays plain vias.
+    let cross = "wire(\"tail\", [contacts(upper, \"tail\"), c], contacts(lower, \"tail\"))";
+    let (found, _) =
+        expanded_on_edited_facts(&drains(cross), |rows| moved(rows, 0, 300), |_| {}).unwrap();
+    closed(&found);
+    assert_eq!(sites(&found), []);
+    assert!(has_via(&found, &format!("t_tail.tail/{UPPER_D}.via")));
+    assert!(has_via(&found, &format!("t_tail.tail/{LOWER_D}.via")));
+
+    // Aligned inside brackets (0 nm): shares one plain via, not promoted.
+    let same = "wire(\"tail\", [contacts(upper, \"tail\"), contacts(lower, \"tail\"), c])";
+    let (found, _) =
+        expanded_on_edited_facts(&drains(same), |rows| moved(rows, 0, 0), |_| {}).unwrap();
+    closed(&found);
+    assert_eq!(sites(&found), []);
+    assert!(has_via(&found, &format!("t_tail.tail/{UPPER_D}.via")));
+    assert!(!has_via(&found, &format!("t_tail.tail/{LOWER_D}.via")));
+
+    // Distant inside brackets (4000 nm > 6 * m1 pitch): stays plain vias, no
+    // fallback site or anchor junctions.
+    let (found, _) =
+        expanded_on_edited_facts(&drains(same), |rows| moved(rows, 0, 4000), |_| {}).unwrap();
+    closed(&found);
+    assert_eq!(sites(&found), []);
+    assert!(has_via(&found, &format!("t_tail.tail/{UPPER_D}.via")));
+    assert!(has_via(&found, &format!("t_tail.tail/{LOWER_D}.via")));
+}
+
+#[test]
+fn bracket_straddling_and_split_axis_occurrences_stay_plain() {
+    // 1. A bracketed pair straddling an outside join of the same group stays
+    // plain so `brackets::stand` never collapses a landing onto one junction.
+    // `left(pair)` (x <= 0) holds two tail contacts: outer `pair.tail.sd.4`
+    // (at -300 nm, written before the bracket) and inner `pair.tail.sd.5`
+    // (at -150 nm, inside the bracket with `tail.tail.sd.1` at -450 nm).
+    // `sd.4` stands strictly between `tail` (-450) and `sd.5` (-150), so
+    // `brackets::stand` keeps only `sd.5` eligible and `c` lands on `sd.5`'s
+    // plain via.
+    let straddle = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, tail, ground),
+                c := column(\"tail\", to = \"top\", pin = True),
+                right_end(pair, tail, ground),
+            ],
+            rows = [
+                pair := row(\"M1 | M2\", sd = \"down\"),
+                t_tail := track(
+                    wire(
+                        \"tail\",
+                        outer(contacts(left(pair), \"tail\")),
+                        [
+                            inner(contacts(left(pair), \"tail\"), -1),
+                            contacts(tail, \"tail\"),
+                            c,
+                        ],
+                    ),
+                ),
+                tail := row(\"M0\", sd = \"up\"),
+                ground := rail(\"vss\"),
+            ],
+        ),
+    ],
+)
+";
+    let (found, _) = expanded_on_edited_facts(
+        straddle,
+        |rows| {
+            set_window(rows, "pair.tail.sd.4", -300, None);
+            set_window(rows, "pair.tail.sd.5", -150, None);
+            set_window(rows, "tail.tail.sd.1", -450, None);
+        },
+        |_| {},
+    )
+    .unwrap();
+    closed(&found);
+    assert_eq!(sites(&found), []);
+    assert!(has_via(&found, "t_tail.tail/pair.tail.sd.5.via"));
+    assert!(has_via(&found, "t_tail.tail/tail.tail.sd.1.via"));
+
+    // 2. An axis contact taken once inside brackets with a column and once
+    // outside (`twice`) has no consistent bracket slot and stays plain.
+    let split_axis = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, tail, ground),
+                c := column(\"tail\", to = \"top\", pin = True),
+                right_end(pair, tail, ground),
+            ],
+            rows = [
+                pair := row(\"M1 | M2\", sd = \"down\"),
+                t_tail := track(
+                    wire(
+                        \"tail\",
+                        [contacts(left(pair), \"tail\"), contacts(tail, \"tail\"), c],
+                        contacts(right(pair), \"tail\"),
+                    ),
+                ),
+                tail := row(\"M0\", sd = \"up\"),
+                ground := rail(\"vss\"),
+            ],
+        ),
+    ],
+)
+";
+    let (found, _) = expanded_on_edited_facts(
+        split_axis,
+        |rows| {
+            // Move tail.tail.sd.1 300 nm away from the axis contact pair.tail.sd.5
+            // so it is not aligned with it, and move sd.4/sd.6 far away.
+            set_window(rows, "pair.tail.sd.4", -5000, None);
+            set_window(rows, "pair.tail.sd.5", 0, None);
+            set_window(rows, "pair.tail.sd.6", 5000, None);
+            set_window(rows, "tail.tail.sd.1", 300, None);
+        },
+        |_| {},
+    )
+    .unwrap();
+    closed(&found);
+    assert_eq!(sites(&found), []);
+}

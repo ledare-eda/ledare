@@ -1205,17 +1205,18 @@ one via where nothing written stands between them: both in the same brackets
 that hold a column, or neither in such brackets and no column written between
 them. Brackets of feet alone, with no column, read as the feet written without
 them. Each keeps its stub and its order, as they stand too near across for a via
-each and too far off for a piece between two. Where their windows differ across,
-or their joins' `cuts` or `no_end_pads` ask their vias two ways, and where two
-feet in no brackets with a column face each other apart, each the other's
-nearest, within six times the least width and space of the plates' metal, the
-lowering chooses how they join, as it does two rows' facing joins: one via over
-both, a via each, or one foot's stub turned along the row at the via's height to
-the other's via, which the via's order holds beyond the row; never a turn of a
-foot of a matched capacitor or of a net stated resistance-critical. Farther
-apart each takes a via of its own. A column parts them where it is written
-between them, or in brackets with one foot and not the other, as it lands among
-its brackets' feet: the two take a via each, and the expansion refuses the later
+each and too far off for a piece between two. Where neither is in brackets with
+a column and their windows differ across or their joins' `cuts` or `no_end_pads`
+ask their vias two ways, and where two feet in the same brackets with a column
+(or neither in such brackets) face each other apart, each the other's nearest,
+within six times the least width and space of the plates' metal, the lowering
+chooses how they join, as it does two rows' facing joins: one via over both, a
+via each, or one foot's stub turned along the row at the via's height to the
+other's via, which the via's order holds beyond the row; never a turn of a foot
+of a matched capacitor or of a net stated resistance-critical. Farther apart
+each takes a via of its own. A column parts them where it is written between
+them, or in brackets with one foot and not the other, as it lands among its
+brackets' feet: the two take a via each, and the expansion refuses the later
 one's join, naming the column, where the rows place it at or left of the
 earlier, as facing feet stand. Write the column in brackets with both feet to
 land it on their shared via. A column in brackets with feet stands where
@@ -1866,21 +1867,25 @@ on both, their windows overlapping across by at least the width of an escape,
 they share it, the upper one's, as the inverter's two rows' gates join on one
 via between the rows: `wire("a", a_pin, gate(pmos, "a"), gate(nmos, "a"))`.
 Several joins of the row below may share one of the row above's so. Two that
-stand aligned each with the other alone are joined as the next paragraph says
-instead, with one via that both share among the choices, where their joins'
-`cuts` or `no_end_pads` ask their vias two ways (see **Cuts** below), or where
-another net's contact or gate strap of either row, escaping into their gap on
-their layer, stands within twice the pitch of the escapes' metal of where their
-windows overlap, and their windows differ across or the wire is the two joins
-alone. A pair that a symmetry statement maps to such a pair is joined so too, as
-its image.
+stand aligned each with the other alone, neither in brackets with a column, are
+joined as the next paragraph says instead, with one via that both share among
+the choices, where their joins' `cuts` or `no_end_pads` ask their vias two ways
+(see **Cuts** below), or where another net's contact or gate strap of either
+row, escaping into their gap on their layer, stands within twice the pitch of
+the escapes' metal of where their windows overlap, and their windows differ
+across or the wire is the two joins alone. A pair that a symmetry statement maps
+to such a pair is joined so too, as its image. Aligned joins inside brackets
+with a column keep one shared plain via rather than opening as a site.
 
 Two that face each other and can't share one via, each the other's nearest
-across of the other row's and neither in brackets with a column, are joined as
-the lowering chooses: on one via at one of them, which the other's escape
-reaches by turning along the track on the escapes' metal, or on a via each. A
-join that pairs with none, as one in brackets with a column or one of several of
-its row near one of the other's, takes a via of its own.
+across of the other row's and either both in the same brackets with a column
+(within six times the pitch of the escapes' metal, not straddling a join outside
+the brackets) or neither in such brackets, are joined as the lowering chooses:
+on one via at one of them, which the other's escape reaches by turning along the
+track on the escapes' metal, or on a via each. A join that pairs with none — for
+instance one parted from the other by a column written between them, one in
+brackets with a column while the other is outside, or one of several of its row
+near one of the other's — takes a via of its own.
 
 ```
   upper   ▒▒        upper   ▒▒            upper    ▒▒
@@ -1912,7 +1917,9 @@ diagram does say constrains the choice:
 - **Cuts.** A join's `cuts` names the via that serves the join, and a
   `no_end_pads` that names the join names it too: one via that both share takes
   the `cuts` that either join states. Where both state `cuts` that differ, or a
-  `no_end_pads` names one join and not the other, the two take a via each.
+  `no_end_pads` names one join and not the other, the two take a via each
+  (unless they stand aligned in brackets with a column, where they keep one
+  shared plain via).
 - **Distance.** Two joins farther apart across than six times the pitch of the
   escapes' metal, its least width and space, take a via each without a choice;
   the pairs that symmetry statements make each other's images are judged
@@ -2033,11 +2040,13 @@ contacts and gate vias in its brackets that the rows place right of everything
 written before the brackets and left of everything written after them. Where the
 rows place none there, or place a contact or gate via written after a column at
 or left of one written before it, the diagram is refused at the later of the two
-joins, naming the column. A join in brackets with a column pairs with no join of
-the other row; where it shares the via of one that faces it, that via is one
-place, so a column in brackets with one of them can't stand on it where the
-other is written outside the brackets. A contact on the frame's axis is in both
-halves (see [Halves](#halves)), so it stands where each half's join is written.
+joins, naming the column. A join in brackets with a column pairs only with a
+facing join in the same brackets (never with one outside them), and does not
+pair across an outside join standing between them; where it shares the via of
+one that faces it, that via is one place, so a column in brackets with one of
+them can't stand on it where the other is written outside the brackets. A
+contact on the frame's axis is in both halves (see [Halves](#halves)), so it
+stands where each half's join is written.
 
 | Written | Says |
 | -- | -- |

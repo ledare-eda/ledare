@@ -30,8 +30,8 @@ use failures::{
     By, ConstraintFailure, Corner, CornerKind, Failure, ItemKind, Lacking, Lead, OpenChoices,
     OpenPair, OrderKinds, Unfilled, Unproven,
 };
-use graph_rust_proto::ledare::routing::SpatialOrder;
 use graph_rust_proto::ledare::routing::spatial_order::Direction;
+use graph_rust_proto::ledare::routing::{SpatialOrder, node, segment};
 use ledare_literals::quoted;
 use num_bigint::{BigInt, Sign};
 use placement_rust_proto::ledare::rows::{Declarations, DeclaredRow, StatedGap, declared_row};
@@ -1036,7 +1036,7 @@ fn unproven(error: &Unproven, locate: Locate<'_>, cite_gap: CiteGap<'_>) -> Stri
     let (head, after) = if settled {
         (
             "no order can keep them apart: every relation contradicts the differences".to_string(),
-            "Change what these rows state, or the explicit path.".to_string(),
+            "Change the constraints above, or the routing.".to_string(),
         )
     } else {
         let alone = if lacked.len() == 1 {
@@ -1049,8 +1049,8 @@ fn unproven(error: &Unproven, locate: Locate<'_>, cite_gap: CiteGap<'_>) -> Stri
              contradicts the differences there"
                 .to_string(),
             format!(
-                "An order of them {alone} isn't ruled out: state one, or change what these rows \
-                 state, or the explicit path."
+                "An order of them {alone} isn't ruled out: state one, or change the constraints \
+                 above, or the routing."
             ),
         )
     };
@@ -2075,6 +2075,185 @@ fn lacks_notes(error: &Unproven, locate: &dyn Fn(&str) -> String) -> Vec<String>
     vec![lines.join("\n")]
 }
 
+/// Formats backticked column labels as `` `a` ``, `` `a` and `b` ``, or
+/// `` `a`, `b` and `c` ``.
+fn listed_columns(names: &[&str]) -> String {
+    let quoted: Vec<String> = names.iter().map(|n| format!("`{n}`")).collect();
+    match quoted.split_last() {
+        None => String::new(),
+        Some((last, [])) => last.clone(),
+        Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
+/// Stick-diagram note when an `Unproven` same-net separation names two
+/// opposite-direction escapes/stubs (or their vias) on the same wire that did
+/// not pair into a construction. Inspects `expanded.graph` and
+/// `expanded.frames` directly without reading name spellings.
+fn facing_unpaired_note(error: &Unproven, expanded: &Expanded) -> Option<String> {
+    let Lacking::Unseparated(u) = &error.lacking else {
+        return None;
+    };
+    if !u.one_net || u.first_layer != u.second_layer {
+        return None;
+    }
+    let layer = u.first_layer.as_str();
+    let graph = expanded.graph.as_option()?;
+    let mut pins: HashSet<&str> = HashSet::new();
+    let mut vias: HashMap<&str, &str> = HashMap::new();
+    for n in &graph.nodes {
+        match &n.kind {
+            Some(node::Kind::Pin(p)) => {
+                pins.insert(p.name.as_str());
+            }
+            Some(node::Kind::Via(v)) => {
+                vias.insert(v.name.as_str(), v.bottom.as_str());
+            }
+            _ => {}
+        }
+    }
+    let vertical = |dir: Option<segment::Direction>| {
+        dir.filter(|d| matches!(d, segment::Direction::UP | segment::Direction::DOWN))
+    };
+    let via_escape_dirs = |via: &str, bottom: &str| -> Vec<segment::Direction> {
+        let mut dirs: Vec<segment::Direction> = graph
+            .segments
+            .iter()
+            .filter(|s| s.layer == bottom && s.end == via && pins.contains(s.start.as_str()))
+            .filter_map(|s| vertical(s.direction.as_known()))
+            .collect();
+        dirs.sort_by_key(|d| *d as i32);
+        dirs.dedup();
+        dirs
+    };
+    let escape_of = |name: &str| -> Option<(segment::Direction, &str)> {
+        if let Some(s) = graph.segments.iter().find(|s| {
+            s.name == name
+                && s.layer == layer
+                && pins.contains(s.start.as_str())
+                && vias.contains_key(s.end.as_str())
+        }) {
+            return Some((vertical(s.direction.as_known())?, s.end.as_str()));
+        }
+        let (&via, &bottom) = vias.get_key_value(name)?;
+        match via_escape_dirs(via, bottom).as_slice() {
+            &[dir] => Some((dir, via)),
+            _ => None,
+        }
+    };
+    let (dir1, via1) = escape_of(&u.first)?;
+    let (dir2, via2) = escape_of(&u.second)?;
+    if via1 == via2 || dir1 == dir2 {
+        return None;
+    }
+    // Locate the wire whose stops contain both plain vias.
+    let mut found_wire = None;
+    'frames: for frame in &expanded.frames {
+        for track in &frame.tracks {
+            for wire in &track.wires {
+                if let (Some(i1), Some(i2)) = (
+                    wire.stops.iter().position(|s| s == via1),
+                    wire.stops.iter().position(|s| s == via2),
+                ) {
+                    found_wire = Some((track.label.as_str(), wire, i1, i2));
+                    break 'frames;
+                }
+            }
+        }
+    }
+    let (track, wire, i1, i2) = found_wire?;
+    let mut col_of: HashMap<&str, &str> = HashMap::new();
+    for frame in &expanded.frames {
+        for col in &frame.columns {
+            for node in &col.nodes {
+                col_of.insert(node.as_str(), col.label.as_str());
+            }
+        }
+    }
+    let has_pin_escape = |node: &str| {
+        vias.get(node)
+            .is_some_and(|&bottom| !via_escape_dirs(node, bottom).is_empty())
+    };
+    let (lo, hi) = (i1.min(i2), i1.max(i2));
+    let mut cols_between: Vec<&str> = Vec::new();
+    for stop in &wire.stops[lo + 1..hi] {
+        // A column station rising directly from an intermediate contact via
+        // (`over`) has an incoming pin escape and may share brackets with both
+        // joins, so only plain fixed column stops count as written between them.
+        if let Some(&label) = col_of.get(stop.as_str())
+            && !has_pin_escape(stop.as_str())
+            && !cols_between.contains(&label)
+        {
+            cols_between.push(label);
+        }
+    }
+    if !cols_between.is_empty() {
+        let cols = listed_columns(&cols_between);
+        return Some(format!(
+            "These two joins face each other on the wire of {:?} on `{track}`, with {cols} \
+             written between them, so each took a via of its own instead of sharing a \
+             construction: move {cols} beside both joins (or into brackets with both), or put \
+             each row's join on a wire of its own on separate tracks.",
+            wire.net
+        ));
+    }
+    let mut cols_split: Vec<&str> = Vec::new();
+    for n in &graph.nodes {
+        let Some(node::Kind::Via(v)) = &n.kind else {
+            continue;
+        };
+        let (Some(on), Some(&label)) = (v.on.as_option(), col_of.get(v.name.as_str())) else {
+            continue;
+        };
+        let (Some(a), Some(b)) = (
+            wire.stops.iter().position(|s| s == &on.first),
+            wire.stops.iter().position(|s| s == &on.second),
+        ) else {
+            continue;
+        };
+        let span = a.min(b)..=a.max(b);
+        if span.contains(&i1) != span.contains(&i2) && !cols_split.contains(&label) {
+            cols_split.push(label);
+        }
+    }
+    if !cols_split.is_empty() {
+        let cols = listed_columns(&cols_split);
+        return Some(format!(
+            "These two joins face each other on the wire of {:?} on `{track}`, while {cols} \
+             lands over only one of them (for example in brackets with one and not the other, or \
+             narrowed by `over`), so each took a via of its own instead of sharing a \
+             construction: write {cols} in brackets with both (or outside brackets beside both), \
+             or put each row's join on a wire of its own on separate tracks.",
+            wire.net
+        ));
+    }
+    let mut cols_on: Vec<&str> = Vec::new();
+    for via in [via1, via2] {
+        if let Some(&label) = col_of.get(via)
+            && !cols_on.contains(&label)
+        {
+            cols_on.push(label);
+        }
+    }
+    if !cols_on.is_empty() {
+        let cols = listed_columns(&cols_on);
+        return Some(format!(
+            "These two joins face each other on the wire of {:?} on `{track}`, with {cols} \
+             rising directly from one of them, so each took a via of its own instead of sharing a \
+             construction: land {cols} among both joins rather than directly over one, or put \
+             each row's join on a wire of its own on separate tracks.",
+            wire.net
+        ));
+    }
+    Some(format!(
+        "These two joins face each other on the wire of {:?} on `{track}`, but each took a via \
+         of its own instead of sharing a construction (only two contacts, two gate straps, or two \
+         rows' feet of the same group and brackets pair): put each row's join on a wire of its \
+         own on separate tracks, or adjust the wire so the two can pair.",
+        wire.net
+    ))
+}
+
 /// The names of the failure's records that `found` or `gap_decls` places,
 /// each once, in the order first named (`_named`).
 fn named(
@@ -2958,6 +3137,12 @@ pub fn located_with(
             };
         }
         let mut said = self::text(failure);
+        if let Failure::Unproven(error) = failure
+            && writer != "script"
+            && let Some(note) = facing_unpaired_note(error, expanded)
+        {
+            said = format!("{said}\n{note}");
+        }
         // A work limit that names nothing placed still says where what a
         // drawing chose is: the note needs no name.
         if let Failure::WorkLimit {
@@ -3097,6 +3282,11 @@ pub fn located_with(
             // first that it met.
             let lacks = lacks_notes(error, &locate);
             let mut parts = vec![unproven(error, Some(&locate), Some(&cite_gap))];
+            if writer != "script"
+                && let Some(note) = facing_unpaired_note(error, expanded)
+            {
+                parts.push(note);
+            }
             parts.extend(lacks);
             parts.extend(where_);
             joined(parts)

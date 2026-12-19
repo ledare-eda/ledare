@@ -1006,7 +1006,7 @@ class FailureMessagesTest(unittest.TestCase):
             "0.01 um:\n"
             "    h left of g: g.x >= h.x + 0.02 um\n"
             "    g at most 10 nm right: h.x >= g.x - 0.01 um\n"
-            "Change what these rows state, or the explicit path. No detour was "
+            "Change the constraints above, or the routing. No detour was "
             "chosen. (1 more pair lacks one too)",
         )
         message = self.assert_raised_again(Unproven(lacking, lacks[1:]))

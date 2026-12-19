@@ -300,7 +300,7 @@ impl Expander<'_> {
             track,
             wire: run.wire,
             group,
-            bracket: None,
+            bracket: bracket_with_column(run, t.item),
             legs,
             range: t.range,
             set: t.set.clone(),
