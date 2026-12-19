@@ -9535,4 +9535,58 @@ fn column_on_aligned_rails_accepts_opposite_sides_and_refuses_conflicts() {
             .any(|m| m.contains("nothing of \"vss\" stands at its right on m3 at `g1`")),
         "{errs:?}"
     );
+
+    // 16. Two straps on the same layer from opposite aligned rails that continue
+    //     past a shared station (overlapping on one side of `c`/`d`) are refused,
+    //     while meeting end-to-end at `d` (or using different layers) is accepted.
+    let overlapping_past_station = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(u1, g1),
+                right_end(u1, g1),
+                c := column(\"vss\", layer = \"m3\", to = [\"top\", \"bottom\"]),
+                d := column(\"vss\", layer = \"m3\", to = [\"top\", \"bottom\"]),
+            ],
+            rows = [u1 := row(\"M1\", sd = \"down\"), g1 := rail(\"vss\")],
+        ),
+        frame(
+            columns = [left_end(u2, g2), right_end(u2, g2)],
+            rows = [u2 := row(\"M2\", sd = \"down\"), g2 := rail(\"vss\")],
+        ),
+    ],
+    straps = [
+        strap(\"vss\", g1, c, d, layer = \"m2\"),
+        strap(\"vss\", c, d, g2, layer = \"m2\"),
+    ],
+    statements = [align_axes(g1, g2)],
+)
+";
+    let errs = resolved_with(overlapping_past_station, &facts).unwrap_err();
+    assert!(
+        errs.iter()
+            .any(|m| m.contains("both straps leave `c` to the right"))
+            && errs
+                .iter()
+                .any(|m| m.contains("both straps leave `d` to the left")),
+        "{errs:?}"
+    );
+    let end_to_end = overlapping_past_station.replace(
+        "strap(\"vss\", c, d, g2, layer = \"m2\"),",
+        "strap(\"vss\", d, g2, layer = \"m2\"),",
+    );
+    assert!(
+        resolved_with(&end_to_end, &facts).is_ok(),
+        "end-to-end straps meeting at `d` without overlap must resolve: {:?}",
+        resolved_with(&end_to_end, &facts)
+    );
+    let different_layers = overlapping_past_station.replace(
+        "strap(\"vss\", c, d, g2, layer = \"m2\"),",
+        "strap(\"vss\", c, d, g2, layer = \"m4\"),",
+    );
+    assert!(
+        resolved_with(&different_layers, &facts).is_ok(),
+        "overlapping straps on different layers must resolve: {:?}",
+        resolved_with(&different_layers, &facts)
+    );
 }

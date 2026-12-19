@@ -604,7 +604,15 @@ impl Variant {
         // Per (column, aligned group): direct rail joins and side-by-side strap
         // rail joins.
         type DirectJoin = (Id, Option<Edge>);
-        type StrappedJoin<'a> = (Id, Option<Edge>, &'a str);
+        #[derive(Clone, Copy)]
+        struct StrappedJoin<'a> {
+            strap_idx: usize,
+            rail: Id,
+            rail_side: Option<Edge>,
+            leaves_left: bool,
+            leaves_right: bool,
+            layer: &'a str,
+        }
         let mut direct: BTreeMap<(Id, usize), Vec<DirectJoin>> = BTreeMap::new();
         let mut strapped: BTreeMap<(Id, usize), Vec<StrappedJoin<'_>>> = BTreeMap::new();
         for (i, thing) in self.things.iter().enumerate() {
@@ -632,7 +640,7 @@ impl Variant {
             .iter()
             .flat_map(|&f| self.frame(f).straps.iter())
             .chain(&self.straps);
-        for strap in all_straps {
+        for (strap_idx, strap) in all_straps.enumerate() {
             let joins: Vec<&StrapJoin> = strap.joins.iter().flat_map(Item::joins).collect();
             let strap_rails: Vec<Id> = joins
                 .iter()
@@ -644,21 +652,32 @@ impl Variant {
             if strap_rails.is_empty() {
                 continue;
             }
-            for join in &joins {
-                let StrapJoin::Via(via) = join else {
-                    continue;
-                };
-                let col = self.via(*via).column;
-                for &rail_id in &strap_rails {
-                    let Some(&gi) = group_of.get(&rail_id) else {
+            for (item_idx, item) in strap.joins.iter().enumerate() {
+                let leaves_left = strap.joins[..item_idx]
+                    .iter()
+                    .any(|it| !it.joins().is_empty());
+                let leaves_right = strap.joins[item_idx + 1..]
+                    .iter()
+                    .any(|it| !it.joins().is_empty());
+                for join in item.joins() {
+                    let StrapJoin::Via(via) = join else {
                         continue;
                     };
-                    if let Some(side) = beyond(col, rail_id) {
-                        strapped.entry((col, gi)).or_default().push((
-                            rail_id,
-                            side,
-                            strap.layer.as_str(),
-                        ));
+                    let col = self.via(*via).column;
+                    for &rail_id in &strap_rails {
+                        let Some(&gi) = group_of.get(&rail_id) else {
+                            continue;
+                        };
+                        if let Some(rail_side) = beyond(col, rail_id) {
+                            strapped.entry((col, gi)).or_default().push(StrappedJoin {
+                                strap_idx,
+                                rail: rail_id,
+                                rail_side,
+                                leaves_left,
+                                leaves_right,
+                                layer: strap.layer.as_str(),
+                            });
+                        }
                     }
                 }
             }
@@ -672,7 +691,7 @@ impl Variant {
             let distinct_rails: BTreeSet<Id> = dir
                 .iter()
                 .map(|&(r, _)| r)
-                .chain(strp.iter().map(|&(r, ..)| r))
+                .chain(strp.iter().map(|s| s.rail))
                 .collect();
             if distinct_rails.len() < 2 {
                 continue;
@@ -821,21 +840,21 @@ impl Variant {
                     continue;
                 };
                 let (dl, dr) = ends[&r_dir];
-                let hit = strp.iter().find_map(|&(r_strp, strp_side, _)| {
-                    if r_strp == r_dir {
+                let hit = strp.iter().find_map(|s| {
+                    if s.rail == r_dir {
                         return None;
                     }
-                    let (sl, sr) = ends[&r_strp];
+                    let (sl, sr) = ends[&s.rail];
                     let in_way = match edge {
                         Edge::Left => {
-                            strp_side.is_none() || (strp_side == Some(Edge::Left) && sl < dl)
+                            s.rail_side.is_none() || (s.rail_side == Some(Edge::Left) && sl < dl)
                         }
                         Edge::Right => {
-                            strp_side.is_none() || (strp_side == Some(Edge::Right) && sr > dr)
+                            s.rail_side.is_none() || (s.rail_side == Some(Edge::Right) && sr > dr)
                         }
                         _ => false,
                     };
-                    in_way.then_some(r_strp)
+                    in_way.then_some(s.rail)
                 });
                 if let Some(r_near) = hit {
                     problems.push((
@@ -863,48 +882,90 @@ impl Variant {
                 continue;
             }
 
-            // 5. Two same-side straps on the same layer joining `col` to two
-            //    different aligned rails.
-            let mut by_side_layer: BTreeMap<(Edge, &str), Vec<Id>> = BTreeMap::new();
-            for &(r_strp, strp_side, layer) in strp {
-                if let Some(edge) = strp_side {
-                    let list = by_side_layer.entry((edge, layer)).or_default();
-                    if !list.contains(&r_strp) {
-                        list.push(r_strp);
+            // 5. Two different straps on the same layer occupying the same side
+            //    of `col` (whether their aligned rails stand on the same side of
+            //    `col` or one strap continues past `col` onto the other's side).
+            let mut by_side_layer: BTreeMap<(Edge, &str), Vec<StrappedJoin<'_>>> = BTreeMap::new();
+            for &s in strp {
+                for (edge, occupied) in [(Edge::Left, s.leaves_left), (Edge::Right, s.leaves_right)]
+                {
+                    if !occupied {
+                        continue;
                     }
+                    by_side_layer.entry((edge, s.layer)).or_default().push(s);
                 }
             }
-            for ((edge, layer), mut rails) in by_side_layer {
-                if rails.len() < 2 {
+            for ((edge, layer), entries) in by_side_layer {
+                let mut per_strap: Vec<(usize, Vec<(Id, Option<Edge>)>)> = Vec::new();
+                for s in entries {
+                    if let Some((_, rails)) = per_strap.iter_mut().find(|(i, _)| *i == s.strap_idx)
+                    {
+                        if !rails.iter().any(|&(r, _)| r == s.rail) {
+                            rails.push((s.rail, s.rail_side));
+                        }
+                    } else {
+                        per_strap.push((s.strap_idx, vec![(s.rail, s.rail_side)]));
+                    }
+                }
+                if per_strap.len() < 2 {
                     continue;
                 }
-                rails.sort_by_key(|&r| {
-                    let (l, rr) = ends[&r];
-                    match edge {
-                        Edge::Left => (l.0, l.1),
-                        _ => (usize::MAX - rr.0, usize::MAX - rr.1),
-                    }
-                });
-                let (near, far) = (rails[0], rails[1]);
-                problems.push((
-                    range,
-                    format!(
-                        "{} joins {} and {} on {layer} on the same side of {}, which {} at one \
-                         height: the strap to {} would run through the landing on {}: join only \
-                         {} to {} and bridge {} and {} with a strap, or use another layer",
-                        self.name(col),
-                        self.name(near),
-                        self.name(far),
-                        self.name(col),
-                        by.holds_phrase(),
-                        self.name(far),
-                        self.name(near),
-                        self.name(near),
-                        self.name(col),
-                        self.name(near),
-                        self.name(far),
-                    ),
-                ));
+                let (r1, side1) = per_strap[0].1[0];
+                let (r2, side2) = per_strap[1]
+                    .1
+                    .iter()
+                    .copied()
+                    .find(|&(r, _)| r != r1)
+                    .unwrap_or(per_strap[1].1[0]);
+                if let (Some(rail_edge), Some(other_edge)) = (side1, side2)
+                    && rail_edge == other_edge
+                {
+                    let mut rails = [r1, r2];
+                    rails.sort_by_key(|&r| {
+                        let (l, rr) = ends[&r];
+                        match rail_edge {
+                            Edge::Left => (l.0, l.1),
+                            _ => (usize::MAX - rr.0, usize::MAX - rr.1),
+                        }
+                    });
+                    let (near, far) = (rails[0], rails[1]);
+                    problems.push((
+                        range,
+                        format!(
+                            "{} joins {} and {} on {layer} on the same side of {}, which {} at \
+                             one height: the strap to {} would run through the landing on {}: \
+                             join only {} to {} and bridge {} and {} with a strap, or use another \
+                             layer",
+                            self.name(col),
+                            self.name(near),
+                            self.name(far),
+                            self.name(col),
+                            by.holds_phrase(),
+                            self.name(far),
+                            self.name(near),
+                            self.name(near),
+                            self.name(col),
+                            self.name(near),
+                            self.name(far),
+                        ),
+                    ));
+                } else {
+                    let dir = if edge == Edge::Left { "left" } else { "right" };
+                    problems.push((
+                        range,
+                        format!(
+                            "{} joins {} and {} on {layer}, which {} at one height, and both \
+                             straps leave {} to the {dir}: combine them into one strap, stop each \
+                             at {}, or use another layer",
+                            self.name(col),
+                            self.name(r1),
+                            self.name(r2),
+                            by.holds_phrase(),
+                            self.name(col),
+                            self.name(col),
+                        ),
+                    ));
+                }
                 break;
             }
         }
