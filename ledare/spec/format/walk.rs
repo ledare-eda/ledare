@@ -254,6 +254,15 @@ impl Walk<'_> {
                         self.expression(value);
                     }
                 }
+                Some(argument::Value::SourcesFor(sf)) => {
+                    unplace(&mut sf.place);
+                    unplace(&mut sf.sources_place);
+                    self.reference(&mut sf.group);
+                    for source in &mut sf.sources {
+                        unplace(&mut source.place);
+                    }
+                    self.reference(&mut sf.terminal);
+                }
                 None => {}
             }
         }

@@ -47,7 +47,7 @@ weighed = fixture(
     doc = """
         The array, its top plate driven by a source of 0 V and 1 V of AC, each bottom plate held at
         AC ground by a source of its own, of 0 V: each bit's, LSB first, then the dummy LSB's, the
-        array's ports but top and vss, in their order (cdac.schi.star), of its five bits.
+        array's `bottom_plates` port group (cdac.schi.star), of its five bits.
     """,
 )
 
@@ -56,7 +56,11 @@ bench(
         "weights": capacitor_weights(
             weighed,
             top = "VTOP",
-            plates = ["VB0", "VB1", "VB2", "VB3", "VB4", "VBD"],
+            plates = sources_for(
+                "bottom_plates",
+                ["VB0", "VB1", "VB2", "VB3", "VB4", "VBD"],
+                terminal = "p",
+            ),
             frequency = q("1e6 Hz"),
             doc = """
                 The bits' weights, each bottom plate's current over the top plate's at 1 MHz, far

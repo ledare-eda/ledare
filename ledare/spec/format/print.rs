@@ -1395,6 +1395,19 @@ fn arguments(arguments: &[crate::model::Argument]) -> Keywords {
             Some(argument::Value::Flag(flag)) => {
                 P::Text(if flag.value { "True" } else { "False" }.to_string())
             }
+            Some(argument::Value::SourcesFor(sf)) => call(
+                "sources_for",
+                vec![
+                    string(&sf.group.name),
+                    list(
+                        sf.sources.iter().map(|name| string(&name.name)).collect(),
+                        false,
+                    ),
+                ],
+                Keywords::new()
+                    .add("terminal", string(&sf.terminal.name))
+                    .done(),
+            ),
             None => P::Text("None".to_string()),
         };
         keywords = keywords.add(&argument.name, value);

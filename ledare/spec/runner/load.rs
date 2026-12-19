@@ -117,7 +117,15 @@ pub fn loaded(bench: Text, spec: Text, block: Block) -> Result<Loaded, Vec<Strin
     .with_port_kinds(
         top.into_iter()
             .flat_map(|top| top.ports.iter().map(port_kind)),
-    );
+    )
+    .with_port_groups(top.into_iter().flat_map(|top| {
+        circuit::port_groups::groups(top).into_iter().map(|group| {
+            (
+                group.name.to_string(),
+                group.ports.iter().map(|p| p.name.clone()).collect(),
+            )
+        })
+    }));
     // An extracted block's SPICE text places no children that a schema
     // can name: a driver of a child of it the checker leaves to the
     // runner, as its activities are its schematic's.

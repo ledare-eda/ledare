@@ -70,8 +70,8 @@ use crate::expression::{
 use crate::formulas::{Expanded, Factor, Formulas};
 use crate::model::{
     AxisNames, Bench, Binding, Element, Expectation, Expression, Fixture, FixtureUse, Formula,
-    Instance, Keyed, Reference, Source, Spec, Table, Test, argument, axis, element, expectation,
-    formula, measure, source,
+    Instance, Keyed, Reference, Source, SourcesFor, Spec, Table, Test, argument, axis, element,
+    expectation, formula, measure, source,
 };
 use crate::names::RENAMED;
 use crate::ratios::{GREATEST_TO_LEAST_RATIO, RatioOf};
@@ -705,6 +705,9 @@ pub fn check_bench(bench: &Bench, schema: &Schema) -> Vec<Diagnostic> {
     checker.sorted()
 }
 
+/// Resolved `(element_name, pin_name) -> net_name` map for a fixture.
+type PinNets = BTreeMap<(String, String), String>;
+
 /// What the checker knows of a fixture: its own parameters' dimensions, its
 /// resolved fixture net names (when geometry connectivity validated), its
 /// elements' kinds, and the axes of the block's own that its elements' values
@@ -712,6 +715,11 @@ pub fn check_bench(bench: &Bench, schema: &Schema) -> Vec<Diagnostic> {
 struct FixtureFacts {
     parameters: Vec<(String, String)>,
     nets: Option<BTreeSet<String>>,
+    /// Resolved `(element_name, pin_name) -> net_name` when geometry
+    /// connectivity succeeded.
+    pin_nets: Option<PinNets>,
+    /// The single DUT element's name when the fixture places one DUT.
+    dut_name: Option<String>,
     /// Its ground net, by its name, which a look's column can't read, as
     /// it is 0 V by definition and no simulation binds it.
     ground: String,
@@ -3528,16 +3536,19 @@ impl Checker<'_> {
             self.element(element, &parameters);
         }
         let axes = self.take_reads();
-        match duts.as_slice() {
-            [_] => {}
-            [] => self.error(
-                file,
-                at(&fixture.place),
-                format!(
-                    "fixture {} places no block under test: draw it, and give it as \"DUT\": dut()",
-                    fixture.name
-                ),
-            ),
+        let dut_name = match duts.as_slice() {
+            [only] => Some(only.name.clone()),
+            [] => {
+                self.error(
+                    file,
+                    at(&fixture.place),
+                    format!(
+                        "fixture {} places no block under test: draw it, and give it as \"DUT\": dut()",
+                        fixture.name
+                    ),
+                );
+                None
+            }
             [_, extra @ ..] => {
                 for element in extra {
                     self.error(
@@ -3546,9 +3557,13 @@ impl Checker<'_> {
                         "a fixture places the block under test once",
                     );
                 }
+                None
             }
-        }
-        let nets = self.geometry(fixture);
+        };
+        let (nets, pin_nets) = match self.geometry(fixture) {
+            Some((nets, pin_nets)) => (Some(nets), Some(pin_nets)),
+            None => (None, None),
+        };
         if let Some(nets) = &nets
             && !nets.contains(&fixture.ground.name)
         {
@@ -3563,6 +3578,8 @@ impl Checker<'_> {
         FixtureFacts {
             parameters,
             nets,
+            pin_nets,
+            dut_name,
             ground: fixture.ground.name.clone(),
             elements,
             axes,
@@ -3816,10 +3833,10 @@ impl Checker<'_> {
         }
     }
 
-    /// The nets of `fixture`, resolved through
+    /// The nets and per-pin net assignments of `fixture`, resolved through
     /// `schematic_geometry::resolve_connectivity`, with pinless-net, SPICE
     /// ground-name, and case-collision checking.
-    fn geometry(&mut self, fixture: &Fixture) -> Option<BTreeSet<String>> {
+    fn geometry(&mut self, fixture: &Fixture) -> Option<(BTreeSet<String>, PinNets)> {
         // A driver's pins are its gate's ports: the block's, or a child's
         // where the schema carries the block's children; of a child that
         // it doesn't, those that the fixture names, which the runner holds.
@@ -3846,7 +3863,13 @@ impl Checker<'_> {
                 &connectivity.pin_nets,
                 false,
             ));
-        Some(connectivity.nets.keys().cloned().collect())
+        let mut pin_nets = BTreeMap::new();
+        for (part, pins) in &connectivity.pin_nets {
+            for (pin, net) in pins {
+                pin_nets.insert((part.clone(), pin.clone()), net.clone());
+            }
+        }
+        Some((connectivity.nets.keys().cloned().collect(), pin_nets))
     }
 
     fn instance(
@@ -3934,6 +3957,37 @@ impl Checker<'_> {
                         name.clone(),
                         references.names.iter().map(|r| r.name.clone()).collect(),
                     );
+                }
+                (
+                    FieldType::Role {
+                        role,
+                        repeated: true,
+                    },
+                    Some(argument::Value::SourcesFor(sf)),
+                ) if matches!(
+                    role.binds,
+                    Binds::Element(ElementKind::VoltageSource | ElementKind::CurrentSource)
+                ) =>
+                {
+                    self.sources_for(file, role, name, sf, fixture, fixture_name);
+                    bindings.insert(
+                        name.clone(),
+                        sf.sources.iter().map(|r| r.name.clone()).collect(),
+                    );
+                }
+                (FieldType::Role { role, repeated }, Some(argument::Value::SourcesFor(_))) => {
+                    let message = if repeated {
+                        format!(
+                            "{name} binds {}, not sources: sources_for(...) binds a repeated source role, write {name} = [\"...\"]",
+                            role.what()
+                        )
+                    } else {
+                        format!(
+                            "{name} is a singular role, which binds {}: sources_for(...) binds a repeated source role, write {name} = \"...\"",
+                            role.what()
+                        )
+                    };
+                    self.error(file, value_at, message);
                 }
                 (FieldType::Role { role, repeated }, _) => {
                     let form = if repeated {
@@ -4281,8 +4335,166 @@ impl Checker<'_> {
         }
     }
 
+    /// Checks `sources_for(group, sources, terminal = "p" | "n")` bound to a
+    /// repeated source role `field` against the DUT's declared port group and
+    /// `fixture`'s resolved connectivity.
+    fn sources_for(
+        &mut self,
+        file: File,
+        role: &Role,
+        field: &str,
+        sf: &SourcesFor,
+        fixture: Option<&FixtureFacts>,
+        fixture_name: &str,
+    ) {
+        let terminal_name = sf.terminal.name.as_str();
+        let terminal_valid = matches!(terminal_name, "p" | "n");
+        if !terminal_valid {
+            self.error(
+                file,
+                at(&sf.terminal.place),
+                format!(
+                    "sources_for's terminal is {}: expected \"p\" or \"n\"",
+                    crate::print::quote(terminal_name)
+                ),
+            );
+        }
+        let mut seen = BTreeSet::new();
+        let mut sources_ok = true;
+        for reference in &sf.sources {
+            if !seen.insert(reference.name.as_str()) {
+                self.error(
+                    file,
+                    at(&reference.place),
+                    format!("{field} binds {} twice", reference.name),
+                );
+                sources_ok = false;
+            }
+            if !self.role(file, role, field, reference, fixture, fixture_name) {
+                sources_ok = false;
+            }
+        }
+        let group_name = sf.group.name.as_str();
+        let Some(members) = self.schema.port_group(group_name) else {
+            let message = if self.schema.port_groups.is_empty() {
+                format!(
+                    "the block under test has no port group {} (no port groups are declared)",
+                    crate::print::quote(group_name)
+                )
+            } else {
+                let available: Vec<&str> = self
+                    .schema
+                    .port_groups
+                    .iter()
+                    .map(|(g, _)| g.as_str())
+                    .collect();
+                format!(
+                    "the block under test has no port group {}: its port groups are {}",
+                    crate::print::quote(group_name),
+                    listed(&available)
+                )
+            };
+            self.error(file, at(&sf.group.place), message);
+            return;
+        };
+        if sf.sources.len() != members.len() {
+            let place = sf.sources_place.as_option().unwrap_or(&*sf.place);
+            self.error(
+                file,
+                at(place),
+                format!(
+                    "{field}: port group {} has {} {} ({}), but {} {} given",
+                    crate::print::quote(group_name),
+                    members.len(),
+                    if members.len() == 1 {
+                        "member"
+                    } else {
+                        "members"
+                    },
+                    listed(members),
+                    sf.sources.len(),
+                    if sf.sources.len() == 1 {
+                        "source was"
+                    } else {
+                        "sources were"
+                    },
+                ),
+            );
+            return;
+        }
+        if !terminal_valid || !sources_ok {
+            return;
+        }
+        let Some(fixture) = fixture else {
+            return;
+        };
+        let (Some(pin_nets), Some(dut)) = (&fixture.pin_nets, &fixture.dut_name) else {
+            return;
+        };
+        let mut dut_nets: Vec<(&str, &str)> = Vec::with_capacity(members.len());
+        let mut seen_dut_nets: BTreeMap<&str, &str> = BTreeMap::new();
+        let mut dut_ok = true;
+        for member in members {
+            let Some(dut_net) = pin_nets.get(&(dut.clone(), member.clone())) else {
+                self.error(
+                    file,
+                    at(&sf.group.place),
+                    format!(
+                        "{field}: port group {} member {member} ({dut}.{member}) is not connected to a net in fixture {fixture_name}",
+                        crate::print::quote(group_name),
+                    ),
+                );
+                dut_ok = false;
+                continue;
+            };
+            if let Some(first) = seen_dut_nets.insert(dut_net.as_str(), member.as_str()) {
+                self.error(
+                    file,
+                    at(&sf.group.place),
+                    format!(
+                        "{field}: port group {} members {first} and {member} are both connected to net {dut_net} in fixture {fixture_name}: sources_for requires distinct DUT nets: write an explicit source list for shared excitation",
+                        crate::print::quote(group_name),
+                    ),
+                );
+                dut_ok = false;
+            }
+            dut_nets.push((member.as_str(), dut_net.as_str()));
+        }
+        if !dut_ok {
+            return;
+        }
+        for ((member, dut_net), source) in dut_nets.iter().zip(&sf.sources) {
+            match pin_nets.get(&(source.name.clone(), terminal_name.to_string())) {
+                Some(actual) if actual == dut_net => {}
+                Some(actual) => {
+                    self.error(
+                        file,
+                        at(&source.place),
+                        format!(
+                            "{field}: port group {} member {member} expects a source on {dut}.{member} (net {dut_net}), but {}.{terminal_name} is on net {actual}",
+                            crate::print::quote(group_name),
+                            source.name,
+                        ),
+                    );
+                }
+                None => {
+                    self.error(
+                        file,
+                        at(&source.place),
+                        format!(
+                            "{field}: port group {} member {member} expects a source on {dut}.{member} (net {dut_net}), but {}.{terminal_name} is not connected to a net in fixture {fixture_name}",
+                            crate::print::quote(group_name),
+                            source.name,
+                        ),
+                    );
+                }
+            }
+        }
+    }
+
     /// `reference`, which binds `role` as `field`, checked against the
-    /// fixture, where its drawing parsed.
+    /// fixture, where its drawing parsed. Returns `true` when no diagnostic
+    /// was emitted.
     fn role(
         &mut self,
         file: File,
@@ -4291,19 +4503,19 @@ impl Checker<'_> {
         reference: &Reference,
         fixture: Option<&FixtureFacts>,
         fixture_name: &str,
-    ) {
+    ) -> bool {
         let Some(fixture) = fixture else {
-            return;
+            return true;
         };
         let name = &reference.name;
         let place = at(&reference.place);
         match role.binds {
             Binds::Net => {
                 let Some(nets) = &fixture.nets else {
-                    return;
+                    return true;
                 };
                 if nets.contains(name) {
-                    return;
+                    return true;
                 }
                 let is = match fixture.elements.get(name) {
                     Some(kind) => format!("{name} is {} of {fixture_name}", kind.what()),
@@ -4318,11 +4530,12 @@ impl Checker<'_> {
                         listed(&nets.iter().collect::<Vec<_>>())
                     ),
                 );
+                false
             }
             Binds::Element(kind) => {
                 let found = fixture.elements.get(name);
                 if found == Some(&kind) {
-                    return;
+                    return true;
                 }
                 let of_kind: Vec<&String> = fixture
                     .elements
@@ -4351,6 +4564,7 @@ impl Checker<'_> {
                         if of_kind.len() == 1 { "is one" } else { "are" }
                     ),
                 );
+                false
             }
             // A terminal inside the block, whose device the checker doesn't
             // know, which the runner's planning finds in the block's
@@ -4383,7 +4597,9 @@ impl Checker<'_> {
                             listed(&duts)
                         ),
                     );
+                    return false;
                 }
+                true
             }
             // The net, the device's terminal or the instance's pin inside
             // the block that the checker doesn't know, which the runner
@@ -4408,7 +4624,9 @@ impl Checker<'_> {
                             listed(&duts)
                         ),
                     );
+                    return false;
                 }
+                true
             }
         }
     }
@@ -6675,6 +6893,7 @@ fn argument_at(argument: &crate::model::Argument) -> Option<At> {
         Some(argument::Value::References(references)) => &references.place,
         Some(argument::Value::Flag(flag)) => &flag.place,
         Some(argument::Value::Expressions(expressions)) => &expressions.place,
+        Some(argument::Value::SourcesFor(sf)) => &sf.place,
         None => &argument.place,
     };
     at(place)

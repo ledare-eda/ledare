@@ -26,16 +26,17 @@ if p().reference_units <= 0:
 if value_in(p().reference_current, "A") <= 0:
     fail("reference_current must be positive")
 
-ports(
-    [
-        bias("ibias", edge = "bottom"),
-        supply("vdd", edge = "bottom"),
-        ground("vss"),
-        out("outp", edge = "top"),
-        out("outn", edge = "top"),
-    ] +
-    [inp(net, edge = "bottom") for bit in controls for net in (bit, bit + "n")],
-)
+ports([
+    bias("ibias", edge = "bottom"),
+    supply("vdd", edge = "bottom"),
+    ground("vss"),
+    out("outp", edge = "top"),
+    out("outn", edge = "top"),
+    port_group(
+        "controls",
+        [inp(net, edge = "bottom") for bit in controls for net in (bit, bit + "n")],
+    ),
+])
 
 symbol(trapezoid(
     left = [net for bit in controls for net in (bit, bit + "n")],

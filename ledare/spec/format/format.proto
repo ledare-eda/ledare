@@ -428,7 +428,22 @@ message Argument {
     // A repeated quantity or number: a list of expressions, as
     // `samples = [r().max_settling_time]`.
     Expressions expressions = 7;
+    // A repeated source role checked against a DUT port group's order:
+    // `sources_for("bottom_plates", ["VB0", ...], terminal = "p")`.
+    SourcesFor sources_for = 8;
   }
+}
+
+// A repeated source role bound in a DUT port group's order:
+// `sources_for("bottom_plates", ["VB0", "VB1", ...], terminal = "p")`.
+// Checked against the DUT's declared port group and the fixture's resolved
+// connectivity; lowered to `sources` in order for planning.
+message SourcesFor {
+  Reference group = 1;
+  repeated Reference sources = 2;
+  Reference terminal = 3;
+  Place place = 4;
+  Place sources_place = 5;
 }
 
 message Expressions {

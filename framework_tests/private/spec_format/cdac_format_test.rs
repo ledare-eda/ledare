@@ -13,7 +13,7 @@
 use std::path::PathBuf;
 
 use buffa::Message;
-use circuit_rust_proto::ledare::Package;
+use circuit_rust_proto::ledare::{Module, Package};
 use spec_format::{
     Diagnostic, File, FileDescriptorSet, MeasurementType, Schema, check, format, read_bench,
     read_spec,
@@ -31,16 +31,34 @@ fn text(variable: &str) -> String {
     std::fs::read_to_string(runfile(variable)).expect("the file")
 }
 
-/// The ports of the block's schematic circuit.
-fn ports() -> Vec<String> {
+/// The top module of the block's schematic circuit.
+fn top() -> Module {
     let bytes = std::fs::read(runfile("CIRCUIT")).expect("the circuit");
     let package = Package::decode_from_slice(&bytes).expect("a circuit");
-    let top = package
+    package
         .modules
         .iter()
         .find(|module| module.name == package.top)
-        .expect("the top module");
-    top.ports.iter().map(|port| port.name.clone()).collect()
+        .expect("the top module")
+        .clone()
+}
+
+/// The ports of the block's schematic circuit.
+fn ports() -> Vec<String> {
+    top().ports.iter().map(|port| port.name.clone()).collect()
+}
+
+/// The declared port groups of the block's schematic circuit.
+fn port_groups() -> Vec<(String, Vec<String>)> {
+    circuit::port_groups::groups(&top())
+        .into_iter()
+        .map(|group| {
+            (
+                group.name.to_string(),
+                group.ports.iter().map(|port| port.name.clone()).collect(),
+            )
+        })
+        .collect()
 }
 
 /// The type `name`, of the description that the runfile `variable` names.
@@ -52,6 +70,15 @@ fn described(name: &str, variable: &str) -> MeasurementType {
 /// Every diagnostic of reading and checking `bench` and `spec`, each as
 /// `file:line:column: message`.
 fn diagnostics(bench: &str, spec: &str) -> Vec<String> {
+    diagnostics_with_groups(bench, spec, &ports(), port_groups())
+}
+
+fn diagnostics_with_groups(
+    bench: &str,
+    spec: &str,
+    dut_ports: &[String],
+    groups: Vec<(String, Vec<String>)>,
+) -> Vec<String> {
     let render = |diagnostic: &Diagnostic| {
         let (name, text) = match diagnostic.file {
             File::Bench => ("cdac.bench", bench),
@@ -84,9 +111,10 @@ fn diagnostics(bench: &str, spec: &str) -> Vec<String> {
         "blocks.cdac.CdacRequirements",
         "ledare.Condition",
         vec![described("capacitor_weights", "CAPACITOR_WEIGHTS")],
-        &ports(),
+        dut_ports,
     )
-    .expect("the array's schema");
+    .expect("the array's schema")
+    .with_port_groups(groups);
     check(&bench_model, &spec_model, &schema)
         .iter()
         .map(render)
@@ -131,6 +159,50 @@ fn the_bench_and_the_spec_check() {
     // Its five bits' bottom plates, LSB first, then the dummy's, which the
     // fixture holds, each by a source of its own.
     assert_eq!(ports(), ["top", "b0", "b1", "b2", "b3", "b4", "bd", "vss"]);
+    assert_eq!(
+        port_groups(),
+        vec![(
+            "bottom_plates".to_string(),
+            ["b0", "b1", "b2", "b3", "b4", "bd"]
+                .map(String::from)
+                .to_vec()
+        )]
+    );
+}
+
+#[test]
+fn swapped_bottom_plates_and_stale_six_bit_variant_are_refused() {
+    let swapped = bench_with("\"VB0\", \"VB1\"", "\"VB1\", \"VB0\"");
+    assert_eq!(swapped.len(), 2, "{swapped:?}");
+    assert!(
+        swapped[0].contains(
+            "plates: port group \"bottom_plates\" member b0 expects a source on DUT.b0 (net b0), but VB1.p is on net b1"
+        ),
+        "{swapped:?}"
+    );
+    // A 6-bit DUT checked against the 5-bit fixture fails on both the missing
+    // `b5` pin and the `bottom_plates` count mismatch.
+    let six_bit_ports: Vec<String> = ["top", "b0", "b1", "b2", "b3", "b4", "b5", "bd", "vss"]
+        .map(String::from)
+        .to_vec();
+    let six_bit_groups = vec![(
+        "bottom_plates".to_string(),
+        ["b0", "b1", "b2", "b3", "b4", "b5", "bd"]
+            .map(String::from)
+            .to_vec(),
+    )];
+    let stale = diagnostics_with_groups(
+        &text("BENCH"),
+        &text("SPEC"),
+        &six_bit_ports,
+        six_bit_groups,
+    );
+    assert!(
+        stale.iter().any(|msg| msg.contains(
+            "plates: port group \"bottom_plates\" has 7 members (b0, b1, b2, b3, b4, b5 and bd), but 6 sources were given"
+        )),
+        "{stale:?}"
+    );
 }
 
 #[test]

@@ -5512,3 +5512,195 @@ fn after_layout_runs_a_reductions_groups_whole_or_not_at_all() {
         );
     }
 }
+
+#[test]
+fn load_supplies_port_groups_and_plan_lowers_sources_for_identically() {
+    // Mark `vdd` and `inp` as a contiguous port group on the test DUT.
+    let pool = pool();
+    let mut blk = block();
+    blk.parameters = message(
+        &pool,
+        PARAMETERS,
+        vec![
+            ("bias_current", quantity(&pool, 20.0, "uA")),
+            ("fraction", Field::F64(0.25)),
+        ],
+    )
+    .encode_to_vec();
+    blk.requirements = message(
+        &pool,
+        REQUIREMENTS,
+        vec![("load", quantity(&pool, 1e-12, "F"))],
+    )
+    .encode_to_vec();
+    let pkg = blk
+        .dut
+        .as_option_mut()
+        .unwrap()
+        .testbench
+        .as_option_mut()
+        .unwrap();
+    let top = pkg
+        .modules
+        .iter_mut()
+        .find(|m| m.name == pkg.top)
+        .expect("top module");
+    // Ensure `vdd`, `inp` are contiguous in `top.ports` for group `"driven"`.
+    top.ports = vec![
+        Port {
+            name: "vdd".to_string(),
+            group: "driven".to_string(),
+            ..Default::default()
+        },
+        Port {
+            name: "inp".to_string(),
+            group: "driven".to_string(),
+            ..Default::default()
+        },
+        Port {
+            name: "out".to_string(),
+            ..Default::default()
+        },
+        Port {
+            name: "vss".to_string(),
+            ..Default::default()
+        },
+    ];
+    let spec_src = spec_text(
+        r#"
+        "response": test(
+            measures = [gain := bench().gain],
+            expect = [at_least(gain.gain, q("1 V/V"), label = "gain")],
+        ),
+"#,
+    );
+    let grouped_bench = BENCH.replace(
+        r#"sources = ["VDD", "VIN"],"#,
+        r#"sources = sources_for("driven", ["VDD", "VIN"], terminal = "p"),"#,
+    );
+    let swapped_bench = BENCH.replace(
+        r#"sources = ["VDD", "VIN"],"#,
+        r#"sources = sources_for("driven", ["VIN", "VDD"], terminal = "p"),"#,
+    );
+
+    let load_with = |bench_src: &str| {
+        crate::load::loaded(
+            crate::load::Text {
+                path: "test.bench",
+                text: bench_src,
+            },
+            crate::load::Text {
+                path: "test.spec",
+                text: &spec_src,
+            },
+            crate::load::Block {
+                block: blk.clone(),
+                descriptors: descriptors(),
+                parameters_type: PARAMETERS.to_string(),
+                requirements_type: REQUIREMENTS.to_string(),
+                types: vec![probe(false)],
+            },
+        )
+    };
+
+    let explicit_loaded = load_with(BENCH).expect("explicit list loads");
+    let grouped_loaded = load_with(&grouped_bench).expect("sources_for loads");
+    assert_eq!(
+        grouped_loaded.schema.port_group("driven"),
+        Some(["vdd".to_string(), "inp".to_string()].as_slice())
+    );
+
+    let swapped_err = load_with(&swapped_bench)
+        .err()
+        .expect("swapped sources refused");
+    assert!(
+        swapped_err
+            .iter()
+            .any(|msg| msg.contains("port group \"driven\" member vdd expects a source on DUT.vdd")),
+        "{swapped_err:#?}"
+    );
+
+    // Planning produces byte-identical packed measurement parameters.
+    let plan_loaded = |loaded: &crate::load::Loaded| {
+        plan(&Check {
+            bench: &loaded.bench,
+            spec: &loaded.spec,
+            bench_file: &loaded.bench_file,
+            spec_file: &loaded.spec_file,
+            pool: loaded.pool.clone(),
+            types: &loaded.types,
+            block: &loaded.block,
+            messages: &loaded.messages,
+            stages: 1,
+            unsimulated: &[],
+            defers_layout: false,
+        })
+        .expect("plans")
+    };
+    let explicit_plan = plan_loaded(&explicit_loaded);
+    let grouped_plan = plan_loaded(&grouped_loaded);
+    assert_eq!(
+        explicit_plan["probe"].requests,
+        grouped_plan["probe"].requests
+    );
+    assert_eq!(
+        explicit_plan["probe"].compile_inputs,
+        grouped_plan["probe"].compile_inputs
+    );
+
+    // Extracted (post-layout) Cards module carrying Port.group loads and plans
+    // identically too.
+    use buffa::EnumValue;
+    use spec_report_rust_proto::ledare::{SpecReport, spec_report::Netlist as ReportNetlist};
+    let mut extracted_blk = blk.clone();
+    extracted_blk.report = MessageField::some(SpecReport {
+        netlist: EnumValue::from(ReportNetlist::EXTRACTED),
+        ..Default::default()
+    });
+    let extracted_pkg = extracted_blk
+        .dut
+        .as_option_mut()
+        .unwrap()
+        .testbench
+        .as_option_mut()
+        .unwrap();
+    let extracted_top = extracted_pkg
+        .modules
+        .iter_mut()
+        .find(|m| m.name == extracted_pkg.top)
+        .expect("top module");
+    extracted_top.body = Some(module::Body::Cards(Box::new(Cards {
+        cards: vec![extracted_card("R1", &["inp", "out"])],
+        ..Default::default()
+    })));
+    let load_extracted = |bench_src: &str| {
+        crate::load::loaded(
+            crate::load::Text {
+                path: "test.bench",
+                text: bench_src,
+            },
+            crate::load::Text {
+                path: "test.spec",
+                text: &spec_src,
+            },
+            crate::load::Block {
+                block: extracted_blk.clone(),
+                descriptors: descriptors(),
+                parameters_type: PARAMETERS.to_string(),
+                requirements_type: REQUIREMENTS.to_string(),
+                types: vec![probe(false)],
+            },
+        )
+        .expect("extracted loads")
+    };
+    let explicit_ext = plan_loaded(&load_extracted(BENCH));
+    let grouped_ext = plan_loaded(&load_extracted(&grouped_bench));
+    assert_eq!(
+        explicit_ext["probe"].requests,
+        grouped_ext["probe"].requests
+    );
+    assert_eq!(
+        explicit_ext["probe"].compile_inputs,
+        grouped_ext["probe"].compile_inputs
+    );
+}

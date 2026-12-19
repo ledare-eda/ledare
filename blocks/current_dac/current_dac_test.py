@@ -328,6 +328,11 @@ class BitsTest(unittest.TestCase):
                         ["MD"] + ["M%s%s" % (b, s) for b in "ABCEF" for s in ("p", "n")]
                     ),
                 )
+                built = current_dac(p, pdk_testing.load(name))
+                self.assertEqual(
+                    [port.name for port in built.port_group("controls")],
+                    ["a", "an", "b", "bn", "c", "cn", "e", "en", "f", "fn"],
+                )
 
 
 class DcStatesTest(unittest.TestCase):
@@ -372,6 +377,43 @@ class DcStatesTest(unittest.TestCase):
                         self.assertEqual(sources[f"V{control}N"], condition.vdd - high)
                     outputs.add((sources["VOUTP"], sources["VOUTN"]))
             self.assertEqual(len(outputs), 1)
+
+    def test_sources_for_refuses_resistor_buffered_control_sources(self) -> None:
+        """`current_dac.bench` keeps explicit `controls = [...]` because its
+        control sources sit behind 100 ohm driver resistors (`RDRIVEA`..`RDRIVECN`):
+        replacing that list with `sources_for("controls", ...)` is refused."""
+        pdk = pdk_testing.load("sky130A")
+        params = _params("sky130A")
+        built = current_dac(params, pdk)
+        self.assertEqual(
+            [port.name for port in built.port_group("controls")],
+            ["a", "an", "b", "bn", "c", "cn"],
+        )
+        original = data_spec.found_of(_SPEC)
+        mutated = type(original)()
+        mutated.CopyFrom(original)
+        explicit = 'controls = ["VA", "VAN", "VB", "VBN", "VC", "VCN"],'
+        self.assertIn(explicit, mutated.bench)
+        mutated.bench = mutated.bench.replace(
+            explicit,
+            'controls = sources_for("controls", ["VA", "VAN", "VB", "VBN", "VC", "VCN"], terminal = "p"),',
+            1,
+        )
+        spec_class = data_spec.made(mutated)
+        states = {state.name: state for state in dc_states(spec_class)}
+        spec = spec_class(
+            built,
+            pdk,
+            params,
+            requirements=CURRENT_DAC.requirements("sky130A", CurrentDacRequirements),
+        )
+        (condition,) = nominal.resolve(pdk)
+        with self.assertRaises(ValueError) as raised:
+            states["midcode"].testbench(spec, condition)
+        self.assertIn(
+            'controls: port group "controls" member a expects a source on DUT.a (net a), but VA.p is on net drivea',
+            str(raised.exception),
+        )
 
 
 def main(argv: list[str]) -> None:

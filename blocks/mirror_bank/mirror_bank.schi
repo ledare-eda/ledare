@@ -4,10 +4,15 @@
 schematic(
     ports = [
         bias("ibias", at = (8, 4)),
-        out("outa", at = (16, 4)),
-        out("outb", at = (24, 4)),
-        out("outc", at = (32, 4)),
-        out("outd", at = (40, 4)),
+        port_group(
+            "outputs",
+            [
+                out("outa", at = (16, 4)),
+                out("outb", at = (24, 4)),
+                out("outc", at = (32, 4)),
+                out("outd", at = (40, 4)),
+            ],
+        ),
         ground("vss"),
     ],
     symbol = box(
