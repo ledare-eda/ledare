@@ -597,10 +597,12 @@ py_test(
     args = [
         "$(rlocationpath BUILD.bazel)",
         "$(rlocationpath //ledare/circuit/parity:BUILD.bazel)",
+        "$(rlocationpath //ledare/circuit/reduction:BUILD.bazel)",
     ],
     data = [
         "BUILD.bazel",
         "//ledare/circuit/parity:BUILD.bazel",
+        "//ledare/circuit/reduction:BUILD.bazel",
     ],
     python_version = PYTHON_VERSION,
     deps = ["@rules_python//python/runfiles"],
