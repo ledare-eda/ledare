@@ -16,6 +16,10 @@ import { spreadPositions } from "./labels.mjs";
 export function marginBox(view) {
   const r = view.ratio;
   const d = view.data;
+  if (view.mode === "interface") {
+    const m = 28 * r;
+    return { left: m, right: m, top: m, bottom: m };
+  }
   if (!d.hasLogical && !d.hasProp) {
     const m = 10 * r;
     return { left: m, right: m, top: m, bottom: m };
@@ -55,7 +59,13 @@ export function marginBox(view) {
 // and `drawRails` agree cleanly with no feedback or jumps.
 export function columnLayout(view) {
   const d = view.data;
-  if (view.mode === "mask" || d.colHeaders.length === 0) return null;
+  if (
+    view.mode === "mask" ||
+    view.mode === "interface" ||
+    d.colHeaders.length === 0
+  ) {
+    return null;
+  }
   const t = view.modeT;
   const r = view.ratio;
   const angled = d.colHeaders.length > 5;
@@ -129,8 +139,56 @@ export function physicalExtent(view) {
   ];
 }
 
+// World extent `[x0, y0, x1, y1]` for Interface mode (outline + sites +
+// landmarks + abutting edges, padded for outward continuation arrows & badges).
+export function interfaceExtent(view) {
+  const iface = view.data.interface;
+  if (!iface || iface.declarationOnly || !iface.hasGeometry) {
+    return [-100, -100, 100, 100];
+  }
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -Infinity;
+  let y1 = -Infinity;
+  const includeRect = (b) => {
+    if (!Array.isArray(b) || b.length < 4) return;
+    const rx0 = Math.min(b[0], b[2]);
+    const ry0 = Math.min(b[1], b[3]);
+    const rx1 = Math.max(b[0], b[2]);
+    const ry1 = Math.max(b[1], b[3]);
+    if (
+      !Number.isFinite(rx0) ||
+      !Number.isFinite(ry0) ||
+      !Number.isFinite(rx1) ||
+      !Number.isFinite(ry1)
+    ) {
+      return;
+    }
+    if (rx0 < x0) x0 = rx0;
+    if (ry0 < y0) y0 = ry0;
+    if (rx1 > x1) x1 = rx1;
+    if (ry1 > y1) y1 = ry1;
+  };
+  if (iface.outline) includeRect(iface.outline);
+  for (const p of iface.ports || []) {
+    for (const s of p.sites || []) {
+      if (s.bounds) includeRect(s.bounds);
+    }
+  }
+  for (const lm of iface.landmarks || []) {
+    if (lm.line) includeRect(lm.line);
+  }
+  if (!Number.isFinite(x0) || !Number.isFinite(y0)) {
+    return [-100, -100, 100, 100];
+  }
+  const padX = Math.max((x1 - x0) * 0.1, 160);
+  const padY = Math.max((y1 - y0) * 0.1, 160);
+  return [x0 - padX, y0 - padY, x1 + padX, y1 + padY];
+}
+
 // Current scene extent `[x0, y0, x1, y1]` in active world coordinates.
 export function currentExtent(view) {
+  if (view.mode === "interface") return interfaceExtent(view);
   const P = physicalExtent(view);
   if (view.mode === "mask") return P;
   const L = view.data.lExtent;
@@ -146,6 +204,9 @@ export function currentExtent(view) {
 }
 
 export function currentCellBox(view) {
+  if (view.mode === "interface") {
+    return view.data.interface?.outline || [-100, -100, 100, 100];
+  }
   const L = view.data.cellL;
   const P = view.data.cellP;
   const t = view.modeT;
@@ -325,9 +386,14 @@ export function canPan(view) {
 }
 
 export function syncControls(view) {
+  const declOnly = Boolean(
+    view.mode === "interface" &&
+    view.data.interface &&
+    (view.data.interface.declarationOnly || !view.data.interface.hasGeometry),
+  );
   const maxS = maxScaleFor(view);
-  const atFit = view.fitted || view.scale <= view.fitScale * 1.001;
-  const atMax = view.scale >= maxS / 1.001;
+  const atFit = declOnly || view.fitted || view.scale <= view.fitScale * 1.001;
+  const atMax = declOnly || view.scale >= maxS / 1.001;
   const active = view.sr ? view.sr.activeElement : null;
   const focusedZoom =
     active &&
@@ -601,7 +667,7 @@ export function reveal(view, box) {
   // Minimum 2 µm window (2000 nm in physical modes) before padding so a point
   // or single cut still shows surrounding devices and routing.
   const minSpan =
-    view.mode === "mask" || view.modeT >= 0.5
+    view.mode === "mask" || view.mode === "interface" || view.modeT >= 0.5
       ? 2 / (view.data.unit || 1e-3)
       : 24;
   const padFactor = 1.5;
@@ -704,6 +770,37 @@ export function deviceToWorld(view, px, py) {
 export function refreshReadout(view) {
   if (!view.readout) return;
   const visT = visualFromModeT(view, view.modeT);
+  if (view.mode === "interface") {
+    const iface = view.data.interface;
+    const declOnly = !iface || iface.declarationOnly || !iface.hasGeometry;
+    if (!view.lastPointer) {
+      if (!view.data.hasLogical && !view.data.hasProp && !view.data.mask) {
+        if (declOnly) {
+          view.readout.textContent = "declaration-only";
+          return;
+        }
+        const o = iface.outline;
+        if (o) {
+          const u = view.data.unit;
+          view.readout.textContent = `${((o[2] - o[0]) * u).toFixed(2)} × ${((o[3] - o[1]) * u).toFixed(2)} µm`;
+          return;
+        }
+      }
+      view.readout.textContent = "";
+      return;
+    }
+    if (declOnly) {
+      view.readout.textContent = "";
+      return;
+    }
+    const box = view.canvas.getBoundingClientRect();
+    const px = (view.lastPointer.clientX - box.left) * view.ratio;
+    const py = (view.lastPointer.clientY - box.top) * view.ratio;
+    const [wx, wy] = deviceToWorld(view, px, py);
+    const u = view.data.unit;
+    view.readout.textContent = `${(wx * u).toFixed(3)}, ${(wy * u).toFixed(3)} µm`;
+    return;
+  }
   if (!view.lastPointer) {
     if (!view.data.hasLogical && !view.data.hasProp) {
       const [x0, y0, x1, y1] = physicalExtent(view);

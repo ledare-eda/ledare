@@ -6,7 +6,7 @@
 //
 // Usage:
 //   node render_png.mjs --html=<page.html> --output=<out.png>
-//       [--mode=logical|prop|mask] [--width=960] [--height=640]
+//       [--mode=interface|logical|prop|mask] [--width=960] [--height=640]
 //       [--focus=<json>]
 
 import fs from "node:fs";
@@ -41,7 +41,7 @@ function parseArgs(argv) {
   }
   if (!opts.html || !opts.output) {
     throw new Error(
-      "usage: render_png --html=<page.html> --output=<out.png> [--mode=logical|prop|mask] [--width=960] [--height=640] [--focus=<json>]",
+      "usage: render_png --html=<page.html> --output=<out.png> [--mode=interface|logical|prop|mask] [--width=960] [--height=640] [--focus=<json>]",
     );
   }
   return opts;
@@ -149,7 +149,13 @@ function main() {
       : opts.mode === "proportional"
         ? "prop"
         : opts.mode;
-  if (requested === "logical") {
+  if (requested === "interface") {
+    if (!viewData.hasInterface) {
+      throw new Error(
+        "--mode=interface: interface mode is not available in this view",
+      );
+    }
+  } else if (requested === "logical") {
     if (!viewData.hasLogical) {
       throw new Error(
         "--mode=logical: logical mode is not available in this view",
@@ -166,7 +172,9 @@ function main() {
       throw new Error("--mode=mask: mask mode is not available in this view");
     }
   } else {
-    throw new Error(`--mode=${opts.mode}: expected logical, prop, or mask`);
+    throw new Error(
+      `--mode=${opts.mode}: expected interface, logical, prop, or mask`,
+    );
   }
   root._layoutView.setMode(requested, true);
   if (root._layoutView.view.mode !== requested) {

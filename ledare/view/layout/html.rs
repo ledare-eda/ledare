@@ -114,36 +114,47 @@ fn chrome_template() -> Markup {
                             }
                         }
                         template x-for="item in (activeTab === 'layers' ? [] : listItems)" x-bind:key="item.key" {
-                            li x-bind:class="{ 'port-nested': item.nested, 'port-group-row': item.isGroup }" {
-                                template x-if="item.isGroup" {
+                            li x-bind:class="{ 'port-nested': item.nested, 'port-nested-2': item.depth >= 2, 'port-group-row': item.isGroup, 'iface-section': item.sectionHeading }" {
+                                template x-if="item.sectionHeading" {
+                                    span x-text="item.mainText" {}
+                                }
+                                template x-if="!item.sectionHeading && item.isGroup" {
                                     button.pg-toggle type="button"
                                         tabindex="-1"
-                                        x-bind:data-toggle-group="item.mainText"
+                                        x-bind:data-toggle-group="item.groupKey || item.mainText"
                                         x-bind:aria-label="'Toggle group ' + item.mainText"
                                         x-bind:aria-expanded="String(!item.collapsed)"
                                         x-text="item.collapsed ? '\u{25b8}' : '\u{25be}'"
-                                        x-on:click="togglePortGroup(item.mainText)" {}
+                                        x-on:click="togglePortGroup(item.groupKey || item.mainText)" {}
                                 }
-                                button.row-btn type="button"
-                                    x-bind:data-kind="item.kind"
-                                    x-bind:data-index="item.index"
-                                    x-bind:aria-pressed="itemPressed(item)"
-                                    x-bind:tabindex="itemTabIndex(item)"
-                                    x-bind:class="rowBtnClass(item)"
-                                    x-bind:title="item.title"
-                                    x-on:focus="onItemFocus(item.kind, item.index, item.listPos)"
-                                    x-on:mouseenter="onItemEnter(item.kind, item.index)"
-                                    x-on:mouseleave="onItemLeave(item.kind, item.index)"
-                                    x-on:click="onItemClick(item.kind, item.index, item.listPos)" {
-                                    template x-if="item.dotColor" {
-                                        span.dot x-bind:style="{ background: item.dotColor }" {}
-                                    }
-                                    template x-if="item.badge" {
-                                        span.pill x-text="item.badge" {}
-                                    }
-                                    span.main-lbl x-text="item.mainText" {}
-                                    template x-if="item.subText" {
-                                        span.sub x-bind:class="{ 'missing-pin': item.missing }" x-text="item.subText" {}
+                                template x-if="!item.sectionHeading" {
+                                    button.row-btn type="button"
+                                        x-bind:data-kind="item.kind"
+                                        x-bind:data-index="item.index"
+                                        x-bind:data-sel-occ="item.sel ? item.sel.occurrencePath : null"
+                                        x-bind:data-sel-kind="item.sel ? item.sel.resourceKind : null"
+                                        x-bind:data-sel-key="item.sel ? item.sel.publicKey : null"
+                                        x-bind:aria-pressed="itemPressed(item)"
+                                        x-bind:tabindex="itemTabIndex(item)"
+                                        x-bind:class="rowBtnClass(item)"
+                                        x-bind:title="item.title"
+                                        x-on:focus="onItemFocus(item)"
+                                        x-on:mouseenter="onItemEnter(item)"
+                                        x-on:mouseleave="onItemLeave(item)"
+                                        x-on:click="onItemClick(item)" {
+                                        template x-if="item.dotColor" {
+                                            span.dot x-bind:style="{ background: item.dotColor }" {}
+                                        }
+                                        template x-if="item.badge" {
+                                            span.pill x-text="item.badge" {}
+                                        }
+                                        span.main-lbl x-text="item.mainText" {}
+                                        template x-if="item.subText" {
+                                            span.sub x-bind:class="{ 'missing-pin': item.missing }" x-text="item.subText" {}
+                                        }
+                                        template x-if="item.statusBadge" {
+                                            span.st-pill x-bind:class="item.statusClass" x-text="item.statusBadge" {}
+                                        }
                                     }
                                 }
                             }
@@ -183,7 +194,7 @@ fn chrome_template() -> Markup {
                     template x-if="insp.cols" {
                         div.cols {
                             div {
-                                div.col-k { "Held by" }
+                                div.col-k x-text="insp.cols.leftTitle || 'Held by'" {}
                                 ul {
                                     template x-for="(item, hi) in insp.cols.heldBy" x-bind:key="hi" {
                                         li x-effect="mountFormatted($el, item)" {}
@@ -191,7 +202,7 @@ fn chrome_template() -> Markup {
                                 }
                             }
                             div {
-                                div.col-k { "Left open" }
+                                div.col-k x-text="insp.cols.rightTitle || 'Left open'" {}
                                 ul {
                                     template x-for="(item, oi) in insp.cols.leftOpen" x-bind:key="oi" {
                                         li x-effect="mountFormatted($el, item)" {}
@@ -245,9 +256,19 @@ pub fn fragment(
         "<span><i class=\"sw sw-sym\"></i>symmetry</span>",
         "<span>· 1-cut / ·· 2×X / : 2×Y</span>"
     );
+    let interface_legend_html = concat!(
+        "<span><i class=\"sw sw-abut\"></i>abut edge</span>",
+        "<span><i class=\"sw sw-landmark\"></i>landmark</span>",
+        "<span><i class=\"sw sw-offer\"></i>reaches</span>",
+        "<span><i class=\"sw sw-cont\"></i>continuable →</span>",
+        "<span><i class=\"sw sw-opt\"></i>optional site</span>",
+        "<span><i class=\"sw sw-incidental\"></i>incidental</span>",
+        "<span><i class=\"sw sw-viol\"></i>violated</span>"
+    );
     let shadow_body = html! {
         div.bar {
             div.seg.mode {
+                button.mode-interface.hidden type="button" data-mode="interface" { "Interface" }
                 button.mode-logical.active type="button" data-mode="logical" { "Logical" }
                 button.mode-prop type="button" data-mode="prop" { "Proportional" }
                 button.mode-mask type="button" data-mode="mask" { "Mask" }
@@ -263,11 +284,15 @@ pub fn fragment(
         div.body {
             div.frame {
                 canvas {}
+                div.decl-banner hidden {}
                 div.scroller {
                     div.spacer {}
                 }
             }
-            div.legend { (PreEscaped(legend_html)) }
+            div.legend {
+                span.legend-routing { (PreEscaped(legend_html)) }
+                span.legend-interface { (PreEscaped(interface_legend_html)) }
+            }
             (chrome_template())
         }
     };

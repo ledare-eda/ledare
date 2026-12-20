@@ -45,6 +45,15 @@ import {
 import { activeFocus } from "./labels.mjs";
 import { OVERLAY_ICON_SPEC, overlayIconSvg } from "./draw_overlays.mjs";
 import { draw, requestDraw } from "./draw_scene.mjs";
+import { syncDeclarationBanner } from "./draw_interface.mjs";
+import {
+  buildInterfacePortListItems,
+  buildInterfaceTabItems,
+  buildSelectionInspectorModel,
+  resolveSelectionFocus,
+  sameFocus,
+  statusMeta,
+} from "./interface_model.mjs";
 
 export function appendFormatted(doc, parent, text) {
   const parts = String(text).split("`");
@@ -108,6 +117,7 @@ export function isSidebarHover(hover) {
       hover.kind === "net" ||
       hover.kind === "port" ||
       hover.kind === "port-group" ||
+      hover.kind === "selection" ||
       hover.kind === "statement"),
   );
 }
@@ -127,7 +137,15 @@ function listCount(view, tab, collapsedGroups = null) {
   if (tab === "devices") return view.data.devices.length;
   if (tab === "nets") return view.data.nets.length;
   if (tab === "ports") {
-    return buildPortListItems(view, collapsedGroups || {}).length;
+    const items = view.data.interface
+      ? buildInterfacePortListItems(view, collapsedGroups || {})
+      : buildPortListItems(view, collapsedGroups || {});
+    return items.filter((it) => !it.sectionHeading).length;
+  }
+  if (tab === "interface") {
+    return buildInterfaceTabItems(view, collapsedGroups || {}).filter(
+      (it) => !it.sectionHeading,
+    ).length;
   }
   if (tab === "statements") return view.data.statements.length;
   return 0;
@@ -136,11 +154,7 @@ function listCount(view, tab, collapsedGroups = null) {
 // Builds the plain view-model rendered by the declarative `.inspector` markup.
 export function buildInspectorModel(view) {
   const focus = activeFocus(view);
-  const pinned =
-    view.pinned !== null &&
-    focus !== null &&
-    (view.pinned === focus ||
-      (view.pinned.kind === focus.kind && view.pinned.index === focus.index));
+  const pinned = sameFocus(view.pinned, focus);
   const empty = {
     title: "",
     tags: [],
@@ -156,6 +170,62 @@ export function buildInspectorModel(view) {
   if (!focus) {
     const d = view.data;
     const title = `${d.title}${d.pdk ? ` (${d.pdk})` : ""}`;
+    if (view.mode === "interface" && d.interface) {
+      const iface = d.interface;
+      const tags = [];
+      if (iface.declarationOnly || !iface.hasGeometry) {
+        tags.push("declaration-only");
+      }
+      if (iface.isPrivateSubcell) {
+        tags.push("private subcell cut");
+      }
+      if (iface.externalGdsCell) {
+        tags.push(`external GDS: ${iface.externalGdsCell}`);
+      }
+      if (iface.passed === false) {
+        tags.push(`status: ${statusMeta("violated").label}`);
+      } else if (iface.unchecked) {
+        tags.push(`status: ${statusMeta("unchecked").label}`);
+      } else if (iface.passed === true) {
+        tags.push(`status: ${statusMeta("passed").label}`);
+      }
+      tags.push(
+        `${(iface.ports || []).length} port${(iface.ports || []).length === 1 ? "" : "s"}`,
+      );
+      if ((iface.landmarks || []).length > 0) {
+        tags.push(
+          `${iface.landmarks.length} landmark${iface.landmarks.length === 1 ? "" : "s"}`,
+        );
+      }
+      if ((iface.guarantees || []).length > 0) {
+        tags.push(
+          `${iface.guarantees.length} guarantee${iface.guarantees.length === 1 ? "" : "s"}`,
+        );
+      }
+      if ((iface.diagnostics || []).length > 0) {
+        tags.push(
+          `${iface.diagnostics.length} diagnostic${iface.diagnostics.length === 1 ? "" : "s"}`,
+        );
+      }
+      const descParts = [];
+      if (iface.reportSummary) descParts.push(iface.reportSummary);
+      if (iface.isPrivateSubcell && iface.enclosingWiringCheck) {
+        descParts.push(
+          `Enclosing wiring check: \`${iface.enclosingWiringCheck}\`.`,
+        );
+      }
+      if (descParts.length === 0) {
+        descParts.push(
+          "Hover or click any site, landmark, abutting edge, or sidebar port, feed policy row, or check to inspect its contract and verification status.",
+        );
+      }
+      return {
+        ...empty,
+        title: title || iface.targetLabel || iface.topCell || "Interface",
+        tags,
+        desc: descParts.join(" "),
+      };
+    }
     if (!d.hasLogical && !d.hasProp) {
       const [x0, y0, x1, y1] = physicalExtent(view);
       const u = d.unit;
@@ -539,6 +609,10 @@ export function buildInspectorModel(view) {
     };
   }
 
+  if (focus.kind === "selection") {
+    return buildSelectionInspectorModel(view, focus, empty);
+  }
+
   return empty;
 }
 
@@ -746,7 +820,12 @@ export function buildListItems(view, tab, collapsedGroups = null) {
     });
   }
   if (tab === "ports") {
-    return buildPortListItems(view, collapsedGroups || {});
+    return view.data.interface
+      ? buildInterfacePortListItems(view, collapsedGroups || {})
+      : buildPortListItems(view, collapsedGroups || {});
+  }
+  if (tab === "interface") {
+    return buildInterfaceTabItems(view, collapsedGroups || {});
   }
   if (tab === "statements") {
     return view.data.statements.map((st, index) => ({
@@ -796,11 +875,7 @@ const ALLOWED_HOST_OPTION_KEYS = new Set(["hideTitle", "slimInspector"]);
 function isHoverPreview(view) {
   const focus = activeFocus(view);
   if (!focus) return false;
-  const showingPinned =
-    view.pinned !== null &&
-    (view.pinned === focus ||
-      (view.pinned.kind === focus.kind && view.pinned.index === focus.index));
-  return !showingPinned;
+  return !sameFocus(view.pinned, focus);
 }
 
 function unlockInspector(view) {
@@ -1018,6 +1093,18 @@ export function announceSelection(view) {
       kind = "net";
       name = data.nets[port.net].name;
     }
+  } else if (pinned && pinned.kind === "selection") {
+    const res = resolveSelectionFocus(pinned, data);
+    if (res.netIndices.length === 1 && data.nets[res.netIndices[0]]) {
+      kind = "net";
+      name = data.nets[res.netIndices[0]].name;
+    } else if (
+      res.deviceIndices.length === 1 &&
+      data.devices[res.deviceIndices[0]]
+    ) {
+      kind = "part";
+      name = data.devices[res.deviceIndices[0]].name;
+    }
   }
   announceProbe(win, root, {
     kind,
@@ -1088,11 +1175,16 @@ export function followSelection(view, detail) {
   }
 }
 
-function tabForKind(kind) {
+function tabForKind(kind, activeTab = null) {
   if (kind === "device") return "devices";
   if (kind === "net") return "nets";
   if (kind === "port" || kind === "port-group") return "ports";
   if (kind === "statement") return "statements";
+  if (kind === "selection") {
+    return activeTab === "ports" || activeTab === "interface"
+      ? activeTab
+      : "interface";
+  }
   return null;
 }
 
@@ -1169,33 +1261,65 @@ export function restoreFocusFromInspector(
 // with this fragment.
 export function chromeComponent(view) {
   const { data, root, window: win } = view;
-  const maskOnly = !data.hasLogical && !data.hasProp && Boolean(data.mask);
+  const maskOnly =
+    !data.hasLogical &&
+    !data.hasProp &&
+    !data.hasInterface &&
+    Boolean(data.mask);
+  const interfaceOnly =
+    data.hasInterface && !data.hasLogical && !data.hasProp && !data.mask;
+  const hasInterfaceTab = Boolean(
+    data.hasInterface ||
+    (data.childBoundaries && data.childBoundaries.length > 0),
+  );
+  const hasPortsTab = Boolean(
+    (data.ports && data.ports.length > 0) ||
+    (data.interface && (data.interface.ports || []).length > 0),
+  );
+  const hideLayersTab =
+    interfaceOnly &&
+    (Boolean(data.interface?.declarationOnly) ||
+      !data.interface?.hasGeometry ||
+      data.layers.every((l) => l.empty));
   const tabs = [
-    { id: "layers", label: "Layers", hidden: false },
+    { id: "layers", label: "Layers", hidden: hideLayersTab },
     {
       id: "devices",
       label: "Devices",
-      hidden: maskOnly && data.devices.length === 0,
+      hidden: (maskOnly || interfaceOnly) && data.devices.length === 0,
     },
     {
       id: "nets",
       label: "Nets",
-      hidden: maskOnly && data.nets.length === 0,
+      hidden: (maskOnly || interfaceOnly) && data.nets.length === 0,
     },
     {
       id: "ports",
       label: "Ports",
-      hidden: (data.ports || []).length === 0,
+      hidden: !hasPortsTab,
+    },
+    {
+      id: "interface",
+      label: "Interface",
+      hidden: !hasInterfaceTab,
     },
     {
       id: "statements",
       label: "Stmts",
-      hidden: maskOnly && data.statements.length === 0,
+      hidden: (maskOnly || interfaceOnly) && data.statements.length === 0,
     },
   ];
   const cleanups = [];
   let cachedListRoving = { tab: null, saved: null, len: -1, index: -1 };
   let cachedLayerRoving = { layers: null, saved: null, index: -1 };
+
+  const itemFocusObj = (item) => {
+    if (!item || item.sectionHeading) return null;
+    if (item.kind === "selection") {
+      return { kind: "selection", sel: item.sel, id: item.id };
+    }
+    return { kind: item.kind, index: item.index };
+  };
 
   return {
     version: 0,
@@ -1204,7 +1328,13 @@ export function chromeComponent(view) {
     activeTab: view.activeTab,
     collapsedPortGroups: {},
     focusedLayerByMode: { mask: null, nonmask: null },
-    focusedItemByTab: { devices: 0, nets: 0, ports: 0, statements: 0 },
+    focusedItemByTab: {
+      devices: 0,
+      nets: 0,
+      ports: 0,
+      interface: 0,
+      statements: 0,
+    },
     compact: Boolean(root && root.classList.contains("compact")),
     tip: {
       visible: false,
@@ -1272,11 +1402,16 @@ export function chromeComponent(view) {
       );
     },
 
+    isPinnedItem(item) {
+      void this.version;
+      return sameFocus(view.pinned, itemFocusObj(item));
+    },
+
     rowBtnClass(item) {
       const cls = [];
       if (item.accent) cls.push(item.accent);
       if (item.stmtBtn) cls.push("stmt-btn");
-      if (this.isPinned(item.kind, item.index)) cls.push("pinned");
+      if (this.isPinnedItem(item)) cls.push("pinned");
       return cls.join(" ");
     },
 
@@ -1365,19 +1500,21 @@ export function chromeComponent(view) {
     },
 
     itemTabIndex(item) {
-      if (!item) return -1;
+      if (!item || item.sectionHeading) return -1;
       const pos = item.listPos !== undefined ? item.listPos : item.index;
       return pos === this.activeListFocusIndex(this.activeTab) ? 0 : -1;
     },
 
     itemPressed(item) {
-      return String(Boolean(item && this.isPinned(item.kind, item.index)));
+      return String(
+        Boolean(item && !item.sectionHeading && this.isPinnedItem(item)),
+      );
     },
 
-    onItemFocus(kind, index, listPos) {
-      if (view.destroyed) return;
-      const tab = tabForKind(kind);
-      const pos = listPos !== undefined ? listPos : index;
+    onItemFocus(item) {
+      if (view.destroyed || !item || item.sectionHeading) return;
+      const tab = tabForKind(item.kind, this.activeTab);
+      const pos = item.listPos !== undefined ? item.listPos : item.index;
       if (tab && this.focusedItemByTab[tab] !== pos) {
         this.focusedItemByTab[tab] = pos;
       }
@@ -1457,27 +1594,23 @@ export function chromeComponent(view) {
           controls.findIndex((c) => c.tabIndex === 0),
         );
       }
-      // On the Ports tab, Left collapses an expanded group row and Right
-      // expands a collapsed group row, keeping the list as one roving stop.
-      if (
-        this.activeTab === "ports" &&
-        active &&
-        active.dataset.kind === "port-group" &&
-        (key === "ArrowLeft" || key === "ArrowRight")
-      ) {
-        const gi = Number(active.dataset.index);
-        const group = (view.data.portGroups || [])[gi];
-        if (group) {
-          const isCollapsed =
-            Object.hasOwn(this.collapsedPortGroups, group.name) &&
-            Boolean(this.collapsedPortGroups[group.name]);
+      // On collapsible group rows (Ports or Interface child boundaries), Left
+      // collapses an expanded group and Right expands a collapsed group while
+      // keeping the list as one roving Tab stop.
+      if (active && (key === "ArrowLeft" || key === "ArrowRight")) {
+        const li =
+          typeof active.closest === "function" ? active.closest("li") : null;
+        const toggle = li ? li.querySelector("button.pg-toggle") : null;
+        const gKey = toggle ? toggle.dataset.toggleGroup : null;
+        if (gKey) {
+          const isCollapsed = toggle.getAttribute("aria-expanded") === "false";
           if (
             (key === "ArrowLeft" && !isCollapsed) ||
             (key === "ArrowRight" && isCollapsed)
           ) {
             event.preventDefault();
             event.stopPropagation();
-            this.togglePortGroup(group.name);
+            this.togglePortGroup(gKey);
             return;
           }
         }
@@ -1503,7 +1636,7 @@ export function chromeComponent(view) {
             idx;
         }
       } else {
-        const tab = tabForKind(target.dataset.kind);
+        const tab = tabForKind(target.dataset.kind, this.activeTab);
         if (tab) this.focusedItemByTab[tab] = nextIdx;
       }
       focusWithoutScroll(target);
@@ -1634,21 +1767,20 @@ export function chromeComponent(view) {
       }
     },
 
-    onItemEnter(kind, index) {
+    onItemEnter(item) {
       if (view.destroyed) return;
-      view.hover = { kind, index };
+      const focusObj = itemFocusObj(item);
+      if (!focusObj) return;
+      view.hover = focusObj;
       syncInspectorLock(view);
       this.version += 1;
       requestDraw(view);
     },
 
-    onItemLeave(kind, index) {
+    onItemLeave(item) {
       if (view.destroyed) return;
-      if (
-        view.hover &&
-        view.hover.kind === kind &&
-        view.hover.index === index
-      ) {
+      const focusObj = itemFocusObj(item);
+      if (focusObj && sameFocus(view.hover, focusObj)) {
         view.hover = null;
         syncInspectorLock(view);
         this.version += 1;
@@ -1656,20 +1788,18 @@ export function chromeComponent(view) {
       }
     },
 
-    onItemClick(kind, index, listPos) {
+    onItemClick(item) {
       if (view.destroyed) return;
-      const tab = tabForKind(kind);
-      const pos = listPos !== undefined ? listPos : index;
+      const focusObj = itemFocusObj(item);
+      if (!focusObj) return;
+      const tab = tabForKind(item.kind, this.activeTab);
+      const pos = item.listPos !== undefined ? item.listPos : item.index;
       if (tab) this.focusedItemByTab[tab] = pos;
       const wasSet = view.pinned?.kind === "set";
-      if (
-        view.pinned &&
-        view.pinned.kind === kind &&
-        view.pinned.index === index
-      ) {
+      if (sameFocus(view.pinned, focusObj)) {
         view.pinned = null;
       } else {
-        view.pinned = { kind, index };
+        view.pinned = focusObj;
       }
       syncInspectorLock(view);
       this.version += 1;
@@ -1787,6 +1917,7 @@ export function resize(view) {
 
 export function setMode(view, mode, instant) {
   if (view.destroyed) return;
+  if (mode === "interface" && !view.data.hasInterface) return;
   if (mode === "logical" && !view.data.hasLogical) return;
   if (mode === "prop" && !view.data.hasProp) return;
   if (mode === "mask" && !view.data.mask) return;
@@ -1794,9 +1925,10 @@ export function setMode(view, mode, instant) {
   const nextTargetT = mode === "logical" ? 0 : 1;
   if (
     prevMode === mode &&
-    (view.animating
-      ? view.targetT === nextTargetT && !instant
-      : Math.abs(view.modeT - nextTargetT) < 1e-4)
+    (mode === "interface" ||
+      (view.animating
+        ? view.targetT === nextTargetT && !instant
+        : Math.abs(view.modeT - nextTargetT) < 1e-4))
   ) {
     return;
   }
@@ -1809,6 +1941,12 @@ export function setMode(view, mode, instant) {
   view.animating = false;
   view.animCam = null;
   view.mode = mode;
+  if (view.root) {
+    view.root.classList.toggle("mode-interface", mode === "interface");
+  }
+  if (view.btnInterface) {
+    view.btnInterface.classList.toggle("active", mode === "interface");
+  }
   if (view.btnLogical) {
     view.btnLogical.classList.toggle("active", mode === "logical");
   }
@@ -1818,7 +1956,10 @@ export function setMode(view, mode, instant) {
   if (view.btnMask) {
     view.btnMask.classList.toggle("active", mode === "mask");
   }
-  if ((prevMode === "mask") !== (mode === "mask")) {
+  if (
+    (prevMode === "mask") !== (mode === "mask") ||
+    (prevMode === "interface") !== (mode === "interface")
+  ) {
     hideSwatchTip(view);
     view.hover = null;
     view.focusedLayer = null;
@@ -1920,12 +2061,27 @@ export function setMode(view, mode, instant) {
     }
   };
 
+  if (mode === "interface") {
+    view.animStart = null;
+    view.modeT = 1;
+    view.targetT = 1;
+    applyFit(view);
+    syncDeclarationBanner(view);
+    syncAndPreserveFocus();
+    draw(view);
+    return;
+  }
+
+  syncDeclarationBanner(view);
+
   if (mode === "mask") {
     view.animStart = null;
     view.modeT = 1;
     view.targetT = 1;
     if (wasPhysical && !cam.fitted) {
       preservePhysicalCamera();
+    } else if (prevMode === "interface") {
+      applyFit(view);
     } else {
       applyCamera(view, cam);
     }
@@ -1951,12 +2107,17 @@ export function setMode(view, mode, instant) {
   if (
     instant ||
     prevMode === "mask" ||
+    prevMode === "interface" ||
     prevMode === mode ||
     !view.window.requestAnimationFrame
   ) {
     view.modeT = view.targetT;
     view.animStart = null;
-    applyCamera(view, cam);
+    if (prevMode === "interface") {
+      applyFit(view);
+    } else {
+      applyCamera(view, cam);
+    }
     syncAndPreserveFocus();
     draw(view);
     return;

@@ -23,11 +23,15 @@ view_js_bundle(
         "js/chrome.mjs",
         "js/constants.mjs",
         "js/decode.mjs",
+        "js/draw_children.mjs",
+        "js/draw_interface.mjs",
         "js/draw_mask.mjs",
         "js/draw_overlays.mjs",
         "js/draw_rails.mjs",
         "js/draw_scene.mjs",
         "js/focus.mjs",
+        "js/interface_geom.mjs",
+        "js/interface_model.mjs",
         "js/labels.mjs",
         "js/main.mjs",
         "js/union.mjs",
@@ -335,6 +339,28 @@ js_test(
         ":layout_view_bundle_sources",
     ],
     entry_point = "js/labels_test.mjs",
+    node_options = [
+        "--test",
+        "--test-concurrency=1",
+        "--test-isolation=none",
+    ],
+)
+
+js_library(
+    name = "interface_test_source",
+    testonly = True,
+    srcs = ["js/interface_test.mjs"],
+    deps = [":layout_view_bundle_sources"],
+)
+
+js_test(
+    name = "interface_test",
+    size = "small",
+    data = [
+        ":interface_test_source",
+        ":layout_view_bundle_sources",
+    ],
+    entry_point = "js/interface_test.mjs",
     node_options = [
         "--test",
         "--test-concurrency=1",

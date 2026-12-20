@@ -587,7 +587,7 @@ export function applyFocus(view, spec) {
   // if no GDS mask exists).
   if (view.data.mask && view.mode !== "mask") {
     setMode(view, "mask", true);
-  } else if (!view.data.mask && view.data.hasProp && view.mode === "logical") {
+  } else if (!view.data.mask && view.data.hasProp && view.mode !== "prop") {
     setMode(view, "prop", true);
   }
 
