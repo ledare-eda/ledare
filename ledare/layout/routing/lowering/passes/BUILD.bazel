@@ -490,6 +490,7 @@ rust_library(
         ":row_places_rust",
         ":widths_rust",
         "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:physical_interface_rust",
         "//ledare/layout/model:tech_rust",
         "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/routing/lowering/rules:spacings_rust",

@@ -366,7 +366,7 @@ pub fn read<'a>(
             _ => None,
         })
         .collect();
-    let native_area = native_area(tech, &graph, &terminals, &base_shapes)?;
+    let native_area = native_area(tech, &graph, &terminals, &pin_sites, &base_shapes)?;
     Ok(Read {
         request,
         tech,
@@ -687,11 +687,14 @@ fn area(rect: &geometry::Rect) -> u128 {
 /// The pins of `graph` whose native metal meets their layer's area, each
 /// with its layer, of those that ask for it: a rectangle drawn before the
 /// routing on the pin's net and layer that contains its terminal and meets
-/// the area; refused where a pin needs it and none does.
+/// the area, or for a nonrectangular checked site an exact covering region
+/// whose connected native metal meets the area; refused where a pin needs it
+/// and none does.
 fn native_area(
     tech: &Tech,
     graph: &Graph,
     terminals: &Ordered<String, Shape>,
+    pin_sites: &Ordered<String, SiteInfo>,
     base_shapes: &[Shape],
 ) -> Result<BTreeSet<(String, String)>, Error> {
     let mut found = BTreeSet::new();
@@ -703,6 +706,12 @@ fn native_area(
             .or_default()
             .push(shape);
     }
+    let region_area = |region: &physical_interface::Region| -> u128 {
+        region
+            .rects()
+            .into_iter()
+            .fold(0u128, |acc, r| acc.saturating_add(area(&r)))
+    };
     for n in &graph.nodes {
         let Some(Kind::Pin(pin)) = &n.kind else {
             continue;
@@ -713,17 +722,36 @@ fn native_area(
         }
         let terminal = terminals.get(&pin.name).expect("a pin's terminal");
         let mut qualified = false;
-        for s in drawn_on
+        let same_net = drawn_on
             .get(&(terminal.net.as_str(), terminal.layer.as_str()))
-            .into_iter()
-            .flatten()
+            .map_or(&[][..], Vec::as_slice);
+        if let Some(site) = pin_sites
+            .get(pin.name.as_str())
+            .filter(|s| !s.region.is_rectangle())
         {
-            // As `any` asks: the area's rule only of one that contains it.
-            if s.rect.contains(&terminal.rect) {
-                let least = tech.area(&s.layer)?;
-                if i128::try_from(area(&s.rect)).map_or(true, |a| a >= i128::from(least)) {
+            if let Ok(metal) =
+                physical_interface::Region::from_rects(same_net.iter().map(|s| s.rect))
+                && metal.contains_region(&site.region)
+            {
+                let least = tech.area(&terminal.layer)?;
+                let covered_area: u128 = metal
+                    .connected_components()
+                    .into_iter()
+                    .filter(|comp| comp.overlaps_interior(&site.region))
+                    .fold(0u128, |acc, comp| acc.saturating_add(region_area(&comp)));
+                if i128::try_from(covered_area).map_or(true, |a| a >= i128::from(least)) {
                     qualified = true;
-                    break;
+                }
+            }
+        } else {
+            for s in same_net {
+                // As `any` asks: the area's rule only of one that contains it.
+                if s.rect.contains(&terminal.rect) {
+                    let least = tech.area(&s.layer)?;
+                    if i128::try_from(area(&s.rect)).map_or(true, |a| a >= i128::from(least)) {
+                        qualified = true;
+                        break;
+                    }
                 }
             }
         }

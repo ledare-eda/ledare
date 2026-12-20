@@ -1746,12 +1746,14 @@ fn an_accesss_landing_is_bounded_by_the_native_metal_in_its_lane() {
                 },
                 placed_shapes: placed,
                 placed_terminals: ordered(vec![("pa".to_string(), window.clone())]),
+                pin_sites: Ordered::new(),
                 drawn_by_layer,
                 spaced: &spaced,
                 shape_rows: &none,
                 shape_tops: &none,
                 shape_frames: &none,
                 pin_frames: Box::leak(Box::new(Ordered::new())),
+                pin_rows: Box::leak(Box::new(Ordered::new())),
                 rows_at: &Ordered::new(),
             };
             let mut proofs_cs = constraints(&[]);
@@ -1876,12 +1878,14 @@ fn wide_lanes<'a>(
         access_choice: Ordered::new(),
         placed_shapes: placed,
         placed_terminals: ordered(vec![("pa".to_string(), window.clone())]),
+        pin_sites: Ordered::new(),
         drawn_by_layer: ordered(vec![("m1".to_string(), drawn.to_vec())]),
         spaced,
         shape_rows: Box::leak(Box::new(Ordered::new())),
         shape_tops: Box::leak(Box::new(Ordered::new())),
         shape_frames,
         pin_frames,
+        pin_rows: Box::leak(Box::new(Ordered::new())),
         rows_at,
     }
 }
@@ -3600,12 +3604,14 @@ fn an_accesss_lane_and_its_landings_pad_hold_their_widths_in_64_bits() {
             access_choice: Ordered::new(),
             placed_shapes: &placed,
             placed_terminals: ordered(vec![("pa".to_string(), window.clone())]),
+            pin_sites: Ordered::new(),
             drawn_by_layer: ordered(vec![("m1".to_string(), vec![shape("m1", native, "q")])]),
             spaced: &spaced,
             shape_rows: &none,
             shape_tops: &none,
             shape_frames: &none,
             pin_frames: Box::leak(Box::new(Ordered::new())),
+            pin_rows: Box::leak(Box::new(Ordered::new())),
             rows_at: &Ordered::new(),
         };
         assert_eq!(
@@ -3687,12 +3693,14 @@ fn an_accesss_bounds_above_and_below_are_held_in_64_bits() {
             access_choice: Ordered::new(),
             placed_shapes: &placed,
             placed_terminals: ordered(vec![("pa".to_string(), window.clone())]),
+            pin_sites: Ordered::new(),
             drawn_by_layer: ordered(vec![("m1".to_string(), vec![obstacle.clone()])]),
             spaced: &spaced,
             shape_rows: &none,
             shape_tops: &none,
             shape_frames: &none,
             pin_frames: Box::leak(Box::new(Ordered::new())),
+            pin_rows: Box::leak(Box::new(Ordered::new())),
             rows_at: &Ordered::new(),
         };
         assert_eq!(
@@ -5046,6 +5054,7 @@ fn held_lanes<'a>(
             "pa".to_string(),
             shape("m1", (-1200, -800, -800, 1200), "x"),
         )]),
+        pin_sites: Ordered::new(),
         drawn_by_layer: ordered(vec![("m1".to_string(), vec![obstacle.clone()])]),
         spaced,
         shape_rows,
@@ -5053,6 +5062,7 @@ fn held_lanes<'a>(
         shape_tops: Box::leak(Box::new(Ordered::new())),
         shape_frames,
         pin_frames: Box::leak(Box::new(Ordered::new())),
+        pin_rows: Box::leak(Box::new(Ordered::new())),
         rows_at,
     }
 }

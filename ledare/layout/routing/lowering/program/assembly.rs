@@ -2319,6 +2319,7 @@ fn filled_and_proven<S: Solver + Clone>(
         nodes: &read.nodes,
         alias: &read.alias,
         terminals: &moved.terminals,
+        pin_sites: &moved.pin_sites,
         caps: &assembled.pad_sets.caps,
         runs: &read.runs,
         continued: &read.continued,
@@ -2448,7 +2449,7 @@ fn realized<S: Solver + Clone>(
     events: &dyn Fn(trace::Event),
 ) -> Result<Realized, Error> {
     let coordinates: Coordinates = solved.coordinates.iter().cloned().collect();
-    chosen_pads(read, assembled, how.choices, &solved.chosen);
+    chosen_pads(read, assembled, how.choices, &solved.chosen, &coordinates);
     let moved = moved_with_rows(read, held_rows, &coordinates, how.dry)?;
     // The pairs ruled out: the decide pass's in the draw pass, which
     // completes none, else this pass's own.
@@ -2631,17 +2632,29 @@ fn clusters_checked(
     Ok(())
 }
 
-/// The footprints and the pads at each node of the vias of `choices` as
-/// `chosen` draws them, for the realization and the proof.
+/// The footprints and the pads at each node of the vias of `choices` (and
+/// any non-choice multi-orientation via on a nonrectangular site) as `chosen`
+/// and `coordinates` draw them, for the realization and the proof.
 fn chosen_pads<S: Solver + Clone>(
     read: &Read<'_>,
     assembled: &mut Assembled<'_, '_, S>,
     choices: &[CutChoice],
     chosen: &Ordered<String, usize>,
+    coordinates: &Coordinates,
 ) {
+    let grid = read.tech.grid();
+    assembled.pad_sets.resolve_fixed_orientations(
+        &mut assembled.footprints,
+        &read.alias,
+        coordinates,
+        grid,
+    );
     if choices.is_empty() {
         return;
     }
+    assembled
+        .pad_sets
+        .resolve_option_orientations(chosen, coordinates, grid);
     let pads = &assembled.pad_sets;
     assembled.footprints = via_rows::chosen_footprints(
         &assembled.footprints,

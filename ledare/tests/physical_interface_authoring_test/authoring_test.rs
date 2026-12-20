@@ -3472,3 +3472,59 @@ fn nonrectangular_mirrored_stick_parent_preserves_exact_region_symmetry_on_both_
         check_mirror_pair("yl", &xl_y, "yr", &xr_y);
     }
 }
+
+#[test]
+fn nonrectangular_procedural_parent_access_routes_cleanly_on_both_pdks() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let (child_iface, _, _) = load_published("nonrect_child", pdk);
+        let child_a = site_region_of(&child_iface, "a");
+        let child_y = site_region_of(&child_iface, "y");
+
+        let (parent_iface, _, _) = load_published("nonrect_parent_access_script", pdk);
+        assert!(
+            !site_region_of(&parent_iface, "a").is_rectangle(),
+            "{pdk}: passed-through `a` must remain nonrectangular"
+        );
+        assert!(
+            !site_region_of(&parent_iface, "y").is_rectangle(),
+            "{pdk}: passed-through `y` must remain nonrectangular"
+        );
+
+        let top = load_top_geometry("nonrect_parent_access_script", pdk);
+        let x1_y = placed_region(&top, "X1", &child_y);
+        let x2_a = placed_region(&top, "X2", &child_a);
+        let x1_y_bounds = x1_y.bounds().expect("x1.y bounds");
+        let x2_a_bounds = x2_a.bounds().expect("x2.a bounds");
+
+        let mut x1_m3_touches = 0usize;
+        let mut cuts_on_x2_a = 0usize;
+        let mut total_mid_cuts = 0usize;
+        for shape in &top.shapes {
+            if shape.net != "mid" {
+                continue;
+            }
+            let r = proto_to_rect(shape.rect.as_option().expect("shape rect"));
+            if shape.layer == "via3" {
+                total_mid_cuts += 1;
+                if r.overlaps(&x2_a_bounds) {
+                    assert!(
+                        x2_a.contains_rect(&r),
+                        "{pdk}: via3 cut {r:?} on X2.a landed outside exact inverted-U"
+                    );
+                    cuts_on_x2_a += 1;
+                }
+            }
+            if shape.layer == "m3" && r.overlaps(&x1_y_bounds) {
+                x1_m3_touches += 1;
+            }
+        }
+        assert!(
+            x1_m3_touches > 0,
+            "{pdk}: expected downward access() m3 escape touching L-shaped X1.y"
+        );
+        assert!(
+            cuts_on_x2_a > 0 && total_mid_cuts > cuts_on_x2_a,
+            "{pdk}: expected via3 cuts on both access landing and X2.a (total={total_mid_cuts}, on_x2_a={cuts_on_x2_a})"
+        );
+    }
+}

@@ -382,12 +382,14 @@ pub struct Lanes<'a> {
     pub access_choice: Ordered<String, Vec<CutChoice>>,
     pub placed_shapes: &'a [Shape],
     pub placed_terminals: Ordered<String, Shape>,
+    pub pin_sites: Ordered<String, lowered_rows::SiteInfo>,
     pub drawn_by_layer: Ordered<String, Vec<Shape>>,
     pub spaced: &'a Asked,
     pub shape_rows: &'a Ordered<Shape, String>,
     pub shape_tops: &'a Ordered<Shape, String>,
     pub shape_frames: &'a Ordered<Shape, String>,
     pub pin_frames: &'a Ordered<String, String>,
+    pub pin_rows: &'a Ordered<String, String>,
     pub rows_at: &'a Ordered<String, i64>,
 }
 
@@ -403,12 +405,14 @@ pub struct OwnedLanes {
     access_choice: Ordered<String, Vec<CutChoice>>,
     placed_shapes: Vec<Shape>,
     placed_terminals: Ordered<String, Shape>,
+    pin_sites: Ordered<String, lowered_rows::SiteInfo>,
     drawn_by_layer: Ordered<String, Vec<Shape>>,
     spaced: Asked,
     shape_rows: Ordered<Shape, String>,
     shape_tops: Ordered<Shape, String>,
     shape_frames: Ordered<Shape, String>,
     pin_frames: Ordered<String, String>,
+    pin_rows: Ordered<String, String>,
     rows_at: Ordered<String, i64>,
 }
 
@@ -422,12 +426,14 @@ impl Lanes<'_> {
             access_choice: self.access_choice.clone(),
             placed_shapes: self.placed_shapes.to_vec(),
             placed_terminals: self.placed_terminals.clone(),
+            pin_sites: self.pin_sites.clone(),
             drawn_by_layer: self.drawn_by_layer.clone(),
             spaced: self.spaced.clone(),
             shape_rows: self.shape_rows.clone(),
             shape_tops: self.shape_tops.clone(),
             shape_frames: self.shape_frames.clone(),
             pin_frames: self.pin_frames.clone(),
+            pin_rows: self.pin_rows.clone(),
             rows_at: self.rows_at.clone(),
         }
     }
@@ -444,12 +450,14 @@ impl OwnedLanes {
             access_choice: self.access_choice.clone(),
             placed_shapes: &self.placed_shapes,
             placed_terminals: self.placed_terminals.clone(),
+            pin_sites: self.pin_sites.clone(),
             drawn_by_layer: self.drawn_by_layer.clone(),
             spaced: &self.spaced,
             shape_rows: &self.shape_rows,
             shape_tops: &self.shape_tops,
             shape_frames: &self.shape_frames,
             pin_frames: &self.pin_frames,
+            pin_rows: &self.pin_rows,
             rows_at: &self.rows_at,
         }
     }
@@ -489,9 +497,29 @@ pub fn access_bounds<S: Solver + Clone>(
         if only.is_none() && lanes.access_choice.contains_key(access.name.as_str()) {
             continue;
         }
-        let (terminal, pin_frame, xs, landing) = access_lane(lanes, proofs, access, &caps_here)?;
+        let AccessLane {
+            terminal,
+            pin_frame,
+            xs,
+            landing,
+            surviving_rects,
+        } = access_lane(lanes, proofs, access, &caps_here)?;
+        let site_region = lanes
+            .pin_sites
+            .get(access.pin.as_str())
+            .filter(|s| !s.region.is_rectangle())
+            .map(|s| &s.region);
         let metal = lane_metal(
-            lanes, proofs, access, &caps_here, &terminal, &pin_frame, xs, &landing,
+            lanes,
+            proofs,
+            access,
+            &caps_here,
+            &terminal,
+            site_region,
+            &surviving_rects,
+            &pin_frame,
+            xs,
+            &landing,
         )?;
         lane_bounds(
             lanes,
@@ -515,6 +543,15 @@ fn runs_to(segment: &Segment, side: &EnumValue<AccessSide>) -> bool {
     }
 }
 
+/// Validated access lane geometry returned by [`access_lane`].
+struct AccessLane {
+    terminal: Shape,
+    pin_frame: String,
+    xs: (i128, i128),
+    landing: Rect,
+    surviving_rects: Vec<Rect>,
+}
+
 /// `access`'s pin's terminal, the pin's frame variable (`pin_frames`, matching
 /// `graph_footprints::window`), the least and the most x of its landing's
 /// point, from its pads, which the pin's window holds it between
@@ -529,7 +566,7 @@ fn access_lane<S: Solver + Clone>(
     proofs: &mut Constraints<S>,
     access: &NativeAccess,
     caps_here: &dyn Fn(&str) -> Vec<Shape>,
-) -> Result<(Shape, String, (i128, i128), Rect), Error> {
+) -> Result<AccessLane, Error> {
     let name = &access.name;
     let refused = |what: &str| Err(Error::Layout(format!("{name}: {what}")));
     let vertical = matches!(
@@ -543,9 +580,25 @@ fn access_lane<S: Solver + Clone>(
         return refused("access needs a native pin, via and vertical side");
     }
     let terminal = terminal.clone();
-    if !lanes.placed_shapes.iter().any(|s| {
-        s.layer == terminal.layer && s.net == terminal.net && s.rect.contains(&terminal.rect)
-    }) {
+    let nonrect_site = lanes
+        .pin_sites
+        .get(access.pin.as_str())
+        .filter(|s| !s.region.is_rectangle());
+    let covered = match nonrect_site {
+        Some(site) => {
+            let rects = lanes
+                .placed_shapes
+                .iter()
+                .filter(|s| s.layer == terminal.layer && s.net == terminal.net)
+                .map(|s| s.rect);
+            physical_interface::Region::from_rects(rects)
+                .is_ok_and(|metal| metal.contains_region(&site.region))
+        }
+        None => lanes.placed_shapes.iter().any(|s| {
+            s.layer == terminal.layer && s.net == terminal.net && s.rect.contains(&terminal.rect)
+        }),
+    };
+    if !covered {
         return refused("native access window is not covered by existing same-net metal");
     }
     let pin_frame = lanes
@@ -570,11 +623,91 @@ fn access_lane<S: Solver + Clone>(
             .map(|s| s.rect),
     )
     .expect("the escape's end on the pin's layer");
-    let low_x = i128::from(terminal.rect.x0) - i128::from(pad.x0);
-    let high_x = i128::from(terminal.rect.x1) - i128::from(pad.x1);
-    if low_x > high_x {
-        return refused("native access window is narrower than its escape pad");
-    }
+    let (low_x, high_x, surviving_rects) = match nonrect_site {
+        Some(site) => {
+            let fit_rects: Vec<Rect> = site
+                .region
+                .maximal_rectangles()
+                .into_iter()
+                .filter(|r| {
+                    i128::from(r.x0) - i128::from(pad.x0) <= i128::from(r.x1) - i128::from(pad.x1)
+                        && i128::from(r.y0) - i128::from(pad.y0)
+                            <= i128::from(r.y1) - i128::from(pad.y1)
+                })
+                .collect();
+            if fit_rects.is_empty() {
+                return refused("native access window is narrower than its escape pad");
+            }
+            // Prune maximal rectangles already ruled out by proven pin
+            // bounds in `proofs` (e.g. a horizontal arm strictly below a
+            // proven upper track height) so lane discovery reads only the
+            // reachable arms of the nonrectangular site.
+            let pin_row = lanes
+                .pin_rows
+                .get(access.pin.as_str())
+                .map_or("$zero", String::as_str);
+            let (base_x, base_x_at) = if proofs.pinned.contains_key(pin_frame.as_str()) {
+                ("$zero", 0_i128)
+            } else {
+                (
+                    pin_frame.as_str(),
+                    i128::from(lanes.rows_at.get(pin_frame.as_str()).copied().unwrap_or(0)),
+                )
+            };
+            let (base_y, base_y_at) = if proofs.pinned.contains_key(pin_row) {
+                ("$zero", 0_i128)
+            } else {
+                (
+                    pin_row,
+                    i128::from(lanes.rows_at.get(pin_row).copied().unwrap_or(0)),
+                )
+            };
+            let pin_x = format!("{}.x", access.pin);
+            let pin_y = format!("{}.y", access.pin);
+            let min_dx = proofs.distance(base_x, &pin_x)?;
+            let max_neg_dx = proofs.distance(&pin_x, base_x)?;
+            let min_dy = proofs.distance(base_y, &pin_y)?;
+            let max_neg_dy = proofs.distance(&pin_y, base_y)?;
+            let reachable: Vec<Rect> = fit_rects
+                .iter()
+                .copied()
+                .filter(|r| {
+                    let lx = i128::from(r.x0) - i128::from(pad.x0);
+                    let hx = i128::from(r.x1) - i128::from(pad.x1);
+                    let ly = i128::from(r.y0) - i128::from(pad.y0);
+                    let hy = i128::from(r.y1) - i128::from(pad.y1);
+                    min_dx.is_none_or(|d| d <= hx - base_x_at)
+                        && max_neg_dx.is_none_or(|d| d <= base_x_at - lx)
+                        && min_dy.is_none_or(|d| d <= hy - base_y_at)
+                        && max_neg_dy.is_none_or(|d| d <= base_y_at - ly)
+                })
+                .collect();
+            let surviving = if reachable.is_empty() {
+                fit_rects
+            } else {
+                reachable
+            };
+            let lx = surviving
+                .iter()
+                .map(|r| i128::from(r.x0) - i128::from(pad.x0))
+                .min()
+                .expect("surviving rect");
+            let hx = surviving
+                .iter()
+                .map(|r| i128::from(r.x1) - i128::from(pad.x1))
+                .max()
+                .expect("surviving rect");
+            (lx, hx, surviving)
+        }
+        None => {
+            let lx = i128::from(terminal.rect.x0) - i128::from(pad.x0);
+            let hx = i128::from(terminal.rect.x1) - i128::from(pad.x1);
+            if lx > hx {
+                return refused("native access window is narrower than its escape pad");
+            }
+            (lx, hx, Vec::new())
+        }
+    };
     // Reserve the whole landing envelope, just as an explicit order against
     // a placed object does. This is intentionally conservative across layers.
     if access
@@ -601,7 +734,13 @@ fn access_lane<S: Solver + Clone>(
             .map(|s| s.rect),
     )
     .expect("a via's pads");
-    Ok((terminal, pin_frame, (low_x, high_x), landing))
+    Ok(AccessLane {
+        terminal,
+        pin_frame,
+        xs: (low_x, high_x),
+        landing,
+        surviving_rects,
+    })
 }
 
 /// The native metal on `access`'s pin's layer in its landing's lane that
@@ -634,6 +773,8 @@ fn lane_metal<S: Solver + Clone>(
     access: &NativeAccess,
     caps_here: &dyn Fn(&str) -> Vec<Shape>,
     terminal: &Shape,
+    site_region: Option<&physical_interface::Region>,
+    surviving_rects: &[Rect],
     pin_frame: &str,
     (low_x, high_x): (i128, i128),
     landing: &Rect,
@@ -650,6 +791,31 @@ fn lane_metal<S: Solver + Clone>(
             .shape_frames
             .get(shape)
             .map_or("$zero", String::as_str)
+    };
+    // Whether `r` lies strictly vertically above or below the accessible
+    // escape face of the window (`Some(true)` = below, `Some(false)` = above,
+    // `None` = alongside the window). For a nonrectangular checked site, an
+    // obstacle sitting inside a cavity above a surviving arm on a downward
+    // access (or below a surviving arm on an upward access) bounds the landing
+    // vertically rather than splitting the lane horizontally.
+    let vertical_side = |r: &Rect| -> Option<bool> {
+        if r.y1 <= terminal.rect.y0 {
+            Some(true)
+        } else if r.y0 >= terminal.rect.y1 {
+            Some(false)
+        } else if site_region.is_some() {
+            match access.side.as_known() {
+                Some(AccessSide::DOWN) if surviving_rects.iter().any(|sr| r.y0 >= sr.y1) => {
+                    Some(false)
+                }
+                Some(AccessSide::UP) if surviving_rects.iter().any(|sr| r.y1 <= sr.y0) => {
+                    Some(true)
+                }
+                _ => None,
+            }
+        } else {
+            None
+        }
     };
     let feet: Vec<(Footprint, Shape)> = caps_here(&access.landing)
         .into_iter()
@@ -671,20 +837,24 @@ fn lane_metal<S: Solver + Clone>(
     let outside = |r: &Rect, lane: (i128, i128)| {
         i128::from(r.x1) + space <= lane.0 || lane.1 + space <= i128::from(r.x0)
     };
-    let mut across = Vec::new();
+    let mut across: Vec<(&Shape, bool)> = Vec::new();
     for shape in drawn {
         let r = shape.rect;
-        // Metal of its net that the landing overlaps by a sliver at no x of
-        // `xs` it overlaps by none at any x of a part of them.
+        let vside = vertical_side(&r);
+        // Metal of its net that belongs to the site itself or that the landing
+        // overlaps by a sliver at no x of `xs` is not an obstacle.
         if shape.net == terminal.net
-            && !unjoinable(
-                tech,
-                &terminal.layer,
-                &r,
-                &terminal.rect,
-                (low_x, high_x),
-                landing,
-            )?
+            && (site_region.is_some_and(|reg| reg.overlaps_interior_rect(&r))
+                || !unjoinable(
+                    tech,
+                    &terminal.layer,
+                    &r,
+                    &terminal.rect,
+                    site_region,
+                    vside.is_some(),
+                    (low_x, high_x),
+                    landing,
+                )?)
         {
             continue;
         }
@@ -742,8 +912,8 @@ fn lane_metal<S: Solver + Clone>(
                 continue;
             }
         }
-        if r.y1 <= terminal.rect.y0 || r.y0 >= terminal.rect.y1 {
-            across.push(shape);
+        if let Some(is_below) = vside {
+            across.push((shape, is_below));
             continue;
         }
         // Beside the window: the most x left of it, and the least right of
@@ -828,7 +998,7 @@ fn lane_metal<S: Solver + Clone>(
         safe_high = safe_high.min(i128::from(shape.rect.x0) - space - pad_x1);
     }
     let safe_pin = (safe_low, safe_high);
-    for shape in across {
+    for (shape, is_below) in across {
         let xs = if frame_of(shape) == pin_frame {
             safe_pin
         } else {
@@ -836,14 +1006,24 @@ fn lane_metal<S: Solver + Clone>(
         };
         let r = shape.rect;
         if shape.net == terminal.net
-            && !unjoinable(tech, &terminal.layer, &r, &terminal.rect, xs, landing)?
+            && (site_region.is_some_and(|reg| reg.overlaps_interior_rect(&r))
+                || !unjoinable(
+                    tech,
+                    &terminal.layer,
+                    &r,
+                    &terminal.rect,
+                    site_region,
+                    true,
+                    xs,
+                    landing,
+                )?)
         {
             continue;
         }
         if outside(&r, swept(xs)) {
             continue;
         }
-        if r.y1 <= terminal.rect.y0 {
+        if is_below {
             found.below.push(shape.clone());
         } else {
             found.above.push(shape.clone());
@@ -1398,7 +1578,19 @@ pub fn correspondences<S: Solver + Clone>(
                     c.name
                 )));
             }
-            let (pa, pb) = (point(a), point(b));
+            let site_pin = |name: &str| -> String {
+                let pt = point(name);
+                if terminals.contains_key(&pt) {
+                    return pt;
+                }
+                let mut matching = graph.accesses.iter().filter(|acc| acc.landing == pt);
+                if let (Some(acc), None) = (matching.next(), matching.next()) {
+                    return acc.pin.clone();
+                }
+                pt
+            };
+            let (pa, pb) = (site_pin(a), site_pin(b));
+            let paired_checked_site = pin_sites.contains_key(&pa) || pin_sites.contains_key(&pb);
             if let (Some(ta), Some(tb)) = (terminals.get(&pa), terminals.get(&pb))
                 && !site_regions_mirror(
                     ta,
@@ -1464,6 +1656,108 @@ pub fn correspondences<S: Solver + Clone>(
                 } else {
                     Relating::Alike
                 };
+                if paired_checked_site
+                    && let (Some(ta), Some(tb)) = (terminals.get(&pa), terminals.get(&pb))
+                {
+                    let (a0, b0, b1, movers) = if axis == "x" {
+                        (ta.rect.x0, tb.rect.x0, tb.rect.x1, pin_frames)
+                    } else {
+                        (ta.rect.y0, tb.rect.y0, tb.rect.y1, pin_rows)
+                    };
+                    let m_a = movers.get(&pa);
+                    let m_b = movers.get(&pb);
+                    let moved_at = |v: Option<&String>| {
+                        v.map_or(0_i128, |n| {
+                            i128::from(*rows_at.get(n.as_str()).expect("an offset"))
+                        })
+                    };
+                    let (m_a_at, m_b_at) = (moved_at(m_a), moved_at(m_b));
+                    match &relating {
+                        Relating::About(centre) => {
+                            // Constrain the paired checked site regions
+                            // themselves to reflect about the correspondence's
+                            // solved free centre:
+                            //   2 * centre - M_a - M_b == (a0 + b1) - m_a_at - m_b_at.
+                            let mut terms: Vec<(String, i64)> = vec![(centre.clone(), 2)];
+                            if let Some(ma) = m_a {
+                                terms.push((ma.clone(), -1));
+                            }
+                            if let Some(mb) = m_b {
+                                terms.push((mb.clone(), -1));
+                            }
+                            let total = wide(a0) + wide(b1) - m_a_at - m_b_at;
+                            constraints.summed_sourced(
+                                &terms,
+                                total,
+                                &format!(
+                                    "{named}: exact site regions reflected about {whose} free \
+                                     centre ({axis})"
+                                ),
+                                &[a.to_string(), b.to_string()],
+                                &c.name,
+                            )?;
+                        }
+                        Relating::Total(corr_total, about_movers) => {
+                            // Constrain the paired checked site regions'
+                            // reflection sum to match the correspondence's
+                            // reflection sum about `(p, q)`:
+                            //   sum(about_movers) - M_a - M_b == (a0 + b1 - m_a_at - m_b_at) - corr_total.
+                            let mut coeffs: Ordered<String, i64> = Ordered::new();
+                            for r in about_movers {
+                                let v = coeffs.get(r.as_str()).copied().unwrap_or(0) + 1;
+                                coeffs.insert(r.clone(), v);
+                            }
+                            for m in [m_a, m_b].into_iter().flatten() {
+                                let v = coeffs.get(m.as_str()).copied().unwrap_or(0) - 1;
+                                coeffs.insert(m.clone(), v);
+                            }
+                            let terms: Vec<(String, i64)> = coeffs
+                                .iter()
+                                .filter(|(_, coeff)| **coeff != 0)
+                                .map(|(n, &coeff)| (n.clone(), coeff))
+                                .collect();
+                            let rhs = (wide(a0) + wide(b1) - m_a_at - m_b_at) - *corr_total;
+                            if terms.is_empty() && rhs != 0 {
+                                return Err(Error::Layout(format!(
+                                    "{}: {a} and {b} have exact site regions that are not \
+                                     {transform} images of each other about {p} and {q}",
+                                    c.name
+                                )));
+                            }
+                            if !terms.is_empty() {
+                                constraints.summed_sourced(
+                                    &terms,
+                                    rhs,
+                                    &format!(
+                                        "{named}: exact site regions reflected about {p}, {q} \
+                                         ({axis})"
+                                    ),
+                                    &[a, b, p, q].map(String::from),
+                                    &c.name,
+                                )?;
+                            }
+                        }
+                        Relating::Alike => {
+                            if m_a != m_b {
+                                let mut terms: Vec<(String, i64)> = Vec::new();
+                                if let Some(ma) = m_a {
+                                    terms.push((ma.clone(), 1));
+                                }
+                                if let Some(mb) = m_b {
+                                    terms.push((mb.clone(), -1));
+                                }
+                                let rhs = (wide(b0) - m_b_at) - (wide(a0) - m_a_at);
+                                constraints.summed_sourced(
+                                    &terms,
+                                    rhs,
+                                    &format!("{named}: exact site regions alike in {axis}"),
+                                    &[a.to_string(), b.to_string()],
+                                    &c.name,
+                                )?;
+                            }
+                        }
+                    }
+                }
                 let mut relate = |one: &str, two: &str, what: &str| -> Result<(), Error> {
                     let named = format!("{named}{what}");
                     match &relating {
@@ -3109,15 +3403,22 @@ fn own_space(
 /// its most, which is more than nothing where the pads swept over `xs`
 /// overlap the metal across; and on a fixed lane, the two ends one, the
 /// overlap there.
+#[allow(clippy::too_many_arguments)]
 fn unjoinable(
     tech: &Tech,
     layer: &str,
     metal: &Rect,
     window: &Rect,
+    site_region: Option<&physical_interface::Region>,
+    vertical_obstacle: bool,
     (low, high): (i128, i128),
     pads: &Rect,
 ) -> Result<bool, Error> {
-    if window.overlaps(metal) || !(metal.y1 <= window.y0 || metal.y0 >= window.y1) {
+    let overlaps_window = match site_region {
+        Some(reg) => reg.overlaps_interior_rect(metal),
+        None => window.overlaps(metal),
+    };
+    if overlaps_window || !vertical_obstacle {
         return Ok(false);
     }
     let (m0, m1) = (i128::from(metal.x0), i128::from(metal.x1));
