@@ -3986,3 +3986,753 @@ fn successive_checked_wrappers_preserve_mirrored_u_and_narrow_l_extraction_point
         );
     }
 }
+
+#[test]
+fn multi_pin_site_preserves_extraction_points_across_checked_wrappers() {
+    use buffa::EnumValue;
+    use cell_rust_proto::ledare::Library;
+    use circuit_rust_proto::ledare::{Connection, Instance, Netlist, module};
+    use physical_interface::drawing_bindings::bind_authored_sites_to_drawing_bindings;
+    use physical_interface_rust_proto::ledare::{
+        DrawingBindings, InterfaceIdentity, InterfacePort, PhysicalInterface, Site, SiteOrigin,
+    };
+    use std::collections::BTreeSet;
+
+    let (tech, pdk_digest) = load_tech("GF180MCUD");
+    let pdk = tech.pdk().name.clone();
+
+    let lower_pin = Rect::new(3915, 40, 4195, 4160);
+    let upper_pin = Rect::new(3915, 4160, 4195, 8000);
+    let combined_site_rect = Rect::new(3915, 4000, 4195, 4320);
+    let combined_site_reg = Region::from_rects([combined_site_rect]).expect("combined region");
+
+    let leaf_cell = Cell {
+        name: "stacked_leaf".to_string(),
+        body: Some(cell::Body::Geometry(Box::new(Geometry {
+            shapes: vec![
+                make_shape(
+                    "m3",
+                    "vss",
+                    lower_pin.x0,
+                    lower_pin.y0,
+                    lower_pin.x1,
+                    lower_pin.y1,
+                    "",
+                ),
+                make_shape(
+                    "m3",
+                    "vss",
+                    upper_pin.x0,
+                    upper_pin.y0,
+                    upper_pin.x1,
+                    upper_pin.y1,
+                    "",
+                ),
+            ],
+            pins: vec![
+                make_pin(
+                    "m3",
+                    "vss",
+                    lower_pin.x0,
+                    lower_pin.y0,
+                    lower_pin.x1,
+                    lower_pin.y1,
+                    "",
+                ),
+                make_pin(
+                    "m3",
+                    "vss",
+                    upper_pin.x0,
+                    upper_pin.y0,
+                    upper_pin.x1,
+                    upper_pin.y1,
+                    "",
+                ),
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let leaf_lib = Library {
+        top: "stacked_leaf".to_string(),
+        pdk: pdk.clone(),
+        cells: vec![leaf_cell],
+        ..Default::default()
+    };
+    let leaf_bytes = leaf_lib.encode_to_vec();
+    let leaf_tree = Tree::of(leaf_lib.clone(), leaf_bytes.clone()).expect("leaf tree");
+    let leaf_raw_bindings: DrawingBindings = draw_rows::provenance::DrawingProvenance::default()
+        .to_drawing_bindings("stacked_leaf", &pdk, leaf_tree.geometry(0));
+    let leaf_iface = physical_interface::normalize(&PhysicalInterface {
+        format_version: physical_interface::FORMAT_VERSION,
+        semantics_version: physical_interface::SEMANTICS_VERSION,
+        identity: MessageField::some(InterfaceIdentity {
+            target_label: "@@//test:stacked_leaf".to_string(),
+            pdk: pdk.clone(),
+            pdk_rules_digest: pdk_digest.clone(),
+            top_cell: "stacked_leaf".to_string(),
+            cell_fingerprint: physical_interface::top_cell_fingerprint(&leaf_tree).unwrap(),
+            ..Default::default()
+        }),
+        outline: MessageField::some(ProtoRect {
+            x0: 3800,
+            y0: 3800,
+            x1: 4300,
+            y1: 4600,
+            ..Default::default()
+        }),
+        ports: vec![InterfacePort {
+            name: "vss".to_string(),
+            single_unnamed_site: true,
+            sites: vec![Site {
+                key: String::new(),
+                layer: "m3".to_string(),
+                region: MessageField::some(combined_site_reg.to_proto()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    })
+    .expect("normalize leaf iface");
+    let leaf_expected = expected_identity_of(&leaf_iface).expect("leaf expected");
+    let leaf_bound =
+        bind_authored_sites_to_drawing_bindings(&leaf_raw_bindings, &leaf_iface, &leaf_tree);
+    validate_drawing_bindings(&leaf_bound, &leaf_tree).expect("leaf bound validates");
+    let leaf_pts: BTreeSet<(i64, i64)> = leaf_bound
+        .site_backings
+        .iter()
+        .find(|sb| sb.port == "vss" && sb.site_key.is_empty())
+        .expect("leaf vss backing")
+        .extraction_points
+        .iter()
+        .map(|ep| (ep.x_nm, ep.y_nm))
+        .collect();
+    assert_eq!(
+        leaf_pts,
+        BTreeSet::from([(4055, 4080), (4055, 4240)]),
+        "checked multi-pin leaf site must use per-pin clipped extraction points"
+    );
+
+    // Wrapper 1: translate leaf by (-475, 0) and pass both pins through.
+    let tf_w1 = Transform::checked(-475, 0, 0, false).expect("tf_w1");
+    let w1_lower = tf_w1.rect(&lower_pin);
+    let w1_upper = tf_w1.rect(&upper_pin);
+    let w1_site_reg = combined_site_reg.transform(&tf_w1).expect("w1 site region");
+    let leaf_mod = Module {
+        name: "stacked_leaf".to_string(),
+        ports: vec![Port {
+            name: "vss".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let w1_mod = Module {
+        name: "stacked_w1".to_string(),
+        ports: vec![Port {
+            name: "vss".to_string(),
+            ..Default::default()
+        }],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["vss".to_string()],
+            instances: vec![Instance {
+                name: "X1".to_string(),
+                module: "stacked_leaf".to_string(),
+                connections: vec![Connection {
+                    port: "vss".to_string(),
+                    net: "vss".to_string(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let w1_pkg = Package {
+        top: "stacked_w1".to_string(),
+        modules: vec![w1_mod, leaf_mod],
+        ..Default::default()
+    };
+    let w1_sb = SchematicBindings {
+        module: "stacked_w1".to_string(),
+        instances: vec![InstanceBinding {
+            name: "X1".to_string(),
+            child_field: "leaf".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut w1_children = Children::new([Child::with_binding(
+        leaf_lib,
+        leaf_bytes,
+        "@@//test:stacked_leaf's layout".to_string(),
+        ChildBinding {
+            field: "leaf".to_string(),
+            target_label: "@@//test:stacked_leaf".to_string(),
+            interface: Some(leaf_iface),
+            expected: Some(leaf_expected),
+        },
+    )]);
+    w1_children.set_pdk_rules_digest(pdk_digest.clone());
+    let w1_placed = Placed {
+        rows: MessageField::some(Rows {
+            rows: vec![Row {
+                name: "r".to_string(),
+                contacts: vec![
+                    Contact {
+                        name: "r.X1.vss.0".to_string(),
+                        shape: MessageField::some(make_shape(
+                            "m3",
+                            "vss",
+                            w1_lower.x0,
+                            w1_lower.y0,
+                            w1_lower.x1,
+                            w1_lower.y1,
+                            "",
+                        )),
+                        kind: EnumValue::from(contact::Kind::TERMINAL),
+                        device: "X1".to_string(),
+                        terminal: "vss".to_string(),
+                        ..Default::default()
+                    },
+                    Contact {
+                        name: "r.X1.vss.1".to_string(),
+                        shape: MessageField::some(make_shape(
+                            "m3",
+                            "vss",
+                            w1_upper.x0,
+                            w1_upper.y0,
+                            w1_upper.x1,
+                            w1_upper.y1,
+                            "",
+                        )),
+                        kind: EnumValue::from(contact::Kind::TERMINAL),
+                        device: "X1".to_string(),
+                        terminal: "vss".to_string(),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            pins: vec![
+                RowPin {
+                    name: "r.X1.vss.0".to_string(),
+                    shape: MessageField::some(make_shape(
+                        "m3",
+                        "vss",
+                        w1_lower.x0,
+                        w1_lower.y0,
+                        w1_lower.x1,
+                        w1_lower.y1,
+                        "",
+                    )),
+                    ..Default::default()
+                },
+                RowPin {
+                    name: "r.X1.vss.1".to_string(),
+                    shape: MessageField::some(make_shape(
+                        "m3",
+                        "vss",
+                        w1_upper.x0,
+                        w1_upper.y0,
+                        w1_upper.x1,
+                        w1_upper.y1,
+                        "",
+                    )),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        placed_rows: vec![PlacedRow {
+            placements: vec![Placement {
+                name: "X1".to_string(),
+                cell: "stacked_leaf".to_string(),
+                x: -475,
+                y: 0,
+                rotation: 0,
+                mirror: false,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut w1_drawing = Drawing {
+        cell: Geometry {
+            placements: vec![Placement {
+                name: "X1".to_string(),
+                cell: "stacked_leaf".to_string(),
+                x: -475,
+                y: 0,
+                rotation: 0,
+                mirror: false,
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    w1_drawing.rows.native = Some(draw_state::Native {
+        rows: draw_rows::Object::Rows(Box::default()),
+        placed: Some(w1_placed.encode_to_vec().into()),
+    });
+    let w1_expanded = Expanded {
+        passed: vec![PassedPin {
+            port: "vss".to_string(),
+            contacts: vec!["r.X1.vss.0".to_string(), "r.X1.vss.1".to_string()],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut w1_inputs = make_inputs(tech, w1_pkg, Some(w1_sb), w1_children, vec![], None);
+    let w1_said = draw_lowering::Said {
+        block: "//test:stacked_w1",
+        name: "stacked_w1.stk",
+        path: std::ffi::OsStr::new("stacked_w1.stk"),
+        script: false,
+    };
+    assert!(
+        draw_lowering::applied::said(&mut w1_drawing, &w1_inputs, &w1_expanded, &w1_said).is_ok()
+    );
+    let (w1_checked, w1_fail) = draw_finishing::checked(&mut w1_drawing, &mut w1_inputs);
+    assert!(w1_fail.is_none(), "{w1_fail:?}");
+    assert!(w1_checked.refusal.is_none(), "{:?}", w1_checked.refusal);
+    let (w1_tree, w1_raw_bindings) = extract_written_cells_and_bindings(&w1_checked);
+    validate_drawing_bindings(&w1_raw_bindings, &w1_tree).expect("w1 raw validates");
+    let w1_iface = physical_interface::normalize(&PhysicalInterface {
+        format_version: physical_interface::FORMAT_VERSION,
+        semantics_version: physical_interface::SEMANTICS_VERSION,
+        identity: MessageField::some(InterfaceIdentity {
+            target_label: "@@//test:stacked_w1".to_string(),
+            pdk: pdk.clone(),
+            pdk_rules_digest: pdk_digest,
+            top_cell: "stacked_w1".to_string(),
+            cell_fingerprint: physical_interface::top_cell_fingerprint(&w1_tree).unwrap(),
+            ..Default::default()
+        }),
+        outline: MessageField::some(ProtoRect {
+            x0: 3325,
+            y0: 3800,
+            x1: 3825,
+            y1: 4600,
+            ..Default::default()
+        }),
+        ports: vec![InterfacePort {
+            name: "vss".to_string(),
+            single_unnamed_site: true,
+            sites: vec![Site {
+                key: String::new(),
+                layer: "m3".to_string(),
+                region: MessageField::some(w1_site_reg.to_proto()),
+                origins: vec![SiteOrigin {
+                    instance: "X1".to_string(),
+                    port: "vss".to_string(),
+                    site_key: String::new(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    })
+    .expect("normalize w1 iface");
+    let w1_bound = bind_authored_sites_to_drawing_bindings(&w1_raw_bindings, &w1_iface, &w1_tree);
+    validate_drawing_bindings(&w1_bound, &w1_tree).expect("w1 bound validates");
+    let expected_w1_pts: BTreeSet<(i64, i64)> = BTreeSet::from([(3580, 4080), (3580, 4240)]);
+    let w1_raw_pts: BTreeSet<(i64, i64)> = w1_raw_bindings
+        .site_backings
+        .iter()
+        .filter(|sb| sb.port == "vss")
+        .flat_map(|sb| sb.extraction_points.iter().map(|ep| (ep.x_nm, ep.y_nm)))
+        .collect();
+    let w1_bound_pts: BTreeSet<(i64, i64)> = w1_bound
+        .site_backings
+        .iter()
+        .find(|sb| sb.port == "vss" && sb.site_key.is_empty())
+        .expect("w1 vss backing")
+        .extraction_points
+        .iter()
+        .map(|ep| (ep.x_nm, ep.y_nm))
+        .collect();
+    assert_eq!(w1_raw_pts, expected_w1_pts, "w1 raw extraction points");
+    assert_eq!(w1_bound_pts, expected_w1_pts, "w1 bound extraction points");
+}
+
+#[test]
+fn checked_pin_outside_declared_sites_omits_fictitious_unnamed_forwarded_copy() {
+    use buffa::EnumValue;
+    use cell_rust_proto::ledare::Library;
+    use circuit_rust_proto::ledare::{Connection, Instance, Netlist, module};
+    use physical_interface::drawing_bindings::bind_authored_sites_to_drawing_bindings;
+    use physical_interface_rust_proto::ledare::{
+        ContributionKind, InterfaceIdentity, InterfacePort, PhysicalInterface, Site, SiteOrigin,
+    };
+
+    let (tech0, pdk_digest) = load_tech("GF180MCUD");
+    let pdk = tech0.pdk().name.clone();
+
+    let lower_pin = Rect::new(3915, 3840, 4195, 4160);
+    let upper_pin = Rect::new(3915, 4160, 4195, 4480);
+    let upper_reg = Region::from_rects([upper_pin]).expect("upper region");
+
+    let leaf_cell = Cell {
+        name: "upper_only_leaf".to_string(),
+        body: Some(cell::Body::Geometry(Box::new(Geometry {
+            shapes: vec![
+                make_shape(
+                    "m3",
+                    "vss",
+                    lower_pin.x0,
+                    lower_pin.y0,
+                    lower_pin.x1,
+                    lower_pin.y1,
+                    "",
+                ),
+                make_shape(
+                    "m3",
+                    "vss",
+                    upper_pin.x0,
+                    upper_pin.y0,
+                    upper_pin.x1,
+                    upper_pin.y1,
+                    "",
+                ),
+            ],
+            pins: vec![
+                make_pin(
+                    "m3",
+                    "vss",
+                    lower_pin.x0,
+                    lower_pin.y0,
+                    lower_pin.x1,
+                    lower_pin.y1,
+                    "",
+                ),
+                make_pin(
+                    "m3",
+                    "vss",
+                    upper_pin.x0,
+                    upper_pin.y0,
+                    upper_pin.x1,
+                    upper_pin.y1,
+                    "",
+                ),
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let leaf_lib = Library {
+        top: "upper_only_leaf".to_string(),
+        pdk: pdk.clone(),
+        cells: vec![leaf_cell],
+        ..Default::default()
+    };
+    let leaf_bytes = leaf_lib.encode_to_vec();
+    let leaf_tree = Tree::of(leaf_lib.clone(), leaf_bytes.clone()).expect("leaf tree");
+    let leaf_iface = physical_interface::normalize(&PhysicalInterface {
+        format_version: physical_interface::FORMAT_VERSION,
+        semantics_version: physical_interface::SEMANTICS_VERSION,
+        identity: MessageField::some(InterfaceIdentity {
+            target_label: "@@//test:upper_only_leaf".to_string(),
+            pdk: pdk.clone(),
+            pdk_rules_digest: pdk_digest.clone(),
+            top_cell: "upper_only_leaf".to_string(),
+            cell_fingerprint: physical_interface::top_cell_fingerprint(&leaf_tree).unwrap(),
+            ..Default::default()
+        }),
+        outline: MessageField::some(ProtoRect {
+            x0: 3800,
+            y0: 3800,
+            x1: 4300,
+            y1: 4600,
+            ..Default::default()
+        }),
+        ports: vec![InterfacePort {
+            name: "vss".to_string(),
+            single_unnamed_site: false,
+            sites: vec![Site {
+                key: "upper".to_string(),
+                layer: "m3".to_string(),
+                region: MessageField::some(upper_reg.to_proto()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    })
+    .expect("normalize upper_only leaf iface");
+    let leaf_expected = expected_identity_of(&leaf_iface).expect("leaf expected");
+
+    let tf = Transform::checked(-475, 0, 0, false).expect("tf");
+    let w_lower = tf.rect(&lower_pin);
+    let w_upper = tf.rect(&upper_pin);
+    let w_upper_reg = upper_reg.transform(&tf).expect("w upper region");
+
+    for (case_name, child_checked) in [
+        ("checked_child_upper_only", true),
+        ("unchecked_child_checked_parent_upper_only", false),
+    ] {
+        let (tech_case, _) = load_tech("GF180MCUD");
+        let leaf_mod = Module {
+            name: "upper_only_leaf".to_string(),
+            ports: vec![Port {
+                name: "vss".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let w_mod = Module {
+            name: "upper_only_w".to_string(),
+            ports: vec![Port {
+                name: "vss".to_string(),
+                ..Default::default()
+            }],
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: vec!["vss".to_string()],
+                instances: vec![Instance {
+                    name: "X1".to_string(),
+                    module: "upper_only_leaf".to_string(),
+                    connections: vec![Connection {
+                        port: "vss".to_string(),
+                        net: "vss".to_string(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let w_pkg = Package {
+            top: "upper_only_w".to_string(),
+            modules: vec![w_mod, leaf_mod],
+            ..Default::default()
+        };
+        let w_sb = SchematicBindings {
+            module: "upper_only_w".to_string(),
+            instances: vec![InstanceBinding {
+                name: "X1".to_string(),
+                child_field: "leaf".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let mut w_children = Children::new([Child::with_binding(
+            leaf_lib.clone(),
+            leaf_bytes.clone(),
+            "@@//test:upper_only_leaf's layout".to_string(),
+            ChildBinding {
+                field: "leaf".to_string(),
+                target_label: "@@//test:upper_only_leaf".to_string(),
+                interface: if child_checked {
+                    Some(leaf_iface.clone())
+                } else {
+                    None
+                },
+                expected: if child_checked {
+                    Some(leaf_expected.clone())
+                } else {
+                    None
+                },
+            },
+        )]);
+        w_children.set_pdk_rules_digest(pdk_digest.clone());
+        let w_placed = Placed {
+            rows: MessageField::some(Rows {
+                rows: vec![Row {
+                    name: "r".to_string(),
+                    contacts: vec![
+                        Contact {
+                            name: "r.X1.vss.0".to_string(),
+                            shape: MessageField::some(make_shape(
+                                "m3", "vss", w_lower.x0, w_lower.y0, w_lower.x1, w_lower.y1, "",
+                            )),
+                            kind: EnumValue::from(contact::Kind::TERMINAL),
+                            device: "X1".to_string(),
+                            terminal: "vss".to_string(),
+                            ..Default::default()
+                        },
+                        Contact {
+                            name: "r.X1.vss.1".to_string(),
+                            shape: MessageField::some(make_shape(
+                                "m3", "vss", w_upper.x0, w_upper.y0, w_upper.x1, w_upper.y1, "",
+                            )),
+                            kind: EnumValue::from(contact::Kind::TERMINAL),
+                            device: "X1".to_string(),
+                            terminal: "vss".to_string(),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }],
+                pins: vec![
+                    RowPin {
+                        name: "r.X1.vss.0".to_string(),
+                        shape: MessageField::some(make_shape(
+                            "m3", "vss", w_lower.x0, w_lower.y0, w_lower.x1, w_lower.y1, "",
+                        )),
+                        ..Default::default()
+                    },
+                    RowPin {
+                        name: "r.X1.vss.1".to_string(),
+                        shape: MessageField::some(make_shape(
+                            "m3", "vss", w_upper.x0, w_upper.y0, w_upper.x1, w_upper.y1, "",
+                        )),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }),
+            placed_rows: vec![PlacedRow {
+                placements: vec![Placement {
+                    name: "X1".to_string(),
+                    cell: "upper_only_leaf".to_string(),
+                    x: -475,
+                    y: 0,
+                    rotation: 0,
+                    mirror: false,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let mut w_drawing = Drawing {
+            cell: Geometry {
+                placements: vec![Placement {
+                    name: "X1".to_string(),
+                    cell: "upper_only_leaf".to_string(),
+                    x: -475,
+                    y: 0,
+                    rotation: 0,
+                    mirror: false,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        w_drawing.rows.native = Some(draw_state::Native {
+            rows: draw_rows::Object::Rows(Box::default()),
+            placed: Some(w_placed.encode_to_vec().into()),
+        });
+        let w_expanded = Expanded {
+            passed: vec![PassedPin {
+                port: "vss".to_string(),
+                contacts: vec!["r.X1.vss.0".to_string(), "r.X1.vss.1".to_string()],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let mut w_inputs = make_inputs(tech_case, w_pkg, Some(w_sb), w_children, vec![], None);
+        let w_said = draw_lowering::Said {
+            block: "//test:upper_only_w",
+            name: "upper_only_w.stk",
+            path: std::ffi::OsStr::new("upper_only_w.stk"),
+            script: false,
+        };
+        assert!(
+            draw_lowering::applied::said(&mut w_drawing, &w_inputs, &w_expanded, &w_said).is_ok()
+        );
+        let (w_checked, w_fail) = draw_finishing::checked(&mut w_drawing, &mut w_inputs);
+        assert!(w_fail.is_none(), "{case_name}: {w_fail:?}");
+        assert!(
+            w_checked.refusal.is_none(),
+            "{case_name}: {:?}",
+            w_checked.refusal
+        );
+        let (w_tree, w_raw) = extract_written_cells_and_bindings(&w_checked);
+        validate_drawing_bindings(&w_raw, &w_tree).expect("raw validates");
+
+        // Both physical copied shapes stay recorded in run_contributions & layer_ownership.
+        let fwd_contribs = w_raw
+            .run_contributions
+            .iter()
+            .filter(|rc| rc.kind == EnumValue::from(ContributionKind::CONTRIBUTION_FORWARDED_COPY))
+            .count();
+        assert_eq!(
+            fwd_contribs, 2,
+            "{case_name}: both physical pin copies keep RunContribution"
+        );
+        let fwd_owners = w_raw
+            .layer_ownership
+            .iter()
+            .filter(|lo| lo.owner_id == "X1.vss")
+            .count();
+        assert_eq!(
+            fwd_owners, 2,
+            "{case_name}: both physical pin copies keep LayerOwnership"
+        );
+
+        if child_checked {
+            // Checked child exposes ONLY `upper`: raw forwarded_copies must not
+            // fabricate an unnamed `child_site_key = ""` entry for the lower pin.
+            assert_eq!(
+                w_raw.forwarded_copies.len(),
+                1,
+                "{case_name}: raw forwarded_copies must exclude unattributed lower pin: {:?}",
+                w_raw.forwarded_copies
+            );
+            assert_eq!(w_raw.forwarded_copies[0].child_site_key, "upper");
+        }
+
+        let parent_iface = physical_interface::normalize(&PhysicalInterface {
+            format_version: physical_interface::FORMAT_VERSION,
+            semantics_version: physical_interface::SEMANTICS_VERSION,
+            identity: MessageField::some(InterfaceIdentity {
+                target_label: "@@//test:upper_only_w".to_string(),
+                pdk: pdk.clone(),
+                pdk_rules_digest: pdk_digest.clone(),
+                top_cell: "upper_only_w".to_string(),
+                cell_fingerprint: physical_interface::top_cell_fingerprint(&w_tree).unwrap(),
+                ..Default::default()
+            }),
+            outline: MessageField::some(ProtoRect {
+                x0: 3325,
+                y0: 3800,
+                x1: 3825,
+                y1: 4600,
+                ..Default::default()
+            }),
+            ports: vec![InterfacePort {
+                name: "vss".to_string(),
+                single_unnamed_site: false,
+                sites: vec![Site {
+                    key: "upper".to_string(),
+                    layer: "m3".to_string(),
+                    region: MessageField::some(w_upper_reg.to_proto()),
+                    origins: if child_checked {
+                        vec![SiteOrigin {
+                            instance: "X1".to_string(),
+                            port: "vss".to_string(),
+                            site_key: "upper".to_string(),
+                            ..Default::default()
+                        }]
+                    } else {
+                        vec![]
+                    },
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        })
+        .expect("normalize parent iface");
+        let w_bound = bind_authored_sites_to_drawing_bindings(&w_raw, &parent_iface, &w_tree);
+        validate_drawing_bindings(&w_bound, &w_tree).expect("bound validates");
+        assert_eq!(
+            w_bound.forwarded_copies.len(),
+            1,
+            "{case_name}: bound forwarded_copies must retain only declared upper site: {:?}",
+            w_bound.forwarded_copies
+        );
+        assert_eq!(w_bound.forwarded_copies[0].parent_site_key, "upper");
+        if child_checked {
+            assert_eq!(w_bound.forwarded_copies[0].child_site_key, "upper");
+        }
+    }
+}

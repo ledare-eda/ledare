@@ -18,9 +18,9 @@ use cell_rust_proto::ledare::{Geometry, Library, Rect as ProtoRect, Shape, cell}
 use cell_tree::Tree;
 use geometry::{Rect, Transform};
 use physical_interface_rust_proto::ledare::{
-    Axis, DrawingBindings, ExtractionPoint, FinishingProvenance, FlattenedSubcell, ForwardedCopy,
-    LayerOwnership, PhysicalInterface, PlacedInstanceBinding, RunContribution, SiteBacking,
-    SiteOrigin, SourceHandle, TerminalPiece,
+    Axis, ContributionKind, DrawingBindings, ExtractionPoint, FinishingProvenance,
+    FlattenedSubcell, ForwardedCopy, LayerOwnership, PhysicalInterface, PlacedInstanceBinding,
+    RunContribution, SiteBacking, SiteOrigin, SourceHandle, TerminalPiece,
 };
 
 use crate::region::Region;
@@ -857,10 +857,23 @@ pub fn merge_flattened_subcell(
             ));
         }
 
+        let mut skipped_unattributed_child_copy = false;
         if expanded.is_empty() {
             // Subcell drew this pin natively (not forwarded from a child):
             // expand against `sub_bindings.site_backings` restricted to
-            // `child_pin_index`.
+            // `child_pin_index`. Skip backings whose contributions are
+            // exclusively `CONTRIBUTION_FORWARDED_COPY` (pins the subcell
+            // copied from a checked child outside that child's declared sites)
+            // so private flattening never invents a subcell-owned site
+            // attribution for them.
+            let forwarded_contrib_ids: HashSet<&str> = sub_bindings
+                .run_contributions
+                .iter()
+                .filter(|rc| {
+                    rc.kind == EnumValue::from(ContributionKind::CONTRIBUTION_FORWARDED_COPY)
+                })
+                .map(|rc| rc.contribution_id.as_str())
+                .collect();
             for sb in &sub_bindings.site_backings {
                 if sb.port != fwd.child_port {
                     continue;
@@ -877,6 +890,15 @@ pub fn merge_flattened_subcell(
                 } else if !sb.extraction_points.is_empty()
                     && !sb.extraction_points.iter().any(|ep| ep.layer == fwd.layer)
                 {
+                    continue;
+                }
+                if !sb.contribution_ids.is_empty()
+                    && sb
+                        .contribution_ids
+                        .iter()
+                        .all(|id| forwarded_contrib_ids.contains(id.as_str()))
+                {
+                    skipped_unattributed_child_copy = true;
                     continue;
                 }
                 let sb_region = site_backing_region(sb, sub_bindings, &fwd.layer);
@@ -939,6 +961,9 @@ pub fn merge_flattened_subcell(
         }
 
         if expanded.is_empty() {
+            if skipped_unattributed_child_copy {
+                continue;
+            }
             // Subcell bindings had no matching `SiteBacking` (e.g. minimal
             // synthetic fixture); preserve the placeholder and transform its
             // local interior point.
@@ -1291,22 +1316,33 @@ pub fn bind_authored_sites_to_drawing_bindings(
                 }
             }
 
+            let mut seen_eps: HashSet<(String, i64, i64, u64)> = HashSet::new();
             let mut extraction_points: Vec<ExtractionPoint> = Vec::new();
-            if pin_indices.len() == 1
-                && let Some(pin) = geom.pins.get(pin_indices[0] as usize)
-            {
-                let origin_to_self = originating_cell_transform(tree, &pin.scope);
-                let pin_rect = cell_tree::rect(pin.rect.as_option());
-                if let Some(ep) = originating_site_extraction_point(
-                    &origin_to_self,
-                    site_layer,
-                    site_region,
-                    &pin_rect,
-                ) {
-                    extraction_points.push(ep);
+            if !pin_indices.is_empty() {
+                for &pin_idx in &pin_indices {
+                    let Some(pin) = geom.pins.get(pin_idx as usize) else {
+                        continue;
+                    };
+                    let pin_rect = cell_tree::rect(pin.rect.as_option());
+                    let clipped = site_region.intersect_rect(&pin_rect);
+                    if clipped.is_empty() {
+                        continue;
+                    }
+                    let origin_to_self = originating_cell_transform(tree, &pin.scope);
+                    if let Some(ep) = originating_site_extraction_point(
+                        &origin_to_self,
+                        site_layer,
+                        &clipped,
+                        &pin_rect,
+                    ) {
+                        let key = (ep.layer.clone(), ep.x_nm, ep.y_nm, ep.weight.to_bits());
+                        if seen_eps.insert(key) {
+                            extraction_points.push(ep);
+                        }
+                    }
                 }
-            } else {
-                let mut seen_eps: HashSet<(String, i64, i64, u64)> = HashSet::new();
+            }
+            if extraction_points.is_empty() {
                 for raw_sb in raw_port_backings {
                     for ep in &raw_sb.extraction_points {
                         if ep.layer == site_layer && site_region.contains_point(ep.x_nm, ep.y_nm) {
@@ -1394,7 +1430,12 @@ pub fn bind_authored_sites_to_drawing_bindings(
             }
         }
         if matched.is_empty() {
-            bound_forwarded.push(fwd.clone());
+            // Checked port has valid authored sites, none of which intersect
+            // this copied slice; drop the site attribution rather than
+            // retaining an unattributed `parent_site_key = ""`. The physical
+            // copy remains recorded in `run_contributions` and
+            // `layer_ownership`.
+            continue;
         } else {
             matched.sort_by(|(ka, ra), (kb, rb)| {
                 ka.cmp(kb).then_with(|| {

@@ -1036,46 +1036,47 @@ fn forwarded_child_sites(
 
     if let Some(at) = resolved_child
         && let Some(iface) = inputs.children.child(at).interface()
-        && let Some(port_iface) = iface.ports.iter().find(|p| p.name == child_port)
     {
         let mut matched: Vec<ForwardedSite> = Vec::new();
-        for site in &port_iface.sites {
-            if site.layer != layer {
-                continue;
+        if let Some(port_iface) = iface.ports.iter().find(|p| p.name == child_port) {
+            for site in &port_iface.sites {
+                if site.layer != layer {
+                    continue;
+                }
+                let Some(site_proto) = site.region.as_option() else {
+                    continue;
+                };
+                let Ok(site_region) = physical_interface::Region::from_proto_normalized(site_proto)
+                else {
+                    continue;
+                };
+                let local_clipped_region = site_region.intersect_rect(&local_rect);
+                if local_clipped_region.is_empty() {
+                    continue;
+                }
+                let Ok(parent_region) = local_clipped_region.transform(&tf) else {
+                    continue;
+                };
+                let Some(parent_bounds) = parent_region.bounds() else {
+                    continue;
+                };
+                let extraction_points = originating_site_extraction_point(
+                    &origin_to_child,
+                    layer,
+                    &local_clipped_region,
+                    &local_rect,
+                )
+                .and_then(|local_ep| transform_extraction_point(&tf, &local_ep))
+                .into_iter()
+                .collect();
+                matched.push(ForwardedSite {
+                    child_site_key: site.key.clone(),
+                    rect: parent_bounds,
+                    region: Some(parent_region),
+                    extraction_points,
+                    child_pin_index: None,
+                });
             }
-            let Some(site_proto) = site.region.as_option() else {
-                continue;
-            };
-            let Ok(site_region) = physical_interface::Region::from_proto_normalized(site_proto)
-            else {
-                continue;
-            };
-            let local_clipped_region = site_region.intersect_rect(&local_rect);
-            if local_clipped_region.is_empty() {
-                continue;
-            }
-            let Ok(parent_region) = local_clipped_region.transform(&tf) else {
-                continue;
-            };
-            let Some(parent_bounds) = parent_region.bounds() else {
-                continue;
-            };
-            let extraction_points = originating_site_extraction_point(
-                &origin_to_child,
-                layer,
-                &local_clipped_region,
-                &local_rect,
-            )
-            .and_then(|local_ep| transform_extraction_point(&tf, &local_ep))
-            .into_iter()
-            .collect();
-            matched.push(ForwardedSite {
-                child_site_key: site.key.clone(),
-                rect: parent_bounds,
-                region: Some(parent_region),
-                extraction_points,
-                child_pin_index: None,
-            });
         }
         if !matched.is_empty() {
             matched.sort_by(|a, b| {
@@ -1085,6 +1086,14 @@ fn forwarded_child_sites(
                 })
             });
             return matched;
+        }
+        if iface.identity.as_option().is_some_and(|id| !id.unchecked) {
+            // A checked child's public access sites are exclusively those
+            // declared on its `PhysicalInterface`. A copied physical pin
+            // outside every declared site keeps its physical shape provenance
+            // (`RunContribution` and `LayerOwnership`) without fabricating an
+            // unnamed `ForwardedCopy` site attribution.
+            return Vec::new();
         }
     }
 

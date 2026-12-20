@@ -446,23 +446,6 @@ impl DrawingProvenance {
             is_via_pad: false,
             ..Default::default()
         });
-        if sites.is_empty() {
-            let fallback_region = Region::from_rects([*pin_rect]).ok().map(|r| r.to_proto());
-            self.forwarded_copies.push(ForwardedCopy {
-                scope: scope.to_string(),
-                instance: instance.to_string(),
-                child_port: child_port.to_string(),
-                child_site_key: String::new(),
-                parent_port: parent_port.to_string(),
-                parent_site_key: String::new(),
-                layer: layer.to_string(),
-                rect: proto_rect(pin_rect),
-                pin_index,
-                region: fallback_region.map_or_else(MessageField::none, MessageField::some),
-                ..Default::default()
-            });
-            return;
-        }
         for site in sites {
             let region_proto = site
                 .region
