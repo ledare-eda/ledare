@@ -1,0 +1,603 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Unit tests for post-lowering authored interface assembly, exact-region
+//! invariants, directed straight-conductor orientation preservation, exact
+//! quarter-nm landmark evaluation, and `line_at` checking.
+
+use buffa::{EnumValue, MessageField};
+use cell_rust_proto::ledare::{Rect as ProtoRect, Shape};
+use circuit_rust_proto::ledare::{Module, Port};
+use draw_authored_interface::check_and_emit_inner;
+use expansion_rust_proto::ledare::stick::{
+    AuthoredAccessLeaf, AuthoredChildSite, AuthoredConnect, AuthoredInterface, AuthoredLandmark,
+    AuthoredLine, AuthoredLineAt, AuthoredLineMidpoint, AuthoredLineSource, AuthoredPort,
+    AuthoredSegments, AuthoredSite, AuthoredSiteKeys, authored_access_leaf, authored_connect,
+    authored_line, authored_line_source,
+};
+use geometry::Rect;
+use graph_rust_proto::ledare::routing::{Graph, Segment, segment::Direction};
+use lowering_rust_proto::ledare::lowering::{Drawn, Owned, Run};
+use physical_interface::Region;
+use physical_interface_rust_proto::ledare::{Axis, ConnectForm, guarantee, requirement};
+use placed_rust_proto::ledare::rows::{Contact, Row, Rows};
+
+fn shape(layer: &str, net: &str, x0: i64, y0: i64, x1: i64, y1: i64) -> Shape {
+    Shape {
+        layer: layer.into(),
+        net: net.into(),
+        rect: MessageField::some(ProtoRect {
+            x0,
+            y0,
+            x1,
+            y1,
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
+fn drawn_shape(owner: &str, layer: &str, net: &str, x0: i64, y0: i64, x1: i64, y1: i64) -> Owned {
+    Owned {
+        owner: owner.into(),
+        shape: MessageField::some(shape(layer, net, x0, y0, x1, y1)),
+        ..Default::default()
+    }
+}
+
+fn seg_decl(name: &str, layer: &str, dir: Direction) -> Segment {
+    Segment {
+        name: name.into(),
+        layer: layer.into(),
+        direction: EnumValue::from(dir),
+        ..Default::default()
+    }
+}
+
+fn seg_leaf(label: &str, segs: &[&str], orient: Axis) -> AuthoredAccessLeaf {
+    AuthoredAccessLeaf {
+        label: label.into(),
+        kind: Some(authored_access_leaf::Kind::Segments(Box::new(
+            AuthoredSegments {
+                segments: segs.iter().map(|s| (*s).to_string()).collect(),
+                expand_whole_run: true,
+                straight_orientation: EnumValue::from(orient),
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    }
+}
+
+fn seg_source(seg: &str, orient: Axis) -> AuthoredLineSource {
+    AuthoredLineSource {
+        label: seg.into(),
+        kind: Some(authored_line_source::Kind::Segments(Box::new(
+            AuthoredSegments {
+                segments: vec![seg.into()],
+                expand_whole_run: true,
+                straight_orientation: EnumValue::from(orient),
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    }
+}
+
+fn module_with_ports(ports: &[&str]) -> Module {
+    Module {
+        name: "top".into(),
+        ports: ports
+            .iter()
+            .map(|p| Port {
+                name: (*p).into(),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn region_invariants_reject_mixed_layers_disconnected_and_corner_touch() {
+    let module = module_with_ports(&["out"]);
+    let outline = Rect::new(0, 0, 2000, 2000);
+    let graph = Graph {
+        segments: vec![
+            seg_decl("s1", "m1", Direction::RIGHT),
+            seg_decl("s2", "m2", Direction::RIGHT),
+            seg_decl("s3", "m1", Direction::RIGHT),
+            seg_decl("s4", "m1", Direction::RIGHT),
+        ],
+        ..Default::default()
+    };
+    let drawn = Drawn {
+        shapes: vec![
+            drawn_shape("s1", "m1", "out", 0, 0, 400, 200),
+            drawn_shape("s2", "m2", "out", 200, 0, 600, 200),
+            // Disconnected island on same layer m1:
+            drawn_shape("s3", "m1", "out", 800, 0, 1200, 200),
+            // Corner-only touch with s1 at (400, 200):
+            drawn_shape("s4", "m1", "out", 400, 200, 800, 400),
+        ],
+        runs: vec![
+            Run {
+                name: "s1".into(),
+                segments: vec!["s1".into()],
+                ..Default::default()
+            },
+            Run {
+                name: "s2".into(),
+                segments: vec!["s2".into()],
+                ..Default::default()
+            },
+            Run {
+                name: "s3".into(),
+                segments: vec!["s3".into()],
+                ..Default::default()
+            },
+            Run {
+                name: "s4".into(),
+                segments: vec!["s4".into()],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    // 1. Mixed layers rejected.
+    let mixed = AuthoredInterface {
+        explicit_interface: true,
+        ports: vec![AuthoredPort {
+            name: "out".into(),
+            sites: vec![AuthoredSite {
+                leaves: vec![
+                    seg_leaf("left", &["s1"], Axis::AXIS_HORIZONTAL),
+                    seg_leaf("right", &["s2"], Axis::AXIS_HORIZONTAL),
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let err = check_and_emit_inner(&mixed, &module, &graph, &drawn, &Rows::default(), outline)
+        .expect_err("mixed layers must fail");
+    assert!(
+        err.contains("mix layers") && err.contains("m1") && err.contains("m2"),
+        "{err}"
+    );
+
+    // 2. Disconnected components on same layer rejected with components + contributing leaves.
+    let disconn = AuthoredInterface {
+        explicit_interface: true,
+        ports: vec![AuthoredPort {
+            name: "out".into(),
+            sites: vec![AuthoredSite {
+                leaves: vec![
+                    seg_leaf("left_part", &["s1"], Axis::AXIS_HORIZONTAL),
+                    seg_leaf("far_part", &["s3"], Axis::AXIS_HORIZONTAL),
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let err = check_and_emit_inner(&disconn, &module, &graph, &drawn, &Rows::default(), outline)
+        .expect_err("disconnected union must fail");
+    assert!(
+        err.contains("disconnected into 2 edge-connected components")
+            && err.contains("left_part")
+            && err.contains("far_part"),
+        "{err}"
+    );
+
+    // 3. Corner-only touch rejected as disconnected.
+    let corner = AuthoredInterface {
+        explicit_interface: true,
+        ports: vec![AuthoredPort {
+            name: "out".into(),
+            sites: vec![AuthoredSite {
+                leaves: vec![
+                    seg_leaf("a", &["s1"], Axis::AXIS_HORIZONTAL),
+                    seg_leaf("b", &["s4"], Axis::AXIS_HORIZONTAL),
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let err = check_and_emit_inner(&corner, &module, &graph, &drawn, &Rows::default(), outline)
+        .expect_err("corner-only touch must fail");
+    assert!(err.contains("corner-only touch does not connect"), "{err}");
+}
+
+#[test]
+fn overlapping_same_layer_site_interiors_rejected() {
+    let module = module_with_ports(&["vdd"]);
+    let outline = Rect::new(0, 0, 1000, 1000);
+    let graph = Graph {
+        segments: vec![
+            seg_decl("s1", "m2", Direction::RIGHT),
+            seg_decl("s2", "m2", Direction::RIGHT),
+        ],
+        ..Default::default()
+    };
+    let drawn = Drawn {
+        shapes: vec![
+            drawn_shape("s1", "m2", "vdd", 0, 0, 600, 200),
+            drawn_shape("s2", "m2", "vdd", 400, 0, 1000, 200),
+        ],
+        runs: vec![
+            Run {
+                name: "s1".into(),
+                segments: vec!["s1".into()],
+                ..Default::default()
+            },
+            Run {
+                name: "s2".into(),
+                segments: vec!["s2".into()],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let authored = AuthoredInterface {
+        explicit_interface: true,
+        ports: vec![AuthoredPort {
+            name: "vdd".into(),
+            named_sites: true,
+            sites: vec![
+                AuthoredSite {
+                    key: "left".into(),
+                    leaves: vec![seg_leaf("s1", &["s1"], Axis::AXIS_HORIZONTAL)],
+                    ..Default::default()
+                },
+                AuthoredSite {
+                    key: "right".into(),
+                    leaves: vec![seg_leaf("s2", &["s2"], Axis::AXIS_HORIZONTAL)],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let err = check_and_emit_inner(
+        &authored,
+        &module,
+        &graph,
+        &drawn,
+        &Rows::default(),
+        outline,
+    )
+    .expect_err("overlapping interiors must fail");
+    assert!(
+        err.contains("intersecting interiors") && err.contains("left") && err.contains("right"),
+        "{err}"
+    );
+}
+
+#[test]
+fn directed_vertical_column_preserves_axis_across_400_1000_1200_and_undirected_or_ubend_refused() {
+    let module = module_with_ports(&["out"]);
+    let outline = Rect::new(0, 0, 4000, 4000);
+
+    // 1. 1000 nm wide vertical column at lengths 400, 1000 (square!), and 1200 nm:
+    //    must preserve `AXIS_VERTICAL` in `straight_orientation` AND evaluate
+    //    `midline` to vertical x = 500 nm (= 2000 quarter-nm) in all 3 cases!
+    for length in [400_i64, 1000_i64, 1200_i64] {
+        let graph = Graph {
+            segments: vec![seg_decl("col", "m2", Direction::UP)],
+            ..Default::default()
+        };
+        let drawn = Drawn {
+            shapes: vec![drawn_shape("col", "m2", "out", 0, 0, 1000, length)],
+            runs: vec![Run {
+                name: "col".into(),
+                segments: vec!["col".into()],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let authored = AuthoredInterface {
+            explicit_interface: true,
+            ports: vec![AuthoredPort {
+                name: "out".into(),
+                sites: vec![AuthoredSite {
+                    leaves: vec![seg_leaf("col", &["col"], Axis::AXIS_VERTICAL)],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            landmarks: vec![AuthoredLandmark {
+                name: "col_mid".into(),
+                line: MessageField::some(AuthoredLine {
+                    label: "midline(col)".into(),
+                    kind: Some(authored_line::Kind::Single(Box::new(seg_source(
+                        "col",
+                        Axis::AXIS_VERTICAL,
+                    )))),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let emitted = check_and_emit_inner(
+            &authored,
+            &module,
+            &graph,
+            &drawn,
+            &Rows::default(),
+            outline,
+        )
+        .unwrap_or_else(|e| panic!("length {length} failed: {e}"))
+        .expect("emitted interface");
+        assert_eq!(
+            emitted.ports[0].sites[0].straight_orientation.as_known(),
+            Some(Axis::AXIS_VERTICAL),
+            "length={length}"
+        );
+        assert_eq!(emitted.landmarks.len(), 1);
+        assert_eq!(
+            emitted.landmarks[0].axis.as_known(),
+            Some(Axis::AXIS_VERTICAL)
+        );
+        assert_eq!(emitted.landmarks[0].coordinate_quarter_nm, 2000);
+    }
+
+    // 2. Undirected square child site (`AXIS_UNSPECIFIED`) and U-bend child site
+    //    must BOTH be refused by `midline(...)` suggesting a named child landmark!
+    let sq_region = Region::from_rects([Rect::new(0, 0, 1000, 1000)]).unwrap();
+    let u_region = Region::from_rects([
+        Rect::new(0, 0, 200, 1000),
+        Rect::new(0, 0, 1000, 200),
+        Rect::new(800, 0, 1000, 1000),
+    ])
+    .unwrap();
+    assert!(!u_region.is_rectangle());
+    for (name, reg) in [("undirected_square", sq_region), ("u_bend", u_region)] {
+        let bounds = reg.bounds().unwrap();
+        let rows = Rows {
+            rows: vec![Row {
+                name: "r0".into(),
+                contacts: vec![Contact {
+                    name: "r0.X1.out".into(),
+                    device: "X1".into(),
+                    terminal: "out".into(),
+                    site_key: "main".into(),
+                    checked_site: true,
+                    site_region: MessageField::some(reg.to_proto()),
+                    site_orientation: EnumValue::from(Axis::AXIS_UNSPECIFIED),
+                    shape: MessageField::some(shape(
+                        "m2", "out", bounds.x0, bounds.y0, bounds.x1, bounds.y1,
+                    )),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let cs = AuthoredChildSite {
+            contact: "r0.X1.out".into(),
+            row: "r0".into(),
+            instance: "X1".into(),
+            child_port: "out".into(),
+            child_site_key: "main".into(),
+            ..Default::default()
+        };
+        let authored = AuthoredInterface {
+            explicit_interface: true,
+            ports: vec![AuthoredPort {
+                name: "out".into(),
+                sites: vec![AuthoredSite {
+                    leaves: vec![AuthoredAccessLeaf {
+                        label: "site(X1.out, main)".into(),
+                        kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(cs.clone()))),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            landmarks: vec![AuthoredLandmark {
+                name: "bad_mid".into(),
+                line: MessageField::some(AuthoredLine {
+                    label: "midline(X1.out)".into(),
+                    kind: Some(authored_line::Kind::Single(Box::new(AuthoredLineSource {
+                        label: "X1.out".into(),
+                        kind: Some(authored_line_source::Kind::ChildSite(Box::new(cs))),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let err = check_and_emit_inner(
+            &authored,
+            &module,
+            &Graph::default(),
+            &Drawn::default(),
+            &rows,
+            outline,
+        )
+        .expect_err(&format!("{name} must be refused by midline"));
+        assert!(err.contains("landmark"), "{name}: {err}");
+    }
+}
+
+#[test]
+fn quarter_nm_landmarks_and_line_at_exact_checking_and_policy_emission() {
+    let module = module_with_ports(&["vdd", "out"]);
+    let outline = Rect::new(0, 0, 2000, 2000);
+    // Two horizontal wires at y=[100, 205] (mid 152.5 nm = 610 qnm) and y=[300, 400] (mid 350 nm = 1400 qnm).
+    // Midpoint of the two lines = (610 + 1400) / 2 = 1005 qnm = 251.25 nm!
+    // Also a third wire at y=[495, 600] (mid 547.5 nm = 2190 qnm); midpoint with first = (610 + 2190)/2 = 1400 qnm = 350 nm exact!
+    let graph = Graph {
+        segments: vec![
+            seg_decl("w1", "m1", Direction::RIGHT),
+            seg_decl("w2", "m1", Direction::RIGHT),
+            seg_decl("w3", "m1", Direction::RIGHT),
+        ],
+        ..Default::default()
+    };
+    let drawn = Drawn {
+        shapes: vec![
+            drawn_shape("w1", "m1", "vdd", 0, 100, 1000, 205),
+            drawn_shape("w2", "m1", "vdd", 0, 300, 1000, 400),
+            drawn_shape("w3", "m1", "out", 0, 495, 1000, 600),
+        ],
+        runs: vec![
+            Run {
+                name: "w1".into(),
+                segments: vec!["w1".into()],
+                ..Default::default()
+            },
+            Run {
+                name: "w2".into(),
+                segments: vec!["w2".into()],
+                ..Default::default()
+            },
+            Run {
+                name: "w3".into(),
+                segments: vec!["w3".into()],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let mid_of = |a: &str, b: &str| AuthoredLine {
+        label: format!("midline({a}, {b})"),
+        kind: Some(authored_line::Kind::Midpoint(Box::new(
+            AuthoredLineMidpoint {
+                first: MessageField::some(seg_source(a, Axis::AXIS_HORIZONTAL)),
+                second: MessageField::some(seg_source(b, Axis::AXIS_HORIZONTAL)),
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    };
+
+    let mut authored = AuthoredInterface {
+        explicit_interface: true,
+        ports: vec![
+            AuthoredPort {
+                name: "vdd".into(),
+                named_sites: true,
+                sites: vec![
+                    AuthoredSite {
+                        key: "bot".into(),
+                        leaves: vec![seg_leaf("w1", &["w1"], Axis::AXIS_HORIZONTAL)],
+                        ..Default::default()
+                    },
+                    AuthoredSite {
+                        key: "top".into(),
+                        leaves: vec![seg_leaf("w2", &["w2"], Axis::AXIS_HORIZONTAL)],
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            },
+            AuthoredPort {
+                name: "out".into(),
+                sites: vec![AuthoredSite {
+                    leaves: vec![seg_leaf("w3", &["w3"], Axis::AXIS_HORIZONTAL)],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        landmarks: vec![
+            AuthoredLandmark {
+                name: "quarter_mid".into(),
+                line: MessageField::some(mid_of("w1", "w2")),
+                ..Default::default()
+            },
+            AuthoredLandmark {
+                name: "exact_mid".into(),
+                line: MessageField::some(mid_of("w1", "w3")),
+                ..Default::default()
+            },
+        ],
+        abut_edges: vec!["left".into(), "right".into()],
+        line_positions: vec![AuthoredLineAt {
+            label: "exact_mid".into(),
+            line: MessageField::some(AuthoredLine {
+                label: "landmark(exact_mid)".into(),
+                kind: Some(authored_line::Kind::LocalLandmark("exact_mid".into())),
+                ..Default::default()
+            }),
+            axis: EnumValue::from(Axis::AXIS_HORIZONTAL),
+            at_nm: 350,
+            guaranteed: true,
+            guaranteed_landmark: "exact_mid".into(),
+            ..Default::default()
+        }],
+        connects: vec![AuthoredConnect {
+            port: "vdd".into(),
+            kind: Some(authored_connect::Kind::AllOf(Box::new(AuthoredSiteKeys {
+                keys: vec!["bot".into(), "top".into()],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let emitted = check_and_emit_inner(
+        &authored,
+        &module,
+        &graph,
+        &drawn,
+        &Rows::default(),
+        outline,
+    )
+    .expect("exact quarter-nm check passes")
+    .expect("emitted");
+    assert_eq!(emitted.landmarks[0].coordinate_quarter_nm, 1005); // 251.25 nm!
+    assert_eq!(emitted.landmarks[1].coordinate_quarter_nm, 1400); // 350.00 nm!
+    assert_eq!(emitted.guarantees.len(), 2);
+    assert!(matches!(
+        emitted.guarantees[0].kind,
+        Some(guarantee::Kind::Abutment(_))
+    ));
+    assert!(matches!(
+        emitted.guarantees[1].kind,
+        Some(guarantee::Kind::PublishedPosition(_))
+    ));
+    assert_eq!(emitted.requirements.len(), 1);
+    let Some(requirement::Kind::Connect(c)) = &emitted.requirements[0].kind else {
+        panic!("expected connect requirement");
+    };
+    assert_eq!(c.form.as_known(), Some(ConnectForm::CONNECT_FORM_ALL_OF));
+    assert_eq!(c.site_keys, vec!["bot", "top"]);
+
+    // Now test a 0.25 nm mismatch: asking for y = 251 nm on quarter_mid (251.25 nm) must fail!
+    authored.line_positions.push(AuthoredLineAt {
+        label: "quarter_mid".into(),
+        line: MessageField::some(AuthoredLine {
+            label: "landmark(quarter_mid)".into(),
+            kind: Some(authored_line::Kind::LocalLandmark("quarter_mid".into())),
+            ..Default::default()
+        }),
+        axis: EnumValue::from(Axis::AXIS_HORIZONTAL),
+        at_nm: 251,
+        guaranteed: false,
+        ..Default::default()
+    });
+    let err = check_and_emit_inner(
+        &authored,
+        &module,
+        &graph,
+        &drawn,
+        &Rows::default(),
+        outline,
+    )
+    .expect_err("0.25 nm mismatch must fail without rounding");
+    assert!(err.contains("251") && err.contains("251.25"), "{err}");
+}

@@ -498,6 +498,7 @@ pub struct Rows<O> {
     pub libraries: Vec<Held<O, cell_rust_proto::ledare::Library>>,
     pub modules: Vec<Held<O, circuit_rust_proto::ledare::Module>>,
     pub subcells: Vec<Held<O, placement_rust_proto::ledare::rows::Subcell>>,
+    pub child_interfaces: Vec<Held<O, placement_rust_proto::ledare::rows::ChildInterface>>,
     pub meets: Vec<Held<O, placement_rust_proto::ledare::rows::Meet>>,
     pub candidate_meets: Vec<Held<O, placement_rust_proto::ledare::rows::Meet>>,
     pub fill_groups: Vec<Held<O, placement_rust_proto::ledare::rows::FillGroup>>,
@@ -521,6 +522,7 @@ impl<O> Default for Rows<O> {
             libraries: Vec::new(),
             modules: Vec::new(),
             subcells: Vec::new(),
+            child_interfaces: Vec::new(),
             meets: Vec::new(),
             candidate_meets: Vec::new(),
             fill_groups: Vec::new(),
@@ -544,6 +546,7 @@ impl<O> Rows<O> {
             .chain(self.libraries.iter().map(|h| &h.object))
             .chain(self.modules.iter().map(|h| &h.object))
             .chain(self.subcells.iter().map(|h| &h.object))
+            .chain(self.child_interfaces.iter().map(|h| &h.object))
             .chain(self.meets.iter().map(|h| &h.object))
             .chain(self.candidate_meets.iter().map(|h| &h.object))
             .chain(self.fill_groups.iter().map(|h| &h.object))

@@ -52,6 +52,7 @@ fn placement(tech: &Tech, rows: &[CellRow], devices: &Devices, gaps: &[i64]) -> 
             differing: &BTreeSet::new(),
             modules: &BTreeMap::new(),
             subcells: &BTreeMap::new(),
+            child_interfaces: None,
         },
         matched: &BTreeSet::new(),
         current: &[],

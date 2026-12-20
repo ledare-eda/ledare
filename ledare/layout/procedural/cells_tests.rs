@@ -685,6 +685,84 @@ fn schematic_bindings_resolve_identical_geometry_by_field_and_reject_wrong_field
         let bytes = lib.encode_to_vec();
         let tree = Tree::read(bytes.clone()).expect("tree");
         let fp = physical_interface::top_cell_fingerprint(&tree).expect("fp");
+        let geom = lib
+            .cells
+            .iter()
+            .find_map(|c| match &c.body {
+                Some(cell_rust_proto::ledare::cell::Body::Geometry(g)) if c.name == lib.top => {
+                    Some(g)
+                }
+                _ => None,
+            })
+            .expect("top geometry");
+        let mut ports_by_net: std::collections::BTreeMap<String, Vec<Site>> =
+            std::collections::BTreeMap::new();
+        for pin in &geom.pins {
+            let Some(rect) = pin.rect.as_option() else {
+                continue;
+            };
+            let sites = ports_by_net.entry(pin.net.clone()).or_default();
+            let idx = sites.len();
+            sites.push(Site {
+                key: format!("{}:{idx}", pin.net),
+                layer: pin.layer.clone(),
+                region: MessageField::some(CanonicalRegion {
+                    slabs: vec![RegionSlab {
+                        x0: rect.x0,
+                        x1: rect.x1,
+                        y_intervals: vec![YInterval {
+                            y0: rect.y0,
+                            y1: rect.y1,
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            });
+        }
+        let ports: Vec<InterfacePort> = ports_by_net
+            .into_iter()
+            .map(|(net, sites)| InterfacePort {
+                can_leave_open: can_leave_open && net == "vss",
+                name: net,
+                sites,
+                ..Default::default()
+            })
+            .collect();
+        let mut x0 = i64::MAX;
+        let mut y0 = i64::MAX;
+        let mut x1 = i64::MIN;
+        let mut y1 = i64::MIN;
+        for rect in geom
+            .shapes
+            .iter()
+            .filter_map(|s| s.rect.as_option())
+            .chain(geom.pins.iter().filter_map(|p| p.rect.as_option()))
+        {
+            x0 = x0.min(rect.x0);
+            y0 = y0.min(rect.y0);
+            x1 = x1.max(rect.x1);
+            y1 = y1.max(rect.y1);
+        }
+        let outline = if x0 < x1 && y0 < y1 {
+            Rect {
+                x0,
+                y0,
+                x1,
+                y1,
+                ..Default::default()
+            }
+        } else {
+            Rect {
+                x0: 0,
+                y0: 0,
+                x1: 100,
+                y1: 100,
+                ..Default::default()
+            }
+        };
         let iface = PhysicalInterface {
             format_version: physical_interface::FORMAT_VERSION,
             semantics_version: physical_interface::SEMANTICS_VERSION,
@@ -698,36 +776,8 @@ fn schematic_bindings_resolve_identical_geometry_by_field_and_reject_wrong_field
                 unchecked: false,
                 ..Default::default()
             }),
-            outline: MessageField::some(Rect {
-                x0: 0,
-                y0: 0,
-                x1: 100,
-                y1: 100,
-                ..Default::default()
-            }),
-            ports: vec![InterfacePort {
-                name: "vss".to_string(),
-                can_leave_open,
-                sites: vec![Site {
-                    key: "vss:0".to_string(),
-                    layer: "m1".to_string(),
-                    region: MessageField::some(CanonicalRegion {
-                        slabs: vec![RegionSlab {
-                            x0: 0,
-                            x1: 100,
-                            y_intervals: vec![YInterval {
-                                y0: 0,
-                                y1: 100,
-                                ..Default::default()
-                            }],
-                            ..Default::default()
-                        }],
-                        ..Default::default()
-                    }),
-                    ..Default::default()
-                }],
-                ..Default::default()
-            }],
+            outline: MessageField::some(outline),
+            ports,
             ..Default::default()
         };
         let expected = physical_interface::expected_identity_of(&iface).expect("expected");

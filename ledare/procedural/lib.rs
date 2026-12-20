@@ -61,8 +61,9 @@ pub use place::{Place, line_and_column};
 pub use program::program_words;
 pub use reading::{MessageReading, QuantityReading, Reading, read_parameters};
 pub use run::{
-    Defined, Function, Host, MAX_STEPS, Script, defined, evaluate, evaluate_call, evaluate_calling,
-    function_of, globals, steps_error,
+    Defined, Function, Host, MAX_STEPS, Script, defined, evaluate, evaluate_call,
+    evaluate_call_with_return, evaluate_calling, evaluate_calling_with_return, function_of,
+    globals, steps_error,
 };
 pub use values::{MessageValue, QuantityValue};
 pub use words::{

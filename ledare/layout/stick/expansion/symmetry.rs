@@ -584,7 +584,7 @@ impl Expander<'_> {
     /// other's images, a row that is its own image among them, its own of
     /// `DeclaredFrame.images`. Each row by its label, its name in the placed
     /// rows.
-    fn axis_height(&self, frame: Id, name: &str, s: &Symmetry) -> AxisHeight {
+    pub(super) fn axis_height(&self, frame: Id, name: &str, s: &Symmetry) -> AxisHeight {
         let variant = self.variant;
         let bodies: BTreeSet<Id> = (variant.frame(frame).rows.iter())
             .filter_map(|&id| match &variant.thing(id).def {

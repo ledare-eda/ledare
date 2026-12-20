@@ -1221,6 +1221,7 @@ mod subcells {
             differing: &BTreeSet::new(),
             modules: &modules,
             subcells: &subcells,
+            child_interfaces: None,
         };
         instances::drawn(&tech(pdk), LeastRows::default(), &children, row).map_err(|e| match e {
             Error::Rows(words) => words,
@@ -1709,6 +1710,7 @@ mod subcells {
         let pin = |device: &str, terminal: &str| PinRef {
             device: device.to_string(),
             terminal: terminal.to_string(),
+            site: None,
         };
         let meet = Meet {
             a: Pins {

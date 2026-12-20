@@ -145,6 +145,7 @@ pub struct Carried {
     pub cells: Vec<Library>,
     pub modules: bool,
     pub subcells: Vec<message::Subcell>,
+    pub child_interfaces: Vec<message::ChildInterface>,
 }
 
 /// What the rows' placement read before it placed them: the statements
@@ -312,6 +313,7 @@ pub fn place_untaken(
         request.modules = rows_inputs::modules(package, module);
     }
     request.subcells = carried.subcells;
+    request.child_interfaces = carried.child_interfaces;
     // Of a capacitor drawn in part, the units that this layout's own rows
     // are to draw, as its part and its subcells' count them.
     request.units = rows_inputs::own_units(module, inputs.part, &request.subcells);

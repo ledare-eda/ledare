@@ -273,6 +273,52 @@ fn main() -> ExitCode {
         }
         return failed(&arguments, Stage::FINISH, failure);
     }
+    // Check authored `interface(...)` sites, landmarks, and `line_at` positions
+    // against the finished cell before emitting outputs.
+    let authored_interface_bytes: Option<Vec<u8>> = if expanded.authored_interface.is_set()
+        || arguments.get("--authored-interface-out").is_some()
+    {
+        let outline = match finished_outline(checked.written.as_ref()) {
+            Ok(outline) => outline,
+            Err(words) => return failed(&arguments, Stage::FINISH, Failure::Unread(words)),
+        };
+        match draw_authored_interface::check_and_emit(
+            &drawing,
+            &inputs,
+            &expanded,
+            &lowered.drawn,
+            outline,
+        ) {
+            Ok(Some(iface)) => Some(iface.encode_to_vec()),
+            Ok(None) => {
+                if arguments.get("--authored-interface-out").is_some() {
+                    return failed(
+                        &arguments,
+                        Stage::FINISH,
+                        Failure::Refused(
+                            "checked_interface is enabled, but this layout does not declare an \
+                             explicit `interface(...)`"
+                                .to_string(),
+                        ),
+                    );
+                }
+                None
+            }
+            Err(words) => {
+                if arguments.get("--failure").is_some() {
+                    if let Some(path) = arguments.get("--choices")
+                        && let Ok(text) = chosen(&inputs, &lowered.choices, &expanded, &name)
+                    {
+                        let _ = std::fs::write(Path::new(path), text.as_bytes());
+                    }
+                    drawn_for_the_record(&arguments, &inputs, &lowered.drawn);
+                }
+                return failed(&arguments, Stage::FINISH, Failure::Refused(words));
+            }
+        }
+    } else {
+        None
+    };
     // The files, each where its flag names it, in turn, as `generate.write`
     // writes them, until one fails.
     if let Some(written) = checked.written {
@@ -286,6 +332,14 @@ fn main() -> ExitCode {
         }
         if let Some(failure) = written.failure {
             return failed(&arguments, Stage::FILES, failure);
+        }
+    }
+    if let Some(path) = arguments.get("--authored-interface-out")
+        && let Some(bytes) = authored_interface_bytes.as_deref()
+    {
+        let wrote = files_written(&arguments, Stage::FILES, path, bytes);
+        if wrote != ExitCode::SUCCESS {
+            return wrote;
         }
     }
     // What its lowering chose, in the diagram's names (`_choices`), then,
@@ -351,6 +405,25 @@ fn main() -> ExitCode {
         }
     }
     ExitCode::SUCCESS
+}
+
+/// Exact outline bounding box of the finished cell library written to `--cells`,
+/// computed via `cell_tree::Tree::read` and `cell_box::bbox` to match
+/// `physical_interface_tool`'s outline calculation bit-for-bit.
+fn finished_outline(written: Option<&draw_finishing::Written>) -> Result<geometry::Rect, String> {
+    let bytes = written
+        .and_then(|w| {
+            w.files
+                .iter()
+                .find(|(flag, _)| *flag == "--cells")
+                .map(|(_, bytes)| bytes.as_slice())
+        })
+        .ok_or_else(|| {
+            "finished cell library (`--cells`) is unavailable for outline".to_string()
+        })?;
+    let tree = cell_tree::Tree::read(bytes.to_vec())
+        .map_err(|e| format!("failed to build finished cell tree: {e:?}"))?;
+    cell_box::bbox(&tree).map_err(|e| format!("failed to compute finished cell outline: {e:?}"))
 }
 
 /// `bytes` written to the file that the step's own flag names, `path`, as

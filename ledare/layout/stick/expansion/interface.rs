@@ -1,0 +1,2142 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Expansion of explicit `interface(...)` declarations and `line_at(...)`
+//! statements into `Expanded.authored_interface`, `Expanded.bound_lines`, and
+//! `Graph.exports`.
+
+use std::collections::BTreeSet;
+
+use buffa::{EnumValue, MessageField};
+use expansion_rust_proto::ledare::stick::{
+    AuthoredAccessLeaf, AuthoredChildLandmark, AuthoredChildSite, AuthoredConnect,
+    AuthoredInterface, AuthoredLandmark, AuthoredLine, AuthoredLineAt, AuthoredLineMidpoint,
+    AuthoredLineSource, AuthoredPort, AuthoredRail, AuthoredSegments, AuthoredSite,
+    AuthoredSiteKeys, authored_access_leaf, authored_connect, authored_line, authored_line_source,
+};
+use lowering_rust_proto::ledare::lowering::{
+    BoundLine, LineAxis, LineMidpoint, LineTerm, MirrorAxis, MirrorSource, PassiveRowPair,
+    PlacedLine, bound_line, line_term, mirror_source,
+};
+use physical_interface_rust_proto::ledare::Axis;
+use placed_rust_proto::ledare::rows::{Contact, Row, Rows};
+use stick_frontend::Span;
+use stick_frontend::variant::{
+    AccessExpr, ConnectDecl, ConnectKind, Def, Edge, GuaranteeKind, Id, Item, JoinEndpoint,
+    LandmarkDecl, LandmarkTarget, LineAtSpec, LineCoord, LineExpr, MidlineSource, PinEntry,
+    PortBody, PortDecl, StatementKind, StrapJoin, SymmetryKind,
+};
+
+use super::{Expander, StrapExpanded};
+
+fn coord_to_proto_axis(coord: LineCoord) -> Axis {
+    match coord {
+        LineCoord::X => Axis::AXIS_VERTICAL,
+        LineCoord::Y => Axis::AXIS_HORIZONTAL,
+    }
+}
+
+fn coord_to_line_axis(coord: LineCoord) -> LineAxis {
+    match coord {
+        LineCoord::X => LineAxis::X,
+        LineCoord::Y => LineAxis::Y,
+    }
+}
+
+impl<'a> Expander<'a> {
+    /// Expands `variant.interface` (when authored) and any local `line_at(...)`
+    /// statements into `self.authored_interface`, `self.bound_lines`,
+    /// `self.graph.exports`, and `written_abut`.
+    pub(super) fn expand_authored_interface(
+        &mut self,
+        rows: &Rows,
+        written_abut: &mut Vec<String>,
+    ) {
+        let variant = self.variant;
+        let local_line_ats: Vec<&LineAtSpec> = variant
+            .statements
+            .iter()
+            .filter_map(|s| match &s.kind {
+                StatementKind::LineAt(spec) => Some(spec),
+                _ => None,
+            })
+            .collect();
+
+        let iface = variant.interface.as_ref();
+        if iface.is_none() && local_line_ats.is_empty() {
+            return;
+        }
+
+        let mut authored = AuthoredInterface {
+            explicit_interface: iface.is_some(),
+            start: iface.map_or(0, |i| i.range.start),
+            end: iface.map_or(0, |i| i.range.end),
+            ..Default::default()
+        };
+
+        if let Some(iface) = iface {
+            for port in &iface.ports {
+                if let Some(ap) = self.expand_authored_port(port) {
+                    authored.ports.push(ap);
+                }
+            }
+            for lm in &iface.landmarks {
+                if let Some(al) = self.expand_authored_landmark(rows, lm) {
+                    authored.landmarks.push(al);
+                }
+            }
+            for g in &iface.guarantees {
+                match &g.kind {
+                    GuaranteeKind::Abut { edges } => {
+                        for &edge in edges {
+                            let word = edge.as_str().to_string();
+                            if !authored.abut_edges.contains(&word) {
+                                authored.abut_edges.push(word.clone());
+                            }
+                            if !written_abut.contains(&word) {
+                                written_abut.push(word);
+                            }
+                        }
+                    }
+                    GuaranteeKind::LineAt(spec) => {
+                        let landmark_name = match &spec.line {
+                            LineExpr::Landmark { name, .. } => name.clone(),
+                            _ => String::new(),
+                        };
+                        if let Some(la) = self.expand_line_at(rows, spec, true, landmark_name) {
+                            authored.line_positions.push(la);
+                        }
+                    }
+                }
+            }
+            for req in &iface.requires_from_parent {
+                authored.connects.push(expand_authored_connect(req));
+            }
+        }
+
+        for spec in local_line_ats {
+            if let Some(la) = self.expand_line_at(rows, spec, false, String::new()) {
+                authored.line_positions.push(la);
+            }
+        }
+
+        self.authored_interface = Some(authored);
+    }
+
+    fn expand_authored_port(&mut self, port: &PortDecl) -> Option<AuthoredPort> {
+        let mut sites = Vec::new();
+        let named_sites = match &port.body {
+            PortBody::Single(access) => {
+                let mut leaves = Vec::new();
+                self.expand_access_expr(&port.name, access, &mut leaves);
+                sites.push(AuthoredSite {
+                    key: String::new(),
+                    optional_site: false,
+                    leaves,
+                    start: access.range().start,
+                    end: access.range().end,
+                    ..Default::default()
+                });
+                false
+            }
+            PortBody::Sites {
+                sites: decl_sites, ..
+            } => {
+                for site in decl_sites {
+                    let mut leaves = Vec::new();
+                    self.expand_access_expr(&port.name, &site.access, &mut leaves);
+                    sites.push(AuthoredSite {
+                        key: site.key.clone(),
+                        optional_site: site.optional,
+                        leaves,
+                        start: site.key_range.start,
+                        end: site.access.range().end,
+                        ..Default::default()
+                    });
+                }
+                true
+            }
+        };
+        Some(AuthoredPort {
+            name: port.name.clone(),
+            named_sites,
+            sites,
+            start: port.range.start,
+            end: port.range.end,
+            ..Default::default()
+        })
+    }
+
+    /// Recursively flattens `AccessExpr` leaves, emitting `Graph.exports` for
+    /// local pieces/runs/rails and collecting `AuthoredAccessLeaf` entries.
+    fn expand_access_expr(
+        &mut self,
+        port_name: &str,
+        expr: &AccessExpr,
+        out: &mut Vec<AuthoredAccessLeaf>,
+    ) {
+        match expr {
+            AccessExpr::Union { items, .. } => {
+                for item in items {
+                    self.expand_access_expr(port_name, item, out);
+                }
+            }
+            AccessExpr::Run { id, range } => {
+                self.expand_access_whole_run(port_name, *id, *range, out);
+            }
+            AccessExpr::EdgePart { run, edge, range } => {
+                self.expand_access_edge_part(port_name, *run, *edge, *range, out);
+            }
+            AccessExpr::RunAtEnd { run, edge, range } => {
+                self.expand_access_run_at_end(port_name, *run, *edge, *range, out);
+            }
+            AccessExpr::BetweenJoins {
+                run,
+                first,
+                last,
+                range,
+            } => {
+                self.expand_access_between_joins(port_name, *run, first, last, *range, out);
+            }
+            AccessExpr::Site { pin, range } => {
+                if let Some(leaf) = self.expand_access_site(port_name, pin, *range) {
+                    out.push(leaf);
+                }
+            }
+            AccessExpr::ContactSet(set) => {
+                let Some(contacts) = self.contact_set(set, "interface") else {
+                    return;
+                };
+                if contacts.len() != 1 {
+                    self.fail(
+                        set.range,
+                        format!(
+                            "interface `contact_set` on port {port_name:?} matched {} contacts; \
+                             expected exactly one site",
+                            contacts.len()
+                        ),
+                    );
+                    return;
+                }
+                let c = contacts[0];
+                let row_name = self.label(self.lines.band(set.of.band));
+                out.push(AuthoredAccessLeaf {
+                    label: format!(
+                        "contact_set({}, {:?})",
+                        self.variant.name(set.of.band),
+                        set.net
+                    ),
+                    start: set.range.start,
+                    end: set.range.end,
+                    kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
+                        AuthoredChildSite {
+                            contact: c.name.clone(),
+                            row: row_name,
+                            instance: c.device.clone(),
+                            child_port: c.terminal.clone(),
+                            child_site_key: c.site_key.clone(),
+                            ..Default::default()
+                        },
+                    ))),
+                    ..Default::default()
+                });
+            }
+        }
+    }
+
+    fn expand_access_whole_run(
+        &mut self,
+        port_name: &str,
+        id: Id,
+        range: Span,
+        out: &mut Vec<AuthoredAccessLeaf>,
+    ) {
+        let who = self.variant.name(id);
+        match &self.variant.thing(id).def {
+            Def::Wire(_) => {
+                let Some(made) = self.wires_made.get(&id).cloned() else {
+                    self.fail(
+                        range,
+                        format!(
+                            "{who} produced no routed segments to export for port {port_name:?}"
+                        ),
+                    );
+                    return;
+                };
+                let run_reps: Vec<String> = made
+                    .runs
+                    .iter()
+                    .filter_map(|r| r.first().map(|&k| made.pieces[k].0.clone()))
+                    .collect();
+                if run_reps.is_empty() {
+                    self.fail(
+                        range,
+                        format!("{who} has no segments to export for port {port_name:?}"),
+                    );
+                    return;
+                }
+                for rep in &run_reps {
+                    self.export(port_name, rep, true);
+                }
+                out.push(AuthoredAccessLeaf {
+                    label: who,
+                    start: range.start,
+                    end: range.end,
+                    kind: Some(authored_access_leaf::Kind::Segments(Box::new(
+                        AuthoredSegments {
+                            segments: run_reps,
+                            expand_whole_run: true,
+                            straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                            ..Default::default()
+                        },
+                    ))),
+                    ..Default::default()
+                });
+            }
+            Def::Column(_) => {
+                let Some(col) = self.columns_made.get(&id) else {
+                    self.fail(
+                        range,
+                        format!(
+                            "{who} produced no routed segments to export for port {port_name:?}"
+                        ),
+                    );
+                    return;
+                };
+                let run_reps: Vec<String> = col
+                    .runs
+                    .iter()
+                    .filter_map(|r| r.first().map(|&k| col.pieces[k].0.clone()))
+                    .collect();
+                if run_reps.is_empty() {
+                    self.fail(
+                        range,
+                        format!("{who} has no segments to export for port {port_name:?}"),
+                    );
+                    return;
+                }
+                for rep in &run_reps {
+                    self.export(port_name, rep, true);
+                }
+                out.push(AuthoredAccessLeaf {
+                    label: who,
+                    start: range.start,
+                    end: range.end,
+                    kind: Some(authored_access_leaf::Kind::Segments(Box::new(
+                        AuthoredSegments {
+                            segments: run_reps,
+                            expand_whole_run: true,
+                            straight_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+                            ..Default::default()
+                        },
+                    ))),
+                    ..Default::default()
+                });
+            }
+            Def::Rail(_) => {
+                let Some(rail_made) = self.rails_made.get(&id) else {
+                    self.fail(
+                        range,
+                        format!("{who} has no placed rail to export for port {port_name:?}"),
+                    );
+                    return;
+                };
+                let row_name = rail_made.row_name.clone();
+                let source_contact = rail_made.source_contact.clone();
+                let pins = rail_made.pins.clone();
+                let edges = rail_made.edges.clone();
+                let beyond_pieces = rail_made.beyond_pieces.clone();
+                let ends = rail_made.ends.clone();
+
+                let mut extra_segments: Vec<String> = Vec::new();
+                for edge in [Edge::Left, Edge::Right] {
+                    if let Some(pieces) = beyond_pieces.get(&edge) {
+                        for (p, _) in pieces {
+                            extra_segments.push(p.clone());
+                        }
+                    }
+                }
+                // Mirror legacy `Pin::Whole` rail export so lowering creates
+                // physical pins and preserves pad/edge-to-edge semantics.
+                let both = [Edge::Left, Edge::Right].map(|e| edges.iter().any(|(at, ..)| *at == e));
+                if both == [true, true] {
+                    let mut left: Vec<String> = beyond_pieces
+                        .get(&Edge::Left)
+                        .map(|m| m.iter().map(|(p, _)| p.clone()).collect())
+                        .unwrap_or_default();
+                    let right: Vec<String> = beyond_pieces
+                        .get(&Edge::Right)
+                        .map(|m| m.iter().map(|(p, _)| p.clone()).collect())
+                        .unwrap_or_default();
+                    left.reverse();
+                    if !left.is_empty() {
+                        let first = left.remove(0);
+                        let parts: Vec<String> = left
+                            .into_iter()
+                            .chain(ends.get(&Edge::Left).cloned())
+                            .chain(right)
+                            .collect();
+                        self.export_parts(port_name, &first, parts);
+                    }
+                } else if !edges.is_empty() {
+                    for (_, p, run) in &edges {
+                        self.export(port_name, p, *run);
+                    }
+                    // Also export the rail body if no pin covers it.
+                    if let Some(pin) = pins.first() {
+                        self.export(port_name, pin, false);
+                    }
+                } else if let Some(pin) = pins.first() {
+                    self.export(port_name, pin, false);
+                } else {
+                    let pin = format!("{}.pin", self.label(id));
+                    let what = format!("the pin of {who}, exported by `interface`");
+                    if self.rail_pin(&pin, &source_contact, range, what) {
+                        self.export(port_name, &pin, false);
+                    }
+                }
+                out.push(AuthoredAccessLeaf {
+                    label: who,
+                    start: range.start,
+                    end: range.end,
+                    kind: Some(authored_access_leaf::Kind::Rail(Box::new(AuthoredRail {
+                        row: row_name,
+                        extra_segments,
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                });
+            }
+            Def::Strap(_) => {
+                let Some(expanded) = self.labelled_straps.get(&id) else {
+                    self.fail(
+                        range,
+                        format!("{who} produced no geometry to export for port {port_name:?}"),
+                    );
+                    return;
+                };
+                match expanded {
+                    StrapExpanded::Beside { made, .. } => {
+                        let run_reps: Vec<String> = made
+                            .runs
+                            .iter()
+                            .filter_map(|r| r.first().map(|&k| made.pieces[k].0.clone()))
+                            .collect();
+                        if run_reps.is_empty() {
+                            self.fail(
+                                range,
+                                format!("{who} has no segments to export for port {port_name:?}"),
+                            );
+                            return;
+                        }
+                        for rep in &run_reps {
+                            self.export(port_name, rep, true);
+                        }
+                        out.push(AuthoredAccessLeaf {
+                            label: who,
+                            start: range.start,
+                            end: range.end,
+                            kind: Some(authored_access_leaf::Kind::Segments(Box::new(
+                                AuthoredSegments {
+                                    segments: run_reps,
+                                    expand_whole_run: true,
+                                    straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                                    ..Default::default()
+                                },
+                            ))),
+                            ..Default::default()
+                        });
+                    }
+                    StrapExpanded::Rows { links, .. } => {
+                        let pieces: Vec<String> = links.iter().map(|(p, ..)| p.clone()).collect();
+                        if pieces.is_empty() {
+                            self.fail(
+                                range,
+                                format!("{who} has no segments to export for port {port_name:?}"),
+                            );
+                            return;
+                        }
+                        for p in &pieces {
+                            self.export(port_name, p, false);
+                        }
+                        let orientation = if pieces.len() == 1 {
+                            Axis::AXIS_VERTICAL
+                        } else {
+                            Axis::AXIS_UNSPECIFIED
+                        };
+                        out.push(AuthoredAccessLeaf {
+                            label: who,
+                            start: range.start,
+                            end: range.end,
+                            kind: Some(authored_access_leaf::Kind::Segments(Box::new(
+                                AuthoredSegments {
+                                    segments: pieces,
+                                    expand_whole_run: false,
+                                    straight_orientation: EnumValue::from(orientation),
+                                    ..Default::default()
+                                },
+                            ))),
+                            ..Default::default()
+                        });
+                    }
+                    StrapExpanded::Diode { pieces, .. } => {
+                        let pieces = pieces.clone();
+                        if pieces.is_empty() {
+                            self.fail(
+                                range,
+                                format!("{who} has no segments to export for port {port_name:?}"),
+                            );
+                            return;
+                        }
+                        for p in &pieces {
+                            self.export(port_name, p, false);
+                        }
+                        out.push(AuthoredAccessLeaf {
+                            label: who,
+                            start: range.start,
+                            end: range.end,
+                            kind: Some(authored_access_leaf::Kind::Segments(Box::new(
+                                AuthoredSegments {
+                                    segments: pieces,
+                                    expand_whole_run: false,
+                                    straight_orientation: EnumValue::from(Axis::AXIS_UNSPECIFIED),
+                                    ..Default::default()
+                                },
+                            ))),
+                            ..Default::default()
+                        });
+                    }
+                    StrapExpanded::LonePin { node, .. } => {
+                        let node = node.clone();
+                        self.export(port_name, &node, false);
+                        out.push(AuthoredAccessLeaf {
+                            label: who,
+                            start: range.start,
+                            end: range.end,
+                            kind: Some(authored_access_leaf::Kind::PinNode(node)),
+                            ..Default::default()
+                        });
+                    }
+                }
+            }
+            _ => {
+                self.fail(
+                    range,
+                    format!("{who} is not a conductor that can be exported for port {port_name:?}"),
+                );
+            }
+        }
+    }
+
+    fn expand_access_edge_part(
+        &mut self,
+        port_name: &str,
+        run_id: Id,
+        edge: Edge,
+        range: Span,
+        out: &mut Vec<AuthoredAccessLeaf>,
+    ) {
+        let who = self.variant.name(run_id);
+        let (piece, orientation) = match &self.variant.thing(run_id).def {
+            Def::Wire(_) => {
+                let Some(made) = self.wires_made.get(&run_id) else {
+                    self.fail(range, format!("{who} has no expanded run for `edge_part`"));
+                    return;
+                };
+                let end_node = format!("{}.{edge}", made.name);
+                let found = made
+                    .pieces
+                    .iter()
+                    .find(|(_, a, b)| *a == end_node || *b == end_node)
+                    .map(|(p, ..)| p.clone());
+                (found, Axis::AXIS_HORIZONTAL)
+            }
+            Def::Column(_) => {
+                let Some(col) = self.columns_made.get(&run_id) else {
+                    self.fail(
+                        range,
+                        format!("{who} has no expanded column for `edge_part`"),
+                    );
+                    return;
+                };
+                let at = if edge == Edge::Top {
+                    0
+                } else {
+                    col.chain.len().saturating_sub(2)
+                };
+                let found = col
+                    .pieces
+                    .iter()
+                    .find(|(_, k)| *k == at)
+                    .map(|(p, _)| p.clone());
+                (found, Axis::AXIS_VERTICAL)
+            }
+            Def::Rail(_) => {
+                let Some(rail) = self.rails_made.get(&run_id) else {
+                    self.fail(range, format!("{who} has no expanded rail for `edge_part`"));
+                    return;
+                };
+                let found = rail
+                    .edges
+                    .iter()
+                    .find(|(e, ..)| *e == edge)
+                    .map(|(_, p, _)| p.clone());
+                (found, Axis::AXIS_HORIZONTAL)
+            }
+            _ => (None, Axis::AXIS_UNSPECIFIED),
+        };
+        let Some(piece) = piece else {
+            self.fail(
+                range,
+                format!(
+                    "`edge_part({who}, {edge:?})` matched no segment reaching the {edge:?} edge"
+                ),
+            );
+            return;
+        };
+        self.export(port_name, &piece, false);
+        out.push(AuthoredAccessLeaf {
+            label: format!("edge_part({who}, {edge:?})"),
+            start: range.start,
+            end: range.end,
+            kind: Some(authored_access_leaf::Kind::Segments(Box::new(
+                AuthoredSegments {
+                    segments: vec![piece],
+                    expand_whole_run: false,
+                    straight_orientation: EnumValue::from(orientation),
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        });
+    }
+
+    fn expand_access_run_at_end(
+        &mut self,
+        port_name: &str,
+        run_id: Id,
+        edge: Edge,
+        range: Span,
+        out: &mut Vec<AuthoredAccessLeaf>,
+    ) {
+        let who = self.variant.name(run_id);
+        match &self.variant.thing(run_id).def {
+            Def::Wire(_) => {
+                let Some(made) = self.wires_made.get(&run_id).cloned() else {
+                    self.fail(range, format!("{who} has no expanded run for `run_at_end`"));
+                    return;
+                };
+                let end_node = format!("{}.{edge}", made.name);
+                let Some(piece) = made
+                    .pieces
+                    .iter()
+                    .find(|(_, a, b)| *a == end_node || *b == end_node)
+                    .map(|(p, ..)| p.clone())
+                else {
+                    self.fail(
+                        range,
+                        format!(
+                            "`run_at_end({who}, {edge:?})` matched no run reaching the {edge:?} edge"
+                        ),
+                    );
+                    return;
+                };
+                self.export(port_name, &piece, true);
+                out.push(AuthoredAccessLeaf {
+                    label: format!("run_at_end({who}, {edge:?})"),
+                    start: range.start,
+                    end: range.end,
+                    kind: Some(authored_access_leaf::Kind::Segments(Box::new(
+                        AuthoredSegments {
+                            segments: vec![piece],
+                            expand_whole_run: true,
+                            straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                            ..Default::default()
+                        },
+                    ))),
+                    ..Default::default()
+                });
+            }
+            Def::Column(_) => {
+                let Some(col) = self.columns_made.get(&run_id) else {
+                    self.fail(
+                        range,
+                        format!("{who} has no expanded column for `run_at_end`"),
+                    );
+                    return;
+                };
+                let at = if edge == Edge::Top {
+                    0
+                } else {
+                    col.chain.len().saturating_sub(2)
+                };
+                let Some(piece) = col
+                    .pieces
+                    .iter()
+                    .find(|(_, k)| *k == at)
+                    .map(|(p, _)| p.clone())
+                else {
+                    self.fail(
+                        range,
+                        format!(
+                            "`run_at_end({who}, {edge:?})` matched no run reaching the {edge:?} edge"
+                        ),
+                    );
+                    return;
+                };
+                self.export(port_name, &piece, true);
+                out.push(AuthoredAccessLeaf {
+                    label: format!("run_at_end({who}, {edge:?})"),
+                    start: range.start,
+                    end: range.end,
+                    kind: Some(authored_access_leaf::Kind::Segments(Box::new(
+                        AuthoredSegments {
+                            segments: vec![piece],
+                            expand_whole_run: true,
+                            straight_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+                            ..Default::default()
+                        },
+                    ))),
+                    ..Default::default()
+                });
+            }
+            Def::Rail(_) => {
+                let Some(rail) = self.rails_made.get(&run_id) else {
+                    self.fail(
+                        range,
+                        format!("{who} has no expanded rail for `run_at_end`"),
+                    );
+                    return;
+                };
+                let Some(pieces) = rail.beyond_pieces.get(&edge) else {
+                    self.fail(
+                        range,
+                        format!(
+                            "`run_at_end({who}, {edge:?})` matched no extension reaching the \
+                             {edge:?} edge"
+                        ),
+                    );
+                    return;
+                };
+                let segs: Vec<String> = pieces.iter().map(|(p, _)| p.clone()).collect();
+                if segs.is_empty() {
+                    self.fail(
+                        range,
+                        format!(
+                            "`run_at_end({who}, {edge:?})` matched no extension reaching the \
+                             {edge:?} edge"
+                        ),
+                    );
+                    return;
+                }
+                let last = segs.last().expect("non-empty").clone();
+                self.export(port_name, &last, segs.len() > 1);
+                out.push(AuthoredAccessLeaf {
+                    label: format!("run_at_end({who}, {edge:?})"),
+                    start: range.start,
+                    end: range.end,
+                    kind: Some(authored_access_leaf::Kind::Segments(Box::new(
+                        AuthoredSegments {
+                            segments: segs,
+                            expand_whole_run: false,
+                            straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                            ..Default::default()
+                        },
+                    ))),
+                    ..Default::default()
+                });
+            }
+            _ => {
+                self.fail(range, format!("`run_at_end` does not apply to {who}"));
+            }
+        }
+    }
+
+    /// Resolve a `JoinEndpoint` to the placed `Contact.name`s it selects (for
+    /// `ContactSet`, `Gate`, or row/band `Thing`), or `None` when it names a
+    /// column/rail/via/join-label rather than contacts.
+    fn endpoint_contacts(&mut self, ep: &JoinEndpoint) -> Option<Vec<String>> {
+        match ep {
+            JoinEndpoint::ContactSet(set) => {
+                let contacts = self.contact_set(set, "between_joins")?;
+                Some(contacts.into_iter().map(|c| c.name.clone()).collect())
+            }
+            JoinEndpoint::Gate {
+                of,
+                net,
+                parts,
+                range,
+            } => {
+                let row = self.row(of.band, *range)?;
+                let mut members = self.placed.select(
+                    row,
+                    &[placed_rust_proto::ledare::rows::contact::Kind::GATE],
+                    net,
+                    of.half,
+                    None,
+                );
+                if let Some(half) = of.half.filter(|_| !parts.is_empty()) {
+                    match crate::contacts::part(&members, half, parts) {
+                        Ok(taken) => members = taken,
+                        Err((part, given)) => {
+                            self.fail(
+                                part.range,
+                                format!(
+                                    "`{}` takes {} of gates, of which it is given {given}",
+                                    part.end.word(),
+                                    part.words()
+                                ),
+                            );
+                            return None;
+                        }
+                    }
+                }
+                Some(members.into_iter().map(|c| c.name.clone()).collect())
+            }
+            _ => None,
+        }
+    }
+
+    /// Match a `JoinEndpoint` against stops of a horizontal run (`run::Made`),
+    /// returning candidate `(start_stop_idx, end_stop_idx)` spans (single stop
+    /// `(i, i)` or bracketed landing `(i, j)`).
+    fn match_run_endpoint(
+        &mut self,
+        run_line: Id,
+        made: &super::run::Made,
+        ep: &JoinEndpoint,
+    ) -> Vec<(usize, usize)> {
+        let stop_idx = |node: &str| made.stops.iter().position(|s| s == node);
+        match ep {
+            JoinEndpoint::Thing(id, _) => match &self.variant.thing(*id).def {
+                Def::Column(_) => {
+                    if let Some(station) = self.stations.get(&(*id, run_line))
+                        && let Some(i) = stop_idx(&station.name)
+                    {
+                        return vec![(i, i)];
+                    }
+                    if let Some((_, first, last)) = made.landed.iter().find(|(c, ..)| *c == *id)
+                        && let (Some(i), Some(j)) = (stop_idx(first), stop_idx(last))
+                    {
+                        return vec![(i.min(j), i.max(j))];
+                    }
+                    Vec::new()
+                }
+                Def::Via(v) => {
+                    let col = v.column;
+                    if let Some(station) = self.stations.get(&(col, run_line))
+                        && let Some(i) = stop_idx(&station.name)
+                    {
+                        return vec![(i, i)];
+                    }
+                    Vec::new()
+                }
+                Def::Rail(_) => {
+                    let rail_label = self.label(*id);
+                    let suffix = format!("/{rail_label}");
+                    made.stops
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, n)| n.ends_with(&suffix))
+                        .map(|(i, _)| (i, i))
+                        .collect()
+                }
+                Def::Row(_)
+                | Def::Cells(_)
+                | Def::Resistors(_)
+                | Def::Capacitors(_)
+                | Def::CapacitorUnits(_)
+                | Def::Diodes(_) => {
+                    let row_prefix = format!("{}.", self.label(*id));
+                    made.stop_keys
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, k)| k.starts_with(&row_prefix))
+                        .map(|(i, _)| (i, i))
+                        .collect()
+                }
+                _ => Vec::new(),
+            },
+            JoinEndpoint::JoinLabel { def_range, .. } => made
+                .stop_ranges
+                .iter()
+                .enumerate()
+                .filter(|(_, sr)| **sr == *def_range)
+                .map(|(i, _)| (i, i))
+                .collect(),
+            JoinEndpoint::ContactSet(_) | JoinEndpoint::Gate { .. } => {
+                let Some(contacts) = self.endpoint_contacts(ep) else {
+                    return Vec::new();
+                };
+                let set: BTreeSet<&str> = contacts.iter().map(String::as_str).collect();
+                made.stop_keys
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, k)| {
+                        set.contains(k.as_str())
+                            || k.strip_suffix(".left_end")
+                                .or_else(|| k.strip_suffix(".right_end"))
+                                .is_some_and(|base| set.contains(base))
+                    })
+                    .map(|(i, _)| (i, i))
+                    .collect()
+            }
+        }
+    }
+
+    fn expand_access_between_joins(
+        &mut self,
+        port_name: &str,
+        run_id: Id,
+        first: &JoinEndpoint,
+        last: &JoinEndpoint,
+        range: Span,
+        out: &mut Vec<AuthoredAccessLeaf>,
+    ) {
+        let who = self.variant.name(run_id);
+        match &self.variant.thing(run_id).def {
+            Def::Wire(wire) => {
+                let run_line = wire.track;
+                let Some(made) = self.wires_made.get(&run_id).cloned() else {
+                    self.fail(
+                        range,
+                        format!("{who} has no expanded run for `between_joins`"),
+                    );
+                    return;
+                };
+                self.expand_between_on_run(
+                    port_name, &who, run_line, &made, first, last, range, out,
+                );
+            }
+            Def::Strap(_) => {
+                let Some(expanded) = self.labelled_straps.get(&run_id) else {
+                    self.fail(
+                        range,
+                        format!("{who} has no expanded pieces for `between_joins`"),
+                    );
+                    return;
+                };
+                match expanded {
+                    StrapExpanded::Beside { line, made, .. } => {
+                        let line = *line;
+                        let made = made.clone();
+                        self.expand_between_on_run(
+                            port_name, &who, line, &made, first, last, range, out,
+                        );
+                    }
+                    StrapExpanded::Rows { links, .. } => {
+                        let links = links.clone();
+                        let a_contacts = self.resolve_rows_strap_endpoint(first);
+                        let b_contacts = self.resolve_rows_strap_endpoint(last);
+                        let a_set: BTreeSet<&str> = a_contacts.iter().map(String::as_str).collect();
+                        let b_set: BTreeSet<&str> = b_contacts.iter().map(String::as_str).collect();
+                        let matched: Vec<&(String, String, String)> = links
+                            .iter()
+                            .filter(|(_, low, high)| {
+                                (a_set.contains(low.as_str()) && b_set.contains(high.as_str()))
+                                    || (a_set.contains(high.as_str())
+                                        && b_set.contains(low.as_str()))
+                            })
+                            .collect();
+                        match matched.as_slice() {
+                            [(piece, ..)] => {
+                                self.export(port_name, piece, false);
+                                out.push(AuthoredAccessLeaf {
+                                    label: format!("between_joins({who}, ...)"),
+                                    start: range.start,
+                                    end: range.end,
+                                    kind: Some(authored_access_leaf::Kind::Segments(Box::new(
+                                        AuthoredSegments {
+                                            segments: vec![piece.clone()],
+                                            expand_whole_run: false,
+                                            straight_orientation: EnumValue::from(
+                                                Axis::AXIS_VERTICAL,
+                                            ),
+                                            ..Default::default()
+                                        },
+                                    ))),
+                                    ..Default::default()
+                                });
+                            }
+                            [] => {
+                                self.fail(
+                                    range,
+                                    format!(
+                                        "`between_joins` on {who} matched no facing pair between \
+                                         the two endpoints"
+                                    ),
+                                );
+                            }
+                            many => {
+                                let names: Vec<&str> =
+                                    many.iter().map(|(p, ..)| p.as_str()).collect();
+                                self.fail(
+                                    range,
+                                    format!(
+                                        "`between_joins` on {who} is ambiguous across {} competing \
+                                         pairs ({}): narrow the endpoints to select one link",
+                                        many.len(),
+                                        names.join(", ")
+                                    ),
+                                );
+                            }
+                        }
+                    }
+                    _ => {
+                        self.fail(
+                            range,
+                            format!(
+                                "`between_joins` does not support diode or lone-terminal strap \
+                                 {who}"
+                            ),
+                        );
+                    }
+                }
+            }
+            Def::Column(_) => {
+                let Some(col) = self.columns_made.get(&run_id) else {
+                    self.fail(
+                        range,
+                        format!("{who} has no expanded column for `between_joins`"),
+                    );
+                    return;
+                };
+                let chain = col.chain.clone();
+                let pieces = col.pieces.clone();
+                let runs = col.runs.clone();
+                let a_idx = self.match_column_endpoint(&chain, first);
+                let b_idx = self.match_column_endpoint(&chain, last);
+                let mut valid: Vec<(usize, usize)> = Vec::new();
+                for &i in &a_idx {
+                    for &j in &b_idx {
+                        if i == j {
+                            continue;
+                        }
+                        let (lo, hi) = (i.min(j), i.max(j));
+                        let seg_indices: Vec<usize> = pieces
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, (_, k))| lo <= *k && *k < hi)
+                            .map(|(pi, _)| pi)
+                            .collect();
+                        if !seg_indices.is_empty()
+                            && runs
+                                .iter()
+                                .any(|r| seg_indices.iter().all(|pi| r.contains(pi)))
+                            && !valid.contains(&(lo, hi))
+                        {
+                            valid.push((lo, hi));
+                        }
+                    }
+                }
+                match valid.as_slice() {
+                    [(lo, hi)] => {
+                        let names: Vec<String> = pieces
+                            .iter()
+                            .filter(|(_, k)| *lo <= *k && *k < *hi)
+                            .map(|(p, _)| p.clone())
+                            .collect();
+                        if names.len() > 1 {
+                            self.export_parts(port_name, &names[0], names[1..].to_vec());
+                        } else {
+                            self.export(port_name, &names[0], false);
+                        }
+                        out.push(AuthoredAccessLeaf {
+                            label: format!("between_joins({who}, ...)"),
+                            start: range.start,
+                            end: range.end,
+                            kind: Some(authored_access_leaf::Kind::Segments(Box::new(
+                                AuthoredSegments {
+                                    segments: names,
+                                    expand_whole_run: false,
+                                    straight_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+                                    ..Default::default()
+                                },
+                            ))),
+                            ..Default::default()
+                        });
+                    }
+                    [] => self.fail(
+                        range,
+                        format!(
+                            "`between_joins` on column {who} matched no continuous subrun between \
+                             the two endpoints"
+                        ),
+                    ),
+                    many => self.fail(
+                        range,
+                        format!(
+                            "`between_joins` on column {who} is ambiguous across {} competing \
+                             subruns",
+                            many.len()
+                        ),
+                    ),
+                }
+            }
+            Def::Rail(_) => {
+                let Some(rail) = self.rails_made.get(&run_id) else {
+                    self.fail(
+                        range,
+                        format!("{who} has no expanded rail for `between_joins`"),
+                    );
+                    return;
+                };
+                let beyond_pieces = rail.beyond_pieces.clone();
+                let col_of = |ep: &JoinEndpoint| -> Option<Id> {
+                    match ep {
+                        JoinEndpoint::Thing(id, _) => match &self.variant.thing(*id).def {
+                            Def::Column(_) => Some(*id),
+                            Def::Via(v) => Some(v.column),
+                            _ => None,
+                        },
+                        _ => None,
+                    }
+                };
+                let (Some(ca), Some(cb)) = (col_of(first), col_of(last)) else {
+                    self.fail(
+                        range,
+                        format!(
+                            "`between_joins` on rail {who} requires two column stops beyond one \
+                             end of the rail"
+                        ),
+                    );
+                    return;
+                };
+                let mut found_sets: Vec<Vec<String>> = Vec::new();
+                for made in beyond_pieces.values() {
+                    let at = |column: Id| made.iter().position(|(_, c)| *c == Some(column));
+                    if let (Some(i), Some(j)) = (at(ca), at(cb))
+                        && i != j
+                    {
+                        let (lo, hi) = (i.min(j), i.max(j));
+                        found_sets.push(made[lo + 1..=hi].iter().map(|(p, _)| p.clone()).collect());
+                    }
+                }
+                match found_sets.as_slice() {
+                    [names] if !names.is_empty() => {
+                        for p in names {
+                            self.export(port_name, p, false);
+                        }
+                        out.push(AuthoredAccessLeaf {
+                            label: format!("between_joins({who}, ...)"),
+                            start: range.start,
+                            end: range.end,
+                            kind: Some(authored_access_leaf::Kind::Segments(Box::new(
+                                AuthoredSegments {
+                                    segments: names.clone(),
+                                    expand_whole_run: false,
+                                    straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                                    ..Default::default()
+                                },
+                            ))),
+                            ..Default::default()
+                        });
+                    }
+                    _ => self.fail(
+                        range,
+                        format!(
+                            "`between_joins` on rail {who} matched no continuous subrun between \
+                             those two columns"
+                        ),
+                    ),
+                }
+            }
+            _ => {
+                self.fail(range, format!("`between_joins` does not apply to {who}"));
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn expand_between_on_run(
+        &mut self,
+        port_name: &str,
+        who: &str,
+        run_line: Id,
+        made: &super::run::Made,
+        first: &JoinEndpoint,
+        last: &JoinEndpoint,
+        range: Span,
+        out: &mut Vec<AuthoredAccessLeaf>,
+    ) {
+        let a_spans = self.match_run_endpoint(run_line, made, first);
+        let b_spans = self.match_run_endpoint(run_line, made, last);
+        let mut valid: Vec<(usize, usize)> = Vec::new();
+        for &(a0, a1) in &a_spans {
+            for &(b0, b1) in &b_spans {
+                let lo = a0.min(b0);
+                let hi = a1.max(b1);
+                if lo >= hi {
+                    continue;
+                }
+                if made.runs.iter().any(|r| (lo..hi).all(|k| r.contains(&k)))
+                    && !valid.contains(&(lo, hi))
+                {
+                    valid.push((lo, hi));
+                }
+            }
+        }
+        match valid.as_slice() {
+            [(lo, hi)] => {
+                let names: Vec<String> = made.pieces[*lo..*hi]
+                    .iter()
+                    .map(|(p, ..)| p.clone())
+                    .collect();
+                let continuing = names.iter().any(|n| {
+                    self.graph
+                        .segments
+                        .iter()
+                        .any(|s| s.name == *n && s.continues)
+                });
+                if names.len() > 1 && !continuing {
+                    self.export_parts(port_name, &names[0], names[1..].to_vec());
+                } else {
+                    for p in &names {
+                        self.export(port_name, p, false);
+                    }
+                }
+                out.push(AuthoredAccessLeaf {
+                    label: format!("between_joins({who}, ...)"),
+                    start: range.start,
+                    end: range.end,
+                    kind: Some(authored_access_leaf::Kind::Segments(Box::new(
+                        AuthoredSegments {
+                            segments: names,
+                            expand_whole_run: false,
+                            straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                            ..Default::default()
+                        },
+                    ))),
+                    ..Default::default()
+                });
+            }
+            [] => self.fail(
+                range,
+                format!(
+                    "`between_joins` on {who} matched no continuous subrun between the two \
+                     endpoints"
+                ),
+            ),
+            many => {
+                let desc: Vec<String> = many
+                    .iter()
+                    .map(|&(lo, hi)| format!("{}..{}", made.stops[lo], made.stops[hi]))
+                    .collect();
+                self.fail(
+                    range,
+                    format!(
+                        "`between_joins` on {who} is ambiguous across {} competing subruns ({}): \
+                         narrow the endpoints to select one subrun",
+                        many.len(),
+                        desc.join(", ")
+                    ),
+                );
+            }
+        }
+    }
+
+    fn resolve_rows_strap_endpoint(&mut self, ep: &JoinEndpoint) -> Vec<String> {
+        if let Some(contacts) = self.endpoint_contacts(ep) {
+            return contacts;
+        }
+        match ep {
+            JoinEndpoint::Thing(id, range) => {
+                let Some(row) = self.row(*id, *range) else {
+                    return Vec::new();
+                };
+                row.contacts.iter().map(|c| c.name.clone()).collect()
+            }
+            JoinEndpoint::JoinLabel { def_range, .. } => {
+                let target = *def_range;
+                for strap in super::all_straps(self.variant) {
+                    for join in strap.joins.iter().flat_map(Item::joins) {
+                        match join {
+                            StrapJoin::Contacts(c) if c.range == target => {
+                                let set = stick_frontend::variant::ContactSet {
+                                    of: c.of,
+                                    net: c.net.clone(),
+                                    parts: Vec::new(),
+                                    pins: c.pins.clone(),
+                                    range: c.range,
+                                };
+                                return self
+                                    .contact_set(&set, "between_joins")
+                                    .map(|cs| cs.into_iter().map(|c| c.name.clone()).collect())
+                                    .unwrap_or_default();
+                            }
+                            StrapJoin::Gate(g) if g.range == target => {
+                                return self
+                                    .endpoint_contacts(&JoinEndpoint::Gate {
+                                        of: g.of,
+                                        net: g.net.clone(),
+                                        parts: Vec::new(),
+                                        range: g.range,
+                                    })
+                                    .unwrap_or_default();
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                Vec::new()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    fn match_column_endpoint(
+        &mut self,
+        chain: &[(String, Vec<Id>)],
+        ep: &JoinEndpoint,
+    ) -> Vec<usize> {
+        match ep {
+            JoinEndpoint::Thing(id, _) => {
+                let target_line = match &self.variant.thing(*id).def {
+                    Def::Wire(w) => w.track,
+                    Def::Via(v) => {
+                        super::stations::line_of_via(self.variant, *id).unwrap_or(v.column)
+                    }
+                    _ => *id,
+                };
+                chain
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, (_, lines))| lines.contains(&target_line))
+                    .map(|(i, _)| i)
+                    .collect()
+            }
+            JoinEndpoint::ContactSet(_) | JoinEndpoint::Gate { .. } => {
+                let Some(contacts) = self.endpoint_contacts(ep) else {
+                    return Vec::new();
+                };
+                let set: BTreeSet<&str> = contacts.iter().map(String::as_str).collect();
+                let nodes: BTreeSet<&str> = set
+                    .iter()
+                    .filter_map(|c| self.pin_nodes.get(*c).map(String::as_str))
+                    .chain(set.iter().copied())
+                    .collect();
+                chain
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, (node, _))| nodes.contains(node.as_str()))
+                    .map(|(i, _)| i)
+                    .collect()
+            }
+            JoinEndpoint::JoinLabel { .. } => Vec::new(),
+        }
+    }
+
+    fn expand_access_site(
+        &mut self,
+        port_name: &str,
+        pin: &PinEntry,
+        range: Span,
+    ) -> Option<AuthoredAccessLeaf> {
+        let Some(row) = self.placed.row_of_instance(&pin.device) else {
+            self.fail(
+                range,
+                format!(
+                    "{} on port {port_name:?}: instance {:?} is not placed in any row",
+                    pin.code(),
+                    pin.device
+                ),
+            );
+            return None;
+        };
+        let contact = match self.placed.select_child_site(
+            row,
+            &pin.device,
+            &pin.terminal,
+            pin.site.as_ref().map(|s| s.value.as_str()),
+            &format!("port {port_name:?}"),
+        ) {
+            Ok(c) => c,
+            Err(msg) => {
+                self.fail(range, msg);
+                return None;
+            }
+        };
+        Some(AuthoredAccessLeaf {
+            label: pin.code(),
+            start: range.start,
+            end: range.end,
+            kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
+                AuthoredChildSite {
+                    contact: contact.name.clone(),
+                    row: row.name.clone(),
+                    instance: contact.device.clone(),
+                    child_port: contact.terminal.clone(),
+                    child_site_key: contact.site_key.clone(),
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        })
+    }
+
+    fn expand_authored_landmark(
+        &mut self,
+        rows: &Rows,
+        lm: &LandmarkDecl,
+    ) -> Option<AuthoredLandmark> {
+        let (line, _) = self.expand_line_expr(rows, &lm.line)?;
+        Some(AuthoredLandmark {
+            name: lm.name.clone(),
+            line: MessageField::some(line),
+            start: lm.name_range.start,
+            end: lm.line.range().end,
+            ..Default::default()
+        })
+    }
+
+    fn expand_line_at(
+        &mut self,
+        rows: &Rows,
+        spec: &LineAtSpec,
+        guaranteed: bool,
+        guaranteed_landmark: String,
+    ) -> Option<AuthoredLineAt> {
+        let (authored_line, _) = self.expand_line_expr(rows, &spec.line)?;
+        let label = if guaranteed && !guaranteed_landmark.is_empty() {
+            format!("landmark({guaranteed_landmark:?})")
+        } else {
+            authored_line.label.clone()
+        };
+        // Resolve through local landmarks so the lowering solver can constrain
+        // movable lines via `BoundLine`.
+        let resolved_expr = self.follow_local_landmarks(&spec.line).cloned();
+        if let Some((resolved_line, bound_source)) = resolved_expr
+            .as_ref()
+            .and_then(|e| self.expand_line_expr(rows, e))
+        {
+            if let Some(known_axis) = resolved_line.axis.as_known()
+                && known_axis != Axis::AXIS_UNSPECIFIED
+                && known_axis != coord_to_proto_axis(spec.coord)
+            {
+                let got = spec.coord.word();
+                let want = if known_axis == Axis::AXIS_VERTICAL {
+                    "x"
+                } else {
+                    "y"
+                };
+                self.fail(
+                    spec.range,
+                    format!(
+                        "`line_at` on {label} sets `{got}`, but this line is {:?} and takes \
+                         `{want}`",
+                        known_axis
+                    ),
+                );
+                return None;
+            }
+            if let Some(src) = bound_source {
+                self.bound_lines.push(BoundLine {
+                    label: label.clone(),
+                    axis: EnumValue::from(coord_to_line_axis(spec.coord)),
+                    at_nm: spec.value,
+                    source: Some(src),
+                    ..Default::default()
+                });
+            }
+        }
+        Some(AuthoredLineAt {
+            label,
+            axis: EnumValue::from(coord_to_proto_axis(spec.coord)),
+            at_nm: spec.value,
+            line: MessageField::some(authored_line),
+            guaranteed,
+            guaranteed_landmark,
+            start: spec.range.start,
+            end: spec.range.end,
+            ..Default::default()
+        })
+    }
+
+    fn follow_local_landmarks<'b>(&'b self, start: &'b LineExpr) -> Option<&'b LineExpr> {
+        let mut cur = start;
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        while let LineExpr::Landmark { name, .. } = cur {
+            if !seen.insert(name.as_str()) {
+                return None;
+            }
+            let iface = self.variant.interface.as_ref()?;
+            cur = &iface.landmarks.iter().find(|l| l.name == *name)?.line;
+        }
+        Some(cur)
+    }
+
+    fn expand_line_expr(
+        &mut self,
+        rows: &Rows,
+        expr: &LineExpr,
+    ) -> Option<(AuthoredLine, Option<bound_line::Source>)> {
+        match expr {
+            LineExpr::Landmark { name, range } => Some((
+                AuthoredLine {
+                    label: format!("landmark({name:?})"),
+                    axis: EnumValue::from(Axis::AXIS_UNSPECIFIED),
+                    start: range.start,
+                    end: range.end,
+                    kind: Some(authored_line::Kind::LocalLandmark(name.clone())),
+                    ..Default::default()
+                },
+                None,
+            )),
+            LineExpr::Axis { mirror, range } => {
+                let (frame_idx, sym) = self.variant.mirror_of(*mirror);
+                let frame_id = self.variant.frames[frame_idx];
+                let several = self.variant.frames.len() > 1;
+                let frame_name = if several {
+                    self.frame_name(frame_id)
+                } else {
+                    String::new()
+                };
+                let corr_name = if several {
+                    format!("{frame_name}.{}", sym.text)
+                } else {
+                    sym.text.clone()
+                };
+                let mut sources: Vec<MirrorSource> = Vec::new();
+                let axis = match sym.kind {
+                    SymmetryKind::MirrorX => {
+                        sources.push(MirrorSource {
+                            kind: Some(mirror_source::Kind::FrameOrigin(frame_name.clone())),
+                            ..Default::default()
+                        });
+                        if self.paired.contains(&sym.range) {
+                            sources.push(MirrorSource {
+                                kind: Some(mirror_source::Kind::Correspondence(corr_name)),
+                                ..Default::default()
+                            });
+                        }
+                        Axis::AXIS_VERTICAL
+                    }
+                    SymmetryKind::MirrorY => {
+                        let ah = self.axis_height(frame_id, &frame_name, sym);
+                        if !ah.correspondence.is_empty() {
+                            let cname = if several {
+                                ah.correspondence.clone()
+                            } else {
+                                sym.text.clone()
+                            };
+                            sources.push(MirrorSource {
+                                kind: Some(mirror_source::Kind::Correspondence(cname)),
+                                ..Default::default()
+                            });
+                        }
+                        for rail in ah.rails {
+                            sources.push(MirrorSource {
+                                kind: Some(mirror_source::Kind::RailRow(rail)),
+                                ..Default::default()
+                            });
+                        }
+                        for pair in ah.images {
+                            sources.push(MirrorSource {
+                                kind: Some(mirror_source::Kind::PassiveRows(Box::new(
+                                    PassiveRowPair {
+                                        upper: pair.upper,
+                                        lower: pair.lower,
+                                        ..Default::default()
+                                    },
+                                ))),
+                                ..Default::default()
+                            });
+                        }
+                        for cell_row in &ah.cells {
+                            if let Some(row) = self.placed.row(cell_row)
+                                && let Some(inst) = row.placed_instances.first()
+                                && let Some(lm) = inst
+                                    .landmarks
+                                    .iter()
+                                    .find(|l| l.axis.as_known() == Some(Axis::AXIS_HORIZONTAL))
+                            {
+                                let local_qnm = lm.coordinate_quarter_nm - 4 * row.offset;
+                                sources.push(MirrorSource {
+                                    kind: Some(mirror_source::Kind::Placed(Box::new(PlacedLine {
+                                        row: row.name.clone(),
+                                        frame: row.frame.clone(),
+                                        local_quarter_nm: local_qnm,
+                                        source_id: format!("{cell_row}.axis_cells"),
+                                        ..Default::default()
+                                    }))),
+                                    ..Default::default()
+                                });
+                            }
+                        }
+                        Axis::AXIS_HORIZONTAL
+                    }
+                    SymmetryKind::HalfTurn => {
+                        self.fail(
+                            *range,
+                            "`axis` requires a `mirror_x` or `mirror_y`, not a `half_turn`",
+                        );
+                        return None;
+                    }
+                };
+                if sources.is_empty() {
+                    self.fail(
+                        *range,
+                        format!(
+                            "`axis({})` has no checked axis source (no paired correspondence, \
+                             self-image rail, passive pair, or axis subcell)",
+                            self.variant.name(*mirror)
+                        ),
+                    );
+                    return None;
+                }
+                let mirror_axis = MirrorAxis {
+                    name: self.variant.name(*mirror),
+                    sources,
+                    ..Default::default()
+                };
+                Some((
+                    AuthoredLine {
+                        label: format!("axis({})", self.variant.name(*mirror)),
+                        axis: EnumValue::from(axis),
+                        start: range.start,
+                        end: range.end,
+                        kind: Some(authored_line::Kind::Mirror(Box::new(mirror_axis.clone()))),
+                        ..Default::default()
+                    },
+                    Some(bound_line::Source::Mirror(Box::new(mirror_axis))),
+                ))
+            }
+            LineExpr::LandmarkOf {
+                target,
+                name,
+                range,
+            } => {
+                let (src, axis, term) =
+                    self.expand_landmark_of_source(rows, target, name, *range)?;
+                Some((
+                    AuthoredLine {
+                        label: src.label.clone(),
+                        axis: EnumValue::from(axis),
+                        start: range.start,
+                        end: range.end,
+                        kind: Some(authored_line::Kind::Single(Box::new(src))),
+                        ..Default::default()
+                    },
+                    term.map(|t| bound_line::Source::Single(Box::new(t))),
+                ))
+            }
+            LineExpr::Midline {
+                first,
+                second,
+                range,
+            } => {
+                let (s1, a1, t1) = self.expand_midline_source(rows, first)?;
+                let Some(second) = second else {
+                    return Some((
+                        AuthoredLine {
+                            label: format!("midline({})", s1.label),
+                            axis: EnumValue::from(a1),
+                            start: range.start,
+                            end: range.end,
+                            kind: Some(authored_line::Kind::Single(Box::new(s1))),
+                            ..Default::default()
+                        },
+                        t1.map(|t| bound_line::Source::Single(Box::new(t))),
+                    ));
+                };
+                let (s2, a2, t2) = self.expand_midline_source(rows, second)?;
+                let axis = match (a1, a2) {
+                    (Axis::AXIS_UNSPECIFIED, other) | (other, Axis::AXIS_UNSPECIFIED) => other,
+                    (a, b) if a == b => a,
+                    _ => {
+                        self.fail(
+                            *range,
+                            format!(
+                                "`midline({}, {})` combines perpendicular lines ({a1:?} and \
+                                 {a2:?})",
+                                s1.label, s2.label
+                            ),
+                        );
+                        return None;
+                    }
+                };
+                let bound_src = match (t1, t2) {
+                    (Some(ft), Some(st)) => {
+                        Some(bound_line::Source::Midpoint(Box::new(LineMidpoint {
+                            first: MessageField::some(ft),
+                            second: MessageField::some(st),
+                            ..Default::default()
+                        })))
+                    }
+                    _ => None,
+                };
+                Some((
+                    AuthoredLine {
+                        label: format!("midline({}, {})", s1.label, s2.label),
+                        axis: EnumValue::from(axis),
+                        start: range.start,
+                        end: range.end,
+                        kind: Some(authored_line::Kind::Midpoint(Box::new(
+                            AuthoredLineMidpoint {
+                                first: MessageField::some(s1),
+                                second: MessageField::some(s2),
+                                ..Default::default()
+                            },
+                        ))),
+                        ..Default::default()
+                    },
+                    bound_src,
+                ))
+            }
+        }
+    }
+
+    fn expand_landmark_of_source(
+        &mut self,
+        rows: &Rows,
+        target: &LandmarkTarget,
+        landmark: &str,
+        range: Span,
+    ) -> Option<(AuthoredLineSource, Axis, Option<LineTerm>)> {
+        let (row, inst_name, placed_inst) = match target {
+            LandmarkTarget::Instance(inst, _) => {
+                let Some((row, pi)) = self.placed.placed_instance(inst) else {
+                    self.fail(
+                        range,
+                        format!(
+                            "`landmark_of({inst:?}, {landmark:?})`: instance {inst:?} has no \
+                             checked physical interface as placed"
+                        ),
+                    );
+                    return None;
+                };
+                (row, inst.clone(), pi)
+            }
+            LandmarkTarget::Row(row_id, _) => {
+                let row = self.row(*row_id, range)?;
+                match row.placed_instances.as_slice() {
+                    [only] => (row, only.instance.clone(), only),
+                    [] => {
+                        self.fail(
+                            range,
+                            format!(
+                                "`landmark_of({}, {landmark:?})`: row has no checked placed \
+                                 instance",
+                                self.variant.name(*row_id)
+                            ),
+                        );
+                        return None;
+                    }
+                    _ => {
+                        self.fail(
+                            range,
+                            format!(
+                                "`landmark_of({}, {landmark:?})`: row places more than one \
+                                 instance; name the instance explicitly",
+                                self.variant.name(*row_id)
+                            ),
+                        );
+                        return None;
+                    }
+                }
+            }
+        };
+        if !placed_inst.checked {
+            self.fail(
+                range,
+                format!(
+                    "`landmark_of({inst_name:?}, {landmark:?})`: instance {inst_name:?} does not \
+                     have a checked physical interface"
+                ),
+            );
+            return None;
+        }
+        let Some(lm) = placed_inst.landmarks.iter().find(|l| l.name == landmark) else {
+            let avail: Vec<String> = placed_inst
+                .landmarks
+                .iter()
+                .map(|l| format!("{:?}", l.name))
+                .collect();
+            let avail_msg = if avail.is_empty() {
+                "none".to_string()
+            } else {
+                avail.join(", ")
+            };
+            self.fail(
+                range,
+                format!(
+                    "`landmark_of({inst_name:?}, {landmark:?})`: unknown landmark {landmark:?} on \
+                     instance {inst_name:?} (available landmarks: {avail_msg})"
+                ),
+            );
+            return None;
+        };
+        let axis = lm.axis.as_known().unwrap_or(Axis::AXIS_UNSPECIFIED);
+        let term = placed_line_term(
+            rows,
+            row,
+            axis,
+            lm.coordinate_quarter_nm,
+            format!("{inst_name}.{landmark}"),
+        );
+        let label = format!("landmark_of({inst_name:?}, {landmark:?})");
+        Some((
+            AuthoredLineSource {
+                label,
+                kind: Some(authored_line_source::Kind::ChildLandmark(Box::new(
+                    AuthoredChildLandmark {
+                        row: row.name.clone(),
+                        instance: inst_name,
+                        landmark: landmark.to_string(),
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            },
+            axis,
+            Some(term),
+        ))
+    }
+
+    fn expand_midline_source(
+        &mut self,
+        rows: &Rows,
+        src: &MidlineSource,
+    ) -> Option<(AuthoredLineSource, Axis, Option<LineTerm>)> {
+        match src {
+            MidlineSource::Conductor(id, range) => {
+                let who = self.variant.name(*id);
+                match &self.variant.thing(*id).def {
+                    Def::Wire(_) => {
+                        let Some(made) = self.wires_made.get(id) else {
+                            self.fail(*range, format!("`midline({who})`: wire has no routed run"));
+                            return None;
+                        };
+                        let segs: Vec<String> =
+                            made.pieces.iter().map(|(p, ..)| p.clone()).collect();
+                        if segs.is_empty() {
+                            self.fail(
+                                *range,
+                                format!("`midline({who})`: wire produced no segments"),
+                            );
+                            return None;
+                        }
+                        let term = LineTerm {
+                            kind: Some(line_term::Kind::Segment(segs[0].clone())),
+                            ..Default::default()
+                        };
+                        Some((
+                            AuthoredLineSource {
+                                label: who,
+                                kind: Some(authored_line_source::Kind::Segments(Box::new(
+                                    AuthoredSegments {
+                                        segments: segs,
+                                        expand_whole_run: true,
+                                        straight_orientation: EnumValue::from(
+                                            Axis::AXIS_HORIZONTAL,
+                                        ),
+                                        ..Default::default()
+                                    },
+                                ))),
+                                ..Default::default()
+                            },
+                            Axis::AXIS_HORIZONTAL,
+                            Some(term),
+                        ))
+                    }
+                    Def::Column(_) => {
+                        let Some(col) = self.columns_made.get(id) else {
+                            self.fail(
+                                *range,
+                                format!("`midline({who})`: column has no routed run"),
+                            );
+                            return None;
+                        };
+                        let segs: Vec<String> = col.pieces.iter().map(|(p, _)| p.clone()).collect();
+                        if segs.is_empty() {
+                            self.fail(
+                                *range,
+                                format!("`midline({who})`: column produced no segments"),
+                            );
+                            return None;
+                        }
+                        let term = LineTerm {
+                            kind: Some(line_term::Kind::Segment(segs[0].clone())),
+                            ..Default::default()
+                        };
+                        Some((
+                            AuthoredLineSource {
+                                label: who,
+                                kind: Some(authored_line_source::Kind::Segments(Box::new(
+                                    AuthoredSegments {
+                                        segments: segs,
+                                        expand_whole_run: true,
+                                        straight_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+                                        ..Default::default()
+                                    },
+                                ))),
+                                ..Default::default()
+                            },
+                            Axis::AXIS_VERTICAL,
+                            Some(term),
+                        ))
+                    }
+                    Def::Rail(_) => {
+                        let Some(rail) = self.rails_made.get(id) else {
+                            self.fail(*range, format!("`midline({who})`: rail is not placed"));
+                            return None;
+                        };
+                        let row_name = rail.row_name.clone();
+                        let term = LineTerm {
+                            kind: Some(line_term::Kind::RailRow(row_name.clone())),
+                            ..Default::default()
+                        };
+                        Some((
+                            AuthoredLineSource {
+                                label: who,
+                                kind: Some(authored_line_source::Kind::RailRow(row_name)),
+                                ..Default::default()
+                            },
+                            Axis::AXIS_HORIZONTAL,
+                            Some(term),
+                        ))
+                    }
+                    Def::Strap(_) => {
+                        let Some(expanded) = self.labelled_straps.get(id) else {
+                            self.fail(*range, format!("`midline({who})`: strap has no geometry"));
+                            return None;
+                        };
+                        match expanded {
+                            StrapExpanded::Beside { made, .. } => {
+                                let segs: Vec<String> =
+                                    made.pieces.iter().map(|(p, ..)| p.clone()).collect();
+                                if segs.is_empty() {
+                                    self.fail(
+                                        *range,
+                                        format!("`midline({who})`: strap has no segments"),
+                                    );
+                                    return None;
+                                }
+                                let term = LineTerm {
+                                    kind: Some(line_term::Kind::Segment(segs[0].clone())),
+                                    ..Default::default()
+                                };
+                                Some((
+                                    AuthoredLineSource {
+                                        label: who,
+                                        kind: Some(authored_line_source::Kind::Segments(Box::new(
+                                            AuthoredSegments {
+                                                segments: segs,
+                                                expand_whole_run: true,
+                                                straight_orientation: EnumValue::from(
+                                                    Axis::AXIS_HORIZONTAL,
+                                                ),
+                                                ..Default::default()
+                                            },
+                                        ))),
+                                        ..Default::default()
+                                    },
+                                    Axis::AXIS_HORIZONTAL,
+                                    Some(term),
+                                ))
+                            }
+                            StrapExpanded::Rows { links, .. } if links.len() == 1 => {
+                                let seg = links[0].0.clone();
+                                let term = LineTerm {
+                                    kind: Some(line_term::Kind::Segment(seg.clone())),
+                                    ..Default::default()
+                                };
+                                Some((
+                                    AuthoredLineSource {
+                                        label: who,
+                                        kind: Some(authored_line_source::Kind::Segments(Box::new(
+                                            AuthoredSegments {
+                                                segments: vec![seg],
+                                                expand_whole_run: false,
+                                                straight_orientation: EnumValue::from(
+                                                    Axis::AXIS_VERTICAL,
+                                                ),
+                                                ..Default::default()
+                                            },
+                                        ))),
+                                        ..Default::default()
+                                    },
+                                    Axis::AXIS_VERTICAL,
+                                    Some(term),
+                                ))
+                            }
+                            _ => {
+                                self.fail(
+                                    *range,
+                                    format!(
+                                        "`midline({who})` requires a single straight conductor, \
+                                         not a bent, branched, or multi-link strap"
+                                    ),
+                                );
+                                None
+                            }
+                        }
+                    }
+                    _ => {
+                        self.fail(
+                            *range,
+                            format!("`midline({who})` requires a straight conductor"),
+                        );
+                        None
+                    }
+                }
+            }
+            MidlineSource::Site { pin, range } => {
+                let Some(row) = self.placed.row_of_instance(&pin.device) else {
+                    self.fail(
+                        *range,
+                        format!(
+                            "`midline({})`: instance {:?} is not placed in any row",
+                            pin.code(),
+                            pin.device
+                        ),
+                    );
+                    return None;
+                };
+                let contact = match self.placed.select_child_site(
+                    row,
+                    &pin.device,
+                    &pin.terminal,
+                    pin.site.as_ref().map(|s| s.value.as_str()),
+                    "midline",
+                ) {
+                    Ok(c) => c,
+                    Err(msg) => {
+                        self.fail(*range, msg);
+                        return None;
+                    }
+                };
+                self.midline_from_contact(rows, row, contact, pin.code(), *range)
+            }
+            MidlineSource::ContactSet(set) => {
+                let contacts = self.contact_set(set, "midline")?;
+                if contacts.len() != 1 {
+                    self.fail(
+                        set.range,
+                        format!(
+                            "`midline(contact_set(...))` matched {} contacts; expected exactly \
+                             one directed site",
+                            contacts.len()
+                        ),
+                    );
+                    return None;
+                }
+                let row = self.row(set.of.band, set.range)?;
+                let label = format!(
+                    "contact_set({}, {:?})",
+                    self.variant.name(set.of.band),
+                    set.net
+                );
+                self.midline_from_contact(rows, row, contacts[0], label, set.range)
+            }
+        }
+    }
+
+    fn midline_from_contact(
+        &mut self,
+        rows: &Rows,
+        row: &Row,
+        contact: &Contact,
+        label: String,
+        range: Span,
+    ) -> Option<(AuthoredLineSource, Axis, Option<LineTerm>)> {
+        let axis = contact
+            .site_orientation
+            .as_known()
+            .unwrap_or(Axis::AXIS_UNSPECIFIED);
+        if axis == Axis::AXIS_UNSPECIFIED {
+            self.fail(
+                range,
+                format!(
+                    "`midline({label})` cannot derive a midline from an undirected or bent site: \
+                     publish a named child landmark and reference it with `landmark_of(...)`"
+                ),
+            );
+            return None;
+        }
+        let rect = contact
+            .shape
+            .as_option()
+            .and_then(|s| s.rect.as_option())
+            .cloned()
+            .unwrap_or_default();
+        let coord_qnm = match axis {
+            Axis::AXIS_HORIZONTAL => 2_i64.checked_mul(rect.y0.checked_add(rect.y1)?)?,
+            Axis::AXIS_VERTICAL => 2_i64.checked_mul(rect.x0.checked_add(rect.x1)?)?,
+            Axis::AXIS_UNSPECIFIED => return None,
+        };
+        let term = placed_line_term(rows, row, axis, coord_qnm, format!("site:{}", contact.name));
+        Some((
+            AuthoredLineSource {
+                label,
+                kind: Some(authored_line_source::Kind::ChildSite(Box::new(
+                    AuthoredChildSite {
+                        contact: contact.name.clone(),
+                        row: row.name.clone(),
+                        instance: contact.device.clone(),
+                        child_port: contact.terminal.clone(),
+                        child_site_key: contact.site_key.clone(),
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            },
+            axis,
+            Some(term),
+        ))
+    }
+}
+
+fn placed_line_term(
+    rows: &Rows,
+    row: &Row,
+    axis: Axis,
+    coord_quarter_nm: i64,
+    source_id: String,
+) -> LineTerm {
+    let frame_offset = if rows.frames.is_empty() {
+        0
+    } else {
+        rows.frames
+            .iter()
+            .find(|f| f.name == row.frame)
+            .map_or(0, |f| f.offset)
+    };
+    let anchor_offset = match axis {
+        Axis::AXIS_HORIZONTAL => row.offset,
+        Axis::AXIS_VERTICAL => frame_offset,
+        Axis::AXIS_UNSPECIFIED => 0,
+    };
+    let local_quarter_nm = coord_quarter_nm - 4 * anchor_offset;
+    LineTerm {
+        kind: Some(line_term::Kind::Placed(Box::new(PlacedLine {
+            row: row.name.clone(),
+            frame: row.frame.clone(),
+            local_quarter_nm,
+            source_id,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn expand_authored_connect(req: &ConnectDecl) -> AuthoredConnect {
+    let kind = match &req.kind {
+        ConnectKind::AllOf(keys) => authored_connect::Kind::AllOf(Box::new(AuthoredSiteKeys {
+            keys: keys.clone(),
+            ..Default::default()
+        })),
+        ConnectKind::AnyOf(keys) => authored_connect::Kind::AnyOf(Box::new(AuthoredSiteKeys {
+            keys: keys.clone(),
+            ..Default::default()
+        })),
+        ConnectKind::AllSites => authored_connect::Kind::AllSites(true),
+    };
+    AuthoredConnect {
+        port: req.port.clone(),
+        kind: Some(kind),
+        start: req.range.start,
+        end: req.range.end,
+        ..Default::default()
+    }
+}

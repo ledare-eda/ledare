@@ -492,6 +492,7 @@ fn drawing(found: Placement, cells: Vec<(PlacementMessage, RowCell)>) -> Result<
     state.libraries = held(&request.cells);
     state.modules = held(&request.modules);
     state.subcells = held(&request.subcells);
+    state.child_interfaces = held(&request.child_interfaces);
     for counted in [&fingers, &strips, &plates, &diodes] {
         for (device, count) in by_name(counted).entries() {
             drawing

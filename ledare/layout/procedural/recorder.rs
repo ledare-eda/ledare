@@ -8,9 +8,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::{EnumValue, MessageField};
 use expansion_rust_proto::ledare::stick::{
-    AxisHeight, CellPinPairs, Expanded, FillExclusion, FrameFill, FrameIndex, Meeting, Origin,
-    PassedPin, RowPair, UnpairedPin,
+    AuthoredInterface, AxisHeight, CellPinPairs, Expanded, FillExclusion, FrameFill, FrameIndex,
+    Meeting, Origin, PassedPin, RowPair, UnpairedPin,
 };
+use lowering_rust_proto::ledare::lowering::BoundLine;
 use parameters_rust_proto::ledare::EdgePin;
 use placed_rust_proto::ledare::rows::Rows;
 use placed_rust_proto::ledare::rows::contact;
@@ -331,6 +332,19 @@ pub(crate) struct Recorder {
     /// only for `mirror_y` evidence and [`Recorder::top_to_bottom_axes`]
     /// populates `AxisHeight.images` only from `mirror_y` pairs.
     pub images: Vec<(usize, usize, bool)>,
+    /// Tracked single-use interface declarations (`port`, `abut`, `connect`,
+    /// `line_at`) constructed during execution.
+    pub interface_decls: Vec<crate::interface::TrackedDecl>,
+    /// Constructed `interface(...)` records, referenced by `InterfaceValue.id`.
+    pub interfaces: Vec<crate::interface::RecordedInterface>,
+    /// Local `statement(line_at(...))` calls `(decl_id, statement_place)`.
+    pub local_line_statements: Vec<(usize, Place)>,
+    /// `InterfaceValue.id` returned from `layout()`, if any.
+    pub returned_interface: Option<usize>,
+    /// Resolved authored interface emitted by `interface::finalize`.
+    pub authored_interface: Option<AuthoredInterface>,
+    /// Lowering `BoundLine` constraints emitted by `interface::finalize`.
+    pub bound_lines: Vec<BoundLine>,
 }
 
 /// A frame of rows as `frame` declared it, which states nothing until
@@ -422,6 +436,12 @@ impl Recorder {
             cell_pin_pairs: Vec::new(),
             frames: Vec::new(),
             images: Vec::new(),
+            interface_decls: Vec::new(),
+            interfaces: Vec::new(),
+            local_line_statements: Vec::new(),
+            returned_interface: None,
+            authored_interface: None,
+            bound_lines: Vec::new(),
         }
     }
 
@@ -646,6 +666,10 @@ impl Recorder {
                 frames: placed.frames,
                 unpaired: self.unpaired,
                 cell_pin_pairs: self.cell_pin_pairs,
+                authored_interface: self
+                    .authored_interface
+                    .map_or_else(MessageField::none, MessageField::some),
+                bound_lines: self.bound_lines,
                 ..Default::default()
             },
         }

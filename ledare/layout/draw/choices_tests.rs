@@ -395,4 +395,139 @@ fn split_contacts_handles_mirrored_rooms_labels_existing_filters_and_edge_cases(
         strip_filter_args("without = [\"X1.d\"], of = cells, net = \"fb\""),
         "of = cells, net = \"fb\""
     );
+    assert_eq!(
+        strip_filter_args("cells, \"vdd\", only_sites = [\"left\", \"right\"]"),
+        "cells, \"vdd\""
+    );
+    assert_eq!(
+        strip_filter_args("cells, \"vdd\", without_sites = [\"mid\"]"),
+        "cells, \"vdd\""
+    );
+}
+
+fn origin_site(
+    text: &str,
+    written: &str,
+    name: &str,
+    pin: &str,
+    site_key: &str,
+    optional_site: bool,
+    pin_default_sites: u32,
+) -> Origin {
+    let base = origin(text, written);
+    Origin {
+        name: name.into(),
+        pin: pin.into(),
+        site_key: site_key.into(),
+        optional_site,
+        pin_default_sites,
+        ..base
+    }
+}
+
+#[test]
+fn split_contacts_suggests_least_specific_exact_site_filters() {
+    // 1. Two default sites of one pin split across ways -> must emit explicit
+    //    `site("X1.vdd", "left")` and `site("X1.vdd", "right")` filters.
+    let text = "wire(\"vdd\", contacts(cells, \"vdd\"), layer = \"m2\")\n";
+    let expanded = Expanded {
+        provenance: vec![
+            origin_site(
+                text,
+                "contacts(cells, \"vdd\")",
+                "v_l",
+                "X1.vdd",
+                "left",
+                false,
+                2,
+            ),
+            origin_site(
+                text,
+                "contacts(cells, \"vdd\")",
+                "v_r",
+                "X1.vdd",
+                "right",
+                false,
+                2,
+            ),
+        ],
+        ..Default::default()
+    };
+    let choices = Choices {
+        rooms: vec![
+            room_taken(cut_choice::Way::Y, &["v_l"]),
+            room_taken(cut_choice::Way::ONE_CUT, &["v_r"]),
+        ],
+        ..Default::default()
+    };
+    let found = reported(&choices, &expanded, "s.stk", text.as_bytes(), "").expect("reported");
+    assert_eq!(
+        found.rooms[0].vias[0].join,
+        "contacts(cells, \"vdd\", only = [site(\"X1.vdd\", \"left\")], cuts = \"two_y\")"
+    );
+    assert_eq!(
+        found.rooms[1].vias[0].join,
+        "contacts(cells, \"vdd\", only = [site(\"X1.vdd\", \"right\")], cuts = \"one\")"
+    );
+
+    // 2. When one room holds ALL default sites of X1.vdd (2 of 2, no optional),
+    //    collapse to bare "X1.vdd", while another room holding X2.vdd's single
+    //    default site (1 of 1) plus an optional site emits bare "X2.vdd" plus
+    //    explicit `site("X2.vdd", "probe")`.
+    let text2 =
+        "contacts(cells, \"vdd\", only = [\"X1.vdd\", \"X2.vdd\", site(\"X2.vdd\", \"probe\")])\n";
+    let expanded2 = Expanded {
+        provenance: vec![
+            origin_site(text2, text2.trim(), "x1_a", "X1.vdd", "a", false, 2),
+            origin_site(text2, text2.trim(), "x1_b", "X1.vdd", "b", false, 2),
+            origin_site(text2, text2.trim(), "x2_a", "X2.vdd", "a", false, 1),
+            origin_site(text2, text2.trim(), "x2_p", "X2.vdd", "probe", true, 1),
+        ],
+        ..Default::default()
+    };
+    let choices2 = Choices {
+        rooms: vec![
+            room_taken(cut_choice::Way::Y, &["x1_a", "x1_b"]),
+            room_taken(cut_choice::Way::ONE_CUT, &["x2_a", "x2_p"]),
+        ],
+        ..Default::default()
+    };
+    let found2 = reported(&choices2, &expanded2, "s2.stk", text2.as_bytes(), "").expect("reported");
+    assert_eq!(
+        found2.rooms[0].vias[0].join,
+        "contacts(cells, \"vdd\", only = [\"X1.vdd\"], cuts = \"two_y\")"
+    );
+    assert_eq!(
+        found2.rooms[1].vias[0].join,
+        "contacts(cells, \"vdd\", only = [\"X2.vdd\", site(\"X2.vdd\", \"probe\")], cuts = \"one\")"
+    );
+
+    // 3. Original `without_sites = ["b"]` filtered out X1.vdd's "b" site (1 of 2
+    //    default sites present), so the room containing only "a" must keep
+    //    `site("X1.vdd", "a")` rather than widening to bare `"X1.vdd"` (which
+    //    would reintroduce excluded `"b"`).
+    let text3 = "contacts(cells, \"vdd\", without_sites = [\"b\"])\n";
+    let expanded3 = Expanded {
+        provenance: vec![
+            origin_site(text3, text3.trim(), "x1_a", "X1.vdd", "a", false, 2),
+            origin_site(text3, text3.trim(), "x2_a", "X2.vdd", "a", false, 2),
+        ],
+        ..Default::default()
+    };
+    let choices3 = Choices {
+        rooms: vec![
+            room_taken(cut_choice::Way::Y, &["x1_a"]),
+            room_taken(cut_choice::Way::ONE_CUT, &["x2_a"]),
+        ],
+        ..Default::default()
+    };
+    let found3 = reported(&choices3, &expanded3, "s3.stk", text3.as_bytes(), "").expect("reported");
+    assert_eq!(
+        found3.rooms[0].vias[0].join,
+        "contacts(cells, \"vdd\", only = [site(\"X1.vdd\", \"a\")], cuts = \"two_y\")"
+    );
+    assert_eq!(
+        found3.rooms[1].vias[0].join,
+        "contacts(cells, \"vdd\", only = [site(\"X2.vdd\", \"a\")], cuts = \"one\")"
+    );
 }

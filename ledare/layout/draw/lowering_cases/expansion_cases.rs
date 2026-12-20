@@ -1234,6 +1234,7 @@ impl PlacedFixture {
             modules: !child_libs.is_empty(),
             cells: child_libs,
             subcells: Vec::new(),
+            ..Default::default()
         };
         let found = rows_placing::placement(
             &rows_placing::Inputs {
@@ -1503,6 +1504,7 @@ impl LoweredFixture {
             modules: !child_libs.is_empty(),
             cells: child_libs,
             subcells: inputs.subcells.clone(),
+            ..Default::default()
         };
         let found = rows_placing::placement(
             &rows_placing::Inputs {

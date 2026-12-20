@@ -883,6 +883,126 @@ fn cells(
             )?;
         }
     }
+    if let Some(authored) = expanded.authored_interface.as_option() {
+        let mut copied: HashSet<(String, String)> = HashSet::new();
+        for authored_port in &authored.ports {
+            for authored_site in &authored_port.sites {
+                for leaf in &authored_site.leaves {
+                    let Some(
+                        expansion_rust_proto::ledare::stick::authored_access_leaf::Kind::ChildSite(
+                            cs,
+                        ),
+                    ) = &leaf.kind
+                    else {
+                        continue;
+                    };
+                    if !copied.insert((authored_port.name.clone(), cs.contact.clone())) {
+                        continue;
+                    }
+                    let found = placing
+                        .contacts
+                        .get(cs.contact.as_str())
+                        .copied()
+                        .ok_or_else(|| {
+                            Refusal::raised_as(
+                                "RowsError",
+                                format!(
+                                    "no row of this placement has contact {}",
+                                    ledare_literals::quoted(&cs.contact)
+                                ),
+                            )
+                        })?;
+                    let instance = if !cs.instance.is_empty() {
+                        cs.instance.clone()
+                    } else if let Some(inst) = placing.instance(&cs.contact) {
+                        inst.to_string()
+                    } else {
+                        found.device.clone()
+                    };
+                    let child_port = if !cs.child_port.is_empty() {
+                        cs.child_port.clone()
+                    } else if !found.terminal.is_empty() {
+                        found.terminal.clone()
+                    } else {
+                        authored_port.name.clone()
+                    };
+                    let base_shape = pins_of
+                        .get(cs.contact.as_str())
+                        .map(|s| (*s).clone())
+                        .or_else(|| found.shape.as_option().cloned())
+                        .unwrap_or_default();
+                    let layer = base_shape.layer.clone();
+                    let slab_rects: Vec<Rect> = if found.checked_site
+                        && let Some(proto_reg) = found.site_region.as_option()
+                        && let Ok(reg) =
+                            physical_interface::Region::from_proto_normalized(proto_reg)
+                        && !reg.is_empty()
+                    {
+                        reg.rects().to_vec()
+                    } else {
+                        vec![cell_tree::rect(base_shape.rect.as_option())]
+                    };
+                    let drawer_scope = drawer(&subcells.scopes, &instance, &found.scope);
+                    let is_subcell = subcells.scopes.contains_key(&instance)
+                        || inputs
+                            .subcells
+                            .iter()
+                            .any(|s| s.part.as_option().is_some_and(|p| p.name == instance));
+                    for slab_rect in slab_rects {
+                        let slab_shape = Shape {
+                            layer: layer.clone(),
+                            net: authored_port.name.clone(),
+                            rect: buffa::MessageField::some(cell_rust_proto::ledare::Rect {
+                                x0: slab_rect.x0,
+                                y0: slab_rect.y0,
+                                x1: slab_rect.x1,
+                                y1: slab_rect.y1,
+                                ..Default::default()
+                            }),
+                            ..Default::default()
+                        };
+                        let child_pin_index = if is_subcell {
+                            resolve_subcell_pin_index(
+                                drawing,
+                                &subcells.pins,
+                                &placing,
+                                &cs.contact,
+                                &instance,
+                                &child_port,
+                                &layer,
+                                &slab_rect,
+                            )
+                        } else {
+                            None
+                        };
+                        let forwarded = forwarded_child_sites(
+                            drawing,
+                            inputs,
+                            module,
+                            &instance,
+                            &child_port,
+                            &found.scope,
+                            &layer,
+                            &slab_rect,
+                            is_subcell,
+                            child_pin_index,
+                        );
+                        pass_pin(
+                            drawing,
+                            inputs,
+                            module,
+                            &slab_shape,
+                            drawer_scope.clone(),
+                            &authored_port.name,
+                            &instance,
+                            &child_port,
+                            &forwarded,
+                        )?;
+                    }
+                }
+            }
+        }
+    }
     met(drawing, inputs, expanded, said, rows)?;
     for excluded in &expanded.fill_exclusions {
         exclude_fill(

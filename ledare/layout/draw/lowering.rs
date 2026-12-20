@@ -231,6 +231,9 @@ pub fn lowered(
     let snapshot = snapshot(drawing, inputs, module, &placed, &given)?;
     withins(&graph)?;
     let mut first = request::first(&snapshot, &graph);
+    if !expanded.bound_lines.is_empty() {
+        first.placed.get_or_insert_default().bound_lines = expanded.bound_lines.clone();
+    }
     if let Some(parts) = parts_message(expanded, said) {
         *first.parts.get_or_insert_default() = parts;
     }
@@ -1558,6 +1561,7 @@ fn place_again(
     request.cells = decoded(&rows_state.libraries)?;
     request.modules = decoded(&rows_state.modules)?;
     request.subcells = decoded(&rows_state.subcells)?;
+    request.child_interfaces = decoded(&rows_state.child_interfaces)?;
     request.units = rows_inputs::own_units(module, inputs.part.as_ref(), &request.subcells);
     request.untaken = rows_state.untaken.clone();
     request.script =

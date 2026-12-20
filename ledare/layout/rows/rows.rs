@@ -167,6 +167,8 @@ impl std::error::Error for Error {}
 #[cfg(test)]
 #[path = "fixtures_tests.rs"]
 pub(crate) mod fixtures;
+#[cfg(test)]
+mod interface_tests;
 
 pub type Result<T> = std::result::Result<T, Error>;
 

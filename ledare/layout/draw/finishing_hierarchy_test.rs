@@ -285,6 +285,7 @@ fn placed_parent_with_pass_through(
             cells: vec![child_library.clone()],
             modules: true,
             subcells: Vec::new(),
+            ..Default::default()
         },
     )
     .expect("place real child row");
@@ -699,6 +700,7 @@ fn place_merged_ports_parent(
             cells: vec![child_library.clone()],
             modules: true,
             subcells: Vec::new(),
+            ..Default::default()
         },
     )
     .expect("place child row");

@@ -629,6 +629,7 @@ fn place_with_children(
             cells: carried_cells,
             modules: true,
             subcells: Vec::new(),
+            ..Default::default()
         },
     )
     .expect("place_with_children placement");

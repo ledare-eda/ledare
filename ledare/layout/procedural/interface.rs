@@ -1,0 +1,2915 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Explicit physical interface authoring, single-use declaration tracking,
+//! placed child site handles, unions, and line operations for procedural
+//! layout scripts.
+//!
+//! Populates the exact same `Expanded.authored_interface` and
+//! `Expanded.bound_lines` protobuf messages as Stick expansion so downstream
+//! lowering, region assembly, landmark evaluation, `line_at` checking, and
+//! `PhysicalInterface` emission share one pipeline.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+use std::sync::Arc;
+
+use allocative::Allocative;
+use buffa::{EnumValue, MessageField};
+use cell_rust_proto::ledare::Rect;
+use circuit_references::Leaf;
+use expansion_rust_proto::ledare::stick::{
+    AuthoredAccessLeaf, AuthoredChildLandmark, AuthoredChildSite, AuthoredConnect,
+    AuthoredInterface, AuthoredLandmark, AuthoredLine, AuthoredLineAt, AuthoredLineMidpoint,
+    AuthoredLineSource, AuthoredPort, AuthoredRail, AuthoredSegments, AuthoredSite,
+    AuthoredSiteKeys, authored_access_leaf, authored_connect, authored_line, authored_line_source,
+};
+use graph_rust_proto::ledare::routing::{Export, correspondence};
+use lowering_rust_proto::ledare::lowering::{
+    BoundLine, LineAxis, LineMidpoint, LineTerm, MirrorAxis, MirrorSource, PlacedLine, bound_line,
+    line_term, mirror_source,
+};
+use physical_interface_rust_proto::ledare::Axis as ProtoAxis;
+use placed_rust_proto::ledare::rows::contact::Kind as ContactKind;
+use placed_rust_proto::ledare::rows::{Contact, Row, Rows};
+use procedural_host::{
+    Call, Diagnostic, Keywords, Place, described, known_keywords, no_keywords, str_of, strs,
+};
+use rows::declarations::CellRow;
+use rows::native::Native;
+use starlark::environment::{GlobalsBuilder, MethodsBuilder};
+use starlark::eval::Evaluator;
+use starlark::starlark_module;
+use starlark::starlark_simple_value;
+use starlark::values::dict::{AllocDict, DictRef};
+use starlark::values::list::{AllocList, ListRef};
+use starlark::values::structs::AllocStruct;
+use starlark::values::tuple::UnpackTuple;
+use starlark::values::{
+    Heap, NoSerialize, ProvidesStaticType, StarlarkPagablePanic, StarlarkValue, Value,
+    starlark_value,
+};
+
+use crate::handles::{SegmentValue, TerminalValue, thing_of};
+use crate::host::{Inputs, Layout};
+use crate::recorder::Recorder;
+use crate::rows::rect_value;
+use crate::things::{Kind as ThingKind, Thing, Way};
+use crate::values::{RowValue, SubcellValue};
+use crate::words::{int_of, layout_call};
+
+// ---------------------------------------------------------------------------
+// Starlark values for placed rows, instances, ports, sites, filters, access,
+// lines, and tracked interface declarations.
+// ---------------------------------------------------------------------------
+
+/// `site("X1.vdd", "top")` reference used in `only` / `without` pin filters.
+#[derive(Clone, Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
+#[allocative(skip)]
+pub(crate) struct SiteRefValue {
+    pub device: String,
+    pub terminal: String,
+    pub site: Option<String>,
+}
+
+starlark_simple_value!(SiteRefValue);
+
+impl fmt::Display for SiteRefValue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.site {
+            Some(key) => write!(f, "site(\"{}.{}\", {:?})", self.device, self.terminal, key),
+            None => write!(f, "site(\"{}.{}\")", self.device, self.terminal),
+        }
+    }
+}
+
+#[starlark_value(type = "site_ref")]
+impl<'v> StarlarkValue<'v> for SiteRefValue {}
+
+/// Placed site handle returned by `placed.instance("X").port("p").site([key])`
+/// or `.sites`.
+#[derive(Clone, Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
+#[allocative(skip)]
+pub(crate) struct PlacedSiteValue {
+    pub contact: String,
+    pub row: String,
+    pub instance: String,
+    pub port: String,
+    pub site_key: String,
+    pub net: String,
+    pub layer: String,
+    pub rect: Rect,
+    pub optional: bool,
+    pub is_rectangle: bool,
+    pub site_orientation: ProtoAxis,
+}
+
+starlark_simple_value!(PlacedSiteValue);
+
+impl fmt::Display for PlacedSiteValue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.site_key.is_empty() {
+            write!(f, "<site {}.{}>", self.instance, self.port)
+        } else {
+            write!(
+                f,
+                "<site {}.{} {:?}>",
+                self.instance, self.port, self.site_key
+            )
+        }
+    }
+}
+
+#[starlark_value(type = "placed_site")]
+impl<'v> StarlarkValue<'v> for PlacedSiteValue {
+    fn get_attr(&self, attribute: &str, heap: Heap<'v>) -> Option<Value<'v>> {
+        Some(match attribute {
+            "name" => heap.alloc(self.contact.as_str()),
+            "instance" => heap.alloc(self.instance.as_str()),
+            "port" => heap.alloc(self.port.as_str()),
+            "site_key" => heap.alloc(self.site_key.as_str()),
+            "net" => heap.alloc(self.net.as_str()),
+            "layer" => heap.alloc(self.layer.as_str()),
+            "rect" => rect_value(&self.rect, heap),
+            "optional" => Value::new_bool(self.optional),
+            _ => return None,
+        })
+    }
+
+    fn has_attr(&self, attribute: &str, _heap: Heap<'v>) -> bool {
+        matches!(
+            attribute,
+            "name" | "instance" | "port" | "site_key" | "net" | "layer" | "rect" | "optional"
+        )
+    }
+
+    fn dir_attr(&self) -> Vec<String> {
+        [
+            "name", "instance", "port", "site_key", "net", "layer", "rect", "optional",
+        ]
+        .iter()
+        .map(|s| (*s).to_string())
+        .collect()
+    }
+}
+
+/// Placed port handle returned by `placed.instance("X").port("p")`.
+#[derive(Clone, Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
+#[allocative(skip)]
+pub(crate) struct PlacedPortValue {
+    pub instance: String,
+    pub port: String,
+    pub net: String,
+    pub sites: Vec<PlacedSiteValue>,
+}
+
+starlark_simple_value!(PlacedPortValue);
+
+impl fmt::Display for PlacedPortValue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "<placed port {}.{}>", self.instance, self.port)
+    }
+}
+
+#[starlark_value(type = "placed_port")]
+impl<'v> StarlarkValue<'v> for PlacedPortValue {
+    fn get_methods() -> Option<&'static starlark::environment::Methods> {
+        Some(PLACED_PORT_METHODS.methods())
+    }
+}
+
+#[starlark_module]
+fn placed_port_methods(builder: &mut MethodsBuilder) {
+    #[starlark(attribute)]
+    fn name(this: &PlacedPortValue) -> starlark::Result<String> {
+        Ok(this.port.clone())
+    }
+
+    #[starlark(attribute)]
+    fn net(this: &PlacedPortValue) -> starlark::Result<String> {
+        Ok(this.net.clone())
+    }
+
+    #[starlark(attribute)]
+    fn sites<'v>(this: &PlacedPortValue, heap: Heap<'v>) -> starlark::Result<Value<'v>> {
+        let items: Vec<Value<'v>> = this.sites.iter().cloned().map(|s| heap.alloc(s)).collect();
+        Ok(heap.alloc(AllocList(items)))
+    }
+
+    /// Return the sole site (no argument) or the site named `key`.
+    fn site<'v>(
+        #[starlark(this)] this: &PlacedPortValue,
+        #[starlark(args)] args: UnpackTuple<Value<'v>>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = Call::new(eval);
+        no_keywords(&call, "site", kwargs)?;
+        let avail = || -> String {
+            let names: Vec<String> = this
+                .sites
+                .iter()
+                .map(|s| {
+                    if s.site_key.is_empty() {
+                        "<unnamed>".to_string()
+                    } else {
+                        format!("{:?}", s.site_key)
+                    }
+                })
+                .collect();
+            names.join(", ")
+        };
+        match args.items.as_slice() {
+            [] => match this.sites.as_slice() {
+                [only] => Ok(eval.heap().alloc(only.clone())),
+                [] => Err(call.fail(format!(
+                    "`{}.{}` has no placed sites",
+                    this.instance, this.port
+                ))),
+                _ => Err(call.fail(format!(
+                    "`{}.{}.site()` is ambiguous across {} sites ({}); pass a site key explicitly",
+                    this.instance,
+                    this.port,
+                    this.sites.len(),
+                    avail()
+                ))),
+            },
+            [key_val] => {
+                let key = str_of(&call, "key", *key_val, "a site name, a str")?;
+                match this.sites.iter().find(|s| s.site_key == key) {
+                    Some(found) => Ok(eval.heap().alloc(found.clone())),
+                    None => Err(call.fail(format!(
+                        "`{}.{}.site({key:?})` names unknown site {key:?} (available sites: {})",
+                        this.instance,
+                        this.port,
+                        avail()
+                    ))),
+                }
+            }
+            _ => Err(call.fail("`site` takes at most one positional argument, the site key")),
+        }
+    }
+}
+
+starlark::methods_static!(pub(crate) PLACED_PORT_METHODS = placed_port_methods);
+
+/// Placed direct schematic instance handle returned by `placed.instance("X")`.
+#[derive(Clone, Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
+#[allocative(skip)]
+pub(crate) struct PlacedInstanceValue {
+    pub instance: String,
+    pub ports: Vec<PlacedPortValue>,
+}
+
+starlark_simple_value!(PlacedInstanceValue);
+
+impl fmt::Display for PlacedInstanceValue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "<placed instance {}>", self.instance)
+    }
+}
+
+#[starlark_value(type = "placed_instance")]
+impl<'v> StarlarkValue<'v> for PlacedInstanceValue {
+    fn get_methods() -> Option<&'static starlark::environment::Methods> {
+        Some(PLACED_INSTANCE_METHODS.methods())
+    }
+}
+
+#[starlark_module]
+fn placed_instance_methods(builder: &mut MethodsBuilder) {
+    #[starlark(attribute)]
+    fn name(this: &PlacedInstanceValue) -> starlark::Result<String> {
+        Ok(this.instance.clone())
+    }
+
+    /// Look up placed port `name` on this placed instance.
+    fn port<'v>(
+        #[starlark(this)] this: &PlacedInstanceValue,
+        #[starlark(require = pos)] name: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = Call::new(eval);
+        no_keywords(&call, "port", kwargs)?;
+        let port_name = str_of(&call, "name", name, "a port name, a str")?;
+        if let Some(found) = this.ports.iter().find(|p| p.port == port_name) {
+            return Ok(eval.heap().alloc(found.clone()));
+        }
+        let avail: Vec<String> = this.ports.iter().map(|p| format!("{:?}", p.port)).collect();
+        Err(call.fail(format!(
+            "placed instance `{}` has no port {port_name:?} (available ports: {})",
+            this.instance,
+            if avail.is_empty() {
+                "none".to_string()
+            } else {
+                avail.join(", ")
+            }
+        )))
+    }
+}
+
+starlark::methods_static!(pub(crate) PLACED_INSTANCE_METHODS = placed_instance_methods);
+
+/// Return value of `place_rows(...)`: exposes both legacy `.pins` dict and
+/// `.instance("X")` for placed direct schematic instances.
+#[derive(Clone, Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
+#[allocative(skip)]
+pub(crate) struct PlacedRowsValue {
+    pub rows: Rows,
+    pub direct_instances: BTreeSet<String>,
+}
+
+starlark_simple_value!(PlacedRowsValue);
+
+impl fmt::Display for PlacedRowsValue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "<placed rows ({} rows)>", self.rows.rows.len())
+    }
+}
+
+#[starlark_value(type = "placed_rows")]
+impl<'v> StarlarkValue<'v> for PlacedRowsValue {
+    fn get_methods() -> Option<&'static starlark::environment::Methods> {
+        Some(PLACED_ROWS_METHODS.methods())
+    }
+}
+
+fn site_value_from_contact(row: &Row, c: &Contact) -> PlacedSiteValue {
+    let shape = c.shape.as_option().cloned().unwrap_or_default();
+    let rect = shape.rect.as_option().cloned().unwrap_or_default();
+    let is_rectangle = if c.checked_site {
+        c.site_region
+            .as_option()
+            .and_then(|r| physical_interface::Region::from_proto_normalized(r).ok())
+            .map(|r| r.is_rectangle())
+            .unwrap_or(true)
+    } else {
+        true
+    };
+    let site_orientation = c
+        .site_orientation
+        .as_known()
+        .unwrap_or(ProtoAxis::AXIS_UNSPECIFIED);
+    PlacedSiteValue {
+        contact: c.name.clone(),
+        row: row.name.clone(),
+        instance: c.device.clone(),
+        port: c.terminal.clone(),
+        site_key: c.site_key.clone(),
+        net: shape.net,
+        layer: shape.layer,
+        rect,
+        optional: c.optional_site,
+        is_rectangle,
+        site_orientation,
+    }
+}
+
+#[starlark_module]
+fn placed_rows_methods(builder: &mut MethodsBuilder) {
+    /// Legacy `.pins` dict: every placed pin by name with `{name, net, layer, rect}`.
+    #[starlark(attribute)]
+    fn pins<'v>(this: &PlacedRowsValue, heap: Heap<'v>) -> starlark::Result<Value<'v>> {
+        let entries = this.rows.pins.iter().map(|pin| {
+            let shape = pin.shape.as_option().cloned().unwrap_or_default();
+            let rect = shape.rect.as_option().cloned().unwrap_or_default();
+            let value = heap.alloc(AllocStruct([
+                ("name", heap.alloc(pin.name.as_str())),
+                ("net", heap.alloc(shape.net.as_str())),
+                ("layer", heap.alloc(shape.layer.as_str())),
+                ("rect", rect_value(&rect, heap)),
+            ]));
+            (heap.alloc(pin.name.as_str()), value)
+        });
+        Ok(heap.alloc(AllocDict(entries)))
+    }
+
+    /// Look up a uniquely placed direct schematic instance by name.
+    fn instance<'v>(
+        #[starlark(this)] this: &PlacedRowsValue,
+        #[starlark(require = pos)] name: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = Call::new(eval);
+        no_keywords(&call, "instance", kwargs)?;
+        let inst_name = str_of(
+            &call,
+            "name",
+            name,
+            "a direct schematic instance name, a str",
+        )?;
+        if !this.direct_instances.contains(inst_name) {
+            return Err(call.fail(format!(
+                "`placed.instance({inst_name:?})`: {inst_name:?} is not a direct schematic \
+                 instance of this block (strings are reserved for direct schematic instances)"
+            )));
+        }
+        // Search `placed_instances` first (preserving authored port and site order).
+        let mut matches: Vec<(
+            &Row,
+            Option<&placed_rust_proto::ledare::rows::PlacedInstance>,
+        )> = Vec::new();
+        for row in &this.rows.rows {
+            if let Some(pi) = row
+                .placed_instances
+                .iter()
+                .find(|p| p.instance == inst_name)
+            {
+                matches.push((row, Some(pi)));
+            } else if row.contacts.iter().any(|c| c.device == inst_name) {
+                matches.push((row, None));
+            }
+        }
+        match matches.as_slice() {
+            [] => Err(call.fail(format!(
+                "`placed.instance({inst_name:?})`: instance {inst_name:?} is not placed in any row"
+            ))),
+            [(row, Some(pi))] => {
+                let mut ports = Vec::with_capacity(pi.ports.len());
+                for p in &pi.ports {
+                    let sites: Vec<PlacedSiteValue> = p
+                        .contacts
+                        .iter()
+                        .filter_map(|cname| row.contacts.iter().find(|c| c.name == *cname))
+                        .map(|c| site_value_from_contact(row, c))
+                        .collect();
+                    ports.push(PlacedPortValue {
+                        instance: inst_name.to_string(),
+                        port: p.name.clone(),
+                        net: p.parent_net.clone(),
+                        sites,
+                    });
+                }
+                Ok(eval.heap().alloc(PlacedInstanceValue {
+                    instance: inst_name.to_string(),
+                    ports,
+                }))
+            }
+            [(row, None)] => {
+                // Unchecked child without `placed_instances`: group contacts by port.
+                let mut by_port: BTreeMap<&str, Vec<&Contact>> = BTreeMap::new();
+                for c in &row.contacts {
+                    if c.device == inst_name
+                        && matches!(
+                            c.kind.as_known(),
+                            Some(ContactKind::TERMINAL | ContactKind::RAIL)
+                        )
+                    {
+                        by_port.entry(c.terminal.as_str()).or_default().push(c);
+                    }
+                }
+                let ports = by_port
+                    .into_iter()
+                    .map(|(port, cs)| {
+                        let net = cs
+                            .first()
+                            .and_then(|c| c.shape.as_option())
+                            .map(|s| s.net.clone())
+                            .unwrap_or_default();
+                        let sites = cs
+                            .into_iter()
+                            .map(|c| site_value_from_contact(row, c))
+                            .collect();
+                        PlacedPortValue {
+                            instance: inst_name.to_string(),
+                            port: port.to_string(),
+                            net,
+                            sites,
+                        }
+                    })
+                    .collect();
+                Ok(eval.heap().alloc(PlacedInstanceValue {
+                    instance: inst_name.to_string(),
+                    ports,
+                }))
+            }
+            _ => Err(call.fail(format!(
+                "`placed.instance({inst_name:?})`: instance {inst_name:?} appears in more than \
+                 one placed row"
+            ))),
+        }
+    }
+}
+
+starlark::methods_static!(pub(crate) PLACED_ROWS_METHODS = placed_rows_methods);
+
+/// Access leaf recorded by `port(...)`, `run(...)`, or `union(...)`.
+#[derive(Clone, Debug)]
+pub(crate) enum ScriptAccessLeaf {
+    Segment {
+        thing: Arc<Thing>,
+        expand_whole_run: bool,
+        place: Place,
+    },
+    Rail {
+        row: String,
+        place: Place,
+    },
+    ChildSite {
+        site: Box<PlacedSiteValue>,
+        place: Place,
+    },
+    PinNode {
+        thing: Arc<Thing>,
+        place: Place,
+    },
+}
+
+/// Starlark value returned by `run(piece)`.
+#[derive(Clone, Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
+#[allocative(skip)]
+pub(crate) struct RunAccessValue {
+    pub thing: Arc<Thing>,
+    pub place: Place,
+}
+
+starlark_simple_value!(RunAccessValue);
+
+impl fmt::Display for RunAccessValue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "run({})", self.thing.name)
+    }
+}
+
+#[starlark_value(type = "run_access")]
+impl<'v> StarlarkValue<'v> for RunAccessValue {}
+
+/// Starlark value returned by `union(a, b, *more)`.
+#[derive(Clone, Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
+#[allocative(skip)]
+pub(crate) struct UnionAccessValue {
+    pub leaves: Vec<ScriptAccessLeaf>,
+}
+
+starlark_simple_value!(UnionAccessValue);
+
+impl fmt::Display for UnionAccessValue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "<union of {} leaves>", self.leaves.len())
+    }
+}
+
+#[starlark_value(type = "union_access")]
+impl<'v> StarlarkValue<'v> for UnionAccessValue {}
+
+/// One source of `midline(...)` in a script.
+#[derive(Clone, Debug)]
+pub(crate) enum ScriptMidlineSource {
+    Segment {
+        thing: Arc<Thing>,
+        expand_whole_run: bool,
+    },
+    Rail {
+        row: String,
+    },
+    ChildSite {
+        site: Box<PlacedSiteValue>,
+    },
+}
+
+/// Target of `landmark_of(target, name)` in a script.
+#[derive(Clone, Debug)]
+pub(crate) enum ScriptLandmarkTarget {
+    Instance(String),
+    Subcell(String),
+}
+
+/// Line expression value (shareable across multiple consumers).
+#[derive(Clone, Debug)]
+pub(crate) enum ScriptLine {
+    Axis {
+        correspondence: String,
+        place: Place,
+    },
+    Midline {
+        first: Box<ScriptMidlineSource>,
+        second: Option<Box<ScriptMidlineSource>>,
+        place: Place,
+    },
+    Landmark {
+        name: String,
+        place: Place,
+    },
+    LandmarkOf {
+        target: ScriptLandmarkTarget,
+        name: String,
+        place: Place,
+    },
+}
+
+/// Starlark value representing a shareable line expression.
+#[derive(Clone, Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
+#[allocative(skip)]
+pub(crate) struct LineValue(pub ScriptLine);
+
+starlark_simple_value!(LineValue);
+
+impl fmt::Display for LineValue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.0 {
+            ScriptLine::Axis { correspondence, .. } => write!(f, "axis({correspondence:?})"),
+            ScriptLine::Midline { second: None, .. } => write!(f, "midline(...)"),
+            ScriptLine::Midline {
+                second: Some(_), ..
+            } => write!(f, "midline(..., ...)"),
+            ScriptLine::Landmark { name, .. } => write!(f, "landmark({name:?})"),
+            ScriptLine::LandmarkOf { target, name, .. } => match target {
+                ScriptLandmarkTarget::Instance(i) => write!(f, "landmark_of({i:?}, {name:?})"),
+                ScriptLandmarkTarget::Subcell(s) => write!(f, "landmark_of({s}, {name:?})"),
+            },
+        }
+    }
+}
+
+#[starlark_value(type = "line")]
+impl<'v> StarlarkValue<'v> for LineValue {}
+
+/// Coordinate choice of `line_at(line, x = ... | y = ...)`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ScriptLineCoord {
+    X,
+    Y,
+}
+
+impl ScriptLineCoord {
+    pub fn word(self) -> &'static str {
+        match self {
+            ScriptLineCoord::X => "x",
+            ScriptLineCoord::Y => "y",
+        }
+    }
+}
+
+/// Tracked declaration payload stored in `Recorder.interface_decls`.
+#[derive(Clone, Debug)]
+pub(crate) enum TrackedDeclKind {
+    Port {
+        name: String,
+        named_sites: bool,
+        sites: Vec<(String, Vec<ScriptAccessLeaf>, Place)>,
+        optional_sites: Vec<String>,
+    },
+    Abut {
+        edges: Vec<String>,
+    },
+    Connect {
+        port: String,
+        kind: ScriptConnectKind,
+    },
+    LineAt {
+        line: Box<ScriptLine>,
+        coord: ScriptLineCoord,
+        /// `None` when the script passed `x = None` / `y = None` (inactive).
+        value: Option<i64>,
+    },
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum ScriptConnectKind {
+    AllOf(Vec<String>),
+    AnyOf(Vec<String>),
+    AllSites,
+}
+
+impl ScriptConnectKind {
+    pub fn display_call(&self, port: &str) -> String {
+        match self {
+            ScriptConnectKind::AllOf(keys) => {
+                let items: Vec<String> = keys.iter().map(|s| format!("{s:?}")).collect();
+                format!("connect({port:?}, all_of = [{}])", items.join(", "))
+            }
+            ScriptConnectKind::AnyOf(keys) => {
+                let items: Vec<String> = keys.iter().map(|s| format!("{s:?}")).collect();
+                format!("connect({port:?}, any_of = [{}])", items.join(", "))
+            }
+            ScriptConnectKind::AllSites => format!("connect({port:?}, all_sites = True)"),
+        }
+    }
+}
+
+/// One tracked single-use declaration constructed during script execution.
+#[derive(Clone, Debug)]
+pub(crate) struct TrackedDecl {
+    pub kind: TrackedDeclKind,
+    pub place: Place,
+    pub consumers: Vec<Place>,
+}
+
+impl TrackedDecl {
+    pub fn word(&self) -> &'static str {
+        match &self.kind {
+            TrackedDeclKind::Port { .. } => "port",
+            TrackedDeclKind::Abut { .. } => "abut",
+            TrackedDeclKind::Connect { .. } => "connect",
+            TrackedDeclKind::LineAt { .. } => "line_at",
+        }
+    }
+
+    pub fn is_inactive(&self) -> bool {
+        matches!(self.kind, TrackedDeclKind::LineAt { value: None, .. })
+    }
+}
+
+/// Starlark value representing a tracked single-use declaration (`port`,
+/// `abut`, `connect`, or `line_at`).
+#[derive(Clone, Copy, Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
+#[allocative(skip)]
+pub(crate) struct DeclValue {
+    pub id: usize,
+    pub word: &'static str,
+}
+
+starlark_simple_value!(DeclValue);
+
+impl fmt::Display for DeclValue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "<{} declaration #{}>", self.word, self.id)
+    }
+}
+
+#[starlark_value(type = "declaration")]
+impl<'v> StarlarkValue<'v> for DeclValue {}
+
+/// One constructed `interface(...)` recorded in `Recorder.interfaces`.
+#[derive(Clone, Debug)]
+pub(crate) struct RecordedInterface {
+    pub ports: Vec<usize>,
+    pub landmarks: Vec<(String, ScriptLine, Place)>,
+    pub guarantees: Vec<usize>,
+    pub requires_from_parent: Vec<usize>,
+    pub place: Place,
+}
+
+/// Starlark value returned by `interface(...)`, intended to be returned from
+/// `layout()` or a private subcell drawing function.
+#[derive(Clone, Copy, Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
+#[allocative(skip)]
+pub(crate) struct InterfaceValue {
+    pub id: usize,
+}
+
+starlark_simple_value!(InterfaceValue);
+
+impl fmt::Display for InterfaceValue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "<interface #{}>", self.id)
+    }
+}
+
+#[starlark_value(type = "interface")]
+impl<'v> StarlarkValue<'v> for InterfaceValue {}
+
+// ---------------------------------------------------------------------------
+// Parsing helpers for Starlark builtins
+// ---------------------------------------------------------------------------
+
+fn validate_identifier_key(
+    call: &Call,
+    dict_name: &str,
+    key: Value<'_>,
+) -> starlark::Result<String> {
+    let Some(s) = key.unpack_str() else {
+        return Err(call.fail(format!(
+            "`{dict_name}` key is {}: expected a non-empty identifier str",
+            described(key)
+        )));
+    };
+    if s.is_empty() || !file_format::is_name(s) {
+        return Err(call.fail(format!(
+            "`{dict_name}` key {s:?} is not a valid non-empty identifier"
+        )));
+    }
+    Ok(s.to_string())
+}
+
+fn unpack_access_leaves(
+    call: &Call,
+    argument: &str,
+    value: Value<'_>,
+    recorder: &Recorder,
+    out: &mut Vec<ScriptAccessLeaf>,
+) -> starlark::Result<()> {
+    if let Some(u) = UnionAccessValue::from_value(value) {
+        out.extend(u.leaves.iter().cloned());
+        return Ok(());
+    }
+    if let Some(r) = RunAccessValue::from_value(value) {
+        out.push(ScriptAccessLeaf::Segment {
+            thing: r.thing.clone(),
+            expand_whole_run: true,
+            place: r.place.clone(),
+        });
+        return Ok(());
+    }
+    if let Some(seg) = SegmentValue::from_value(value) {
+        out.push(ScriptAccessLeaf::Segment {
+            thing: seg.0.clone(),
+            expand_whole_run: false,
+            place: call.place.clone(),
+        });
+        return Ok(());
+    }
+    if let Some(site) = PlacedSiteValue::from_value(value) {
+        out.push(ScriptAccessLeaf::ChildSite {
+            site: Box::new(site.clone()),
+            place: call.place.clone(),
+        });
+        return Ok(());
+    }
+    if let Some(row) = RowValue::from_value(value) {
+        let Some(decl) = recorder.rows.get(row.index) else {
+            return Err(call.fail(format!(
+                "`{argument}` references unknown row `{}`",
+                row.name
+            )));
+        };
+        if !matches!(decl.row, Native::Cell(CellRow::Taps(_))) {
+            return Err(call.fail(format!(
+                "`{argument}` is row `{}` ({}), not a `rail(...)`: only tap rails can be used \
+                 directly as access expressions",
+                row.name,
+                crate::cells::row_kind(&decl.row)
+            )));
+        }
+        out.push(ScriptAccessLeaf::Rail {
+            row: row.name.clone(),
+            place: call.place.clone(),
+        });
+        return Ok(());
+    }
+    if let Some(term) = TerminalValue::from_value(value) {
+        out.push(ScriptAccessLeaf::PinNode {
+            thing: term.0.clone(),
+            place: call.place.clone(),
+        });
+        return Ok(());
+    }
+    if let Some(thing) = thing_of(value) {
+        return Err(call.fail(format!(
+            "`{argument}` is the {} `{}`: expected a segment, `run(piece)`, a `rail(...)`, a \
+             placed site handle, a terminal, or `union(...)`",
+            thing.word(),
+            thing.name
+        )));
+    }
+    Err(call.fail(format!(
+        "`{argument}` is {}: expected a segment, `run(piece)`, a `rail(...)`, a placed site \
+         handle, a terminal, or `union(...)`",
+        described(value)
+    )))
+}
+
+fn unpack_midline_source(
+    call: &Call,
+    argument: &str,
+    value: Value<'_>,
+    recorder: &Recorder,
+) -> starlark::Result<ScriptMidlineSource> {
+    if LineValue::from_value(value).is_some() {
+        return Err(call.fail(format!(
+            "`{argument}` is a line expression: nested `midline(...)` is not allowed"
+        )));
+    }
+    if let Some(r) = RunAccessValue::from_value(value) {
+        return Ok(ScriptMidlineSource::Segment {
+            thing: r.thing.clone(),
+            expand_whole_run: true,
+        });
+    }
+    if let Some(seg) = SegmentValue::from_value(value) {
+        return Ok(ScriptMidlineSource::Segment {
+            thing: seg.0.clone(),
+            expand_whole_run: false,
+        });
+    }
+    if let Some(row) = RowValue::from_value(value) {
+        let Some(decl) = recorder.rows.get(row.index) else {
+            return Err(call.fail(format!(
+                "`{argument}` references unknown row `{}`",
+                row.name
+            )));
+        };
+        if !matches!(decl.row, Native::Cell(CellRow::Taps(_))) {
+            return Err(call.fail(format!(
+                "`{argument}` is row `{}` ({}), not a `rail(...)`: `midline` accepts segments, \
+                 rails, or directed placed sites",
+                row.name,
+                crate::cells::row_kind(&decl.row)
+            )));
+        }
+        return Ok(ScriptMidlineSource::Rail {
+            row: row.name.clone(),
+        });
+    }
+    if let Some(site) = PlacedSiteValue::from_value(value) {
+        if site.site_orientation == ProtoAxis::AXIS_UNSPECIFIED {
+            return Err(call.fail(format!(
+                "`midline` cannot derive a centreline from undirected or bent site {site}: \
+                 publish a named landmark on the child block and reference it with \
+                 `landmark_of({:?}, \"<landmark>\")`",
+                site.instance
+            )));
+        }
+        return Ok(ScriptMidlineSource::ChildSite {
+            site: Box::new(site.clone()),
+        });
+    }
+    Err(call.fail(format!(
+        "`{argument}` is {}: `midline` takes a segment, `run(piece)`, a `rail(...)`, or a \
+         directed placed site",
+        described(value)
+    )))
+}
+
+// ---------------------------------------------------------------------------
+// Starlark builtins for physical interfaces, unions, site refs, and line ops
+// ---------------------------------------------------------------------------
+
+#[starlark_module]
+pub(crate) fn interface_words(builder: &mut GlobalsBuilder) {
+    /// Named site reference `site("X1.vdd", "top")` for `only`/`without`
+    /// pin filters on `contacts(...)` and `contact_set(...)`.
+    fn site<'v>(
+        #[starlark(require = pos)] pin: Value<'v>,
+        #[starlark(args)] args: UnpackTuple<Value<'v>>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = layout_call(eval, "site")?;
+        no_keywords(&call, "site", kwargs)?;
+        let pin_str = str_of(&call, "pin", pin, "a pin name \"instance.port\", a str")?;
+        let Leaf::Pin(parsed) = Leaf::parse(pin_str).map_err(|_| {
+            call.fail(format!(
+                "`site` pin {pin_str:?} is not \"instance.port\", such as \"X1.vdd\""
+            ))
+        })?
+        else {
+            return Err(call.fail(format!(
+                "`site` pin {pin_str:?} is not \"instance.port\", such as \"X1.vdd\""
+            )));
+        };
+        let key = match args.items.as_slice() {
+            [] => None,
+            [k] => {
+                let s = str_of(&call, "key", *k, "a non-empty site identifier, a str")?;
+                if s.is_empty() || !file_format::is_name(s) {
+                    return Err(
+                        call.fail(format!("`site` key {s:?} must be a non-empty identifier"))
+                    );
+                }
+                Some(s.to_string())
+            }
+            _ => {
+                return Err(call.fail(
+                    "`site` takes one or two positional arguments: `site(pin)` or `site(pin, key)`",
+                ));
+            }
+        };
+        Ok(eval.heap().alloc(SiteRefValue {
+            device: parsed.part.to_string(),
+            terminal: parsed.pin.to_string(),
+            site: key,
+        }))
+    }
+
+    /// Whole straight run containing segment `piece`.
+    fn run<'v>(
+        #[starlark(require = pos)] piece: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = layout_call(eval, "run")?;
+        no_keywords(&call, "run", kwargs)?;
+        let Some(seg) = SegmentValue::from_value(piece) else {
+            return Err(call.fail(format!(
+                "`run` takes a segment handle, not {}",
+                described(piece)
+            )));
+        };
+        Ok(eval.heap().alloc(RunAccessValue {
+            thing: seg.0.clone(),
+            place: call.place,
+        }))
+    }
+
+    /// Combine two or more access expressions into one site access region.
+    fn union<'v>(
+        #[starlark(require = pos)] first: Value<'v>,
+        #[starlark(require = pos)] second: Value<'v>,
+        #[starlark(args)] more: UnpackTuple<Value<'v>>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = layout_call(eval, "union")?;
+        no_keywords(&call, "union", kwargs)?;
+        let layout = Layout::of(call.host);
+        let recorder = layout.recorder.borrow();
+        let mut leaves = Vec::new();
+        unpack_access_leaves(&call, "first", first, &recorder, &mut leaves)?;
+        unpack_access_leaves(&call, "second", second, &recorder, &mut leaves)?;
+        for (idx, val) in more.items.iter().enumerate() {
+            let arg = format!("argument {}", idx + 3);
+            unpack_access_leaves(&call, &arg, *val, &recorder, &mut leaves)?;
+        }
+        Ok(eval.heap().alloc(UnionAccessValue { leaves }))
+    }
+
+    /// Declare one public port (`port(name, access)` or
+    /// `port(name, *, sites = {...}, optional_sites = [...])`).
+    fn port<'v>(
+        #[starlark(require = pos)] name: Value<'v>,
+        #[starlark(args)] args: UnpackTuple<Value<'v>>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = layout_call(eval, "port")?;
+        let keywords = Keywords::new(kwargs);
+        known_keywords(&call, "port", &keywords, &["sites", "optional_sites"])?;
+        let port_name = str_of(&call, "name", name, "a port name, a str")?.to_string();
+        let layout = Layout::of(call.host);
+        let sites_kw = keywords.given("sites");
+        let opt_kw = keywords.given("optional_sites");
+
+        let (named_sites, sites, optional_sites) = match (args.items.as_slice(), sites_kw) {
+            ([access], None) => {
+                if opt_kw.is_some() {
+                    return Err(
+                        call.fail("`optional_sites` requires `sites = {...}` on `port(...)`")
+                    );
+                }
+                let recorder = layout.recorder.borrow();
+                let mut leaves = Vec::new();
+                unpack_access_leaves(&call, "access", *access, &recorder, &mut leaves)?;
+                (
+                    false,
+                    vec![(String::new(), leaves, call.place.clone())],
+                    Vec::new(),
+                )
+            }
+            ([], Some(sites_val)) => {
+                let Some(dict) = DictRef::from_value(sites_val) else {
+                    return Err(call.fail(format!(
+                        "`sites` is {}: expected a non-empty dict of site name to access",
+                        described(sites_val)
+                    )));
+                };
+                if dict.is_empty() {
+                    return Err(call.fail("`sites` must be a non-empty dict"));
+                }
+                let recorder = layout.recorder.borrow();
+                let mut seen: BTreeSet<String> = BTreeSet::new();
+                let mut parsed = Vec::with_capacity(dict.len());
+                for (k, v) in dict.iter() {
+                    let key = validate_identifier_key(&call, "sites", k)?;
+                    if !seen.insert(key.clone()) {
+                        return Err(
+                            call.fail(format!("`sites` defines duplicate site key {key:?}"))
+                        );
+                    }
+                    let mut leaves = Vec::new();
+                    unpack_access_leaves(
+                        &call,
+                        &format!("sites[{key:?}]"),
+                        v,
+                        &recorder,
+                        &mut leaves,
+                    )?;
+                    parsed.push((key, leaves, call.place.clone()));
+                }
+                let opt = match opt_kw {
+                    None => Vec::new(),
+                    Some(opt_val) => {
+                        let list = strs(
+                            &call,
+                            "optional_sites",
+                            opt_val,
+                            "a list of site names, each a str",
+                        )?;
+                        let mut seen_opt = BTreeSet::new();
+                        for s in &list {
+                            if !seen_opt.insert(s.as_str()) {
+                                return Err(call
+                                    .fail(format!("`optional_sites` lists {s:?} more than once")));
+                            }
+                        }
+                        list
+                    }
+                };
+                (true, parsed, opt)
+            }
+            ([_], Some(_)) => {
+                return Err(call.fail(
+                    "`port` takes either a positional `access` or keyword `sites = {...}`, not both",
+                ));
+            }
+            ([], None) => {
+                return Err(call
+                    .fail("`port` takes either a positional `access` or keyword `sites = {...}`"));
+            }
+            _ => {
+                return Err(call
+                    .fail("`port` takes at most two positional arguments: `port(name, access)`"));
+            }
+        };
+
+        let id = {
+            let mut recorder = layout.recorder.borrow_mut();
+            let id = recorder.interface_decls.len();
+            recorder.interface_decls.push(TrackedDecl {
+                kind: TrackedDeclKind::Port {
+                    name: port_name,
+                    named_sites,
+                    sites,
+                    optional_sites,
+                },
+                place: call.place,
+                consumers: Vec::new(),
+            });
+            id
+        };
+        Ok(eval.heap().alloc(DeclValue { id, word: "port" }))
+    }
+
+    /// Cell edge abutment guarantee (`abut(edge, *more_edges)`).
+    /// Also works as a legacy standalone call when `layout()` returns `None`.
+    fn abut<'v>(
+        #[starlark(args)] args: UnpackTuple<Value<'v>>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = layout_call(eval, "abut")?;
+        no_keywords(&call, "abut", kwargs)?;
+        if args.items.is_empty() {
+            return Err(call
+                .fail("`abut` names an edge or more, \"top\", \"bottom\", \"left\" or \"right\""));
+        }
+        let wanted = "\"top\", \"bottom\", \"left\" or \"right\", an edge of the cell";
+        let mut edges = Vec::with_capacity(args.items.len());
+        for (i, value) in args.items.iter().enumerate() {
+            let argument = format!("edge {}", i + 1);
+            let edge = str_of(&call, &argument, *value, wanted)?;
+            if !["top", "bottom", "left", "right"].contains(&edge) {
+                return Err(call.fail(format!("`{argument}` is {}: {wanted}", value.to_repr())));
+            }
+            edges.push(edge.to_string());
+        }
+        let layout = Layout::of(call.host);
+        let id = {
+            let mut recorder = layout.recorder.borrow_mut();
+            let id = recorder.interface_decls.len();
+            recorder.interface_decls.push(TrackedDecl {
+                kind: TrackedDeclKind::Abut { edges },
+                place: call.place,
+                consumers: Vec::new(),
+            });
+            id
+        };
+        Ok(eval.heap().alloc(DeclValue { id, word: "abut" }))
+    }
+
+    /// Parent connection requirement (`connect(port, *, all_of | any_of | all_sites = True)`).
+    fn connect<'v>(
+        #[starlark(require = pos)] port: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = layout_call(eval, "connect")?;
+        let keywords = Keywords::new(kwargs);
+        known_keywords(
+            &call,
+            "connect",
+            &keywords,
+            &["all_of", "any_of", "all_sites"],
+        )?;
+        let port_name = str_of(&call, "port", port, "a port name, a str")?.to_string();
+        let all_of = keywords.given("all_of");
+        let any_of = keywords.given("any_of");
+        let all_sites = keywords.given("all_sites");
+        let count = usize::from(all_of.is_some())
+            + usize::from(any_of.is_some())
+            + usize::from(all_sites.is_some());
+        if count != 1 {
+            return Err(call.fail(
+                "`connect` requires exactly one of `all_of`, `any_of`, or `all_sites = True`",
+            ));
+        }
+        let parse_sites = |kw: &str, v: Value<'_>| -> starlark::Result<Vec<String>> {
+            let list = strs(&call, kw, v, "a non-empty list of site names, each a str")?;
+            if list.is_empty() {
+                return Err(call.fail(format!("`connect(..., {kw} = [...])` must not be empty")));
+            }
+            let mut seen = BTreeSet::new();
+            for k in &list {
+                if !seen.insert(k.as_str()) {
+                    return Err(call.fail(format!(
+                        "`connect(..., {kw} = [...])` lists site {k:?} more than once"
+                    )));
+                }
+            }
+            Ok(list)
+        };
+        let kind = if let Some(v) = all_of {
+            ScriptConnectKind::AllOf(parse_sites("all_of", v)?)
+        } else if let Some(v) = any_of {
+            ScriptConnectKind::AnyOf(parse_sites("any_of", v)?)
+        } else {
+            let v = all_sites.expect("count == 1");
+            if v.unpack_bool() != Some(true) {
+                return Err(call.fail("`all_sites` must be `True`"));
+            }
+            ScriptConnectKind::AllSites
+        };
+        let layout = Layout::of(call.host);
+        let id = {
+            let mut recorder = layout.recorder.borrow_mut();
+            let id = recorder.interface_decls.len();
+            recorder.interface_decls.push(TrackedDecl {
+                kind: TrackedDeclKind::Connect {
+                    port: port_name,
+                    kind,
+                },
+                place: call.place,
+                consumers: Vec::new(),
+            });
+            id
+        };
+        Ok(eval.heap().alloc(DeclValue {
+            id,
+            word: "connect",
+        }))
+    }
+
+    /// Checked mirror symmetry axis by correspondence name (`axis("pre_axis")`).
+    fn axis<'v>(
+        #[starlark(require = pos)] name: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = layout_call(eval, "axis")?;
+        no_keywords(&call, "axis", kwargs)?;
+        let corr = str_of(
+            &call,
+            "name",
+            name,
+            "the name of a checked mirror correspondence, a str",
+        )?;
+        if corr.is_empty() {
+            return Err(call.fail("`axis` requires a non-empty mirror correspondence name"));
+        }
+        Ok(eval.heap().alloc(LineValue(ScriptLine::Axis {
+            correspondence: corr.to_string(),
+            place: call.place,
+        })))
+    }
+
+    /// Centreline of one straight conductor/site or midpoint of two parallel ones.
+    fn midline<'v>(
+        #[starlark(require = pos)] first: Value<'v>,
+        #[starlark(args)] more: UnpackTuple<Value<'v>>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = layout_call(eval, "midline")?;
+        no_keywords(&call, "midline", kwargs)?;
+        let layout = Layout::of(call.host);
+        let recorder = layout.recorder.borrow();
+        let s1 = unpack_midline_source(&call, "first", first, &recorder)?;
+        let s2 = match more.items.as_slice() {
+            [] => None,
+            [second] => Some(unpack_midline_source(&call, "second", *second, &recorder)?),
+            _ => {
+                return Err(call.fail("`midline` takes one or two positional arguments"));
+            }
+        };
+        Ok(eval.heap().alloc(LineValue(ScriptLine::Midline {
+            first: Box::new(s1),
+            second: s2.map(Box::new),
+            place: call.place,
+        })))
+    }
+
+    /// Reference to a local landmark declared in the returned `interface(landmarks = {...})`.
+    fn landmark<'v>(
+        #[starlark(require = pos)] name: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = layout_call(eval, "landmark")?;
+        no_keywords(&call, "landmark", kwargs)?;
+        let lm = str_of(&call, "name", name, "a local landmark name, a str")?;
+        if lm.is_empty() || !file_format::is_name(lm) {
+            return Err(call.fail(format!(
+                "`landmark` name {lm:?} must be a non-empty identifier"
+            )));
+        }
+        Ok(eval.heap().alloc(LineValue(ScriptLine::Landmark {
+            name: lm.to_string(),
+            place: call.place,
+        })))
+    }
+
+    /// Reference to a placed child block's published landmark (`landmark_of("XC", "signal")`).
+    fn landmark_of<'v>(
+        #[starlark(require = pos)] target: Value<'v>,
+        #[starlark(require = pos)] name: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = layout_call(eval, "landmark_of")?;
+        no_keywords(&call, "landmark_of", kwargs)?;
+        let resolved_target = if let Some(inst) = target.unpack_str() {
+            if inst.is_empty() {
+                return Err(call.fail("`landmark_of` instance name must be non-empty"));
+            }
+            ScriptLandmarkTarget::Instance(inst.to_string())
+        } else if let Some(sub) = SubcellValue::from_value(target) {
+            ScriptLandmarkTarget::Subcell(sub.0.name.clone())
+        } else {
+            return Err(call.fail(format!(
+                "`landmark_of` target is {}: expected a direct schematic instance name (str) or \
+                 a `subcell(...)` call",
+                described(target)
+            )));
+        };
+        let lm = str_of(&call, "name", name, "a child landmark name, a str")?;
+        if lm.is_empty() || !file_format::is_name(lm) {
+            return Err(call.fail(format!(
+                "`landmark_of` landmark name {lm:?} must be a non-empty identifier"
+            )));
+        }
+        Ok(eval.heap().alloc(LineValue(ScriptLine::LandmarkOf {
+            target: resolved_target,
+            name: lm.to_string(),
+            place: call.place,
+        })))
+    }
+
+    /// Line position assertion/constraint (`line_at(line, *, x = ... | y = ...)`).
+    fn line_at<'v>(
+        #[starlark(require = pos)] line: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = layout_call(eval, "line_at")?;
+        let keywords = Keywords::new(kwargs);
+        known_keywords(&call, "line_at", &keywords, &["x", "y"])?;
+        let Some(lv) = LineValue::from_value(line) else {
+            let hint = if line.unpack_str().is_some() {
+                " (a bare string is not a line; use `landmark(...)`, `axis(...)`, `midline(...)`, \
+                 or `landmark_of(...)`)"
+            } else {
+                ""
+            };
+            return Err(call.fail(format!(
+                "`line_at` line argument is {}: expected a line expression{hint}",
+                described(line)
+            )));
+        };
+        let has_x = keywords.get("x").is_some();
+        let has_y = keywords.get("y").is_some();
+        if has_x == has_y {
+            return Err(call.fail(
+                "`line_at` requires exactly one of `x = ...` or `y = ...` (even if its value is \
+                 None)",
+            ));
+        }
+        let (coord, raw) = if let Some(v) = keywords.get("x") {
+            (ScriptLineCoord::X, v)
+        } else {
+            (ScriptLineCoord::Y, keywords.get("y").expect("checked"))
+        };
+        let value = if raw.is_none() {
+            None
+        } else {
+            Some(int_of(
+                &call,
+                coord.word(),
+                raw,
+                "a coordinate in nm, an int",
+            )?)
+        };
+        let layout = Layout::of(call.host);
+        let id = {
+            let mut recorder = layout.recorder.borrow_mut();
+            let id = recorder.interface_decls.len();
+            recorder.interface_decls.push(TrackedDecl {
+                kind: TrackedDeclKind::LineAt {
+                    line: Box::new(lv.0.clone()),
+                    coord,
+                    value,
+                },
+                place: call.place,
+                consumers: Vec::new(),
+            });
+            id
+        };
+        Ok(eval.heap().alloc(DeclValue {
+            id,
+            word: "line_at",
+        }))
+    }
+
+    /// Record a local `line_at(...)` position statement (accepts ONLY `line_at`).
+    fn statement<'v>(
+        #[starlark(require = pos)] position: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = layout_call(eval, "statement")?;
+        no_keywords(&call, "statement", kwargs)?;
+        let Some(decl) = DeclValue::from_value(position) else {
+            return Err(call.fail(format!(
+                "`statement` accepts only a `line_at(...)` declaration, not {}",
+                described(position)
+            )));
+        };
+        if decl.word != "line_at" {
+            return Err(call.fail(format!(
+                "`statement` accepts only `line_at(...)`, not `{}()`: place `{}()` inside the \
+                 returned `interface(...)`",
+                decl.word, decl.word
+            )));
+        }
+        let layout = Layout::of(call.host);
+        {
+            let mut recorder = layout.recorder.borrow_mut();
+            recorder.interface_decls[decl.id]
+                .consumers
+                .push(call.place.clone());
+            recorder.local_line_statements.push((decl.id, call.place));
+        }
+        Ok(Value::new_none())
+    }
+
+    /// Construct the block's physical interface to be returned from `layout()`.
+    fn interface<'v>(
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = layout_call(eval, "interface")?;
+        let keywords = Keywords::new(kwargs);
+        known_keywords(
+            &call,
+            "interface",
+            &keywords,
+            &["ports", "landmarks", "guarantees", "requires_from_parent"],
+        )?;
+        let ports_val = keywords
+            .get("ports")
+            .ok_or_else(|| call.fail("`interface` requires `ports = [...]`"))?;
+        let Some(ports_list) = ListRef::from_value(ports_val) else {
+            return Err(call.fail(format!(
+                "`ports` is {}: expected a list of `port(...)` declarations",
+                described(ports_val)
+            )));
+        };
+        let mut ports = Vec::with_capacity(ports_list.len());
+        for item in ports_list.content() {
+            let Some(decl) = DeclValue::from_value(*item) else {
+                return Err(call.fail(format!(
+                    "`ports` contains {}: expected `port(...)` declarations",
+                    described(*item)
+                )));
+            };
+            if decl.word != "port" {
+                return Err(call.fail(format!(
+                    "`ports` contains `{}()`: expected `port(...)` declarations",
+                    decl.word
+                )));
+            }
+            ports.push(decl.id);
+        }
+
+        let mut landmarks = Vec::new();
+        if let Some(lm_val) = keywords.given("landmarks") {
+            let Some(dict) = DictRef::from_value(lm_val) else {
+                return Err(call.fail(format!(
+                    "`landmarks` is {}: expected a dict of landmark name to line expression",
+                    described(lm_val)
+                )));
+            };
+            let mut seen = BTreeSet::new();
+            for (k, v) in dict.iter() {
+                let key = validate_identifier_key(&call, "landmarks", k)?;
+                if !seen.insert(key.clone()) {
+                    return Err(call.fail(format!("`landmarks` defines duplicate key {key:?}")));
+                }
+                let Some(lv) = LineValue::from_value(v) else {
+                    let hint = if v.unpack_str().is_some() {
+                        " (a bare string is not a line; use `axis(...)`, `midline(...)`, \
+                         `landmark(...)`, or `landmark_of(...)`)"
+                    } else {
+                        ""
+                    };
+                    return Err(call.fail(format!(
+                        "`landmarks[{key:?}]` is {}: expected a line expression{hint}",
+                        described(v)
+                    )));
+                };
+                landmarks.push((key, lv.0.clone(), call.place.clone()));
+            }
+        }
+
+        let layout = Layout::of(call.host);
+        let mut guarantees = Vec::new();
+        if let Some(g_val) = keywords.given("guarantees") {
+            let Some(list) = ListRef::from_value(g_val) else {
+                return Err(call.fail(format!(
+                    "`guarantees` is {}: expected a list of `abut(...)` or `line_at(...)` \
+                     declarations",
+                    described(g_val)
+                )));
+            };
+            let recorder = layout.recorder.borrow();
+            for item in list.content() {
+                let Some(decl) = DeclValue::from_value(*item) else {
+                    return Err(call.fail(format!(
+                        "`guarantees` contains {}: expected `abut(...)` or `line_at(...)`",
+                        described(*item)
+                    )));
+                };
+                if decl.word != "abut" && decl.word != "line_at" {
+                    return Err(call.fail(format!(
+                        "`guarantees` contains `{}()`: expected `abut(...)` or `line_at(...)`",
+                        decl.word
+                    )));
+                }
+                if let TrackedDeclKind::LineAt { line, .. } =
+                    &recorder.interface_decls[decl.id].kind
+                    && !matches!(line.as_ref(), ScriptLine::Landmark { .. })
+                {
+                    return Err(call.fail(
+                        "`line_at` inside `guarantees` must reference a local `landmark(\"...\")`: \
+                         publish the line in `landmarks = {\"<name>\": ...}` first and pass \
+                         `landmark(\"<name>\")` to `line_at`",
+                    ));
+                }
+                guarantees.push(decl.id);
+            }
+        }
+
+        let mut requires_from_parent = Vec::new();
+        if let Some(r_val) = keywords.given("requires_from_parent") {
+            let Some(list) = ListRef::from_value(r_val) else {
+                return Err(call.fail(format!(
+                    "`requires_from_parent` is {}: expected a list of `connect(...)` declarations",
+                    described(r_val)
+                )));
+            };
+            for item in list.content() {
+                let Some(decl) = DeclValue::from_value(*item) else {
+                    return Err(call.fail(format!(
+                        "`requires_from_parent` contains {}: expected `connect(...)` declarations",
+                        described(*item)
+                    )));
+                };
+                if decl.word != "connect" {
+                    return Err(call.fail(format!(
+                        "`requires_from_parent` contains `{}()`: expected `connect(...)` \
+                         declarations",
+                        decl.word
+                    )));
+                }
+                requires_from_parent.push(decl.id);
+            }
+        }
+
+        let id = {
+            let mut recorder = layout.recorder.borrow_mut();
+            for &decl_id in ports.iter().chain(&guarantees).chain(&requires_from_parent) {
+                recorder.interface_decls[decl_id]
+                    .consumers
+                    .push(call.place.clone());
+            }
+            let id = recorder.interfaces.len();
+            recorder.interfaces.push(RecordedInterface {
+                ports,
+                landmarks,
+                guarantees,
+                requires_from_parent,
+                place: call.place,
+            });
+            id
+        };
+        Ok(eval.heap().alloc(InterfaceValue { id }))
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Post-run single-use verification, static checks, and Expanded emission
+// ---------------------------------------------------------------------------
+
+fn bound_u32(n: usize) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+fn line_number(inputs: &Inputs, place: &Place) -> u32 {
+    procedural_host::line_and_column(inputs.text(), place.call.start).0
+}
+
+/// Validates single-use declaration tracking, legacy-mixing rules, static port
+/// policies, landmark acyclicity, and emits `recorder.authored_interface`,
+/// `recorder.bound_lines`, `recorder.routing.graph.exports`, and `recorder.abut`.
+pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnostic> {
+    let mut errors = Vec::new();
+
+    match recorder.returned_interface {
+        None => {
+            // Legacy `return None` execution:
+            // 1. Any `interface(...)` constructed and discarded is an error.
+            for iface in &recorder.interfaces {
+                errors.push(Diagnostic::at(
+                    &iface.place,
+                    "`interface(...)` was constructed but never returned from `layout()`",
+                ));
+            }
+            // 2. Apply standalone `abut(...)` calls as legacy `recorder.abut`,
+            //    and flag any unused `port`, `connect`, or un-stated `line_at`.
+            let decls = recorder.interface_decls.clone();
+            for (id, decl) in decls.iter().enumerate() {
+                match &decl.kind {
+                    TrackedDeclKind::Abut { edges } => {
+                        if !decl.consumers.is_empty() {
+                            continue;
+                        }
+                        for edge in edges {
+                            if !recorder.abut.contains(edge) {
+                                recorder.abut.push(edge.clone());
+                            }
+                        }
+                    }
+                    TrackedDeclKind::Port { .. } | TrackedDeclKind::Connect { .. } => {
+                        if decl.consumers.is_empty() {
+                            errors.push(Diagnostic::at(
+                                &decl.place,
+                                format!(
+                                    "unused `{}` declaration: pass it into a returned \
+                                     `interface(...)` or remove it",
+                                    decl.word()
+                                ),
+                            ));
+                        }
+                    }
+                    TrackedDeclKind::LineAt { .. } => {
+                        if !decl.is_inactive() && decl.consumers.is_empty() {
+                            errors.push(Diagnostic::at(
+                                &decl.place,
+                                "unused `line_at` declaration: pass it to `statement(...)` or \
+                                 a returned `interface(guarantees = [...])`",
+                            ));
+                        } else if decl.consumers.len() > 1 {
+                            let first = line_number(inputs, &decl.consumers[0]);
+                            let second = line_number(inputs, &decl.consumers[1]);
+                            errors.push(Diagnostic::at(
+                                &decl.consumers[1],
+                                format!(
+                                    "duplicate use of `line_at` declaration (constructed at line \
+                                     {}, already consumed at line {first}, used again at line \
+                                     {second})",
+                                    line_number(inputs, &decl.place)
+                                ),
+                            ));
+                        }
+                        let _ = id;
+                    }
+                }
+            }
+            if !errors.is_empty() {
+                return errors;
+            }
+            // Emit standalone `statement(line_at(...))` checks if any were stated.
+            if !recorder.local_line_statements.is_empty() {
+                let mut authored = AuthoredInterface {
+                    explicit_interface: false,
+                    ..Default::default()
+                };
+                let mut bound_lines = Vec::new();
+                let local_stmts = recorder.local_line_statements.clone();
+                for (decl_id, _) in local_stmts {
+                    let decl = recorder.interface_decls[decl_id].clone();
+                    if let TrackedDeclKind::LineAt {
+                        line,
+                        coord,
+                        value: Some(at_nm),
+                    } = decl.kind
+                        && let Some((la, bl)) = resolve_line_at(
+                            inputs,
+                            recorder,
+                            &[],
+                            &line,
+                            coord,
+                            at_nm,
+                            false,
+                            String::new(),
+                            &decl.place,
+                            &mut errors,
+                        )
+                    {
+                        authored.line_positions.push(la);
+                        if let Some(b) = bl {
+                            bound_lines.push(b);
+                        }
+                    }
+                }
+                if !authored.line_positions.is_empty() {
+                    recorder.authored_interface = Some(authored);
+                    recorder.bound_lines.extend(bound_lines);
+                }
+            }
+            errors
+        }
+        Some(returned_id) => {
+            // Returned `interface(...)` execution!
+            let iface = recorder.interfaces[returned_id].clone();
+
+            // 1. Reject mixing legacy `export(...)` / `pins_at(...)` with returned `interface(...)`.
+            for (_, place) in &recorder.exports {
+                errors.push(Diagnostic::at(
+                    place,
+                    "cannot mix legacy `export(...)` with a returned `interface(...)`: declare \
+                     every port inside `interface(ports = [...])`",
+                ));
+            }
+            for place in &recorder.pins_at_calls {
+                errors.push(Diagnostic::at(
+                    place,
+                    "cannot mix legacy `pins_at(...)` with a returned `interface(...)`: use \
+                     `line_at(...)` in `interface(guarantees = [...])` instead",
+                ));
+            }
+
+            // 2. Reject any other constructed `interface(...)` that wasn't returned.
+            for (id, other) in recorder.interfaces.iter().enumerate() {
+                if id != returned_id {
+                    errors.push(Diagnostic::at(
+                        &other.place,
+                        "unused `interface(...)` declaration: only one interface may be returned \
+                         from `layout()`",
+                    ));
+                }
+            }
+
+            // 3. Enforce exact single-use on EVERY tracked declaration.
+            for decl in &recorder.interface_decls {
+                if decl.is_inactive() {
+                    continue;
+                }
+                if decl.consumers.is_empty() {
+                    let hint = match &decl.kind {
+                        TrackedDeclKind::Abut { .. } => {
+                            "include it in the returned `interface(guarantees = [...])` instead of \
+                             calling it as a standalone statement"
+                        }
+                        TrackedDeclKind::LineAt { .. } => {
+                            "pass it to `statement(...)` or `interface(guarantees = [...])`"
+                        }
+                        _ => "include it in the returned `interface(...)`",
+                    };
+                    errors.push(Diagnostic::at(
+                        &decl.place,
+                        format!(
+                            "unused `{}` declaration (constructed at line {}): {hint}",
+                            decl.word(),
+                            line_number(inputs, &decl.place)
+                        ),
+                    ));
+                } else if decl.consumers.len() > 1 {
+                    let first = line_number(inputs, &decl.consumers[0]);
+                    let second = line_number(inputs, &decl.consumers[1]);
+                    errors.push(Diagnostic::at(
+                        &decl.consumers[1],
+                        format!(
+                            "duplicate use of `{}` declaration (constructed at line {}, first \
+                             consumed at line {first}, consumed again at line {second}): each \
+                             declaration must be consumed exactly once",
+                            decl.word(),
+                            line_number(inputs, &decl.place)
+                        ),
+                    ));
+                }
+            }
+
+            if !errors.is_empty() {
+                return errors;
+            }
+
+            // 4. Validate ports against module/subcell ports, static policies,
+            //    landmarks (unknown/cycles), guarantees, and local `line_at`.
+            let active_ports: BTreeSet<&str> = match inputs.part() {
+                Some(part) => part.ports.iter().map(String::as_str).collect(),
+                None => inputs
+                    .module()
+                    .ports
+                    .iter()
+                    .map(|p| p.name.as_str())
+                    .collect(),
+            };
+            let mut seen_ports: BTreeMap<String, Place> = BTreeMap::new();
+            type PortSiteDecl = (String, Vec<ScriptAccessLeaf>, Place);
+            type PortDeclEntry = (String, bool, Vec<PortSiteDecl>, Vec<String>, Place);
+            let mut port_decls: Vec<PortDeclEntry> = Vec::new();
+            for &decl_id in &iface.ports {
+                let decl = &recorder.interface_decls[decl_id];
+                let TrackedDeclKind::Port {
+                    name,
+                    named_sites,
+                    sites,
+                    optional_sites,
+                } = &decl.kind
+                else {
+                    continue;
+                };
+                if let Some(first) = seen_ports.get(name) {
+                    errors.push(Diagnostic::at(
+                        &decl.place,
+                        format!(
+                            "port {name:?} is declared twice in `interface` (first at line {})",
+                            line_number(inputs, first)
+                        ),
+                    ));
+                } else {
+                    seen_ports.insert(name.clone(), decl.place.clone());
+                }
+                if !active_ports.contains(name.as_str()) {
+                    errors.push(Diagnostic::at(
+                        &decl.place,
+                        format!(
+                            "port {name:?} in `interface` is not a port of module {:?}",
+                            inputs.module().name
+                        ),
+                    ));
+                }
+                port_decls.push((
+                    name.clone(),
+                    *named_sites,
+                    sites.clone(),
+                    optional_sites.clone(),
+                    decl.place.clone(),
+                ));
+            }
+            if inputs.check_ports_pinned() || inputs.part().is_some() {
+                for &p in &active_ports {
+                    if !seen_ports.contains_key(p) {
+                        errors.push(Diagnostic::at(
+                            &iface.place,
+                            format!(
+                                "port {p:?} of module {:?} has no `port(...)` declaration in the \
+                                 returned `interface`",
+                                inputs.module().name
+                            ),
+                        ));
+                    }
+                }
+            }
+
+            // Validate `connect(...)` policies via shared `physical_interface::check_authored_port_policy`.
+            let mut connects_by_port: BTreeMap<String, Vec<(ScriptConnectKind, Place)>> =
+                BTreeMap::new();
+            for &decl_id in &iface.requires_from_parent {
+                let decl = &recorder.interface_decls[decl_id];
+                let TrackedDeclKind::Connect { port, kind } = &decl.kind else {
+                    continue;
+                };
+                if !seen_ports.contains_key(port) {
+                    errors.push(Diagnostic::at(
+                        &decl.place,
+                        format!(
+                            "`connect` names port {port:?}, which is not declared in `interface`"
+                        ),
+                    ));
+                    continue;
+                }
+                connects_by_port
+                    .entry(port.clone())
+                    .or_default()
+                    .push((kind.clone(), decl.place.clone()));
+            }
+            for (port_name, named_sites, sites, optional_sites, port_place) in &port_decls {
+                let site_keys: Vec<String> = sites.iter().map(|(k, ..)| k.clone()).collect();
+                let connects_raw = connects_by_port.get(port_name).cloned().unwrap_or_default();
+                let connects: Vec<physical_interface::AuthoredConnect<usize>> = connects_raw
+                    .iter()
+                    .enumerate()
+                    .map(|(idx, (k, pl))| physical_interface::AuthoredConnect {
+                        kind: match k {
+                            ScriptConnectKind::AllOf(s) => {
+                                physical_interface::AuthoredConnectKind::AllOf(s.clone())
+                            }
+                            ScriptConnectKind::AnyOf(s) => {
+                                physical_interface::AuthoredConnectKind::AnyOf(s.clone())
+                            }
+                            ScriptConnectKind::AllSites => {
+                                physical_interface::AuthoredConnectKind::AllSites
+                            }
+                        },
+                        display: k.display_call(port_name),
+                        location: format!("line {}", line_number(inputs, pl)),
+                        source: idx + 1,
+                    })
+                    .collect();
+                let input = physical_interface::AuthoredPortPolicyInput {
+                    port: port_name,
+                    port_source: 0usize,
+                    named_sites: if *named_sites {
+                        Some((site_keys.as_slice(), optional_sites.as_slice()))
+                    } else {
+                        None
+                    },
+                    connects: &connects,
+                };
+                for (src_idx, msg) in physical_interface::check_authored_port_policy(&input) {
+                    let place = if src_idx == 0 {
+                        port_place
+                    } else {
+                        &connects_raw[src_idx - 1].1
+                    };
+                    errors.push(Diagnostic::at(place, msg));
+                }
+            }
+
+            // Validate landmark cycles.
+            let lm_map: BTreeMap<&str, (&ScriptLine, &Place)> = iface
+                .landmarks
+                .iter()
+                .map(|(n, l, p)| (n.as_str(), (l, p)))
+                .collect();
+            let mut visited: BTreeSet<&str> = BTreeSet::new();
+            for (name, _, place) in &iface.landmarks {
+                if visited.contains(name.as_str()) {
+                    continue;
+                }
+                let mut chain: Vec<&str> = Vec::new();
+                let mut cur = name.as_str();
+                loop {
+                    if let Some(pos) = chain.iter().position(|&c| c == cur) {
+                        let mut cyc = chain[pos..].to_vec();
+                        cyc.push(cur);
+                        errors.push(Diagnostic::at(
+                            place,
+                            format!("cyclic landmark definition: {}", cyc.join(" -> ")),
+                        ));
+                        break;
+                    }
+                    if visited.contains(cur) {
+                        break;
+                    }
+                    chain.push(cur);
+                    if let Some((ScriptLine::Landmark { name: next, .. }, _)) = lm_map.get(cur) {
+                        cur = next.as_str();
+                        continue;
+                    }
+                    break;
+                }
+                for n in chain {
+                    visited.insert(n);
+                }
+            }
+
+            if !errors.is_empty() {
+                return errors;
+            }
+
+            // 5. Build `AuthoredInterface`, `Expanded.bound_lines`, and `Graph.exports`.
+            let mut authored = AuthoredInterface {
+                explicit_interface: true,
+                start: bound_u32(iface.place.call.start),
+                end: bound_u32(iface.place.call.end),
+                ..Default::default()
+            };
+
+            for (port_name, named_sites, sites, optional_sites, port_place) in &port_decls {
+                let opt_set: BTreeSet<&str> = optional_sites.iter().map(String::as_str).collect();
+                let mut authored_sites = Vec::with_capacity(sites.len());
+                for (key, leaves, site_place) in sites {
+                    let mut proto_leaves = Vec::with_capacity(leaves.len());
+                    for leaf in leaves {
+                        if let Some(pl) =
+                            resolve_access_leaf(port_name, leaf, recorder, &mut errors)
+                        {
+                            proto_leaves.push(pl);
+                        }
+                    }
+                    authored_sites.push(AuthoredSite {
+                        key: key.clone(),
+                        optional_site: opt_set.contains(key.as_str()),
+                        leaves: proto_leaves,
+                        start: bound_u32(site_place.call.start),
+                        end: bound_u32(site_place.call.end),
+                        ..Default::default()
+                    });
+                }
+                recorder
+                    .exports
+                    .push((port_name.clone(), port_place.clone()));
+                authored.ports.push(AuthoredPort {
+                    name: port_name.clone(),
+                    named_sites: *named_sites,
+                    sites: authored_sites,
+                    start: bound_u32(port_place.call.start),
+                    end: bound_u32(port_place.call.end),
+                    ..Default::default()
+                });
+            }
+
+            for (name, line, place) in &iface.landmarks {
+                if let Some((al, _)) = resolve_script_line(
+                    inputs,
+                    recorder,
+                    &iface.landmarks,
+                    line,
+                    false,
+                    &mut errors,
+                ) {
+                    authored.landmarks.push(AuthoredLandmark {
+                        name: name.clone(),
+                        line: MessageField::some(al),
+                        start: bound_u32(place.call.start),
+                        end: bound_u32(place.call.end),
+                        ..Default::default()
+                    });
+                }
+            }
+
+            let mut bound_lines = Vec::new();
+            let mut guaranteed_landmarks: BTreeMap<String, Place> = BTreeMap::new();
+            let mut seen_abut: BTreeMap<String, Place> = BTreeMap::new();
+            for &decl_id in &iface.guarantees {
+                let decl = recorder.interface_decls[decl_id].clone();
+                match decl.kind {
+                    TrackedDeclKind::Abut { edges } => {
+                        for edge in edges {
+                            if let Some(first) = seen_abut.get(&edge) {
+                                errors.push(Diagnostic::at(
+                                    &decl.place,
+                                    format!(
+                                        "`abut` names edge {edge:?} more than once in `guarantees` \
+                                         (first at line {})",
+                                        line_number(inputs, first)
+                                    ),
+                                ));
+                            } else {
+                                seen_abut.insert(edge.clone(), decl.place.clone());
+                                authored.abut_edges.push(edge.clone());
+                                if !recorder.abut.contains(&edge) {
+                                    recorder.abut.push(edge);
+                                }
+                            }
+                        }
+                    }
+                    TrackedDeclKind::LineAt {
+                        line,
+                        coord,
+                        value: Some(at_nm),
+                    } => {
+                        let lm_name = match line.as_ref() {
+                            ScriptLine::Landmark { name, .. } => name.clone(),
+                            _ => String::new(),
+                        };
+                        if let Some(first) = guaranteed_landmarks.get(&lm_name) {
+                            errors.push(Diagnostic::at(
+                                &decl.place,
+                                format!(
+                                    "`guarantees` sets `line_at` on landmark {lm_name:?} more than \
+                                     once (first at line {})",
+                                    line_number(inputs, first)
+                                ),
+                            ));
+                            continue;
+                        }
+                        guaranteed_landmarks.insert(lm_name.clone(), decl.place.clone());
+                        if let Some((la, bl)) = resolve_line_at(
+                            inputs,
+                            recorder,
+                            &iface.landmarks,
+                            &line,
+                            coord,
+                            at_nm,
+                            true,
+                            lm_name,
+                            &decl.place,
+                            &mut errors,
+                        ) {
+                            authored.line_positions.push(la);
+                            if let Some(b) = bl {
+                                bound_lines.push(b);
+                            }
+                        }
+                    }
+                    TrackedDeclKind::LineAt { value: None, .. } => {}
+                    _ => {}
+                }
+            }
+
+            let local_stmts = recorder.local_line_statements.clone();
+            for (decl_id, _) in local_stmts {
+                let decl = recorder.interface_decls[decl_id].clone();
+                if let TrackedDeclKind::LineAt {
+                    line,
+                    coord,
+                    value: Some(at_nm),
+                } = decl.kind
+                    && let Some((la, bl)) = resolve_line_at(
+                        inputs,
+                        recorder,
+                        &iface.landmarks,
+                        &line,
+                        coord,
+                        at_nm,
+                        false,
+                        String::new(),
+                        &decl.place,
+                        &mut errors,
+                    )
+                {
+                    authored.line_positions.push(la);
+                    if let Some(b) = bl {
+                        bound_lines.push(b);
+                    }
+                }
+            }
+
+            for &decl_id in &iface.requires_from_parent {
+                let decl = &recorder.interface_decls[decl_id];
+                if let TrackedDeclKind::Connect { port, kind } = &decl.kind {
+                    let proto_kind = match kind {
+                        ScriptConnectKind::AllOf(keys) => {
+                            authored_connect::Kind::AllOf(Box::new(AuthoredSiteKeys {
+                                keys: keys.clone(),
+                                ..Default::default()
+                            }))
+                        }
+                        ScriptConnectKind::AnyOf(keys) => {
+                            authored_connect::Kind::AnyOf(Box::new(AuthoredSiteKeys {
+                                keys: keys.clone(),
+                                ..Default::default()
+                            }))
+                        }
+                        ScriptConnectKind::AllSites => authored_connect::Kind::AllSites(true),
+                    };
+                    authored.connects.push(AuthoredConnect {
+                        port: port.clone(),
+                        kind: Some(proto_kind),
+                        start: bound_u32(decl.place.call.start),
+                        end: bound_u32(decl.place.call.end),
+                        ..Default::default()
+                    });
+                }
+            }
+
+            recorder.authored_interface = Some(authored);
+            recorder.bound_lines.extend(bound_lines);
+            errors
+        }
+    }
+}
+
+fn segment_orientation(thing: &Thing) -> ProtoAxis {
+    match &thing.kind {
+        ThingKind::Segment(seg) => match seg.way {
+            Way::Left | Way::Right => ProtoAxis::AXIS_HORIZONTAL,
+            Way::Up | Way::Down => ProtoAxis::AXIS_VERTICAL,
+        },
+        _ => ProtoAxis::AXIS_UNSPECIFIED,
+    }
+}
+
+fn resolve_access_leaf(
+    port_name: &str,
+    leaf: &ScriptAccessLeaf,
+    recorder: &mut Recorder,
+    errors: &mut Vec<Diagnostic>,
+) -> Option<AuthoredAccessLeaf> {
+    match leaf {
+        ScriptAccessLeaf::Segment {
+            thing,
+            expand_whole_run,
+            place,
+        } => {
+            let orient = segment_orientation(thing);
+            recorder.routing.graph.exports.push(Export {
+                net: port_name.to_string(),
+                segment: thing.name.clone(),
+                run: *expand_whole_run,
+                ..Default::default()
+            });
+            Some(AuthoredAccessLeaf {
+                label: if *expand_whole_run {
+                    format!("run({})", thing.name)
+                } else {
+                    thing.name.clone()
+                },
+                start: bound_u32(place.call.start),
+                end: bound_u32(place.call.end),
+                kind: Some(authored_access_leaf::Kind::Segments(Box::new(
+                    AuthoredSegments {
+                        segments: vec![thing.name.clone()],
+                        expand_whole_run: *expand_whole_run,
+                        straight_orientation: EnumValue::from(orient),
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            })
+        }
+        ScriptAccessLeaf::Rail { row, place } => {
+            let Some(placed) = recorder.placed.as_ref() else {
+                errors.push(Diagnostic::at(
+                    place,
+                    format!("rail `{row}` cannot be exported before `place_rows`"),
+                ));
+                return None;
+            };
+            let Some(placed_row) = placed.rows.rows.iter().find(|r| r.name == *row) else {
+                errors.push(Diagnostic::at(
+                    place,
+                    format!("rail `{row}` was not placed"),
+                ));
+                return None;
+            };
+            let Some(rail_contact) = placed_row.rail.as_option() else {
+                errors.push(Diagnostic::at(
+                    place,
+                    format!("row `{row}` has no placed rail contact"),
+                ));
+                return None;
+            };
+            let rail_net = rail_contact
+                .shape
+                .as_option()
+                .map_or("", |s| s.net.as_str());
+            if rail_net != port_name {
+                errors.push(Diagnostic::at(
+                    place,
+                    format!("rail `{row}` carries net {rail_net:?}, not port {port_name:?}"),
+                ));
+                return None;
+            }
+            let rail_pin_source = rail_contact.name.clone();
+            // Collect any segments in the routing graph continuing this rail.
+            let mut rail_endpoints: BTreeSet<usize> = BTreeSet::new();
+            for thing in &recorder.routing.things {
+                if let ThingKind::Terminal(t) = &thing.kind
+                    && t.source == rail_pin_source
+                {
+                    rail_endpoints.insert(thing.index);
+                }
+            }
+            let mut extra_segments: Vec<String> = Vec::new();
+            let mut changed = true;
+            while changed {
+                changed = false;
+                for thing in &recorder.routing.things {
+                    if let ThingKind::Segment(s) = &thing.kind
+                        && s.continues
+                        && (rail_endpoints.contains(&s.start.index)
+                            || rail_endpoints.contains(&s.end.index))
+                    {
+                        if !extra_segments.contains(&thing.name) {
+                            extra_segments.push(thing.name.clone());
+                            changed = true;
+                        }
+                        if rail_endpoints.insert(s.start.index) {
+                            changed = true;
+                        }
+                        if rail_endpoints.insert(s.end.index) {
+                            changed = true;
+                        }
+                    }
+                }
+            }
+            // Ensure a pin node exists on the rail so lowering exports its physical pin.
+            let pin_name = format!("{row}.rail.pin");
+            if recorder.routing.named(&pin_name).is_none() {
+                let shape = rail_contact.shape.as_option().cloned().unwrap_or_default();
+                let rect = shape.rect.as_option().cloned().unwrap_or_default();
+                let t = recorder.routing.make(
+                    pin_name.clone(),
+                    place,
+                    format!("the rail pin of `{row}`"),
+                    ThingKind::Terminal(crate::things::Terminal {
+                        source: rail_pin_source,
+                        area: crate::things::Area::Off,
+                        net: shape.net,
+                        layer: shape.layer,
+                        rect,
+                        cell: false,
+                        site_key: String::new(),
+                        optional_site: false,
+                    }),
+                );
+                recorder.routing.write(std::slice::from_ref(&t));
+            }
+            recorder.routing.graph.exports.push(Export {
+                net: port_name.to_string(),
+                segment: pin_name,
+                run: false,
+                ..Default::default()
+            });
+            Some(AuthoredAccessLeaf {
+                label: format!("rail `{row}`"),
+                start: bound_u32(place.call.start),
+                end: bound_u32(place.call.end),
+                kind: Some(authored_access_leaf::Kind::Rail(Box::new(AuthoredRail {
+                    row: row.clone(),
+                    extra_segments,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            })
+        }
+        ScriptAccessLeaf::ChildSite { site, place } => {
+            if site.net != port_name {
+                errors.push(Diagnostic::at(
+                    place,
+                    format!(
+                        "{site} connects to net {:?}, not port {port_name:?}",
+                        site.net
+                    ),
+                ));
+                return None;
+            }
+            Some(AuthoredAccessLeaf {
+                label: format!("{site}"),
+                start: bound_u32(place.call.start),
+                end: bound_u32(place.call.end),
+                kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
+                    AuthoredChildSite {
+                        contact: site.contact.clone(),
+                        row: site.row.clone(),
+                        instance: site.instance.clone(),
+                        child_port: site.port.clone(),
+                        child_site_key: site.site_key.clone(),
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            })
+        }
+        ScriptAccessLeaf::PinNode { thing, place } => {
+            if let ThingKind::Terminal(term) = &thing.kind {
+                if term.net != port_name {
+                    errors.push(Diagnostic::at(
+                        place,
+                        format!(
+                            "terminal `{}` is on net {:?}, not port {port_name:?}",
+                            thing.name, term.net
+                        ),
+                    ));
+                    return None;
+                }
+                if term.cell {
+                    // Cell-pin terminal: locate its placed contact so it copies cleanly as ChildSite.
+                    if let Some(placed) = recorder.placed.as_ref() {
+                        for row in &placed.rows.rows {
+                            if let Some(c) = row.contacts.iter().find(|c| c.name == term.source) {
+                                recorder.exported.insert(thing.index);
+                                return Some(AuthoredAccessLeaf {
+                                    label: thing.name.clone(),
+                                    start: bound_u32(place.call.start),
+                                    end: bound_u32(place.call.end),
+                                    kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
+                                        AuthoredChildSite {
+                                            contact: c.name.clone(),
+                                            row: row.name.clone(),
+                                            instance: c.device.clone(),
+                                            child_port: c.terminal.clone(),
+                                            child_site_key: c.site_key.clone(),
+                                            ..Default::default()
+                                        },
+                                    ))),
+                                    ..Default::default()
+                                });
+                            }
+                        }
+                    }
+                }
+                recorder.exported.insert(thing.index);
+            }
+            recorder.routing.graph.exports.push(Export {
+                net: port_name.to_string(),
+                segment: thing.name.clone(),
+                run: false,
+                ..Default::default()
+            });
+            Some(AuthoredAccessLeaf {
+                label: thing.name.clone(),
+                start: bound_u32(place.call.start),
+                end: bound_u32(place.call.end),
+                kind: Some(authored_access_leaf::Kind::PinNode(thing.name.clone())),
+                ..Default::default()
+            })
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn resolve_line_at(
+    inputs: &Inputs,
+    recorder: &Recorder,
+    landmarks: &[(String, ScriptLine, Place)],
+    line: &ScriptLine,
+    coord: ScriptLineCoord,
+    at_nm: i64,
+    guaranteed: bool,
+    guaranteed_landmark: String,
+    place: &Place,
+    errors: &mut Vec<Diagnostic>,
+) -> Option<(AuthoredLineAt, Option<BoundLine>)> {
+    let (authored_line, _) = resolve_script_line(inputs, recorder, landmarks, line, false, errors)?;
+    let (resolved_line, bound_source) =
+        resolve_script_line(inputs, recorder, landmarks, line, true, errors)?;
+    let want_axis = match coord {
+        ScriptLineCoord::X => ProtoAxis::AXIS_VERTICAL,
+        ScriptLineCoord::Y => ProtoAxis::AXIS_HORIZONTAL,
+    };
+    if let Some(known) = resolved_line.axis.as_known()
+        && known != ProtoAxis::AXIS_UNSPECIFIED
+        && known != want_axis
+    {
+        let want_kw = if known == ProtoAxis::AXIS_VERTICAL {
+            "x"
+        } else {
+            "y"
+        };
+        errors.push(Diagnostic::at(
+            place,
+            format!(
+                "`line_at` sets `{}`, but this line is {:?} and takes `{want_kw}`",
+                coord.word(),
+                known
+            ),
+        ));
+        return None;
+    }
+    let label = if guaranteed && !guaranteed_landmark.is_empty() {
+        format!("landmark({guaranteed_landmark:?})")
+    } else {
+        authored_line.label.clone()
+    };
+    let bound = bound_source.map(|src| BoundLine {
+        label: label.clone(),
+        axis: EnumValue::from(match coord {
+            ScriptLineCoord::X => LineAxis::X,
+            ScriptLineCoord::Y => LineAxis::Y,
+        }),
+        at_nm,
+        source: Some(src),
+        ..Default::default()
+    });
+    Some((
+        AuthoredLineAt {
+            label,
+            axis: EnumValue::from(want_axis),
+            at_nm,
+            line: MessageField::some(authored_line),
+            guaranteed,
+            guaranteed_landmark,
+            start: bound_u32(place.call.start),
+            end: bound_u32(place.call.end),
+            ..Default::default()
+        },
+        bound,
+    ))
+}
+
+fn resolve_script_line(
+    inputs: &Inputs,
+    recorder: &Recorder,
+    landmarks: &[(String, ScriptLine, Place)],
+    line: &ScriptLine,
+    follow_landmarks: bool,
+    errors: &mut Vec<Diagnostic>,
+) -> Option<(AuthoredLine, Option<bound_line::Source>)> {
+    match line {
+        ScriptLine::Landmark { name, place } => {
+            let found = landmarks.iter().find(|(n, ..)| n == name);
+            let Some((_, target_line, _)) = found else {
+                let port_hint = if inputs.module().ports.iter().any(|p| p.name == *name) {
+                    " (a port of the same name is not a landmark; declare it in `landmarks`)"
+                } else {
+                    ""
+                };
+                errors.push(Diagnostic::at(
+                    place,
+                    format!("unknown landmark {name:?}{port_hint}"),
+                ));
+                return None;
+            };
+            if follow_landmarks {
+                let mut cur = target_line;
+                let mut seen: BTreeSet<&str> = BTreeSet::from([name.as_str()]);
+                while let ScriptLine::Landmark { name: next, .. } = cur {
+                    if !seen.insert(next.as_str()) {
+                        return None;
+                    }
+                    cur = &landmarks.iter().find(|(n, ..)| n == next)?.1;
+                }
+                return resolve_script_line(inputs, recorder, landmarks, cur, true, errors);
+            }
+            Some((
+                AuthoredLine {
+                    label: format!("landmark({name:?})"),
+                    axis: EnumValue::from(ProtoAxis::AXIS_UNSPECIFIED),
+                    start: bound_u32(place.call.start),
+                    end: bound_u32(place.call.end),
+                    kind: Some(authored_line::Kind::LocalLandmark(name.clone())),
+                    ..Default::default()
+                },
+                None,
+            ))
+        }
+        ScriptLine::Axis {
+            correspondence,
+            place,
+        } => {
+            let matches: Vec<&graph_rust_proto::ledare::routing::Correspondence> = recorder
+                .routing
+                .graph
+                .correspondences
+                .iter()
+                .filter(|c| c.name == *correspondence)
+                .collect();
+            let [corr] = matches.as_slice() else {
+                errors.push(Diagnostic::at(
+                    place,
+                    format!(
+                        "`axis({correspondence:?})` does not name a unique checked mirror \
+                         correspondence (found {})",
+                        matches.len()
+                    ),
+                ));
+                return None;
+            };
+            let axis = match corr.transform.as_known() {
+                Some(correspondence::Transform::MIRROR_X) => ProtoAxis::AXIS_VERTICAL,
+                Some(correspondence::Transform::MIRROR_Y) => ProtoAxis::AXIS_HORIZONTAL,
+                Some(correspondence::Transform::HALF_TURN) => {
+                    errors.push(Diagnostic::at(
+                        place,
+                        format!(
+                            "`axis({correspondence:?})` names a `half_turn`, not a reflection \
+                             mirror (`mirror_x` or `mirror_y`)"
+                        ),
+                    ));
+                    return None;
+                }
+                _ => {
+                    errors.push(Diagnostic::at(
+                        place,
+                        format!("`axis({correspondence:?})` has unknown transform"),
+                    ));
+                    return None;
+                }
+            };
+            let mirror = MirrorAxis {
+                name: correspondence.clone(),
+                sources: vec![MirrorSource {
+                    kind: Some(mirror_source::Kind::Correspondence(correspondence.clone())),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            Some((
+                AuthoredLine {
+                    label: format!("axis({correspondence:?})"),
+                    axis: EnumValue::from(axis),
+                    start: bound_u32(place.call.start),
+                    end: bound_u32(place.call.end),
+                    kind: Some(authored_line::Kind::Mirror(Box::new(mirror.clone()))),
+                    ..Default::default()
+                },
+                Some(bound_line::Source::Mirror(Box::new(mirror))),
+            ))
+        }
+        ScriptLine::LandmarkOf {
+            target,
+            name,
+            place,
+        } => {
+            let (src, axis, term) =
+                resolve_landmark_of_source(recorder, target, name, place, errors)?;
+            Some((
+                AuthoredLine {
+                    label: src.label.clone(),
+                    axis: EnumValue::from(axis),
+                    start: bound_u32(place.call.start),
+                    end: bound_u32(place.call.end),
+                    kind: Some(authored_line::Kind::Single(Box::new(src))),
+                    ..Default::default()
+                },
+                term.map(|t| bound_line::Source::Single(Box::new(t))),
+            ))
+        }
+        ScriptLine::Midline {
+            first,
+            second,
+            place,
+        } => {
+            let (s1, a1, t1) = resolve_midline_source(recorder, first, place, errors)?;
+            let Some(second) = second else {
+                return Some((
+                    AuthoredLine {
+                        label: format!("midline({})", s1.label),
+                        axis: EnumValue::from(a1),
+                        start: bound_u32(place.call.start),
+                        end: bound_u32(place.call.end),
+                        kind: Some(authored_line::Kind::Single(Box::new(s1))),
+                        ..Default::default()
+                    },
+                    t1.map(|t| bound_line::Source::Single(Box::new(t))),
+                ));
+            };
+            let (s2, a2, t2) = resolve_midline_source(recorder, second, place, errors)?;
+            let axis = match (a1, a2) {
+                (ProtoAxis::AXIS_UNSPECIFIED, other) | (other, ProtoAxis::AXIS_UNSPECIFIED) => {
+                    other
+                }
+                (a, b) if a == b => a,
+                _ => {
+                    errors.push(Diagnostic::at(
+                        place,
+                        format!(
+                            "`midline({}, {})` combines perpendicular lines ({a1:?} and {a2:?})",
+                            s1.label, s2.label
+                        ),
+                    ));
+                    return None;
+                }
+            };
+            let bound = match (t1, t2) {
+                (Some(ft), Some(st)) => {
+                    Some(bound_line::Source::Midpoint(Box::new(LineMidpoint {
+                        first: MessageField::some(ft),
+                        second: MessageField::some(st),
+                        ..Default::default()
+                    })))
+                }
+                _ => None,
+            };
+            Some((
+                AuthoredLine {
+                    label: format!("midline({}, {})", s1.label, s2.label),
+                    axis: EnumValue::from(axis),
+                    start: bound_u32(place.call.start),
+                    end: bound_u32(place.call.end),
+                    kind: Some(authored_line::Kind::Midpoint(Box::new(
+                        AuthoredLineMidpoint {
+                            first: MessageField::some(s1),
+                            second: MessageField::some(s2),
+                            ..Default::default()
+                        },
+                    ))),
+                    ..Default::default()
+                },
+                bound,
+            ))
+        }
+    }
+}
+
+fn placed_line_term(
+    rows: &Rows,
+    row: &Row,
+    axis: ProtoAxis,
+    coord_quarter_nm: i64,
+    source_id: String,
+) -> LineTerm {
+    let frame_offset = if rows.frames.is_empty() {
+        0
+    } else {
+        rows.frames
+            .iter()
+            .find(|f| f.name == row.frame)
+            .map_or(0, |f| f.offset)
+    };
+    let anchor_offset = match axis {
+        ProtoAxis::AXIS_HORIZONTAL => row.offset,
+        ProtoAxis::AXIS_VERTICAL => frame_offset,
+        ProtoAxis::AXIS_UNSPECIFIED => 0,
+    };
+    let local_quarter_nm =
+        i64::try_from(i128::from(coord_quarter_nm) - 4_i128 * i128::from(anchor_offset))
+            .unwrap_or(0);
+    LineTerm {
+        kind: Some(line_term::Kind::Placed(Box::new(PlacedLine {
+            row: row.name.clone(),
+            frame: row.frame.clone(),
+            local_quarter_nm,
+            source_id,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn resolve_landmark_of_source(
+    recorder: &Recorder,
+    target: &ScriptLandmarkTarget,
+    landmark: &str,
+    place: &Place,
+    errors: &mut Vec<Diagnostic>,
+) -> Option<(AuthoredLineSource, ProtoAxis, Option<LineTerm>)> {
+    let Some(placed) = recorder.placed.as_ref() else {
+        errors.push(Diagnostic::at(
+            place,
+            "`landmark_of` requires `place_rows` to have been called",
+        ));
+        return None;
+    };
+    let inst_name = match target {
+        ScriptLandmarkTarget::Instance(i) | ScriptLandmarkTarget::Subcell(i) => i.as_str(),
+    };
+    let mut found = None;
+    for row in &placed.rows.rows {
+        if let Some(pi) = row
+            .placed_instances
+            .iter()
+            .find(|p| p.instance == inst_name)
+        {
+            found = Some((row, pi));
+            break;
+        }
+    }
+    let Some((row, pi)) = found else {
+        errors.push(Diagnostic::at(
+            place,
+            format!(
+                "`landmark_of({inst_name:?}, {landmark:?})`: instance {inst_name:?} has no \
+                 checked physical interface as placed"
+            ),
+        ));
+        return None;
+    };
+    if !pi.checked {
+        errors.push(Diagnostic::at(
+            place,
+            format!(
+                "`landmark_of({inst_name:?}, {landmark:?})`: instance {inst_name:?} does not have \
+                 a checked physical interface"
+            ),
+        ));
+        return None;
+    }
+    let Some(lm) = pi.landmarks.iter().find(|l| l.name == landmark) else {
+        let avail: Vec<String> = pi
+            .landmarks
+            .iter()
+            .map(|l| format!("{:?}", l.name))
+            .collect();
+        errors.push(Diagnostic::at(
+            place,
+            format!(
+                "`landmark_of({inst_name:?}, {landmark:?})`: unknown landmark {landmark:?} on \
+                 instance {inst_name:?} (available landmarks: {})",
+                if avail.is_empty() {
+                    "none".to_string()
+                } else {
+                    avail.join(", ")
+                }
+            ),
+        ));
+        return None;
+    };
+    let axis = lm.axis.as_known().unwrap_or(ProtoAxis::AXIS_UNSPECIFIED);
+    let term = placed_line_term(
+        &placed.rows,
+        row,
+        axis,
+        lm.coordinate_quarter_nm,
+        format!("{inst_name}.{landmark}"),
+    );
+    Some((
+        AuthoredLineSource {
+            label: format!("landmark_of({inst_name:?}, {landmark:?})"),
+            kind: Some(authored_line_source::Kind::ChildLandmark(Box::new(
+                AuthoredChildLandmark {
+                    row: row.name.clone(),
+                    instance: inst_name.to_string(),
+                    landmark: landmark.to_string(),
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        },
+        axis,
+        Some(term),
+    ))
+}
+
+fn resolve_midline_source(
+    recorder: &Recorder,
+    src: &ScriptMidlineSource,
+    place: &Place,
+    errors: &mut Vec<Diagnostic>,
+) -> Option<(AuthoredLineSource, ProtoAxis, Option<LineTerm>)> {
+    match src {
+        ScriptMidlineSource::Segment {
+            thing,
+            expand_whole_run,
+        } => {
+            let axis = segment_orientation(thing);
+            let term = LineTerm {
+                kind: Some(line_term::Kind::Segment(thing.name.clone())),
+                ..Default::default()
+            };
+            Some((
+                AuthoredLineSource {
+                    label: thing.name.clone(),
+                    kind: Some(authored_line_source::Kind::Segments(Box::new(
+                        AuthoredSegments {
+                            segments: vec![thing.name.clone()],
+                            expand_whole_run: *expand_whole_run,
+                            straight_orientation: EnumValue::from(axis),
+                            ..Default::default()
+                        },
+                    ))),
+                    ..Default::default()
+                },
+                axis,
+                Some(term),
+            ))
+        }
+        ScriptMidlineSource::Rail { row } => {
+            let term = LineTerm {
+                kind: Some(line_term::Kind::RailRow(row.clone())),
+                ..Default::default()
+            };
+            Some((
+                AuthoredLineSource {
+                    label: format!("rail `{row}`"),
+                    kind: Some(authored_line_source::Kind::RailRow(row.clone())),
+                    ..Default::default()
+                },
+                ProtoAxis::AXIS_HORIZONTAL,
+                Some(term),
+            ))
+        }
+        ScriptMidlineSource::ChildSite { site } => {
+            let Some(placed) = recorder.placed.as_ref() else {
+                errors.push(Diagnostic::at(
+                    place,
+                    "`midline` on a placed site requires `place_rows`",
+                ));
+                return None;
+            };
+            let Some(row) = placed.rows.rows.iter().find(|r| r.name == site.row) else {
+                errors.push(Diagnostic::at(
+                    place,
+                    format!("placed row `{}` not found for {site}", site.row),
+                ));
+                return None;
+            };
+            let axis = site.site_orientation;
+            if axis == ProtoAxis::AXIS_UNSPECIFIED {
+                errors.push(Diagnostic::at(
+                    place,
+                    format!(
+                        "`midline({site})` cannot derive a centreline from an undirected or bent \
+                         site: publish a named child landmark and reference it with \
+                         `landmark_of({:?}, \"<landmark>\")`",
+                        site.instance
+                    ),
+                ));
+                return None;
+            }
+            let coord_qnm = match axis {
+                ProtoAxis::AXIS_HORIZONTAL => {
+                    i64::try_from(2_i128 * (i128::from(site.rect.y0) + i128::from(site.rect.y1)))
+                        .ok()?
+                }
+                ProtoAxis::AXIS_VERTICAL => {
+                    i64::try_from(2_i128 * (i128::from(site.rect.x0) + i128::from(site.rect.x1)))
+                        .ok()?
+                }
+                ProtoAxis::AXIS_UNSPECIFIED => return None,
+            };
+            let term = placed_line_term(
+                &placed.rows,
+                row,
+                axis,
+                coord_qnm,
+                format!("site:{}", site.contact),
+            );
+            Some((
+                AuthoredLineSource {
+                    label: format!("{site}"),
+                    kind: Some(authored_line_source::Kind::ChildSite(Box::new(
+                        AuthoredChildSite {
+                            contact: site.contact.clone(),
+                            row: site.row.clone(),
+                            instance: site.instance.clone(),
+                            child_port: site.port.clone(),
+                            child_site_key: site.site_key.clone(),
+                            ..Default::default()
+                        },
+                    ))),
+                    ..Default::default()
+                },
+                axis,
+                Some(term),
+            ))
+        }
+    }
+}

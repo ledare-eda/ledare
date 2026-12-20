@@ -225,9 +225,15 @@ impl Inputs {
     pub(crate) fn resolve_placed_cells(
         &self,
         declarations: &Declarations,
-    ) -> Result<Vec<Library>, String> {
+    ) -> Result<
+        (
+            Vec<Library>,
+            Vec<placement_rust_proto::ledare::rows::ChildInterface>,
+        ),
+        String,
+    > {
         if self.bindings.is_none() && self.children.is_none() {
-            return Ok(self.cells.clone());
+            return Ok((self.cells.clone(), Vec::new()));
         }
         let mut fallback;
         let mut borrowed;
@@ -306,11 +312,21 @@ impl Inputs {
         }
         let mut tops: Vec<(&str, &str, &Library)> = Vec::new();
         let mut resolved_cells = Vec::new();
+        let mut child_interfaces = Vec::new();
         for (instance, at) in &found {
             let child = children.child(*at);
             let Some(library) = child.library() else {
                 return Err(format!("{}: its cells were refused", child.source()));
             };
+            if let Some(iface) = child.interface()
+                && !iface.identity.as_option().is_none_or(|id| id.unchecked)
+            {
+                child_interfaces.push(placement_rust_proto::ledare::rows::ChildInterface {
+                    instance: instance.clone(),
+                    interface: buffa::MessageField::some(iface.clone()),
+                    ..Default::default()
+                });
+            }
             if let Some(&(_, prev_label, prev_lib)) =
                 tops.iter().find(|(t, _, _)| *t == child.top())
             {
@@ -329,7 +345,8 @@ impl Inputs {
             tops.push((child.top(), child.label(), library));
             resolved_cells.push(library.clone());
         }
-        Ok(resolved_cells)
+        child_interfaces.sort_by(|a, b| a.instance.cmp(&b.instance));
+        Ok((resolved_cells, child_interfaces))
     }
 
     /// The script, as every host runs it.
@@ -586,20 +603,44 @@ pub(crate) fn evaluate_as(
         recorder: RefCell::new(Recorder::new(stated)),
         stopped: Cell::new(false),
     };
+    let call_label = match entry {
+        Entry::Program => format!("{PROGRAM}()"),
+        Entry::Subcell(called) => called.calling.repr(),
+    };
+    let what = match entry {
+        Entry::Program => "the script's program returns None or `interface(...)`",
+        Entry::Subcell(_) => "a function that the host calls returns None or `interface(...)`",
+    };
+    let on_return =
+        |host: &Host<'_>, returned: starlark::values::Value<'_>| -> Result<(), Diagnostic> {
+            if returned.is_none() {
+                return Ok(());
+            }
+            if let Some(iface) = crate::interface::InterfaceValue::from_value(returned) {
+                Layout::of(host).recorder.borrow_mut().returned_interface = Some(iface.id);
+                return Ok(());
+            }
+            Err(Diagnostic::nowhere(format!(
+                "`{call_label}` returns {}: {what}",
+                procedural_host::described(returned)
+            )))
+        };
     let (outcome, steps) = match entry {
-        Entry::Program => procedural_host::evaluate_calling(
+        Entry::Program => procedural_host::evaluate_calling_with_return(
             &inputs.script,
             words::host_words,
             &layout,
             PROGRAM,
             max_steps,
+            on_return,
         ),
-        Entry::Subcell(called) => procedural_host::evaluate_call(
+        Entry::Subcell(called) => procedural_host::evaluate_call_with_return(
             &inputs.script,
             words::host_words,
             &layout,
             &called.calling,
             max_steps,
+            on_return,
         ),
     };
     let outcome = match outcome {
@@ -630,6 +671,7 @@ pub fn run(inputs: &Inputs) -> Result<Outputs, Vec<Diagnostic>> {
         .0
         .map_err(|error| vec![error])?;
     let mut failures = crate::stating::state_at_vias(inputs, &mut recorder);
+    failures.extend(crate::interface::finalize(inputs, &mut recorder));
     failures.extend(checks::check(inputs, &recorder));
     failures.extend(crate::frames::check(inputs, &recorder));
     failures.extend(crate::centroids::check(inputs, &recorder));

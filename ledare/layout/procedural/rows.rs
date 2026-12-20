@@ -30,7 +30,10 @@
 //! read one value alike; a keyword that must be given is left out where it
 //! is None.
 
+use std::collections::BTreeSet;
+
 use buffa::MessageField;
+use circuit_rust_proto::ledare::{Module, module};
 use expansion_rust_proto::ledare::stick::{FrameIndex, Meeting};
 use placed_rust_proto::ledare::rows::contact::Kind as ContactKind;
 use placed_rust_proto::ledare::rows::{Contact, Rows};
@@ -40,8 +43,8 @@ use procedural_host::{
     Call, Keywords, bool_of, described, known_keywords, no_keywords, str_of, strs,
 };
 use rows::declarations::{
-    self as declared, CapacitorUnits, Capacitors, CellRow, Diodes, Half, Item, LineUp, Meet, Pins,
-    Resistors, Taps, Transistors,
+    self as declared, CapacitorUnits, Capacitors, CellRow, Diodes, FilterScope, Half, Item, LineUp,
+    Meet, Pins, Resistors, SiteCandidate, Taps, Transistors, resolve_pin_site_filter,
 };
 use rows::messages::{
     gap_message, image_message, line_up_message, meet_message, row_message, value_message,
@@ -51,14 +54,15 @@ use rows::text::Value as Given;
 use starlark::environment::GlobalsBuilder;
 use starlark::eval::Evaluator;
 use starlark::starlark_module;
-use starlark::values::dict::{AllocDict, DictRef};
+use starlark::values::dict::DictRef;
 use starlark::values::list::ListRef;
 use starlark::values::structs::AllocStruct;
 use starlark::values::{Heap, Value};
 use statements::RowKind;
 
-use crate::frames::{self, ROWS};
+use crate::frames::{self, FrameAlign, ROWS};
 use crate::host::{Layout, Mode};
+use crate::interface::PlacedRowsValue;
 use crate::recorder::{Declared, GapStated, Placed};
 use crate::values::{FrameValue, GapValue, RowValue};
 use crate::words::{int_of, layout_call};
@@ -299,34 +303,92 @@ pub(crate) fn rect_value<'v>(rect: &cell_rust_proto::ledare::Rect, heap: Heap<'v
     ]))
 }
 
-/// The placed rows' value, as `place_rows` gives it: a struct of `pins`, a
-/// dict of every pin of the rows (placed.proto's `Rows.pins`) by its name,
-/// each a struct of `name`, `net`, `layer` and `rect`.
-fn rows_value<'v>(rows: &Rows, heap: Heap<'v>) -> Value<'v> {
-    let pins = rows.pins.iter().map(|pin| {
-        let shape = pin.shape.as_option().cloned().unwrap_or_default();
-        let rect = shape.rect.as_option().cloned().unwrap_or_default();
-        let value = heap.alloc(AllocStruct([
-            ("name", heap.alloc(pin.name.as_str())),
-            ("net", heap.alloc(shape.net.as_str())),
-            ("layer", heap.alloc(shape.layer.as_str())),
-            ("rect", rect_value(&rect, heap)),
-        ]));
-        (heap.alloc(pin.name.as_str()), value)
-    });
-    heap.alloc(AllocStruct([("pins", heap.alloc(AllocDict(pins)))]))
+/// The placed rows' value, as `place_rows` gives it: exposes legacy `.pins`
+/// dict and `.instance("X")` for placed direct schematic instances.
+fn rows_value<'v>(rows: &Rows, module: &Module, heap: Heap<'v>) -> Value<'v> {
+    let direct_instances: BTreeSet<String> = match &module.body {
+        Some(module::Body::Netlist(netlist)) => {
+            netlist.instances.iter().map(|i| i.name.clone()).collect()
+        }
+        _ => BTreeSet::new(),
+    };
+    heap.alloc(PlacedRowsValue {
+        rows: rows.clone(),
+        direct_instances,
+    })
+}
+
+/// Scope adapter implementing [`FilterScope`] over one placed row (or half)
+/// and the block's schematic module.
+pub(crate) struct ScriptRowScope<'a> {
+    pub row_name: &'a str,
+    pub half: Half,
+    pub declared: &'a Native,
+    pub module: &'a Module,
+    pub contacts: &'a [Contact],
+}
+
+impl FilterScope for ScriptRowScope<'_> {
+    fn scope_name(&self) -> String {
+        crate::values::half_text(self.row_name, self.half)
+    }
+
+    fn is_device_row(&self) -> bool {
+        !matches!(self.declared, Native::Instances(_))
+    }
+
+    fn has_device(&self, device: &str) -> bool {
+        match self.declared {
+            Native::Instances(cells) => match self.half {
+                Half::Whole => cells.names().iter().any(|n| n == device),
+                Half::Left => cells.left.iter().any(|n| n == device),
+                Half::Right => cells
+                    .right
+                    .as_ref()
+                    .is_some_and(|r| r.iter().any(|n| n == device)),
+            },
+            _ => self.contacts.iter().any(|c| c.device == device),
+        }
+    }
+
+    fn pin_nets(&self, device: &str, terminal: &str) -> Vec<&str> {
+        let mut nets: Vec<&str> = Vec::new();
+        if let Some(module::Body::Netlist(netlist)) = &self.module.body
+            && let Some(inst) = netlist.instances.iter().find(|i| i.name == device)
+        {
+            for conn in &inst.connections {
+                if conn.port == terminal && !nets.contains(&conn.net.as_str()) {
+                    nets.push(conn.net.as_str());
+                }
+            }
+        }
+        if nets.is_empty() {
+            for c in self.contacts {
+                if c.device == device
+                    && c.terminal == terminal
+                    && let Some(net) = c.shape.as_option().map(|s| s.net.as_str())
+                    && !nets.contains(&net)
+                {
+                    nets.push(net);
+                }
+            }
+        }
+        nets
+    }
 }
 
 /// The names of the pins of `set` as `rows` place them, left to right: of
 /// its row's cells, or of its half's, those on its net, the cells'
-/// terminals and rails, as Stick's expansion selects a meet's
-/// (stick/expansion/contacts.rs, `select`). A half holds the pins whose
-/// window lies on its side of the axis of its row's frame, x = 0 of the
-/// layout's one frame, or the frame's offset among several, and both
-/// halves hold one whose window meets it.
-fn set_pins(rows: &Rows, set: &Pins) -> Vec<String> {
+/// terminals and rails, omitting `optional_site` contacts by default and
+/// resolving any pin/site filter.
+fn set_pins(
+    rows: &Rows,
+    all_rows: &[(String, String, Native)],
+    module: &Module,
+    set: &Pins,
+) -> Result<Vec<String>, String> {
     let Some(row) = rows.rows.iter().find(|r| r.name == set.row) else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
     let axis = rows
         .frames
@@ -348,10 +410,6 @@ fn set_pins(rows: &Rows, set: &Pins) -> Vec<String> {
                 c.kind.as_known(),
                 Some(ContactKind::TERMINAL | ContactKind::RAIL)
             ) && c.shape.as_option().is_some_and(|s| s.net == set.net)
-                && set
-                    .filter
-                    .as_ref()
-                    .is_none_or(|f| f.matches(&c.device, &c.terminal))
         })
         .filter(|c| {
             let w = window(c);
@@ -366,7 +424,36 @@ fn set_pins(rows: &Rows, set: &Pins) -> Vec<String> {
         let w = window(c);
         i128::from(w.x0) + i128::from(w.x1)
     });
-    found.iter().map(|c| c.name.clone()).collect()
+    let candidates: Vec<SiteCandidate<'_>> = found
+        .iter()
+        .enumerate()
+        .map(|(index, c)| SiteCandidate {
+            index,
+            device: c.device.as_str(),
+            terminal: c.terminal.as_str(),
+            site_key: c.site_key.as_str(),
+            optional_site: c.optional_site,
+            checked_site: c.checked_site,
+        })
+        .collect();
+    let fallback = Native::Other(rows::text::Value::None);
+    let declared = all_rows
+        .iter()
+        .find(|(n, _, _)| n == &set.row)
+        .map_or(&fallback, |(_, _, d)| d);
+    let scope = ScriptRowScope {
+        row_name: &set.row,
+        half: set.half,
+        declared,
+        module,
+        contacts: &row.contacts,
+    };
+    let selected =
+        resolve_pin_site_filter(&candidates, &set.net, set.filter.as_ref(), &scope, true)?;
+    Ok(selected
+        .into_iter()
+        .map(|idx| found[idx].name.clone())
+        .collect())
 }
 
 /// The message of a stated gap and its source (`StatedGap.source`).
@@ -1138,13 +1225,18 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
         // Frames side by side stand at the gaps between them, aligned, as
         // Stick's front end writes a diagram's several frames; the rows'
         // one frame has neither.
+        let (align, align_links) = match &placing.align {
+            Some(FrameAlign::Legacy(value)) if several => {
+                (MessageField::some(value_message(value)), Vec::new())
+            }
+            Some(FrameAlign::Links(links)) if several => (MessageField::none(), links.clone()),
+            _ => (MessageField::none(), Vec::new()),
+        };
         let declarations = Declarations {
             frames: declared_frames,
             gaps: between.iter().map(sourced_gap).collect(),
-            align: match &placing.align {
-                Some(align) if several => MessageField::some(value_message(align)),
-                _ => MessageField::none(),
-            },
+            align,
+            align_links,
             meets,
             line_ups,
             fill_groups,
@@ -1179,9 +1271,11 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
             inputs.module(),
             recorder.stated(),
         );
-        request.cells = inputs
+        let (resolved_cells, child_interfaces) = inputs
             .resolve_placed_cells(&declarations)
             .map_err(|e| call.fail(e))?;
+        request.cells = resolved_cells;
+        request.child_interfaces = child_interfaces;
         request.modules = rows_inputs::modules(inputs.package(), inputs.module());
         request.subcells = inputs.subcells().to_vec();
         // Of a capacitor drawn in part, the units that this layout's own
@@ -1208,7 +1302,10 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
         let bound = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
         let mut meetings = Vec::new();
         for meet in &stated_meets {
-            let (a, b) = (set_pins(&rows, &meet.a), set_pins(&rows, &meet.b));
+            let a = set_pins(&rows, &all_rows, inputs.module(), &meet.a)
+                .map_err(|msg| call.host.fail(&meet.place, msg))?;
+            let b = set_pins(&rows, &all_rows, inputs.module(), &meet.b)
+                .map_err(|msg| call.host.fail(&meet.place, msg))?;
             for (set, pins) in [(&meet.a, &a), (&meet.b, &b)] {
                 if pins.is_empty() {
                     return Err(call.host.fail(
@@ -1231,7 +1328,7 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
                 ..Default::default()
             });
         }
-        let value = rows_value(&rows, eval.heap());
+        let value = rows_value(&rows, inputs.module(), eval.heap());
         let checked = all_rows
             .into_iter()
             .map(|(name, frame, native)| statements::Row {

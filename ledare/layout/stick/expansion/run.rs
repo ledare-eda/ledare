@@ -174,8 +174,15 @@ pub(super) struct SteppedSlots {
 /// and its continued rails' end pins; and of those, the pins of a row's
 /// contacts on its own metal, each with its band, which a piece of it
 /// lands on, on a pin's metal, as no via does.
+#[derive(Clone)]
 pub(super) struct Made {
+    pub name: String,
     pub stops: Vec<String>,
+    /// Text span of the join that produced each stop in `stops`.
+    pub stop_ranges: Vec<Span>,
+    /// Piece-name key of each stop in `stops` (the `Contact.name` for contact
+    /// and gate stops, or `<contact>.left_end`/`.right_end` for continued rails).
+    pub stop_keys: Vec<String>,
     pub pieces: Vec<(String, String, String)>,
     /// Its straight runs, left to right, each its pieces' indices, as the
     /// lowering finds them ([`straight`]).
@@ -350,11 +357,13 @@ impl<'a> Expander<'a> {
         // A contact or gate strap on the frame's axis, which is in both
         // halves of its row (stick_format.md, "Halves"), that the joins of
         // both halves take in one group, is taken once, by the first: its
-        // via is the other join's too.
+        // via is the other join's too. Any other duplicate contact across
+        // joins of one wire or strap (for instance overlapping site filters
+        // after subtraction) is refused.
         let mut twice: Vec<(Taken<'a>, usize)> = Vec::new();
         let mut once: Vec<Taken<'a>> = Vec::new();
         for t in taken {
-            let first = once.iter().position(|u| {
+            let first_axis = once.iter().position(|u| {
                 u.contact.name == t.contact.name
                     && group_of(u) == group_of(&t)
                     && u.of.band == t.of.band
@@ -362,10 +371,39 @@ impl<'a> Expander<'a> {
                     && t.of.half.is_some()
                     && u.of.half != t.of.half
             });
-            match first {
-                Some(u) => twice.push((t, u)),
-                None => once.push(t),
+            if let Some(u) = first_axis {
+                twice.push((t, u));
+                continue;
             }
+            if let Some(earlier) = once.iter().find(|u| {
+                u.contact.name == t.contact.name
+                    && (t.filtered
+                        || u.filtered
+                        || t.contact.checked_site
+                        || u.contact.checked_site)
+            }) {
+                let target = if !t.contact.device.is_empty() && !t.contact.terminal.is_empty() {
+                    if t.contact.site_key.is_empty() {
+                        format!("`{}.{}`", t.contact.device, t.contact.terminal)
+                    } else {
+                        format!(
+                            "`site(\"{}.{}\", {:?})`",
+                            t.contact.device, t.contact.terminal, t.contact.site_key
+                        )
+                    }
+                } else {
+                    format!("contact `{}`", t.contact.name)
+                };
+                self.fail(
+                    t.range,
+                    format!(
+                        "overlapping selections on {}: {target} is selected by both {} and {}",
+                        run.words, earlier.set, t.set
+                    ),
+                );
+                continue;
+            }
+            once.push(t);
         }
         let taken = once;
         // The columns over a set of the run, in brackets with it.
@@ -711,6 +749,7 @@ impl<'a> Expander<'a> {
                     && twice.is_empty()
                     && run.to.is_empty()
                     && self.variant.wire(wire).pin.is_none()
+                    && !self.variant.is_interface_exported(wire)
                     && self.stated_width(&run.net, &wire_layer).is_none()
                     && run
                         .items
@@ -2345,7 +2384,10 @@ impl<'a> Expander<'a> {
             })
             .collect();
         let made = Made {
+            name: run.name.clone(),
             stops: Vec::new(),
+            stop_ranges: Vec::new(),
+            stop_keys: Vec::new(),
             runs: straight(&sized),
             pieces,
             metal: on_metal,
@@ -2554,8 +2596,12 @@ impl<'a> Expander<'a> {
                 words: words.clone(),
             });
         }
+        let stop_ranges = stops.iter().map(|s| s.range).collect();
+        let stop_keys = stops.iter().map(|s| s.key.clone()).collect();
         Some(Made {
             stops: stops.into_iter().map(|s| s.node).collect(),
+            stop_ranges,
+            stop_keys,
             ..made
         })
     }

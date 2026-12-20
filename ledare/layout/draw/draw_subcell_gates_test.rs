@@ -402,6 +402,7 @@ fn place_drawing(
             cells: carried_cells,
             modules: true,
             subcells: carried_subcells,
+            ..Default::default()
         },
     )
     .expect("place rows");

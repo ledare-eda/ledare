@@ -148,6 +148,8 @@ pub struct Entry {
 /// `layout(...)`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Layout {
+    /// Optional explicit physical interface (`interface = interface(...)`).
+    pub interface: Option<Interface>,
     /// The frames, left to right.
     pub frames: Vec<Labelled<Frame>>,
     /// `align = "top"` or `"bottom"`.
@@ -158,6 +160,347 @@ pub struct Layout {
     pub statements: Vec<Statement>,
     /// The call.
     pub range: Span,
+}
+
+/// `interface(*, ports, landmarks = {}, guarantees = [], requires_from_parent = [])`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Interface {
+    /// Declared block/subcell ports in authored order.
+    pub ports: Vec<PortDecl>,
+    /// Named local line landmarks (`landmarks = {"name": line_expr, ...}`).
+    pub landmarks: Vec<(Spanned<String>, LineExpr)>,
+    /// Span of the `landmarks` dict literal if written.
+    pub landmarks_range: Option<Span>,
+    /// Public guarantees (`abut(...)`, `line_at(landmark(...), ...)`).
+    pub guarantees: Vec<GuaranteeDecl>,
+    /// Connection requirements from parent (`connect(...)`).
+    pub requires_from_parent: Vec<ConnectDecl>,
+    /// The `interface(...)` call span.
+    pub range: Span,
+}
+
+/// `port(name, access, *, when = True)` or
+/// `port(name, *, sites, optional_sites = [], when = True)`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PortDecl {
+    /// Port name matching the schematic module's port.
+    pub name: Spanned<String>,
+    /// Single unnamed access expression or named sites dictionary.
+    pub body: PortBody,
+    /// Conditional `when` guard and `why` note.
+    pub entry: Entry,
+    /// The `port(...)` call span.
+    pub range: Span,
+}
+
+/// The site specification of a [`PortDecl`].
+#[derive(Clone, Debug, PartialEq)]
+pub enum PortBody {
+    /// Single unnamed site: `port("a", access)`.
+    Single(AccessExpr),
+    /// Named sites dictionary: `port("vdd", sites = {...}, optional_sites = [...])`.
+    Sites {
+        /// Ordered `(site_key, access_expr)` entries from the literal dict.
+        sites: Vec<(Spanned<String>, AccessExpr)>,
+        /// Span of the `sites = {...}` dict literal.
+        sites_range: Span,
+        /// Optional site keys declared in `optional_sites = [...]`.
+        optional_sites: Vec<Spanned<String>>,
+        /// Span of the `optional_sites = [...]` list if written.
+        optional_range: Option<Span>,
+    },
+}
+
+/// An access expression selecting local metal or a placed child site.
+#[derive(Clone, Debug, PartialEq)]
+pub enum AccessExpr {
+    /// Bare reference to a labelled wire, column, rail, or strap.
+    Run(Ref<kinds::Conductor>),
+    /// `edge_part(run, edge)`: outermost piece of `run` to `edge` stopping at
+    /// the first join.
+    EdgePart {
+        /// Target conductor reference.
+        run: Ref<kinds::Conductor>,
+        /// Cell edge reached by the conductor.
+        edge: Formula<types::Edge>,
+        /// Call span.
+        range: Span,
+    },
+    /// `run_at_end(run, edge)`: entire straight run reaching `edge`.
+    RunAtEnd {
+        /// Target conductor reference.
+        run: Ref<kinds::Conductor>,
+        /// Cell edge reached by the conductor.
+        edge: Formula<types::Edge>,
+        /// Call span.
+        range: Span,
+    },
+    /// `between_joins(run, first, last)`: continuous subrun between two joins
+    /// or endpoint selections on `run`.
+    BetweenJoins {
+        /// Target conductor reference.
+        run: Ref<kinds::Conductor>,
+        /// First stop along the conductor.
+        first: Box<JoinEndpoint>,
+        /// Second stop along the conductor.
+        last: Box<JoinEndpoint>,
+        /// Call span.
+        range: Span,
+    },
+    /// `site("X1.vdd")` or `site("X1.vdd", "top")`: direct child site selection.
+    Site {
+        /// Child instance pin and optional site key.
+        pin: PinEntry,
+        /// Call span.
+        range: Span,
+    },
+    /// `contact_set(row, net, ...)`: singleton private subcell contact selection.
+    ContactSet(ContactSet),
+    /// `union(first, second, *more)`: combines two or more access expressions.
+    Union {
+        /// Member access expressions in authored order.
+        items: Vec<AccessExpr>,
+        /// Call span.
+        range: Span,
+    },
+}
+
+impl AccessExpr {
+    /// The span of this access expression.
+    pub fn range(&self) -> Span {
+        match self {
+            AccessExpr::Run(r) => r.range,
+            AccessExpr::EdgePart { range, .. }
+            | AccessExpr::RunAtEnd { range, .. }
+            | AccessExpr::BetweenJoins { range, .. }
+            | AccessExpr::Site { range, .. }
+            | AccessExpr::Union { range, .. } => *range,
+            AccessExpr::ContactSet(set) => set.range,
+        }
+    }
+}
+
+/// One endpoint of `between_joins(run, first, last)`: a labelled endpoint
+/// (column, track, rail, via, join), a `contact_set(...)`, or a `gate(...)`
+/// reference (without construction options like `cuts`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum JoinEndpoint {
+    /// Labelled thing or join stopping the run.
+    Label(Ref<kinds::JoinEndpoint>),
+    /// Contact set stopping the run.
+    ContactSet(ContactSet),
+    /// Gate strap selection stopping the run.
+    Gate {
+        /// Target row or half-row.
+        of: Of,
+        /// Gate net name.
+        net: Spanned<String>,
+        /// Optional `inner`/`outer` part selectors.
+        parts: Vec<Part>,
+        /// Call span.
+        range: Span,
+    },
+}
+
+impl JoinEndpoint {
+    /// The span of this endpoint reference.
+    pub fn range(&self) -> Span {
+        match self {
+            JoinEndpoint::Label(r) => r.range,
+            JoinEndpoint::ContactSet(set) => set.range,
+            JoinEndpoint::Gate { range, .. } => *range,
+        }
+    }
+}
+
+/// Target of `midline(...)`: a labelled local conductor, a direct child
+/// `site(...)`, or a singleton `contact_set(...)`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum MidlineSource {
+    /// Labelled wire, column, rail, or straight strap.
+    Conductor(Ref<kinds::Conductor>),
+    /// Direct child site selection (`site("X1.y"[, "k"])`).
+    Site {
+        /// Child instance pin and optional site key.
+        pin: PinEntry,
+        /// Call span.
+        range: Span,
+    },
+    /// Singleton contact set on a private subcell row.
+    ContactSet(ContactSet),
+}
+
+impl MidlineSource {
+    /// The span of this source expression.
+    pub fn range(&self) -> Span {
+        match self {
+            MidlineSource::Conductor(r) => r.range,
+            MidlineSource::Site { range, .. } => *range,
+            MidlineSource::ContactSet(set) => set.range,
+        }
+    }
+}
+
+/// Target of `landmark_of(target, name)`: a direct child instance string
+/// (`"XC"`) or a `cells` row handle (`kc`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum LandmarkTarget {
+    /// Direct schematic child instance name.
+    Instance(Spanned<String>),
+    /// Handle to a private `cells` row.
+    Row(Ref<kinds::Cells>),
+}
+
+impl LandmarkTarget {
+    /// The span of this target.
+    pub fn range(&self) -> Span {
+        match self {
+            LandmarkTarget::Instance(s) => s.range,
+            LandmarkTarget::Row(r) => r.range,
+        }
+    }
+}
+
+/// A line expression used in `landmarks`, `line_at`, and `align_lines`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum LineExpr {
+    /// `axis(mirror)`: symmetry axis of a labelled whole-frame `mirror_x` or
+    /// `mirror_y`.
+    Axis {
+        /// Reference to a labelled whole-frame mirror statement.
+        mirror: Ref<kinds::Mirror>,
+        /// Call span.
+        range: Span,
+    },
+    /// `midline(first)` or `midline(first, second)`.
+    Midline {
+        /// First conductor or placed site source.
+        first: Box<MidlineSource>,
+        /// Optional second parallel source to bisect with `first`.
+        second: Option<Box<MidlineSource>>,
+        /// Call span.
+        range: Span,
+    },
+    /// `landmark("name")`: local landmark lookup.
+    Landmark {
+        /// Name declared in this layout's `interface.landmarks`.
+        name: Spanned<String>,
+        /// Call span.
+        range: Span,
+    },
+    /// `landmark_of(target, "name")`: child block or private row landmark.
+    LandmarkOf {
+        /// Direct child instance name or private cells row handle.
+        target: LandmarkTarget,
+        /// Public landmark name exported by the child.
+        name: Spanned<String>,
+        /// Call span.
+        range: Span,
+    },
+}
+
+impl LineExpr {
+    /// The span of this line expression.
+    pub fn range(&self) -> Span {
+        match self {
+            LineExpr::Axis { range, .. }
+            | LineExpr::Midline { range, .. }
+            | LineExpr::Landmark { range, .. }
+            | LineExpr::LandmarkOf { range, .. } => *range,
+        }
+    }
+}
+
+/// Which coordinate keyword `line_at(line, x = ... | y = ...)` specifies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum LineCoord {
+    /// Vertical line coordinate (`x = ...`).
+    X,
+    /// Horizontal line coordinate (`y = ...`).
+    Y,
+}
+
+impl LineCoord {
+    /// The keyword spelling (`"x"` or `"y"`).
+    pub fn word(self) -> &'static str {
+        match self {
+            LineCoord::X => "x",
+            LineCoord::Y => "y",
+        }
+    }
+}
+
+/// `line_at(line, x = value | y = value, when = ...)`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LineAtSpec {
+    /// Target line expression.
+    pub line: LineExpr,
+    /// Whether `x` or `y` was supplied.
+    pub coord: LineCoord,
+    /// Formula evaluating to a coordinate in nm or `None` (inactive).
+    pub value: Formula<Option<types::Int>>,
+    /// Call span.
+    pub range: Span,
+}
+
+/// One guarantee inside `interface(guarantees = [...])`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GuaranteeDecl {
+    /// Guarantee kind (`abut` or `line_at`).
+    pub kind: GuaranteeKind,
+    /// Conditional `when` guard and `why` note.
+    pub entry: Entry,
+    /// Call span.
+    pub range: Span,
+}
+
+/// Guarantee forms supported in `interface(guarantees = [...])`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum GuaranteeKind {
+    /// `abut(edge, *more_edges)`.
+    Abut {
+        /// Cell edges that may abut neighboring cells.
+        edges: Vec<Formula<types::Edge>>,
+    },
+    /// `line_at(landmark("name"), x = ... | y = ...)`.
+    LineAt(LineAtSpec),
+}
+
+/// `connect(port, *, all_of | any_of | all_sites = True, when = True)`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ConnectDecl {
+    /// Target port name.
+    pub port: Spanned<String>,
+    /// Connection policy form (`all_of`, `any_of`, or `all_sites = True`).
+    pub kind: ConnectKind,
+    /// Conditional `when` guard and `why` note.
+    pub entry: Entry,
+    /// Call span.
+    pub range: Span,
+}
+
+/// The requirement form of a [`ConnectDecl`].
+#[derive(Clone, Debug, PartialEq)]
+pub enum ConnectKind {
+    /// Every listed site must be connected (`all_of = [...]`).
+    AllOf {
+        /// Required site keys.
+        sites: Vec<Spanned<String>>,
+        /// Span of the keyword argument value.
+        range: Span,
+    },
+    /// At least one listed site must be connected (`any_of = [...]`).
+    AnyOf {
+        /// Alternative site keys.
+        sites: Vec<Spanned<String>>,
+        /// Span of the keyword argument value.
+        range: Span,
+    },
+    /// Every site of the port must be connected (`all_sites = True`).
+    AllSites {
+        /// Span of the keyword argument value.
+        range: Span,
+    },
 }
 
 /// `frame(...)`: rows and columns that stand together.
@@ -651,13 +994,17 @@ impl PartEnd {
     }
 }
 
-/// Whether a pin filter keeps only the listed pins or drops them.
+/// Whether a pin or site filter keeps or drops its listed entries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum PinFilterKind {
-    /// `only = [...]`: keep only the listed pins.
+    /// `only = [...]`: keep only the listed pins/sites.
     Only,
-    /// `without = [...]`: drop the listed pins.
+    /// `without = [...]`: drop the listed pins/sites from the default set.
     Without,
+    /// `only_sites = [...]`: expand literal site keys on every participating pin.
+    OnlySites,
+    /// `without_sites = [...]`: subtract literal site keys from the default set.
+    WithoutSites,
 }
 
 impl PinFilterKind {
@@ -666,19 +1013,33 @@ impl PinFilterKind {
         match self {
             PinFilterKind::Only => "only",
             PinFilterKind::Without => "without",
+            PinFilterKind::OnlySites => "only_sites",
+            PinFilterKind::WithoutSites => "without_sites",
         }
+    }
+
+    /// Whether this filter lists bare/keyed pin selectors (`only` / `without`).
+    pub fn is_pin_list(self) -> bool {
+        matches!(self, PinFilterKind::Only | PinFilterKind::Without)
+    }
+
+    /// Whether this filter lists literal site keys (`only_sites` / `without_sites`).
+    pub fn is_site_list(self) -> bool {
+        matches!(self, PinFilterKind::OnlySites | PinFilterKind::WithoutSites)
     }
 }
 
-/// One `"<device>.<terminal>"` entry in a pin filter, with its span in the
-/// source text.
+/// One `"<device>.<terminal>"` or `site("<device>.<terminal>", "<key>")` entry
+/// in a pin filter or access expression, with its span in the source text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PinEntry {
     /// The schematic instance or passive device name.
     pub device: String,
     /// The port or terminal name on `device`.
     pub terminal: String,
-    /// The string literal's span.
+    /// Optional site key (`site("X1.vdd", "top")`).
+    pub site: Option<Spanned<String>>,
+    /// The selector's span.
     pub range: Span,
 }
 
@@ -687,43 +1048,96 @@ impl PinEntry {
     pub fn name(&self) -> String {
         format!("{}.{}", self.device, self.terminal)
     }
+
+    /// The canonical code spelling: `"X1.y"` or `site("X1.y", "top")`.
+    pub fn code(&self) -> String {
+        match &self.site {
+            None => format!("{:?}", self.name()),
+            Some(key) => format!("site({:?}, {:?})", self.name(), key.value),
+        }
+    }
 }
 
-/// `only = [...]` or `without = [...]` on `contacts(...)` or
-/// `contact_set(...)`: selects pins by schematic `"<device>.<terminal>"`.
+/// `only = [...]`, `without = [...]`, `only_sites = [...]`, or
+/// `without_sites = [...]` on `contacts(...)` or `contact_set(...)`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PinFilter {
-    /// Whether to keep or drop the listed pins.
+    /// Which filter keyword was used.
     pub kind: PinFilterKind,
-    /// The listed pins, in the order written (the printer sorts them).
+    /// The listed pin/site selectors for `Only`/`Without` (empty for
+    /// `OnlySites`/`WithoutSites`).
     pub pins: Vec<PinEntry>,
+    /// The listed site keys for `OnlySites`/`WithoutSites` (empty for
+    /// `Only`/`Without`).
+    pub sites: Vec<Spanned<String>>,
     /// The keyword argument's value span (the list `[...]`).
     pub range: Span,
 }
 
 impl PinFilter {
-    /// Whether a placed contact's `(device, terminal)` passes this filter.
+    /// Whether a legacy/device contact's `(device, terminal)` passes a whole-pin
+    /// filter (`Only`/`Without` without site keys).
     pub fn matches(&self, device: &str, terminal: &str) -> bool {
         let listed = self
             .pins
             .iter()
-            .any(|p| p.device == device && p.terminal == terminal);
+            .any(|p| p.device == device && p.terminal == terminal && p.site.is_none());
         match self.kind {
             PinFilterKind::Only => listed,
             PinFilterKind::Without => !listed,
+            PinFilterKind::OnlySites | PinFilterKind::WithoutSites => false,
         }
     }
 
-    /// The listed pins sorted lexicographically by `(device, terminal)`,
-    /// which matches `"device.terminal"` order for identifier names.
+    /// Whether any selector in this filter depends on checked child site
+    /// membership (either a keyed `site(...)` selector or `only_sites` /
+    /// `without_sites`).
+    pub fn uses_sites(&self) -> bool {
+        self.kind.is_site_list() || self.pins.iter().any(|p| p.site.is_some())
+    }
+
+    /// The listed pins sorted lexicographically by `(device, terminal, site)`
+    /// (`None` before `Some(key)`).
     pub fn sorted_pins(&self) -> Vec<&PinEntry> {
         let mut pins: Vec<&PinEntry> = self.pins.iter().collect();
-        pins.sort_by(|a, b| (&a.device, &a.terminal).cmp(&(&b.device, &b.terminal)));
+        pins.sort_by(|a, b| {
+            (
+                a.device.as_str(),
+                a.terminal.as_str(),
+                a.site.as_ref().map(|s| s.value.as_str()),
+            )
+                .cmp(&(
+                    b.device.as_str(),
+                    b.terminal.as_str(),
+                    b.site.as_ref().map(|s| s.value.as_str()),
+                ))
+        });
         pins
     }
 
-    /// Sorted `(device, terminal)` pairs, independent of source spans or written
-    /// order.
+    /// The listed literal site keys sorted lexicographically.
+    pub fn sorted_sites(&self) -> Vec<&Spanned<String>> {
+        let mut sites: Vec<&Spanned<String>> = self.sites.iter().collect();
+        sites.sort_by(|a, b| a.value.cmp(&b.value));
+        sites
+    }
+
+    /// Sorted `(device, terminal, site)` triples, independent of source spans
+    /// or written order.
+    pub fn sorted_triples(&self) -> Vec<(&str, &str, Option<&str>)> {
+        self.sorted_pins()
+            .into_iter()
+            .map(|p| {
+                (
+                    p.device.as_str(),
+                    p.terminal.as_str(),
+                    p.site.as_ref().map(|s| s.value.as_str()),
+                )
+            })
+            .collect()
+    }
+
+    /// Sorted `(device, terminal)` pairs for whole-pin filters.
     pub fn sorted_pairs(&self) -> Vec<(&str, &str)> {
         self.sorted_pins()
             .into_iter()
@@ -731,35 +1145,74 @@ impl PinFilter {
             .collect()
     }
 
-    /// Whether two filters have the same kind and pin set (ignoring spans and
-    /// written order).
+    /// Whether two filters have the same kind and selector set (ignoring spans
+    /// and written order).
     pub fn same(&self, other: &Self) -> bool {
-        self.kind == other.kind && self.sorted_pairs() == other.sorted_pairs()
+        if self.kind != other.kind {
+            return false;
+        }
+        if self.kind.is_site_list() {
+            let a: Vec<&str> = self
+                .sorted_sites()
+                .into_iter()
+                .map(|s| s.value.as_str())
+                .collect();
+            let b: Vec<&str> = other
+                .sorted_sites()
+                .into_iter()
+                .map(|s| s.value.as_str())
+                .collect();
+            a == b
+        } else {
+            self.sorted_triples() == other.sorted_triples()
+        }
     }
 
     /// As the rows crate's [`rows::declarations::PinFilter`], sorted.
     pub fn to_rows(&self) -> rows::declarations::PinFilter {
-        let pins: Vec<rows::declarations::PinRef> = self
-            .sorted_pins()
-            .into_iter()
-            .map(|p| rows::declarations::PinRef {
-                device: p.device.clone(),
-                terminal: p.terminal.clone(),
-            })
-            .collect();
         match self.kind {
-            PinFilterKind::Only => rows::declarations::PinFilter::Only(pins),
-            PinFilterKind::Without => rows::declarations::PinFilter::Without(pins),
+            PinFilterKind::Only | PinFilterKind::Without => {
+                let pins: Vec<rows::declarations::PinRef> = self
+                    .sorted_pins()
+                    .into_iter()
+                    .map(|p| rows::declarations::PinRef {
+                        device: p.device.clone(),
+                        terminal: p.terminal.clone(),
+                        site: p.site.as_ref().map(|s| s.value.clone()),
+                    })
+                    .collect();
+                if self.kind == PinFilterKind::Only {
+                    rows::declarations::PinFilter::Only(pins)
+                } else {
+                    rows::declarations::PinFilter::Without(pins)
+                }
+            }
+            PinFilterKind::OnlySites | PinFilterKind::WithoutSites => {
+                let sites: Vec<String> = self
+                    .sorted_sites()
+                    .into_iter()
+                    .map(|s| s.value.clone())
+                    .collect();
+                if self.kind == PinFilterKind::OnlySites {
+                    rows::declarations::PinFilter::OnlySites(sites)
+                } else {
+                    rows::declarations::PinFilter::WithoutSites(sites)
+                }
+            }
         }
     }
 
-    /// Canonical filter clause for diagnostics, e.g. `only = ["X3.y"]`.
+    /// Canonical filter clause for diagnostics, e.g. `only = ["X3.y"]` or
+    /// `only_sites = ["top"]`.
     pub fn words(&self) -> String {
-        let items: Vec<String> = self
-            .sorted_pins()
-            .into_iter()
-            .map(|p| format!("{:?}", p.name()))
-            .collect();
+        let items: Vec<String> = if self.kind.is_site_list() {
+            self.sorted_sites()
+                .into_iter()
+                .map(|s| format!("{:?}", s.value))
+                .collect()
+        } else {
+            self.sorted_pins().into_iter().map(PinEntry::code).collect()
+        };
         format!("{} = [{}]", self.kind.word(), items.join(", "))
     }
 }
@@ -791,6 +1244,9 @@ pub struct Column {
 /// `strap(...)`: straight wire that takes no track.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Strap {
+    /// Optional label (`name := strap(...)`) when named by an interface or line
+    /// expression.
+    pub label: Option<Spanned<String>>,
     /// The strap's net.
     pub net: Spanned<String>,
     /// Its joins.
@@ -827,6 +1283,9 @@ pub enum StrapJoin {
 /// A symmetry statement, in its frame's `symmetry`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Symmetry {
+    /// Optional label on a whole-frame `mirror_x` or `mirror_y` (`name :=
+    /// mirror_x(...)`), referenced via `axis(name)`.
+    pub label: Option<Spanned<String>>,
     /// Which, and its arguments.
     pub kind: SymmetryKind,
     /// Its `why` and `when`.
@@ -1112,6 +1571,15 @@ pub enum StatementKind {
         /// The frames and rails to align at one height.
         items: Vec<Ref<kinds::AxisAligned>>,
     },
+    /// `align_lines(first, second, *more)`: align horizontal lines across
+    /// frames side by side in exact quarter-nm arithmetic.
+    AlignLines {
+        /// Two or more horizontal line expressions.
+        lines: Vec<LineExpr>,
+    },
+    /// `line_at(line, *, x | y, when = True)`: local line position constraint
+    /// or check.
+    LineAt(LineAtSpec),
 }
 
 /// The kinds of things, and the unions of them that references name.
@@ -1148,6 +1616,10 @@ pub mod kinds {
         Join,
         /// `frame(...)`.
         Frame,
+        /// `strap(...)`.
+        Strap,
+        /// Whole-frame `mirror_x(...)` or `mirror_y(...)`.
+        Mirror,
     }
 
     impl Kind {
@@ -1167,13 +1639,18 @@ pub mod kinds {
                 Kind::Via => "via",
                 Kind::Join => "join",
                 Kind::Frame => "frame",
+                Kind::Strap => "strap",
+                Kind::Mirror => "mirror",
             }
         }
 
         /// Whether its label is bound only where a statement names it, so
         /// that a label that nothing names is refused.
         pub fn labelled_where_named(self) -> bool {
-            matches!(self, Kind::Wire | Kind::Via | Kind::Join | Kind::Frame)
+            matches!(
+                self,
+                Kind::Wire | Kind::Via | Kind::Join | Kind::Frame | Kind::Strap | Kind::Mirror
+            )
         }
     }
 
@@ -1293,6 +1770,15 @@ pub mod kinds {
     ref_kind!(
         /// What a column's `pin = [a, b]` names.
         TrackOrRail, "Track | Rail", [Track, Rail]);
+    ref_kind!(
+        /// A local conductor handle in `interface(...)` and `midline(...)`.
+        Conductor, "Wire | Column | Rail | Strap", [Wire, Column, Rail, Strap]);
+    ref_kind!(
+        /// A labelled whole-frame `mirror_x` or `mirror_y` for `axis(...)`.
+        Mirror, "Mirror", [Mirror]);
+    ref_kind!(
+        /// A labelled join endpoint for `between_joins(run, first, last)`.
+        JoinEndpoint, "Column | Track | Rail | Via | Join", [Column, Track, Rail, Via, Join]);
 }
 
 /// The types of formula positions, as the signatures write them: those of

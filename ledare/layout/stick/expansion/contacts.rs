@@ -22,7 +22,10 @@
 use std::collections::BTreeMap;
 
 use cell_rust_proto::ledare::Rect;
-use placed_rust_proto::ledare::rows::{Contact, Object, Row, Rows, contact::Kind, object::Role};
+use placed_rust_proto::ledare::rows::{
+    Contact, Object, PlacedInstance, Row, Rows, contact::Kind, object::Role,
+};
+use rows::declarations::{FilterScope, SiteCandidate, resolve_pin_site_filter};
 use stick_frontend::variant::{Half, Part, PinFilter};
 
 /// The placed rows, by name, the axis of each frame, and each row's
@@ -120,10 +123,10 @@ impl<'a> Placed<'a> {
     }
 
     /// `row`'s contacts of any of `kinds` on `net`, left to right, in
-    /// `half` or all of them, narrowed by `pins` (`only`/`without`) when
-    /// given: a row of cells' pins are its terminals and its rails together.
-    /// A half holds the contacts whose window lies on its side of the frame's
-    /// axis, and both halves hold one whose window meets it.
+    /// `half` or all of them, narrowed by `pins` (`only`/`without`/`only_sites`/
+    /// `without_sites`) when given: a row of cells' pins are its terminals and
+    /// its rails together. A half holds the contacts whose window lies on its
+    /// side of the frame's axis, and both halves hold one whose window meets it.
     pub fn select(
         &self,
         row: &'a Row,
@@ -132,8 +135,26 @@ impl<'a> Placed<'a> {
         half: Option<Half>,
         pins: Option<&PinFilter>,
     ) -> Vec<&'a Contact> {
+        self.select_checked(row, kinds, net, half, pins, false)
+            .unwrap_or_default()
+    }
+
+    /// Like [`Self::select`], enforcing full pin and site filter semantics
+    /// (default exclusion of `optional_sites`, `site(pin, key)` resolution,
+    /// `only_sites`/`without_sites` expansion, stale-key/optional-in-without/
+    /// overlap/empty-result diagnostics) and returning `Err(message)` on
+    /// filter violations.
+    pub fn select_checked(
+        &self,
+        row: &'a Row,
+        kinds: &[Kind],
+        net: &str,
+        half: Option<Half>,
+        pins: Option<&PinFilter>,
+        is_device_row: bool,
+    ) -> Result<Vec<&'a Contact>, String> {
         let axis = self.axis(row);
-        let mut found: Vec<&Contact> = row
+        let mut raw: Vec<&'a Contact> = row
             .contacts
             .iter()
             .filter(|c| c.kind.as_known().is_some_and(|k| kinds.contains(&k)) && net_of(c) == net)
@@ -145,13 +166,248 @@ impl<'a> Placed<'a> {
                     Some(Half::Right) => w.x1 >= axis,
                 }
             })
-            .filter(|c| pins.is_none_or(|f| f.matches(&c.device, &c.terminal)))
             .collect();
-        found.sort_by_key(|c| {
+        raw.sort_by_key(|c| {
             let w = window(c);
             w.x0 + w.x1
         });
-        found
+        if raw.is_empty() {
+            return Ok(Vec::new());
+        }
+        // Fast path for legacy device/unchecked contacts with no site-level
+        // filtering and no checked optional sites: preserve exact behavior.
+        let has_checked = raw.iter().any(|c| c.checked_site);
+        if !has_checked && !pins.is_some_and(PinFilter::uses_sites) {
+            if let Some(f) = pins {
+                raw.retain(|c| f.matches(&c.device, &c.terminal));
+            }
+            return Ok(raw);
+        }
+        let candidates: Vec<SiteCandidate<'_>> = raw
+            .iter()
+            .enumerate()
+            .map(|(index, c)| SiteCandidate {
+                index,
+                device: c.device.as_str(),
+                terminal: c.terminal.as_str(),
+                site_key: c.site_key.as_str(),
+                optional_site: c.optional_site,
+                checked_site: c.checked_site,
+            })
+            .collect();
+        let scope = RowScope {
+            row,
+            half,
+            axis,
+            is_device_row,
+        };
+        let rows_filter = pins.map(PinFilter::to_rows);
+        let indices =
+            resolve_pin_site_filter(&candidates, net, rows_filter.as_ref(), &scope, false)?;
+        Ok(indices.into_iter().map(|i| raw[i]).collect())
+    }
+
+    /// Number of default (non-optional) checked sites on `(device, terminal)`
+    /// in `row` (and `half`, if given), or `0` if unchecked/device contacts.
+    pub fn default_site_count(
+        &self,
+        row: &Row,
+        kinds: &[Kind],
+        net: &str,
+        half: Option<Half>,
+        device: &str,
+        terminal: &str,
+    ) -> u32 {
+        let axis = self.axis(row);
+        let count = row
+            .contacts
+            .iter()
+            .filter(|c| {
+                c.checked_site
+                    && !c.optional_site
+                    && c.device == device
+                    && c.terminal == terminal
+                    && c.kind.as_known().is_some_and(|k| kinds.contains(&k))
+                    && net_of(c) == net
+            })
+            .filter(|c| {
+                let w = window(c);
+                match half {
+                    None => true,
+                    Some(Half::Left) => w.x0 <= axis,
+                    Some(Half::Right) => w.x1 >= axis,
+                }
+            })
+            .count();
+        u32::try_from(count).unwrap_or(u32::MAX)
+    }
+
+    /// Find the placed instance metadata for `instance` across all placed rows,
+    /// returning `(row, placed_instance)`.
+    pub fn placed_instance(&self, instance: &str) -> Option<(&'a Row, &'a PlacedInstance)> {
+        for row in self.order {
+            if let Some(inst) = row.placed_instances.iter().find(|p| p.instance == instance) {
+                return Some((row, inst));
+            }
+        }
+        None
+    }
+
+    /// Find the placed row containing schematic instance `instance` (searching
+    /// `placed_instances` first, then `contacts`).
+    pub fn row_of_instance(&self, instance: &str) -> Option<&'a Row> {
+        if let Some((row, _)) = self.placed_instance(instance) {
+            return Some(row);
+        }
+        self.order
+            .iter()
+            .find(|r| r.contacts.iter().any(|c| c.device == instance))
+    }
+
+    /// Select one placed contact for `site("X1.vdd")` or `site("X1.vdd", "key")`
+    /// on `row`.
+    pub fn select_child_site(
+        &self,
+        row: &'a Row,
+        device: &str,
+        terminal: &str,
+        site_key: Option<&str>,
+        context: &str,
+    ) -> Result<&'a Contact, String> {
+        let matches: Vec<&'a Contact> = row
+            .contacts
+            .iter()
+            .filter(|c| {
+                c.device == device
+                    && c.terminal == terminal
+                    && matches!(c.kind.as_known(), Some(Kind::TERMINAL | Kind::RAIL))
+            })
+            .collect();
+        if matches.is_empty() {
+            return Err(format!(
+                "{context}: instance `{device}` port `{terminal}` has no placed contacts in row \
+                 `{}`",
+                row.name
+            ));
+        }
+        let available = || -> String {
+            let keys: Vec<String> = matches
+                .iter()
+                .map(|c| {
+                    if c.site_key.is_empty() {
+                        "<unnamed>".to_string()
+                    } else {
+                        format!("{:?}", c.site_key)
+                    }
+                })
+                .collect();
+            keys.join(", ")
+        };
+        match site_key {
+            Some(key) => {
+                let exact: Vec<&'a Contact> = matches
+                    .iter()
+                    .copied()
+                    .filter(|c| c.site_key == key)
+                    .collect();
+                match exact.as_slice() {
+                    [only] => Ok(*only),
+                    [] => Err(format!(
+                        "{context}: `site(\"{device}.{terminal}\", {key:?})` names unknown site \
+                         {key:?} on `{device}.{terminal}` (available sites: {})",
+                        available()
+                    )),
+                    _ => Err(format!(
+                        "{context}: `site(\"{device}.{terminal}\", {key:?})` matched multiple \
+                         contacts"
+                    )),
+                }
+            }
+            None => match matches.as_slice() {
+                [only] if only.site_key.is_empty() || !only.checked_site => Ok(*only),
+                [only] => Err(format!(
+                    "{context}: `site(\"{device}.{terminal}\")` expects an unnamed site, but \
+                     `{device}.{terminal}` has named site {:?}: write \
+                     `site(\"{device}.{terminal}\", {:?})`",
+                    only.site_key, only.site_key
+                )),
+                _ => Err(format!(
+                    "{context}: `site(\"{device}.{terminal}\")` is ambiguous across {} sites ({}); \
+                     name one explicitly with `site(\"{device}.{terminal}\", \"<site>\")`",
+                    matches.len(),
+                    available()
+                )),
+            },
+        }
+    }
+}
+
+/// Scope context for [`resolve_pin_site_filter`] backed by a placed [`Row`].
+struct RowScope<'a> {
+    row: &'a Row,
+    half: Option<Half>,
+    axis: i64,
+    is_device_row: bool,
+}
+
+impl RowScope<'_> {
+    fn in_half(&self, c: &Contact) -> bool {
+        let w = window(c);
+        match self.half {
+            None => true,
+            Some(Half::Left) => w.x0 <= self.axis,
+            Some(Half::Right) => w.x1 >= self.axis,
+        }
+    }
+}
+
+impl FilterScope for RowScope<'_> {
+    fn scope_name(&self) -> String {
+        match self.half {
+            None => format!("row {}", self.row.name),
+            Some(Half::Left) => format!("the left half of row {}", self.row.name),
+            Some(Half::Right) => format!("the right half of row {}", self.row.name),
+        }
+    }
+
+    fn is_device_row(&self) -> bool {
+        self.is_device_row
+    }
+
+    fn has_device(&self, device: &str) -> bool {
+        self.row
+            .contacts
+            .iter()
+            .any(|c| c.device == device && self.in_half(c))
+            || self
+                .row
+                .placed_instances
+                .iter()
+                .any(|p| p.instance == device)
+    }
+
+    fn pin_nets(&self, device: &str, terminal: &str) -> Vec<&str> {
+        let mut nets: Vec<&str> = Vec::new();
+        for c in &self.row.contacts {
+            if c.device == device && c.terminal == terminal && self.in_half(c) {
+                let n = net_of(c);
+                if !n.is_empty() && !nets.contains(&n) {
+                    nets.push(n);
+                }
+            }
+        }
+        if nets.is_empty()
+            && let Some(inst) = self
+                .row
+                .placed_instances
+                .iter()
+                .find(|p| p.instance == device)
+            && let Some(port) = inst.ports.iter().find(|p| p.name == terminal)
+            && !port.parent_net.is_empty()
+        {
+            nets.push(port.parent_net.as_str());
+        }
+        nets
     }
 }
 

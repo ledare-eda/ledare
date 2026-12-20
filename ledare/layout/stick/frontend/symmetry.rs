@@ -1006,7 +1006,7 @@ fn strap_points(p: &mut Points, strap: &Strap) {
             .iter()
             .all(|j| matches!(j, StrapJoin::Contacts(_) | StrapJoin::Gate(_)))
             && (joins.len() == 1 || joins.iter().any(|j| matches!(j, StrapJoin::Gate(_)))));
-    if !along && strap.pin.is_some() {
+    if !along && (strap.pin.is_some() || p.ix.variant.is_interface_strap_exported(strap)) {
         for join in &joins {
             let (of, net, gate) = match join {
                 StrapJoin::Contacts(c) => (c.of, &c.net, false),

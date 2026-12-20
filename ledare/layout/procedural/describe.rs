@@ -45,17 +45,36 @@ fn pins_text(pins: Option<&PinSet>) -> String {
     };
     let filter = match &pins.filter {
         None => String::new(),
-        Some(f) => {
-            let (keyword, list) = match f {
-                Filter::Only(list) => ("only", list),
-                Filter::Without(list) => ("without", list),
+        Some(Filter::Only(list)) | Some(Filter::Without(list)) => {
+            let keyword = if matches!(pins.filter, Some(Filter::Only(_))) {
+                "only"
+            } else {
+                "without"
             };
             let items: Vec<String> = list
                 .pins
                 .iter()
-                .map(|p| format!("{:?}", format!("{}.{}", p.device, p.terminal)))
+                .map(|p| {
+                    if p.site.is_empty() {
+                        format!("{:?}", format!("{}.{}", p.device, p.terminal))
+                    } else {
+                        format!(
+                            "site({:?}, {:?})",
+                            format!("{}.{}", p.device, p.terminal),
+                            p.site
+                        )
+                    }
+                })
                 .collect();
             format!(", {keyword} = [{}]", items.join(", "))
+        }
+        Some(Filter::OnlySites(list)) => {
+            let items: Vec<String> = list.sites.iter().map(|s| format!("{s:?}")).collect();
+            format!(", only_sites = [{}]", items.join(", "))
+        }
+        Some(Filter::WithoutSites(list)) => {
+            let items: Vec<String> = list.sites.iter().map(|s| format!("{s:?}")).collect();
+            format!(", without_sites = [{}]", items.join(", "))
         }
     };
     format!("contact_set({row}, {:?}{filter})", pins.net)
