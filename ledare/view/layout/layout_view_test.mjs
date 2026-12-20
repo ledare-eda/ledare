@@ -5414,3 +5414,2134 @@ test("standalone interface scene keeps interface-referenced layers non-empty and
   );
   window.close();
 });
+
+function sampleInterfaceSceneData() {
+  const base = sampleSceneData();
+  base.hasInterface = true;
+  base.layerIndices = { diff: [0], m1: [1], m2: [2] };
+  base.nets = [
+    {
+      name: "busy",
+      role: "SIG",
+      dir: "IN",
+      edge: "left",
+      color: "#38bdf8",
+      mate: "",
+      rules: [],
+      devices: ["M1"],
+    },
+    {
+      name: "clk",
+      role: "SIG",
+      dir: "IN",
+      edge: "right",
+      color: "#ec4899",
+      mate: "",
+      rules: [],
+      devices: ["M1"],
+    },
+    {
+      name: "b0",
+      role: "SIG",
+      dir: "IN",
+      edge: "bottom",
+      color: "#f59e0b",
+      mate: "",
+      rules: [],
+      devices: ["M1"],
+    },
+    {
+      name: "b1",
+      role: "SIG",
+      dir: "IN",
+      edge: "bottom",
+      color: "#10b981",
+      mate: "",
+      rules: [],
+      devices: ["M1"],
+    },
+    {
+      name: "vref",
+      role: "PWR",
+      dir: "",
+      edge: "top",
+      color: "#f97316",
+      mate: "",
+      rules: [],
+      devices: ["M1"],
+    },
+    {
+      name: "int_bus",
+      role: "INT",
+      dir: "",
+      edge: "",
+      color: "#a855f7",
+      mate: "",
+      rules: [],
+      devices: ["M1"],
+    },
+  ];
+  base.maskPolys = [
+    [1, [[1000, 200, 1200, 200, 1200, 1000, 1000, 1000]], 0, null, null, null],
+  ];
+  // Inverted-U site `busy.u_arm`: left arm [1000..1200, 200..1000],
+  // right arm [1800..2000, 200..1000], crossbar [1000..2000, 800..1000].
+  // Empty notch is [1200..1800, 200..800].
+  const uLoop = [
+    [1000, 200],
+    [1200, 200],
+    [1200, 800],
+    [1800, 800],
+    [1800, 200],
+    [2000, 200],
+    [2000, 1000],
+    [1000, 1000],
+  ];
+  // Hollow frame site `clk.a`: outer [2400..3400, 400..1400], hole [2650..3150, 650..1150].
+  const frameOuter = [
+    [2400, 400],
+    [3400, 400],
+    [3400, 1400],
+    [2400, 1400],
+  ];
+  const frameHole = [
+    [2650, 650],
+    [2650, 1150],
+    [3150, 1150],
+    [3150, 650],
+  ];
+  base.interface = {
+    targetLabel: "//blocks/ota:ota",
+    pdk: "demo",
+    topCell: "ota",
+    formatVersion: 1,
+    semanticsVersion: 1,
+    checked: true,
+    passed: false,
+    unchecked: false,
+    externalGdsCell: null,
+    declarationOnly: false,
+    hasGeometry: true,
+    isPrivateSubcell: false,
+    occurrencePath: "",
+    enclosingWiringCheck: null,
+    outline: [0, 0, 4000, 2000],
+    abuttingEdges: [
+      {
+        edge: "left",
+        line: [0, 0, 0, 2000],
+        status: "passed",
+        selectionKey: {
+          occurrencePath: "",
+          resourceKind: "guarantee",
+          publicKey: "abut:left",
+        },
+        inspector: {
+          rule: "abutment",
+          source: "ota.stk:10",
+          owner: "//blocks/ota:ota",
+          units: "",
+          status: "passed",
+          detail: "Abutting left edge.",
+        },
+      },
+    ],
+    landmarks: [
+      {
+        name: "signal",
+        axis: "horizontal",
+        coordinateQuarterNm: 4160,
+        coordinateNm: 1040,
+        line: [0, 1040, 4000, 1040],
+        selectionKey: {
+          occurrencePath: "",
+          resourceKind: "landmark",
+          publicKey: "signal",
+        },
+        publishedPosition: {
+          requestedNm: 1000,
+          requestedQuarterNm: 4000,
+          actualQuarterNm: 4160,
+          actualNm: 1040,
+          localOriginNm: [0, 0],
+          tickPoint: [2000, 1040],
+          status: "violated",
+          selectionKey: {
+            occurrencePath: "",
+            resourceKind: "guarantee",
+            publicKey: "guarantee:line_at:signal",
+          },
+          diagnostics: [
+            {
+              key: "guarantee:line_at:signal",
+              rule: "line_at",
+              status: "violated",
+              message: "landmark signal drifted by 40 nm",
+              declaringLocation: "ota.stk:15",
+              usingLocation: "",
+              occurrencePath: "",
+              port: "",
+              siteKey: "",
+            },
+          ],
+          inspector: {
+            rule: "line_at",
+            source: "ota.stk:15",
+            owner: "//blocks/ota:ota",
+            units: "nm",
+            status: "violated",
+            detail:
+              "line_at `signal`: actual 1040 nm vs requested 1000 nm relative to local origin (0, 0).",
+          },
+        },
+        sharedSources: [
+          {
+            port: "clk",
+            siteKey: "a",
+            handle: "run_clk",
+            selectionKey: {
+              occurrencePath: "",
+              resourceKind: "site",
+              publicKey: "clk:a",
+            },
+          },
+        ],
+        inspector: {
+          rule: "landmark",
+          source: "ota.stk:15",
+          owner: "//blocks/ota:ota",
+          units: "quarter_nm",
+          status: "violated",
+          detail: "horizontal landmark `signal` at 1040 nm.",
+        },
+      },
+      {
+        name: "busy",
+        axis: "vertical",
+        coordinateQuarterNm: 2400,
+        coordinateNm: 600,
+        line: [600, 0, 600, 2000],
+        selectionKey: {
+          occurrencePath: "",
+          resourceKind: "landmark",
+          publicKey: "busy",
+        },
+        publishedPosition: null,
+        sharedSources: [],
+        inspector: {
+          rule: "landmark",
+          source: "ota.stk:18",
+          owner: "//blocks/ota:ota",
+          units: "quarter_nm",
+          status: "passed",
+          detail: "vertical landmark `busy` at 600 nm.",
+        },
+      },
+    ],
+    portGroups: [
+      {
+        name: "bits",
+        portIndices: [2, 3],
+        portNames: ["b0", "b1"],
+        selectionKey: {
+          occurrencePath: "",
+          resourceKind: "port_group",
+          publicKey: "bits",
+        },
+        hasWarning: true,
+        missingFeeds: [
+          {
+            instance: "",
+            port: "b1",
+            siteKey: "c",
+            detail: "branch right_wing unfed when only a is connected",
+            selectionKey: {
+              occurrencePath: "",
+              resourceKind: "requirement",
+              publicKey: "b1:any_of:c,d",
+            },
+          },
+        ],
+      },
+    ],
+    ports: [
+      {
+        name: "busy",
+        group: "",
+        canLeaveOpen: false,
+        canLeaveOpenDetail: "drives latch clock gate",
+        singleUnnamedSite: false,
+        selectionKey: {
+          occurrencePath: "",
+          resourceKind: "port",
+          publicKey: "busy",
+        },
+        sites: [
+          {
+            key: "u_arm",
+            displayName: "busy.u_arm",
+            layer: "m1",
+            optionalSite: false,
+            accessRole: "required_access",
+            straightOrientation: "unspecified",
+            selectionKey: {
+              occurrencePath: "",
+              resourceKind: "site",
+              publicKey: "busy:u_arm",
+            },
+            loops: [uLoop],
+            hitRects: [
+              [1000, 200, 1200, 1000],
+              [1200, 800, 1800, 1000],
+              [1800, 200, 2000, 1000],
+            ],
+            bounds: [1000, 200, 2000, 1000],
+            anchor: [1100, 600],
+            designated: null,
+            incidentalEdgeSides: [],
+            origins: [
+              {
+                instance: "XP",
+                port: "busy",
+                siteKey: "upper",
+                selectionKey: {
+                  occurrencePath: "XP",
+                  resourceKind: "site",
+                  publicKey: "busy:upper",
+                },
+              },
+            ],
+            attachments: [],
+            status: "passed",
+            inspector: {
+              rule: "site",
+              source: "ota.stk:22",
+              owner: "//blocks/ota:ota",
+              units: "nm",
+              status: "passed",
+              detail: "Site `busy.u_arm` on `m1` (access site)",
+            },
+          },
+          {
+            key: "extra",
+            displayName: "busy.extra",
+            layer: "m2",
+            optionalSite: true,
+            accessRole: "extra_access",
+            straightOrientation: "horizontal",
+            selectionKey: {
+              occurrencePath: "",
+              resourceKind: "site",
+              publicKey: "busy:extra",
+            },
+            loops: [
+              [
+                [200, 0],
+                [500, 0],
+                [500, 250],
+                [200, 250],
+              ],
+            ],
+            hitRects: [[200, 0, 500, 250]],
+            bounds: [200, 0, 500, 250],
+            anchor: [350, 125],
+            designated: null,
+            incidentalEdgeSides: ["bottom"],
+            origins: [],
+            attachments: [],
+            status: "passed",
+            inspector: {
+              rule: "optional_site",
+              source: "ota.stk:24",
+              owner: "//blocks/ota:ota",
+              units: "nm",
+              status: "passed",
+              detail:
+                "Site `busy.extra` on `m2` (extra access); incidental edge metal on bottom",
+            },
+          },
+        ],
+        sideCoverage: [
+          {
+            side: "left",
+            coversAll: true,
+            offeredSites: ["u_arm"],
+            choices: [
+              {
+                choiceLabel: "busy.u_arm",
+                requiredSites: ["u_arm"],
+                offeredSites: ["u_arm"],
+                covered: true,
+              },
+            ],
+            missingChoices: [],
+          },
+          {
+            side: "right",
+            coversAll: false,
+            offeredSites: ["u_arm"],
+            choices: [
+              {
+                choiceLabel: "busy.other",
+                requiredSites: ["other"],
+                offeredSites: [],
+                covered: false,
+              },
+            ],
+            missingChoices: ["busy.other"],
+          },
+        ],
+        policyRows: [
+          {
+            selectionKey: {
+              occurrencePath: "",
+              resourceKind: "requirement",
+              publicKey: "busy:all_of:u_arm",
+            },
+            form: "all_of",
+            label: "all of u_arm",
+            requirementKindNote: "authored physical requirement",
+            siteKeys: ["u_arm"],
+            originKind: "own",
+            originInstance: "",
+            originPort: "",
+            status: "open_obligation",
+            openToParent: true,
+            coveringRequirements: [],
+            componentPaths: [],
+            attachments: [],
+            counterexample: null,
+            inspector: {
+              rule: "connect",
+              source: "ota.stk:30",
+              owner: "//blocks/ota:ota",
+              units: "",
+              status: "open_obligation",
+              detail: "Authored physical requirement `all of u_arm` on `busy`.",
+            },
+          },
+        ],
+        unfedInternalBranches: [],
+        status: "open_obligation",
+        inspector: {
+          rule: "port",
+          source: "ota.stk:20",
+          owner: "//blocks/ota:ota",
+          units: "",
+          status: "open_obligation",
+          detail:
+            "Port `busy` (2 site(s), cannot leave open: drives latch clock gate).",
+        },
+      },
+      {
+        name: "clk",
+        group: "",
+        canLeaveOpen: true,
+        canLeaveOpenDetail: "",
+        singleUnnamedSite: false,
+        selectionKey: {
+          occurrencePath: "",
+          resourceKind: "port",
+          publicKey: "clk",
+        },
+        sites: [
+          {
+            key: "a",
+            displayName: "clk.a",
+            layer: "m2",
+            optionalSite: false,
+            accessRole: "required_access",
+            straightOrientation: "horizontal",
+            selectionKey: {
+              occurrencePath: "",
+              resourceKind: "site",
+              publicKey: "clk:a",
+            },
+            loops: [frameOuter, frameHole],
+            hitRects: [
+              [2400, 400, 2650, 1400],
+              [3150, 400, 3400, 1400],
+              [2650, 400, 3150, 650],
+              [2650, 1150, 3150, 1400],
+            ],
+            bounds: [2400, 400, 3400, 1400],
+            anchor: [2525, 900],
+            designated: {
+              orientation: "horizontal",
+              layer: "m2",
+              rect: [2400, 1150, 4000, 1400],
+              widthNm: 250,
+              matingEnds: [
+                {
+                  side: "left",
+                  continuable: false,
+                  outwardDirection: [-1, 0],
+                  endSegment: [2400, 1150, 2400, 1400],
+                  widthNm: 250,
+                  usedByParent: false,
+                  status: "passed",
+                  selectionKey: {
+                    occurrencePath: "",
+                    resourceKind: "guarantee",
+                    publicKey: "guarantee:mating_offer:clk:a:left",
+                  },
+                  inspector: {
+                    rule: "reaches",
+                    source: "ota.stk:40",
+                    owner: "//blocks/ota:ota",
+                    units: "nm",
+                    status: "passed",
+                    detail:
+                      "Offered reaches end on left edge (m2 width 250 nm).",
+                  },
+                },
+                {
+                  side: "right",
+                  continuable: true,
+                  outwardDirection: [1, 0],
+                  endSegment: [4000, 1150, 4000, 1400],
+                  widthNm: 250,
+                  usedByParent: false,
+                  status: "passed",
+                  selectionKey: {
+                    occurrencePath: "",
+                    resourceKind: "guarantee",
+                    publicKey: "guarantee:mating_offer:clk:a:right",
+                  },
+                  inspector: {
+                    rule: "continuable",
+                    source: "ota.stk:41",
+                    owner: "//blocks/ota:ota",
+                    units: "nm",
+                    status: "passed",
+                    detail:
+                      "Offered continuable end on right edge (m2 width 250 nm).",
+                  },
+                },
+              ],
+            },
+            incidentalEdgeSides: [],
+            origins: [],
+            attachments: [],
+            status: "passed",
+            inspector: {
+              rule: "site",
+              source: "ota.stk:39",
+              owner: "//blocks/ota:ota",
+              units: "nm",
+              status: "passed",
+              detail: "Site `clk.a` on `m2` (access site)",
+            },
+          },
+        ],
+        sideCoverage: [],
+        policyRows: [],
+        unfedInternalBranches: [],
+        status: "deliberately_unused",
+        inspector: {
+          rule: "port",
+          source: "ota.stk:38",
+          owner: "//blocks/ota:ota",
+          units: "",
+          status: "deliberately_unused",
+          detail: "Port `clk` (1 site(s), can_leave_open=true).",
+        },
+      },
+      {
+        name: "b0",
+        group: "bits",
+        canLeaveOpen: false,
+        canLeaveOpenDetail: "",
+        singleUnnamedSite: true,
+        selectionKey: {
+          occurrencePath: "",
+          resourceKind: "port",
+          publicKey: "b0",
+        },
+        sites: [
+          {
+            key: "",
+            displayName: "b0",
+            layer: "m1",
+            optionalSite: false,
+            accessRole: "required_access",
+            straightOrientation: "vertical",
+            selectionKey: {
+              occurrencePath: "",
+              resourceKind: "site",
+              publicKey: "b0",
+            },
+            loops: [
+              [
+                [3500, 0],
+                [3700, 0],
+                [3700, 300],
+                [3500, 300],
+              ],
+            ],
+            hitRects: [[3500, 0, 3700, 300]],
+            bounds: [3500, 0, 3700, 300],
+            anchor: [3600, 150],
+            designated: null,
+            incidentalEdgeSides: ["bottom"],
+            origins: [],
+            attachments: [],
+            status: "passed",
+            inspector: {
+              rule: "site",
+              source: "",
+              owner: "//blocks/ota:ota",
+              units: "nm",
+              status: "passed",
+              detail: "Site `b0` on `m1`",
+            },
+          },
+        ],
+        sideCoverage: [],
+        policyRows: [
+          {
+            selectionKey: {
+              occurrencePath: "",
+              resourceKind: "requirement",
+              publicKey: "b0:all_of:",
+            },
+            form: "all_sites",
+            label: "all sites (b0)",
+            requirementKindNote: "authored physical requirement",
+            siteKeys: [""],
+            originKind: "own",
+            originInstance: "",
+            originPort: "",
+            status: "passed",
+            openToParent: false,
+            coveringRequirements: ["parent:b0"],
+            componentPaths: [],
+            attachments: [],
+            counterexample: null,
+            inspector: {
+              rule: "connect",
+              source: "",
+              owner: "//blocks/ota:ota",
+              units: "",
+              status: "passed",
+              detail: "Authored physical requirement `all sites (b0)`.",
+            },
+          },
+        ],
+        unfedInternalBranches: [],
+        status: "passed",
+        inspector: {
+          rule: "port",
+          source: "",
+          owner: "//blocks/ota:ota",
+          units: "",
+          status: "passed",
+          detail: "Port `b0`.",
+        },
+      },
+      {
+        name: "b1",
+        group: "bits",
+        canLeaveOpen: false,
+        canLeaveOpenDetail: "",
+        singleUnnamedSite: false,
+        selectionKey: {
+          occurrencePath: "",
+          resourceKind: "port",
+          publicKey: "b1",
+        },
+        sites: [
+          {
+            key: "a",
+            displayName: "b1.a",
+            layer: "m1",
+            optionalSite: false,
+            accessRole: "required_access",
+            straightOrientation: "vertical",
+            selectionKey: {
+              occurrencePath: "",
+              resourceKind: "site",
+              publicKey: "b1:a",
+            },
+            loops: [
+              [
+                [100, 1500],
+                [300, 1500],
+                [300, 1800],
+                [100, 1800],
+              ],
+            ],
+            hitRects: [[100, 1500, 300, 1800]],
+            bounds: [100, 1500, 300, 1800],
+            anchor: [200, 1650],
+            designated: null,
+            incidentalEdgeSides: [],
+            origins: [],
+            attachments: [
+              {
+                instance: "",
+                port: "b1",
+                siteKey: "a",
+                layer: "m1",
+                rect: [120, 1550, 280, 1750],
+                cutCount: 2,
+                parentNet: "b1",
+                padRects: [[120, 1550, 280, 1750]],
+                cutRects: [
+                  [140, 1600, 180, 1640],
+                  [220, 1600, 260, 1640],
+                ],
+              },
+            ],
+            status: "passed",
+            inspector: {
+              rule: "site",
+              source: "",
+              owner: "//blocks/ota:ota",
+              units: "nm",
+              status: "passed",
+              detail: "Site `b1.a` on `m1`",
+            },
+          },
+          {
+            key: "c",
+            displayName: "b1.c",
+            layer: "m1",
+            optionalSite: false,
+            accessRole: "required_access",
+            straightOrientation: "vertical",
+            selectionKey: {
+              occurrencePath: "",
+              resourceKind: "site",
+              publicKey: "b1:c",
+            },
+            loops: [
+              [
+                [500, 1500],
+                [700, 1500],
+                [700, 1800],
+                [500, 1800],
+              ],
+            ],
+            hitRects: [[500, 1500, 700, 1800]],
+            bounds: [500, 1500, 700, 1800],
+            anchor: [600, 1650],
+            designated: null,
+            incidentalEdgeSides: [],
+            origins: [],
+            attachments: [],
+            status: "violated",
+            inspector: {
+              rule: "site",
+              source: "",
+              owner: "//blocks/ota:ota",
+              units: "nm",
+              status: "violated",
+              detail: "Site `b1.c` on `m1` missing feed",
+            },
+          },
+        ],
+        sideCoverage: [],
+        policyRows: [
+          {
+            selectionKey: {
+              occurrencePath: "",
+              resourceKind: "requirement",
+              publicKey: "b1:any_of:a,b",
+            },
+            form: "any_of",
+            label: "one of a, b",
+            requirementKindNote: "authored physical requirement",
+            siteKeys: ["a", "b"],
+            originKind: "own",
+            originInstance: "",
+            originPort: "",
+            status: "satisfied_locally",
+            openToParent: false,
+            coveringRequirements: ["local_strap"],
+            componentPaths: [["b1.a", "M1.g"]],
+            attachments: [
+              {
+                instance: "",
+                port: "b1",
+                siteKey: "a",
+                layer: "m1",
+                rect: [120, 1550, 280, 1750],
+                cutCount: 2,
+                parentNet: "b1",
+                padRects: [],
+                cutRects: [],
+              },
+            ],
+            counterexample: null,
+            inspector: {
+              rule: "connect",
+              source: "ota.stk:50",
+              owner: "//blocks/ota:ota",
+              units: "",
+              status: "satisfied_locally",
+              detail: "Row 1 (`one of a, b`) satisfied locally.",
+            },
+          },
+          {
+            selectionKey: {
+              occurrencePath: "",
+              resourceKind: "requirement",
+              publicKey: "b1:any_of:c,d",
+            },
+            form: "any_of",
+            label: "one of c, d",
+            requirementKindNote: "authored physical requirement",
+            siteKeys: ["c", "d"],
+            originKind: "own",
+            originInstance: "",
+            originPort: "",
+            status: "violated",
+            openToParent: true,
+            coveringRequirements: [],
+            componentPaths: [],
+            attachments: [],
+            counterexample: {
+              description: "Connecting only b1.a leaves right_wing unfed.",
+              connectedSites: ["b1.a"],
+              unfedBranches: ["right_wing"],
+            },
+            inspector: {
+              rule: "connect",
+              source: "ota.stk:51",
+              owner: "//blocks/ota:ota",
+              units: "",
+              status: "violated",
+              detail: "Row 2 (`one of c, d`) violated: right_wing unfed.",
+            },
+          },
+        ],
+        unfedInternalBranches: ["right_wing"],
+        status: "violated",
+        inspector: {
+          rule: "port",
+          source: "ota.stk:49",
+          owner: "//blocks/ota:ota",
+          units: "",
+          status: "violated",
+          detail: "Port `b1` violated.",
+        },
+      },
+      {
+        name: "vref",
+        group: "",
+        canLeaveOpen: false,
+        canLeaveOpenDetail: "",
+        singleUnnamedSite: false,
+        selectionKey: {
+          occurrencePath: "",
+          resourceKind: "port",
+          publicKey: "vref",
+        },
+        sites: [
+          {
+            key: "bit0",
+            displayName: "vref.bit0",
+            layer: "m2",
+            optionalSite: false,
+            accessRole: "required_access",
+            straightOrientation: "vertical",
+            selectionKey: {
+              occurrencePath: "",
+              resourceKind: "site",
+              publicKey: "vref:bit0",
+            },
+            loops: [
+              [
+                [1200, 1600],
+                [1400, 1600],
+                [1400, 2000],
+                [1200, 2000],
+              ],
+            ],
+            hitRects: [[1200, 1600, 1400, 2000]],
+            bounds: [1200, 1600, 1400, 2000],
+            anchor: [1300, 1800],
+            designated: null,
+            incidentalEdgeSides: ["top"],
+            origins: [],
+            attachments: [],
+            status: "unchecked",
+            inspector: {
+              rule: "site",
+              source: "",
+              owner: "//blocks/ota:ota",
+              units: "nm",
+              status: "unchecked",
+              detail: "Site `vref.bit0` on `m2`",
+            },
+          },
+        ],
+        sideCoverage: [],
+        policyRows: [
+          {
+            selectionKey: {
+              occurrencePath: "",
+              resourceKind: "requirement",
+              publicKey: "vref:whole_forward:XB.vref:bit0",
+            },
+            form: "whole_forward",
+            label: "whole forward from XB.vref",
+            requirementKindNote: "authored physical requirement",
+            siteKeys: ["bit0"],
+            originKind: "child",
+            originInstance: "XB",
+            originPort: "vref",
+            status: "covered_by_public_requirement",
+            openToParent: true,
+            coveringRequirements: ["vref"],
+            componentPaths: [],
+            attachments: [],
+            counterexample: null,
+            inspector: {
+              rule: "whole_forward",
+              source: "ota.stk:60",
+              owner: "//blocks/ota:ota",
+              units: "",
+              status: "covered_by_public_requirement",
+              detail:
+                "Authored whole-forward physical requirement from `XB.vref`.",
+            },
+          },
+        ],
+        unfedInternalBranches: [],
+        status: "covered_by_public_requirement",
+        inspector: {
+          rule: "port",
+          source: "",
+          owner: "//blocks/ota:ota",
+          units: "",
+          status: "covered_by_public_requirement",
+          detail: "Port `vref`.",
+        },
+      },
+    ],
+    guarantees: [
+      {
+        key: "guarantee:abutment:0",
+        kind: "abutment",
+        label: "abut(left)",
+        status: "passed",
+        selectionKey: {
+          occurrencePath: "",
+          resourceKind: "guarantee",
+          publicKey: "guarantee:abutment:0",
+        },
+        witnesses: [],
+        diagnostics: [],
+        inspector: {
+          rule: "abutment",
+          source: "ota.stk:10",
+          owner: "//blocks/ota:ota",
+          units: "",
+          status: "passed",
+          detail: "abut(left)",
+        },
+      },
+      {
+        key: "guarantee:line_at:signal",
+        kind: "line_at",
+        label: "line_at(signal, y = 1000 nm)",
+        status: "violated",
+        selectionKey: {
+          occurrencePath: "",
+          resourceKind: "guarantee",
+          publicKey: "guarantee:line_at:signal",
+        },
+        witnesses: [
+          {
+            label: "signal.y",
+            unit: "nm",
+            actual: 1040,
+            requested: 1000,
+            detail: "drifted",
+          },
+        ],
+        diagnostics: [
+          {
+            key: "guarantee:line_at:signal",
+            rule: "line_at",
+            status: "violated",
+            message: "landmark signal drifted by 40 nm",
+            declaringLocation: "ota.stk:15",
+            usingLocation: "",
+            occurrencePath: "",
+            port: "",
+            siteKey: "",
+          },
+        ],
+        inspector: {
+          rule: "line_at",
+          source: "ota.stk:15",
+          owner: "//blocks/ota:ota",
+          units: "nm",
+          status: "violated",
+          detail: "landmark signal drifted by 40 nm",
+        },
+      },
+    ],
+    reportSummary: "1 guarantee violation, 1 missing feed on b1.",
+    diagnostics: [
+      {
+        key: "external_wiring:coverage:b1:1",
+        rule: "connect",
+        status: "violated",
+        message: "missing feed on b1.c",
+        declaringLocation: "ota.stk:51",
+        usingLocation: "parent.stk:12",
+        occurrencePath: "",
+        port: "b1",
+        siteKey: "c",
+      },
+    ],
+    internalChecks: [
+      {
+        key: "external_wiring:internal:int_bus",
+        net: "int_bus",
+        status: "violated",
+        attachments: [
+          {
+            instance: "XP",
+            port: "busy",
+            siteKey: "upper",
+            layer: "m1",
+            rect: [1000, 500, 1200, 700],
+            cutCount: 2,
+            parentNet: "int_bus",
+            padRects: [],
+            cutRects: [],
+          },
+        ],
+        componentPaths: [["XP.busy.upper", "XN.busy.upper"]],
+        counterexample: {
+          description: "Lower branch of XP.busy unfed.",
+          connectedSites: ["XP.busy.upper"],
+          unfedBranches: ["XP.busy.lower"],
+        },
+        diagnostics: [
+          {
+            key: "external_wiring:internal:int_bus",
+            rule: "internal_net_connectivity",
+            status: "violated",
+            message: "XP.busy.lower unfed on internal net int_bus",
+            declaringLocation: "pump.stk:12",
+            usingLocation: "ota.stk:88",
+            occurrencePath: "XP",
+            port: "busy",
+            siteKey: "lower",
+          },
+        ],
+        inspector: {
+          rule: "internal_net_connectivity",
+          source: "ota.stk:88",
+          owner: "//blocks/ota:ota",
+          units: "",
+          status: "violated",
+          detail: "XP.busy.lower unfed on internal net int_bus",
+        },
+      },
+    ],
+  };
+  return base;
+}
+
+function worldToCanvasPx(view, wx, wy) {
+  return [
+    Math.round(wx * view.scale + view.x),
+    Math.round(view.y - wy * view.scale),
+  ];
+}
+
+function readCanvasPixel(view, px, py) {
+  return Array.from(view.context.getImageData(px, py, 1, 1).data);
+}
+
+function countNonBgPixels(view, cx, cy, bg, radius = 2) {
+  let count = 0;
+  for (let dy = -radius; dy <= radius; dy++) {
+    for (let dx = -radius; dx <= radius; dx++) {
+      const px = readCanvasPixel(view, cx + dx, cy + dy);
+      if (
+        px[0] !== bg[0] ||
+        px[1] !== bg[1] ||
+        px[2] !== bg[2] ||
+        px[3] !== bg[3]
+      ) {
+        count += 1;
+      }
+    }
+  }
+  return count;
+}
+
+function plainObj(v) {
+  return v == null ? v : JSON.parse(JSON.stringify(v));
+}
+
+test("Interface view mode sits before Logical/Proportional/Mask, switches by click and keyboard, and renders private subcell indicator", async () => {
+  const data = sampleInterfaceSceneData();
+  const { window, root } = await mountFixture(1000, 600, data, {
+    shadow: true,
+  });
+  const sr = root.shadowRoot;
+  const api = root._layoutView;
+
+  const modeBtns = Array.from(
+    sr.querySelectorAll(".bar .seg.mode button:not(.hidden)"),
+  ).map((b) => b.textContent.trim());
+  assert.deepEqual(modeBtns, ["Interface", "Logical", "Proportional", "Mask"]);
+  assert.equal(api.view.mode, "logical");
+
+  // Switch to Interface via button click.
+  sr.querySelector(".mode-interface").click();
+  await tick(window);
+  assert.equal(api.view.mode, "interface");
+  assert.equal(root.classList.contains("mode-interface"), true);
+  assert.equal(
+    sr.querySelector(".mode-interface").classList.contains("active"),
+    true,
+  );
+  // Idle Interface inspector shows contract summary and status.
+  const idleText = sr.querySelector(".inspector").textContent;
+  assert.match(idleText, /status: violated/);
+  assert.match(idleText, /5 ports/);
+  assert.match(idleText, /2 landmarks/);
+
+  // Switch back to Logical ('1') and back to Interface ('i').
+  const shell = sr.querySelector(".shell");
+  shell.focus();
+  window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "1" }));
+  assert.equal(api.view.mode, "logical");
+  assert.equal(root.classList.contains("mode-interface"), false);
+  window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "i" }));
+  assert.equal(api.view.mode, "interface");
+  assert.equal(root.classList.contains("mode-interface"), true);
+  window.close();
+
+  // Private subcell cut omits policy rows and surfaces enclosing wiring check.
+  const privData = sampleInterfaceSceneData();
+  privData.hasLogical = false;
+  privData.hasProp = false;
+  privData.mask = null;
+  privData.initialMode = "interface";
+  privData.interface.isPrivateSubcell = true;
+  privData.interface.occurrencePath = "core_cut";
+  privData.interface.enclosingWiringCheck = "//blocks/preamp:external_wiring";
+  for (const p of privData.interface.ports) p.policyRows = [];
+  const priv = await mountFixture(1000, 600, privData, { shadow: true });
+  const privSr = priv.root.shadowRoot;
+  assert.equal(priv.root._layoutView.view.mode, "interface");
+  assert.match(
+    privSr.querySelector(".inspector").textContent,
+    /private subcell cut/,
+  );
+  assert.match(
+    privSr.querySelector(".inspector").textContent,
+    /\/\/blocks\/preamp:external_wiring/,
+  );
+  // Interface tab displays the private cut summary entry.
+  privSr.querySelector('.tabs button[data-tab="interface"]').click();
+  await tick(priv.window);
+  const cutRow = privSr.querySelector(
+    'ul.panel button.row-btn[data-sel-kind="contract"]',
+  );
+  assert.ok(cutRow, "private subcell summary row mounted in Interface tab");
+  assert.match(cutRow.textContent, /Private cut/);
+  priv.window.close();
+});
+
+test("Interface view renders seam-free nonrectangular U and hollow-frame sites without filling cavities and excludes cavities from hit testing", async () => {
+  const data = sampleInterfaceSceneData();
+  data.initialMode = "interface";
+  const { window, root } = await mountFixture(1000, 600, data, {
+    shadow: true,
+  });
+  const api = root._layoutView;
+  const view = api.view;
+  assert.equal(view.mode, "interface");
+
+  // Outline interior background color is #0d1624 = (13, 22, 36).
+  // Compare an empty outline point with 5x5 patches in the U-shape cavity,
+  // hollow-frame hole, and solid/stippled metal arms.
+  const emptyBg = readCanvasPixel(view, ...worldToCanvasPx(view, 300, 1000));
+  const uLeftArmPx = countNonBgPixels(
+    view,
+    ...worldToCanvasPx(view, 1100, 500),
+    emptyBg,
+  );
+  const uRightArmPx = countNonBgPixels(
+    view,
+    ...worldToCanvasPx(view, 1900, 500),
+    emptyBg,
+  );
+  const uCrossbarPx = countNonBgPixels(
+    view,
+    ...worldToCanvasPx(view, 1500, 900),
+    emptyBg,
+  );
+  const uCavityPx = countNonBgPixels(
+    view,
+    ...worldToCanvasPx(view, 1500, 500),
+    emptyBg,
+  );
+  const frameBarPx = countNonBgPixels(
+    view,
+    ...worldToCanvasPx(view, 2525, 900),
+    emptyBg,
+  );
+  const frameHolePx = countNonBgPixels(
+    view,
+    ...worldToCanvasPx(view, 2900, 900),
+    emptyBg,
+  );
+
+  assert.equal(
+    uCavityPx,
+    0,
+    "U-shape notch cavity must stay completely unfilled outline background",
+  );
+  assert.equal(
+    frameHolePx,
+    0,
+    "hollow-frame center hole must stay completely unfilled outline background",
+  );
+  assert.ok(uLeftArmPx > 0, "U left arm renders metal pixels");
+  assert.ok(uRightArmPx > 0, "U right arm renders metal pixels");
+  assert.ok(uCrossbarPx > 0, "U crossbar renders metal pixels");
+  assert.ok(frameBarPx > 0, "hollow frame bar renders metal pixels");
+
+  // Cavity-excluding hit testing: both legs and crossbar select `busy:u_arm`,
+  // while the empty notch between the arms returns null!
+  const hitLeft = api.hitTest(...worldToCanvasPx(view, 1100, 500));
+  const hitRight = api.hitTest(...worldToCanvasPx(view, 1900, 500));
+  const hitCross = api.hitTest(...worldToCanvasPx(view, 1500, 900));
+  const hitNotch = api.hitTest(...worldToCanvasPx(view, 1500, 500));
+  assert.deepEqual(plainObj(hitLeft?.sel), {
+    occurrencePath: "",
+    resourceKind: "site",
+    publicKey: "busy:u_arm",
+  });
+  assert.deepEqual(plainObj(hitRight?.sel), plainObj(hitLeft?.sel));
+  assert.deepEqual(plainObj(hitCross?.sel), plainObj(hitLeft?.sel));
+  assert.equal(hitNotch, null, "hover/click inside U notch must not hit site");
+
+  // Hollow frame: frame bar selects `clk:a`, center hole returns null!
+  const hitFrame = api.hitTest(...worldToCanvasPx(view, 2525, 900));
+  const hitHole = api.hitTest(...worldToCanvasPx(view, 2900, 900));
+  assert.deepEqual(plainObj(hitFrame?.sel), {
+    occurrencePath: "",
+    resourceKind: "site",
+    publicKey: "clk:a",
+  });
+  assert.equal(
+    hitHole,
+    null,
+    "hover/click inside hollow-frame hole must not hit site",
+  );
+
+  // Real click on U right arm pins `busy:u_arm`; click inside notch clears it
+  // instead of pinning the site.
+  const scroller = root.shadowRoot.querySelector(".scroller");
+  const [rx, ry] = worldToCanvasPx(view, 1900, 500);
+  scroller.dispatchEvent(
+    new window.MouseEvent("click", { clientX: rx, clientY: ry, bubbles: true }),
+  );
+  await tick(window);
+  assert.deepEqual(plainObj(api.getSelection()), {
+    occurrencePath: "",
+    resourceKind: "site",
+    publicKey: "busy:u_arm",
+  });
+  const [nx, ny] = worldToCanvasPx(view, 1500, 500);
+  scroller.dispatchEvent(
+    new window.MouseEvent("click", { clientX: nx, clientY: ny, bubbles: true }),
+  );
+  await tick(window);
+  assert.equal(api.getSelection(), null);
+
+  window.close();
+});
+
+test("Ports and Interface sidebar list ordered port_groups, repeated connect policies, optional sites, mating/continuable offers, and report counterexamples", async () => {
+  const data = sampleInterfaceSceneData();
+  data.initialMode = "interface";
+  const { window, root } = await mountFixture(1000, 600, data, {
+    shadow: true,
+  });
+  const sr = root.shadowRoot;
+  const api = root._layoutView;
+
+  // Switch to Ports tab: ordered port_group `bits` with warning visible when collapsed.
+  sr.querySelector('.tabs button[data-tab="ports"]').click();
+  await tick(window);
+  const bitsToggle = sr.querySelector(
+    'button.pg-toggle[data-toggle-group="bits"]',
+  );
+  assert.ok(bitsToggle, "ordered port group bits has toggle button");
+  bitsToggle.click();
+  await tick(window);
+  const bitsBtn = sr.querySelector(
+    'button.row-btn[data-sel-kind="port_group"][data-sel-key="bits"]',
+  );
+  assert.ok(bitsBtn, "collapsed port group row visible");
+  assert.match(bitsBtn.textContent, /FAIL/);
+  assert.match(bitsBtn.textContent, /1 missing/);
+
+  // Pinning collapsed group shows missing feed details in inspector.
+  bitsBtn.click();
+  await tick(window);
+  const collapsedInsp = sr.querySelector(".inspector").textContent;
+  assert.match(collapsedInsp, /Missing feed/);
+  assert.match(collapsedInsp, /b1\.c/);
+
+  // Re-expand `bits` and verify repeated `any_of` rows render independently.
+  bitsToggle.click();
+  await tick(window);
+  const row1Btn = sr.querySelector(
+    'button.row-btn[data-sel-kind="requirement"][data-sel-key="b1:any_of:a,b"]',
+  );
+  const row2Btn = sr.querySelector(
+    'button.row-btn[data-sel-kind="requirement"][data-sel-key="b1:any_of:c,d"]',
+  );
+  assert.ok(
+    row1Btn && row2Btn,
+    "repeated connect rows appear on separate rows",
+  );
+  assert.match(row1Btn.textContent, /any_of/);
+  assert.match(row1Btn.textContent, /LOCAL/);
+  assert.match(row2Btn.textContent, /any_of/);
+  assert.match(row2Btn.textContent, /FAIL/);
+
+  // Click violated row 2: inspector shows color-independent status, rule,
+  // owner, authored physical requirement note, and counterexample branches.
+  row2Btn.click();
+  await tick(window);
+  const row2Insp = sr.querySelector(".inspector").textContent;
+  assert.match(row2Insp, /status: violated/);
+  assert.match(row2Insp, /rule: connect/);
+  assert.match(row2Insp, /authored physical requirement/);
+  assert.match(row2Insp, /Connecting only b1\.a leaves right_wing unfed/);
+  assert.match(row2Insp, /right_wing/);
+
+  // Verify `all_of`, `all_sites`, `whole_forward`, `can_leave_open`, and
+  // `optional_site` badges are all present as readable text.
+  const panelText = sr.querySelector("ul.panel").textContent;
+  assert.match(panelText, /all_of/);
+  assert.match(panelText, /all_sites/);
+  assert.match(panelText, /whole_fwd/);
+  assert.match(panelText, /OPEN-OK/);
+  assert.match(panelText, /OPT/);
+
+  // Click optional site `busy.extra`: inspector labels extra access and
+  // incidental edge metal (not offered).
+  const optBtn = sr.querySelector(
+    'button.row-btn[data-sel-kind="site"][data-sel-key="busy:extra"]',
+  );
+  assert.ok(optBtn);
+  optBtn.click();
+  await tick(window);
+  const optInsp = sr.querySelector(".inspector").textContent;
+  assert.match(optInsp, /extra access \(optional\)/);
+  assert.match(optInsp, /Incidental edge metal \(not offered\): bottom/);
+  assert.match(optInsp, /Side coverage: left \(full\), right \(partial\)/);
+
+  // Click site `clk.a`: inspector shows offered reaches & continuable ends and
+  // DrawingBindings shared source with landmark `signal`.
+  const clkSiteBtn = sr.querySelector(
+    'button.row-btn[data-sel-kind="site"][data-sel-key="clk:a"]',
+  );
+  assert.ok(clkSiteBtn);
+  clkSiteBtn.click();
+  await tick(window);
+  const clkInsp = sr.querySelector(".inspector").textContent;
+  assert.match(clkInsp, /Offered reaches on left/);
+  assert.match(clkInsp, /Offered continuable on right/);
+  assert.match(clkInsp, /Shared source with landmark signal via run_clk/);
+
+  // Switch to Interface tab: landmarks, line_at witness, abutting edge, internal check.
+  sr.querySelector('.tabs button[data-tab="interface"]').click();
+  await tick(window);
+  const lmBtn = sr.querySelector(
+    'button.row-btn[data-sel-kind="landmark"][data-sel-key="signal"]',
+  );
+  assert.ok(lmBtn);
+  lmBtn.click();
+  await tick(window);
+  const lmInsp = sr.querySelector(".inspector").textContent;
+  assert.match(lmInsp, /line_at requested: 1000 nm; actual: 1040 nm/);
+  assert.match(lmInsp, /Shared drawing source with clk\.a via run_clk/);
+
+  const intCheckBtn = sr.querySelector(
+    'button.row-btn[data-sel-kind="internal_check"]',
+  );
+  assert.ok(intCheckBtn);
+  intCheckBtn.click();
+  await tick(window);
+  const intInsp = sr.querySelector(".inspector").textContent;
+  assert.match(intInsp, /Internal net int_bus/);
+  assert.match(intInsp, /Lower branch of XP\.busy unfed/);
+  assert.match(intInsp, /2 cuts/);
+
+  // Landmark `busy` stays distinct from port `busy` (no shared source inferred by name).
+  api.select({
+    occurrencePath: "",
+    resourceKind: "landmark",
+    publicKey: "busy",
+  });
+  await tick(window);
+  assert.equal(
+    sr.querySelector(".inspector .title").textContent,
+    "Landmark busy",
+  );
+  assert.match(
+    sr.querySelector(".inspector").textContent,
+    /No shared drawing source binding/,
+  );
+
+  window.close();
+});
+
+test("Shared SelectionIdentity persists across Interface, Logical, Proportional, and Mask views", async () => {
+  const data = sampleInterfaceSceneData();
+  data.initialMode = "interface";
+  const { window, root } = await mountFixture(1000, 600, data, {
+    shadow: true,
+  });
+  const api = root._layoutView;
+  const ctx = api.view.context;
+
+  const siteSel = {
+    occurrencePath: "",
+    resourceKind: "site",
+    publicKey: "busy:u_arm",
+  };
+  assert.equal(api.select(siteSel), true);
+  assert.deepEqual(plainObj(api.getSelection()), siteSel);
+
+  let goldStrokes = 0;
+  const origStroke = ctx.stroke.bind(ctx);
+  ctx.stroke = (...args) => {
+    if (ctx.strokeStyle === "#facc15") goldStrokes += 1;
+    return origStroke(...args);
+  };
+
+  // Switch through Logical -> Proportional -> Mask -> Interface and verify
+  // SelectionIdentity is preserved identically and gold outlines render in Prop & Mask.
+  api.setMode("logical", true);
+  await tick(window);
+  assert.equal(api.view.mode, "logical");
+  assert.deepEqual(plainObj(api.getSelection()), siteSel);
+
+  goldStrokes = 0;
+  api.setMode("prop", true);
+  await tick(window);
+  assert.equal(api.view.mode, "prop");
+  assert.deepEqual(plainObj(api.getSelection()), siteSel);
+  assert.ok(
+    goldStrokes > 0,
+    "Proportional outlines selected site loops in gold",
+  );
+
+  goldStrokes = 0;
+  api.setMode("mask", true);
+  await tick(window);
+  assert.equal(api.view.mode, "mask");
+  assert.deepEqual(plainObj(api.getSelection()), siteSel);
+  assert.ok(goldStrokes > 0, "Mask outlines selected site loops in gold");
+
+  goldStrokes = 0;
+  api.setMode("interface", true);
+  await tick(window);
+  assert.equal(api.view.mode, "interface");
+  assert.deepEqual(plainObj(api.getSelection()), siteSel);
+  assert.ok(
+    goldStrokes > 0,
+    "Interface restores selected site highlight in gold",
+  );
+
+  // Clearing selection clears cleanly across views.
+  api.select(null);
+  assert.equal(api.getSelection(), null);
+  window.close();
+});
+
+test("Declaration-only failed-drawing fallback shows banner/diagnostics without inventing geometry, while Mask-only stays unchanged", async () => {
+  const declData = {
+    title: "broken_block",
+    pdk: "demo",
+    hasInterface: true,
+    hasLogical: false,
+    hasProp: false,
+    initialMode: "interface",
+    unit: 0.001,
+    lExtent: [0, 0, 0, 0],
+    pExtent: [0, 0, 0, 0],
+    cellL: [0, 0, 0, 0],
+    cellP: [0, 0, 0, 0],
+    layers: [],
+    stipples: [],
+    groups: [],
+    interface: {
+      targetLabel: "//blocks/broken:broken",
+      pdk: "demo",
+      topCell: "broken",
+      checked: true,
+      passed: false,
+      unchecked: false,
+      externalGdsCell: null,
+      declarationOnly: true,
+      hasGeometry: false,
+      isPrivateSubcell: false,
+      occurrencePath: "",
+      enclosingWiringCheck: null,
+      outline: null,
+      abuttingEdges: [],
+      landmarks: [],
+      portGroups: [],
+      ports: [
+        {
+          name: "out",
+          group: "",
+          canLeaveOpen: false,
+          canLeaveOpenDetail: "",
+          singleUnnamedSite: false,
+          selectionKey: {
+            occurrencePath: "",
+            resourceKind: "port",
+            publicKey: "out",
+          },
+          sites: [],
+          sideCoverage: [],
+          policyRows: [],
+          unfedInternalBranches: [],
+          status: "violated",
+          inspector: {
+            rule: "port",
+            source: "broken.stk:5",
+            owner: "//blocks/broken:broken",
+            units: "",
+            status: "violated",
+            detail: "Declared port `out` (no drawn geometry).",
+          },
+        },
+      ],
+      guarantees: [],
+      reportSummary: "Drawing failed: open on net out.",
+      diagnostics: [
+        {
+          key: "draw:open:out",
+          rule: "draw",
+          status: "violated",
+          message: "open on net out",
+          declaringLocation: "broken.stk:5",
+          usingLocation: "",
+          occurrencePath: "",
+          port: "out",
+          siteKey: "",
+        },
+      ],
+      internalChecks: [],
+    },
+    frames: [],
+    rowGroups: [],
+    axes: [],
+    colHeaders: [],
+    trackHeaders: [],
+    rowHeaders: [],
+    gapLabels: [],
+    vias: [],
+    morph: [],
+    lPolys: [],
+    pPolys: [],
+    devices: [],
+    nets: [],
+    statements: [],
+    entities: [],
+    labels: [],
+    mask: null,
+  };
+
+  const { window, root } = await mountFixture(1000, 600, declData, {
+    shadow: true,
+  });
+  const sr = root.shadowRoot;
+  const api = root._layoutView;
+  assert.equal(api.view.mode, "interface");
+  assert.equal(root.classList.contains("interface-only"), true);
+  assert.equal(root.classList.contains("mask-only"), false);
+
+  // Banner is shown with FAILED status and report summary; zoom buttons disabled.
+  const banner = sr.querySelector(".decl-banner");
+  assert.ok(banner && !banner.hidden, "declaration-only banner is visible");
+  assert.match(banner.textContent, /FAILED/);
+  assert.match(banner.textContent, /Drawing failed: open on net out/);
+  assert.equal(sr.querySelector(".zoom-in").disabled, true);
+  assert.equal(sr.querySelector(".zoom-out").disabled, true);
+  assert.equal(sr.querySelector(".fit").disabled, true);
+
+  // Layers tab hidden (no geometry), Interface tab active showing diagnostic.
+  assert.equal(
+    sr
+      .querySelector('.tabs button[data-tab="layers"]')
+      .classList.contains("hidden"),
+    true,
+  );
+  assert.equal(api.view.activeTab, "interface");
+  const diagBtn = sr.querySelector(
+    'ul.panel button.row-btn[data-sel-kind="diagnostic"]',
+  );
+  assert.ok(diagBtn, "diagnostic row rendered in Interface tab");
+  diagBtn.click();
+  await tick(window);
+  assert.match(sr.querySelector(".inspector").textContent, /open on net out/);
+  window.close();
+
+  // Mask-only scene without interface stays completely unchanged.
+  const maskOnlyData = {
+    title: "bare",
+    pdk: "demo",
+    hasLogical: false,
+    hasProp: false,
+    initialMode: "mask",
+    unit: 0.001,
+    lExtent: [0, 0, 1000, 1000],
+    pExtent: [0, 0, 1000, 1000],
+    cellL: [0, 0, 1000, 1000],
+    cellP: [0, 0, 1000, 1000],
+    layers: [],
+    stipples: [],
+    groups: [],
+    frames: [],
+    rowGroups: [],
+    axes: [],
+    colHeaders: [],
+    trackHeaders: [],
+    rowHeaders: [],
+    gapLabels: [],
+    vias: [],
+    morph: [],
+    lPolys: [],
+    pPolys: [],
+    devices: [],
+    nets: [],
+    statements: [],
+    entities: [],
+    labels: [],
+    mask: sampleSceneData().mask,
+  };
+  const mo = await mountFixture(1000, 600, maskOnlyData, { shadow: true });
+  const moSr = mo.root.shadowRoot;
+  assert.equal(mo.root.classList.contains("mask-only"), true);
+  assert.equal(
+    moSr.querySelector(".mode-interface").classList.contains("hidden"),
+    true,
+  );
+  assert.equal(
+    moSr
+      .querySelector('.tabs button[data-tab="interface"]')
+      .classList.contains("hidden"),
+    true,
+  );
+  mo.window.close();
+
+  // Verify render_png.mjs supports --mode=interface on an Interface-only page
+  // and rejects --mode=interface on square.html (Mask-only).
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ledare-iface-png-"));
+  const ifaceHtmlPath = path.join(tmpDir, "iface.html");
+  const ifacePngPath = path.join(tmpDir, "iface.png");
+  const ifacePage = `<!doctype html><html><body>${viewerMarkup(
+    "iv",
+    sampleInterfaceSceneData(),
+    { shadow: true },
+  ).replace(
+    /<\/div>\s*$/,
+    `<script>${scriptSource}</script></div>`,
+  )}</body></html>`;
+  fs.writeFileSync(ifaceHtmlPath, ifacePage, "utf8");
+  const renderPngPath = path.join(import.meta.dirname, "render_png.mjs");
+  const okRun = spawnSync(
+    process.execPath,
+    [
+      renderPngPath,
+      `--html=${ifaceHtmlPath}`,
+      `--output=${ifacePngPath}`,
+      "--mode=interface",
+      "--width=640",
+      "--height=480",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.equal(
+    okRun.status,
+    0,
+    `render_png --mode=interface failed: ${okRun.stderr}`,
+  );
+  assert.ok(
+    fs.statSync(ifacePngPath).size > 200,
+    "rendered non-empty Interface PNG",
+  );
+
+  const badRun = spawnSync(
+    process.execPath,
+    [
+      renderPngPath,
+      `--html=${path.join(import.meta.dirname, "square.html")}`,
+      `--output=${path.join(tmpDir, "bad.png")}`,
+      "--mode=interface",
+    ],
+    { encoding: "utf8" },
+  );
+  assert.notEqual(
+    badRun.status,
+    0,
+    "render_png rejects --mode=interface when unavailable",
+  );
+  assert.match(badRun.stderr, /interface mode is not available/);
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+test("Proportional and Logical views render placed child boundaries, cavity-excluding child sites, attachments vs unoccupied metal, continued routes, and physical detail indicators", async () => {
+  const data = sampleSceneData();
+  data.layerIndices = { diff: [0], m1: [1], m2: [2] };
+  data.nets = [
+    {
+      name: "topp",
+      role: "SIG",
+      dir: "OUT",
+      edge: "bottom",
+      color: "#38bdf8",
+      mate: "",
+      rules: [],
+      devices: ["XP"],
+    },
+    {
+      name: "vdd",
+      role: "PWR",
+      dir: "",
+      edge: "top",
+      color: "#ef4444",
+      mate: "",
+      rules: [],
+      devices: ["XP"],
+    },
+  ];
+  data.devices = [
+    {
+      name: "XP",
+      kind: "CELL",
+      summary: "cdac (mirrored)",
+      row: "r_cells",
+      nets: ["topp", "vdd"],
+      mate: "",
+      matched: false,
+      lBox: [-80, 10, 40, 80],
+      pBox: [-2000, 200, 1000, 2200],
+      detail: "Placed child XP.",
+    },
+  ];
+  // Child XP has an inverted-U site `top:u` in Proportional coordinates:
+  // left arm [-1800..-1600, 400..1200], right arm [-1000..-800, 400..1200],
+  // crossbar [-1800..-800, 1000..1200]. Empty notch: [-1600..-1000, 400..1000].
+  const childULoop = [
+    [-1800, 400],
+    [-1600, 400],
+    [-1600, 1000],
+    [-1000, 1000],
+    [-1000, 400],
+    [-800, 400],
+    [-800, 1200],
+    [-1800, 1200],
+  ];
+  data.childBoundaries = [
+    {
+      instance: "XP",
+      row: "r_cells",
+      targetLabel: "//blocks/cdac:cdac",
+      topCell: "cdac",
+      x: 1000,
+      y: 200,
+      rotation: 0,
+      mirror: true,
+      localOriginP: [1000, 200],
+      lOutline: [-80, 10, 40, 80],
+      pOutline: [-2000, 200, 1000, 2200],
+      selectionKey: {
+        occurrencePath: "XP",
+        resourceKind: "instance",
+        publicKey: "XP",
+      },
+      abuttingEdges: [
+        {
+          edge: "right",
+          lLine: [40, 10, 40, 80],
+          pLine: [1000, 200, 1000, 2200],
+          status: "passed",
+          selectionKey: {
+            occurrencePath: "XP",
+            resourceKind: "guarantee",
+            publicKey: "abut:left",
+          },
+          inspector: {
+            rule: "abutment",
+            source: "",
+            owner: "XP",
+            units: "",
+            status: "passed",
+            detail: "Child `XP` abutting right edge (transformed).",
+          },
+        },
+      ],
+      landmarks: [
+        {
+          name: "signal",
+          axis: "horizontal",
+          coordinateQuarterNm: 4800,
+          coordinateNm: 1200,
+          lLine: [-80, 45, 40, 45],
+          pLine: [-2000, 1200, 1000, 1200],
+          promisedCoincident: true,
+          selectionKey: {
+            occurrencePath: "XP",
+            resourceKind: "landmark",
+            publicKey: "signal",
+          },
+          publishedPosition: {
+            requestedNm: 1000,
+            requestedQuarterNm: 4000,
+            actualQuarterNm: 4800,
+            actualNm: 1200,
+            localOriginP: [1000, 200],
+            lTick: [-20, 45],
+            pTick: [-500, 1200],
+            status: "passed",
+            selectionKey: {
+              occurrencePath: "XP",
+              resourceKind: "guarantee",
+              publicKey: "guarantee:line_at:signal",
+            },
+            inspector: {
+              rule: "line_at",
+              source: "",
+              owner: "XP",
+              units: "nm",
+              status: "passed",
+              detail:
+                "Child `XP` line_at `signal`: local 1000 nm, placed 1200 nm.",
+            },
+          },
+          inspector: {
+            rule: "landmark",
+            source: "",
+            owner: "XP",
+            units: "quarter_nm",
+            status: "passed",
+            detail:
+              "horizontal landmark `XP.signal` at 1200 nm (promised axis coincidence).",
+          },
+        },
+      ],
+      portGroups: [],
+      ports: [
+        {
+          childPort: "top",
+          parentNet: "topp",
+          parentNetIndex: 0,
+          group: "",
+          canLeaveOpen: false,
+          singleUnnamedSite: false,
+          selectionKey: {
+            occurrencePath: "XP",
+            resourceKind: "port",
+            publicKey: "top",
+          },
+          obligationStatus: "satisfied_locally",
+          sites: [
+            {
+              key: "u",
+              displayName: "top.u",
+              layer: "m1",
+              optionalSite: false,
+              accessRole: "required_access",
+              straightOrientation: "unspecified",
+              selectionKey: {
+                occurrencePath: "XP",
+                resourceKind: "site",
+                publicKey: "top:u",
+              },
+              pLoops: [childULoop],
+              pHitRects: [
+                [-1800, 400, -1600, 1200],
+                [-1600, 1000, -1000, 1200],
+                [-1000, 400, -800, 1200],
+              ],
+              pBounds: [-1800, 400, -800, 1200],
+              pAnchor: [-1700, 800],
+              lBox: [-60, 25, -20, 55],
+              lAnchor: [-40, 40],
+              designated: {
+                orientation: "horizontal",
+                layer: "m1",
+                pRect: [-1800, 1000, 1000, 1200],
+                widthNm: 200,
+                matingEnds: [
+                  {
+                    side: "right",
+                    continuable: true,
+                    outwardDirection: [1, 0],
+                    lEndSegment: [-20, 45, -20, 55],
+                    pEndSegment: [1000, 1000, 1000, 1200],
+                    widthNm: 200,
+                    usedByParent: true,
+                    status: "passed",
+                    selectionKey: {
+                      occurrencePath: "XP",
+                      resourceKind: "guarantee",
+                      publicKey: "guarantee:mating_offer:top:u:left",
+                    },
+                    inspector: {
+                      rule: "continuable",
+                      source: "",
+                      owner: "XP",
+                      units: "nm",
+                      status: "passed",
+                      detail:
+                        "Used continuable end on `XP.top.u` (right, m1, 200 nm).",
+                    },
+                  },
+                ],
+              },
+              incidentalEdgeSides: [],
+              origins: [],
+              attachments: [
+                {
+                  kind: "via",
+                  layer: "m1",
+                  parentNet: "topp",
+                  pRect: [-1780, 480, -1620, 640],
+                  lPoint: [-40, 40],
+                  cutCount: 2,
+                  padRects: [[-1780, 480, -1620, 640]],
+                  cutRects: [
+                    [-1750, 520, -1710, 560],
+                    [-1690, 520, -1650, 560],
+                  ],
+                },
+              ],
+              unoccupiedMetalPresent: true,
+              labelText: "top.u (topp)",
+              labelPlacement: "inline",
+              labelL: [-40, 40],
+              leaderL: null,
+              status: "satisfied_locally",
+              inspector: {
+                rule: "site",
+                source: "",
+                owner: "XP",
+                units: "nm",
+                status: "satisfied_locally",
+                detail:
+                  "Child site `XP.top.u` on `m1`; parent net `topp`; 1 attachment(s), 2 cut(s)",
+              },
+            },
+            {
+              key: "alt",
+              displayName: "top.alt",
+              layer: "m2",
+              optionalSite: true,
+              accessRole: "extra_access",
+              straightOrientation: "horizontal",
+              selectionKey: {
+                occurrencePath: "XP",
+                resourceKind: "site",
+                publicKey: "top:alt",
+              },
+              pLoops: [
+                [
+                  [200, 1400],
+                  [800, 1400],
+                  [800, 1700],
+                  [200, 1700],
+                ],
+              ],
+              pHitRects: [[200, 1400, 800, 1700]],
+              pBounds: [200, 1400, 800, 1700],
+              pAnchor: [500, 1550],
+              lBox: [-45, 38, -30, 50],
+              lAnchor: [-38, 44],
+              designated: null,
+              incidentalEdgeSides: [],
+              origins: [],
+              attachments: [],
+              unoccupiedMetalPresent: true,
+              labelText: "top.alt (topp)",
+              labelPlacement: "leader",
+              labelL: [-38, 44],
+              leaderL: [-24, 54],
+              status: "satisfied_locally",
+              inspector: {
+                rule: "optional_site",
+                source: "",
+                owner: "XP",
+                units: "nm",
+                status: "satisfied_locally",
+                detail:
+                  "Child site `XP.top.alt` on `m2`; extra access; no parent attachment",
+              },
+            },
+          ],
+          policyRows: [],
+          inspector: {
+            rule: "child_port",
+            source: "",
+            owner: "XP",
+            units: "",
+            status: "satisfied_locally",
+            detail:
+              "Child port `XP.top` -> parent net `topp` (status: satisfied_locally).",
+          },
+        },
+      ],
+      continuedRoutes: [
+        {
+          instance: "XP",
+          childPort: "top",
+          siteKey: "u",
+          side: "right",
+          layer: "m1",
+          parentNet: "topp",
+          widthNm: 200,
+          widthSource: "XP.top.u continuable right (m1, 200 nm)",
+          stoppingTerminal: "via `v_join`",
+          selectionKey: {
+            occurrencePath: "XP",
+            resourceKind: "continued_route",
+            publicKey: "continued:XP:top:u:right",
+          },
+          pieces: [
+            {
+              segmentName: "seg_cont_0",
+              lRect: [-20, 45, 70, 55],
+              pRect: [1000, 1000, 2200, 1200],
+            },
+          ],
+          inspector: {
+            rule: "continuable",
+            source: "XP.top.u continuable right (m1, 200 nm)",
+            owner: "XP",
+            units: "nm",
+            status: "active",
+            detail:
+              "Continued route from `XP.top.u continuable right (m1, 200 nm)` on `topp` up to via `v_join`.",
+          },
+        },
+      ],
+      detailIndicators: [
+        {
+          kind: "cavity_geometry",
+          label:
+            "Site `XP.top.u` has nonrectangular cavity/notch geometry; inspect at physical scale.",
+          pBox: [-1800, 400, -800, 1200],
+          lAnchor: [-40, 40],
+          selectionKeys: [
+            {
+              occurrencePath: "XP",
+              resourceKind: "site",
+              publicKey: "top:u",
+            },
+          ],
+        },
+      ],
+      hasWarning: true,
+      inspector: {
+        rule: "child_boundary",
+        source: "",
+        owner: "XP",
+        units: "nm",
+        status: "satisfied_locally",
+        detail:
+          "Placed child `XP` (cdac) at (1000, 200) nm, rot=0°, mirror=true.",
+      },
+    },
+  ];
+  // Clear legacy overlapping morph shapes so pixel assertions isolate child boundary rendering.
+  data.morph = [];
+  data.lPolys = [];
+  data.pPolys = [];
+  data.lMerged = [];
+  data.pMerged = [];
+
+  const { window, root } = await mountFixture(1000, 600, data, {
+    shadow: true,
+  });
+  const sr = root.shadowRoot;
+  const api = root._layoutView;
+  const view = api.view;
+
+  // Logical mode: child site hit test selects `XP` `top:u` with stable SelectionIdentity.
+  assert.equal(view.mode, "logical");
+  const hitLogical = api.hitTest(...worldToCanvasPx(view, -40, 40));
+  assert.deepEqual(plainObj(hitLogical?.sel), {
+    occurrencePath: "XP",
+    resourceKind: "site",
+    publicKey: "top:u",
+  });
+  assert.equal(api.select(hitLogical.sel), true);
+  await tick(window);
+  const childSiteInsp = sr.querySelector(".inspector").textContent;
+  assert.match(childSiteInsp, /Child site XP\.top\.u/);
+  assert.match(childSiteInsp, /2 cuts/);
+  assert.match(childSiteInsp, /Unoccupied site metal visible/);
+
+  // Switch to Proportional: exact SelectionIdentity preserved, U-shape arm hits
+  // while U-shape empty notch returns null!
+  api.setMode("prop", true);
+  await tick(window);
+  assert.equal(view.mode, "prop");
+  assert.deepEqual(plainObj(api.getSelection()), {
+    occurrencePath: "XP",
+    resourceKind: "site",
+    publicKey: "top:u",
+  });
+
+  const hitPropArm = api.hitTest(...worldToCanvasPx(view, -1700, 700));
+  const hitPropNotch = api.hitTest(...worldToCanvasPx(view, -1300, 700));
+  assert.deepEqual(plainObj(hitPropArm?.sel), {
+    occurrencePath: "XP",
+    resourceKind: "site",
+    publicKey: "top:u",
+  });
+  assert.equal(
+    hitPropNotch,
+    null,
+    "Proportional placed child U-shape notch must not hit the child site",
+  );
+
+  // Interface sidebar tab lists placed child, continued route, and detail indicator.
+  sr.querySelector('.tabs button[data-tab="interface"]').click();
+  await tick(window);
+  const contBtn = sr.querySelector(
+    'button.row-btn[data-sel-kind="continued_route"]',
+  );
+  assert.ok(contBtn, "continued route row listed in Interface tab");
+  contBtn.click();
+  await tick(window);
+  const contInsp = sr.querySelector(".inspector").textContent;
+  assert.match(contInsp, /XP\.top\.u continuable right \(m1, 200 nm\)/);
+  assert.match(contInsp, /via v_join/);
+
+  const detailBtn = sr.querySelector('button.row-btn[data-sel-kind="detail"]');
+  assert.ok(detailBtn, "physical detail indicator listed in Interface tab");
+  detailBtn.click();
+  await tick(window);
+  const detailInsp = sr.querySelector(".inspector").textContent;
+  assert.match(detailInsp, /Physical-scale detail/);
+  assert.match(detailInsp, /cavity_geometry/);
+  assert.match(detailInsp, /Proportional mode/);
+
+  window.close();
+});

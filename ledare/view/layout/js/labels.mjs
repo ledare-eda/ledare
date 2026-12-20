@@ -4,6 +4,7 @@
 // Focus relation predicates, 1D/2D label collision repulsion, and rail badge helpers.
 
 import { BADGE_STYLE, MONO } from "./constants.mjs";
+import { resolveSelectionFocus } from "./interface_model.mjs";
 
 export function spreadPositions(xs, minGap, lo, hi) {
   const n = xs.length;
@@ -184,6 +185,9 @@ export function netInFocus(net, focus, data) {
   if (focus.kind === "set") {
     return (focus.nets || []).includes(net);
   }
+  if (focus.kind === "selection") {
+    return resolveSelectionFocus(focus, data).netIndices.includes(net);
+  }
   return false;
 }
 
@@ -256,6 +260,27 @@ export function entityRelation(entityIdx, focus, data) {
         (ent.layer !== null &&
           ent.layer !== undefined &&
           focus.layers.includes(ent.layer)))
+    ) {
+      return "hi";
+    }
+    return null;
+  }
+  if (focus.kind === "selection") {
+    const res = resolveSelectionFocus(focus, data);
+    if (!res.active) return null;
+    const ent = data.entities[entityIdx];
+    if (!ent) return null;
+    if (
+      ent.device !== null &&
+      ent.device !== undefined &&
+      res.deviceIndices.includes(ent.device)
+    ) {
+      return "hi";
+    }
+    if (
+      ent.net !== null &&
+      ent.net !== undefined &&
+      res.netIndices.includes(ent.net)
     ) {
       return "hi";
     }
@@ -367,6 +392,25 @@ export function shapeRelation(item, focus, data) {
           if (net && net.mate && net.mate === other.name) return "mate";
         }
       }
+    }
+    return null;
+  }
+  if (focus.kind === "selection") {
+    const res = resolveSelectionFocus(focus, data);
+    if (!res.active) return null;
+    if (
+      item.device !== null &&
+      item.device !== undefined &&
+      res.deviceIndices.includes(item.device)
+    ) {
+      return "hi";
+    }
+    if (
+      item.net !== null &&
+      item.net !== undefined &&
+      res.netIndices.includes(item.net)
+    ) {
+      return "hi";
     }
     return null;
   }

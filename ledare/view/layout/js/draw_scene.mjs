@@ -6,8 +6,14 @@
 
 import * as G from "../gds/gds_render.mjs";
 import { BG, COL_COS, COL_SIN, MONO, lerp } from "./constants.mjs";
-import { currentCellBox, visualFromModeT, worldToDevice } from "./camera.mjs";
 import {
+  currentCellBox,
+  deviceToWorld,
+  visualFromModeT,
+  worldToDevice,
+} from "./camera.mjs";
+import {
+  FOCUS_GOLD,
   activeFocus,
   entityRelation,
   focusColor,
@@ -30,6 +36,17 @@ import {
 } from "./draw_mask.mjs";
 import { drawOverlays } from "./draw_overlays.mjs";
 import { drawRails } from "./draw_rails.mjs";
+import { drawInterface, syncDeclarationBanner } from "./draw_interface.mjs";
+import {
+  drawChildBoundariesBackdrop,
+  drawChildBoundariesForeground,
+} from "./draw_children.mjs";
+import {
+  distanceToSegment,
+  pointInSiteGeometry,
+  traceInterfaceLoops,
+} from "./interface_geom.mjs";
+import { resolveSelectionFocus } from "./interface_model.mjs";
 
 export function drawShapeSet(
   view,
@@ -324,8 +341,61 @@ export function drawVias(view, focus) {
   ctx.restore();
 }
 
+function drawSelectionSceneOverlays(view, focus) {
+  const res = resolveSelectionFocus(focus, view.data);
+  if (!res.active) return;
+  const ctx = view.context;
+  const r = view.ratio;
+  const isProp = view.modeT >= 0.5;
+  if (isProp) {
+    const loops = [...res.rootSiteLoops, ...res.childSiteLoops];
+    if (loops.length > 0) {
+      ctx.save();
+      traceInterfaceLoops(view, ctx, loops);
+      ctx.strokeStyle = "rgba(6, 7, 9, 0.92)";
+      ctx.lineWidth = Math.max(5, 5 * r);
+      ctx.stroke();
+      ctx.strokeStyle = FOCUS_GOLD;
+      ctx.lineWidth = Math.max(2, 2 * r);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (res.highlightBoxes.length > 0) {
+      drawSetMarkers(view, focus, res.highlightBoxes, []);
+    }
+  }
+  const lines = isProp ? res.highlightLinesP : res.highlightLinesL;
+  if (lines.length > 0) {
+    ctx.save();
+    for (const ln of lines) {
+      const [x0, y0] = worldToDevice(view, ln[0], ln[1]);
+      const [x1, y1] = worldToDevice(view, ln[2], ln[3]);
+      ctx.strokeStyle = "rgba(6, 7, 9, 0.9)";
+      ctx.lineWidth = 4.5 * r;
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+      ctx.strokeStyle = FOCUS_GOLD;
+      ctx.lineWidth = 2 * r;
+      ctx.setLineDash([6 * r, 3 * r]);
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
 export function draw(view) {
   if (view.destroyed) return;
+  if (view.mode === "interface") {
+    drawInterface(view);
+    return;
+  }
+  syncDeclarationBanner(view);
   if (view.mode === "mask" && view.data.mask) {
     drawMask(view);
     return;
@@ -344,12 +414,16 @@ export function draw(view) {
     focus !== null &&
     (focus.kind !== "layer" || Boolean(data.layers[focus.index]?.visible)) &&
     (focus.kind !== "statement" ||
-      statementHasTarget(data.statements[focus.index]));
+      statementHasTarget(data.statements[focus.index])) &&
+    (focus.kind !== "selection" || resolveSelectionFocus(focus, data).active);
+
+  drawChildBoundariesBackdrop(view, hasActiveHighlight ? focus : null);
 
   if (!hasActiveHighlight) {
     for (let i = 0; i < data.layers.length; i++) {
       drawShapeSet(view, i, () => true, true);
     }
+    drawChildBoundariesForeground(view, null);
     drawVias(view, null);
     drawRails(view, null);
     return;
@@ -466,10 +540,14 @@ export function draw(view) {
     );
   }
 
-  // 5. Static vias, header rails, and semantic constraint overlays.
+  // 5. Placed child boundaries, static vias, header rails, and semantic overlays.
+  drawChildBoundariesForeground(view, focus);
   drawVias(view, focus);
   drawRails(view, focus);
   drawOverlays(view, focus);
+  if (focus.kind === "selection") {
+    drawSelectionSceneOverlays(view, focus);
+  }
   if (view.modeT >= 0.5) {
     if (focus.kind === "set") {
       drawSetMarkers(view, focus, focus.boxes || [], focus.points || []);
@@ -507,10 +585,23 @@ export function requestDraw(view) {
 export function hitTest(view, px, py) {
   let bestTarget = null;
   let bestDist = Infinity;
+  let worldPt = null;
   for (const ht of view.hitTargets) {
     let hit = false;
     let dist = Infinity;
-    if (ht.angled) {
+    if (ht.hitType === "site-loops") {
+      if (!worldPt) worldPt = deviceToWorld(view, px, py);
+      if (pointInSiteGeometry(ht.loops, ht.hitRects, worldPt[0], worldPt[1])) {
+        hit = true;
+        dist = 0;
+      }
+    } else if (ht.hitType === "segment") {
+      const d = distanceToSegment(px, py, ht.x0, ht.y0, ht.x1, ht.y1);
+      if (d <= (ht.tol || 6)) {
+        hit = true;
+        dist = d;
+      }
+    } else if (ht.angled) {
       const cDist = Math.hypot(px - ht.cx, py - ht.cy);
       if (cDist <= 7 * ht.r) {
         hit = true;
@@ -547,6 +638,9 @@ export function hitTest(view, px, py) {
     }
   }
   if (bestTarget) {
+    if (bestTarget.kind === "selection") {
+      return { kind: "selection", sel: bestTarget.sel, id: bestTarget.id };
+    }
     return { kind: bestTarget.kind, index: bestTarget.index };
   }
   return null;

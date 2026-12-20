@@ -40,6 +40,11 @@ import { repelLabels } from "./labels.mjs";
 import { applyFocus } from "./focus.mjs";
 import { draw, hitTest, requestDraw } from "./draw_scene.mjs";
 import {
+  focusToSelectionIdentity,
+  makeSelectionFocus,
+  sameFocus,
+} from "./interface_model.mjs";
+import {
   announceSelection,
   applyHostOptions,
   chromeComponent,
@@ -72,6 +77,8 @@ function mount(root) {
   const legend = sr.querySelector(".legend");
   const titleBadge = sr.querySelector(".title-badge");
   const readout = sr.querySelector(".readout");
+  const declBanner = sr.querySelector(".decl-banner");
+  const btnInterface = sr.querySelector(".mode-interface");
   const btnLogical = sr.querySelector(".mode-logical");
   const btnProp = sr.querySelector(".mode-prop");
   const btnMask = sr.querySelector(".mode-mask");
@@ -85,7 +92,13 @@ function mount(root) {
       : data.title;
     if (!titleBadge.textContent) titleBadge.style.display = "none";
   }
-  const maskOnly = !data.hasLogical && !data.hasProp && Boolean(data.mask);
+  const maskOnly =
+    !data.hasLogical &&
+    !data.hasProp &&
+    !data.hasInterface &&
+    Boolean(data.mask);
+  const interfaceOnly =
+    data.hasInterface && !data.hasLogical && !data.hasProp && !data.mask;
   if (maskOnly) {
     root.classList.add("mask-only");
     if (
@@ -95,6 +108,20 @@ function mount(root) {
       data.statements.length === 0
     ) {
       root.classList.add("no-tabs", "no-inspector");
+    }
+  }
+  if (interfaceOnly) {
+    root.classList.add("interface-only");
+  }
+  if (data.initialMode === "interface") {
+    root.classList.add("mode-interface");
+  }
+  if (btnInterface) {
+    btnInterface.classList.toggle("hidden", !data.hasInterface);
+    btnInterface.disabled = !data.hasInterface;
+    btnInterface.classList.toggle("active", data.initialMode === "interface");
+    if (!data.hasInterface) {
+      btnInterface.title = "No physical interface supplied";
     }
   }
   if (btnLogical) {
@@ -124,6 +151,13 @@ function mount(root) {
   // than `tabindex="-1"` on the shadow host (which excludes the shadow tree
   // from sequential Tab navigation in Chromium).
   if (shell && !shell.hasAttribute("tabindex")) shell.tabIndex = -1;
+  const defaultTab = interfaceOnly
+    ? data.interface?.declarationOnly ||
+      !data.interface?.hasGeometry ||
+      (data.interface?.ports || []).length === 0
+      ? "interface"
+      : "ports"
+    : "layers";
   const view = {
     root,
     sr,
@@ -146,6 +180,8 @@ function mount(root) {
     spacer,
     legend,
     readout,
+    declBanner,
+    btnInterface,
     btnLogical,
     btnProp,
     btnMask,
@@ -185,7 +221,7 @@ function mount(root) {
     syncedLeft: 0,
     syncedTop: 0,
     lastPointer: null,
-    activeTab: "layers",
+    activeTab: defaultTab,
     hover: null,
     focusedLayer: null,
     hoverHit: false,
@@ -211,6 +247,32 @@ function mount(root) {
       if (wasSet && focus?.kind !== "set") notifyHostFocusCleared(view);
       draw(view);
     },
+    select: (identity) => {
+      if (view.destroyed) return false;
+      const wasSet = view.pinned?.kind === "set";
+      if (!identity) {
+        view.hover = null;
+        view.pinned = null;
+        syncChrome(view);
+        if (wasSet) notifyHostFocusCleared(view);
+        draw(view);
+        return true;
+      }
+      const focusObj = makeSelectionFocus(identity);
+      const matched = Boolean(
+        focusObj && view.data.ifaceIndex?.byId.has(focusObj.id),
+      );
+      view.hover = null;
+      view.pinned = matched ? focusObj : null;
+      syncChrome(view);
+      if (wasSet) notifyHostFocusCleared(view);
+      draw(view);
+      return matched;
+    },
+    getSelection: () => {
+      const sel = focusToSelectionIdentity(view.pinned, view.data);
+      return sel ? { ...sel } : null;
+    },
     focus: (spec) => applyFocus(view, spec),
     configure: (options) => applyHostOptions(view, options),
     panBounds: () => panBounds(view),
@@ -233,6 +295,11 @@ function mount(root) {
     },
   };
 
+  if (btnInterface) {
+    addListener(cleanups, btnInterface, "click", () =>
+      setMode(view, "interface", false),
+    );
+  }
   if (btnLogical) {
     addListener(cleanups, btnLogical, "click", () =>
       setMode(view, "logical", false),
@@ -351,12 +418,7 @@ function mount(root) {
     const py = (clientY - box.top) * view.ratio;
     const hit = hitTest(view, px, py);
     const wasSet = view.pinned?.kind === "set";
-    if (
-      hit &&
-      view.pinned &&
-      view.pinned.kind === hit.kind &&
-      view.pinned.index === hit.index
-    ) {
+    if (hit && sameFocus(view.pinned, hit)) {
       view.pinned = null;
     } else {
       view.pinned = hit;
@@ -510,10 +572,7 @@ function mount(root) {
     syncControls(view);
     const same =
       (hit === null && view.hover === null) ||
-      (hit !== null &&
-        view.hover !== null &&
-        hit.kind === view.hover.kind &&
-        hit.index === view.hover.index);
+      (hit !== null && view.hover !== null && sameFocus(hit, view.hover));
     if (!same) {
       view.hover = hit;
       syncChrome(view);
@@ -525,7 +584,10 @@ function mount(root) {
     view.hoverHit = false;
     refreshReadout(view);
     syncControls(view);
-    if (view.hover && view.hover.kind === "entity") {
+    if (
+      view.hover &&
+      (view.hover.kind === "entity" || view.hover.kind === "selection")
+    ) {
       view.hover = null;
       syncChrome(view);
       requestDraw(view);
@@ -578,6 +640,11 @@ function mount(root) {
         announceSelection(view);
       }
       requestDraw(view);
+    } else if (
+      (event.key === "i" || event.key === "I" || event.key === "4") &&
+      data.hasInterface
+    ) {
+      setMode(view, "interface", false);
     } else if (event.key === "1" && data.hasLogical) {
       setMode(view, "logical", false);
     } else if (event.key === "2" && data.hasProp) {

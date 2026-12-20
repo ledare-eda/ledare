@@ -18,21 +18,25 @@ export function overlayTagColors(tone) {
       ? "#fde68a"
       : tone === "sym"
         ? "#93c5fd"
-        : tone === "stmt"
+        : tone === "stmt" || tone === "detail"
           ? "#fbbf24"
           : tone === "bnd"
             ? "#6ee7b7"
-            : "#e2e8f0";
+            : tone === "continued"
+              ? "#2dd4bf"
+              : "#e2e8f0";
   const fill =
     tone === "nbr"
       ? "#fef08a"
       : tone === "sym"
         ? "#bfdbfe"
-        : tone === "stmt"
+        : tone === "stmt" || tone === "detail"
           ? "#fde68a"
           : tone === "bnd"
             ? "#a7f3d0"
-            : "#f8fafc";
+            : tone === "continued"
+              ? "#5eead4"
+              : "#f8fafc";
   return { stroke, fill };
 }
 

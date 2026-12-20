@@ -23,6 +23,8 @@ import {
 } from "./labels.mjs";
 import { loopsBounds, traceShapeLoops, useMergedShapes } from "./union.mjs";
 import { drawOverlays } from "./draw_overlays.mjs";
+import { traceInterfaceLoops } from "./interface_geom.mjs";
+import { resolveSelectionFocus } from "./interface_model.mjs";
 
 export function stipplePatternFrom(view, stipples, cache, index, colour) {
   const key = `${index} ${colour}`;
@@ -171,6 +173,7 @@ export function drawMaskFocus(view, focus) {
       (focus.kind === "net" ||
         focus.kind === "port" ||
         focus.kind === "port-group" ||
+        focus.kind === "selection" ||
         focus.kind === "device" ||
         focus.kind === "set" ||
         (focus.kind === "statement" &&
@@ -264,8 +267,56 @@ export function drawMaskFocus(view, focus) {
   strokeMaskItems(view, mateItems, "#93c5fd", 1.6, null);
   strokeMaskItems(view, hiItems, focusColor(focus), 1.5, null);
 
-  // 4. For a `"port"` or `"port-group"` focus, outline every pin rectangle
-  //    (preserving split pins) over the highlighted net shapes.
+  // 4. For a `"selection"` focus, draw exact seam-free site union loops,
+  //    landmarks, and attachment boxes over the Mask shapes with a dark halo.
+  if (focus.kind === "selection") {
+    const res = resolveSelectionFocus(focus, data);
+    const { context } = view;
+    const r = view.ratio;
+    const loops = [...res.rootSiteLoops, ...res.childSiteLoops];
+    if (loops.length > 0) {
+      context.save();
+      traceInterfaceLoops(view, context, loops);
+      context.fillStyle = "rgba(250, 204, 21, 0.16)";
+      context.fill("evenodd");
+      context.strokeStyle = "rgba(6, 7, 9, 0.92)";
+      context.lineWidth = Math.max(5, 5 * r);
+      context.stroke();
+      context.strokeStyle = FOCUS_GOLD;
+      context.lineWidth = Math.max(2, 2 * r);
+      context.stroke();
+      context.restore();
+    }
+    if (res.highlightLinesP.length > 0) {
+      context.save();
+      for (const ln of res.highlightLinesP) {
+        const [x0, y0] = worldToDevice(view, ln[0], ln[1]);
+        const [x1, y1] = worldToDevice(view, ln[2], ln[3]);
+        context.strokeStyle = "rgba(6, 7, 9, 0.92)";
+        context.lineWidth = Math.max(5, 5 * r);
+        context.setLineDash([]);
+        context.beginPath();
+        context.moveTo(x0, y0);
+        context.lineTo(x1, y1);
+        context.stroke();
+        context.strokeStyle = FOCUS_GOLD;
+        context.lineWidth = Math.max(2, 2 * r);
+        context.setLineDash([6 * r, 3 * r]);
+        context.beginPath();
+        context.moveTo(x0, y0);
+        context.lineTo(x1, y1);
+        context.stroke();
+      }
+      context.restore();
+    }
+    if (res.highlightBoxes.length > 0) {
+      drawSetMarkers(view, focus, res.highlightBoxes, []);
+    }
+    return;
+  }
+
+  // 4b. For a `"port"` or `"port-group"` focus, outline every pin rectangle
+  //     (preserving split pins) over the highlighted net shapes.
   if (focus.kind === "port" || focus.kind === "port-group") {
     const pinBoxes = portFocusPinBoxes(focus, data);
     if (pinBoxes.length > 0) {
@@ -483,7 +534,8 @@ export function drawMask(view) {
     focus &&
     focus.kind !== "layer" &&
     (focus.kind !== "statement" ||
-      statementHasTarget(data.statements[focus.index]));
+      statementHasTarget(data.statements[focus.index])) &&
+    (focus.kind !== "selection" || resolveSelectionFocus(focus, data).active);
   if (hasMaskFocus) {
     context.save();
     context.globalAlpha = G.HOVER_DIM;

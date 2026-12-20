@@ -349,7 +349,8 @@ export function useMergedShapes(focus, data) {
     focus.kind === "port" ||
     focus.kind === "port-group" ||
     focus.kind === "device" ||
-    focus.kind === "set"
+    focus.kind === "set" ||
+    focus.kind === "selection"
   ) {
     return true;
   }
