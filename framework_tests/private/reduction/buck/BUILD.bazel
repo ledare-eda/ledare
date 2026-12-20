@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("//framework_tests/private/reduction:comparison.bzl", "comparison_test")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+)
+
+# Both PDKs, 30 operating points and three 12-cycle converter transients
+# per network. The five methods together took 359 s under concurrent load
+# on 2026-12-20. Four times this exceeds the large test's 900 s timeout.
+comparison_test(
+    name = "buck_test",
+    size = "enormous",
+    block = "buck_stage",
+)
+
+license_check(name = "license_query")

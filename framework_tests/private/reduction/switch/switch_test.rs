@@ -10,9 +10,9 @@ use std::fs;
 use std::path::Path;
 use std::time::Instant;
 
-use circuit_rust_proto::ledare::{SourceValue, device, module, source_value};
-use compile_rust_proto::ledare::sim::{Drive, Fixture, analysis};
-use reduction_experiment::{Method, apply, methods};
+use circuit_rust_proto::ledare::source_value;
+use compile_rust_proto::ledare::sim::{Drive, analysis};
+use reduction_experiment::{Method, Trace, apply, current, integral, methods, voltage};
 use simulations_rust_proto::ledare::sim::StageSimulations;
 use spec_solved_testing::{arguments, compiled_and_solved, directory, of, result};
 use waveforms_read::{Values, Waveforms};
@@ -55,7 +55,7 @@ fn selected(path: &Path, pdk: &str) -> StageSimulations {
         .find(|call| call.invocation.starts_with("drop/") && call.condition.corner == corner)
         .unwrap()
         .clone();
-    let load = source(&stage.fixtures[hard.fixture as usize], "LOAD");
+    let load = current(&stage.fixtures[hard.fixture as usize], "LOAD");
     for (j, scale) in [1.10, 1.15, 1.20, 1.25].into_iter().enumerate() {
         let mut call = hard.clone();
         call.position = 1 + j as u32;
@@ -71,69 +71,12 @@ fn selected(path: &Path, pdk: &str) -> StageSimulations {
     stage
 }
 
-fn source<'a>(fixture: &'a Fixture, name: &str) -> &'a SourceValue {
-    let package = &fixture.testbench;
-    let top = package
-        .modules
-        .iter()
-        .find(|m| m.name == package.top)
-        .unwrap();
-    let Some(module::Body::Netlist(netlist)) = &top.body else {
-        panic!("testbench")
-    };
-    let driver = netlist.devices.iter().find(|d| d.name == name).unwrap();
-    match &driver.kind {
-        Some(device::Kind::VoltageSource(v)) if name != "LOAD" => v.value.as_option().unwrap(),
-        Some(device::Kind::CurrentSource(i)) if name == "LOAD" => i.value.as_option().unwrap(),
-        _ => panic!("voltage driver or current load"),
-    }
-}
-
-// As in energy_per_cycle.py and analysis.integral: clip each trapezoid
-// to the measurement window, interpolating at the ends. Ngspice's current
-// flows into the source, so negate it to get the charge supplied.
-fn charge(t: &[f64], i: &[f64], start: f64, end: f64) -> f64 {
-    assert_eq!(t.len(), i.len());
-    assert!(t[0] <= start && start < end && end <= *t.last().unwrap());
-    assert!(t.windows(2).all(|p| p[0] < p[1]));
-    t.windows(2)
-        .zip(i.windows(2))
-        .filter_map(|(x, y)| {
-            let (a, b) = (x[0].max(start), x[1].min(end));
-            if b <= a {
-                return None;
-            }
-            let current = |z: f64| y[0] + (z - x[0]) / (x[1] - x[0]) * (y[1] - y[0]);
-            Some(-0.5 * (b - a) * (current(a) + current(b)))
-        })
-        .sum()
-}
-
 #[derive(Default)]
 struct Readings {
     fraction: Vec<f64>,
     energy: Vec<f64>,
     wake: Vec<f64>,
-    traces: Vec<Vec<(f64, f64)>>,
-}
-
-// Piecewise-linear interpolation. The peak absolute difference is at
-// a sample of one trace or the other, so try both directions below.
-fn peak(a: &[(f64, f64)], b: &[(f64, f64)]) -> f64 {
-    let mut i = 0;
-    let mut worst = 0_f64;
-    for &(t, value) in a {
-        if t < b[0].0 || t > b.last().unwrap().0 {
-            continue;
-        }
-        while b[i + 1].0 < t {
-            i += 1;
-        }
-        let (x, v) = b[i];
-        let (y, w) = b[i + 1];
-        worst = worst.max((value - (v + (w - v) * (t - x) / (y - x))).abs());
-    }
-    worst
+    traces: Vec<Trace>,
 }
 
 fn check(method: Method, base: &Readings, sample: &Readings) {
@@ -163,7 +106,7 @@ fn check(method: Method, base: &Readings, sample: &Readings) {
         .traces
         .iter()
         .zip(&sample.traces)
-        .map(|(a, b)| peak(a, b).max(peak(b, a)))
+        .map(|(a, b)| a.peak(b, None))
         .fold(0., f64::max)
         * 1e3;
     println!(
@@ -229,7 +172,7 @@ fn measure(
                 .unwrap(),
         );
         let fixture = &stage.fixtures[call.fixture as usize];
-        let supply = source(fixture, "VDD").dc;
+        let supply = voltage(fixture, "VDD").dc;
         let c = &call.condition;
         print!(
             "  {} {:+} C {supply:.3} V",
@@ -245,7 +188,7 @@ fn measure(
                 let drop = supply - v;
                 assert!(drop > 0.);
                 readings.fraction.push(drop / supply);
-                let nominal = source(fixture, "LOAD").dc;
+                let nominal = current(fixture, "LOAD").dc;
                 let load = call
                     .simulation
                     .drives
@@ -261,7 +204,7 @@ fn measure(
             Some(analysis::Kind::Tran(_)) => {
                 assert!(call.invocation.starts_with("gate_energy/"));
                 let Some(source_value::Transient::Pulse(pulse)) =
-                    &source(fixture, "VSLEEP").transient
+                    &voltage(fixture, "VSLEEP").transient
                 else {
                     panic!("sleep pulse")
                 };
@@ -279,7 +222,8 @@ fn measure(
                         .vector
                         .unwrap(),
                 );
-                let energy = supply * charge(&t, &i, rise, fall);
+                // Ngspice measures current into the gate driver.
+                let energy = -supply * integral(&t, &i, rise, fall);
                 assert_eq!(t.len(), vvdd.len());
                 let half = supply / 2.;
                 let wake = t
@@ -291,13 +235,14 @@ fn measure(
                 assert!(energy > 0.);
                 readings.energy.push(energy);
                 readings.wake.push(wake - fall);
-                readings.traces.push(t.iter().copied().zip(vvdd).collect());
+
                 println!(
                     "  {} samples gate energy {:.7} pJ, vvdd half-supply {:.4} ps after sleep starts falling",
                     t.len(),
                     energy * 1e12,
                     (wake - fall) * 1e12
                 );
+                readings.traces.push(Trace::new(t, vvdd));
             }
             _ => panic!("DC or transient"),
         }

@@ -448,3 +448,117 @@ alongside its automatic Full reference. The two solver tests can take
 `--test_arg=--only-pdk=gf180mcuD` or `--test_arg=--only-pdk=sky130A`. Keep the
 same method list for exact comparisons of a packed scan. Adding a candidate can
 change the grid and thus the preceding inputs of every method.
+
+### Switching converter
+
+The [buck test](../../framework_tests/private/reduction/buck/buck_test.rs)
+measures the drop from the conducting rail to the switch node at 5 mA and runs
+the converter with both switches and its output filter. It uses
+[the block's definition of loss](../../blocks/buck_stage/measurements/converter_period.py)
+over the last of twelve periods. Charge the gate drivers only while high. Deduct
+the integral of switch-node voltage times inductor current from supply and
+driver energy. Compare loss per cycle, mean and minimum inductor current, drift
+of mean current from the preceding cycle, and sampled undershoot. Interpolate
+both waveforms on the union of their time grids for the peak voltage errors.
+
+For each process, use the whole planned grid of 45 operating conditions per
+switch and 20 transients. The latter cover five corners at −40 and 125 °C, at
+low and high supply. Each entry below is the maximum absolute difference from
+Full for Ladder. Percentages are relative to the measured quantity in Full.
+The last two columns compare waveforms during the last period.
+
+| PDK | High-side drop | Low-side drop | Loss | Mean current | Minimum current | Drift (ppm) | Undershoot (mV) | Switch node (mV) | Output (µV) |
+| -- | -: | -: | -: | -: | -: | -: | -: | -: | -: |
+| gf180mcuD | 0.05163% | 0.00667% | 0.19934% | 0.00305% | 0.00405% | 6.53 | 10.56 | 68.14 | 87.17 |
+| sky130A | 0.17314% | 0.03985% | 0.82460% | 0.01010% | 0.01706% | 37.99 | 10.11 | 121.65 | 85.59 |
+
+All 220 conditions passed the corresponding block limits in Full and Ladder.
+None exercised a failure boundary. At the worst sky130A high-side point the
+drop was 28.548 mV against a limit of 32.4 mV. Bounded gave 19.042 mV, enough
+to more than triple the apparent headroom. Ladder gave 28.568 mV.
+
+For a tighter comparison, count discrepancies above 1% in either drop or loss,
+0.2% in mean or minimum current and 100 ppm in drift. These are regression
+checks for these two layouts. Ladder cleared all 340 checks. **Mean** missed
+73 of the 90 sky130A drop checks, with up to 2.48% error. **Bounded** missed
+all 180 drop checks, with up to 51.0% error. Separating fingers at different
+voltage drops mattered. Neither PDK's buck declares a matched wiring group.
+On gf180mcuD Ladder took the circuit from 1,026 nodes and 3,294 cards to 30 and
+359. On sky130A it took 3,909 nodes and 14,127 cards to 33 and 770.
+
+The switch node needs a separate numerical check. At sky130A SS, −40 °C and
+1.95 V the largest loss difference coincided with the largest switch-node
+difference. Replaying those two decks with the maximum step reduced from
+2.5 ns to 625 ps changed the signed loss difference from −0.825% to +0.249%.
+Tightening the relative tolerance from 0.001 to 0.00001 and the transient
+error factor from 1 to 0.1 at 625 ps gave +0.020% and 0.35 mV peak waveform
+difference. A similar replay at gf180mcuD FS, −40 °C and 2.97 V still differed
+by about 27 mV at the switch node. These two tolerance replays were separate
+diagnostics on saved decks. The manual test reports both waveform and sampled
+undershoot errors without a pass limit. Its step option changes only the
+maximum step.
+
+### Amplifier bias, gain and steps
+
+The [amplifier test](../../framework_tests/private/reduction/amplifier/amplifier.rs)
+runs the fully differential amplifier (`fd_ota`) and the low-offset variant
+(`ota_low_offset`) at TT 27 °C on both processes, SS 125 °C on gf180mcuD and
+FS −40 °C on sky130A. The latter two points stress the low-offset variant's
+drift. Use nominal supplies and passives at TT. At the other points use 0.9
+supply for the operating point and the fully differential AC and step cases,
+nominal supply for the follower. Only the fully differential AC and step use
+extreme passive corners (HH at SS and HL at FS).
+
+Compare the 1 Hz to 10 GHz open-loop response and, for the follower, the loop
+gain derived from its loaded closed-loop transfer. Interpolate dB gain and
+unwrapped phase against log frequency at the first downward unity crossing.
+For complex response error, divide the magnitude of the difference by the
+larger of one and Full's magnitude. Take the maximum over both responses up to
+Full's unity frequency. The step is the switched-capacitor stage's planned up
+and return for the fully differential amplifier. The low-offset variant has
+no transient spec. Apply a diagnostic 10 mV input ramp over 2 ns to the
+loaded follower. Compare the entire waveform, including both edges where
+present. Entries are absolute maxima over the four cases per amplifier.
+
+| Amplifier | Method | Offset (µV) | Supply current | Unity frequency | Phase margin (°) | Complex response through unity | Step peak (µV) |
+| -- | -- | -: | -: | -: | -: | -: | -: |
+| Fully differential | Bounded | 15.09 | 0.62564% | 0.62239% | 0.21425 | 0.63186% | 1,982 |
+| Fully differential | Ladder | <0.00001 | 0.000029% | 0.000854% | 0.000774 | 0.001074% | 3.56 |
+| Fully differential | Matched | <0.00001 | 0.000044% | 0.000821% | 0.000762 | 0.001056% | 3.57 |
+| Low-offset | Bounded | 5.428 | 0.003759% | 0.003322% | 0.003424 | 0.017013% | 5.55 |
+| Low-offset | Ladder | 0.397 | 0.000006% | 0.000387% | 0.000304 | 0.013872% | 0.535 |
+| Low-offset | Matched | 0.00112 | <0.000001% | 0.000002% | 0.000035 | 0.013375% | 0.142 |
+
+On sky130A the low-offset circuit went from 594 nodes to 151 with Ladder and
+521 with Matched. One shared net, `x`, accounts for all 370 nodes retained by
+the guard. The offset improvement at FS is substantial. The largest complex
+error over the **entire** AC sweep was 0.335% with Ladder and 0.337% with
+Matched, both at 6.31 GHz where the original loop gain was only 0.019. The
+guard helped offset much more than AC. On the fully differential amplifier
+there was little offset error for it to correct.
+
+Halving the transient step and doubling the AC samples per decade on the
+low-offset FS case moved Full's unity frequency from 2.71112 to 2.71194 MHz
+and sampled settling by 0.25 ns. The Ladder peak difference changed from
+0.535 to 0.675 µV. Tiny differences here depend on numerical resolution.
+
+### Reproducing the converter and amplifier checks
+
+The default converter test samples 15 DC conditions per switch and three
+transients on each PDK. Use the two longer runs below for the converter tables.
+The full switching grid can take many minutes.
+
+```sh
+timeout -k 60 -s INT 3600 bazel test --test_output=all \
+    --test_arg=--scope=dc //framework_tests/private/reduction/buck:buck_test
+timeout -k 60 -s INT 7200 bazel test --test_output=all \
+    --test_arg=--scope=grid --test_arg=--method=ladder \
+    //framework_tests/private/reduction/buck:buck_test
+timeout -k 60 -s INT 3600 bazel test --test_output=all \
+    //framework_tests/private/reduction/amplifier:fd_ota_test \
+    //framework_tests/private/reduction/amplifier:ota_low_offset_test
+```
+
+For the finer grids, add `--test_arg=--precision=fine` to an amplifier run or
+use `--test_arg=--scope=switching --test_arg=--refine=4` on the converter.
+The same method and PDK selectors apply as in the other solver experiments.

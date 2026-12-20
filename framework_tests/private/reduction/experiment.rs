@@ -6,7 +6,8 @@
 
 use std::collections::BTreeMap;
 
-use circuit_rust_proto::ledare::module;
+use circuit_rust_proto::ledare::{SourceValue, device, module};
+use compile_rust_proto::ledare::sim::Fixture;
 use rc_reduction::{Policy, wiring};
 use simulations_rust_proto::ledare::sim::StageSimulations;
 
@@ -143,4 +144,94 @@ pub fn apply(stage: &mut StageSimulations, method: Method) -> Stats {
         dut.body = Some(module::Body::Cards(Box::new(model.clone())));
     }
     cache.unwrap().3
+}
+
+fn driver<'a>(fixture: &'a Fixture, name: &str) -> &'a device::Kind {
+    let package = &fixture.testbench;
+    let top = package
+        .modules
+        .iter()
+        .find(|m| m.name == package.top)
+        .unwrap();
+    let Some(module::Body::Netlist(netlist)) = &top.body else {
+        panic!("testbench")
+    };
+    let driver = netlist.devices.iter().find(|d| d.name == name).unwrap();
+    driver.kind.as_ref().unwrap()
+}
+
+/// The fixture's original voltage source, before simulation overrides.
+pub fn voltage<'a>(fixture: &'a Fixture, name: &str) -> &'a SourceValue {
+    let device::Kind::VoltageSource(v) = driver(fixture, name) else {
+        panic!("expected voltage source {name}")
+    };
+    v.value.as_option().unwrap()
+}
+
+/// The fixture's original current source, before simulation overrides.
+pub fn current<'a>(fixture: &'a Fixture, name: &str) -> &'a SourceValue {
+    let device::Kind::CurrentSource(i) = driver(fixture, name) else {
+        panic!("expected current source {name}")
+    };
+    i.value.as_option().unwrap()
+}
+
+/// As in analysis.integral, clip each trapezoid to the measurement window.
+pub fn integral(t: &[f64], y: &[f64], start: f64, end: f64) -> f64 {
+    assert_eq!(t.len(), y.len());
+    assert!(t[0] <= start && start < end && end <= *t.last().unwrap());
+    assert!(t.windows(2).all(|p| p[0] < p[1]));
+    t.windows(2)
+        .zip(y.windows(2))
+        .filter_map(|(x, y)| {
+            let (a, b) = (x[0].max(start), x[1].min(end));
+            if b <= a {
+                return None;
+            }
+            let at = |z: f64| y[0] + (z - x[0]) / (x[1] - x[0]) * (y[1] - y[0]);
+            Some(0.5 * (b - a) * (at(a) + at(b)))
+        })
+        .sum()
+}
+
+/// A saved waveform, linear between samples.
+pub struct Trace {
+    pub time: Vec<f64>,
+    pub output: Vec<f64>,
+}
+
+impl Trace {
+    pub fn new(time: Vec<f64>, output: Vec<f64>) -> Self {
+        assert_eq!(time.len(), output.len());
+        assert!(time.len() >= 2 && time.windows(2).all(|p| p[0] < p[1]));
+        assert!(output.iter().all(|v| v.is_finite()));
+        Self { time, output }
+    }
+
+    pub fn at(&self, t: f64) -> f64 {
+        assert!(self.time[0] <= t && t <= *self.time.last().unwrap());
+        let i = self.time.partition_point(|&x| x < t);
+        if self.time[i] == t {
+            return self.output[i];
+        }
+        let x = (t - self.time[i - 1]) / (self.time[i] - self.time[i - 1]);
+        self.output[i - 1] + x * (self.output[i] - self.output[i - 1])
+    }
+
+    /// Maximum absolute difference over the common domain, optionally
+    /// restricted to the final period. Include both ends as well as both
+    /// sets of knots so a coarse time grid cannot hide the other's peak.
+    pub fn peak(&self, other: &Self, since: Option<f64>) -> f64 {
+        let start = since.unwrap_or_else(|| self.time[0].max(other.time[0]));
+        let end = self.time.last().unwrap().min(*other.time.last().unwrap());
+        assert!(start < end);
+        self.time
+            .iter()
+            .chain(&other.time)
+            .copied()
+            .filter(|&t| start < t && t < end)
+            .chain([start, end])
+            .map(|t| (self.at(t) - other.at(t)).abs())
+            .fold(0., f64::max)
+    }
 }
