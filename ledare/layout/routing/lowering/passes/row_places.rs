@@ -1907,6 +1907,119 @@ fn strays(
     found
 }
 
+/// Fixed-offset equivalence classes for row (`y`) and frame (`x`) bases in a
+/// solve (`fixed_bases`), distinguishing pairs whose relative translation is
+/// fixed (same row/frame, aligned frame rows, or non-free pass) from pairs
+/// separated by free row or frame gaps.
+#[derive(Clone, Debug, Default)]
+pub struct FixedBases {
+    x_groups: BTreeMap<String, (usize, i128)>,
+    y_groups: BTreeMap<String, (usize, i128)>,
+}
+
+impl FixedBases {
+    /// Returns `Some(offset_b - offset_a)` when `base_a` and `base_b` have a
+    /// fixed relative translation along `axis` (`"x"` or `"y"`), or `None` when
+    /// their relative offset is still free to move in the solve.
+    pub fn fixed_delta(&self, axis: &str, base_a: &str, base_b: &str) -> Option<i128> {
+        if base_a == base_b {
+            return Some(0);
+        }
+        let map = if axis == "x" {
+            &self.x_groups
+        } else {
+            &self.y_groups
+        };
+        let (ga, oa) = map.get(base_a)?;
+        let (gb, ob) = map.get(base_b)?;
+        if ga == gb { Some(*ob - *oa) } else { None }
+    }
+}
+
+/// Computes fixed-offset equivalence classes for row (`y`) and frame (`x`)
+/// base variables given `placed` rows and the solve's `free_rows` variables.
+///
+/// Two bases belong to the same fixed group when:
+/// - they are identical (including `"$zero"`),
+/// - `free_rows` is empty (every row and frame is fixed at its placed offset),
+/// - neither variable is in `free_rows`, or
+/// - they are coupled by a frame vertical alignment link (`Rows::align_links`).
+pub fn fixed_bases(placed: Option<&Rows>, free_rows: &[String]) -> Result<FixedBases, String> {
+    let free: BTreeSet<&str> = free_rows.iter().map(String::as_str).collect();
+    let mut x_groups: BTreeMap<String, (usize, i128)> = BTreeMap::new();
+    let mut y_groups: BTreeMap<String, (usize, i128)> = BTreeMap::new();
+    x_groups.insert("$zero".to_string(), (0, 0));
+    y_groups.insert("$zero".to_string(), (0, 0));
+
+    let Some(placed) = placed else {
+        return Ok(FixedBases { x_groups, y_groups });
+    };
+
+    // Frame x bases: non-free frames stay fixed to `$zero`; free frames get their own group.
+    let mut next_x_group = 1usize;
+    for f in &placed.frames {
+        let var = format!("$frame.{}", f.name);
+        if free.is_empty() || !free.contains(var.as_str()) {
+            x_groups.insert(var, (0, i128::from(f.offset)));
+        } else {
+            x_groups.insert(var, (next_x_group, i128::from(f.offset)));
+            next_x_group += 1;
+        }
+    }
+
+    // Row y bases: build connected components from non-free rows (anchored to `$zero`)
+    // and frame vertical alignment links (`align_links`).
+    let mut adj: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut offsets: BTreeMap<String, i128> = BTreeMap::new();
+    offsets.insert("$zero".to_string(), 0);
+    for r in &placed.rows {
+        let var = format!("$row.{}", r.name);
+        offsets.insert(var.clone(), i128::from(r.offset));
+        if free.is_empty() || !free.contains(var.as_str()) {
+            adj.entry("$zero".to_string())
+                .or_default()
+                .push(var.clone());
+            adj.entry(var).or_default().push("$zero".to_string());
+        }
+    }
+    if !placed.frames.is_empty() {
+        for (_, _, k, first) in placed.align_links()? {
+            let a = format!("$row.{}", placed.rows[first].name);
+            let b = format!("$row.{}", placed.rows[k].name);
+            adj.entry(a.clone()).or_default().push(b.clone());
+            adj.entry(b).or_default().push(a);
+        }
+    }
+
+    let mut next_y_group = 0usize;
+    let all_y: Vec<String> = std::iter::once("$zero".to_string())
+        .chain(placed.rows.iter().map(|r| format!("$row.{}", r.name)))
+        .collect();
+    for start in all_y {
+        if y_groups.contains_key(&start) {
+            continue;
+        }
+        let group = next_y_group;
+        next_y_group += 1;
+        let mut stack = vec![start];
+        while let Some(cur) = stack.pop() {
+            if y_groups.contains_key(&cur) {
+                continue;
+            }
+            let off = offsets.get(&cur).copied().unwrap_or(0);
+            y_groups.insert(cur.clone(), (group, off));
+            if let Some(neighbors) = adj.get(&cur) {
+                for nxt in neighbors {
+                    if !y_groups.contains_key(nxt) {
+                        stack.push(nxt.clone());
+                    }
+                }
+            }
+        }
+    }
+    Ok(FixedBases { x_groups, y_groups })
+}
+
 #[cfg(test)]
 #[path = "row_places_tests.rs"]
 mod tests;

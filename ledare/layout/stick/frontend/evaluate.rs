@@ -281,6 +281,12 @@ impl Walker<'_, '_> {
                     self.line_expr(&spec.line);
                     self.formula(&spec.value);
                 }
+                GuaranteeKind::Continuable { along, to, .. } => {
+                    if let Some(access) = along {
+                        self.access_expr(access);
+                    }
+                    self.optional(to);
+                }
             }
         }
     }
@@ -485,6 +491,7 @@ impl Walker<'_, '_> {
                         Join::Via(via) => self.optional(&via.thing.cuts),
                         Join::Contacts(contacts) => {
                             self.optional(&contacts.cuts);
+                            self.optional(&contacts.continues);
                             self.parts(&contacts.parts);
                         }
                         Join::Gate(gate) => {
@@ -515,7 +522,10 @@ impl Walker<'_, '_> {
                 match join {
                     StrapJoin::Name(_) => {}
                     StrapJoin::Via(via) => self.optional(&via.thing.cuts),
-                    StrapJoin::Contacts(contacts) => self.optional(&contacts.cuts),
+                    StrapJoin::Contacts(contacts) => {
+                        self.optional(&contacts.cuts);
+                        self.optional(&contacts.continues);
+                    }
                     StrapJoin::Gate(gate) => {
                         self.optional(&gate.cuts);
                         self.optional(&gate.head_cuts);

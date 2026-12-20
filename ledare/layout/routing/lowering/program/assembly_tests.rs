@@ -9,7 +9,7 @@
 #[path = "../testing/request_testing.rs"]
 pub(crate) mod request_testing;
 
-use request_testing::graph::segment::Direction::{RIGHT, UP};
+use request_testing::graph::segment::Direction::{DOWN, LEFT, RIGHT, UP};
 use request_testing::{junction, request, rich, segment};
 
 use super::*;
@@ -2042,4 +2042,628 @@ fn a_pin_wider_than_64_bits_holds_its_vias_pads_without_a_fault() {
             "{error:?}"
         );
     }
+}
+
+#[test]
+fn explicit_continuations_solve_insets_coinciding_bridge_alignment_and_decoupled_landings() {
+    use buffa::{EnumValue, MessageField};
+    use cell_rust_proto::ledare::{Rect as ProtoRect, Shape as ProtoShape};
+    use circuit_rust_proto::ledare::port;
+    use physical_interface_rust_proto::ledare::{Axis, MatingEnd};
+    use placed_rust_proto::ledare::rows::{
+        Align as ProtoAlign, Anchor as ProtoAnchor, Contact as ProtoContact, Frame as ProtoFrame,
+        Gap as ProtoGap, Object as ProtoObject, Pin as ProtoPin, Row as ProtoRow,
+        Rows as ProtoRows, align as proto_align, contact::Kind as ProtoContactKind,
+        gap as proto_gap, object::Role as ProtoRole,
+    };
+
+    let proto_rect = |r: Rect| ProtoRect {
+        x0: r.x0,
+        y0: r.y0,
+        x1: r.x1,
+        y1: r.y1,
+        ..Default::default()
+    };
+    let proto_shape = |layer: &str, net: &str, r: Rect| ProtoShape {
+        layer: layer.into(),
+        net: net.into(),
+        rect: MessageField::some(proto_rect(r)),
+        ..Default::default()
+    };
+    let checked_contact = |name: &str,
+                           device: &str,
+                           layer: &str,
+                           net: &str,
+                           strip: Rect,
+                           upright: bool,
+                           ends: &[port::Edge]|
+     -> ProtoContact {
+        let shape = proto_shape(layer, net, strip);
+        ProtoContact {
+            name: name.into(),
+            device: device.into(),
+            terminal: net.into(),
+            shape: MessageField::some(shape),
+            region: MessageField::some(proto_rect(strip)),
+            kind: EnumValue::from(ProtoContactKind::TERMINAL),
+            checked_site: true,
+            site_designated_rect: if ends.is_empty() {
+                MessageField::none()
+            } else {
+                MessageField::some(proto_rect(strip))
+            },
+            site_designated_orientation: EnumValue::from(if ends.is_empty() {
+                Axis::AXIS_UNSPECIFIED
+            } else if upright {
+                Axis::AXIS_VERTICAL
+            } else {
+                Axis::AXIS_HORIZONTAL
+            }),
+            site_mating_ends: ends
+                .iter()
+                .map(|&side| MatingEnd {
+                    side: EnumValue::from(side),
+                    continuable: true,
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }
+    };
+    let cont_pin_node = |name: &str, source: &str, continues: bool| g::Node {
+        kind: Some(g::node::Kind::Pin(Box::new(g::Pin {
+            name: name.into(),
+            source: source.into(),
+            native_area: EnumValue::from(g::pin::NativeArea::OFF),
+            continues,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let build_req = |pdk: &str,
+                     rows: Vec<ProtoRow>,
+                     frames: Vec<ProtoFrame>,
+                     stated: Vec<ProtoGap>,
+                     least: Vec<i64>,
+                     frame_gaps: Vec<ProtoGap>,
+                     align: Option<ProtoAlign>,
+                     nodes: Vec<g::Node>,
+                     segments: Vec<g::Segment>|
+     -> SmallRequest {
+        let mut m = small_request();
+        m.rules = MessageField::some(request_testing::descriptor(pdk));
+        let mut pins = Vec::new();
+        let mut rows_pins = Vec::new();
+        let mut anchors = Vec::new();
+        let mut objects = Vec::new();
+        let mut all_shapes = Vec::new();
+        let mut owners = Vec::new();
+        for row in &rows {
+            let mut row_box: Option<Rect> = None;
+            for c in &row.contacts {
+                let s = c.shape.as_option().unwrap().clone();
+                let cr = s.rect.as_option().unwrap();
+                let r = Rect::new(cr.x0, cr.y0, cr.x1, cr.y1);
+                row_box = Some(row_box.map_or(r, |b| b.union(&r)));
+                pins.push(request_testing::request_pin(&c.name, s.clone()));
+                rows_pins.push(ProtoPin {
+                    name: c.name.clone(),
+                    shape: MessageField::some(s.clone()),
+                    ..Default::default()
+                });
+                let idx = all_shapes.len() as i32;
+                all_shapes.push(s.clone());
+                owners.push(placed_rust_proto::ledare::rows::Owner {
+                    shape: idx,
+                    row: row.name.clone(),
+                    ..Default::default()
+                });
+                anchors.push(ProtoAnchor {
+                    name: c.name.clone(),
+                    row: row.name.clone(),
+                    ..Default::default()
+                });
+            }
+            let b = row_box.unwrap_or(Rect::new(0, 0, 1000, 1000));
+            objects.push(ProtoObject {
+                name: format!("row.{}", row.name),
+                row: row.name.clone(),
+                role: EnumValue::from(ProtoRole::BOUND),
+                rect: MessageField::some(proto_rect(b)),
+                ..Default::default()
+            });
+            anchors.push(ProtoAnchor {
+                name: format!("row.{}", row.name),
+                row: row.name.clone(),
+                ..Default::default()
+            });
+        }
+        let mut rows_with_env = rows;
+        for row in &mut rows_with_env {
+            if !row.envelope.is_set() {
+                let mut b: Option<Rect> = None;
+                for c in &row.contacts {
+                    let cr = c.shape.as_option().unwrap().rect.as_option().unwrap();
+                    let r = Rect::new(cr.x0, cr.y0, cr.x1, cr.y1);
+                    b = Some(b.map_or(r, |acc| acc.union(&r)));
+                }
+                row.envelope =
+                    MessageField::some(proto_rect(b.unwrap_or(Rect::new(0, 0, 1000, 1000))));
+            }
+        }
+        let placed_rows = ProtoRows {
+            rows: rows_with_env,
+            frames,
+            pins: rows_pins,
+            anchors,
+            objects,
+            shapes: all_shapes.clone(),
+            owners,
+            stated,
+            least,
+            frame_gaps,
+            align: align.map_or_else(MessageField::none, MessageField::some),
+            ..Default::default()
+        };
+        m.pins = pins;
+        let placed = m.placed.get_or_insert_default();
+        placed.shapes = all_shapes;
+        placed.native_rows = MessageField::some(placed_rows);
+        m.graph = MessageField::some(g::Graph {
+            nodes,
+            segments,
+            ..Default::default()
+        });
+        m
+    };
+
+    // 1. Exact anchor insets on both PDKs:
+    //    w = 1000, d = 1500 -> inset = 500 -> anchor x = 1000
+    //    w = 1000, d = 600  -> inset = 100 -> anchor x = 500
+    //    w = 1000, d = 500  -> inset = 0   -> anchor x = 500
+    for pdk in ["gf180mcuD", "sky130A"] {
+        for (depth, expected_x) in [(1500_i64, 1000_i64), (600, 500), (500, 500)] {
+            let strip = Rect::new(0, 0, depth, 1000);
+            let row = ProtoRow {
+                name: "r0".into(),
+                contacts: vec![checked_contact(
+                    "r0.X1.x",
+                    "X1",
+                    "m1",
+                    "x",
+                    strip,
+                    false,
+                    &[port::Edge::RIGHT],
+                )],
+                ..Default::default()
+            };
+            let m = build_req(
+                pdk,
+                vec![row],
+                vec![],
+                vec![],
+                vec![],
+                vec![],
+                None,
+                vec![
+                    cont_pin_node("x1_r", "r0.X1.x", true),
+                    request_testing::boundary("east", "m1", g::boundary::Side::RIGHT),
+                ],
+                vec![segment("ext", "m1", "x1_r", "east", RIGHT, 0, false)],
+            );
+            let drawn = draw_small(&m);
+            assert_eq!(
+                point_of(&drawn, "x1_r"),
+                (expected_x, 500),
+                "pdk={pdk} depth={depth}"
+            );
+            let wire = drawn
+                .shapes
+                .iter()
+                .find(|(o, s)| o == "ext" && s.layer == "m1")
+                .expect("ext wire");
+            assert_eq!((wire.1.rect.y0, wire.1.rect.y1), (0, 1000));
+            assert_eq!(wire.1.rect.x0, expected_x - 500);
+        }
+    }
+
+    // 2. Coinciding explicit bridge anchors at d = w/2 abutting at seam x = 500 fails
+    //    suggesting seam or >= 1 grid step gap; separating by 1 grid step (5 nm) solves!
+    let run_seam_bridge = |gap_nm: i64| {
+        let s1 = Rect::new(0, 0, 500, 1000);
+        let s2 = Rect::new(500 + gap_nm, 0, 1000 + gap_nm, 1000);
+        let row = ProtoRow {
+            name: "r0".into(),
+            contacts: vec![
+                checked_contact("r0.X1.x", "X1", "m1", "x", s1, false, &[port::Edge::RIGHT]),
+                checked_contact("r0.X2.x", "X2", "m1", "x", s2, false, &[port::Edge::LEFT]),
+            ],
+            ..Default::default()
+        };
+        let m = build_req(
+            "sky130A",
+            vec![row],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            None,
+            vec![
+                cont_pin_node("x1_r", "r0.X1.x", true),
+                cont_pin_node("x2_l", "r0.X2.x", true),
+            ],
+            vec![segment("bridge", "m1", "x1_r", "x2_l", RIGHT, 0, false)],
+        );
+        passes::first(&request(&m), metric::Limits::DEFAULT, &mut traces::Untraced)
+    };
+    let seam_err = format!(
+        "{:?}",
+        run_seam_bridge(0).expect_err("coinciding d = w/2 bridge anchors must fail")
+    );
+    assert!(
+        seam_err.contains("coincide") && seam_err.contains("seam") && seam_err.contains("grid"),
+        "{seam_err}"
+    );
+    assert!(
+        matches!(run_seam_bridge(5), Ok(passes::Lowered::Drawn(_))),
+        "5 nm (1 grid step) gap between d = w/2 strips must solve cleanly"
+    );
+
+    // 3. Reversed script bridge AND via-split bridge with m2 branch solve cleanly on both PDKs;
+    //    fixed misalignment fails with identical conflict in either segment order;
+    //    free row gap moves the row to align the strips!
+    for pdk in ["gf180mcuD", "sky130A"] {
+        for reversed in [false, true] {
+            let s1 = Rect::new(0, 0, 1000, 500);
+            let s2 = Rect::new(3000, 0, 4000, 500);
+            let row = ProtoRow {
+                name: "r0".into(),
+                contacts: vec![
+                    checked_contact("r0.X1.x", "X1", "m1", "x", s1, false, &[port::Edge::RIGHT]),
+                    checked_contact("r0.X2.x", "X2", "m1", "x", s2, false, &[port::Edge::LEFT]),
+                ],
+                ..Default::default()
+            };
+            let segs = if !reversed {
+                vec![
+                    segment("from_x1", "m1", "x1_r", "v_mid", RIGHT, 0, false),
+                    segment("from_x2", "m1", "x2_l", "v_mid", LEFT, 0, false),
+                    segment("up_m2", "m2", "v_mid", "top_m2", UP, 0, false),
+                ]
+            } else {
+                vec![
+                    segment("from_x2", "m1", "v_mid", "x2_l", RIGHT, 0, false),
+                    segment("from_x1", "m1", "v_mid", "x1_r", LEFT, 0, false),
+                    segment("up_m2", "m2", "v_mid", "top_m2", UP, 0, false),
+                ]
+            };
+            let m = build_req(
+                pdk,
+                vec![row],
+                vec![],
+                vec![],
+                vec![],
+                vec![],
+                None,
+                vec![
+                    cont_pin_node("x1_r", "r0.X1.x", true),
+                    cont_pin_node("x2_l", "r0.X2.x", true),
+                    small_via("v_mid", "m1", "m2", None),
+                    request_testing::boundary("top_m2", "m2", g::boundary::Side::TOP),
+                ],
+                segs,
+            );
+            let drawn = draw_small(&m);
+            for seg_name in ["from_x1", "from_x2"] {
+                let owner = drawn
+                    .runs
+                    .iter()
+                    .find(|(_, segs)| segs.iter().any(|s| s == seg_name))
+                    .map(|(n, _)| n.as_str())
+                    .unwrap_or(seg_name);
+                let wire = drawn
+                    .shapes
+                    .iter()
+                    .find(|(o, s)| o == owner && s.layer == "m1")
+                    .expect("m1 wire");
+                assert_eq!((wire.1.rect.y0, wire.1.rect.y1), (0, 500));
+            }
+            let m2_wire = drawn
+                .shapes
+                .iter()
+                .find(|(o, s)| o == "up_m2" && s.layer == "m2")
+                .expect("m2 branch wire");
+            assert!(
+                m2_wire.1.rect.width() < 500,
+                "m2 branch must stay at its own width, not inherit m1 strip width"
+            );
+        }
+    }
+
+    // Fixed misalignment (same row, y = [0, 500] vs y = [200, 700]): identical error in either order!
+    let run_misaligned = |reversed: bool| {
+        let row = ProtoRow {
+            name: "r0".into(),
+            contacts: vec![
+                checked_contact(
+                    "r0.X1.x",
+                    "X1",
+                    "m1",
+                    "x",
+                    Rect::new(0, 0, 1000, 500),
+                    false,
+                    &[port::Edge::RIGHT],
+                ),
+                checked_contact(
+                    "r0.X2.x",
+                    "X2",
+                    "m1",
+                    "x",
+                    Rect::new(2500, 200, 3500, 700),
+                    false,
+                    &[port::Edge::LEFT],
+                ),
+            ],
+            ..Default::default()
+        };
+        let seg = if !reversed {
+            segment("bridge", "m1", "x1_r", "x2_l", RIGHT, 0, false)
+        } else {
+            segment("bridge", "m1", "x2_l", "x1_r", LEFT, 0, false)
+        };
+        let m = build_req(
+            "sky130A",
+            vec![row],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            None,
+            vec![
+                cont_pin_node("x1_r", "r0.X1.x", true),
+                cont_pin_node("x2_l", "r0.X2.x", true),
+            ],
+            vec![seg],
+        );
+        format!(
+            "{:?}",
+            passes::first(&request(&m), metric::Limits::DEFAULT, &mut traces::Untraced)
+                .expect_err("fixed misalignment must fail")
+        )
+    };
+    let mis_a = run_misaligned(false);
+    let mis_b = run_misaligned(true);
+    assert_eq!(
+        mis_a, mis_b,
+        "fixed misalignment error must be order-independent"
+    );
+    assert!(mis_a.contains("x1_r") && mis_a.contains("x2_l"), "{mis_a}");
+
+    // Free row gap alignment across two frames aligned at BOTTOM:
+    // Frame f0 has r0_top (y = 2000..2500) above r0_bot (y = 0..500) with a free gap.
+    // Frame f1 has r1_top (y = 2200..2700) above r1_bot (y = 0..500) with a free gap.
+    // Bridging r0_top.X1.x -> r1_top.X2.x widens f0's free gap by +200 nm to align!
+    let free_gap = ProtoGap {
+        gap: Some(proto_gap::Gap::AtLeast(0)),
+        ..Default::default()
+    };
+    let m_free = build_req(
+        "sky130A",
+        vec![
+            ProtoRow {
+                name: "r0_top".into(),
+                frame: "f0".into(),
+                offset: 2000,
+                envelope: MessageField::some(proto_rect(Rect::new(0, 2000, 1000, 2500))),
+                contacts: vec![checked_contact(
+                    "r0_top.X1.x",
+                    "X1",
+                    "m1",
+                    "x",
+                    Rect::new(0, 2000, 1000, 2500),
+                    false,
+                    &[port::Edge::RIGHT],
+                )],
+                ..Default::default()
+            },
+            ProtoRow {
+                name: "r0_bot".into(),
+                frame: "f0".into(),
+                offset: 0,
+                envelope: MessageField::some(proto_rect(Rect::new(0, 0, 1000, 500))),
+                contacts: vec![checked_contact(
+                    "r0_bot.X3.y",
+                    "X3",
+                    "m1",
+                    "y",
+                    Rect::new(0, 0, 1000, 500),
+                    false,
+                    &[],
+                )],
+                ..Default::default()
+            },
+            ProtoRow {
+                name: "r1_top".into(),
+                frame: "f1".into(),
+                offset: 2200,
+                envelope: MessageField::some(proto_rect(Rect::new(3000, 2200, 4000, 2700))),
+                contacts: vec![checked_contact(
+                    "r1_top.X2.x",
+                    "X2",
+                    "m1",
+                    "x",
+                    Rect::new(3000, 2200, 4000, 2700),
+                    false,
+                    &[port::Edge::LEFT],
+                )],
+                ..Default::default()
+            },
+            ProtoRow {
+                name: "r1_bot".into(),
+                frame: "f1".into(),
+                offset: 0,
+                envelope: MessageField::some(proto_rect(Rect::new(3000, 0, 4000, 500))),
+                contacts: vec![checked_contact(
+                    "r1_bot.X4.y",
+                    "X4",
+                    "m1",
+                    "y",
+                    Rect::new(3000, 0, 4000, 500),
+                    false,
+                    &[],
+                )],
+                ..Default::default()
+            },
+        ],
+        vec![
+            ProtoFrame {
+                name: "f0".into(),
+                offset: 0,
+                envelope: MessageField::some(proto_rect(Rect::new(0, 0, 1000, 3000))),
+                extent: MessageField::some(proto_rect(Rect::new(0, 0, 1000, 3000))),
+                rows: vec!["r0_top".into(), "r0_bot".into()],
+                ..Default::default()
+            },
+            ProtoFrame {
+                name: "f1".into(),
+                offset: 0,
+                envelope: MessageField::some(proto_rect(Rect::new(3000, 0, 4000, 3200))),
+                extent: MessageField::some(proto_rect(Rect::new(3000, 0, 4000, 3200))),
+                rows: vec!["r1_top".into(), "r1_bot".into()],
+                ..Default::default()
+            },
+        ],
+        vec![free_gap.clone(), free_gap],
+        vec![1500, 1700],
+        vec![ProtoGap {
+            gap: Some(proto_gap::Gap::Nm(2000)),
+            ..Default::default()
+        }],
+        Some(ProtoAlign {
+            align: Some(proto_align::Align::Side(EnumValue::from(
+                proto_align::Side::BOTTOM,
+            ))),
+            ..Default::default()
+        }),
+        vec![
+            cont_pin_node("x1_r", "r0_top.X1.x", true),
+            cont_pin_node("x2_l", "r1_top.X2.x", true),
+        ],
+        vec![segment("bridge", "m1", "x1_r", "x2_l", RIGHT, 0, false)],
+    );
+    match passes::first(
+        &request(&m_free),
+        metric::Limits::DEFAULT,
+        &mut traces::Untraced,
+    )
+    .expect("free row alignment across two frames must succeed")
+    {
+        passes::Lowered::Drawn(drawn) => {
+            assert_eq!(point_of(&drawn, "x1_r").1, point_of(&drawn, "x2_l").1);
+        }
+        passes::Lowered::Decision(decision) => {
+            assert_eq!(
+                decision.row_offsets.get("r0_top"),
+                Some(&2200),
+                "r0_top must shift up +200 nm to align with r1_top: {decision:?}"
+            );
+        }
+        other => panic!("unexpected lowered result: {other:?}"),
+    }
+
+    // 4. Changing child width & removing offer under identical ordinary vs continued routes:
+    //    - Ordinary landing on continuable site stays identical whether offer is present or removed
+    //      and does NOT force rail centering (pulled down to bottom edge!).
+    //    - Continued route follows the child's width automatically when widened (500 -> 800 nm)
+    //      and fails cleanly when the offer is removed!
+    let run_route = |strip_w: i64, offer: bool, request_continues: bool| {
+        let ends: &[port::Edge] = if offer { &[port::Edge::RIGHT] } else { &[] };
+        let row = ProtoRow {
+            name: "r0".into(),
+            contacts: vec![checked_contact(
+                "r0.X1.x",
+                "X1",
+                "m1",
+                "x",
+                Rect::new(0, 0, 1500, strip_w),
+                false,
+                ends,
+            )],
+            ..Default::default()
+        };
+        let (nodes, segs) = if request_continues {
+            (
+                vec![
+                    cont_pin_node("p", "r0.X1.x", true),
+                    request_testing::boundary("east", "m1", g::boundary::Side::RIGHT),
+                ],
+                vec![segment("w", "m1", "p", "east", RIGHT, 0, false)],
+            )
+        } else {
+            // Ordinary via landing pulled toward bottom edge (`m2` down to bottom boundary):
+            (
+                vec![
+                    cont_pin_node("p", "r0.X1.x", false),
+                    small_via("v", "m1", "m2", Some("p")),
+                    request_testing::boundary("south", "m2", g::boundary::Side::BOTTOM),
+                ],
+                vec![segment("w", "m2", "v", "south", DOWN, 0, false)],
+            )
+        };
+        let m = build_req(
+            "sky130A",
+            vec![row],
+            vec![],
+            vec![],
+            vec![],
+            vec![],
+            None,
+            nodes,
+            segs,
+        );
+        passes::first(&request(&m), metric::Limits::DEFAULT, &mut traces::Untraced)
+    };
+    let ord_with_offer = match run_route(1000, true, false).unwrap() {
+        passes::Lowered::Drawn(d) => d,
+        other => panic!("{other:?}"),
+    };
+    let ord_without_offer = match run_route(1000, false, false).unwrap() {
+        passes::Lowered::Drawn(d) => d,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        point_of(&ord_with_offer, "v"),
+        point_of(&ord_without_offer, "v"),
+        "continuable offer must have zero effect on ordinary landing"
+    );
+    assert_ne!(
+        point_of(&ord_with_offer, "v").1,
+        500,
+        "ordinary landing on a 1000 nm continuable site must not be rail-centred (y = {})",
+        point_of(&ord_with_offer, "v").1
+    );
+
+    let cont_500 = match run_route(500, true, true).unwrap() {
+        passes::Lowered::Drawn(d) => d,
+        other => panic!("{other:?}"),
+    };
+    let cont_800 = match run_route(800, true, true).unwrap() {
+        passes::Lowered::Drawn(d) => d,
+        other => panic!("{other:?}"),
+    };
+    let w_of = |d: &results::Drawn| {
+        d.shapes
+            .iter()
+            .find(|(o, s)| o == "w" && s.layer == "m1")
+            .unwrap()
+            .1
+            .rect
+            .height()
+    };
+    assert_eq!(w_of(&cont_500), 500);
+    assert_eq!(w_of(&cont_800), 800);
+    assert!(
+        run_route(800, false, true).is_err(),
+        "removing continuable offer must reject continued route"
+    );
 }

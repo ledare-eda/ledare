@@ -252,6 +252,8 @@ pub(crate) struct Terminal {
     pub optional_site: bool,
     /// Exact canonical region when this terminal stands at a checked child site.
     pub site_region: Option<physical_interface::Region>,
+    /// True when this terminal explicitly requests a continuation (`continues = True`).
+    pub continues: bool,
 }
 
 /// A via between two metals.
@@ -750,6 +752,7 @@ impl Routing {
                     name,
                     source: t.source.clone(),
                     native_area: EnumValue::from(area),
+                    continues: t.continues,
                     ..Default::default()
                 }))));
                 let mut origin = origin;

@@ -325,7 +325,7 @@ fn pins_of(rows: &Rows) -> Ordered<String, Shape> {
 /// `c` as the lowering's `Contact` wrote it: its shape its pin's, as
 /// `NativeContact` read it, and no scope.
 fn contact(c: &Contact, pins: &Ordered<String, Shape>) -> Contact {
-    Contact {
+    let mut out = Contact {
         name: c.name.clone(),
         shape: MessageField::some(pins.get(&c.name).cloned().unwrap_or_default()),
         region: c.region.clone(),
@@ -335,7 +335,17 @@ fn contact(c: &Contact, pins: &Ordered<String, Shape>) -> Contact {
         upright: c.upright,
         no_cuts: c.no_cuts.clone(),
         ..Default::default()
+    };
+    if c.checked_site {
+        out.checked_site = true;
+        out.device = c.device.clone();
+        out.terminal = c.terminal.clone();
+        out.site_key = c.site_key.clone();
+        out.site_designated_rect = c.site_designated_rect.clone();
+        out.site_designated_orientation = c.site_designated_orientation;
+        out.site_mating_ends = c.site_mating_ends.clone();
     }
+    out
 }
 
 /// The objects of the placement's result `placed` as the lowering's

@@ -150,6 +150,7 @@ const WORDS: &[&str] = &[
     "landmark",
     "landmark_of",
     "connect",
+    "continuable",
     "schematic",
     "p",
     "pdk",
@@ -2396,8 +2397,11 @@ impl<'t> Reader<'t> {
     }
 
     fn guarantee_decl(&mut self, expr: &Py) -> Option<GuaranteeDecl> {
-        let (label, call, word) =
-            self.definition(expr, &["abut", "line_at"], "`interface`'s `guarantees`")?;
+        let (label, call, word) = self.definition(
+            expr,
+            &["abut", "line_at", "continuable"],
+            "`interface`'s `guarantees`",
+        )?;
         self.unlabelled(&label, word);
         match word {
             "abut" => {
@@ -2413,6 +2417,46 @@ impl<'t> Reader<'t> {
                 let entry = self.entry(&args);
                 Some(GuaranteeDecl {
                     kind: GuaranteeKind::Abut { edges },
+                    entry,
+                    range: args.range,
+                })
+            }
+            "continuable" => {
+                const SIG: Sig = sig(
+                    &["port"],
+                    None,
+                    &[("site", false), ("along", false), ("to", false)],
+                    true,
+                );
+                let args = self.bind(call, "continuable", &SIG)?;
+                let port = self.string(args.positional[0], "`continuable`'s `port`")?;
+                let site = match given(args.keyword("site")) {
+                    Some(expr) => Some(self.string(expr, "`continuable`'s `site`")?),
+                    None => None,
+                };
+                let along = match given(args.keyword("along")) {
+                    Some(expr) => {
+                        let access = self.access_expr(expr, "`continuable`'s `along`")?;
+                        if matches!(access, AccessExpr::Union { .. }) {
+                            return self.fail(
+                                access.range(),
+                                "`continuable`'s `along` must name a single straight run, piece, \
+                                 or placed site, not `union(...)`",
+                            );
+                        }
+                        Some(Box::new(access))
+                    }
+                    None => None,
+                };
+                let to = self.optional(&args, "to");
+                let entry = self.entry(&args);
+                Some(GuaranteeDecl {
+                    kind: GuaranteeKind::Continuable {
+                        port,
+                        site,
+                        along,
+                        to,
+                    },
                     entry,
                     range: args.range,
                 })
@@ -3122,7 +3166,7 @@ impl<'t> Reader<'t> {
             }
             _ => {
                 self.unlabelled(&label, word);
-                let (of, net, cuts, _, _, range) = self.contacts_args(call, false)?;
+                let (of, net, cuts, _, _, _, range) = self.contacts_args(call, false)?;
                 let of = self.of(of, "`contacts`' `of` on a rail")?;
                 Some(RailJoin::Contacts(Contacts {
                     label: None,
@@ -3131,6 +3175,7 @@ impl<'t> Reader<'t> {
                     cuts,
                     parts: Vec::new(),
                     pins: None,
+                    continues: None,
                     range,
                 }))
             }
@@ -3179,6 +3224,7 @@ impl<'t> Reader<'t> {
         Option<Formula<Option<types::Cuts>>>,
         Option<Formula<Option<types::HeadCuts>>>,
         Option<PinFilter>,
+        Option<Formula<Option<types::Bool>>>,
         Span,
     )> {
         const SIG: Sig = sig(
@@ -3190,6 +3236,7 @@ impl<'t> Reader<'t> {
                 ("only_sites", false),
                 ("without_sites", false),
                 ("cuts", false),
+                ("continues", false),
             ],
             false,
         );
@@ -3220,6 +3267,13 @@ impl<'t> Reader<'t> {
                     );
                 }
             }
+            if let Some(expr) = args.keyword("continues") {
+                return self.fail(
+                    span(expr.range()),
+                    "`continues` on a rail's `contacts`: a rail takes transistor contacts directly, \
+                     not a child continuation",
+                );
+            }
             None
         } else {
             self.pin_filter(&args, "`contacts`")?
@@ -3230,7 +3284,20 @@ impl<'t> Reader<'t> {
         } else {
             None
         };
-        Some((args.positional[0], net, cuts, head_cuts, pins, args.range))
+        let continues = if gate {
+            None
+        } else {
+            self.optional(&args, "continues")
+        };
+        Some((
+            args.positional[0],
+            net,
+            cuts,
+            head_cuts,
+            pins,
+            continues,
+            args.range,
+        ))
     }
 
     /// `only = [...]`, `without = [...]`, `only_sites = [...]`, or
@@ -3643,7 +3710,7 @@ impl<'t> Reader<'t> {
     }
 
     fn contacts(&mut self, call: &ExprCall) -> Option<Contacts> {
-        let (of, net, cuts, _, pins, range) = self.contacts_args(call, true)?;
+        let (of, net, cuts, _, pins, continues, range) = self.contacts_args(call, true)?;
         let of = self.contacts_of(of, "`contacts`' `of`")?;
         Some(Contacts {
             label: None,
@@ -3652,12 +3719,13 @@ impl<'t> Reader<'t> {
             cuts,
             parts: Vec::new(),
             pins,
+            continues,
             range,
         })
     }
 
     fn gate(&mut self, call: &ExprCall) -> Option<Gate> {
-        let (of, net, cuts, head_cuts, _, range) = self.contacts_args(call, false)?;
+        let (of, net, cuts, head_cuts, _, _, range) = self.contacts_args(call, false)?;
         let of = self.of(of, "`gate`'s `of`")?;
         Some(Gate {
             label: None,
@@ -3712,17 +3780,23 @@ impl<'t> Reader<'t> {
             Some("gate") => Join::Gate(self.gate(set)?),
             _ => self.part_join(set)?,
         };
-        if let Join::Contacts(c) = &join
-            && let Some(filter) = &c.pins
-        {
-            return self.fail(
-                filter.range,
-                format!(
-                    "`{word}` can't wrap `contacts` with `{}`: choose pins by `inner`/`outer` \
-                     or by `only`/`without`, not both",
-                    filter.kind.word()
-                ),
-            );
+        if let Join::Contacts(c) = &join {
+            if let Some(filter) = &c.pins {
+                return self.fail(
+                    filter.range,
+                    format!(
+                        "`{word}` can't wrap `contacts` with `{}`: choose pins by `inner`/`outer` \
+                         or by `only`/`without`, not both",
+                        filter.kind.word()
+                    ),
+                );
+            }
+            if c.continues.is_some() {
+                return self.fail(
+                    c.range,
+                    format!("`{word}` can't wrap `contacts` with `continues`"),
+                );
+            }
         }
         let (half, parts, range) = match &mut join {
             Join::Contacts(c) => (

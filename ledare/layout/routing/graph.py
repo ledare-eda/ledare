@@ -28,6 +28,9 @@ class Pin:
     # True requires qualifying native metal; auto uses it when available,
     # otherwise a selected access sizes its landing (or a plain wire its run).
     native_area: bool | Literal["auto"] = False
+    # True requests a same-layer, same-width continuation from the terminal's
+    # offered strip or native rail.
+    continues: bool = False
 
 
 @dataclass(frozen=True)

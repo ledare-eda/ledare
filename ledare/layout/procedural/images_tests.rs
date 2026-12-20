@@ -130,3 +130,37 @@ fn image_records_cell_pin_pairs_from_attach_not_about() {
         "`about` (inp, inn) must NOT be recorded as a cell pin pair"
     );
 }
+
+#[test]
+fn image_attach_checks_continues_parity_on_paired_terminals() {
+    use crate::run;
+    use crate::testing::inputs;
+
+    // Pairing a `continues = True` rail terminal with a `continues = False` terminal must fail!
+    let mismatch = program(&format!(
+        "place_rows({ROWS})\n\
+         t_left = terminal(\"t_left\", source = \"ground.rail\", continues = True)\n\
+         t_right = terminal(\"t_right\", source = \"ground.rail\", continues = False)\n\
+         w = boundary(\"w\", layer = \"m1\", side = \"left\")\n\
+         s = segment(\"s\", t_left, w, layer = \"m1\", direction = \"left\")\n\
+         image(\"img\", [s, w], kind = \"mirror_x\", attach = {{t_left: t_right}}, about = (t_left, t_right))\n"
+    ));
+    let err = error(&mismatch);
+    assert!(
+        err.contains("paired terminals must agree on `continues`")
+            && err.contains("t_left")
+            && err.contains("t_right"),
+        "{err}"
+    );
+
+    // Matching `continues = True` on both paired terminals reflects cleanly!
+    let matched = mismatch.replace("continues = False", "continues = True");
+    let out = run(&inputs(&matched)).expect("matching continues = True terminals must reflect");
+    let graph = out.expanded.graph.as_option().expect("graph");
+    assert!(
+        graph
+            .segments
+            .iter()
+            .any(|s| s.name == "img.s" && s.start == "t_right")
+    );
+}

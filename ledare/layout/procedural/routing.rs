@@ -765,6 +765,7 @@ fn contact_terminals<'v>(
                 site_key,
                 optional_site,
                 site_region,
+                continues: false,
             };
             let thing = routing.make(
                 source.clone(),
@@ -1064,7 +1065,21 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
     ) -> starlark::Result<Value<'v>> {
         let call = layout_call(eval, "terminal")?;
         let keywords = Keywords::new(kwargs);
-        known_keywords(&call, "terminal", &keywords, &["source", "native_area"])?;
+        known_keywords(
+            &call,
+            "terminal",
+            &keywords,
+            &["source", "native_area", "continues"],
+        )?;
+        let continues = match keywords.given("continues") {
+            None => false,
+            Some(value) => value.unpack_bool().ok_or_else(|| {
+                call.fail(format!(
+                    "`continues` is {}: expected True or False",
+                    described(value)
+                ))
+            })?,
+        };
         let layout = Layout::of(call.host);
         let thing = {
             let mut borrowed = layout.recorder.borrow_mut();
@@ -1074,7 +1089,14 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
             let source_val = required(&call, "terminal", &keywords, "source")?;
             let (source_name, site_key, optional_site, site_region) =
                 if let Some(site) = PlacedSiteValue::from_value(source_val) {
-                    if !site.is_rectangle {
+                    if continues {
+                        if !site.has_continuable {
+                            return Err(call.fail(format!(
+                                "`terminal({name:?}, ..., continues = True)`: {site} does not \
+                                 offer a `continuable` strip"
+                            )));
+                        }
+                    } else if !site.is_rectangle {
                         return Err(call.fail(format!(
                             "cannot route to nonrectangular site {site}: routing landings \
                              currently require rectangular sites"
@@ -1099,14 +1121,35 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                         source_val,
                         "a pin of the placed rows, a str, or a placed site handle",
                     )?;
+                    let is_tap_rail = rows
+                        .rows
+                        .rows
+                        .iter()
+                        .any(|r| r.rail.as_option().is_some_and(|c| c.name == s));
                     let matched = rows
                         .rows
                         .rows
                         .iter()
                         .flat_map(|r| &r.contacts)
                         .find(|c| c.name == s);
-                    if let Some(c) = matched {
-                        check_rectangular_contact(&call, c)?;
+                    if is_tap_rail {
+                        (s.to_string(), String::new(), false, None)
+                    } else if let Some(c) = matched {
+                        if continues {
+                            let ok = if c.checked_site {
+                                c.site_mating_ends.iter().any(|e| e.continuable)
+                            } else {
+                                c.kind.as_known() == Some(ContactKind::RAIL)
+                            };
+                            if !ok {
+                                return Err(call.fail(format!(
+                                    "`terminal({name:?}, ..., continues = True)`: source {s:?} \
+                                     does not offer a `continuable` strip"
+                                )));
+                            }
+                        } else {
+                            check_rectangular_contact(&call, c)?;
+                        }
                         (
                             s.to_string(),
                             c.site_key.clone(),
@@ -1147,11 +1190,14 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                     site_key,
                     optional_site,
                     site_region,
+                    continues,
                 }),
             );
             // A cell's pin enters the graph with what meets it, so that one
             // that `export` alone names, passing it through, is no node.
-            if !cell {
+            // A terminal requesting `continues = True` is always written so
+            // missing/invalid outward segments are diagnosed by lowering.
+            if !cell || continues {
                 recorder.routing.write(std::slice::from_ref(&thing));
             }
             thing

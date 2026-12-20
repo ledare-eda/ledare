@@ -1,0 +1,42 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""Checked Stick parent continuing 90-degree-turned supply rails vertically both above and below."""
+
+layout(
+    interface = interface(
+        ports = [
+            port("a", site("X1.a")),
+            port("y", site("X2.y")),
+            port("vdd", union(site("X1.vdd"), col_vdd, site("X2.vdd"))),
+            port("vss", union(site("X1.vss"), col_vss, site("X2.vss"))),
+        ],
+        guarantees = [
+            continuable("vdd", along = col_vdd),
+            continuable("vss", along = col_vss),
+            continuable("a"),
+            continuable("y", to = "left"),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower),
+                col_vdd := column("vdd", layer = "m1", to = ["top", "bottom"]),
+                col_vss := column("vss", layer = "m1", to = ["top", "bottom"]),
+                right_end(upper, lower),
+            ],
+            rows = [
+                upper := cells("X1", turned = {"X1": 90}),
+                lower := cells("X2", turned = {"X2": 90}),
+            ],
+            straps = [
+                strap("vdd", [contacts(upper, "vdd", continues = True), col_vdd], layer = "m1"),
+                strap("vdd", [contacts(lower, "vdd", continues = True), col_vdd], layer = "m1"),
+                strap("vss", [contacts(upper, "vss", continues = True), col_vss], layer = "m1"),
+                strap("vss", [contacts(lower, "vss", continues = True), col_vss], layer = "m1"),
+                strap("mid", contacts(upper, "mid"), contacts(lower, "mid"), layer = "m4"),
+            ],
+        ),
+    ],
+)

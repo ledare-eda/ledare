@@ -11,11 +11,17 @@
 //! field against another: what the lowering reads so, the crate's `rows_of`
 //! checks.
 
+use std::collections::BTreeSet;
+
 use buffa::EnumValue;
 use cell_rust_proto::ledare::{Rect as RectMessage, Shape as ShapeMessage};
+use circuit_rust_proto::ledare::port;
 use geometry::Rect;
 use ledare_literals::quoted;
-use lowered_rows::{Bridge, Contact, Frame, Kind, Object, Role, Row, Rows};
+use lowered_rows::{
+    Bridge, Contact, ContinuableOffer, EndSide, Frame, Kind, Object, Role, Row, Rows,
+};
+use physical_interface_rust_proto::ledare::Axis;
 use placed::{
     Align, Apart, Gap, MatchedGroup, MatchedMember, PlacedChannels, Reach, StepReach, Stepped,
 };
@@ -402,6 +408,73 @@ fn contact_of(m: &view::Contact, field: &str) -> Result<Contact, String> {
             quoted(&m.name)
         ));
     }
+    let continuable = if m.checked_site {
+        let offered_ends: Vec<_> = m
+            .site_mating_ends
+            .iter()
+            .filter(|e| e.continuable)
+            .collect();
+        if offered_ends.is_empty() {
+            None
+        } else {
+            let strip_msg = m.site_designated_rect.as_option().ok_or_else(|| {
+                format!(
+                    "contact {}: offers continuation ends without a designated conductor strip",
+                    quoted(&m.name)
+                )
+            })?;
+            let strip = rect_of(strip_msg, &format!("{field}.site_designated_rect"))?;
+            let upright = match m.site_designated_orientation.as_known() {
+                Some(Axis::AXIS_HORIZONTAL) => false,
+                Some(Axis::AXIS_VERTICAL) => true,
+                _ => {
+                    return Err(format!(
+                        "contact {}: offers continuation ends without a designated conductor \
+                         orientation",
+                        quoted(&m.name)
+                    ));
+                }
+            };
+            let mut ends = BTreeSet::new();
+            for end in offered_ends {
+                let side = match end.side.as_known() {
+                    Some(port::Edge::LEFT) => EndSide::Left,
+                    Some(port::Edge::RIGHT) => EndSide::Right,
+                    Some(port::Edge::TOP) => EndSide::Top,
+                    Some(port::Edge::BOTTOM) => EndSide::Bottom,
+                    _ => {
+                        return Err(format!(
+                            "contact {}: continuation end has an invalid edge side",
+                            quoted(&m.name)
+                        ));
+                    }
+                };
+                let axis_ok = if upright {
+                    matches!(side, EndSide::Top | EndSide::Bottom)
+                } else {
+                    matches!(side, EndSide::Left | EndSide::Right)
+                };
+                if !axis_ok {
+                    return Err(format!(
+                        "contact {}: continuation end {} disagrees with strip orientation",
+                        quoted(&m.name),
+                        side.name()
+                    ));
+                }
+                ends.insert(side);
+            }
+            Some(ContinuableOffer {
+                strip,
+                upright,
+                ends,
+                device: m.device.clone(),
+                terminal: m.terminal.clone(),
+                site_key: m.site_key.clone(),
+            })
+        }
+    } else {
+        None
+    };
     Ok(Contact {
         name: m.name.clone(),
         shape: shape_of_message(&m.shape, &format!("{field}.shape"))?,
@@ -415,6 +488,8 @@ fn contact_of(m: &view::Contact, field: &str) -> Result<Contact, String> {
             .iter()
             .map(|n| (n.cut.clone(), n.why.clone()))
             .collect(),
+        checked_site: m.checked_site,
+        continuable,
     })
 }
 

@@ -14101,3 +14101,192 @@ layout(
         "{distinct_errs:?}"
     );
 }
+
+#[test]
+fn checked_upright_continuable_strap_emits_both_end_pins_and_refuses_perpendicular_obstruction() {
+    use std::collections::BTreeSet;
+
+    use buffa::{EnumValue, MessageField};
+    use circuit_rust_proto::ledare::port;
+    use physical_interface_rust_proto::ledare::{Axis, MatingEnd};
+    use placed_rust_proto::ledare::rows::contact::Kind as ContactKind;
+
+    let make_checked_rows = |rows: &mut placed_rust_proto::ledare::rows::Rows| {
+        for r in &mut rows.rows {
+            for c in &mut r.contacts {
+                if c.terminal == "vss" {
+                    let rect = c
+                        .shape
+                        .as_option()
+                        .and_then(|s| s.rect.as_option())
+                        .cloned()
+                        .unwrap_or_default();
+                    c.kind = EnumValue::from(ContactKind::TERMINAL);
+                    c.upright = false;
+                    c.checked_site = true;
+                    c.site_designated_rect = MessageField::some(rect);
+                    c.site_designated_orientation = EnumValue::from(Axis::AXIS_VERTICAL);
+                    c.site_mating_ends = vec![
+                        MatingEnd {
+                            side: EnumValue::from(port::Edge::BOTTOM),
+                            continuable: true,
+                            ..Default::default()
+                        },
+                        MatingEnd {
+                            side: EnumValue::from(port::Edge::TOP),
+                            continuable: true,
+                            ..Default::default()
+                        },
+                    ];
+                }
+            }
+        }
+    };
+
+    let expand_checked = |text: &str| -> Result<Expanded, Vec<String>> {
+        let messages = |ds: Vec<stick_frontend::Diagnostic>| -> Vec<String> {
+            ds.into_iter().map(|d| d.message).collect()
+        };
+        let pool =
+            Arc::new(DescriptorPool::decode(&runfile("EXPANSION_TEST_DESCRIPTORS")).unwrap());
+        let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
+        let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
+        let circuit = runfile("FIXTURE_CIRCUIT");
+        let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers)
+            .unwrap()
+            .without_port_pin_check();
+        let pdk = Pdk::new("gf180mcuD");
+        let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).map_err(messages)?;
+        let document = read(text, &schema).map_err(messages)?;
+        let parameters = DynamicMessage::new_by_name(pool, MESSAGE).unwrap();
+        let values = evaluate(&document, &parameters, pdk.clone()).map_err(messages)?;
+        let switches = switches(&document, &parameters, pdk);
+        let variant = resolve(&document, &switches, &values, &facts).map_err(messages)?;
+        let declarations = crate::declarations(&variant, "test.stk", text).map_err(messages)?;
+        let mut rows = stick_expansion_testing::placed(
+            declarations,
+            &Package::decode_from_slice(&circuit).unwrap(),
+            &PdkDescriptor::decode_from_slice(&runfile("GF180MCUD")).unwrap(),
+            &Library::decode_from_slice(&runfile("FIXTURE_CELLS")).unwrap(),
+        )
+        .map_err(|p| vec![p])?;
+        make_checked_rows(&mut rows);
+        super::expand_freeing(&variant, &rows, &facts, &super::Free::Nothing).map_err(messages)
+    };
+
+    // 1. Flush turned m1 rail continued above and below via `strap("vss", [contacts(stages, "vss", continues = True), up], layer = "m1")`
+    //    emits BOTH `.top_end` and `.bottom_end` with `Pin.continues = true` and `Segment.continues = false`!
+    let flush_two_way = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower),
+                up := column(\"vss\", layer = \"m1\", to = [\"top\", \"bottom\"]),
+                c := column(\"mid\", layer = \"m1\", to = [\"top\", \"bottom\"]),
+                right_end(upper, lower),
+            ],
+            rows = [
+                upper := cells(\"X1\", turned = {\"X1\": 90}),
+                lower := cells(\"X2\", turned = {\"X2\": 90}),
+                t := track(wire(\"mid\", c, layer = \"m1\", to = [\"right\"])),
+            ],
+            straps = [
+                strap(\"vss\", [contacts(upper, \"vss\", continues = True), up], layer = \"m1\"),
+                strap(\"vss\", [contacts(lower, \"vss\", continues = True), up], layer = \"m1\"),
+            ],
+        ),
+    ],
+)
+";
+    let exp = expand_checked(flush_two_way)
+        .unwrap_or_else(|e| panic!("explicit upright checked continuations must expand: {e:?}"));
+    closed(&exp);
+    let graph = exp.graph.as_option().unwrap();
+    let cont_pins: BTreeSet<&str> = graph
+        .nodes
+        .iter()
+        .filter_map(|n| match &n.kind {
+            Some(graph_rust_proto::ledare::routing::node::Kind::Pin(p)) if p.continues => {
+                Some(p.name.as_str())
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        cont_pins,
+        BTreeSet::from([
+            "up/upper.X1.vss.top_end",
+            "up/upper.X1.vss.bottom_end",
+            "up/lower.X2.vss.top_end",
+            "up/lower.X2.vss.bottom_end",
+        ])
+    );
+    assert!(
+        graph.segments.iter().all(|s| !s.continues),
+        "explicit Pin.continues must keep Segment.continues = false"
+    );
+    // `orders.rs` inspects BOTH endpoints of the explicit upright bridge between upper and lower!
+    let up_orders: Vec<String> = graph
+        .orders
+        .iter()
+        .filter(|o| o.label == "left_of(up, c)")
+        .map(|o| o.items[0].clone())
+        .collect();
+    assert_eq!(
+        up_orders,
+        [
+            "up/upper.X1.vss.top_end-top",
+            "up/lower.X2.vss.top_end-upper.X1.vss.bottom_end",
+            "up/lower.X2.vss.bottom_end-bottom",
+        ]
+    );
+
+    // 2. Without `continues = True`, a checked continuable site MUST NOT auto-continue!
+    let plain_checked = flush_two_way.replace(", continues = True", "");
+    let exp_plain = expand_checked(&plain_checked).expect("plain landing on checked site expands");
+    closed(&exp_plain);
+    let g_plain = exp_plain.graph.as_option().unwrap();
+    assert!(
+        g_plain.nodes.iter().all(|n| !matches!(
+            &n.kind,
+            Some(graph_rust_proto::ledare::routing::node::Kind::Pin(p)) if p.continues
+        )),
+        "checked site without continues = True must not emit Pin.continues"
+    );
+    assert!(
+        g_plain.segments.iter().all(|s| !s.continues),
+        "checked site without continues = True must not emit Segment.continues"
+    );
+
+    // 3. A perpendicular track at the same station obstructs upright departure and is refused!
+    let obstructed = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stages),
+                up := column(\"vss\", layer = \"m1\", to = [\"top\", \"bottom\"]),
+                right_end(stages),
+            ],
+            rows = [
+                stages := cells(
+                    \"X2\",
+                    turned = {\"X2\": 90},
+                    above = [
+                        t := track(
+                            wire(\"vss\", [contacts(stages, \"vss\", continues = True), up], layer = \"m1\", to = [\"left\"]),
+                        ),
+                    ],
+                ),
+            ],
+        ),
+    ],
+)
+";
+    let err = expand_checked(obstructed)
+        .expect_err("perpendicular track at same station must fail explicit upright continuation")
+        .join("\n");
+    assert!(
+        err.contains("obstructs upright departure") && err.contains("perpendicular"),
+        "{err}"
+    );
+}

@@ -1,0 +1,106 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""Checked Stick parent continuing direct-child rails inside a private subcell and again at top."""
+
+
+def inner_buf():
+    """Private subcell continuing X1 and X2 supply rails on m1 and offering continuable strips."""
+    return layout(
+        interface = interface(
+            ports = [
+                forward("X1.a"),
+                port("y", site("X2.y")),
+                port("vdd", union(site("X1.vdd"), w_vdd, site("X2.vdd"))),
+                port("vss", union(site("X1.vss"), w_vss, site("X2.vss"))),
+            ],
+            guarantees = [
+                abut("left", "right"),
+                continuable("vdd", along = w_vdd),
+                continuable("vss", along = w_vss),
+                continuable("a"),
+                continuable("y", to = "top"),
+            ],
+        ),
+        frames = [
+            frame(
+                columns = [
+                    left_end(stages),
+                    right_end(stages),
+                ],
+                rows = [
+                    stages := cells(
+                        "X1 X2",
+                        above = [
+                            t_vdd := track(
+                                w_vdd := wire(
+                                    "vdd",
+                                    contacts(stages, "vdd", continues = True),
+                                    layer = "m1",
+                                    to = ["left", "right"],
+                                ),
+                            ),
+                            t_mid := track(wire("mid", contacts(stages, "mid"), layer = "m4")),
+                            t_vss := track(
+                                w_vss := wire(
+                                    "vss",
+                                    contacts(stages, "vss", continues = True),
+                                    layer = "m1",
+                                    to = ["left", "right"],
+                                ),
+                            ),
+                        ],
+                    ),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    interface = interface(
+        ports = [
+            forward("X1.a"),
+            port("y", contact_set(r_buf, "y")),
+            port("vdd", union(contact_set(r_buf, "vdd"), top_vdd)),
+            port("vss", union(contact_set(r_buf, "vss"), top_vss)),
+        ],
+        guarantees = [
+            continuable("vdd", along = top_vdd),
+            continuable("vss", along = top_vss),
+            continuable("a", to = "top"),
+            continuable("y", to = "top"),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(r_buf),
+                right_end(r_buf),
+            ],
+            rows = [
+                r_buf := cells(
+                    inner_buf(),
+                    above = [
+                        t_top_vdd := track(
+                            top_vdd := wire(
+                                "vdd",
+                                contacts(r_buf, "vdd", continues = True),
+                                layer = "m1",
+                                to = ["left", "right"],
+                            ),
+                        ),
+                        t_top_vss := track(
+                            top_vss := wire(
+                                "vss",
+                                contacts(r_buf, "vss", continues = True),
+                                layer = "m1",
+                                to = ["left", "right"],
+                            ),
+                        ),
+                    ],
+                ),
+            ],
+        ),
+    ],
+)

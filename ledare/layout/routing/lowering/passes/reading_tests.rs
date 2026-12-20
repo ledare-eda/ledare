@@ -84,7 +84,10 @@ fn read_text(m: &lowering::Request) -> String {
         format!("alias {}", pairs(r.alias.iter())),
         format!("nets {}", pairs(r.nets.iter())),
         format!("landings {}", keys(&r.landings)),
-        format!("continued {}", pairs(r.continued.iter())),
+        format!(
+            "continued {}",
+            pairs(r.continued.iter().map(|(s, v)| (s, v.join(","))))
+        ),
         format!(
             "segments {}",
             pairs(r.graph.segments.iter().map(|s| (&s.name, s.width)))

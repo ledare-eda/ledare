@@ -43,10 +43,14 @@ pub(super) struct Stand {
     column: Id,
     station: String,
     contact: String,
-    /// The rail's width across, its window's in x.
+    /// The rail's or strip's width across, in x.
     across: i64,
     /// The rail pin's set, in the diagram's words.
     set: String,
+    /// True when the join explicitly requested `continues = True`.
+    explicit_continues: bool,
+    /// Source span of the join for diagnostics.
+    range: Span,
 }
 
 /// What a piece of a continuing column becomes.
@@ -57,6 +61,9 @@ struct Rewritten {
     direction: segment::Direction,
     /// The station of the rail that it continues, if it does.
     rail: Option<usize>,
+    /// True when at least one endpoint of this piece is an explicit
+    /// `Pin.continues` request (so `Segment.continues` stays false).
+    explicit: bool,
 }
 
 impl Expander<'_> {
@@ -66,12 +73,20 @@ impl Expander<'_> {
         self.flush
             .iter()
             .filter(|f| f.upright)
-            .map(|f| Stand {
-                column: f.column,
-                station: f.station.clone(),
-                contact: f.contact.clone(),
-                across: f.window.x1 - f.window.x0,
-                set: f.set.clone(),
+            .map(|f| {
+                let across = f
+                    .checked_strip
+                    .as_ref()
+                    .map_or(f.window.x1 - f.window.x0, |s| s.x1 - s.x0);
+                Stand {
+                    column: f.column,
+                    station: f.station.clone(),
+                    contact: f.contact.clone(),
+                    across,
+                    set: f.set.clone(),
+                    explicit_continues: f.explicit_continues,
+                    range: f.range,
+                }
             })
             .collect()
     }
@@ -119,7 +134,36 @@ impl Expander<'_> {
                 (s.start == stand.station || s.end == stand.station)
                     && !own.contains(s.name.as_str())
             });
-            if twice || crossed {
+            if twice {
+                if stand.explicit_continues {
+                    self.fail(
+                        stand.range,
+                        format!(
+                            "{} requests `continues = True` on {}, but {} meets the same contact \
+                             at more than one station",
+                            stand.set,
+                            stand.contact,
+                            variant.name(id)
+                        ),
+                    );
+                }
+                continue;
+            }
+            if crossed {
+                if stand.explicit_continues {
+                    self.fail(
+                        stand.range,
+                        format!(
+                            "{} requests vertical `continues = True` on {} through {}, but a \
+                             perpendicular run meets the same station and obstructs upright \
+                             departure: a perpendicular track or strap cannot stand in for a \
+                             vertical continuation",
+                            stand.set,
+                            stand.contact,
+                            variant.name(id)
+                        ),
+                    );
+                }
                 continue;
             }
             if chain.len() == 1 {
@@ -214,12 +258,17 @@ impl Expander<'_> {
                     None,
                 ),
             };
+            let explicit = upward.is_some_and(|r| rails[&r].explicit_continues)
+                || downward.is_some_and(|r| rails[&r].explicit_continues)
+                || rails.get(&upper).is_some_and(|s| s.explicit_continues)
+                || rails.get(&lower).is_some_and(|s| s.explicit_continues);
             rewritten.push(Rewritten {
                 name: format!("{name}/{a}-{b}"),
                 start,
                 end: stop,
                 direction,
                 rail,
+                explicit,
             });
         }
         // Each rail's station becomes the pin at its top end, or at its
@@ -260,9 +309,18 @@ impl Expander<'_> {
                         return;
                     }
                     self.rename_pin(&stand.station, &pin, what);
+                    if stand.explicit_continues {
+                        self.mark_pin_continues(&pin);
+                    }
                     renamed.insert(stand.station.clone(), pin);
                 } else {
-                    if !self.rail_pin(&pin, &stand.contact, join, what) {
+                    if !self.rail_pin_with_continues(
+                        &pin,
+                        &stand.contact,
+                        stand.explicit_continues,
+                        join,
+                        what,
+                    ) {
                         return;
                     }
                     self.flush_stations
@@ -300,11 +358,15 @@ impl Expander<'_> {
                 return;
             };
             {
+                let seg_continues = new.rail.is_some() && !new.explicit;
                 s.name = new.name.clone();
                 s.start = new.start.clone();
                 s.end = new.end.clone();
                 s.direction = EnumValue::from(new.direction);
-                s.continues = new.rail.is_some();
+                s.continues = seg_continues;
+                if new.rail.is_some() {
+                    self.continued_segments.insert(new.name.clone());
+                }
                 sized.push(Segment {
                     width: match new.rail {
                         Some(r) => stated.unwrap_or(rails[&r].across),

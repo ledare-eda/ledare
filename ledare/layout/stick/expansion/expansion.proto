@@ -442,6 +442,9 @@ message AuthoredInterface {
   // True when `interface(...)` was explicitly authored; false when this message
   // carries only standalone local `line_at(...)` checks on a legacy layout.
   bool explicit_interface = 8;
+  // Continuation offers (`continuable(...)` inside `guarantees`), checked and
+  // designated against finished local geometry and cell outline.
+  repeated AuthoredContinuable continuables = 9;
 }
 
 // Whole-pin forward provenance (`forward("X.pin")` or `forward_group(...)`).
@@ -623,4 +626,24 @@ message AuthoredConnect {
   }
   uint32 start = 5;
   uint32 end = 6;
+}
+
+// Continuation offer (`continuable(...)`) inside `AuthoredInterface`.
+message AuthoredContinuable {
+  // Public port name on this block or private subcell.
+  string port = 1;
+  // Resolved site key local to `port` (empty string for a single unnamed site).
+  string site_key = 2;
+  // True when the author supplied `site = ...` explicitly.
+  bool site_explicit = 3;
+  // Optional promised local outline edge ("left", "right", "top", or "bottom");
+  // empty when omitted (promising both opposite edges along the strip axis).
+  string to_edge = 4;
+  // Optional explicit straight source (`along = ...`) contributing to this
+  // site. Unset when `along` was omitted.
+  AuthoredAccessLeaf along = 5;
+  // Human-readable description of this declaration for diagnostics.
+  string label = 6;
+  uint32 start = 7;
+  uint32 end = 8;
 }

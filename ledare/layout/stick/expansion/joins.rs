@@ -89,6 +89,7 @@ impl<'a> Expander<'a> {
                             gate: false,
                             parts: c.parts.clone(),
                             pins: c.pins.clone(),
+                            continues: c.continues,
                             range: c.range,
                         },
                         Join::Gate(g) => Part::Set {
@@ -97,6 +98,7 @@ impl<'a> Expander<'a> {
                             gate: true,
                             parts: g.parts.clone(),
                             pins: None,
+                            continues: false,
                             range: g.range,
                         },
                         Join::Via(via) => Part::Column(*via),
@@ -195,10 +197,12 @@ impl<'a> Expander<'a> {
                         // which a pin between two columns beyond the rail
                         // doesn't take: each is a pin of its own, as before.
                         let continuing = names.iter().any(|n| {
-                            self.graph
-                                .segments
-                                .iter()
-                                .any(|s| s.name == *n && s.continues)
+                            self.continued_segments.contains(n)
+                                || self
+                                    .graph
+                                    .segments
+                                    .iter()
+                                    .any(|s| s.name == *n && s.continues)
                         });
                         if names.len() > 1
                             && !continuing
@@ -359,8 +363,18 @@ impl<'a> Expander<'a> {
                         (Some((_, r, rs)), Some((_, b, bs))) => (r, rs) > (b, bs),
                         _ => true,
                     };
-                    let found =
-                        self.take(None, &of, net, gate, &[], None, range, (0, 0), "the rail");
+                    let found = self.take(
+                        None,
+                        &of,
+                        net,
+                        gate,
+                        &[],
+                        None,
+                        false,
+                        range,
+                        (0, 0),
+                        "the rail",
+                    );
                     for t in &found {
                         self.pin(t);
                         let contact = &t.contact.name;
@@ -686,6 +700,7 @@ impl<'a> Expander<'a> {
                                         gate: false,
                                         parts: Vec::new(),
                                         pins: c.pins.clone(),
+                                        continues: c.continues,
                                         range: c.range,
                                     },
                                     StrapJoin::Gate(g) => Part::Set {
@@ -694,6 +709,7 @@ impl<'a> Expander<'a> {
                                         gate: true,
                                         parts: Vec::new(),
                                         pins: None,
+                                        continues: false,
                                         range: g.range,
                                     },
                                     StrapJoin::Via(via) => Part::Column(*via),
@@ -789,12 +805,31 @@ impl<'a> Expander<'a> {
         let [join] = strap.joins.iter().flat_map(Item::joins).collect::<Vec<_>>()[..] else {
             return None;
         };
-        let (of, net, gate, pins, range) = match join {
-            StrapJoin::Contacts(c) => (c.of, &c.net, false, c.pins.as_ref(), c.range),
-            StrapJoin::Gate(g) => (g.of, &g.net, true, None, g.range),
+        let (of, net, gate, pins, continues, range) = match join {
+            StrapJoin::Contacts(c) => (c.of, &c.net, false, c.pins.as_ref(), c.continues, c.range),
+            StrapJoin::Gate(g) => (g.of, &g.net, true, None, false, g.range),
             _ => return None,
         };
-        let taken = self.take(None, &of, net, gate, &[], pins, range, (0, 0), "the strap");
+        if continues {
+            self.fail(
+                range,
+                "`continues = True` cannot be used on a lone-terminal strap with no outward \
+                 extension",
+            );
+            return Some(None);
+        }
+        let taken = self.take(
+            None,
+            &of,
+            net,
+            gate,
+            &[],
+            pins,
+            false,
+            range,
+            (0, 0),
+            "the strap",
+        );
         let [t] = &taken[..] else {
             return None;
         };
@@ -873,13 +908,31 @@ impl<'a> Expander<'a> {
         let mut seen: BTreeMap<String, (Span, String, Of, bool, bool)> = BTreeMap::new();
         let strap_name = self.strap_name(strap);
         for join in strap.joins.iter().flat_map(Item::joins) {
-            let (of, net, gate, pins, range) = match join {
-                StrapJoin::Contacts(c) => (c.of, c.net.as_str(), false, c.pins.as_ref(), c.range),
-                StrapJoin::Gate(g) => (g.of, g.net.as_str(), true, None, g.range),
+            let (of, net, gate, pins, continues, range) = match join {
+                StrapJoin::Contacts(c) => (
+                    c.of,
+                    c.net.as_str(),
+                    false,
+                    c.pins.as_ref(),
+                    c.continues,
+                    c.range,
+                ),
+                StrapJoin::Gate(g) => (g.of, g.net.as_str(), true, None, false, g.range),
                 _ => continue,
             };
             let key = *keys.entry((of, net, gate)).or_insert(range);
-            let found = self.take(None, &of, net, gate, &[], pins, range, (0, 0), "the strap");
+            let found = self.take(
+                None,
+                &of,
+                net,
+                gate,
+                &[],
+                pins,
+                continues,
+                range,
+                (0, 0),
+                "the strap",
+            );
             let mut kept = Vec::new();
             for t in found {
                 if let Some((_prev_range, prev_set, prev_of, prev_filtered, prev_checked)) =
@@ -1038,12 +1091,57 @@ impl<'a> Expander<'a> {
             }
             for (u, l) in pairs {
                 let (high, low) = (&upper[u], &lower[l]);
+                let strap_end_side = |this: &mut Self, taken: &Taken, end_suffix: &str| {
+                    if taken.continues {
+                        let own = layer_of(taken.contact);
+                        if own != strap.layer {
+                            this.fail(
+                                taken.range,
+                                format!(
+                                    "`continues = True` on {} requires the strap to be on {own}, \
+                                     not {}",
+                                    taken.set, strap.layer
+                                ),
+                            );
+                            return None;
+                        }
+                        let pin_name = format!("{name}/{}.{end_suffix}", taken.contact.name);
+                        let what = format!(
+                            "the pin at the {end_suffix} of one of {}, which the strap {name} \
+                             continues",
+                            taken.set
+                        );
+                        if !this.rail_pin_with_continues(
+                            &pin_name,
+                            &taken.contact.name,
+                            true,
+                            taken.range,
+                            what,
+                        ) {
+                            return None;
+                        }
+                        Some(pin_name)
+                    } else {
+                        this.strap_end(name, &strap.layer, taken)
+                    }
+                };
                 let (Some(top), Some(bottom)) = (
-                    self.strap_end(name, &strap.layer, high),
-                    self.strap_end(name, &strap.layer, low),
+                    strap_end_side(self, high, "bottom_end"),
+                    strap_end_side(self, low, "top_end"),
                 ) else {
                     continue;
                 };
+                if (high.continues || low.continues)
+                    && let Some(width) = strap.width
+                {
+                    self.fail(
+                        strap.range,
+                        format!(
+                            "the strap {name} is {width} nm wide by its own width, but continues \
+                             an offered strip: leave the width out"
+                        ),
+                    );
+                }
                 // Each landing is a point of its row's own, as a strap
                 // beside things takes it: its via, or none where the strap
                 // stands on the contact's own metal, with the contact's
@@ -1085,7 +1183,9 @@ impl<'a> Expander<'a> {
                         low.set, high.set
                     ),
                 );
-                if let Some(width) = strap.width {
+                if high.continues || low.continues {
+                    self.continued_segments.insert(piece.clone());
+                } else if let Some(width) = strap.width {
                     self.size_last(width);
                 }
                 made.push((piece, low.contact.name.clone(), high.contact.name.clone()));

@@ -339,6 +339,19 @@ pub(crate) fn image_words(builder: &mut GlobalsBuilder) {
                         c.name, a.name, b.name
                     )));
                 }
+                if let (Kind::Terminal(ta), Kind::Terminal(tb)) = (&a.kind, &b.kind)
+                    && ta.continues != tb.continues
+                {
+                    return Err(call.fail(format!(
+                        "`attach` pairs `{}` (`continues = {}`) with `{}` (`continues = {}`): \
+                         paired terminals must agree on `continues` so reflecting a segment \
+                         cannot silently lose or invent a continuation",
+                        a.name,
+                        if ta.continues { "True" } else { "False" },
+                        b.name,
+                        if tb.continues { "True" } else { "False" },
+                    )));
+                }
             }
             check_checked_images(&call, transform, &free_axes, (&about.0, &about.1), &attach)?;
             // The copies, each after its parts' (a part's index is below
