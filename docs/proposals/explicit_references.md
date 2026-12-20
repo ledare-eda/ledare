@@ -374,11 +374,12 @@ alongside the default join. The default already omits it.
 
 ### Binding and editing rules
 
-- Bind `contacts` and `gate` at their syntactic owner before existing expansion.
-  Walk through halves, lists, `inner`, `outer`, labels and cut options. A label
-  names the bound occurrence. Reusing the label in a statement cannot rebind it.
-  Reject a free join. Keep net checks on columns, vias, rails and every
-  independently named endpoint. Never search for a suitable net.
+- In a route declaration bind `contacts` and `gate` to the enclosing wire, rail
+  or strap before expansion. Walk through halves, lists, `inner`, `outer`,
+  labels and cut options. A label names the bound occurrence. Reusing the label
+  in a statement cannot rebind it. Reject a join without a route. Keep net
+  checks on columns, vias, rails and every independently named endpoint. Never
+  search for a suitable net.
 - Keep `contact_set(row, net(...))` explicit in all contexts. A script's
   `contacts(row, net(...))` also stays explicit. It returns actual terminals
   before the script may even have decided which wires to build.
@@ -391,6 +392,34 @@ alongside the default join. The default already omits it.
   copied join between unlike rows and a changed `when` that activates a
   different row definition. Adding a cut option must never change how a join
   binds.
+
+### Selecting joins on an existing route
+
+The short form works wherever one route supplies the net. In a strap declaration
+`gate` requests a join. In [`between_joins`](physical_interface_checks.md) it
+identifies an existing join on the named route. Suppose the left half of a row
+has one bias contact facing its gate strap.
+
+```python
+# In straps
+bridge := strap(net("ibias"), contacts(bias), gate(bias)),
+
+# In interface.ports
+expose(port("ibias"), between_joins(
+    bridge, gate(left(bias)), contact_set(left(bias), net("ibias")),
+)),
+```
+
+Resolve the endpoint selections, including `inner` and `outer`, against the
+expanded stops of `bridge`. Its net supplies the net of `gate(left(bias))`.
+Check the explicit contact set and exposed port against that net. Changing the
+port cannot rebind the selection. Require exactly one continuous subrun between
+the selections. Report a missing stop or competing pairs. Reject construction
+options such as `cuts` and `no_end_pads` here.
+
+Test that the selection leaves the route, vias and cut choices unchanged. Also
+test a mirrored row, a second matching pair, a missing gate and an exposure on
+the wrong net.
 
 ## Language inventory
 
@@ -763,10 +792,12 @@ one member. In scripts accept any valid pattern or list even at length one,
 since a generated value and a literal have the same representation. Reject a
 single handle passed directly to `cells` in either language.
 
-Use the existing bound call identity for equality, hashing and placement lookup.
-For `def slice(i)`, `subcell(slice, 1)` and `subcell(slice, i = 1)` must select
-the same member and work as equivalent dictionary keys. A different index
-selects a different cut. Keep the generated name for diagnostics.
+Use the canonical cut name (`Called.name`) after argument binding and default
+elision for equality, hashing and placement lookup within the block. This keeps
+`-0.0` and `0.0` distinct wherever the cut names distinguish them. For
+`def slice(i)`, `subcell(slice, 1)` and `subcell(slice, i = 1)` must select the
+same member and work as equivalent dictionary keys. A different index selects a
+different cut. Keep the generated name for diagnostics.
 
 ### Passing circuit references to private subcells
 
@@ -804,10 +835,15 @@ distinct alternatives for the five kinds, each carrying the canonical spelling.
 Keep existing field numbers and encodings. Let the layout host recognise
 references at binding and reconstruct them at
 [call entry](../../ledare/procedural/run.rs) using the same constructors as the
-script. Keep the shared host independent of layout state. Never evaluate saved
-text as code. Refuse an unknown kind or failed lookup with the call and
-argument, even during replay. An open `member.net` still gives the ordinary
-value `None`.
+script. The shared host stores just the kind and name and delegates lookup to
+the layout host. Never evaluate saved text as code.
+
+Propagate errors through both steps of replay. In `Called::of_part` and
+`plain_of` reject a missing argument value or an absent or unknown oneof kind.
+Only the explicit `none` alternative represents `None`, as for an open
+`member.net`. During allocation in `call_entry`, report a failed reference
+lookup before running the function. Identify the call, argument and any element
+index in both steps.
 
 **Call identity.** Preserve
 [argument binding and cut naming](../../ledare/layout/procedural/calls.rs).
@@ -1041,6 +1077,22 @@ the simulation saves and what an existing capture can supply.
 Accepting it as a different voltage would require a change to the measurement
 model. Accepting it as the terminal would contradict the reference.
 
+**Keep the kind through probe resolution.** The same rule applies to
+`probes = [net("DUT/M1.d")]`. If the schematic names that drain, refuse the
+probe and suggest `pin("DUT/M1.d")`, even when a net has the same spelling. The
+[bench checker](../../ledare/spec/format/check.rs) can check the role and path
+syntax before it has the circuit. Carry each probe's kind, path and source
+location through measurement binding, including inline and altered calls in a
+look. In the [planner](../../ledare/spec/runner/plan.rs) check the kind against
+the fixture's actual circuit before combining requests by path.
+
+Dispatch a `Pin` to `resolve_reading` and a `Net` to `resolve_probe` after
+checking schematic pin precedence. Apply the same rule when constructing a
+[fixture view](../../ledare/spec/runner/lookup.rs). Retire `reads_pin` as a way
+to choose the operation for authored probes. A dot cannot establish what the
+author asked to read. After resolution keep the existing measurement protocol
+and result keys.
+
 **A net in the extracted circuit.** Extraction can split a schematic wire into
 several nets joined by parasitic resistors. Consider a bias wire connected to
 M1's gate. Suppose extraction names one of its pieces `bias.t1`.
@@ -1067,31 +1119,46 @@ is available. Preserve schematic precedence. Refuse `extracted_net` if the
 schematic resolves the path, even if the terminal cannot be read. Refuse a
 missing `pin` even if an extracted net happens to match.
 
-Make the refusal at the first stage that knows the relevant facts.
+**Where to check a look.** Keep the kind until the last operation that needs it.
+Check what the path means on the schematic separately from whether the selected
+simulation or capture can supply its value.
 
 1. The [format check](../../ledare/spec/format/look_check.rs) requires an
    internal voltage path rooted at the fixture's DUT. Reject `extracted_net` for
    a current, a bare fixture net or an activity query. Activities read the
    schematic. Check uses through computed columns too.
-2. The [look check](../../ledare/spec/look/look.rs) knows whether the target
-   uses a postlayout netlist or splices in child netlists. Reject the reference
-   if neither applies. A spliced run still needs the named net in the actual
-   netlist.
-3. For a query that simulates and reads analysis plots, retain the kind through
-   [lowering](../../ledare/spec/runner/lowered.rs). Send internal voltage
-   requests for pins to readings and those for nets, including extracted nets,
-   to saves. Validate schematic names before discarding the distinction between
-   the two kinds of saves. Remove the
-   [planner's fallback](../../ledare/spec/runner/plan.rs) that moves an
-   unrecognised pin reading to saves. Keep existing labels, sorting and
-   deduplication.
-4. Reading a stored test or a bias capture requests no new save. Require the
+2. The [Bazel targets](../../ledare/look.bzl) for checking, listing the plan and
+   writing tables can run independently. A Python reader can build tables
+   directly. Share the [schematic walk](../../ledare/spec/look/look.rs) across
+   all three entry points for test and simulation queries as well as activities.
+   Pass each the target's postlayout and child splicing information. Require a
+   schematic match of the declared kind for `net` and `pin`. For `extracted_net`
+   require both an unresolved schematic path and a target that uses extraction
+   or splices child netlists. A stored binding cannot override these checks.
+3. The [runner](../../ledare/spec/runner/main.rs) can plan a preliminary round
+   on the schematic even for a postlayout look. Use the same schematic checks
+   before [lowering](../../ledare/spec/runner/lowered.rs) merges voltage
+   requests into saves. Never infer the target's extraction policy from that
+   round's `is_extracted`. Leave the existence of an extracted net to the
+   selected netlist or capture. A preliminary check must work without drawing
+   the block.
+4. For analysis plots send pins to readings and both kinds of internal nets to
+   saves. Remove the [planner's fallback](../../ledare/spec/runner/plan.rs) from
+   an unrecognised pin to a save. In
+   [round checks](../../ledare/spec/look/round.rs) and
+   [tables](../../ledare/spec/look/tables.rs) use the validated kind too.
+   Require a pin reading for a pin and a net probe or save for an internal net.
+   Keep existing labels, sorting and deduplication of resolved requests.
+5. Reading a stored test or a bias capture requests no new save. Require the
    corresponding binding and data under the
-   [existing rules](../looks.md#the-bias-point). In particular,
+   [existing rules](../looks.md#the-bias-point). A bias capture holds net
+   voltages. Reject a pin request even if the capture has a net with that
+   spelling. For a net, check the exact path after validating its kind. Thus
    `keep_bias_point = True` can read `v(extracted_net("DUT/XX1.mid"))` if a
    probe or save already bound that exact spelling. If only `DUT/X1/mid` is
    bound, preserve the [capture reader's hint](../../ledare/spec/look/bias.rs)
-   where applicable. Defer this check until the bindings are available.
+   where applicable, spelling the suggestion `v(net("DUT/X1/mid"))`. Defer this
+   check until the bindings are available.
 
 Carry the reference kind with the operation and path from
 [vector expressions](../../ledare/spec/format/expression.rs) through path
@@ -1142,7 +1209,8 @@ helper that never calls the constructor can stay.
    `pin` as variables. Rename those bindings where they would mask constructors.
    Never rename circuit objects to clear such a collision.
 2. **Preserve resolution.** Add a typed source node with span in each front end
-   as needed. Share the spelling checks and kind vocabulary. Lower into the
+   as needed. Share the spelling checks and kind vocabulary. Preserve the kind
+   through all checks and operations that depend on it, then lower to the
    existing circuit, placement and measurement representations. Keep names,
    scope and lookup order. Reject a bad kind even if the spelling happens to
    exist in both namespaces. For `supply = net("VDD")` at a source role, show
@@ -1155,7 +1223,10 @@ helper that never calls the constructor can stay.
    and report it rather than repair a disagreement. Review computed script
    arguments and overloaded operations by hand. Keep each reader, formatter,
    guides, fixtures and examples in sync. Migrate the physical interface
-   spellings once that API is available.
+   spellings once that API is available. Update the
+   [placement examples](physical_interface_examples.md) and
+   [landmark and endpoint checks](physical_interface_checks.md) together,
+   including bound calls for parameterless private subcells.
 4. **Compare before removing old readers.** Compare canonical modules, port
    order, intents, hashes and schematic scenes. Compare resolved joins by owner,
    net, pin, site, via choice and order, followed by placement, layout goldens
@@ -1194,8 +1265,23 @@ is useful for design evaluation and must remain optional.
   and 121 characters. Reject a bare function as a cell and a placed terminal as
   a call argument. Recheck a passed port and group on a private cut. Compare the
   turned tile geometry and connectivity before and after migration, accounting
-  for the new cut names.
-- Check both orders of conflicting look operands. Exercise the
+  for the new cut names. Test corrupt argument records and failed lookups
+  alongside a valid explicit `None`.
+
+### Probe and look regressions
+
+- In a bench, an inline call and an altered call, probe a drain with a
+  same-spelled net. Accept the pin and refuse the net with the pin suggestion.
+  Include a valid internal net and reject `pin("DUT/tail")`.
+- Give conflicting look operands distinct column labels so a duplicate heading
+  cannot mask the error. Check both orders and repeat inside computed columns.
+- Build the check, plan and tables independently. With matching stored data,
+  reject `extracted_net("DUT/X1/mid")` for a schematic net and
+  `net("DUT/XX1.mid")` for an extraction-only name even on a direct table build.
+  Exercise a Python read too.
+- Accept a valid extracted voltage through the preliminary schematic round and
+  the final postlayout run. Also test a spliced child, a schematic-only target
+  and a missing net in the selected extraction. Exercise the
   [capture cases](../../ledare/spec/look/tables_tests.rs) with a probe, a save
   and neither, and confirm the query adds no save itself.
 

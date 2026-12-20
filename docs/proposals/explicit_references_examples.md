@@ -234,7 +234,7 @@ def unit(capacitor, turn, copy = 0):
 def wrap(capacitor, turn):
     tile = subcell(unit, capacitor, turn)
     place_rows([cell("v", tile, turned = 90)])
-    # Forward the tile's ports.
+    # Expose the cut ports using the tile's access sites.
 
 def layout():
     tiles = [
