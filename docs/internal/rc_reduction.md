@@ -1,0 +1,134 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
+# RC reduction experiments
+
+Can a sizing run use the candidate's own extraction, keep the effects of its
+wiring, and finish substantially sooner? The reference for each comparison is
+the full extraction of **the same layout** at the same operating point. A
+smaller netlist is useful only if it saves simulation time and preserves the
+design decisions the measurement supports.
+
+These experiments run separately from block simulation and sign-off. They add no
+circuit form or user setting. The layout, extraction, LVS evidence and planned
+simulations stay intact.
+
+## 2026-12-20 — Shorting small wire resistances
+
+The [reducer](../../ledare/circuit/reduction/reduction.rs) takes a flat module's
+typed cards and port names. The identity control retains the original cards
+exactly. Both experiments visit resistors from smallest to largest, breaking
+ties by the ordered pair of node names, and never join two distinct ports.
+
+- **Threshold** accepts each join up to 10 Ω. A chain of 4 Ω resistors can
+  disappear however long it is.
+- **Bounded** accepts a join if the two groups' existing trees plus the joining
+  resistor total at most 10 Ω. Thus any two nodes in a group have a path of at
+  most 10 Ω between them. Chords cost nothing. On a branched net this can spend
+  the budget on branches that no single path traverses.
+
+The 10 Ω value lets us compare the two rules at a common scale. Neither rule
+bounds the change in resistance along a path through multiple groups, or the
+error in a measurement. Both can move device terminals. A port keeps its name
+and other groups take their first name in lexical order. The reducer returns
+this mapping alongside the cards. It retains all PDK devices and their
+parameters, drops parasitics within groups and sums parallel capacitances
+between groups, including coupling. It leaves parallel resistors between groups
+separate.
+
+### How much of the network disappears?
+
+Run the [census](../../framework_tests/private/reduction/BUILD.bazel) from the
+repository root.
+
+```sh
+timeout -k 60 -s INT 3600 bazel run //framework_tests/private/reduction:census
+```
+
+All 30 runs on the five blocks and two PDKs passed the structural checks,
+including device preservation, port names, resistive connectivity, total
+capacitance per pair of groups and repeatability. The table counts distinct
+nodes, including ports. The last column counts how many distinct nodes at ports
+or device terminals disappear under the threshold rule.
+
+| Block | PDK | Original | Threshold | Bounded | Terminal nodes lost |
+| -- | -- | -: | -: | -: | -: |
+| cdac | gf180mcuD | 96 | 30 | 41 | 42 |
+| cdac | sky130A | 96 | 18 | 34 | 54 |
+| inverter | gf180mcuD | 12 | 9 | 10 | 3 |
+| inverter | sky130A | 12 | 12 | 12 | 0 |
+| ota | gf180mcuD | 84 | 50 | 63 | 20 |
+| ota | sky130A | 111 | 83 | 92 | 1 |
+| power_switch | gf180mcuD | 176 | 98 | 147 | 53 |
+| power_switch | sky130A | 729 | 530 | 559 | 0 |
+| strongarm | gf180mcuD | 112 | 71 | 89 | 23 |
+| strongarm | sky130A | 127 | 107 | 107 | 4 |
+
+For the sky130A power switch, all 199 removed nodes are internal to the wiring.
+For the sky130A CDAC, 54 of 78 are at device terminals. A method that keeps
+every terminal distinct has at most 24 nodes to remove on that array. The
+largest minimum spanning tree of any group under threshold on the power switch
+is 141 Ω. This is the sum of tree edges. It tells us neither the worst path
+resistance nor the switch's on-resistance error.
+
+### Do the comparator decisions change?
+
+Run the
+[transient comparison](../../framework_tests/private/reduction/transient/transient_test.rs)
+explicitly. It is a manual experiment. Its success means that the comparisons
+ran, with no acceptance criterion on timing or accuracy.
+
+```sh
+timeout -k 60 -s INT 1200 bazel test --test_output=all \
+    //framework_tests/private/reduction/transient:transient_test
+```
+
+For each PDK the test takes one StrongARM decision transient from the
+post-layout plan at TT, −40 °C and half-supply common mode. It changes only a
+copy of the DUT cards for each policy. This fixture observes testbench nodes.
+Using a fixture with internal probes or placed child pin readings would require
+handling their node references too.
+
+The four evaluations alternate the sign of a 5 mV differential input. Delay runs
+from the rising clock midpoint to the first half-supply separation of the two
+outputs, interpolated on the solver's time grid. Compare each evaluation with
+the same evaluation on the full extraction.
+
+All candidates gave the same four output signs (+, −, +, −). The last two
+columns give the largest absolute delay difference over the four evaluations.
+The second pass quarters the planned maximum step (12.5 ps on gf180mcuD and 7.5
+ps on sky130A) for **both** the reference and the candidate.
+
+| PDK | Rule | Cards before → after | Planned | Quarter step |
+| -- | -- | -: | -: | -: |
+| gf180mcuD | Threshold | 317 → 228 | 1.135 ps | 1.136 ps |
+| gf180mcuD | Bounded | 317 → 271 | 3.177 ps | 3.174 ps |
+| sky130A | Either | 423 → 363 | 2.429 ps | 2.400 ps |
+
+On gf180mcuD the bounded rule retains more of the wiring yet gives the larger
+error. Its signed errors on the finer grid are −3.174, +1.432, −3.104 and +1.432
+ps. Threshold makes all four decisions about 1.1 ps earlier. Changing the step
+moves the error on any one evaluation by less than 0.05 ps. The polarity
+dependence warrants measuring offset and checking whether the two sides were
+simplified consistently. A delay difference alone does not establish an offset.
+
+For a timing check, add `--runs_per_test=3 --local_test_jobs=1` to the command
+above. In three warm repeats, median compile and solve times at the planned step
+were 148, 129 and 129 ms on gf180mcuD and 1287, 1283 and 1324 ms on sky130A
+(identity, threshold, bounded). These include file I/O and solver startup and
+exclude reduction and waveform analysis. The order was fixed and timings varied
+substantially. These short runs do not establish a speedup.
+
+### What to measure next
+
+- For a switched capacitor array, check driving-point resistance and settling as
+  well as gain. A short can leave the low-frequency charge ratios nearly
+  unchanged while removing the delay.
+- For a comparator, compare opposite drives and find the decision boundary.
+  Check whether using the schematic's symmetry information reduces the error
+  without erasing real layout asymmetry.
+- Include longer transients, reduction time and multiple sizes of the same
+  design before choosing a rule. Track changes in pass or fail, including points
+  near a spec limit.

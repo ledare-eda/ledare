@@ -1,0 +1,56 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare:dependency_test.bzl", "no_target_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
+load("//ledare/circuit:crates.bzl", "circuit_crates")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_visibility = ["//ledare:internal"],
+)
+
+# Read by //ledare/circuit:crates_listed_test.
+exports_files(["BUILD.bazel"])
+
+rust_library(
+    name = "reduction_rust",
+    srcs = [
+        "clusters.rs",
+        "reduction.rs",
+        "reduction_tests.rs",
+    ],
+    crate_name = "rc_reduction",
+    crate_root = "reduction.rs",
+    edition = RUST_EDITION,
+    deps = [
+        "//ledare:literals_rust",
+        "//ledare/circuit:cards_rust",
+        "//ledare/circuit:circuit_rust_proto",
+    ],
+)
+
+rust_test(
+    name = "reduction_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":reduction_rust",
+    edition = RUST_EDITION,
+    deps = ["//ledare/circuit:cards_testing_rust"],
+)
+
+# Keep this last so circuit_crates sees the whole package.
+no_target_test(
+    name = "crates_test",
+    size = "small",
+    forbidden_packages = [
+        "ledare/layout",
+        "ledare/signoff",
+    ],
+    programs = circuit_crates(),
+    why = "The circuit library is below layout and sign-off, which both read it.",
+)
+
+license_check(name = "license_query")
