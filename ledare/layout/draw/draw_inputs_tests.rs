@@ -665,7 +665,7 @@ fn read_subcell_bindings_loads_directory_and_callee_flags_and_rejects_bad_inputs
         draw_arguments::parse(&argv).expect("parsed")
     };
 
-    let subcells = vec![make_subcell("alpha"), make_subcell("beta")];
+    let subcells = vec![make_subcell("alpha"), make_subcell("pair(side=left)")];
 
     // Omitting subcell bindings flags returns an empty map cleanly.
     let empty_args = parse_with(&[]);
@@ -675,9 +675,10 @@ fn read_subcell_bindings_loads_directory_and_callee_flags_and_rejects_bad_inputs
             .is_empty()
     );
 
-    // `--subcell-bindings=<dir>` reads `<dir>/<name>/drawing_bindings.binpb`.
+    // `--subcell-bindings=<dir>` reads `<dir>/<name>/drawing_bindings.binpb`,
+    // including subcell names with keyword arguments containing `=`.
     let bindings_dir = at.join("level_1_bindings");
-    for name in ["alpha", "beta"] {
+    for name in ["alpha", "pair(side=left)"] {
         let dir = bindings_dir.join(name);
         std::fs::create_dir_all(&dir).expect("mkdir");
         std::fs::write(dir.join("drawing_bindings.binpb"), make_bindings(name)).expect("write");
@@ -691,26 +692,45 @@ fn read_subcell_bindings_loads_directory_and_callee_flags_and_rejects_bad_inputs
         "alpha"
     );
     assert_eq!(
-        loaded["beta"].identity.as_option().unwrap().top_cell,
-        "beta"
+        loaded["pair(side=left)"]
+            .identity
+            .as_option()
+            .unwrap()
+            .top_cell,
+        "pair(side=left)"
     );
 
-    // `--callee-bindings=<name>=<path>` loads each named callee.
+    // `--callee-bindings=<name>|<path>` loads each named callee, preserving `=`
+    // inside procedural keyword-argument subcell names.
     let alpha_path = bindings_dir.join("alpha/drawing_bindings.binpb");
-    let beta_path = bindings_dir.join("beta/drawing_bindings.binpb");
-    let callee_a = format!("--callee-bindings=alpha={}", alpha_path.display());
-    let callee_b = format!("--callee-bindings=beta={}", beta_path.display());
-    let callee_args = parse_with(&["--part=outer.binpb", &callee_a, &callee_b]);
+    let kw_path = bindings_dir.join("pair(side=left)/drawing_bindings.binpb");
+    let callee_a = format!("--callee-bindings=alpha|{}", alpha_path.display());
+    let callee_kw = format!("--callee-bindings=pair(side=left)|{}", kw_path.display());
+    let callee_args = parse_with(&["--part=outer.binpb", &callee_a, &callee_kw]);
     let loaded_callees = read_subcell_bindings(&callee_args, &subcells).expect("loaded callees");
     assert_eq!(loaded_callees.len(), 2);
+    assert_eq!(
+        loaded_callees["pair(side=left)"]
+            .identity
+            .as_option()
+            .unwrap()
+            .top_cell,
+        "pair(side=left)"
+    );
 
     // Malformed, unknown callee, and duplicate callee are refused.
-    let bad_fmt = parse_with(&["--part=outer.binpb", "--callee-bindings=missing_equals"]);
+    let bad_fmt = parse_with(&["--part=outer.binpb", "--callee-bindings=missing_bar"]);
     assert!(matches!(
         read_subcell_bindings(&bad_fmt, &subcells),
-        Err(Failure::Refused(ref msg)) if msg.contains("<name>=<drawing_bindings.binpb>")
+        Err(Failure::Refused(ref msg)) if msg.contains("<name>|<drawing_bindings.binpb>")
     ));
-    let unknown = format!("--callee-bindings=gamma={}", alpha_path.display());
+    let old_eq_fmt = format!("--callee-bindings=pair(side=left)={}", kw_path.display());
+    let old_eq_args = parse_with(&["--part=outer.binpb", &old_eq_fmt]);
+    assert!(matches!(
+        read_subcell_bindings(&old_eq_args, &subcells),
+        Err(Failure::Refused(ref msg)) if msg.contains("<name>|<drawing_bindings.binpb>")
+    ));
+    let unknown = format!("--callee-bindings=gamma|{}", alpha_path.display());
     let unknown_args = parse_with(&["--part=outer.binpb", &unknown]);
     assert!(matches!(
         read_subcell_bindings(&unknown_args, &subcells),

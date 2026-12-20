@@ -944,7 +944,7 @@ def drawn_by_program(
                         for path in parts
                     ),
                     *(
-                        f"--callee-bindings={path.parent.name}={below_bindings / path.parent.name / 'drawing_bindings.binpb'}"
+                        f"--callee-bindings={path.parent.name}|{below_bindings / path.parent.name / 'drawing_bindings.binpb'}"
                         for path in parts
                     ),
                     *limit_words(limits),

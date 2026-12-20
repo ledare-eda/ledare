@@ -2119,4 +2119,65 @@ fn validate_drawing_bindings_accepts_consistent_bindings_and_rejects_mismatches(
         matches!(err, InterfaceError::UnsupportedFormatVersion { .. }),
         "{err}"
     );
+
+    // 13. Multiple distinct child_site_keys partitioning one forwarded pin rect
+    // (each contained within pin.rect) pass validation.
+    let mut multi_site = valid.clone();
+    multi_site.forwarded_copies = vec![
+        ForwardedCopy {
+            scope: "X1".to_string(),
+            instance: "X1".to_string(),
+            child_port: "a".to_string(),
+            child_site_key: "north".to_string(),
+            parent_port: "a".to_string(),
+            parent_site_key: String::new(),
+            layer: "m1".to_string(),
+            rect: MessageField::some(proto_rect(Rect::new(1000, 100, 1200, 200))),
+            pin_index: 1,
+            ..Default::default()
+        },
+        ForwardedCopy {
+            scope: "X1".to_string(),
+            instance: "X1".to_string(),
+            child_port: "a".to_string(),
+            child_site_key: "south".to_string(),
+            parent_port: "a".to_string(),
+            parent_site_key: String::new(),
+            layer: "m1".to_string(),
+            rect: MessageField::some(proto_rect(Rect::new(1000, 0, 1200, 100))),
+            pin_index: 1,
+            ..Default::default()
+        },
+    ];
+    validate_drawing_bindings(&multi_site, &tree)
+        .expect("contained multi-site forwarded copies must pass");
+
+    // 14. ForwardedCopy rect extending outside the referenced pin rect is rejected.
+    let mut bad = multi_site.clone();
+    bad.forwarded_copies[0].rect = MessageField::some(proto_rect(Rect::new(1000, 100, 1201, 200)));
+    let err = validate_drawing_bindings(&bad, &tree).unwrap_err();
+    assert!(err.to_string().contains("not contained"), "{err}");
+
+    // 15. Duplicate (pin_index, instance, child_port, child_site_key) is rejected.
+    let mut bad = multi_site.clone();
+    bad.forwarded_copies[1].child_site_key = "north".to_string();
+    let err = validate_drawing_bindings(&bad, &tree).unwrap_err();
+    assert!(
+        err.to_string().contains("duplicate forwarded copy"),
+        "{err}"
+    );
+
+    // 16. Duplicate (port, site_key) in site_backings is rejected.
+    let mut bad = valid.clone();
+    bad.site_backings.push(valid.site_backings[0].clone());
+    let err = validate_drawing_bindings(&bad, &tree).unwrap_err();
+    assert!(err.to_string().contains("duplicate site_backing"), "{err}");
+
+    // 17. Mixing empty site_key with multiple site_backings on one port is rejected.
+    let mut bad = valid.clone();
+    let mut second = valid.site_backings[0].clone();
+    second.site_key = "pin_1".to_string();
+    bad.site_backings.push(second);
+    let err = validate_drawing_bindings(&bad, &tree).unwrap_err();
+    assert!(err.to_string().contains("empty site_key"), "{err}");
 }

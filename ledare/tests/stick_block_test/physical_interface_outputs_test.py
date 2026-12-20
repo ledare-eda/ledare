@@ -495,6 +495,86 @@ class PhysicalInterfaceOutputsTest(unittest.TestCase):
             2,
         )
 
+    def test_drawn_column_source_handles_report_exact_declaration_spans(self) -> None:
+        drawn_db = physical_interface_pb2.DrawingBindings.FromString(
+            _read_rlocation("DRAWN_DRAWING_BINDINGS")
+        )
+        col_locs = {
+            h.handle: (
+                h.location.line,
+                h.location.column,
+                h.location.end_line,
+                h.location.end_column,
+            )
+            for h in drawn_db.source_handles
+            if h.kind == "column"
+        }
+        self.assertEqual(
+            col_locs,
+            {
+                "d_col": (13, 17, 24, 18),
+                "g_col": (25, 17, 25, 91),
+                "s_col": (27, 17, 32, 18),
+            },
+        )
+
+    def test_mim_native_via_pads_and_cuts_are_classified_distinctly_from_wires(
+        self,
+    ) -> None:
+        mim_db_bytes = _read_rlocation("MIM_DRAWING_BINDINGS")
+        mim_cells_bytes = _read_rlocation("MIM_CELLS")
+        _physical_interface.validate_drawing_bindings(mim_db_bytes, mim_cells_bytes)
+
+        mim_db = physical_interface_pb2.DrawingBindings.FromString(mim_db_bytes)
+        contrib_by_idx = {c.shape_index: c for c in mim_db.run_contributions}
+        owner_by_idx = {o.shape_index: o for o in mim_db.layer_ownership}
+
+        # Shapes 82-97 are the native `via4` cuts connecting the MIM bottom plate
+        # (`m4`) up to `m5`, and shape 98 is their mandatory `m5` enclosure pad.
+        for idx in range(82, 98):
+            self.assertEqual(
+                contrib_by_idx[idx].kind,
+                physical_interface_pb2.CONTRIBUTION_VIA_CUT,
+                f"shape {idx}",
+            )
+            self.assertEqual(contrib_by_idx[idx].layer, "via4")
+            self.assertTrue(owner_by_idx[idx].is_via_cut)
+            self.assertFalse(owner_by_idx[idx].is_via_pad)
+            self.assertTrue(owner_by_idx[idx].via_name)
+
+        self.assertEqual(
+            contrib_by_idx[98].kind,
+            physical_interface_pb2.CONTRIBUTION_VIA_PAD,
+        )
+        self.assertEqual(contrib_by_idx[98].layer, "m5")
+        self.assertTrue(owner_by_idx[98].is_via_pad)
+        self.assertFalse(owner_by_idx[98].is_via_cut)
+        self.assertTrue(owner_by_idx[98].via_name)
+        self.assertEqual(owner_by_idx[98].via_name, owner_by_idx[82].via_name)
+
+        # The MIM top-plate `m5` contact pad (shape 80) is also a native via pad,
+        # whereas the substrate tap `m1` rail (shape 16) and lowered routing
+        # columns/straps (shapes 101-104) remain wires.
+        self.assertEqual(
+            contrib_by_idx[80].kind,
+            physical_interface_pb2.CONTRIBUTION_VIA_PAD,
+        )
+        self.assertTrue(owner_by_idx[80].is_via_pad)
+        self.assertTrue(owner_by_idx[80].via_name)
+
+        self.assertEqual(
+            contrib_by_idx[16].kind,
+            physical_interface_pb2.CONTRIBUTION_WIRE,
+        )
+        self.assertFalse(owner_by_idx[16].is_via_pad)
+        for idx in (101, 102, 103, 104):
+            self.assertEqual(
+                contrib_by_idx[idx].kind,
+                physical_interface_pb2.CONTRIBUTION_WIRE,
+                f"shape {idx}",
+            )
+            self.assertFalse(owner_by_idx[idx].is_via_pad)
+
 
 if __name__ == "__main__":
     unittest.main()

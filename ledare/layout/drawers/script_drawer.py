@@ -108,7 +108,7 @@ def drawn_by_program(
                 for path in parts
             ]
             callee_bindings = [
-                f"--callee-bindings={path.parent.name}={below_bindings / path.parent.name / 'drawing_bindings.binpb'}"
+                f"--callee-bindings={path.parent.name}|{below_bindings / path.parent.name / 'drawing_bindings.binpb'}"
                 for path in parts
             ]
             part = part_pb2.Part.FromString((at / "part.binpb").read_bytes())

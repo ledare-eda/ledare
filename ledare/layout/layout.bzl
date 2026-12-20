@@ -492,8 +492,8 @@ def _called(subcell):
     return ["--callee=%s|%s" % (p.path, c.path) for p, c in zip(subcell.parts, subcell.cells)]
 
 def _called_bindings(subcell):
-    """A `--callee-bindings=<name>=<path>` for each subcell that `subcell` calls."""
-    return ["--callee-bindings=%s=%s" % (name, b.path) for name, b in zip(subcell.callees, subcell.bindings)]
+    """A `--callee-bindings=<name>|<path>` for each subcell that `subcell` calls."""
+    return ["--callee-bindings=%s|%s" % (name, b.path) for name, b in zip(subcell.callees, subcell.bindings)]
 
 def _diagram_subcell(template_ctx, subcell, chain, output_directories, tools, additional_inputs):
     """The rows, the expansion and the drawing of a diagram's subcell.

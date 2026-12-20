@@ -750,8 +750,9 @@ fn subcells_of(directory: &OsStr, cells: &OsStr) -> Result<Vec<Subcell>, Failure
 
 /// Reads optional subcell `DrawingBindings` supplied via `--subcell-bindings`
 /// (directory containing `<subcell_name>/drawing_bindings.binpb` for each
-/// level-1 subcell) or `--callee-bindings=<name>=<path>` (repeatable for
-/// nested subcells).
+/// level-1 subcell) or `--callee-bindings=<name>|<path>` (repeatable for
+/// nested subcells; `|` matches `--callee` because procedural subcell names
+/// with keyword arguments contain `=`).
 ///
 /// Returns an empty map when neither flag is supplied so callers and direct
 /// unit tests that omit subcell bindings remain compatible.
@@ -772,21 +773,12 @@ pub fn read_subcell_bindings(
         return Ok(found);
     }
     for arg in arguments.all("--callee-bindings") {
-        let bytes = arg.as_bytes();
-        let Some(eq) = bytes.iter().position(|&b| b == b'=') else {
+        let Some((name_bytes, path_bytes)) = barred(arg.as_bytes()) else {
             return Err(Failure::Refused(format!(
-                "--callee-bindings={}: give <name>=<drawing_bindings.binpb>",
+                "--callee-bindings={}: give <name>|<drawing_bindings.binpb>",
                 arg.to_string_lossy()
             )));
         };
-        let name_bytes = &bytes[..eq];
-        let path_bytes = &bytes[eq + 1..];
-        if name_bytes.is_empty() || path_bytes.is_empty() {
-            return Err(Failure::Refused(format!(
-                "--callee-bindings={}: give <name>=<drawing_bindings.binpb>",
-                arg.to_string_lossy()
-            )));
-        }
         let name = std::str::from_utf8(name_bytes)
             .map_err(|_| Failure::Unread("--callee-bindings name is not UTF-8".to_string()))?;
         if !known.contains(name) {

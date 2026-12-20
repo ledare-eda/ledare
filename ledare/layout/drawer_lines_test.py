@@ -130,13 +130,15 @@ class ChildrenGivenTest(unittest.TestCase):
             "draw",
             "--subcell-bindings=bazel-out/bin/pkg/level_1_bindings",
             "--drawing-bindings=bazel-out/bin/pkg/block_drawing_bindings.binpb",
-            "--callee-bindings=inner=bazel-out/bin/pkg/level_2_bindings/inner/drawing_bindings.binpb",
+            "--callee-bindings=inner|bazel-out/bin/pkg/level_2_bindings/inner/drawing_bindings.binpb",
+            "--callee-bindings=pair(side=left)|bazel-out/bin/pkg/level_2_bindings/pair(side=left)/drawing_bindings.binpb",
         ]
         in_process = [
             "draw",
             "--subcell-bindings=/tmp/work/level_1_bindings",
             "--drawing-bindings=/tmp/work/drawn/drawing_bindings.binpb",
-            "--callee-bindings=inner=/tmp/work/level_2_bindings/inner/drawing_bindings.binpb",
+            "--callee-bindings=inner|/tmp/work/level_2_bindings/inner/drawing_bindings.binpb",
+            "--callee-bindings=pair(side=left)|/tmp/work/level_2_bindings/pair(side=left)/drawing_bindings.binpb",
         ]
         self.assertEqual(normal(built), normal(in_process))
         self.assertEqual(
@@ -146,6 +148,7 @@ class ChildrenGivenTest(unittest.TestCase):
                 "--subcell-bindings",
                 "--drawing-bindings",
                 "--callee-bindings=inner",
+                "--callee-bindings=pair(side=left)",
             ],
         )
 

@@ -2002,6 +2002,8 @@ pub fn validate_drawing_bindings(
         )?;
     }
 
+    let mut seen_forwarded: HashSet<(u32, &str, &str, &str)> =
+        HashSet::with_capacity(bindings.forwarded_copies.len());
     for (i, fwd) in bindings.forwarded_copies.iter().enumerate() {
         let ctx = format!("forwarded_copies[{i}]");
         if fwd.instance.is_empty() {
@@ -2017,6 +2019,18 @@ pub fn validate_drawing_bindings(
         if fwd.parent_port.is_empty() {
             return Err(InterfaceError::Malformed(format!(
                 "{ctx}: parent_port must be non-empty"
+            )));
+        }
+        if !seen_forwarded.insert((
+            fwd.pin_index,
+            fwd.instance.as_str(),
+            fwd.child_port.as_str(),
+            fwd.child_site_key.as_str(),
+        )) {
+            return Err(InterfaceError::Malformed(format!(
+                "{ctx}: duplicate forwarded copy for (pin_index={}, instance={:?}, \
+                 child_port={:?}, child_site_key={:?})",
+                fwd.pin_index, fwd.instance, fwd.child_port, fwd.child_site_key
             )));
         }
         let expected_rect = check_proto_rect(fwd.rect.as_option(), &ctx)?;
@@ -2041,9 +2055,9 @@ pub fn validate_drawing_bindings(
                 fwd.pin_index, fwd.layer, pin.layer
             )));
         }
-        if actual_rect != expected_rect {
+        if !actual_rect.contains(&expected_rect) {
             return Err(InterfaceError::Malformed(format!(
-                "{ctx}: pin_index {} rect {expected_rect} does not match cell pin rect \
+                "{ctx}: pin_index {} rect {expected_rect} is not contained within cell pin rect \
                  {actual_rect}",
                 fwd.pin_index
             )));
@@ -2056,6 +2070,9 @@ pub fn validate_drawing_bindings(
         }
     }
 
+    let mut seen_site_backings: HashSet<(&str, &str)> =
+        HashSet::with_capacity(bindings.site_backings.len());
+    let mut port_backing_counts: HashMap<&str, (usize, bool)> = HashMap::new();
     for (i, backing) in bindings.site_backings.iter().enumerate() {
         let ctx = format!("site_backings[{i}] ({})", backing.port);
         if backing.port.is_empty() {
@@ -2063,7 +2080,26 @@ pub fn validate_drawing_bindings(
                 "site_backings[{i}]: port must be non-empty"
             )));
         }
+        if !seen_site_backings.insert((backing.port.as_str(), backing.site_key.as_str())) {
+            return Err(InterfaceError::Malformed(format!(
+                "{ctx}: duplicate site_backing for (port={:?}, site_key={:?})",
+                backing.port, backing.site_key
+            )));
+        }
+        let entry = port_backing_counts
+            .entry(backing.port.as_str())
+            .or_insert((0, false));
+        entry.0 += 1;
+        if backing.site_key.is_empty() {
+            entry.1 = true;
+        }
+        let mut seen_pins: HashSet<u32> = HashSet::with_capacity(backing.pin_indices.len());
         for &pin_index in &backing.pin_indices {
+            if !seen_pins.insert(pin_index) {
+                return Err(InterfaceError::Malformed(format!(
+                    "{ctx}: duplicate pin_index {pin_index}"
+                )));
+            }
             let Some(pin) = geom.pins.get(pin_index as usize) else {
                 return Err(InterfaceError::Malformed(format!(
                     "{ctx}: pin_index {pin_index} out of bounds (cell has {} pins)",
@@ -2116,6 +2152,14 @@ pub fn validate_drawing_bindings(
                     ep.weight
                 )));
             }
+        }
+    }
+    for (port, (count, has_empty_key)) in port_backing_counts {
+        if count > 1 && has_empty_key {
+            return Err(InterfaceError::Malformed(format!(
+                "site_backings for port {port:?}: cannot combine an empty site_key with multiple \
+                 site backings ({count})"
+            )));
         }
     }
 

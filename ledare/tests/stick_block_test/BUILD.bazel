@@ -2517,6 +2517,7 @@ layout_output_files(
     )
     for block in (
         "drawn",
+        "mim",
         "checked_leaf",
         "checked_parent",
         "checked_parent_variant_child",
@@ -2812,6 +2813,8 @@ py_test(
         ":grandparent_drawn_gf180mcuD_drawing_bindings",
         ":grandparent_drawn_gf180mcuD_interface_candidate",
         ":grandparent_drawn_gf180mcuD_interface_report",
+        ":mim_gf180mcuD_cells.binpb",
+        ":mim_gf180mcuD_drawing_bindings",
     ],
     env = {
         "DRAWN_CELLS": "$(rlocationpath :drawn_gf180mcuD_cells.binpb)",
@@ -2830,6 +2833,8 @@ py_test(
         "LEAF_REPORT": "$(rlocationpath :checked_leaf_gf180mcuD_interface_report)",
         "LEAF_VARIANT_IDENTITY": "$(rlocationpath :checked_leaf_variant_gf180mcuD_interface_identity)",
         "LEAF_VARIANT_INTERFACE": "$(rlocationpath :checked_leaf_variant_gf180mcuD_physical_interface)",
+        "MIM_CELLS": "$(rlocationpath :mim_gf180mcuD_cells.binpb)",
+        "MIM_DRAWING_BINDINGS": "$(rlocationpath :mim_gf180mcuD_drawing_bindings)",
         "PARENT_BINDINGS": "$(rlocationpath :checked_parent_gf180mcuD_bindings.binpb)",
         "PARENT_CELLS": "$(rlocationpath :checked_parent_gf180mcuD_cells.binpb)",
         "PARENT_DRAWING_BINDINGS": "$(rlocationpath :checked_parent_gf180mcuD_drawing_bindings)",

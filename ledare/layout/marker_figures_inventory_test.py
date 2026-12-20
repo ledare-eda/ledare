@@ -154,6 +154,10 @@ INVENTORY: dict[str, InventoryEntry] = {
         view="base view (fill exclusion layer min_space_nm only)",
         reads=frozenset({("dynamic_layer_dim",)}),
     ),
+    "ledare/layout/draw/finishing_records.rs": InventoryEntry(
+        view="base view (interconnect conductors/cuts only; native via-pad classification)",
+        reads=frozenset({("dynamic_enclosure", "*", "*"), ("dynamic_width",)}),
+    ),
     "ledare/layout/draw/finishing_techniques.rs": InventoryEntry(
         view="class of each stated row's first transistor, read row by row "
         "(`techniques::unmarked_sharing`)",

@@ -74,6 +74,28 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
             ),
             "expected CONTRIBUTION_FORWARDED_COPY entries for forwarded vss pins",
         )
+        # Multi-pin `vss` preserves distinct per-pin `SiteBacking` entries
+        # (`pin_0`, `pin_1`) while single-pin `in`/`out` keep `site_key=""`.
+        backings_by_key = {(sb.port, sb.site_key): sb for sb in db.site_backings}
+        self.assertEqual(
+            [(sb.port, sb.site_key) for sb in db.site_backings],
+            [("in", ""), ("out", ""), ("vss", "pin_0"), ("vss", "pin_1")],
+        )
+        pin0 = backings_by_key[("vss", "pin_0")]
+        pin1 = backings_by_key[("vss", "pin_1")]
+        self.assertEqual(len(pin0.pin_indices), 1)
+        self.assertEqual(len(pin1.pin_indices), 1)
+        self.assertNotEqual(list(pin0.pin_indices), list(pin1.pin_indices))
+        self.assertTrue(set(pin0.shape_indices).isdisjoint(set(pin1.shape_indices)))
+        self.assertTrue(
+            set(pin0.contribution_ids).isdisjoint(set(pin1.contribution_ids))
+        )
+        self.assertEqual(len(pin0.extraction_points), 1)
+        self.assertEqual(len(pin1.extraction_points), 1)
+        self.assertNotEqual(
+            (pin0.extraction_points[0].x_nm, pin0.extraction_points[0].y_nm),
+            (pin1.extraction_points[0].x_nm, pin1.extraction_points[0].y_nm),
+        )
 
     def test_procedural_nested_subcells_flatten_scopes_ids_and_indices(self) -> None:
         db_bytes = _read_rlocation("NESTED_BINDINGS")
@@ -98,6 +120,52 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
             any("/" in h.scope for h in db.source_handles),
             "expected nested source handles after subcell flattening",
         )
+
+    def test_procedural_nested_keyword_arg_subcells_emit_valid_drawing_bindings(
+        self,
+    ) -> None:
+        db_bytes = _read_rlocation("NESTED_KW_BINDINGS")
+        cells_bytes = _read_rlocation("NESTED_KW_CELLS")
+        _physical_interface.validate_drawing_bindings(db_bytes, cells_bytes)
+
+        db = physical_interface_pb2.DrawingBindings.FromString(db_bytes)
+        self.assertEqual(db.format_version, 1)
+        expected_scope = "outer/pair(side=left)"
+        self.assertTrue(
+            any(c.scope == expected_scope for c in db.run_contributions),
+            f"expected scope {expected_scope!r} in run_contributions, got: "
+            f"{sorted({c.scope for c in db.run_contributions})}",
+        )
+        self.assertTrue(
+            any(
+                t.scope == expected_scope
+                and t.piece_id.startswith(f"{expected_scope}/")
+                for t in db.terminal_pieces
+            ),
+            f"expected terminal pieces in {expected_scope!r}",
+        )
+        self.assertTrue(
+            any(h.scope == expected_scope for h in db.source_handles),
+            f"expected source handles in {expected_scope!r}",
+        )
+
+    def test_turned_subcell_preserves_transformed_extraction_point_parity(self) -> None:
+        db_bytes = _read_rlocation("TURNED_BINDINGS")
+        cells_bytes = _read_rlocation("TURNED_CELLS")
+        _physical_interface.validate_drawing_bindings(db_bytes, cells_bytes)
+
+        db = physical_interface_pb2.DrawingBindings.FromString(db_bytes)
+        outn_backings = [sb for sb in db.site_backings if sb.port == "outn"]
+        self.assertEqual(len(outn_backings), 1)
+        self.assertEqual(outn_backings[0].site_key, "")
+        self.assertEqual(len(outn_backings[0].extraction_points), 1)
+        ep = outn_backings[0].extraction_points[0]
+        # Under 180-degree rotation + (0, 3645) translation on the odd-height
+        # `outn` pin, transforming child-local (-2400, 587) gives (2400, 3058)
+        # rather than the recomputed parent midpoint (2400, 3057).
+        self.assertEqual(ep.layer, "m3")
+        self.assertEqual((ep.x_nm, ep.y_nm), (2400, 3058))
+        self.assertEqual(ep.weight, 1.0)
 
 
 if __name__ == "__main__":
