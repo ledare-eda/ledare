@@ -62,6 +62,7 @@ py_library(
         "//ledare/layout:cells",
         "//ledare/layout:child_cells",
         "//ledare/layout:errors",
+        "//ledare/layout:physical_interface_py_pb2",
         "//ledare/layout/model:part_py_pb2",
         "//ledare/layout/routing/lowering",
         "//ledare/layout/routing/lowering:lowering_py_pb2",

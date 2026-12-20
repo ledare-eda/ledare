@@ -64,8 +64,16 @@ fn a_subcells_callees_are_given_a_part_and_cells_each_with_its_part_alone() {
     assert_eq!(
         found.callees,
         [
-            ("b/part.binpb".to_string(), "b/cells.binpb".to_string()),
-            ("a/part.binpb".to_string(), "a/cells.binpb".to_string()),
+            (
+                "b/part.binpb".to_string(),
+                "b/cells.binpb".to_string(),
+                None
+            ),
+            (
+                "a/part.binpb".to_string(),
+                "a/cells.binpb".to_string(),
+                None
+            ),
         ]
     );
     assert!(!found.flags.contains_key("--callee"));
@@ -80,9 +88,23 @@ fn a_subcells_callees_are_given_a_part_and_cells_each_with_its_part_alone() {
     assert_eq!(
         with(&["--part=outer.binpb", "--callee=a/part.binpb"]),
         Err(
-            "--callee=a/part.binpb: give a callee's part and its cells, --callee=<part>|<cells>"
+            "--callee=a/part.binpb: give a callee's part and its cells, --callee=<part>|<cells> or \
+             --callee=<part>|<cells>|<interface>"
                 .to_string()
         )
+    );
+    let with_iface = with(&[
+        "--part=outer.binpb",
+        "--callee=a/part.binpb|a/cells.binpb|a/interface.binpb",
+    ])
+    .expect("three-part callee with interface");
+    assert_eq!(
+        with_iface.callees,
+        [(
+            "a/part.binpb".to_string(),
+            "a/cells.binpb".to_string(),
+            Some("a/interface.binpb".to_string()),
+        )]
     );
     assert!(
         with(&["--part=outer.binpb", "--subcells=d", "--subcell-cells=c"])

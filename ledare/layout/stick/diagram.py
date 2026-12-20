@@ -82,7 +82,7 @@ from google.protobuf import descriptor_pb2, message_factory, text_format
 from google.protobuf.message import Message
 
 from ledare.circuit.net_images import images
-from ledare.layout import cell_pb2, child_cells
+from ledare.layout import cell_pb2, child_cells, physical_interface_pb2
 from ledare.layout.errors import LayoutError
 from ledare.layout.model import part_pb2
 from ledare.layout.routing.lowering import lowering_pb2
@@ -484,39 +484,51 @@ def called_parts(directory: Path, parts: Path) -> None:
         (copy / "part.binpb").write_bytes((at / "part.binpb").read_bytes())
 
 
+def _optional_interface(path: Path) -> physical_interface_pb2.PhysicalInterface | None:
+    """Decodes an optional subcell `PhysicalInterface` file (empty means None)."""
+    data = path.read_bytes()
+    if not data:
+        return None
+    return physical_interface_pb2.PhysicalInterface.FromString(data)
+
+
 def callees(arguments: Sequence[str]) -> list[placement_pb2.Subcell]:
     """The subcells that a subcell calls, as `--callee` arguments give them
-    to its drawing, each "<part.binpb>|<cells.binpb>", its part, as the front
-    end wrote it at the level below the caller's (`level_<k>/<def>/`), and the
-    cells that its own drawing drew, sorted by name, as `place_rows` reads
-    them and the rows' placement's request carries them
-    (`PlaceRequest.subcells`). A ValueError for an argument of no part or no
-    cells."""
+    to its drawing, each "<part.binpb>|<cells.binpb>" or
+    "<part.binpb>|<cells.binpb>|<interface.binpb>", its part, as the front
+    end wrote it at the level below the caller's (`level_<k>/<def>/`), the
+    cells that its own drawing drew, and its optional checked interface,
+    sorted by name, as `place_rows` reads them and the rows' placement's
+    request carries them (`PlaceRequest.subcells`). A ValueError for an
+    argument of no part or no cells."""
     found: list[placement_pb2.Subcell] = []
     for argument in arguments:
-        part, bar, cells = argument.partition("|")
-        if not bar or not part or not cells:
+        parts = argument.split("|")
+        if len(parts) not in (2, 3) or not all(parts):
             raise ValueError(
                 f"--callee={argument}: give a callee's part and its cells, "
                 "<part>|<cells>"
             )
-        found.append(
-            placement_pb2.Subcell(
-                part=part_pb2.Part.FromString(Path(part).read_bytes()),
-                cells=cell_pb2.Library.FromString(Path(cells).read_bytes()),
-            )
+        part_path, cells_path = parts[0], parts[1]
+        iface = _optional_interface(Path(parts[2])) if len(parts) == 3 else None
+        entry = placement_pb2.Subcell(
+            part=part_pb2.Part.FromString(Path(part_path).read_bytes()),
+            cells=cell_pb2.Library.FromString(Path(cells_path).read_bytes()),
         )
+        if iface is not None:
+            entry.interface.CopyFrom(iface)
+        found.append(entry)
     return sorted(found, key=lambda s: s.part.name)
 
 
 def subcells(directory: Path, cells: Path) -> list[placement_pb2.Subcell]:
     """The subcells that `stick_declarations` wrote in `directory`
     (`--subcells`), each of `level_1/<def>/`, its part (`part.binpb`), with
-    the cells that its own drawing drew, `cells`' `<def>/cells.binpb`,
-    sorted by name, as `place_rows` reads them (`--subcells`,
-    `--subcell-cells`) and the rows' placement's request carries them
-    (`PlaceRequest.subcells`): none where `level_1` isn't there, as the
-    build gives no directory for a level that no subcell reaches. A
+    the cells that its own drawing drew, `cells`' `<def>/cells.binpb`, and
+    optional `<def>/interface.binpb`, sorted by name, as `place_rows` reads
+    them (`--subcells`, `--subcell-cells`) and the rows' placement's request
+    carries them (`PlaceRequest.subcells`): none where `level_1` isn't there,
+    as the build gives no directory for a level that no subcell reaches. A
     ValueError for a part not named after its directory."""
     level = directory / "level_1"
     if not level.is_dir():
@@ -528,10 +540,15 @@ def subcells(directory: Path, cells: Path) -> list[placement_pb2.Subcell]:
             raise ValueError(
                 f"{at}: the part of {part.name!r}, in {at.name}'s directory"
             )
-        library = cell_pb2.Library.FromString(
-            (cells / at.name / "cells.binpb").read_bytes()
-        )
-        found.append(placement_pb2.Subcell(part=part, cells=library))
+        cell_dir = cells / at.name
+        library = cell_pb2.Library.FromString((cell_dir / "cells.binpb").read_bytes())
+        entry = placement_pb2.Subcell(part=part, cells=library)
+        iface_path = cell_dir / "interface.binpb"
+        if iface_path.is_file():
+            iface = _optional_interface(iface_path)
+            if iface is not None:
+                entry.interface.CopyFrom(iface)
+        found.append(entry)
     return sorted(found, key=lambda s: s.part.name)
 
 

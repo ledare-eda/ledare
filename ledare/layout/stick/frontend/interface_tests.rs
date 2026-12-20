@@ -2148,3 +2148,360 @@ layout(
         "expected duplicate-label diagnostic for `vp`, got: {errs:?}"
     );
 }
+
+#[test]
+fn forward_forward_group_and_private_subcell_interface_static_checks_and_formatting() {
+    use crate::facts::{InstancePortGroups, InstancePortMember};
+    use crate::variant::PortBody as VariantPortBody;
+    use circuit_rust_proto::ledare::Port as ProtoPort;
+
+    // Facts with a direct schematic child `XD` that has a port group `bits` (`b0`, `b1`, `b2`),
+    // plus `vdd` and `vss`, and a second child `X2` on internal net `mid`.
+    let mut facts = simple_facts(
+        &["out_b0", "out_b1", "out_b2", "vdd", "vss"],
+        &[
+            (
+                "XD",
+                &[
+                    ("b0", "out_b0"),
+                    ("b1", "out_b1"),
+                    ("b2", "out_b2"),
+                    ("mid", "internal_mid"),
+                    ("vdd", "vdd"),
+                    ("vss", "vss"),
+                ],
+            ),
+            (
+                "X2",
+                &[("a", "internal_mid"), ("vdd", "vdd"), ("vss", "vss")],
+            ),
+        ],
+    );
+    facts.instance_port_groups.insert(
+        "XD".into(),
+        InstancePortGroups {
+            child_module: "dac".into(),
+            groups: Some(vec![(
+                "bits".into(),
+                vec![
+                    InstancePortMember {
+                        port_index: 0,
+                        port: ProtoPort {
+                            name: "b0".into(),
+                            group: "bits".into(),
+                            ..Default::default()
+                        },
+                        net: Some("out_b0".into()),
+                        pin: "XD.b0".into(),
+                    },
+                    InstancePortMember {
+                        port_index: 1,
+                        port: ProtoPort {
+                            name: "b1".into(),
+                            group: "bits".into(),
+                            ..Default::default()
+                        },
+                        net: Some("out_b1".into()),
+                        pin: "XD.b1".into(),
+                    },
+                    InstancePortMember {
+                        port_index: 2,
+                        port: ProtoPort {
+                            name: "b2".into(),
+                            group: "bits".into(),
+                            ..Default::default()
+                        },
+                        net: Some("out_b2".into()),
+                        pin: "XD.b2".into(),
+                    },
+                ],
+            )]),
+        },
+    );
+
+    // 1. Canonical formatter round-trips `forward(...)` and `forward_group(..., without = [...])`,
+    //    and two nested private cuts (`outer -> mid_sub -> inner_sub`) with whole forwards,
+    //    explicit `optional_sites`, `only_sites`/`without_sites`, and `landmark_of(row, ...)` resolve cleanly.
+    let nested_ok = r#"def inner_sub():
+    return layout(
+        interface = interface(
+            ports = [
+                forward_group("XD", "bits", without = ["b2"]),
+                port("out_b2", b2_col),
+                port("internal_mid", mid_col),
+                forward("XD.vdd"),
+                port("vss", sites = {"main": vss_col, "aux": vss_aux}, optional_sites = ["aux"]),
+            ],
+            landmarks = {"mid_line": midline(mid_col)},
+        ),
+        frames = [
+            frame(
+                columns = [
+                    left_end(r_xd),
+                    b2_col := column("out_b2", to = "top"),
+                    mid_col := column("internal_mid", to = "top"),
+                    vss_col := column("vss", to = "bottom"),
+                    vss_aux := column("vss", to = "top"),
+                    right_end(r_xd),
+                ],
+                rows = [
+                    r_xd := cells(
+                        "XD",
+                        above = [
+                            t_b2 := track(wire("out_b2", contacts(r_xd, "out_b2"), b2_col, layer = "m4")),
+                            t_mid := track(wire("internal_mid", contacts(r_xd, "internal_mid"), mid_col, layer = "m4")),
+                            t_vss := track(wire("vss", contacts(r_xd, "vss"), vss_col, vss_aux, layer = "m4")),
+                        ],
+                    ),
+                ],
+            ),
+        ],
+    )
+
+def mid_sub():
+    return layout(
+        interface = interface(
+            ports = [
+                forward_group("XD", "bits", without = ["b2"]),
+                port("out_b2", contact_set(r_in, "out_b2")),
+                port("internal_mid", contact_set(r_in, "internal_mid")),
+                forward("XD.vdd"),
+                port("vss", contact_set(r_in, "vss", only_sites = ["main"])),
+            ],
+            landmarks = {"mid_ref": landmark_of(r_in, "mid_line")},
+        ),
+        frames = [
+            frame(
+                columns = [
+                    left_end(r_in),
+                    right_end(r_in),
+                ],
+                rows = [
+                    r_in := cells(
+                        inner_sub(),
+                        above = [
+                            t_vdd_tap := track(wire("vdd", contacts(r_in, "vdd"), layer = "m4", to = "left")),
+                            t_vss_tap := track(wire("vss", contacts(r_in, "vss", only_sites = ["main"]), layer = "m4", to = "left")),
+                        ],
+                    ),
+                ],
+            ),
+        ],
+    )
+
+layout(
+    interface = interface(
+        ports = [
+            forward_group("XD", "bits", without = ["b2"]),
+            port("out_b2", contact_set(r_mid, "out_b2")),
+            forward("XD.vdd"),
+            port("vss", contact_set(r_mid, "vss")),
+        ],
+        landmarks = {"top_ref": landmark_of(r_mid, "mid_ref")},
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(r_mid, r_x2),
+                right_end(r_mid, r_x2),
+            ],
+            rows = [
+                r_mid := cells(mid_sub()),
+                r_x2 := cells(
+                    "X2",
+                    above = [
+                        t_x2_mid := track(wire("internal_mid", contacts(r_x2, "internal_mid"), layer = "m4")),
+                    ],
+                ),
+            ],
+        ),
+    ],
+)
+"#;
+    let doc = read(nested_ok, &test_schema()).expect("nested_ok parses");
+    let printed = print(&doc);
+    assert!(printed.contains("forward_group(\"XD\", \"bits\", without = [\"b2\"])"));
+    assert!(printed.contains("forward(\"XD.vdd\")"));
+    let doc2 = read(&printed, &test_schema()).expect("printed nested_ok parses back");
+    assert_eq!(print(&doc2), printed);
+
+    let resolved = resolve_text(nested_ok, &facts)
+        .unwrap_or_else(|e| panic!("valid nested private subcells with forwards must pass: {e:?}"));
+    let iface = resolved.interface.as_ref().expect("resolved interface");
+    let fwd_names: Vec<(&str, bool)> = iface
+        .ports
+        .iter()
+        .map(|p| {
+            (
+                p.name.as_str(),
+                matches!(p.body, VariantPortBody::Forward { .. }),
+            )
+        })
+        .collect();
+    assert_eq!(
+        fwd_names,
+        vec![
+            ("out_b0", true),
+            ("out_b1", true),
+            ("out_b2", false),
+            ("vdd", true),
+            ("vss", false),
+        ]
+    );
+
+    // 2. Private subcell rejects `requires_from_parent`.
+    let bad_priv_req = nested_ok.replace(
+        "landmarks = {\"mid_line\": midline(mid_col)},",
+        "landmarks = {\"mid_line\": midline(mid_col)},\n            requires_from_parent = [connect(\"vss\", all_sites = True)],",
+    );
+    let err = resolve_text(&bad_priv_req, &facts)
+        .expect_err("private subcell requires_from_parent must fail")
+        .join("\n");
+    assert!(err.contains("requires_from_parent"), "{err}");
+
+    // 3. Private subcell rejects marking every site optional.
+    let bad_all_opt = nested_ok.replace(
+        "optional_sites = [\"aux\"]",
+        "optional_sites = [\"main\", \"aux\"]",
+    );
+    let err = resolve_text(&bad_all_opt, &facts)
+        .expect_err("all-optional private port must fail")
+        .join("\n");
+    assert!(err.contains("every site as optional"), "{err}");
+
+    // 4. Broken forward chain: `forward_group("XD", "bits")` without excluding rewritten `b2`
+    //    fails naming intervening private subcell `inner_sub`, its explicit `port("out_b2", ...)`,
+    //    and suggesting `without = ["b2"]`.
+    let broken_group = nested_ok.replace(
+        "forward_group(\"XD\", \"bits\", without = [\"b2\"]),\n                port(\"out_b2\", contact_set(r_in, \"out_b2\")),",
+        "forward_group(\"XD\", \"bits\"),",
+    );
+    let err = resolve_text(&broken_group, &facts)
+        .expect_err("broken forward_group chain must fail")
+        .join("\n");
+    assert!(
+        err.contains("inner_sub")
+            && err.contains("breaks the whole-forward chain")
+            && err.contains("without = [\"b2\"]"),
+        "{err}"
+    );
+
+    // 5. Broken forward chain on single `forward("XD.vss")` fails naming intervening `inner_sub`,
+    //    site keys `"main"`, `"aux"`, and suggesting `contact_set`.
+    let broken_single = nested_ok.replace(
+        "port(\"vss\", contact_set(r_in, \"vss\", only_sites = [\"main\"])),",
+        "forward(\"XD.vss\"),",
+    );
+    let err = resolve_text(&broken_single, &facts)
+        .expect_err("broken single forward chain must fail")
+        .join("\n");
+    assert!(
+        err.contains("inner_sub")
+            && err.contains("\"main\"")
+            && err.contains("\"aux\"")
+            && err.contains("contact_set"),
+        "{err}"
+    );
+
+    // 6. Reaching through private subcell with `site("XD.vdd")` or `landmark_of("XD", ...)` is rejected
+    //    naming intervening private subcell and row.
+    let reach_site = nested_ok.replace(
+        "forward(\"XD.vdd\"),\n                port(\"vss\", contact_set(r_in, \"vss\", only_sites = [\"main\"])),",
+        "port(\"vdd\", site(\"XD.vdd\")),\n                port(\"vss\", contact_set(r_in, \"vss\", only_sites = [\"main\"])),",
+    );
+    let err = resolve_text(&reach_site, &facts)
+        .expect_err("site() reaching through private subcell must fail")
+        .join("\n");
+    assert!(
+        err.contains("cannot reach through private subcell `inner_sub`") && err.contains("`r_in`"),
+        "{err}"
+    );
+
+    let reach_lm = nested_ok.replace(
+        "landmark_of(r_in, \"mid_line\")",
+        "landmark_of(\"XD\", \"mid_line\")",
+    );
+    let err = resolve_text(&reach_lm, &facts)
+        .expect_err("landmark_of() reaching through private subcell must fail")
+        .join("\n");
+    assert!(
+        err.contains("cannot reach through private subcell `inner_sub`")
+            && err.contains("`r_in`")
+            && err.contains("\"mid_line\""),
+        "{err}"
+    );
+
+    // 7. Duplicate destinations name BOTH sources regardless of declaration order (group member vs explicit port).
+    let dup_a = nested_ok.replace(
+        "forward_group(\"XD\", \"bits\", without = [\"b2\"]),\n            port(\"out_b2\", contact_set(r_mid, \"out_b2\")),",
+        "forward_group(\"XD\", \"bits\", without = [\"b2\"]),\n            port(\"out_b0\", contact_set(r_mid, \"out_b0\")),\n            port(\"out_b2\", contact_set(r_mid, \"out_b2\")),",
+    );
+    let err_a = resolve_text(&dup_a, &facts)
+        .expect_err("group then port duplicate must fail")
+        .join("\n");
+    assert!(
+        err_a.contains("\"out_b0\"")
+            && err_a.contains("forward_group(\"XD\", \"bits\")")
+            && err_a.contains("port(\"out_b0\", ...)"),
+        "{err_a}"
+    );
+
+    let dup_b = nested_ok.replace(
+        "forward_group(\"XD\", \"bits\", without = [\"b2\"]),\n            port(\"out_b2\", contact_set(r_mid, \"out_b2\")),",
+        "port(\"out_b0\", contact_set(r_mid, \"out_b0\")),\n            forward_group(\"XD\", \"bits\", without = [\"b2\"]),\n            port(\"out_b2\", contact_set(r_mid, \"out_b2\")),",
+    );
+    let err_b = resolve_text(&dup_b, &facts)
+        .expect_err("port then group duplicate must fail")
+        .join("\n");
+    assert!(
+        err_b.contains("\"out_b0\"")
+            && err_b.contains("forward_group(\"XD\", \"bits\")")
+            && err_b.contains("port(\"out_b0\", ...)"),
+        "{err_b}"
+    );
+
+    // 8. Internal destination rejected (`forward("XD.mid")` at block scope targets `internal_mid`).
+    let internal_fwd = nested_ok.replace(
+        "forward(\"XD.vdd\"),\n            port(\"vss\", contact_set(r_mid, \"vss\")),",
+        "forward(\"XD.vdd\"),\n            forward(\"XD.mid\"),\n            port(\"vss\", contact_set(r_mid, \"vss\")),",
+    );
+    let err = resolve_text(&internal_fwd, &facts)
+        .expect_err("forwarding internal net must fail")
+        .join("\n");
+    assert!(err.contains("internal_mid"), "{err}");
+
+    // 9. Attaching local `connect(...)` to a forwarded port at block scope is rejected.
+    let bad_connect = nested_ok.replace(
+        "landmarks = {\"top_ref\": landmark_of(r_mid, \"mid_ref\")},",
+        "landmarks = {\"top_ref\": landmark_of(r_mid, \"mid_ref\")},\n        requires_from_parent = [connect(\"vdd\", all_sites = True)],",
+    );
+    let err = resolve_text(&bad_connect, &facts)
+        .expect_err("connect on forwarded port must fail")
+        .join("\n");
+    assert!(
+        err.contains("forwarded port") && err.contains("XD.vdd"),
+        "{err}"
+    );
+
+    // 10. Halves on private subcell row are rejected, and `only` on private row is rejected with hint.
+    let bad_half = nested_ok.replace(
+        "contacts(r_in, \"vss\", only_sites = [\"main\"])",
+        "contacts(left(r_in), \"vss\")",
+    );
+    let err = resolve_text(&bad_half, &facts)
+        .expect_err("half of private subcell row must fail")
+        .join("\n");
+    assert!(err.contains("no halves"), "{err}");
+
+    let bad_only = nested_ok.replace(
+        "contacts(r_in, \"vss\", only_sites = [\"main\"])",
+        "contacts(r_in, \"vss\", only = [\"XD.vss\"])",
+    );
+    let err = resolve_text(&bad_only, &facts)
+        .expect_err("only on private subcell row must fail")
+        .join("\n");
+    assert!(
+        err.contains("not a subcell's row") && err.contains("only_sites"),
+        "{err}"
+    );
+}

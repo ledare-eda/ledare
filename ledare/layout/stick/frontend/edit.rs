@@ -1395,12 +1395,14 @@ fn rename(document: &mut Document, from: &str, to: &str) {
         }
     }
     if let Some(iface) = &mut document.layout.interface {
-        for port in &mut iface.ports {
-            match &mut port.body {
-                PortBody::Single(access) => rename_access(access, from, to),
-                PortBody::Sites { sites, .. } => {
-                    for (_, access) in sites {
-                        rename_access(access, from, to);
+        for entry in &mut iface.ports {
+            if let PortEntry::Port(port) = entry {
+                match &mut port.body {
+                    PortBody::Single(access) => rename_access(access, from, to),
+                    PortBody::Sites { sites, .. } => {
+                        for (_, access) in sites {
+                            rename_access(access, from, to);
+                        }
                     }
                 }
             }
@@ -1689,14 +1691,16 @@ fn merge(
         }
     }
     if let Some(iface) = &document.layout.interface {
-        for port in &iface.ports {
-            match &port.body {
-                PortBody::Single(access) => {
-                    check_merge_access(access, upper, lower, &mut diagnostics);
-                }
-                PortBody::Sites { sites, .. } => {
-                    for (_, access) in sites {
+        for entry in &iface.ports {
+            if let PortEntry::Port(port) = entry {
+                match &port.body {
+                    PortBody::Single(access) => {
                         check_merge_access(access, upper, lower, &mut diagnostics);
+                    }
+                    PortBody::Sites { sites, .. } => {
+                        for (_, access) in sites {
+                            check_merge_access(access, upper, lower, &mut diagnostics);
+                        }
                     }
                 }
             }
@@ -1927,14 +1931,24 @@ fn split(
         }
     }
     if let Some(iface) = &mut after.layout.interface {
-        for port in &mut iface.ports {
-            match &mut port.body {
-                PortBody::Single(access) => {
-                    split_access(access, wires, order, new, name, new_label, &mut diagnostics);
-                }
-                PortBody::Sites { sites, .. } => {
-                    for (_, access) in sites {
+        for entry in &mut iface.ports {
+            if let PortEntry::Port(port) = entry {
+                match &mut port.body {
+                    PortBody::Single(access) => {
                         split_access(access, wires, order, new, name, new_label, &mut diagnostics);
+                    }
+                    PortBody::Sites { sites, .. } => {
+                        for (_, access) in sites {
+                            split_access(
+                                access,
+                                wires,
+                                order,
+                                new,
+                                name,
+                                new_label,
+                                &mut diagnostics,
+                            );
+                        }
                     }
                 }
             }

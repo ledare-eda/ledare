@@ -91,9 +91,9 @@ def mapped(line: list[str], found: runfiles.Runfiles) -> list[str]:
                 first, _, second = value.rpartition("|")
                 words.append(f"{flag}={located(first, found)}|{located(second, found)}")
             else:
-                # A callee's at its first `|`, its two paths.
-                first, _, second = value.partition("|")
-                words.append(f"{flag}={located(first, found)}|{located(second, found)}")
+                # A callee's paths: `<part>|<cells>` or `<part>|<cells>|<interface>`.
+                segments = [located(part, found) for part in value.split("|")]
+                words.append(f"{flag}={'|'.join(segments)}")
         else:
             words.append(f"{flag}={located(value, found)}")
     return words

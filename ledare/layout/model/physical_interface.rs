@@ -2601,6 +2601,69 @@ pub struct AuthoredPortPolicyInput<'a, S> {
     pub connects: &'a [AuthoredConnect<S>],
 }
 
+/// Validates `sites` and `optional_sites` on an explicit private subcell port
+/// before placement.
+///
+/// Enforces:
+/// - Non-empty `sites`.
+/// - Every entry of `optional_sites` is distinct and names a declared site key.
+/// - At least one site remains in the default selection (cannot mark all sites
+///   optional).
+///
+/// Private subcell ports do not author `connect(...)` policies; `optional_sites`
+/// controls bulk `contacts(row, net)` selection at this private cut alone.
+pub fn check_private_port_optional_sites<S: Copy>(
+    port: &str,
+    port_source: S,
+    sites: &[String],
+    optional_sites: &[String],
+) -> Vec<(S, String)> {
+    let mut errors = Vec::new();
+    if sites.is_empty() {
+        errors.push((
+            port_source,
+            format!("port `{port}` must declare at least one site in `sites`"),
+        ));
+        return errors;
+    }
+    let known: BTreeSet<&str> = sites.iter().map(String::as_str).collect();
+    let available_list: String = sites
+        .iter()
+        .map(|s| format!("{s:?}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let mut opt_set: BTreeSet<&str> = BTreeSet::new();
+    let mut structural_error = false;
+    for opt in optional_sites {
+        if !known.contains(opt.as_str()) {
+            errors.push((
+                port_source,
+                format!(
+                    "port `{port}` `optional_sites` names unknown site {opt:?} (available sites: \
+                     {available_list})"
+                ),
+            ));
+            structural_error = true;
+        } else if !opt_set.insert(opt.as_str()) {
+            errors.push((
+                port_source,
+                format!("port `{port}` `optional_sites` lists {opt:?} more than once"),
+            ));
+            structural_error = true;
+        }
+    }
+    if !structural_error && opt_set.len() == known.len() {
+        errors.push((
+            port_source,
+            format!(
+                "port `{port}` marks every site as optional ({available_list}): at least one site \
+                 must remain in the default selection"
+            ),
+        ));
+    }
+    errors
+}
+
 /// Validates authored `connect(...)` requirements and `optional_sites` for one
 /// block port by site name before placement.
 ///

@@ -677,6 +677,7 @@ mod _placement {
         child_bindings: Vec<ChildBindingArg>,
         part: Option<Vec<u8>>,
         subcells: Vec<(Vec<u8>, Vec<u8>)>,
+        subcell_interfaces: Vec<Option<Vec<u8>>>,
     }
 
     fn named(name: &str, bytes: &[u8]) -> rows_step::Named {
@@ -714,11 +715,17 @@ mod _placement {
             &self,
         ) -> Box<dyn Iterator<Item = Result<rows_step::Called, rows_placing::Failed>> + '_>
         {
-            Box::new(self.subcells.iter().map(|(part, cells)| {
+            Box::new(self.subcells.iter().enumerate().map(|(k, (part, cells))| {
+                let interface = self
+                    .subcell_interfaces
+                    .get(k)
+                    .and_then(|opt| opt.as_ref())
+                    .map(|b| Ok(named("a subcell's physical interface", b)));
                 Ok(rows_step::Called {
                     at: None,
                     part: Ok(named("a subcell's part", part)),
                     cells: Ok(named("a subcell's cells", cells)),
+                    interface,
                 })
             }))
         }
@@ -775,6 +782,7 @@ mod _placement {
     #[pyo3(signature = (
         script, block, message, descriptors, parameters, circuit, pdk, declarations,
         statements, cells, part, subcells, bindings=None, child_bindings=Vec::new(),
+        subcell_interfaces=Vec::new(),
     ))]
     #[allow(clippy::too_many_arguments)]
     fn placed_rows<'py>(
@@ -793,6 +801,7 @@ mod _placement {
         subcells: Vec<(Vec<u8>, Vec<u8>)>,
         bindings: Option<Vec<u8>>,
         child_bindings: Vec<ChildBindingArg>,
+        subcell_interfaces: Vec<Option<Vec<u8>>>,
     ) -> DrawerRows<'py> {
         use rows_step::Parts;
         let drawer = Drawer {
@@ -814,6 +823,7 @@ mod _placement {
             child_bindings,
             part,
             subcells,
+            subcell_interfaces,
         };
         let found = py.detach(|| rows_step::placed(&drawer));
         match found {

@@ -350,27 +350,30 @@ def _subcells_of(directory, level):
     return found
 
 def _cells_of(directory):
-    """The cells that each subcell's drawing drew in `directory`, by its def.
+    """The cells and optional checked interfaces of each subcell in `directory`.
 
     `directory` is a level's `cells`, as a `map_directory` template sees it,
-    and holds each def's `<def>/cells.binpb`.
+    and holds each def's `<def>/cells.binpb` and `<def>/interface.binpb`.
 
     Args:
       directory: The template's input directory, or None for the level
         below the deepest, which draws nothing.
 
     Returns:
-      A dict from each def's name to its cells' File.
+      A pair `(cells, interfaces)`, each a dict from a def's name to its File.
     """
     if directory == None:
-        return {}
-    found = {}
+        return {}, {}
+    cells = {}
+    interfaces = {}
     lead = directory.directory.path + "/"
     for file in directory.children:
         name, _, rest = file.path[len(lead):].partition("/")
         if rest == "cells.binpb":
-            found[name] = file
-    return found
+            cells[name] = file
+        elif rest == "interface.binpb":
+            interfaces[name] = file
+    return cells, interfaces
 
 def _subcells_level(template_ctx, *, input_directories, output_directories, tools, additional_inputs, additional_params):
     """The chain of each subcell of a level, a `map_directory` template's.
@@ -422,11 +425,11 @@ def _subcells_level(template_ctx, *, input_directories, output_directories, tool
     level = additional_params["level"]
     chain = json.decode(additional_params["chain"])
     below = _subcells_of(input_directories["subcells"], level + 1)
-    below_cells = _cells_of(input_directories.get("below"))
+    below_cells, below_interfaces = _cells_of(input_directories.get("below"))
     lines = []
     for name, files in sorted(_subcells_of(input_directories["subcells"], level).items()):
         callees = sorted([f.removeprefix("call.") for f in files if f.startswith("call.")])
-        missing = [c for c in callees if c not in below or c not in below_cells]
+        missing = [c for c in callees if c not in below or c not in below_cells or c not in below_interfaces]
         if missing:
             # The front end and the plan write each callee at the level
             # below its caller's, and refuse a call deeper than the block's
@@ -439,6 +442,7 @@ def _subcells_level(template_ctx, *, input_directories, output_directories, tool
             callees = callees,
             parts = [below[c]["part.binpb"] for c in callees],
             cells = [below_cells[c] for c in callees],
+            interfaces = [below_interfaces[c] for c in callees],
         )
         if chain["script"]:
             drawn = _script_subcell(template_ctx, subcell, chain, output_directories, tools, additional_inputs)
@@ -458,8 +462,8 @@ def _subcells_level(template_ctx, *, input_directories, output_directories, tool
 def _called(subcell):
     """A `--callee` for each subcell that `subcell` calls.
 
-    Each its part and its cells, as the steps that place their cells take
-    them.
+    Each its part, its cells, and its optional checked interface file, as the
+    steps that place their cells take them.
 
     Args:
       subcell: The subcell, as `_subcells_level` gives it.
@@ -467,7 +471,10 @@ def _called(subcell):
     Returns:
       The arguments.
     """
-    return ["--callee=%s|%s" % (p.path, c.path) for p, c in zip(subcell.parts, subcell.cells)]
+    return [
+        "--callee=%s|%s|%s" % (p.path, c.path, i.path)
+        for p, c, i in zip(subcell.parts, subcell.cells, subcell.interfaces)
+    ]
 
 def _diagram_subcell(template_ctx, subcell, chain, output_directories, tools, additional_inputs):
     """The rows, the expansion and the drawing of a diagram's subcell.
@@ -496,6 +503,7 @@ def _diagram_subcell(template_ctx, subcell, chain, output_directories, tools, ad
     children = additional_inputs["children"]
     parts = subcell.parts
     cells_of_callees = subcell.cells
+    interfaces_of_callees = subcell.interfaces
     called = _called(subcell)
     source = subcell.files["source.stk"]
     declarations = subcell.files["declarations.binpb"]
@@ -506,7 +514,7 @@ def _diagram_subcell(template_ctx, subcell, chain, output_directories, tools, ad
     rows = template_ctx.declare_file(name + "/rows.binpb", directory = output_directories["work"])
     template_ctx.run(
         executable = tools["place_rows"],
-        inputs = depset([declarations, statements, part] + parts + cells_of_callees, transitive = [variant, children]),
+        inputs = depset([declarations, statements, part] + parts + cells_of_callees + interfaces_of_callees, transitive = [variant, children]),
         outputs = [rows],
         arguments = chain["rows"] + [
             # The block's diagram, named, never read: its name is in what
@@ -538,6 +546,7 @@ def _diagram_subcell(template_ctx, subcell, chain, output_directories, tools, ad
         progress_message = "Expanding the subcell %s of %%{label} on its rows" % name,
     )
     cells = template_ctx.declare_file(name + "/cells.binpb", directory = output_directories["cells"])
+    interface = template_ctx.declare_file(name + "/interface.binpb", directory = output_directories["cells"])
     drawing = template_ctx.declare_file(name + "/drawing.binpb", directory = output_directories["drawings"])
 
     # A directory of its own, which no step reads, as the block's
@@ -551,20 +560,21 @@ def _diagram_subcell(template_ctx, subcell, chain, output_directories, tools, ad
         "--rows=" + rows.path,
         "--expanded=" + expanded.path,
         "--cells=" + cells.path,
+        "--subcell-interface-out=" + interface.path,
         "--drawing=" + drawing.path,
         "--choices=" + choices.path,
         "--drawing-bindings=" + drawing_bindings.path,
     ] + called
     template_ctx.run(
         executable = tools["draw"],
-        inputs = depset([source, declarations, statements, rows, expanded, part] + parts + cells_of_callees, transitive = [variant, children]),
-        outputs = [cells, drawing, choices, drawing_bindings],
+        inputs = depset([source, declarations, statements, rows, expanded, part] + parts + cells_of_callees + interfaces_of_callees, transitive = [variant, children]),
+        outputs = [cells, interface, drawing, choices, drawing_bindings],
         arguments = arguments,
         progress_message = "Drawing the subcell %s of %%{label} from its stick diagram" % name,
     )
     return struct(
         arguments = arguments,
-        outputs = ["--cells=" + cells.path, "--drawing=" + drawing.path, "--choices=" + choices.path, "--drawing-bindings=" + drawing_bindings.path],
+        outputs = ["--cells=" + cells.path, "--subcell-interface-out=" + interface.path, "--drawing=" + drawing.path, "--choices=" + choices.path, "--drawing-bindings=" + drawing_bindings.path],
     )
 
 def _written_line(template_ctx, tools, lines, name, drawn):
@@ -634,7 +644,7 @@ def _script_subcell(template_ctx, subcell, chain, output_directories, tools, add
         executable = tools["script_layout"],
         # The script whole, as its function may read any of the top level's
         # values, and the children's cells, which its rows of cells place.
-        inputs = depset([part] + subcell.parts + subcell.cells, transitive = [variant, children]),
+        inputs = depset([part] + subcell.parts + subcell.cells + subcell.interfaces, transitive = [variant, children]),
         outputs = [declarations, statements, rows, expanded, text],
         arguments = chain["host"] + [
             "--part=" + part.path,
@@ -647,6 +657,7 @@ def _script_subcell(template_ctx, subcell, chain, output_directories, tools, add
         progress_message = "Evaluating the subcell %s of the procedural layout of %%{label}" % name,
     )
     cells = template_ctx.declare_file(name + "/cells.binpb", directory = output_directories["cells"])
+    interface = template_ctx.declare_file(name + "/interface.binpb", directory = output_directories["cells"])
     drawing = template_ctx.declare_file(name + "/drawing.binpb", directory = output_directories["drawings"])
     drawing_bindings = template_ctx.declare_file(name + "/drawing_bindings.binpb", directory = output_directories["bindings"])
     arguments = ["draw"] + chain["draw"] + chain["children"] + [
@@ -656,19 +667,20 @@ def _script_subcell(template_ctx, subcell, chain, output_directories, tools, add
         "--rows=" + rows.path,
         "--expanded=" + expanded.path,
         "--cells=" + cells.path,
+        "--subcell-interface-out=" + interface.path,
         "--drawing=" + drawing.path,
         "--drawing-bindings=" + drawing_bindings.path,
     ] + called
     template_ctx.run(
         executable = tools["draw"],
-        inputs = depset([declarations, statements, rows, expanded, part] + subcell.parts + subcell.cells, transitive = [variant, children]),
-        outputs = [cells, drawing, drawing_bindings],
+        inputs = depset([declarations, statements, rows, expanded, part] + subcell.parts + subcell.cells + subcell.interfaces, transitive = [variant, children]),
+        outputs = [cells, interface, drawing, drawing_bindings],
         arguments = arguments,
         progress_message = "Drawing the subcell %s of %%{label} from its procedural layout" % name,
     )
     return struct(
         arguments = arguments,
-        outputs = ["--cells=" + cells.path, "--drawing=" + drawing.path, "--drawing-bindings=" + drawing_bindings.path],
+        outputs = ["--cells=" + cells.path, "--subcell-interface-out=" + interface.path, "--drawing=" + drawing.path, "--drawing-bindings=" + drawing_bindings.path],
     )
 
 def _subcell_levels(ctx, prefix, depth, subcells, chain, tools, variant, cells):

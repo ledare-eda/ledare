@@ -79,6 +79,7 @@ _FILES = frozenset(
         "--subcell-cells",
         "--gds",
         "--cells",
+        "--subcell-interface-out",
         "--drawing",
         "--drawing-bindings",
         "--drawn-circuit",

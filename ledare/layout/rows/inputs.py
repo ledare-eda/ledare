@@ -136,6 +136,7 @@ def placed_rows(
     subcells: Sequence[tuple[bytes, bytes]] = (),
     bindings: bytes | None = None,
     child_bindings: Sequence[tuple[str, str, bytes | None, bytes | None]] = (),
+    subcell_interfaces: Sequence[bytes | None] = (),
 ) -> RowsPlaced | RowsRefusal:
     """The rows that a drawer places of place_rows' inputs, each as its
     message's bytes, of a procedural layout where `script`, whose rows a
@@ -144,9 +145,9 @@ def placed_rows(
     name, the descriptor set of the block's protos and the parameters in
     binary, the schematic's circuit, the PDK's descriptor, the rows'
     declarations and statements, the children's cells, a subcell's part,
-    and the subcells that the rows of cells place, each its part and cells:
-    the rows placed (`RowsPlaced`), or why they can't be placed
-    (`RowsRefusal`)."""
+    and the subcells that the rows of cells place, each its part, cells,
+    and optional private interface: the rows placed (`RowsPlaced`), or why
+    they can't be placed (`RowsRefusal`)."""
     found, refusal = _placement.placed_rows(
         script,
         block,
@@ -162,6 +163,7 @@ def placed_rows(
         list(subcells),
         bindings,
         list(child_bindings),
+        list(subcell_interfaces),
     )
     if refusal is not None:
         kind, error_class, words, subcell = refusal

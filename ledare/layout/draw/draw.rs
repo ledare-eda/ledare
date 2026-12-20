@@ -277,6 +277,7 @@ fn main() -> ExitCode {
     // against the finished cell before emitting outputs.
     let authored_interface_bytes: Option<Vec<u8>> = if expanded.authored_interface.is_set()
         || arguments.get("--authored-interface-out").is_some()
+        || arguments.get("--subcell-interface-out").is_some()
     {
         let outline = match finished_outline(checked.written.as_ref()) {
             Ok(outline) => outline,
@@ -337,6 +338,13 @@ fn main() -> ExitCode {
     if let Some(path) = arguments.get("--authored-interface-out")
         && let Some(bytes) = authored_interface_bytes.as_deref()
     {
+        let wrote = files_written(&arguments, Stage::FILES, path, bytes);
+        if wrote != ExitCode::SUCCESS {
+            return wrote;
+        }
+    }
+    if let Some(path) = arguments.get("--subcell-interface-out") {
+        let bytes = authored_interface_bytes.as_deref().unwrap_or(&[]);
         let wrote = files_written(&arguments, Stage::FILES, path, bytes);
         if wrote != ExitCode::SUCCESS {
             return wrote;

@@ -1302,6 +1302,7 @@ fn subcell_twice_axis_y_propagated_and_transformed_across_orientations() {
             axis: false,
             paired: false,
             member: false,
+            interface: None,
         },
     );
     let empty_subcells = BTreeMap::new();
@@ -2214,5 +2215,292 @@ fn extreme_landmark_coordinate_returns_placement_diagnostic_instead_of_panicking
     assert!(
         msg.contains("high") && msg.contains("coordinate limit"),
         "expected landmark coordinate limit diagnostic, got: {msg}"
+    );
+}
+
+#[test]
+fn private_subcell_interface_projects_is_subcell_whole_forward_origins_and_landmarks() {
+    use physical_interface_rust_proto::ledare::{
+        Requirement, SiteOrigin, WholeForwardRequirement, requirement,
+    };
+
+    let t = tech("gf180mcuD");
+    let outline = Rect::new(0, 0, 4000, 3000);
+    let lib = make_child_cell(
+        "sub_cell",
+        "gf180mcuD",
+        outline,
+        &[
+            ("vdd", "m3", Rect::new(100, 200, 900, 500)),
+            ("vss", "m3", Rect::new(100, 1000, 900, 1400)),
+        ],
+    );
+    let vss_reg = Region::from_rects([
+        Rect::new(100, 1000, 400, 1400),
+        Rect::new(400, 1000, 900, 1150),
+    ])
+    .unwrap();
+    let sub_iface = PhysicalInterface {
+        format_version: physical_interface::FORMAT_VERSION,
+        semantics_version: physical_interface::SEMANTICS_VERSION,
+        outline: MessageField::some(rect_msg(0, 0, 4000, 3000)),
+        ports: vec![
+            InterfacePort {
+                name: "vdd".into(),
+                single_unnamed_site: false,
+                sites: vec![
+                    Site {
+                        key: "main".into(),
+                        layer: "m3".into(),
+                        region: MessageField::some(
+                            Region::from_rects([Rect::new(100, 200, 500, 500)])
+                                .unwrap()
+                                .to_proto(),
+                        ),
+                        straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                        optional_site: false,
+                        ..Default::default()
+                    },
+                    Site {
+                        key: "aux".into(),
+                        layer: "m3".into(),
+                        region: MessageField::some(
+                            Region::from_rects([Rect::new(600, 200, 900, 500)])
+                                .unwrap()
+                                .to_proto(),
+                        ),
+                        straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                        optional_site: true,
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            },
+            InterfacePort {
+                name: "vss".into(),
+                single_unnamed_site: true,
+                sites: vec![Site {
+                    key: String::new(),
+                    layer: "m3".into(),
+                    region: MessageField::some(vss_reg.to_proto()),
+                    straight_orientation: EnumValue::from(Axis::AXIS_UNSPECIFIED),
+                    designated: MessageField::some(DesignatedConductor {
+                        orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+                        x0: 100,
+                        y0: 1000,
+                        x1: 400,
+                        y1: 1400,
+                        ..Default::default()
+                    }),
+                    origins: vec![SiteOrigin {
+                        instance: "XD".into(),
+                        port: "vss".into(),
+                        site_key: String::new(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        landmarks: vec![Landmark {
+            name: "mid".into(),
+            axis: EnumValue::from(Axis::AXIS_HORIZONTAL),
+            coordinate_quarter_nm: 6000,
+            ..Default::default()
+        }],
+        requirements: vec![Requirement {
+            port: "vss".into(),
+            kind: Some(requirement::Kind::WholeForward(Box::new(
+                WholeForwardRequirement {
+                    instance: "XD".into(),
+                    child_port: "vss".into(),
+                    site_keys: vec![String::new()],
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let mut cells_map = BTreeMap::new();
+    cells_map.insert("sub_cell".into(), lib);
+    let mut subcells_map = BTreeMap::new();
+    subcells_map.insert(
+        "sub_cell".into(),
+        instances::Subcell {
+            ports: ["vdd".into(), "vss".into()].into_iter().collect(),
+            axis: false,
+            paired: false,
+            member: false,
+            interface: Some(sub_iface),
+        },
+    );
+    let mos_devices = crate::fixtures::nmos(t.pdk(), &[("M1", "vss", "g1", "d1", 1)]);
+    let grounds: Grounds = ["vss".to_string()].into_iter().collect();
+    let empty_res = BTreeMap::new();
+    let empty_cap = BTreeMap::new();
+    let empty_dio = BTreeMap::new();
+    let empty_diff = BTreeSet::new();
+    let mut sub_mods = BTreeMap::new();
+    sub_mods.insert(
+        "sub_cell".into(),
+        Module {
+            name: "sub_cell".into(),
+            ports: vec![
+                Port {
+                    name: "vdd".into(),
+                    ..Default::default()
+                },
+                Port {
+                    name: "vss".into(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+    );
+    let mut sub_insts = BTreeMap::new();
+    sub_insts.insert(
+        "sub_cell".into(),
+        Instance {
+            name: "sub_cell".into(),
+            module: "sub_cell".into(),
+            connections: vec![
+                Connection {
+                    port: "vdd".into(),
+                    net: "vdd".into(),
+                    ..Default::default()
+                },
+                Connection {
+                    port: "vss".into(),
+                    net: "vss".into(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+    );
+    let empty_matched = BTreeSet::new();
+    let empty_untaken = BTreeMap::new();
+    let empty_uncontacted = crate::uncontacted::Circuit::default();
+    let empty_units = BTreeMap::new();
+    let given = Given {
+        tech: &t,
+        least: LeastRows::default(),
+        devices: &mos_devices,
+        grounds: &grounds,
+        resistors: &empty_res,
+        capacitors: &empty_cap,
+        diodes: &empty_dio,
+        children: Children {
+            instances: &sub_insts,
+            cells: &cells_map,
+            differing: &empty_diff,
+            modules: &sub_mods,
+            subcells: &subcells_map,
+            child_interfaces: None,
+        },
+        matched: &empty_matched,
+        current: &[],
+        single: &[],
+        single_at: &[],
+        untaken: &empty_untaken,
+        uncontacted: &empty_uncontacted,
+        script: false,
+        rows: (0, 0),
+        fill_groups: &[],
+        units: &empty_units,
+    };
+    let frame = Frame {
+        name: "f0".into(),
+        rows: vec![Native::Instances(Instances {
+            left: vec!["sub_cell".into()],
+            right: None,
+            name: "s_row".into(),
+            mirrored: Default::default(),
+            turned: Default::default(),
+            source: None,
+        })],
+        gaps: vec![],
+        images: vec![],
+    };
+    let mut tap_vss = Taps::on("vss");
+    tap_vss.name = "t_vss".into();
+    let frame_side = Frame {
+        name: "f1".into(),
+        rows: vec![
+            Native::Cell(crate::fixtures::transistors(
+                "M1",
+                "n_dummy",
+                crate::fixtures::sd("up"),
+            )),
+            Native::Cell(CellRow::Taps(tap_vss)),
+        ],
+        gaps: vec![StatedGap::Nm(200)],
+        images: vec![],
+    };
+    let placed = place_frames_linked(
+        &given,
+        &[Some(frame), Some(frame_side)],
+        &[StatedGap::AtLeast(0)],
+        &Value::Str("bottom".into()),
+        &[],
+        &[],
+        None,
+        None,
+        &[],
+        &[],
+    )
+    .expect("private subcell row placement must succeed");
+    let row = &placed.rows[0];
+    assert_eq!(row.placed_instances.len(), 1);
+    let pi = &row.placed_instances[0];
+    assert_eq!(pi.instance, "sub_cell");
+    assert!(pi.is_subcell);
+    assert_eq!(pi.landmarks.len(), 1);
+    assert_eq!(pi.landmarks[0].name, "mid");
+    assert_eq!(pi.ports.len(), 2);
+
+    let vdd_port = pi.ports.iter().find(|p| p.name == "vdd").expect("vdd port");
+    assert!(!vdd_port.single_unnamed_site);
+    assert!(vdd_port.whole_forward.is_none());
+    assert_eq!(vdd_port.site_keys, vec!["main", "aux"]);
+
+    let vss_port = pi.ports.iter().find(|p| p.name == "vss").expect("vss port");
+    assert!(vss_port.single_unnamed_site);
+    let wf = vss_port
+        .whole_forward
+        .as_ref()
+        .expect("whole_forward on vss");
+    assert_eq!(wf.instance, "XD");
+    assert_eq!(wf.child_port, "vss");
+
+    let vss_pin = row
+        .contacts
+        .iter()
+        .find(|p| p.device == "sub_cell" && p.terminal == "vss")
+        .expect("vss contact");
+    assert_eq!(vss_pin.site_designated_orientation, Axis::AXIS_VERTICAL);
+    assert_eq!(vss_pin.site_origins.len(), 1);
+    assert_eq!(vss_pin.site_origins[0].instance, "XD");
+    assert_eq!(vss_pin.site_origins[0].port, "vss");
+
+    let vdd_main = row
+        .contacts
+        .iter()
+        .find(|p| p.device == "sub_cell" && p.terminal == "vdd" && p.site_key == "main")
+        .expect("vdd main");
+    let vdd_aux = row
+        .contacts
+        .iter()
+        .find(|p| p.device == "sub_cell" && p.terminal == "vdd" && p.site_key == "aux")
+        .expect("vdd aux");
+    assert!(!vdd_main.optional_site);
+    assert!(vdd_aux.optional_site);
+    assert!(
+        vdd_main.site_origins.is_empty(),
+        "private native site must not fabricate subcell SiteOrigin"
     );
 }

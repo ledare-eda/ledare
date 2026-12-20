@@ -62,6 +62,7 @@ pub struct Called {
     pub at: Option<(String, String)>,
     pub part: Result<Named, Failed>,
     pub cells: Result<Named, Failed>,
+    pub interface: Option<Result<Named, Failed>>,
 }
 
 /// Field-keyed metadata accompanying one child's cells entry in
@@ -428,9 +429,24 @@ fn subcells(
             )));
         }
         let library: Library = decoded(&called.cells?)?;
+        let interface: Option<PhysicalInterface> = match called.interface {
+            Some(res) => {
+                let named = res?;
+                if named.bytes.is_empty() {
+                    None
+                } else {
+                    Some(decoded(&named)?)
+                }
+            }
+            None => None,
+        };
         found.push(message::Subcell {
             part: MessageField::some(callee),
             cells: MessageField::some(library),
+            interface: match interface {
+                Some(iface) => MessageField::some(iface),
+                None => MessageField::default(),
+            },
             ..Default::default()
         });
     }

@@ -444,15 +444,26 @@ message AuthoredInterface {
   bool explicit_interface = 8;
 }
 
+// Whole-pin forward provenance (`forward("X.pin")` or `forward_group(...)`).
+message AuthoredWholeForward {
+  // Direct schematic instance name of the owning block.
+  string instance = 1;
+  // Local port name on that schematic instance.
+  string child_port = 2;
+}
+
 // One declared port inside `AuthoredInterface`.
 message AuthoredPort {
   string name = 1;
-  // True when authored with `sites = {...}`; false for `port(name, access)`.
+  // True when authored with `sites = {...}` (or forwarded from a named-sites
+  // child port); false for a single unnamed site.
   bool named_sites = 2;
   // Sites in authored order (one entry with empty `key` when `!named_sites`).
   repeated AuthoredSite sites = 3;
   uint32 start = 4;
   uint32 end = 5;
+  // Set when this port was declared via `forward(...)` or `forward_group(...)`.
+  AuthoredWholeForward whole_forward = 6;
 }
 
 // One site of an `AuthoredPort`.

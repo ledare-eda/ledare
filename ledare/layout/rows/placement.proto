@@ -113,6 +113,9 @@ message Untaken {
 message Subcell {
   ledare.stick.Part part = 1;
   ledare.Library cells = 2;
+  // Resolved private `PhysicalInterface` when this subcell authored an explicit
+  // `interface(...)`; unset for legacy subcells without an explicit interface.
+  ledare.PhysicalInterface interface = 3;
 }
 
 message Members {

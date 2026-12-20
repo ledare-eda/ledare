@@ -12,7 +12,8 @@ use expansion_rust_proto::ledare::stick::{
     AuthoredAccessLeaf, AuthoredChildLandmark, AuthoredChildSite, AuthoredConnect,
     AuthoredInterface, AuthoredLandmark, AuthoredLine, AuthoredLineAt, AuthoredLineMidpoint,
     AuthoredLineSource, AuthoredPort, AuthoredRail, AuthoredSegments, AuthoredSite,
-    AuthoredSiteKeys, PassedPin, authored_access_leaf, authored_connect, authored_line,
+    AuthoredSiteKeys, AuthoredWholeForward, PassedPin, authored_access_leaf, authored_connect,
+    authored_line,
     authored_line_source,
 };
 use graph_rust_proto::ledare::routing::{node, segment};
@@ -21,7 +22,9 @@ use lowering_rust_proto::ledare::lowering::{
     PlacedLine, bound_line, line_term, mirror_source,
 };
 use physical_interface_rust_proto::ledare::Axis;
-use placed_rust_proto::ledare::rows::{Contact, Row, Rows};
+use placed_rust_proto::ledare::rows::{
+    Contact, PlacedInstance, Row, Rows, contact::Kind as ContactKind,
+};
 use stick_frontend::variant::{
     AccessExpr, ConnectDecl, ConnectKind, Def, Edge, GuaranteeKind, Id, Item, JoinEndpoint,
     LandmarkDecl, LandmarkTarget, LineAtSpec, LineCoord, LineExpr, MidlineSource, PinEntry,
@@ -339,6 +342,72 @@ impl<'a> Expander<'a> {
         self.authored_interface = Some(authored);
     }
 
+    /// If schematic instance `instance` is owned by an active private subcell
+    /// row in this scope, returns `(row_id, subcell_name, placed_row,
+    /// placed_instance)`.
+    fn intervening_subcell_row(
+        &self,
+        instance: &str,
+    ) -> Option<(Id, String, Option<&'a Row>, Option<&'a PlacedInstance>)> {
+        for (i, thing) in self.variant.things.iter().enumerate() {
+            if let Def::Cells(c) = &thing.def
+                && let Some(sub) = c.subcell.as_deref()
+                && self
+                    .variant
+                    .callees
+                    .iter()
+                    .any(|p| p.name == sub && p.instances.iter().any(|x| x == instance))
+            {
+                let row_id = Id(i as u32);
+                let row_label = self.label(self.lines.band(row_id));
+                let row = self.placed.row(&row_label);
+                let pi = row.and_then(|r| {
+                    r.placed_instances
+                        .iter()
+                        .find(|p| p.instance == sub && p.is_subcell)
+                });
+                return Some((row_id, sub.to_string(), row, pi));
+            }
+        }
+        None
+    }
+
+    fn format_placed_port_site_keys(row: &Row, pi: &PlacedInstance, net: &str) -> String {
+        let Some(port) = pi.ports.iter().find(|p| p.name == net) else {
+            return "none".to_string();
+        };
+        if port.single_unnamed_site {
+            return "<single unnamed site>".to_string();
+        }
+        let keys: Vec<String> = port
+            .contacts
+            .iter()
+            .filter_map(|cname| row.contacts.iter().find(|c| c.name == *cname))
+            .map(|c| {
+                if c.site_key.is_empty() {
+                    "<unnamed>".to_string()
+                } else {
+                    format!("{:?}", c.site_key)
+                }
+            })
+            .collect();
+        if keys.is_empty() {
+            return "none".to_string();
+        }
+        keys.join(", ")
+    }
+
+    fn format_placed_landmarks(pi: &PlacedInstance) -> String {
+        if pi.landmarks.is_empty() {
+            return "none".to_string();
+        }
+        pi.landmarks
+            .iter()
+            .map(|l| format!("{:?}", l.name))
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
     fn expand_authored_port(
         &mut self,
         port: &PortDecl,
@@ -346,7 +415,7 @@ impl<'a> Expander<'a> {
     ) -> Option<AuthoredPort> {
         let mut sites = Vec::new();
         let mut tracker = PortExportTracker::default();
-        let named_sites = match &port.body {
+        let (named_sites, whole_forward) = match &port.body {
             PortBody::Single(access) => {
                 let mut leaves = Vec::new();
                 self.expand_access_expr(&port.name, access, run_members, &mut tracker, &mut leaves);
@@ -358,7 +427,7 @@ impl<'a> Expander<'a> {
                     end: access.range().end,
                     ..Default::default()
                 });
-                false
+                (false, MessageField::none())
             }
             PortBody::Sites {
                 sites: decl_sites, ..
@@ -381,13 +450,199 @@ impl<'a> Expander<'a> {
                         ..Default::default()
                     });
                 }
-                true
+                (true, MessageField::none())
+            }
+            PortBody::Forward {
+                instance,
+                child_port,
+                from_group,
+            } => {
+                let source_desc = port.source_desc();
+                // Resolve either from an immediate placed direct schematic
+                // instance OR through an unbroken whole-forward chain across
+                // a placed private subcell.
+                let (row, placed_inst, placed_port_name, port_meta) = if let Some((row, pi)) = self
+                    .placed
+                    .placed_instance(instance)
+                    .filter(|(_, pi)| !pi.is_subcell)
+                {
+                    if !pi.checked {
+                        self.fail(
+                            port.range,
+                            format!(
+                                "{source_desc} cannot forward `{instance}.{child_port}`: \
+                                     instance {instance:?} does not have a checked physical \
+                                     interface"
+                            ),
+                        );
+                        return None;
+                    }
+                    let Some(pm) = pi.ports.iter().find(|p| p.name == *child_port) else {
+                        self.fail(
+                            port.range,
+                            format!(
+                                "{source_desc}: checked instance {instance:?} has no port \
+                                     {child_port:?}"
+                            ),
+                        );
+                        return None;
+                    };
+                    (row, pi, child_port.as_str(), pm)
+                } else if let Some((row_id, sub, row_opt, pi_opt)) =
+                    self.intervening_subcell_row(instance)
+                {
+                    let row_name = self.variant.name(row_id);
+                    let (Some(row), Some(pi)) = (row_opt, pi_opt) else {
+                        self.fail(
+                            port.range,
+                            format!(
+                                "{source_desc} cannot whole-forward `{instance}.{child_port}` \
+                                     through private subcell `{sub}` placed in {row_name}: \
+                                     `{sub}` does not declare an explicit `interface(...)` that \
+                                     whole-forwards `{instance}.{child_port}`"
+                            ),
+                        );
+                        return None;
+                    };
+                    if !pi.checked {
+                        self.fail(
+                            port.range,
+                            format!(
+                                "{source_desc} cannot whole-forward `{instance}.{child_port}` \
+                                     through private subcell `{sub}` placed in {row_name}: \
+                                     `{sub}` does not declare an explicit `interface(...)` that \
+                                     whole-forwards `{instance}.{child_port}`"
+                            ),
+                        );
+                        return None;
+                    }
+                    let Some(pm) = pi.ports.iter().find(|p| p.name == port.name) else {
+                        self.fail(
+                            port.range,
+                            format!(
+                                "{source_desc} cannot whole-forward `{instance}.{child_port}` \
+                                     through private subcell `{sub}` placed in {row_name}: \
+                                     `{sub}` does not expose crossing net {:?}",
+                                port.name
+                            ),
+                        );
+                        return None;
+                    };
+                    match pm.whole_forward.as_option() {
+                        Some(wf) if wf.instance == *instance && wf.child_port == *child_port => {
+                            (row, pi, port.name.as_str(), pm)
+                        }
+                        Some(wf) => {
+                            self.fail(
+                                port.range,
+                                format!(
+                                    "{source_desc} cannot whole-forward \
+                                         `{instance}.{child_port}` through private subcell \
+                                         `{sub}` placed in {row_name}: `{sub}` whole-forwards \
+                                         {:?} from `{}.{}`, not `{instance}.{child_port}`",
+                                    port.name, wf.instance, wf.child_port
+                                ),
+                            );
+                            return None;
+                        }
+                        None => {
+                            let keys = Self::format_placed_port_site_keys(row, pi, &port.name);
+                            let suggest = if let Some(group) = from_group {
+                                format!(
+                                    "exclude rewritten member `{instance}.{child_port}` with \
+                                         `forward_group({instance:?}, {group:?}, without = \
+                                         [{child_port:?}])` and declare `port({:?}, \
+                                         contact_set({row_name}, {:?}, ...))`",
+                                    port.name, port.name
+                                )
+                            } else {
+                                format!(
+                                    "use `port({:?}, contact_set({row_name}, {:?}, ...))` \
+                                         instead",
+                                    port.name, port.name
+                                )
+                            };
+                            self.fail(
+                                port.range,
+                                format!(
+                                    "{source_desc} cannot whole-forward \
+                                         `{instance}.{child_port}` through private subcell \
+                                         `{sub}` placed in {row_name}: `{sub}` declares an \
+                                         explicit `port({:?}, ...)` (site keys: {keys}), which \
+                                         breaks the whole-forward chain; {suggest}",
+                                    port.name
+                                ),
+                            );
+                            return None;
+                        }
+                    }
+                } else {
+                    self.fail(
+                        port.range,
+                        format!(
+                            "{source_desc}: instance {instance:?} is not placed in any row or \
+                                 private subcell with a checked physical interface"
+                        ),
+                    );
+                    return None;
+                };
+                for contact_name in &port_meta.contacts {
+                    let Some(contact) = row.contacts.iter().find(|c| {
+                        c.name == *contact_name
+                            && matches!(
+                                c.kind.as_known(),
+                                Some(ContactKind::TERMINAL | ContactKind::RAIL)
+                            )
+                    }) else {
+                        self.fail(
+                            port.range,
+                            format!(
+                                "{source_desc}: placed instance `{}` port `{placed_port_name}` is \
+                                 missing expected contact {contact_name:?}",
+                                placed_inst.instance
+                            ),
+                        );
+                        return None;
+                    };
+                    sites.push(AuthoredSite {
+                        key: contact.site_key.clone(),
+                        optional_site: contact.optional_site,
+                        leaves: vec![AuthoredAccessLeaf {
+                            label: source_desc.clone(),
+                            start: port.range.start,
+                            end: port.range.end,
+                            kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
+                                AuthoredChildSite {
+                                    contact: contact.name.clone(),
+                                    row: row.name.clone(),
+                                    instance: placed_inst.instance.clone(),
+                                    child_port: placed_port_name.to_string(),
+                                    child_site_key: contact.site_key.clone(),
+                                    ..Default::default()
+                                },
+                            ))),
+                            ..Default::default()
+                        }],
+                        start: port.range.start,
+                        end: port.range.end,
+                        ..Default::default()
+                    });
+                }
+                (
+                    !port_meta.single_unnamed_site,
+                    MessageField::some(AuthoredWholeForward {
+                        instance: instance.clone(),
+                        child_port: child_port.clone(),
+                        ..Default::default()
+                    }),
+                )
             }
         };
         Some(AuthoredPort {
             name: port.name.clone(),
             named_sites,
             sites,
+            whole_forward,
             start: port.range.start,
             end: port.range.end,
             ..Default::default()
@@ -2042,14 +2297,36 @@ impl<'a> Expander<'a> {
         tracker: &mut PortExportTracker,
     ) -> Option<AuthoredAccessLeaf> {
         let Some(row) = self.placed.row_of_instance(&pin.device) else {
-            self.fail(
-                range,
-                format!(
-                    "{} on port {port_name:?}: instance {:?} is not placed in any row",
-                    pin.code(),
-                    pin.device
-                ),
-            );
+            if let Some((row_id, sub, row_opt, pi_opt)) = self.intervening_subcell_row(&pin.device)
+            {
+                let row_name = self.variant.name(row_id);
+                let keys_hint = match (row_opt, pi_opt) {
+                    (Some(r), Some(pi)) => format!(
+                        " (available site keys on {port_name:?}: {})",
+                        Self::format_placed_port_site_keys(r, pi, port_name)
+                    ),
+                    _ => String::new(),
+                };
+                self.fail(
+                    range,
+                    format!(
+                        "{} on port {port_name:?} cannot reach through private subcell `{sub}` \
+                         placed in {row_name} to inner instance {:?}: address the private cut via \
+                         `contact_set({row_name}, {port_name:?}, ...)`{keys_hint}",
+                        pin.code(),
+                        pin.device
+                    ),
+                );
+            } else {
+                self.fail(
+                    range,
+                    format!(
+                        "{} on port {port_name:?}: instance {:?} is not placed in any row",
+                        pin.code(),
+                        pin.device
+                    ),
+                );
+            }
             return None;
         };
         let contact = match self.placed.select_child_site(
@@ -2430,13 +2707,33 @@ impl<'a> Expander<'a> {
         let (row, inst_name, placed_inst) = match target {
             LandmarkTarget::Instance(inst, _) => {
                 let Some((row, pi)) = self.placed.placed_instance(inst) else {
-                    self.fail(
-                        range,
-                        format!(
-                            "`landmark_of({inst:?}, {landmark:?})`: instance {inst:?} has no \
-                             checked physical interface as placed"
-                        ),
-                    );
+                    if let Some((row_id, sub, _, pi_opt)) = self.intervening_subcell_row(inst) {
+                        let row_name = self.variant.name(row_id);
+                        let lm_hint = pi_opt
+                            .map(|pi| {
+                                format!(
+                                    " (available landmarks on `{sub}`: {})",
+                                    Self::format_placed_landmarks(pi)
+                                )
+                            })
+                            .unwrap_or_default();
+                        self.fail(
+                            range,
+                            format!(
+                                "`landmark_of({inst:?}, {landmark:?})` cannot reach through \
+                                 private subcell `{sub}` placed in {row_name} to inner instance \
+                                 {inst:?}: use `landmark_of({row_name}, \"<landmark>\")`{lm_hint}"
+                            ),
+                        );
+                    } else {
+                        self.fail(
+                            range,
+                            format!(
+                                "`landmark_of({inst:?}, {landmark:?})`: instance {inst:?} has no \
+                                 checked physical interface as placed"
+                            ),
+                        );
+                    }
                     return None;
                 };
                 (row, inst.clone(), pi)
@@ -2820,14 +3117,39 @@ impl<'a> Expander<'a> {
             }
             MidlineSource::Site { pin, range } => {
                 let Some(row) = self.placed.row_of_instance(&pin.device) else {
-                    self.fail(
-                        *range,
-                        format!(
-                            "`midline({})`: instance {:?} is not placed in any row",
-                            pin.code(),
-                            pin.device
-                        ),
-                    );
+                    if let Some((row_id, sub, _, pi_opt)) =
+                        self.intervening_subcell_row(&pin.device)
+                    {
+                        let row_name = self.variant.name(row_id);
+                        let lm_hint = pi_opt
+                            .map(|pi| {
+                                format!(
+                                    " (available landmarks on `{sub}`: {})",
+                                    Self::format_placed_landmarks(pi)
+                                )
+                            })
+                            .unwrap_or_default();
+                        self.fail(
+                            *range,
+                            format!(
+                                "`midline({})` cannot reach through private subcell `{sub}` \
+                                 placed in {row_name} to inner instance {:?}: use \
+                                 `contact_set({row_name}, ...)` or `landmark_of({row_name}, \
+                                 ...)`{lm_hint}",
+                                pin.code(),
+                                pin.device
+                            ),
+                        );
+                    } else {
+                        self.fail(
+                            *range,
+                            format!(
+                                "`midline({})`: instance {:?} is not placed in any row",
+                                pin.code(),
+                                pin.device
+                            ),
+                        );
+                    }
                     return None;
                 };
                 let contact = match self.placed.select_child_site(

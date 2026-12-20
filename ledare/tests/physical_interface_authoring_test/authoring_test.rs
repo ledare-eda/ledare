@@ -523,3 +523,179 @@ fn private_subcell_mirror_y_axis_resolves_and_positions_from_twice_axis_y_on_bot
         );
     }
 }
+
+#[test]
+fn nested_private_subcells_whole_forwards_landmarks_and_exact_sites_on_both_pdks() {
+    use physical_interface_rust_proto::ledare::requirement_origin;
+
+    for pdk in ["gf180mcuD", "sky130A"] {
+        for (block, child_block) in [
+            ("nested_private_stick", "grouped_buf_stick"),
+            ("nested_private_script", "grouped_buf_script"),
+        ] {
+            let (iface, _, _) = load_published(block, pdk);
+            let (child_iface, _, _) = load_published(child_block, pdk);
+
+            // Child buffer publishes contiguous port group `io` = ["a", "y"].
+            assert_eq!(child_iface.port_groups.len(), 1, "{child_block}/{pdk}");
+            assert_eq!(child_iface.port_groups[0].name, "io");
+            assert_eq!(child_iface.port_groups[0].ports, vec!["a", "y"]);
+
+            let port_names: Vec<&str> = iface.ports.iter().map(|p| p.name.as_str()).collect();
+            assert_eq!(
+                port_names,
+                vec!["a_l", "y_l", "a_r", "y_r", "vdd", "vss"],
+                "{block}/{pdk}"
+            );
+
+            // 1. Multi-level whole-forward `XB1.vdd` survives across `inner` -> `mid` -> `outer`
+            //    even though `vdd` declares `edge = "left"` on the schematic AND local wires
+            //    tap `XB1.vdd` inside both `inner` and `outer`: ALL 3 sites (`left`, `right`,
+            //    optional `bus`) are preserved with zero silent edge filtering and direct-child
+            //    SiteOrigin `XB1` (never leaking `inner` or `mid`).
+            let vdd = iface.ports.iter().find(|p| p.name == "vdd").expect("vdd");
+            assert!(!vdd.single_unnamed_site, "{block}/{pdk}");
+            let vdd_keys: Vec<(&str, bool)> = vdd
+                .sites
+                .iter()
+                .map(|s| (s.key.as_str(), s.optional_site))
+                .collect();
+            let child_vdd = child_iface
+                .ports
+                .iter()
+                .find(|p| p.name == "vdd")
+                .expect("child vdd");
+            let child_vdd_keys: Vec<(&str, bool)> = child_vdd
+                .sites
+                .iter()
+                .map(|s| (s.key.as_str(), s.optional_site))
+                .collect();
+            assert_eq!(
+                vdd_keys, child_vdd_keys,
+                "{block}/{pdk}: forwarded vdd sites must match child declaration order & optional flags"
+            );
+            assert_eq!(
+                vdd.sites.len(),
+                3,
+                "{block}/{pdk}: no silent edge filtering on forwarded vdd sites"
+            );
+            for site in &vdd.sites {
+                assert_eq!(
+                    site.origins.len(),
+                    1,
+                    "{block}/{pdk}: vdd site {:?} origin count",
+                    site.key
+                );
+                assert_eq!(site.origins[0].instance, "XB1");
+                assert_eq!(site.origins[0].port, "vdd");
+                assert_eq!(site.origins[0].site_key, site.key);
+            }
+
+            // 2. Whole-forward requirements emitted for `a_l` (`XB1.a`), `a_r` (`XB2.a`),
+            //    `y_r` (`XB2.y`), and `vdd` (`XB1.vdd`), while rewritten `y_l` and explicit
+            //    multi-site `vss` have NO WholeForwardRequirement.
+            let wf_map: std::collections::BTreeMap<&str, (&str, &str)> = iface
+                .requirements
+                .iter()
+                .filter_map(|r| match &r.kind {
+                    Some(requirement::Kind::WholeForward(wf)) => {
+                        let origin = r.origin.as_option().expect("whole_forward origin");
+                        assert!(matches!(
+                            &origin.source,
+                            Some(requirement_origin::Source::Child(c))
+                                if c.instance == wf.instance && c.child_port == wf.child_port
+                        ));
+                        Some((
+                            r.port.as_str(),
+                            (wf.instance.as_str(), wf.child_port.as_str()),
+                        ))
+                    }
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(
+                wf_map.get("a_l"),
+                Some(&("XB1", "a")),
+                "{block}/{pdk}: a_l whole-forwarded from XB1.a through 2 private cuts"
+            );
+            assert_eq!(wf_map.get("a_r"), Some(&("XB2", "a")));
+            assert_eq!(wf_map.get("y_r"), Some(&("XB2", "y")));
+            assert_eq!(wf_map.get("vdd"), Some(&("XB1", "vdd")));
+            assert!(
+                !wf_map.contains_key("y_l"),
+                "{block}/{pdk}: y_l was rewritten"
+            );
+            assert!(
+                !wf_map.contains_key("vss"),
+                "{block}/{pdk}: vss is explicit"
+            );
+
+            // 3. Rewritten `y_l` carries native m4 wire metal from `inner` with empty `origins`
+            //    (never leaking private subcell names `inner` or `mid`).
+            let yl = iface.ports.iter().find(|p| p.name == "y_l").expect("y_l");
+            assert!(yl.single_unnamed_site, "{block}/{pdk}");
+            assert_eq!(yl.sites.len(), 1);
+            assert_eq!(yl.sites[0].layer, "m4");
+            assert!(
+                yl.sites[0].origins.is_empty(),
+                "{block}/{pdk}: private native metal must not emit private subcell SiteOrigin: {:?}",
+                yl.sites[0].origins
+            );
+
+            // 4. Explicit multi-site `vss` (`b1` selected via `contact_set(r_mid, "vss", only_sites=["main"])`,
+            //    `b2` from `XB2.vss` `"left"`) preserves direct-child `SiteOrigin`s across 2 private cuts
+            //    and carries `connect("vss", all_sites = True)`.
+            let vss = iface.ports.iter().find(|p| p.name == "vss").expect("vss");
+            let vss_b1 = vss.sites.iter().find(|s| s.key == "b1").expect("vss.b1");
+            let vss_b2 = vss.sites.iter().find(|s| s.key == "b2").expect("vss.b2");
+            assert_eq!(vss_b1.origins.len(), 1);
+            assert_eq!(
+                (
+                    vss_b1.origins[0].instance.as_str(),
+                    vss_b1.origins[0].port.as_str(),
+                    vss_b1.origins[0].site_key.as_str()
+                ),
+                ("XB1", "vss", "left"),
+                "{block}/{pdk}: vss.b1 must preserve XB1.vss.left SiteOrigin through 2 private cuts"
+            );
+            assert_eq!(vss_b2.origins.len(), 1);
+            assert_eq!(
+                (
+                    vss_b2.origins[0].instance.as_str(),
+                    vss_b2.origins[0].port.as_str(),
+                    vss_b2.origins[0].site_key.as_str()
+                ),
+                ("XB2", "vss", "left")
+            );
+            assert!(
+                iface.requirements.iter().any(|r| {
+                    r.port == "vss"
+                        && matches!(
+                            &r.kind,
+                            Some(requirement::Kind::Connect(c))
+                                if c.form.as_known() == Some(ConnectForm::CONNECT_FORM_ALL_OF)
+                                    && c.site_keys == vec!["b1", "b2"]
+                        )
+                }),
+                "{block}/{pdk}: expected connect(vss, all_sites = True)"
+            );
+
+            // 5. Private landmark propagated across 2 cuts aligns exactly with XB2's `rails_mid`.
+            let prop_mid = iface
+                .landmarks
+                .iter()
+                .find(|l| l.name == "propagated_mid")
+                .expect("propagated_mid");
+            let right_mid = iface
+                .landmarks
+                .iter()
+                .find(|l| l.name == "right_mid")
+                .expect("right_mid");
+            assert_eq!(prop_mid.axis.as_known(), Some(Axis::AXIS_HORIZONTAL));
+            assert_eq!(
+                prop_mid.coordinate_quarter_nm, right_mid.coordinate_quarter_nm,
+                "{block}/{pdk}: aligned 2-level private landmark must equal XB2 rails_mid"
+            );
+        }
+    }
+}

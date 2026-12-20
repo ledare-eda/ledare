@@ -150,7 +150,7 @@ struct ChildBindingFlag {
 struct Flags {
     given: BTreeMap<&'static str, String>,
     cells: Vec<String>,
-    callees: Vec<(String, String)>,
+    callees: Vec<(String, String, Option<String>)>,
     child_bindings: Vec<ChildBindingFlag>,
     allow_unpinned_ports: bool,
 }
@@ -174,15 +174,28 @@ fn flags() -> Result<Flags, String> {
             continue;
         }
         if flag == CALLEE {
-            let Some((part, library)) = value
-                .split_once('|')
-                .filter(|(p, c)| !p.is_empty() && !c.is_empty())
-            else {
+            let parts: Vec<&str> = value.split('|').collect();
+            let parsed = match parts.as_slice() {
+                [part, library] if !part.is_empty() && !library.is_empty() => {
+                    Some(((*part).to_string(), (*library).to_string(), None))
+                }
+                [part, library, iface]
+                    if !part.is_empty() && !library.is_empty() && !iface.is_empty() =>
+                {
+                    Some((
+                        (*part).to_string(),
+                        (*library).to_string(),
+                        Some((*iface).to_string()),
+                    ))
+                }
+                _ => None,
+            };
+            let Some(parsed) = parsed else {
                 return Err(format!(
                     "{arg}: give a callee's part and its cells, --callee=<part>|<cells>"
                 ));
             };
-            callees.push((part.to_string(), library.to_string()));
+            callees.push(parsed);
             continue;
         }
         if flag == CHILD_BINDING {
@@ -310,21 +323,36 @@ fn text_of(path: &str) -> Result<String, String> {
     String::from_utf8(read_file(path)?).map_err(|e| format!("{path}: {e}"))
 }
 
-/// The subcell of `part` with the cells that its drawing drew, `cells`, as
-/// the rows' placement's request carries it (`PlaceRequest.subcells`).
-fn subcell(part: Part, cells: Library) -> Subcell {
+/// The subcell of `part` with the cells that its drawing drew, `cells`, and
+/// optional checked `PhysicalInterface`, as the rows' placement's request
+/// carries it (`PlaceRequest.subcells`).
+fn subcell(part: Part, cells: Library, interface: Option<PhysicalInterface>) -> Subcell {
     Subcell {
         part: MessageField::some(part),
         cells: MessageField::some(cells),
+        interface: match interface {
+            Some(iface) => MessageField::some(iface),
+            None => MessageField::none(),
+        },
         ..Default::default()
     }
 }
 
+fn optional_interface(path: &str) -> Result<Option<PhysicalInterface>, String> {
+    let bytes = read_file(path)?;
+    if bytes.is_empty() {
+        return Ok(None);
+    }
+    build_decode::decode(&bytes)
+        .map(Some)
+        .map_err(|e| format!("{path}: {e}"))
+}
+
 /// The subcells that the block's own layout places, of `directory`'s
 /// `level_1/<def>/part.binpb`, each with its cells, `cells`'
-/// `<def>/cells.binpb`; none where `level_1` isn't there, as the build
-/// gives no directory for a level that no subcell reaches. A part not named
-/// after its directory doesn't read.
+/// `<def>/cells.binpb`, and optional `<def>/interface.binpb`; none where
+/// `level_1` isn't there, as the build gives no directory for a level that no
+/// subcell reaches. A part not named after its directory doesn't read.
 fn level_one(directory: &str, cells: &str) -> Result<Vec<Subcell>, String> {
     let level = Path::new(directory).join("level_1");
     let entries = match std::fs::read_dir(&level) {
@@ -349,13 +377,15 @@ fn level_one(directory: &str, cells: &str) -> Result<Vec<Subcell>, String> {
                 part.name
             ));
         }
-        let library = decoded(
-            &Path::new(cells)
-                .join(&name)
-                .join("cells.binpb")
-                .to_string_lossy(),
-        )?;
-        found.push(subcell(part, library));
+        let cell_dir = Path::new(cells).join(&name);
+        let library = decoded(&cell_dir.join("cells.binpb").to_string_lossy())?;
+        let iface_path = cell_dir.join("interface.binpb");
+        let interface = if iface_path.is_file() {
+            optional_interface(&iface_path.to_string_lossy())?
+        } else {
+            None
+        };
+        found.push(subcell(part, library, interface));
     }
     Ok(found)
 }
@@ -514,8 +544,12 @@ fn main_run() -> Result<bool, String> {
     if let Some(part) = given.get("--part") {
         let part: Part = decoded(part)?;
         let mut placed = Vec::new();
-        for (callee, library) in &callees {
-            placed.push(subcell(decoded(callee)?, decoded(library)?));
+        for (callee, library, iface) in &callees {
+            let interface = match iface {
+                Some(path) => optional_interface(path)?,
+                None => None,
+            };
+            placed.push(subcell(decoded(callee)?, decoded(library)?, interface));
         }
         let mut names: Vec<String> = (placed.iter())
             .filter_map(|s| s.part.as_option().map(|p| p.name.clone()))
