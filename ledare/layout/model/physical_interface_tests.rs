@@ -2012,8 +2012,10 @@ fn validate_drawing_bindings_accepts_consistent_bindings_and_rejects_mismatches(
             net: "a".to_string(),
             rect: MessageField::some(proto_rect(Rect::new(0, 200, 400, 260))),
             shape_index: 4,
-            owner_id: "relaxed_line_width".to_string(),
+            owner_id: "t_a".to_string(),
             reason: "relaxed_line_width".to_string(),
+            origin_shape_index: Some(0),
+            origin_contribution_id: "c0".to_string(),
             ..Default::default()
         }],
         site_backings: vec![SiteBacking {
@@ -2287,6 +2289,35 @@ fn validate_drawing_bindings_accepts_consistent_bindings_and_rejects_mismatches(
     bad_child_pin.forwarded_copies[0].child_pin_index = Some(0);
     let err = validate_drawing_bindings(&bad_child_pin, &tree).unwrap_err();
     assert!(err.to_string().contains("child_pin_index"), "{err}");
+
+    // 22. FinishingProvenance origin_shape_index and origin_contribution_id
+    // validation: self-reference, out-of-bounds, unknown contribution, and
+    // shape mismatch are all rejected.
+    let mut bad_self_orig = valid.clone();
+    bad_self_orig.finishing_provenance[0].origin_shape_index = Some(4);
+    let err = validate_drawing_bindings(&bad_self_orig, &tree).unwrap_err();
+    assert!(
+        err.to_string().contains("cannot equal shape_index"),
+        "{err}"
+    );
+
+    let mut bad_oob_orig = valid.clone();
+    bad_oob_orig.finishing_provenance[0].origin_shape_index = Some(99);
+    let err = validate_drawing_bindings(&bad_oob_orig, &tree).unwrap_err();
+    assert!(err.to_string().contains("out of bounds"), "{err}");
+
+    let mut bad_orig_cid = valid.clone();
+    bad_orig_cid.finishing_provenance[0].origin_contribution_id = "missing_cid".to_string();
+    let err = validate_drawing_bindings(&bad_orig_cid, &tree).unwrap_err();
+    assert!(
+        err.to_string().contains("unknown origin_contribution_id"),
+        "{err}"
+    );
+
+    let mut bad_orig_mismatch = valid.clone();
+    bad_orig_mismatch.finishing_provenance[0].origin_contribution_id = "c1".to_string();
+    let err = validate_drawing_bindings(&bad_orig_mismatch, &tree).unwrap_err();
+    assert!(err.to_string().contains("targets shape_index"), "{err}");
 }
 
 #[test]

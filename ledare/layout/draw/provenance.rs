@@ -535,9 +535,38 @@ impl DrawingProvenance {
         }
     }
 
+    /// Resolves `(owner_id, contribution_id)` for an existing cell-0 shape
+    /// `shape_index` from recorded contributions, layer ownership, or terminal
+    /// pieces so post-lowering finishing strips carry their originating
+    /// conductor's identity and construction history.
+    pub fn origin_of_shape(&self, shape_index: u32) -> (Option<String>, Option<String>) {
+        let contrib = self
+            .run_contributions
+            .iter()
+            .find(|rc| rc.shape_index == shape_index);
+        let contrib_id = contrib.map(|rc| rc.contribution_id.clone());
+        let owner = contrib
+            .filter(|rc| !rc.run_id.is_empty())
+            .map(|rc| rc.run_id.clone())
+            .or_else(|| {
+                self.layer_ownership
+                    .iter()
+                    .find(|lo| lo.shape_index == shape_index && !lo.owner_id.is_empty())
+                    .map(|lo| lo.owner_id.clone())
+            })
+            .or_else(|| {
+                self.terminal_pieces
+                    .iter()
+                    .find(|tp| tp.shape_index == shape_index && !tp.owner.is_empty())
+                    .map(|tp| tp.owner.clone())
+            });
+        (owner, contrib_id)
+    }
+
     /// Records a post-lowering finishing shape added during `relax` (relaxed
     /// line-width strip, relaxed enclosure / end pad, notch fill, or gate end
-    /// cap).
+    /// cap), preserving its originating conductor's shape index, contribution
+    /// ID, and owner identity.
     #[allow(clippy::too_many_arguments)]
     pub fn record_finishing_shape(
         &mut self,
@@ -549,6 +578,8 @@ impl DrawingProvenance {
         rect: &Rect,
         owner_id: &str,
         reason: &str,
+        origin_shape_index: Option<u32>,
+        origin_contribution_id: Option<&str>,
     ) {
         let contribution_id = self.next_contribution_id();
         self.finishing_provenance.push(FinishingProvenance {
@@ -560,6 +591,8 @@ impl DrawingProvenance {
             shape_index,
             owner_id: owner_id.to_string(),
             reason: reason.to_string(),
+            origin_shape_index,
+            origin_contribution_id: origin_contribution_id.unwrap_or_default().to_string(),
             ..Default::default()
         });
         self.run_contributions.push(RunContribution {

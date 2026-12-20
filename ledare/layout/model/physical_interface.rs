@@ -1906,6 +1906,8 @@ pub fn validate_drawing_bindings(
 
     let mut contribution_nets: HashMap<&str, &str> =
         HashMap::with_capacity(bindings.run_contributions.len());
+    let mut contribution_shapes: HashMap<&str, u32> =
+        HashMap::with_capacity(bindings.run_contributions.len());
     for (i, contrib) in bindings.run_contributions.iter().enumerate() {
         let ctx = format!("run_contributions[{i}] ({})", contrib.contribution_id);
         if contrib.contribution_id.is_empty() {
@@ -1922,6 +1924,7 @@ pub fn validate_drawing_bindings(
                 contrib.contribution_id
             )));
         }
+        contribution_shapes.insert(contrib.contribution_id.as_str(), contrib.shape_index);
         match contrib.kind.as_known() {
             Some(ContributionKind::CONTRIBUTION_KIND_UNSPECIFIED) | None => {
                 return Err(InterfaceError::Malformed(format!(
@@ -2010,6 +2013,51 @@ pub fn validate_drawing_bindings(
             &fin.scope,
             &ctx,
         )?;
+        if let Some(orig_idx) = fin.origin_shape_index {
+            if orig_idx == fin.shape_index {
+                return Err(InterfaceError::Malformed(format!(
+                    "{ctx}: origin_shape_index {orig_idx} cannot equal shape_index"
+                )));
+            }
+            let Some(orig_shape) = geom.shapes.get(orig_idx as usize) else {
+                return Err(InterfaceError::Malformed(format!(
+                    "{ctx}: origin_shape_index {orig_idx} out of bounds (cell has {} shapes)",
+                    geom.shapes.len()
+                )));
+            };
+            if orig_shape.net != fin.net {
+                return Err(InterfaceError::Malformed(format!(
+                    "{ctx}: origin_shape_index {orig_idx} net {:?} does not match finishing net \
+                     {:?}",
+                    orig_shape.net, fin.net
+                )));
+            }
+        }
+        if !fin.origin_contribution_id.is_empty() {
+            let Some(&orig_net) = contribution_nets.get(fin.origin_contribution_id.as_str()) else {
+                return Err(InterfaceError::Malformed(format!(
+                    "{ctx}: references unknown origin_contribution_id {:?}",
+                    fin.origin_contribution_id
+                )));
+            };
+            if orig_net != fin.net {
+                return Err(InterfaceError::Malformed(format!(
+                    "{ctx}: origin_contribution_id {:?} is on net {orig_net:?}, expected {:?}",
+                    fin.origin_contribution_id, fin.net
+                )));
+            }
+            if let Some(orig_idx) = fin.origin_shape_index
+                && let Some(&contrib_shape) =
+                    contribution_shapes.get(fin.origin_contribution_id.as_str())
+                && contrib_shape != orig_idx
+            {
+                return Err(InterfaceError::Malformed(format!(
+                    "{ctx}: origin_contribution_id {:?} targets shape_index {contrib_shape}, \
+                     expected origin_shape_index {orig_idx}",
+                    fin.origin_contribution_id
+                )));
+            }
+        }
     }
 
     let mut seen_forwarded: HashSet<(u32, &str, &str, &str, &str)> =

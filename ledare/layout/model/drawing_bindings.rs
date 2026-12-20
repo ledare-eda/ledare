@@ -735,6 +735,10 @@ pub fn merge_flattened_subcell(
     }
 
     for fp in &sub_bindings.finishing_provenance {
+        let origin_shape_index = match fp.origin_shape_index {
+            Some(idx) => Some(shift_idx(idx)?),
+            None => None,
+        };
         target.finishing_provenance.push(FinishingProvenance {
             kind: fp.kind,
             scope: scope_rewrite(&fp.scope),
@@ -744,6 +748,8 @@ pub fn merge_flattened_subcell(
             shape_index: shift_idx(fp.shape_index)?,
             owner_id: ns(&fp.owner_id),
             reason: fp.reason.clone(),
+            origin_shape_index,
+            origin_contribution_id: ns(&fp.origin_contribution_id),
             ..Default::default()
         });
     }
@@ -1224,6 +1230,11 @@ where
         )?;
     }
 
+    // Backfill `origin_contribution_id` (and generic fallback owners) for any
+    // parent finishing strip whose `origin_shape_index` targeted a shape
+    // flattened from a subcell whose bindings were merged above.
+    backfill_finishing_origins(&mut merged);
+
     merged.site_backings = match top_cell {
         Some(geom) => build_site_backings(
             geom,
@@ -1244,6 +1255,64 @@ where
     };
 
     Ok(merged)
+}
+
+fn backfill_finishing_origins(merged: &mut DrawingBindings) {
+    let mut shape_origin: HashMap<u32, (String, String)> = HashMap::new();
+    for rc in &merged.run_contributions {
+        shape_origin
+            .entry(rc.shape_index)
+            .or_insert_with(|| (rc.contribution_id.clone(), rc.run_id.clone()));
+    }
+    for lo in &merged.layer_ownership {
+        if !lo.owner_id.is_empty()
+            && let Some((_, owner)) = shape_origin.get_mut(&lo.shape_index)
+            && owner.is_empty()
+        {
+            *owner = lo.owner_id.clone();
+        }
+    }
+    for tp in &merged.terminal_pieces {
+        if !tp.owner.is_empty()
+            && let Some((_, owner)) = shape_origin.get_mut(&tp.shape_index)
+            && owner.is_empty()
+        {
+            *owner = tp.owner.clone();
+        }
+    }
+
+    let mut owner_updates: HashMap<u32, String> = HashMap::new();
+    for fp in &mut merged.finishing_provenance {
+        if !fp.origin_contribution_id.is_empty() {
+            continue;
+        }
+        let Some(orig_idx) = fp.origin_shape_index else {
+            continue;
+        };
+        let Some((cid, orig_owner)) = shape_origin.get(&orig_idx) else {
+            continue;
+        };
+        fp.origin_contribution_id = cid.clone();
+        let is_fallback_owner = fp.owner_id.is_empty()
+            || fp.owner_id == fp.reason
+            || (!fp.net.is_empty() && fp.owner_id.ends_with(&format!(".{}", fp.net)));
+        if !orig_owner.is_empty() && is_fallback_owner {
+            fp.owner_id = orig_owner.clone();
+            owner_updates.insert(fp.shape_index, orig_owner.clone());
+        }
+    }
+    if !owner_updates.is_empty() {
+        for rc in &mut merged.run_contributions {
+            if let Some(new_owner) = owner_updates.get(&rc.shape_index) {
+                rc.run_id = new_owner.clone();
+            }
+        }
+        for lo in &mut merged.layer_ownership {
+            if let Some(new_owner) = owner_updates.get(&lo.shape_index) {
+                lo.owner_id = new_owner.clone();
+            }
+        }
+    }
 }
 
 /// Binds each authored port's declared sites from a resolved checked

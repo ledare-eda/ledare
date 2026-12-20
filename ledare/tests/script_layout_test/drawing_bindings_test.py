@@ -522,6 +522,87 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
         # Geometric `SitePoint` carries no fabricated electrical weight field.
         self.assertFalse(hasattr(l_vss_sb.representative_points[0], "weight"))
 
+    def test_g13_widening_strips_preserve_originating_forwarded_conductor(
+        self,
+    ) -> None:
+        # In `paired` (and flattened through private subcell `inner` in
+        # `paired_wrapped`), G13 widening strips on forwarded `X1.vss` and
+        # `X2.vss` copies must preserve distinct originating `shape_index`,
+        # `contribution_id`, and `owner_id` rather than collapsing under a
+        # generic `"relaxed_line_width"` owner.
+        for label, bindings_env, cells_env, expected_suffixes in [
+            ("paired", "PAIRED_BINDINGS", "PAIRED_CELLS", {"X1.vss", "X2.vss"}),
+            (
+                "paired_wrapped",
+                "PAIRED_WRAPPED_BINDINGS",
+                "PAIRED_WRAPPED_CELLS",
+                {"X1.vss", "X2.vss"},
+            ),
+        ]:
+            db_bytes = _read_rlocation(bindings_env)
+            cells_bytes = _read_rlocation(cells_env)
+            _physical_interface.validate_drawing_bindings(db_bytes, cells_bytes)
+
+            db = physical_interface_pb2.DrawingBindings.FromString(db_bytes)
+            contrib_by_id = {c.contribution_id: c for c in db.run_contributions}
+            fwd_vss_contribs = {
+                c.shape_index: c
+                for c in db.run_contributions
+                if c.net == "vss"
+                and c.kind == physical_interface_pb2.CONTRIBUTION_FORWARDED_COPY
+                and any(c.run_id.endswith(sfx) for sfx in expected_suffixes)
+            }
+            self.assertGreaterEqual(
+                len(fwd_vss_contribs),
+                2,
+                f"{label}: expected forwarded X1.vss and X2.vss copies",
+            )
+
+            vss_widening = [
+                fp
+                for fp in db.finishing_provenance
+                if fp.net == "vss" and fp.reason == "relaxed_line_width"
+            ]
+            self.assertTrue(
+                vss_widening, f"{label}: expected G13 widening strips on vss"
+            )
+            seen_fwd_origin_shapes: set[int] = set()
+            seen_fwd_origin_cids: set[str] = set()
+            seen_fwd_owners: set[str] = set()
+            rc_by_shape = {c.shape_index: c for c in db.run_contributions}
+            lo_by_shape = {o.shape_index: o for o in db.layer_ownership}
+            for fp in vss_widening:
+                self.assertTrue(
+                    fp.HasField("origin_shape_index"),
+                    f"{label}: widening strip {fp.shape_index} missing origin_shape_index",
+                )
+                self.assertTrue(fp.origin_contribution_id)
+                self.assertIn(fp.origin_contribution_id, contrib_by_id)
+                orig_contrib = contrib_by_id[fp.origin_contribution_id]
+                self.assertEqual(orig_contrib.shape_index, fp.origin_shape_index)
+                self.assertNotEqual(fp.owner_id, "relaxed_line_width")
+                expected_owner = (
+                    orig_contrib.run_id or lo_by_shape[fp.origin_shape_index].owner_id
+                )
+                self.assertEqual(fp.owner_id, expected_owner)
+                self.assertEqual(rc_by_shape[fp.shape_index].run_id, fp.owner_id)
+                self.assertEqual(lo_by_shape[fp.shape_index].owner_id, fp.owner_id)
+                if fp.origin_shape_index in fwd_vss_contribs:
+                    seen_fwd_origin_shapes.add(fp.origin_shape_index)
+                    seen_fwd_origin_cids.add(fp.origin_contribution_id)
+                    seen_fwd_owners.add(fp.owner_id)
+            self.assertEqual(
+                len(seen_fwd_origin_shapes),
+                2,
+                f"{label}: widening strips must reference both distinct X1.vss and X2.vss copies",
+            )
+            self.assertEqual(len(seen_fwd_origin_cids), 2)
+            self.assertEqual(len(seen_fwd_owners), 2)
+            self.assertEqual(
+                {o.rsplit("/", 1)[-1] for o in seen_fwd_owners},
+                expected_suffixes,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
