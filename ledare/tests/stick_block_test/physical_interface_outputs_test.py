@@ -421,12 +421,16 @@ class PhysicalInterfaceOutputsTest(unittest.TestCase):
                 )
                 # GF180MCU finishing produces post-lowering finishing provenance.
                 self.assertTrue(db.finishing_provenance, label)
-                # Every site backing carries positive extraction points and contributions.
+                # Every site backing carries geometric representative points,
+                # per-port pin-shape ordinals, and contributions.
                 for sb in db.site_backings:
                     self.assertTrue(sb.pin_indices, sb)
+                    self.assertEqual(
+                        len(sb.pin_shape_ordinals), len(sb.pin_indices), sb
+                    )
                     self.assertTrue(sb.shape_indices, sb)
                     self.assertTrue(sb.contribution_ids, sb)
-                    self.assertTrue(sb.extraction_points, sb)
+                    self.assertTrue(sb.representative_points, sb)
 
         # 2. Checked parent and checked parent variant: verify distinct child target
         # labels and child interface digests on PlacedInstanceBinding, and verify

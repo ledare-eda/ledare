@@ -18,15 +18,15 @@ use geometry::Rect;
 use graph_rust_proto::ledare::routing::node;
 use physical_interface::{FORMAT_VERSION, Region};
 use physical_interface_rust_proto::ledare::{
-    Axis, ContributionKind, DrawingBindings, ExtractionPoint, FinishingKind, FinishingProvenance,
-    FlattenedSubcell, ForwardedCopy, InterfaceIdentity, LayerOwnership, PlacedInstanceBinding,
-    RunContribution, SiteBacking, SourceHandle, SourceLocation, TerminalPiece,
+    Axis, ContributionKind, DrawingBindings, FinishingKind, FinishingProvenance, FlattenedSubcell,
+    ForwardedCopy, InterfaceIdentity, LayerOwnership, PlacedInstanceBinding, RunContribution,
+    SiteBacking, SitePoint, SourceHandle, SourceLocation, TerminalPiece,
 };
 
 pub use physical_interface::drawing_bindings::{
-    ForwardedOriginKey, midpoint_extraction_point, originating_cell_transform,
-    originating_cell_transform_in_library, originating_site_extraction_point,
-    region_extraction_point, site_extraction_point_for_pin, transform_extraction_point,
+    ForwardedOriginKey, midpoint_site_point, originating_cell_transform,
+    originating_cell_transform_in_library, originating_site_point, region_site_point,
+    site_representative_point_for_pin, transform_site_point,
 };
 
 /// Byte-offset to 1-based `(line, column)` lookup table for source files.
@@ -145,25 +145,26 @@ pub enum RowShapeKind {
 
 /// One resolved child site attribution produced when forwarding a child or
 /// subcell pin in `pass_pin`, carrying its exact clipped region (and bounding
-/// box) and transformed extraction points in parent coordinates.
+/// box) and transformed geometric representative points in parent coordinates.
 #[derive(Clone, Debug)]
 pub struct ForwardedSite {
     pub child_site_key: String,
     pub rect: Rect,
     pub region: Option<Region>,
-    pub extraction_points: Vec<ExtractionPoint>,
+    pub representative_points: Vec<SitePoint>,
     pub child_pin_index: Option<u32>,
 }
 
 /// Resolved attribution for a copied child/subcell pin in `pass_pin`: zero or
 /// more site-attributed [`ForwardedSite`] slices, plus any transformed
-/// extraction points preserved for an unattributed copied pin (a physical pin
-/// copied from a checked child outside every declared site) so 1 nm parity is
-/// kept across rotations and mirrors even when no `ForwardedCopy` is emitted.
+/// geometric representative points preserved for an unattributed copied pin (a
+/// physical pin copied from a checked child outside every declared site) so
+/// 1 nm parity is kept across rotations and mirrors even when no
+/// `ForwardedCopy` is emitted.
 #[derive(Clone, Debug, Default)]
 pub struct ForwardedPin {
     pub sites: Vec<ForwardedSite>,
-    pub unattributed_extraction_points: Vec<ExtractionPoint>,
+    pub unattributed_representative_points: Vec<SitePoint>,
 }
 
 /// Mutable provenance accumulator held on [`crate::Drawing`] throughout
@@ -179,10 +180,10 @@ pub struct DrawingProvenance {
     pub finishing_provenance: Vec<FinishingProvenance>,
     pub flattened_subcells: Vec<FlattenedSubcell>,
     pub unattributed_copied_pins: Vec<u32>,
-    /// Transformed extraction points preserved for forwarded child pins during
-    /// `pass_pin`, keyed by full origin identity
+    /// Transformed geometric representative points preserved for forwarded
+    /// child pins during `pass_pin`, keyed by full origin identity
     /// `(pin_index, instance, child_port, child_site_key)`.
-    forwarded_extraction_points: HashMap<ForwardedOriginKey, Vec<ExtractionPoint>>,
+    forwarded_representative_points: HashMap<ForwardedOriginKey, Vec<SitePoint>>,
     next_id: u64,
 }
 
@@ -448,8 +449,8 @@ impl DrawingProvenance {
     }
 
     /// Like [`Self::record_forwarded_copy`], also preserving transformed
-    /// extraction points when `sites` is empty (a physical pin copied from a
-    /// checked child outside every declared site).
+    /// geometric representative points when `sites` is empty (a physical pin
+    /// copied from a checked child outside every declared site).
     #[allow(clippy::too_many_arguments)]
     pub fn record_forwarded_pin(
         &mut self,
@@ -462,7 +463,7 @@ impl DrawingProvenance {
         layer: &str,
         pin_rect: &Rect,
         sites: &[ForwardedSite],
-        unattributed_extraction_points: &[ExtractionPoint],
+        unattributed_representative_points: &[SitePoint],
     ) {
         let contribution_id = self.next_contribution_id();
         let owner_id = format!("{instance}.{child_port}");
@@ -491,11 +492,11 @@ impl DrawingProvenance {
         });
         if sites.is_empty() {
             self.unattributed_copied_pins.push(pin_index);
-            if !unattributed_extraction_points.is_empty() {
-                self.forwarded_extraction_points
+            if !unattributed_representative_points.is_empty() {
+                self.forwarded_representative_points
                     .entry((pin_index, String::new(), String::new(), String::new()))
                     .or_default()
-                    .extend(unattributed_extraction_points.iter().cloned());
+                    .extend(unattributed_representative_points.iter().cloned());
             }
             return;
         }
@@ -520,8 +521,8 @@ impl DrawingProvenance {
                 child_pin_index: site.child_pin_index,
                 ..Default::default()
             });
-            if !site.extraction_points.is_empty() {
-                self.forwarded_extraction_points
+            if !site.representative_points.is_empty() {
+                self.forwarded_representative_points
                     .entry((
                         pin_index,
                         instance.to_string(),
@@ -529,7 +530,7 @@ impl DrawingProvenance {
                         site.child_site_key.clone(),
                     ))
                     .or_default()
-                    .extend(site.extraction_points.iter().cloned());
+                    .extend(site.representative_points.iter().cloned());
             }
         }
     }
@@ -708,7 +709,7 @@ impl DrawingProvenance {
             cell,
             &self.forwarded_copies,
             &self.run_contributions,
-            &self.forwarded_extraction_points,
+            &self.forwarded_representative_points,
         )
     }
 

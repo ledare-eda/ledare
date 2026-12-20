@@ -6919,8 +6919,8 @@ fn emit_validates_drawing_bindings_without_leaking_provenance_into_physical_inte
 #[test]
 fn merge_bindings_decouples_deepest_source_span_edits_from_intermediate_and_public_outputs() {
     use physical_interface_rust_proto::ledare::{
-        ContributionKind, DrawingBindings, ExtractionPoint, FlattenedSubcell, ForwardedCopy,
-        LayerOwnership, RunContribution, SiteBacking, SourceHandle, SourceLocation,
+        ContributionKind, DrawingBindings, FlattenedSubcell, ForwardedCopy, LayerOwnership,
+        RunContribution, SiteBacking, SitePoint, SourceHandle, SourceLocation,
     };
 
     let dir = TempDir::new("merge_bindings_caching");
@@ -7024,13 +7024,13 @@ fn merge_bindings_decouples_deepest_source_span_edits_from_intermediate_and_publ
             port: "a".to_string(),
             site_key: "L_site".to_string(),
             pin_indices: vec![0],
+            pin_shape_ordinals: vec![0],
             shape_indices: vec![0],
             contribution_ids: vec!["c:0".to_string()],
-            extraction_points: vec![ExtractionPoint {
+            representative_points: vec![SitePoint {
                 layer: "m1".to_string(),
                 x_nm: 50,
                 y_nm: 200,
-                weight: 1.0,
                 ..Default::default()
             }],
             region: MessageField::some(l_region.to_proto()),
@@ -7073,6 +7073,7 @@ fn merge_bindings_decouples_deepest_source_span_edits_from_intermediate_and_publ
         site_backings: vec![SiteBacking {
             port: "a".to_string(),
             pin_indices: vec![0],
+            pin_shape_ordinals: vec![0],
             shape_indices: vec![0],
             contribution_ids: vec!["c:0".to_string()],
             region: MessageField::some(full_region.to_proto()),
@@ -7122,6 +7123,7 @@ fn merge_bindings_decouples_deepest_source_span_edits_from_intermediate_and_publ
         site_backings: vec![SiteBacking {
             port: "a".to_string(),
             pin_indices: vec![0],
+            pin_shape_ordinals: vec![0],
             shape_indices: vec![0],
             contribution_ids: vec!["c:0".to_string()],
             region: MessageField::some(full_region.to_proto()),
@@ -7178,11 +7180,12 @@ fn merge_bindings_decouples_deepest_source_span_edits_from_intermediate_and_publ
     let sb_reg =
         Region::from_proto_strict(merged1.site_backings[0].region.as_option().unwrap()).unwrap();
     assert_eq!(sb_reg, l_region);
-    assert_eq!(merged1.site_backings[0].extraction_points.len(), 1);
+    assert_eq!(merged1.site_backings[0].pin_shape_ordinals, vec![0]);
+    assert_eq!(merged1.site_backings[0].representative_points.len(), 1);
     assert_eq!(
         (
-            merged1.site_backings[0].extraction_points[0].x_nm,
-            merged1.site_backings[0].extraction_points[0].y_nm
+            merged1.site_backings[0].representative_points[0].x_nm,
+            merged1.site_backings[0].representative_points[0].y_nm
         ),
         (50, 200)
     );

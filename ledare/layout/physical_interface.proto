@@ -305,8 +305,8 @@ message DrawingBindings {
   repeated ForwardedCopy forwarded_copies = 8;
   // Post-lowering finishing provenance (relaxed strips, end pads, notch fill).
   repeated FinishingProvenance finishing_provenance = 9;
-  // Site-to-backing-pin and extraction-point associations keeping overlapping
-  // contributions distinct even at identical coordinates.
+  // Site-to-backing-pin and geometric representative associations keeping
+  // overlapping contributions distinct even at identical coordinates.
   repeated SiteBacking site_backings = 10;
   // Pure geometry metadata for subcells flattened during drawing so subcell
   // provenance can be merged after drawing without coupling ancestor draw
@@ -443,22 +443,37 @@ message FinishingProvenance {
 message SiteBacking {
   string port = 1;
   string site_key = 2;
+  // Backing indices into cell 0's `Geometry.pins`.
   repeated uint32 pin_indices = 3;
+  // Backing indices into cell 0's `Geometry.shapes`.
   repeated uint32 shape_indices = 4;
+  // Contributing `RunContribution.contribution_id` values overlapping this site.
   repeated string contribution_ids = 5;
-  repeated ExtractionPoint extraction_points = 6;
+  // Deterministic geometric interior representative points of this site in
+  // local coordinates (invariant across placement and flattening). These are
+  // geometric reference points, not Magic resistance-extraction points
+  // (`ledare.Extraction.PinPoint`); join against actual extraction outputs via
+  // `pin_indices` and `pin_shape_ordinals`.
+  repeated SitePoint representative_points = 6;
   // Exact canonical region of the backed site in local coordinates.
   CanonicalRegion region = 7;
   // Conductor layer of the backed site when all backing slices share one
   // layer, or empty otherwise.
   string layer = 8;
+  // 0-based per-port pin-shape ordinals corresponding 1-to-1 with
+  // `pin_indices`, matching `ledare.Extraction.PinPoint.shape` in
+  // `ledare/circuit/extraction.proto` so downstream viewers and sign-off tools
+  // associate actual extracted pin points without introducing an extraction
+  // dependency into drawing.
+  repeated uint32 pin_shape_ordinals = 9;
 }
 
-message ExtractionPoint {
+// Geometric interior representative point of a backed site (distinct from
+// electrical extraction points in `ledare/circuit/extraction.proto`).
+message SitePoint {
   string layer = 1;
   int64 x_nm = 2;
   int64 y_nm = 3;
-  double weight = 4;
 }
 
 // Inspection and judgment report for a physical interface, written even when a

@@ -1738,8 +1738,8 @@ fn validate_structure_rejects_cross_port_same_layer_overlapping_sites() {
 fn validate_drawing_bindings_accepts_consistent_bindings_and_rejects_mismatches() {
     use cell_rust_proto::ledare::{Cell, Geometry, Library, Pin, Placement, Shape};
     use physical_interface_rust_proto::ledare::{
-        ExtractionPoint, FinishingProvenance, ForwardedCopy, LayerOwnership, PlacedInstanceBinding,
-        RunContribution, SiteBacking, SourceHandle, SourceLocation, TerminalPiece,
+        FinishingProvenance, ForwardedCopy, LayerOwnership, PlacedInstanceBinding, RunContribution,
+        SiteBacking, SitePoint, SourceHandle, SourceLocation, TerminalPiece,
     };
 
     let child_cell = Cell {
@@ -2020,13 +2020,13 @@ fn validate_drawing_bindings_accepts_consistent_bindings_and_rejects_mismatches(
             port: "a".to_string(),
             site_key: String::new(),
             pin_indices: vec![0, 1],
+            pin_shape_ordinals: vec![0, 1],
             shape_indices: vec![0, 1, 5],
             contribution_ids: vec!["c0".to_string(), "c1".to_string(), "c5".to_string()],
-            extraction_points: vec![ExtractionPoint {
+            representative_points: vec![SitePoint {
                 layer: "m1".to_string(),
                 x_nm: 200,
                 y_nm: 100,
-                weight: 1.0,
                 ..Default::default()
             }],
             ..Default::default()
@@ -2236,38 +2236,51 @@ fn validate_drawing_bindings_accepts_consistent_bindings_and_rejects_mismatches(
     let err = validate_drawing_bindings(&bad_noncanon, &tree).unwrap_err();
     assert!(err.to_string().contains("invalid region"), "{err}");
 
-    // 20. SiteBacking.region rejects extraction points in an empty notch outside
-    // the exact region even when inside the bounding box.
+    // 20. SiteBacking.region rejects representative points in an empty notch
+    // outside the exact region even when inside the bounding box.
     let l_backing_region =
         Region::from_rects([Rect::new(0, 0, 100, 200), Rect::new(100, 0, 400, 60)]).unwrap();
     let mut with_backing_l = valid.clone();
     with_backing_l.site_backings[0].layer = "m1".to_string();
     with_backing_l.site_backings[0].region = MessageField::some(l_backing_region.to_proto());
-    with_backing_l.site_backings[0].extraction_points = vec![ExtractionPoint {
+    with_backing_l.site_backings[0].representative_points = vec![SitePoint {
         layer: "m1".to_string(),
         x_nm: 50,
         y_nm: 100,
-        weight: 1.0,
         ..Default::default()
     }];
     validate_drawing_bindings(&with_backing_l, &tree)
         .expect("interior point inside L-shaped SiteBacking.region must pass");
 
     // Point (250, 150) lies inside bounding box (0,0)-(400,200) but in the empty notch.
-    let mut bad_notch_ep = with_backing_l.clone();
-    bad_notch_ep.site_backings[0].extraction_points[0].x_nm = 250;
-    bad_notch_ep.site_backings[0].extraction_points[0].y_nm = 150;
-    let err = validate_drawing_bindings(&bad_notch_ep, &tree).unwrap_err();
+    let mut bad_notch_pt = with_backing_l.clone();
+    bad_notch_pt.site_backings[0].representative_points[0].x_nm = 250;
+    bad_notch_pt.site_backings[0].representative_points[0].y_nm = 150;
+    let err = validate_drawing_bindings(&bad_notch_pt, &tree).unwrap_err();
     assert!(
         err.to_string().contains("outside site backing region"),
         "{err}"
     );
 
-    // Layer mismatch between extraction point and SiteBacking.layer is rejected.
-    let mut bad_ep_layer = with_backing_l.clone();
-    bad_ep_layer.site_backings[0].extraction_points[0].layer = "m2".to_string();
-    let err = validate_drawing_bindings(&bad_ep_layer, &tree).unwrap_err();
+    // Layer mismatch between representative point and SiteBacking.layer is rejected.
+    let mut bad_pt_layer = with_backing_l.clone();
+    bad_pt_layer.site_backings[0].representative_points[0].layer = "m2".to_string();
+    let err = validate_drawing_bindings(&bad_pt_layer, &tree).unwrap_err();
     assert!(err.to_string().contains("site backing layer"), "{err}");
+
+    // Mismatched pin_shape_ordinals (length or per-port ordinal) is rejected.
+    let mut bad_ord_len = valid.clone();
+    bad_ord_len.site_backings[0].pin_shape_ordinals = vec![0];
+    let err = validate_drawing_bindings(&bad_ord_len, &tree).unwrap_err();
+    assert!(err.to_string().contains("pin_shape_ordinals"), "{err}");
+
+    let mut bad_ord_val = valid.clone();
+    bad_ord_val.site_backings[0].pin_shape_ordinals = vec![1, 0];
+    let err = validate_drawing_bindings(&bad_ord_val, &tree).unwrap_err();
+    assert!(
+        err.to_string().contains("expected per-port ordinal"),
+        "{err}"
+    );
 
     // 21. Unresolved subcell child_pin_index on a ForwardedCopy is rejected.
     let mut bad_child_pin = valid.clone();
@@ -2379,34 +2392,35 @@ fn region_intersect_overlap_and_interior_point_on_l_and_u_shapes() {
 }
 
 #[test]
-fn site_extraction_point_for_pin_and_authored_parent_forwarded_site_keys() {
+fn site_representative_point_for_pin_and_authored_parent_forwarded_site_keys() {
     use crate::drawing_bindings::{
-        bind_authored_sites_to_drawing_bindings, site_extraction_point_for_pin,
+        bind_authored_sites_to_drawing_bindings, site_representative_point_for_pin,
     };
     use buffa::Message;
     use cell_rust_proto::ledare::{Cell, Geometry, Library, Pin, Shape, cell};
     use cell_tree::Tree;
     use physical_interface_rust_proto::ledare::{
-        DrawingBindings, ExtractionPoint, ForwardedCopy, InterfaceIdentity, InterfacePort,
-        PhysicalInterface, Site, SiteBacking, SiteOrigin,
+        DrawingBindings, ForwardedCopy, InterfaceIdentity, InterfacePort, PhysicalInterface, Site,
+        SiteBacking, SiteOrigin, SitePoint,
     };
 
     // 1. Wide L-shape with slab boundary at 4100 nm covers the full pin's
-    // midpoint (4055, 1842), so `site_extraction_point_for_pin` preserves
+    // midpoint (4055, 1842), so `site_representative_point_for_pin` preserves
     // (4055, 1842) rather than shifting to the largest slab's midpoint (4007, 1842).
     let full_pin = rect(3915, 40, 4195, 3645);
     let wide_l =
         Region::from_rects([rect(3915, 40, 4100, 3645), rect(4100, 40, 4195, 500)]).unwrap();
-    let wide_ep = site_extraction_point_for_pin("m3", &wide_l, &full_pin).expect("wide L ep");
-    assert_eq!((wide_ep.x_nm, wide_ep.y_nm), (4055, 1842));
+    let wide_pt = site_representative_point_for_pin("m3", &wide_l, &full_pin).expect("wide L pt");
+    assert_eq!((wide_pt.x_nm, wide_pt.y_nm), (4055, 1842));
 
     // Narrow L-shape with slab boundary at 4000 nm leaves (4055, 1842) in the
-    // empty notch, so `site_extraction_point_for_pin` falls back to interior (3957, 1842).
+    // empty notch, so `site_representative_point_for_pin` falls back to interior (3957, 1842).
     let narrow_l =
         Region::from_rects([rect(3915, 40, 4000, 3645), rect(4000, 40, 4195, 500)]).unwrap();
-    let narrow_ep = site_extraction_point_for_pin("m3", &narrow_l, &full_pin).expect("narrow L ep");
-    assert_eq!((narrow_ep.x_nm, narrow_ep.y_nm), (3957, 1842));
-    assert!(narrow_l.contains_point(narrow_ep.x_nm, narrow_ep.y_nm));
+    let narrow_pt =
+        site_representative_point_for_pin("m3", &narrow_l, &full_pin).expect("narrow L pt");
+    assert_eq!((narrow_pt.x_nm, narrow_pt.y_nm), (3957, 1842));
+    assert!(narrow_l.contains_point(narrow_pt.x_nm, narrow_pt.y_nm));
 
     // 2. Checked parent declaring `vss` sites `left` (origin X1.vss) and
     // `right` (origin X2.vss) binds those authored `parent_site_key`s onto
@@ -2511,14 +2525,14 @@ fn site_extraction_point_for_pin_and_authored_parent_forwarded_site_keys() {
                 port: "vss".to_string(),
                 site_key: "pin_0".to_string(),
                 pin_indices: vec![0],
+                pin_shape_ordinals: vec![0],
                 shape_indices: vec![0],
                 layer: "m3".to_string(),
                 region: MessageField::some(left_reg.to_proto()),
-                extraction_points: vec![ExtractionPoint {
+                representative_points: vec![SitePoint {
                     layer: "m3".to_string(),
                     x_nm: -4055,
                     y_nm: 2002,
-                    weight: 1.0,
                     ..Default::default()
                 }],
                 ..Default::default()
@@ -2527,14 +2541,14 @@ fn site_extraction_point_for_pin_and_authored_parent_forwarded_site_keys() {
                 port: "vss".to_string(),
                 site_key: "pin_1".to_string(),
                 pin_indices: vec![1],
+                pin_shape_ordinals: vec![1],
                 shape_indices: vec![1],
                 layer: "m3".to_string(),
                 region: MessageField::some(right_reg.to_proto()),
-                extraction_points: vec![ExtractionPoint {
+                representative_points: vec![SitePoint {
                     layer: "m3".to_string(),
                     x_nm: 4055,
                     y_nm: 2002,
-                    weight: 1.0,
                     ..Default::default()
                 }],
                 ..Default::default()

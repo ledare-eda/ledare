@@ -17,9 +17,8 @@ use cell_rust_proto::ledare::{Geometry, Pin, Shape, cell, shape::Source};
 use circuit_rust_proto::ledare::{Module, module, port};
 use draw_inputs::{Failure, Inputs, os_unread, raised};
 use draw_rows::provenance::{
-    ForwardedPin, ForwardedSite, midpoint_extraction_point, originating_cell_transform,
-    originating_cell_transform_in_library, originating_site_extraction_point,
-    transform_extraction_point,
+    ForwardedPin, ForwardedSite, midpoint_site_point, originating_cell_transform,
+    originating_cell_transform_in_library, originating_site_point, transform_site_point,
 };
 use draw_rows::{Drawing, Object};
 use draw_state::Record;
@@ -963,17 +962,17 @@ fn forwarded_child_sites(
     is_subcell: bool,
     child_pin_index: Option<u32>,
 ) -> ForwardedPin {
-    let fallback_unnamed = |eps: Vec<physical_interface_rust_proto::ledare::ExtractionPoint>,
+    let fallback_unnamed = |pts: Vec<physical_interface_rust_proto::ledare::SitePoint>,
                             subcell_pin: Option<u32>| {
         ForwardedPin {
             sites: vec![ForwardedSite {
                 child_site_key: String::new(),
                 rect: *pin_rect,
                 region: physical_interface::Region::from_rects([*pin_rect]).ok(),
-                extraction_points: eps,
+                representative_points: pts,
                 child_pin_index: subcell_pin,
             }],
-            unattributed_extraction_points: Vec::new(),
+            unattributed_representative_points: Vec::new(),
         }
     };
     if is_subcell {
@@ -1063,20 +1062,20 @@ fn forwarded_child_sites(
                 let Some(parent_bounds) = parent_region.bounds() else {
                     continue;
                 };
-                let extraction_points = originating_site_extraction_point(
+                let representative_points = originating_site_point(
                     &origin_to_child,
                     layer,
                     &local_clipped_region,
                     &local_rect,
                 )
-                .and_then(|local_ep| transform_extraction_point(&tf, &local_ep))
+                .and_then(|local_pt| transform_site_point(&tf, &local_pt))
                 .into_iter()
                 .collect();
                 matched.push(ForwardedSite {
                     child_site_key: site.key.clone(),
                     rect: parent_bounds,
                     region: Some(parent_region),
-                    extraction_points,
+                    representative_points,
                     child_pin_index: None,
                 });
             }
@@ -1090,7 +1089,7 @@ fn forwarded_child_sites(
             });
             return ForwardedPin {
                 sites: matched,
-                unattributed_extraction_points: Vec::new(),
+                unattributed_representative_points: Vec::new(),
             };
         }
         if iface.identity.as_option().is_some_and(|id| !id.unchecked) {
@@ -1098,36 +1097,30 @@ fn forwarded_child_sites(
             // declared on its `PhysicalInterface`. A copied physical pin
             // outside every declared site keeps its physical shape provenance
             // (`RunContribution` and `LayerOwnership`) and transformed
-            // extraction point without fabricating an unnamed `ForwardedCopy`.
-            let local_ep = physical_interface::Region::from_rects([local_rect])
+            // geometric representative point without fabricating an unnamed
+            // `ForwardedCopy`.
+            let local_pt = physical_interface::Region::from_rects([local_rect])
                 .ok()
-                .and_then(|reg| {
-                    originating_site_extraction_point(&origin_to_child, layer, &reg, &local_rect)
-                })
-                .unwrap_or_else(|| midpoint_extraction_point(layer, &local_rect));
-            let transformed_eps = transform_extraction_point(&tf, &local_ep)
-                .into_iter()
-                .collect();
+                .and_then(|reg| originating_site_point(&origin_to_child, layer, &reg, &local_rect))
+                .unwrap_or_else(|| midpoint_site_point(layer, &local_rect));
+            let transformed_pts = transform_site_point(&tf, &local_pt).into_iter().collect();
             return ForwardedPin {
                 sites: Vec::new(),
-                unattributed_extraction_points: transformed_eps,
+                unattributed_representative_points: transformed_pts,
             };
         }
     }
 
-    // Unchecked direct child: select the point in the originating descendant
-    // cell's frame and transform into parent coordinates so 1 nm parity is
-    // preserved across arbitrary chains of rotations and mirrors.
-    let local_ep = physical_interface::Region::from_rects([local_rect])
+    // Unchecked direct child: select the geometric representative point in the
+    // originating descendant cell's frame and transform into parent coordinates
+    // so 1 nm parity is preserved across arbitrary chains of rotations and
+    // mirrors.
+    let local_pt = physical_interface::Region::from_rects([local_rect])
         .ok()
-        .and_then(|reg| {
-            originating_site_extraction_point(&origin_to_child, layer, &reg, &local_rect)
-        })
-        .unwrap_or_else(|| midpoint_extraction_point(layer, &local_rect));
-    let transformed_eps = transform_extraction_point(&tf, &local_ep)
-        .into_iter()
-        .collect();
-    fallback_unnamed(transformed_eps, None)
+        .and_then(|reg| originating_site_point(&origin_to_child, layer, &reg, &local_rect))
+        .unwrap_or_else(|| midpoint_site_point(layer, &local_rect));
+    let transformed_pts = transform_site_point(&tf, &local_pt).into_iter().collect();
+    fallback_unnamed(transformed_pts, None)
 }
 
 /// The pin `pin` of the cell placed as `instance`, drawn by the drawing at
@@ -1213,7 +1206,7 @@ fn pass_pin(
         &pin.layer,
         &pin_rect,
         &forwarded.sites,
-        &forwarded.unattributed_extraction_points,
+        &forwarded.unattributed_representative_points,
     );
     Ok(())
 }
