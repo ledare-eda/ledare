@@ -109,7 +109,6 @@ rust_library(
         ":report_rust_proto",
         "//ledare:exceptions_rust_proto",
         "//ledare:listing_rust",
-        "//ledare:python_format_rust",
         "//ledare/layout:cell_rust_proto",
         "//ledare/signoff/electromigration:electromigration_reading_rust",
         "//ledare/signoff/electromigration:electromigration_report_rust_proto",

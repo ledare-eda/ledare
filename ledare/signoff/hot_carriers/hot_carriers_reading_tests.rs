@@ -569,6 +569,21 @@ fn a_listed_finding_is_accepted_and_marked() {
 }
 
 #[test]
+fn the_printed_ratio_exceeds_the_pin_even_when_the_summary_rounds_to_it() {
+    let mut report = report();
+    report.devices[0].drain = found("M1: V_DS", 3.7573, 3.75354, 50.0).into();
+    let verdict = judged(
+        &mut report,
+        &[("M1: V_DS", "needed", Some(2.07))],
+        &Taken::default(),
+    );
+    assert!(
+        verdict[0].contains("2.0701 of its figure, more than the 2.07"),
+        "{verdict:?}"
+    );
+}
+
+#[test]
 fn more_over_than_the_entry_accepts_fails() {
     let verdict = judged(
         &mut report(),

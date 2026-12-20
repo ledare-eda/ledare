@@ -41,7 +41,7 @@
 //!    because `past` duration is measured against the raw limit, not the
 //!    overridden figure.
 //! 5. **No worse, without tolerance**: exact comparison (`<=` / `>=`, finite)
-//!    on every component (including both peak and duty/duration on `voltages`).
+//!    on every component (including both peak and duty on `voltages`).
 //! 6. **A valid baseline**: the child did not opt out (`unchecked`), its report
 //!    is neither unchecked nor unanswered, and it reports no error.
 
@@ -58,7 +58,6 @@ use listing::{Dict, Taken};
 use placement_transform_rust_proto::ledare::PlacementTransform;
 use poly_currents_report_rust_proto::ledare::PolyCurrentsReport;
 use pool_reading::InheritanceNotes;
-use python_format::format_general;
 use report_rust_proto::ledare::TestedChild;
 use resistor_currents_report_rust_proto::ledare::ResistorCurrentsReport;
 use voltages_report_rust_proto::ledare::{VoltageFinding, VoltagesReport};
@@ -125,28 +124,53 @@ pub struct WorseThanChild {
     pub child: String,
     /// Direct instance holding the worsened finding.
     pub instance: String,
-    /// Formatted measurement from the child's own report.
-    pub child_value: String,
-    /// Optional unit of the child measurement.
-    pub unit: String,
+    /// The deciding component and both measurements.
+    pub comparison: String,
 }
 
 impl WorseThanChild {
-    /// Human-readable suffix appended to unlisted / beyond failure wording
-    /// (matching `answers_reading::inheritance::WorseThanChild::words`).
     pub fn words(&self) -> String {
-        if self.unit.is_empty() {
-            format!(
-                " (worse than `{}`'s own sign-off, which measures {})",
-                self.child, self.child_value
-            )
-        } else {
-            format!(
-                " (worse than `{}`'s own sign-off, which measures {} {})",
-                self.child, self.child_value, self.unit
-            )
+        format!(
+            " (worse than `{}`'s own sign-off, {})",
+            self.child, self.comparison
+        )
+    }
+}
+
+fn compared(name: &str, parent: f64, child: f64, unit: &str) -> String {
+    let (p, c) = pool_reading::comparison(parent, child, 4);
+    format!("{name} {p}{unit} in the parent and {c}{unit} in the child")
+}
+
+/// Quote the first component that fails, preferring the physical measurement
+/// to its ratio. The child baseline has already been checked for finiteness.
+fn excess(components: &[(&str, f64, f64, &str)]) -> Option<String> {
+    components
+        .iter()
+        .find(|&&(_, p, c, _)| !p.is_finite() || p > c)
+        .map(|&(name, p, c, unit)| compared(name, p, c, unit))
+}
+
+/// A single covering candidate suffices. Otherwise quote the child's
+/// worst candidate, keeping both the comparison and its rank in one pass.
+/// Each map entry is created by pushing its first matching finding.
+fn worse_than_all<T, K: PartialOrd>(
+    candidates: &[T],
+    compare: impl Fn(&T) -> Option<String>,
+    rank: impl Fn(&T) -> K,
+) -> Option<String> {
+    let (first, rest) = candidates.split_first().expect("a child finding");
+    let mut message = compare(first)?;
+    let mut best = rank(first);
+    for candidate in rest {
+        let difference = compare(candidate)?;
+        let score = rank(candidate);
+        if score > best {
+            best = score;
+            message = difference;
         }
     }
+    Some(message)
 }
 
 /// Result of running the shared pool-check inheritance comparison on a report.
@@ -966,11 +990,21 @@ pub fn inherit_electromigration(
                         && let Some(&(c_val, c_ratio)) = child_prep.wires.get(&key)
                     {
                         let (p_val, _, p_ratio) = electromigration_reading::judged_of(pw);
-                        if p_val.is_finite()
-                            && p_ratio.is_finite()
-                            && p_val <= c_val
-                            && p_ratio <= c_ratio
-                        {
+                        let unit = if pw.cuts != 0 {
+                            " mA a cut"
+                        } else {
+                            " mA per um"
+                        };
+                        if let Some(comparison) = excess(&[
+                            ("current", p_val, c_val, unit),
+                            ("ratio", p_ratio, c_ratio, ""),
+                        ]) {
+                            worse = Some(WorseThanChild {
+                                child: pw.child.clone(),
+                                instance: pw.instance.clone(),
+                                comparison,
+                            });
+                        } else {
                             matched_inherited = true;
                             any_inherited = true;
                             outcome.inherited.push(InheritedWire {
@@ -981,22 +1015,6 @@ pub fn inherit_electromigration(
                                 child: pw.child.clone(),
                             });
                             record_inherited_item(&mut inherited_items, &item_name, &pw.child);
-                        } else {
-                            let unit = if pw.cuts != 0 {
-                                "mA a cut"
-                            } else {
-                                "mA per um"
-                            };
-                            worse = Some(WorseThanChild {
-                                child: pw.child.clone(),
-                                instance: pw.instance.clone(),
-                                child_value: format!(
-                                    "{} of its limit ({} {unit})",
-                                    format_general(c_ratio, 3),
-                                    format_general(c_val, 3),
-                                ),
-                                unit: String::new(),
-                            });
                         }
                     }
                 }
@@ -1179,47 +1197,35 @@ impl ChildVoltageValue {
         })
     }
 
-    /// Rule 5 zero-tolerance comparison on both peak and duty/duration.
-    fn covers(&self, p: &VoltageFinding) -> bool {
-        if !p.volts.is_finite() || !p.beyond_v.is_finite() || !p.ratio.is_finite() {
-            return false;
-        }
-        let peak_ok = p.volts <= self.volts && p.beyond_v <= self.beyond_v && p.ratio <= self.ratio;
-        let duty_ok = match (p.past.as_option(), self.past) {
-            (None, None) => true,
-            (None, Some(_)) | (Some(_), None) => false,
+    /// Seconds describe the activity with the largest duty, not a separate
+    /// maximum. A longer period can contain more copies of the same pulse.
+    fn worse(&self, p: &VoltageFinding) -> Option<String> {
+        let peak = excess(&[
+            ("peak", p.volts, self.volts, " V"),
+            ("voltage after tolerance", p.beyond_v, self.beyond_v, " V"),
+            ("ratio", p.ratio, self.ratio, ""),
+        ]);
+        let duty = match (p.past.as_option(), self.past) {
+            (None, None) => None,
+            (None, Some(_)) => Some("missing duty in the parent".into()),
+            (Some(_), None) => Some("missing duty in the child".into()),
             (Some(pp), Some((cf, cs))) => {
-                pp.fraction.is_finite()
-                    && pp.seconds.is_finite()
-                    && pp.fraction <= cf
-                    && pp.seconds <= cs
+                if !pp.seconds.is_finite() {
+                    Some("non-finite time past the figure in the parent".into())
+                } else if !pp.fraction.is_finite() || pp.fraction > cf {
+                    let duty = compared("duty", pp.fraction, cf, "");
+                    Some(format!(
+                        "{duty} ({} past the figure in the child)",
+                        voltages_reading::duration(cs)
+                    ))
+                } else {
+                    None
+                }
             }
         };
-        peak_ok && duty_ok
-    }
-
-    fn worse_message(&self, p: &VoltageFinding) -> String {
-        let duty_worse = match (p.past.as_option(), self.past) {
-            (None, None) => false,
-            (None, Some(_)) | (Some(_), None) => true,
-            (Some(pp), Some((cf, cs))) => !(pp.fraction <= cf && pp.seconds <= cs),
-        };
-        let peak = format!(
-            "{} V ({} of its figure)",
-            format_general(self.volts, 4),
-            format_general(self.ratio, 3)
-        );
-        if duty_worse {
-            match self.past {
-                Some((cf, cs)) => format!(
-                    "{peak}, past its figure for {} of a period ({})",
-                    voltages_reading::percent(cf),
-                    voltages_reading::duration(cs)
-                ),
-                None => format!("{peak} with no time past its figure"),
-            }
-        } else {
-            peak
+        match (peak, duty) {
+            (Some(peak), Some(duty)) => Some(format!("{peak}, {duty}")),
+            (peak, duty) => peak.or(duty),
         }
     }
 }
@@ -1367,7 +1373,18 @@ pub fn inherit_voltages(
                     && let Some(key) = parent_voltage_key(list, pf)
                     && let Some(candidates) = child_prep.findings.get(&key)
                 {
-                    if candidates.iter().any(|cv| cv.covers(pf)) {
+                    if let Some(comparison) =
+                        worse_than_all(candidates, |cv| cv.worse(pf), |cv| (cv.ratio, cv.volts))
+                    {
+                        outcome.worse_than_child.insert(
+                            pf.item.clone(),
+                            WorseThanChild {
+                                child: pf.child.clone(),
+                                instance: pf.instance.clone(),
+                                comparison,
+                            },
+                        );
+                    } else {
                         inherited = true;
                         outcome.inherited.push(InheritedVoltage {
                             list,
@@ -1387,22 +1404,6 @@ pub fn inherit_voltages(
                                 );
                             }
                         }
-                    } else if let Some(best_cv) = candidates.iter().reduce(|a, b| {
-                        if b.ratio > a.ratio || (b.ratio == a.ratio && b.volts > a.volts) {
-                            b
-                        } else {
-                            a
-                        }
-                    }) {
-                        outcome.worse_than_child.insert(
-                            pf.item.clone(),
-                            WorseThanChild {
-                                child: pf.child.clone(),
-                                instance: pf.instance.clone(),
-                                child_value: best_cv.worse_message(pf),
-                                unit: String::new(),
-                            },
-                        );
                     }
                 }
             }
@@ -1606,13 +1607,20 @@ pub fn inherit_hot_carriers(
             let Some(&(c_val, c_ratio, c_beyond)) = child_prep.findings.get(&key) else {
                 continue;
             };
-            if pf.value.is_finite()
-                && pf.ratio.is_finite()
-                && pf.beyond_v.is_finite()
-                && pf.value <= c_val
-                && pf.ratio <= c_ratio
-                && pf.beyond_v <= c_beyond
-            {
+            if let Some(comparison) = excess(&[
+                ("voltage", pf.value, c_val, " V"),
+                ("voltage after tolerance", pf.beyond_v, c_beyond, " V"),
+                ("ratio", pf.ratio, c_ratio, ""),
+            ]) {
+                outcome.worse_than_child.insert(
+                    pf.item.clone(),
+                    WorseThanChild {
+                        child: pdev.child.clone(),
+                        instance: pdev.instance.clone(),
+                        comparison,
+                    },
+                );
+            } else {
                 outcome.inherited.push(InheritedHotCarrier {
                     device: d,
                     which,
@@ -1633,20 +1641,6 @@ pub fn inherit_hot_carriers(
                     }
                 };
                 res_f.over = false;
-            } else {
-                outcome.worse_than_child.insert(
-                    pf.item.clone(),
-                    WorseThanChild {
-                        child: pdev.child.clone(),
-                        instance: pdev.instance.clone(),
-                        child_value: format!(
-                            "{} V ({} of its figure)",
-                            format_general(c_val, 4),
-                            format_general(c_ratio, 3)
-                        ),
-                        unit: String::new(),
-                    },
-                );
             }
         }
     }
@@ -1764,13 +1758,25 @@ pub fn inherit_resistor_currents(
         let Some(&(c_val, c_ratio, c_beyond)) = child_prep.resistors.get(&key) else {
             continue;
         };
-        if pf.ma_per_um.is_finite()
-            && pf.ratio.is_finite()
-            && pf.beyond_ma_per_um.is_finite()
-            && pf.ma_per_um <= c_val
-            && pf.ratio <= c_ratio
-            && pf.beyond_ma_per_um <= c_beyond
-        {
+        if let Some(comparison) = excess(&[
+            ("current", pf.ma_per_um, c_val, " mA/um"),
+            (
+                "current after tolerance",
+                pf.beyond_ma_per_um,
+                c_beyond,
+                " mA/um",
+            ),
+            ("ratio", pf.ratio, c_ratio, ""),
+        ]) {
+            outcome.worse_than_child.insert(
+                pf.item.clone(),
+                WorseThanChild {
+                    child: pf.child.clone(),
+                    instance: pf.instance.clone(),
+                    comparison,
+                },
+            );
+        } else {
             outcome.inherited.push(InheritedResistor {
                 index: idx,
                 instance: pf.instance.clone(),
@@ -1778,20 +1784,6 @@ pub fn inherit_resistor_currents(
             });
             record_inherited_item(&mut inherited_items, &pf.item, &pf.child);
             outcome.residual.resistors[idx].over = false;
-        } else {
-            outcome.worse_than_child.insert(
-                pf.item.clone(),
-                WorseThanChild {
-                    child: pf.child.clone(),
-                    instance: pf.instance.clone(),
-                    child_value: format!(
-                        "{} uA/um ({} of its figure)",
-                        format_general(c_val * 1e3, 4),
-                        format_general(c_ratio, 3)
-                    ),
-                    unit: String::new(),
-                },
-            );
         }
     }
 
@@ -1967,22 +1959,43 @@ pub fn inherit_poly_currents(
                     };
                     if let Some(candidates) = child_prep.runs.get(&key) {
                         let (p_ma_um, p_drop) = poly_currents_reading::judged_of(pr);
-                        let covers = |cv: &ChildPolyRunValue| {
+                        let worse = |cv: &ChildPolyRunValue| {
                             if narrow {
-                                pr.narrowest_um.is_finite()
-                                    && pr.ratio.is_finite()
-                                    && p_drop.is_finite()
-                                    && pr.narrowest_um >= cv.narrowest_um
-                                    && pr.ratio <= cv.ratio
-                                    && p_drop <= cv.drop_mv
+                                if !pr.narrowest_um.is_finite() || pr.narrowest_um < cv.narrowest_um
+                                {
+                                    return Some(compared(
+                                        "width",
+                                        pr.narrowest_um,
+                                        cv.narrowest_um,
+                                        " um",
+                                    ));
+                                }
+                                excess(&[
+                                    ("drop", p_drop, cv.drop_mv, " mV"),
+                                    ("ratio", pr.ratio, cv.ratio, ""),
+                                ])
                             } else {
-                                p_ma_um.is_finite()
-                                    && pr.ratio.is_finite()
-                                    && p_ma_um <= cv.ma_per_um
-                                    && pr.ratio <= cv.ratio
+                                excess(&[
+                                    ("current", p_ma_um, cv.ma_per_um, " mA/um"),
+                                    ("ratio", pr.ratio, cv.ratio, ""),
+                                ])
                             }
                         };
-                        if candidates.iter().any(covers) {
+                        if let Some(comparison) = worse_than_all(candidates, worse, |cv| cv.ratio) {
+                            if worst_residual_worse
+                                .as_ref()
+                                .is_none_or(|(br, _)| pr.ratio > *br)
+                            {
+                                worst_residual_worse = Some((
+                                    pr.ratio,
+                                    WorseThanChild {
+                                        child: pr.child.clone(),
+                                        instance: pr.instance.clone(),
+                                        comparison,
+                                    },
+                                ));
+                            }
+                        } else {
                             matched_inherited = true;
                             any_inherited = true;
                             outcome.inherited.push(InheritedPolyRun {
@@ -1992,38 +2005,6 @@ pub fn inherit_poly_currents(
                                 child: pr.child.clone(),
                             });
                             record_inherited_item(&mut inherited_items, &pnet.item, &pr.child);
-                        } else if let Some(best_cv) = candidates
-                            .iter()
-                            .reduce(|a, b| if b.ratio > a.ratio { b } else { a })
-                        {
-                            let child_value = if narrow {
-                                format!(
-                                    "{} um ({} of its figure, drop {} uV)",
-                                    format_general(best_cv.narrowest_um, 4),
-                                    format_general(best_cv.ratio, 3),
-                                    format_general(best_cv.drop_mv * 1e3, 4),
-                                )
-                            } else {
-                                format!(
-                                    "{} uA/um ({} of its figure)",
-                                    format_general(best_cv.ma_per_um * 1e3, 4),
-                                    format_general(best_cv.ratio, 3),
-                                )
-                            };
-                            let replace = worst_residual_worse
-                                .as_ref()
-                                .is_none_or(|(br, _)| pr.ratio > *br);
-                            if replace {
-                                worst_residual_worse = Some((
-                                    pr.ratio,
-                                    WorseThanChild {
-                                        child: pr.child.clone(),
-                                        instance: pr.instance.clone(),
-                                        child_value,
-                                        unit: String::new(),
-                                    },
-                                ));
-                            }
                         }
                     }
                 }
@@ -2210,11 +2191,16 @@ pub fn inherit_high_voltage_wells(
                     rects: sorted_rects(&part.rects),
                 };
                 if let Some(&(c_volts, c_beyond)) = child_prep.parts.get(&key) {
-                    if pf.volts.is_finite()
-                        && pf.beyond_v.is_finite()
-                        && pf.volts <= c_volts
-                        && pf.beyond_v <= c_beyond
-                    {
+                    if let Some(comparison) = excess(&[
+                        ("voltage", pf.volts, c_volts, " V"),
+                        ("voltage after tolerance", pf.beyond_v, c_beyond, " V"),
+                    ]) {
+                        worse_info.get_or_insert_with(|| WorseThanChild {
+                            child: part.child.clone(),
+                            instance: part.instance.clone(),
+                            comparison,
+                        });
+                    } else {
                         matched_inherited = true;
                         any_inherited = true;
                         outcome.inherited.push(InheritedWellPart {
@@ -2224,13 +2210,6 @@ pub fn inherit_high_voltage_wells(
                             child: part.child.clone(),
                         });
                         record_inherited_item(&mut inherited_items, &pf.item, &part.child);
-                    } else if worse_info.is_none() {
-                        worse_info = Some(WorseThanChild {
-                            child: part.child.clone(),
-                            instance: part.instance.clone(),
-                            child_value: format!("{} V", format_general(c_volts, 4)),
-                            unit: String::new(),
-                        });
                     }
                 }
             }

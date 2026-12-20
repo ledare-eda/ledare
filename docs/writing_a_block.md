@@ -1827,10 +1827,20 @@ line against the figure, and its sweep's `volts` column counts as the test holds
 them. No PDK publishes a figure for a transient's excursions, so a figure is the
 block's judgment, whose reason says what it rests on: on sky130A, the models
 used past their validated range. The logic blocks give one in their exceptions
-files (for example, `blocks/inverter/inverter_exceptions.txtpb`). Where the test
-fails, it prints the least figure for each class that would hold every one of
-its items over its DC figure, those within the block's figure too, but those
-that an override of an estimate holds, beside what to list.
+files (for example, `blocks/inverter/inverter_exceptions.txtpb`).
+
+A parent can inherit the same overshoot from a directly placed, tested child
+when both use the same figures and the parent's measurements are no worse. The
+check compares duty as a fraction of each activity's period. The seconds in the
+report help interpret that fraction. Repeating a waveform over a longer period
+increases the seconds without increasing duty.
+
+When the check fails, it suggests entries for the parent's remaining findings.
+For reference it also prints the peak and duty that would cover all eligible
+transients of the class with a margin. That calculation includes items within
+the stated figure and inherited items, since changing the figure prevents
+inheritance from children that keep the old one. It excludes items held by an
+estimate override. Use a replacement figure only when you can justify it.
 
 Seven more tests read the same simulations, each a report of its own. The
 resistor current test holds each resistor's current per µm of its width, each

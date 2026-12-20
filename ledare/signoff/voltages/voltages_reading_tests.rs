@@ -3127,11 +3127,9 @@ fn the_least_figure_to_suggest() {
     );
     let listed = to_list_text(&report, &[], &Taken::default(), "");
     let expected_tail = format!(
-        "Or, for the transients of a class on sky130A, a transient_figure entry in the target's \
-         exceptions file, with why, which would hold the items over their DC figures over the \
-         activities' periods here, at the least (where the file has an entry of the class on \
-         sky130A already, its peak and duty raised to these, as a second is refused):\n\
-         transient_figure {{  # 3 items\n  \
+        "For reference, covering all eligible transients on sky130A requires the following \
+         figures with margin. Replace an existing figure only if the new peak and duty are justified.\n\
+         transient_figure {{  # 3 items over DC\n  \
          pdk: \"sky130A\"\n  \
          device_class: \"core\"\n  \
          peak: {}\n  \
@@ -3146,11 +3144,9 @@ fn the_least_figure_to_suggest() {
     );
     let listed_targeted = to_list_text(&report, &[], &Taken::default(), "block");
     let expected_targeted_tail = format!(
-        "Or, for the transients of a class on sky130A, a transient_figure entry in the target's \
-         exceptions file, with why, which would hold the items over their DC figures over the \
-         activities' periods here, at the least (where the file has an entry of the class on \
-         sky130A already, its peak and duty raised to these, as a second is refused):\n\
-         transient_figure {{  # 3 items\n  \
+        "For reference, covering all eligible transients on sky130A requires the following \
+         figures with margin. Replace an existing figure only if the new peak and duty are justified.\n\
+         transient_figure {{  # 3 items over DC\n  \
          pdk: \"sky130A\"\n  \
          target: \"block\"\n  \
          device_class: \"core\"\n  \
@@ -3169,6 +3165,39 @@ fn the_least_figure_to_suggest() {
         least_figures(&all_within, &Taken::default()).unwrap(),
         Vec::new()
     );
+}
+
+#[test]
+fn replacement_figure_includes_inherited_peaks_but_listings_do_not() {
+    let taken = Taken::default();
+    let (full, _) = held_report(&owned(), &taken, &core_figure(1.1, 0.05));
+    let mut residual = full.clone();
+    // Inherit the highest peak, leaving the longest duty with the parent.
+    residual.transients.remove(1);
+    let list = |report: &Report| {
+        to_list_with_section(report, &full, &[], &taken, "", &|_| {
+            pool_reading::Section::KnownViolations
+        })
+        .unwrap()
+    };
+    let text = list(&residual);
+    assert!(
+        text.contains(
+            "3 items over DC, 2 beyond the stated figure, 1 inherited, 1 left for the parent"
+        ),
+        "{text}"
+    );
+    assert!(
+        text.contains("Changing the core figure stops inheritance"),
+        "{text}"
+    );
+    assert!(text.contains("peak: 1.14"), "{text}");
+    assert!(text.contains("duty: 0.09"), "{text}");
+    assert!(!text.contains("x: overshoot"), "{text}");
+    assert!(text.contains("z: overshoot"), "{text}");
+    // Only the forward-bias findings still need listings.
+    residual.transients.remove(1);
+    assert!(!list(&residual).contains("transient_figure {"));
 }
 
 #[test]
@@ -3205,8 +3234,8 @@ fn no_figure_holds_an_item_past_it_for_every_period() {
     let lines: Vec<&str> = listed.lines().collect();
     assert!(
         lines.contains(
-            &"# core: 3 items past their figures for nearly every period or all of it, which no \
-              figure holds, as a duty is below 1"
+            &"# core: 3 items over DC. No figure covers them with the suggested margin, \
+              as duty must be below 1."
         ),
         "{listed}"
     );
@@ -3545,8 +3574,9 @@ fn section_override_names_guideline_declines_and_splits_to_list() {
         "{unlisted_texts:?}"
     );
 
-    let to_list_out = to_list_with_section(&found, &[], &Taken::default(), TARGET, &section)
-        .expect("to_list_with_section");
+    let to_list_out =
+        to_list_with_section(&found, &found, &[], &Taken::default(), TARGET, &section)
+            .expect("to_list_with_section");
     let expected_known_block = concat!(
         "For voltages on gf180mcuD, the new known_violation items for the target's exceptions ",
         "file would be:\n",

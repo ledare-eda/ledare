@@ -1118,8 +1118,9 @@ fn judge_voltages(
             .block
             .rsplit_once(':')
             .map_or(req.block, |(_, after)| after);
-        let listed = volts::to_list_with_section(&to_list_report, &known, &taken, target, &section)
-            .map_err(|raised| python_raised(raised.python()))?;
+        let listed =
+            volts::to_list_with_section(&to_list_report, &report, &known, &taken, target, &section)
+                .map_err(|raised| python_raised(raised.python()))?;
         if !listed.is_empty() {
             print(out, &format!("\n{listed}"))?;
         }

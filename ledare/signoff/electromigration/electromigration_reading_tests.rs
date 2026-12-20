@@ -599,10 +599,7 @@ fn shortfalls_and_what_lists_them() {
     tight[0].2 = ratio * 0.99;
     let problems = known_problems(&mut report, &known(&tight), &mut Vec::new());
     assert_eq!(problems.len(), 1, "{problems:?}");
-    let more = format!(
-        "more than the {} that known_violations accepts",
-        format_g(ratio * 0.99)
-    );
+    let more = format!("more than the {} that known_violations accepts", tight[0].2);
     assert!(problems[0].contains(&more), "{problems:?}");
     let mut quiet = fixture_report("inverter_gf180mcuD");
     let stale = known_problems(
@@ -660,7 +657,9 @@ fn the_judged_figures_are_what_the_judge_reads() {
     );
     assert_eq!(problems.len(), 1, "{problems:?}");
     assert!(
-        problems[0].contains("more than the 1.2 that known_violations accepts"),
+        problems[0].contains(
+            "1.2000003 of its limit, more than the 1.2000001 that known_violations accepts"
+        ),
         "{problems:?}"
     );
     // The judged figures of the report's worst, as the judge left it.

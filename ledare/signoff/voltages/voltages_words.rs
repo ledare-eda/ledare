@@ -945,13 +945,13 @@ pub fn known_issues_with_section(
                 .get(listed)
                 .map(String::as_str)
                 .unwrap_or_default();
+            let (measured_ratio, accepted_ratio) =
+                pool_reading::ratio_and_pin(finding.ratio, or_zero(entry.at_most), 4);
             problems.push((
                 listed.clone(),
                 format!(
-                    "{listed} is {} of its figure, more than the {} that {list_name} \
+                    "{listed} is {measured_ratio} of its figure, more than the {accepted_ratio} that {list_name} \
                      accepts: {}{worse}",
-                    format_general(finding.ratio, 4),
-                    format_g(or_zero(entry.at_most)),
                     describe(finding)
                 ),
             ));
@@ -990,13 +990,13 @@ pub fn known_issues_with_section(
                 .get(item)
                 .map(String::as_str)
                 .unwrap_or_default();
+            let (measured_ratio, accepted_ratio) =
+                pool_reading::ratio_and_pin(finding.ratio, most, 4);
             problems.push((
                 item.to_string(),
                 format!(
-                    "{item} is {} of its figure, more than the {} that {list_name} accepts \
+                    "{item} is {measured_ratio} of its figure, more than the {accepted_ratio} that {list_name} accepts \
                      of {}: {}{worse}",
-                    format_general(finding.ratio, 4),
-                    format_g(most),
                     or(&listed),
                     describe(&finding)
                 ),
@@ -1592,9 +1592,30 @@ pub fn cover(report: &Report) -> Result<Vec<(String, Vec<&'static str>)>, Raised
     cover_findings(report, &eligible, &covers)
 }
 
-/// By device class, the least own figure for its transients that would
-/// hold its items over their figures over the activities' periods, `(peak,
-/// duty, count)` (`least_figures`).
+fn eligible_transient(f: &Finding, taken: &Taken) -> Result<bool, Raised> {
+    Ok((f.over || f.transient_figure.is_set())
+        && holds_transients(f)?
+        && f.ratio.is_finite()
+        && applied_figure(f, taken).is_none())
+}
+
+/// Count eligible overshoots still over their applicable figure and
+/// record whether the block has stated a transient figure for the class.
+fn overshoots_by_class<'a>(
+    report: &'a Report,
+    taken: &Taken,
+) -> Result<HashMap<&'a str, (usize, bool)>, Raised> {
+    let mut counts = HashMap::new();
+    for f in &report.transients {
+        if f.over && eligible_transient(f, taken)? {
+            let entry = counts.entry(f.device_class.as_str()).or_insert((0, false));
+            entry.0 += 1;
+            entry.1 |= f.transient_figure.is_set();
+        }
+    }
+    Ok(counts)
+}
+
 /// By class, its least own figure for its transients, `(peak, duty,
 /// count)`.
 pub type Least = Vec<(String, (f64, f64, usize))>;
@@ -1602,11 +1623,7 @@ pub type Least = Vec<(String, (f64, f64, usize))>;
 pub fn least_figures(report: &Report, taken: &Taken) -> Result<Least, Raised> {
     let mut by_class: Vec<(&str, Vec<&Finding>)> = Vec::new();
     for f in &report.transients {
-        if (f.over || f.transient_figure.is_set())
-            && holds_transients(f)?
-            && f.ratio.is_finite()
-            && applied_figure(f, taken).is_none()
-        {
+        if eligible_transient(f, taken)? {
             match by_class.iter_mut().find(|(c, _)| *c == f.device_class) {
                 Some((_, found)) => found.push(f),
                 None => by_class.push((f.device_class.as_str(), vec![f])),
@@ -1730,13 +1747,18 @@ pub fn to_list(
     taken: &Taken,
     target: &str,
 ) -> Result<String, Raised> {
-    to_list_with_section(report, known, taken, target, &|_| Section::KnownViolations)
+    to_list_with_section(report, report, known, taken, target, &|_| {
+        Section::KnownViolations
+    })
 }
 
 /// Like [`to_list`], placing each new item into `known_violation` or
 /// `guideline_decline` according to `section` (`Section::listed`).
+/// List only the residual findings in `report`. A replacement figure can
+/// invalidate inheritance, so it must hold the full report before inheritance.
 pub fn to_list_with_section(
     report: &Report,
+    full_report: &Report,
     known: &Known,
     taken: &Taken,
     target: &str,
@@ -1944,18 +1966,34 @@ pub fn to_list_with_section(
             ));
         }
     }
-    let least = least_figures(report, taken)?;
-    if !least.is_empty() {
+    let remaining = overshoots_by_class(report, taken)?;
+    if !remaining.is_empty() {
+        let full = overshoots_by_class(full_report, taken)?;
         lines.push(format!(
-            "Or, for the transients of a class on {}, a transient_figure entry in the target's \
-             exceptions file, with why, which would hold the items over their DC figures over \
-             the activities' periods here, at the least (where the file has an entry of the \
-             class on {} already, its peak and duty raised to these, as a second is refused):",
-            report.pdk, report.pdk
+            "For reference, covering all eligible transients on {} requires the following \
+             figures with margin. Replace an existing figure only if the new peak and duty are justified.",
+            report.pdk
         ));
-        for (class, (peak, duty, count)) in least {
+        for (class, (peak, duty, count)) in least_figures(full_report, taken)? {
+            let Some(&(residual, stated)) = remaining.get(class.as_str()) else {
+                continue;
+            };
+            let beyond = full[class.as_str()].0;
+            let inherited = beyond - residual;
+            let mut counts = format!("{} over DC", plural(count, "item"));
+            if stated {
+                counts.push_str(&format!(", {beyond} beyond the stated figure"));
+            }
+            if inherited > 0 {
+                counts.push_str(&format!(
+                    ", {inherited} inherited, {residual} left for the parent"
+                ));
+                lines.push(format!(
+                    "# Changing the {class} figure stops inheritance from children that keep the current figure."
+                ));
+            }
             if duty < 1.0 {
-                lines.push(format!("transient_figure {{  # {}", plural(count, "item")));
+                lines.push(format!("transient_figure {{  # {counts}"));
                 lines.push(format!("  pdk: \"{}\"", report.pdk));
                 if !target.is_empty() {
                     lines.push(format!("  target: \"{target}\""));
@@ -1967,9 +2005,8 @@ pub fn to_list_with_section(
                 lines.push("}".to_string());
             } else {
                 lines.push(format!(
-                    "# {class}: {} past their figures for nearly every period or all of it, \
-                     which no figure holds, as a duty is below 1",
-                    plural(count, "item")
+                    "# {class}: {counts}. No figure covers them with the suggested margin, \
+                     as duty must be below 1."
                 ));
             }
         }

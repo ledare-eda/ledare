@@ -472,3 +472,19 @@ fn a_check_s_entries_pin_and_another_check_s_file_is_refused() {
         Err(_) => panic!("expected Failure::Value"),
     }
 }
+
+#[test]
+fn comparison_shows_adjacent_values_and_preserves_a_precise_pin() {
+    let pin = 2.070_000_123_456_f64;
+    let (a, b) = ratio_and_pin(pin.next_up(), pin, 3);
+    assert!(a.parse::<f64>().unwrap() > pin, "{a} vs {b}");
+    assert_eq!(b.parse::<f64>().unwrap(), pin);
+    assert_eq!(
+        ratio_and_pin(2.1, pin, 3),
+        ("2.1".into(), "2.070000123456".into())
+    );
+    assert_eq!(
+        comparison(3.825_376, 3.824_661, 4),
+        ("3.8254".into(), "3.8247".into())
+    );
+}

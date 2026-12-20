@@ -605,6 +605,45 @@ fn parent_cause(node: &str, local_node: &str, on_port: bool, volts: f64) -> Volt
 }
 
 #[test]
+fn voltage_comparisons_remain_exact_and_name_the_deciding_component() {
+    let child = v_finding(
+        "MN: V_GS",
+        "MN",
+        "V_GS",
+        3.874168,
+        3.63,
+        Some((0.012629, 3.89e-9)),
+        vec![],
+    );
+    let value = ChildVoltageValue::from_finding(&child).unwrap();
+    let mut parent = child.clone();
+    parent.volts = 3.874170;
+    parent.past.get_or_insert_default().seconds = 12.6e-9;
+    assert_eq!(
+        value.worse(&parent).unwrap(),
+        "peak 3.87417 V in the parent and 3.874168 V in the child"
+    );
+    parent.volts = child.volts;
+    assert!(value.worse(&parent).is_none());
+    parent.beyond_v = child.beyond_v.next_up();
+    assert!(
+        value
+            .worse(&parent)
+            .unwrap()
+            .contains("voltage after tolerance")
+    );
+    parent.beyond_v = child.beyond_v;
+    parent.past.get_or_insert_default().fraction = child.past.fraction.next_up();
+    assert!(value.worse(&parent).unwrap().contains("duty"));
+    parent.past.get_or_insert_default().fraction = child.past.fraction;
+    parent.past.get_or_insert_default().seconds = f64::NAN;
+    assert!(value.worse(&parent).is_some());
+    assert!(ChildVoltageValue::from_finding(&parent).is_none());
+    parent.past = MessageField::default();
+    assert!(value.worse(&parent).is_some());
+}
+
+#[test]
 fn voltages_peak_and_duty_transient_figure_and_unstated_forward_bias() {
     let cf = v_finding(
         "MN: V_GS",
@@ -721,7 +760,9 @@ fn voltages_peak_and_duty_transient_figure_and_unstated_forward_bias() {
         .get("X1/MN: V_GS")
         .expect("longer duty worse");
     assert!(
-        worse.words().contains("past its figure for"),
+        worse
+            .words()
+            .contains("duty 0.03 in the parent and 0.02 in the child"),
         "{}",
         worse.words()
     );
@@ -769,6 +810,10 @@ fn voltages_peak_and_duty_transient_figure_and_unstated_forward_bias() {
         met: false,
         ..Default::default()
     });
+    // Equal duty over a period three times as long.
+    let past = parent_tight.transients[0].past.get_or_insert_default();
+    past.fraction = 0.02;
+    past.seconds = 120e-12;
     let out_tf_same = inherit_voltages(
         &parent_tight,
         &PoolInheritanceInputs {
