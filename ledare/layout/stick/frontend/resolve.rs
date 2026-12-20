@@ -1994,6 +1994,30 @@ impl<'a> Builder<'a> {
                         });
                     }
                 }
+                doc::GuaranteeKind::Continuable {
+                    port,
+                    site,
+                    along,
+                    to,
+                } => {
+                    let along_resolved = match along {
+                        Some(access) => match self.access_expr(access) {
+                            Some(expr) => Some(Box::new(expr)),
+                            None => continue,
+                        },
+                        None => None,
+                    };
+                    let to_resolved = self.keyword(to).and_then(|word| Edge::new(&word));
+                    guarantees.push(GuaranteeDecl {
+                        kind: GuaranteeKind::Continuable {
+                            port: port.value.clone(),
+                            site: site.as_ref().map(|s| s.value.clone()),
+                            along: along_resolved,
+                            to: to_resolved,
+                        },
+                        range: g.range,
+                    });
+                }
             }
         }
         let mut requires_from_parent = Vec::new();
@@ -2871,6 +2895,7 @@ impl<'a> Builder<'a> {
                             cuts,
                             parts: Vec::new(),
                             pins: None,
+                            continues: false,
                             range: contacts.range,
                         }));
                     }
@@ -3017,12 +3042,14 @@ impl<'a> Builder<'a> {
         let net = self.net(&contacts.net);
         let cuts = self.cuts(&contacts.cuts);
         let parts = self.parts(&contacts.parts);
+        let continues = self.keyword(&contacts.continues).unwrap_or(false);
         Some(Contacts {
             of: of?,
             net,
             cuts,
             parts: parts?,
             pins: contacts.pins.clone(),
+            continues,
             range: contacts.range,
         })
     }

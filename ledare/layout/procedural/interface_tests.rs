@@ -159,6 +159,11 @@ fn checked_dac_inputs_with_options(
                         y0: yint.y0,
                         x1: slab0.x1,
                         y1: yint.y1,
+                        mating_ends: vec![physical_interface_rust_proto::ledare::MatingEnd {
+                            side: EnumValue::from(circuit_rust_proto::ledare::port::Edge::TOP),
+                            continuable: true,
+                            ..Default::default()
+                        }],
                         ..Default::default()
                     })
                 } else {
@@ -1681,4 +1686,149 @@ def layout():
     let priv_opt_inp = make_single_mos_inputs(priv_all_opt_src, part);
     let err = err_text(priv_all_opt_src, &priv_opt_inp);
     assert!(err.contains("every site as optional"), "{err}");
+}
+
+#[test]
+fn procedural_continuable_and_terminal_continues_semantics_and_diagnostics() {
+    let dac_rows = "comp = cells(\"comparator\", \"XC\")\n\
+        arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+        rvss = rail(\"vss\", \"vss\")\n\
+        placed = place_rows([comp, arrays, rvss], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+        xc = placed.instance(\"XC\")\n";
+
+    // `statement(continuable(...))` is refused cleanly.
+    let bad_stmt = program(&format!(
+        "{dac_rows}\
+         statement(continuable(\"vdd\"))\n"
+    ));
+    let err = err_text(&bad_stmt, &checked_dac_inputs(&bad_stmt, false));
+    assert!(
+        err.contains("`statement` accepts only `line_at(...)`"),
+        "{err}"
+    );
+
+    // `continuable(..., along = union(...))` is refused cleanly.
+    let bad_union = program(&format!(
+        "{dac_rows}\
+         b1 = boundary(\"b1\", layer = \"m2\", side = \"left\")\n\
+         b2 = boundary(\"b2\", layer = \"m2\", side = \"right\")\n\
+         s1 = segment(\"s1\", b1, b2, layer = \"m2\", direction = \"right\")\n\
+         b3 = boundary(\"b3\", layer = \"m2\", side = \"left\")\n\
+         b4 = boundary(\"b4\", layer = \"m2\", side = \"right\")\n\
+         s2 = segment(\"s2\", b3, b4, layer = \"m2\", direction = \"right\")\n\
+         return interface(\n\
+             ports = [port(\"vdd\", union(s1, s2)), port(\"vss\", rvss)],\n\
+             guarantees = [continuable(\"vdd\", along = union(s1, s2))],\n\
+         )\n"
+    ));
+    let err = err_text(&bad_union, &checked_dac_inputs(&bad_union, false));
+    assert!(err.contains("cannot be a `union(...)`"), "{err}");
+
+    // Checked DAC inputs with L-shaped continuable `vdd` site `"left"` on `XC` plus
+    // tap rail `rvss` extended via `terminal(..., source = "vss.rail", continues = True)`:
+    // - `terminal(..., source = s_left, continues = True)` succeeds on the L site
+    // - `terminal(..., source = "vss.rail", continues = True)` collects `extra_segments` on `rvss`
+    // - `terminal(..., source = s_left, continues = False)` still refuses the non-rectangular L site
+    let cont_l_src = program(&format!(
+        "{dac_rows}\
+         s_left = xc.port(\"vdd\").site(\"left\")\n\
+         t_top = terminal(\"vdd_top\", source = s_left, continues = True)\n\
+         north = boundary(\"north\", layer = \"m1\", side = \"top\")\n\
+         ext = segment(\"ext\", t_top, north, layer = \"m1\", direction = \"up\")\n\
+         t_vss = terminal(\"vss_r\", source = \"vss.rail\", continues = True)\n\
+         east = boundary(\"east\", layer = \"m1\", side = \"right\")\n\
+         vss_ext = segment(\"vss_ext\", t_vss, east, layer = \"m1\", direction = \"right\")\n\
+         return interface(\n\
+             ports = [\n\
+                 port(\"vdd\", union(s_left, ext)),\n\
+                 port(\"vss\", rvss),\n\
+             ],\n\
+             guarantees = [\n\
+                 continuable(\"vdd\", along = s_left, to = \"top\"),\n\
+                 continuable(\"vss\", to = \"right\"),\n\
+             ],\n\
+         )\n"
+    ));
+    let out = run(&checked_dac_inputs_with_options(&cont_l_src, true, true)).unwrap_or_else(|e| {
+        panic!("terminal(..., continues = True) on L site & tap rail must succeed: {e:?}")
+    });
+    let graph = out.expanded.graph.as_option().expect("graph");
+    assert!(
+        graph.nodes.iter().any(|n| matches!(
+            &n.kind,
+            Some(graph_rust_proto::ledare::routing::node::Kind::Pin(p))
+                if p.name == "vdd_top" && p.continues
+        )),
+        "expected Pin `vdd_top` with continues = true"
+    );
+    assert!(
+        graph.nodes.iter().any(|n| matches!(
+            &n.kind,
+            Some(graph_rust_proto::ledare::routing::node::Kind::Pin(p))
+                if p.name == "vss_r" && p.continues
+        )),
+        "expected Pin `vss_r` with continues = true"
+    );
+    let authored = out
+        .expanded
+        .authored_interface
+        .as_option()
+        .expect("authored");
+    let vss_port = authored
+        .ports
+        .iter()
+        .find(|p| p.name == "vss")
+        .expect("vss");
+    match &vss_port.sites[0].leaves[0].kind {
+        Some(authored_access_leaf::Kind::Rail(r)) => {
+            assert!(
+                r.extra_segments.iter().any(|s| s == "vss_ext"),
+                "expected tap rail `rvss` to collect continued extension `vss_ext`: {:?}",
+                r.extra_segments
+            );
+        }
+        other => panic!("expected Rail leaf for vss, got {other:?}"),
+    }
+    assert_eq!(authored.continuables.len(), 2);
+    assert_eq!(authored.continuables[0].port, "vdd");
+    assert_eq!(authored.continuables[0].to_edge, "top");
+    assert_eq!(authored.continuables[1].port, "vss");
+    assert_eq!(authored.continuables[1].to_edge, "right");
+
+    // Ordinary landing (`continues = False`) on the non-rectangular L site must still fail!
+    let ord_l_src = cont_l_src.replace(
+        "source = s_left, continues = True",
+        "source = s_left, continues = False",
+    );
+    let err = err_text(
+        &ord_l_src,
+        &checked_dac_inputs_with_options(&ord_l_src, true, true),
+    );
+    assert!(err.contains("nonrectangular"), "{err}");
+
+    // `continues = True` on a site WITHOUT a continuable offer (`XC.vss`) must fail!
+    let no_offer_src = program(&format!(
+        "{dac_rows}\
+         s_vss = xc.port(\"vss\").site()\n\
+         terminal(\"xc_vss_r\", source = s_vss, continues = True)\n"
+    ));
+    let err = err_text(
+        &no_offer_src,
+        &checked_dac_inputs_with_options(&no_offer_src, true, true),
+    );
+    assert!(
+        err.contains("does not offer a `continuable` strip"),
+        "{err}"
+    );
+
+    // Duplicate active `continuable` on the same site must fail!
+    let dup_cont_src = cont_l_src.replace(
+        "continuable(\"vdd\", along = s_left, to = \"top\"),",
+        "continuable(\"vdd\", along = s_left, to = \"top\"), continuable(\"vdd\", along = ext, to = \"bottom\"),",
+    );
+    let err = err_text(
+        &dup_cont_src,
+        &checked_dac_inputs_with_options(&dup_cont_src, true, true),
+    );
+    assert!(err.contains("duplicate active `continuable`"), "{err}");
 }

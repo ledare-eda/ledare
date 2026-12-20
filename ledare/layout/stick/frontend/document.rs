@@ -519,6 +519,17 @@ pub enum GuaranteeKind {
     },
     /// `line_at(landmark("name"), x = ... | y = ...)`.
     LineAt(LineAtSpec),
+    /// `continuable(port, *, site = None, along = None, to = None)`.
+    Continuable {
+        /// Target local port name.
+        port: Spanned<String>,
+        /// Optional local site key (omitted for a sole site).
+        site: Option<Spanned<String>>,
+        /// Optional straight conductor, piece, or placed site designating the strip.
+        along: Option<Box<AccessExpr>>,
+        /// Optional local outline edge (`"left"`, `"right"`, `"top"`, `"bottom"`).
+        to: Option<Formula<Option<types::Edge>>>,
+    },
 }
 
 /// `connect(port, *, all_of | any_of | all_sites = True, when = True)`.
@@ -921,6 +932,10 @@ pub struct Contacts<O = ContactsOf> {
     /// on a row of schematic instances or a passive row; always `None` on a
     /// rail or inside `inner`/`outer`.
     pub pins: Option<PinFilter>,
+    /// `continues = True`: request a same-layer, same-width continuation of the
+    /// offered strip on the joined row of cells; always `None` on a rail or
+    /// inside `inner`/`outer`.
+    pub continues: Option<Formula<Option<types::Bool>>>,
     /// The join, its words of parts included.
     pub range: Span,
 }

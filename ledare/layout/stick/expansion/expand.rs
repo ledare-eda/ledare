@@ -129,6 +129,7 @@ use graph_rust_proto::ledare::routing::{
     Export, Graph, Node, Pin, Segment, Via, node, pin, segment,
 };
 use lowering_rust_proto::ledare::lowering::BoundLine;
+use physical_interface_rust_proto::ledare::Axis;
 use placed_rust_proto::ledare::rows::{Contact, Row, Rows, contact::Kind, object::Role};
 use stick_frontend::variant::{
     AlignedRails, ColumnsEntry, ContactSet, Contacts, Def, Edge, Half, Id, Item, Join, Landing, Of,
@@ -324,6 +325,7 @@ fn expand_pass(
         flush: Vec::new(),
         flush_stations: BTreeMap::new(),
         rail_ends: BTreeMap::new(),
+        continued_segments: BTreeSet::new(),
         columns_made: BTreeMap::new(),
         wires_made: BTreeMap::new(),
         rails_made: BTreeMap::new(),
@@ -530,6 +532,28 @@ struct Taken<'a> {
     of: Of,
     net: String,
     gate: bool,
+    /// True when the join explicitly requested `continues = True`.
+    continues: bool,
+}
+
+/// Returns `(strip_rect, upright)` when `contact` is a checked child site
+/// offering at least one continuable end on its designated strip.
+pub(super) fn checked_continuable_strip(
+    contact: &Contact,
+) -> Option<(cell_rust_proto::ledare::Rect, bool)> {
+    if !contact.checked_site || !contact.site_mating_ends.iter().any(|e| e.continuable) {
+        return None;
+    }
+    let rect = contact.site_designated_rect.as_option()?;
+    if rect.x0 >= rect.x1 || rect.y0 >= rect.y1 {
+        return None;
+    }
+    let upright = match contact.site_designated_orientation.as_known() {
+        Some(Axis::AXIS_VERTICAL) => true,
+        Some(Axis::AXIS_HORIZONTAL) => false,
+        _ => return None,
+    };
+    Some((rect.clone(), upright))
 }
 
 pub(crate) struct Expander<'a> {
@@ -626,6 +650,9 @@ pub(crate) struct Expander<'a> {
     /// words: a station there is renamed to one of them, which stands at
     /// the rail's end, not where the column's join is (upright.rs).
     rail_ends: BTreeMap<String, String>,
+    /// Segment names emitted as rail or checked-strip continuations (whether
+    /// via legacy `Segment.continues` or `Pin.continues`).
+    continued_segments: BTreeSet<String>,
     /// What each column made, which its orders name.
     columns_made: BTreeMap<Id, ColumnMade>,
     /// What each wire's run made, which its orders name.
@@ -1196,6 +1223,7 @@ impl<'a> Expander<'a> {
         gate: bool,
         parts: &[Part],
         pins: Option<&PinFilter>,
+        continues: bool,
         range: Span,
         (item, part): (usize, usize),
         by: &str,
@@ -1254,11 +1282,12 @@ impl<'a> Expander<'a> {
             self.fail(range, refused);
             return Vec::new();
         }
-        // Explicitly refuse routing contacts to any checked child site whose
-        // region is nonrectangular (nonrectangular routing solver support is
-        // deferred; exporting/unioning nonrectangular sites remains allowed).
+        // Explicitly refuse ordinary routing contacts to any checked child site
+        // whose region is nonrectangular; allow explicit `continues = True`
+        // when the site carries a checked continuable designated strip.
         for contact in &contacts {
             if contact.checked_site
+                && !(continues && checked_continuable_strip(contact).is_some())
                 && let Some(reg) = contact.site_region.as_option()
                 && !physical_interface::Region::from_proto_normalized(reg)
                     .map(|r| r.is_rectangle())
@@ -1324,6 +1353,7 @@ impl<'a> Expander<'a> {
                 of: *of,
                 net: net.to_string(),
                 gate,
+                continues,
             })
             .collect()
     }
@@ -1596,9 +1626,21 @@ impl<'a> Expander<'a> {
         true
     }
 
-    /// A pin named `name` on the rows' `source`, a rail, whose native area
-    /// is off, as `Design.pin`'s default.
+    /// A pin named `name` on the rows' `source`, a rail or continuable strip,
+    /// whose native area is off, as `Design.pin`'s default.
     fn rail_pin(&mut self, name: &str, source: &str, range: Span, what: String) -> bool {
+        self.rail_pin_with_continues(name, source, false, range, what)
+    }
+
+    /// A pin named `name` on `source` with `Pin.continues = continues`.
+    pub(super) fn rail_pin_with_continues(
+        &mut self,
+        name: &str,
+        source: &str,
+        continues: bool,
+        range: Span,
+        what: String,
+    ) -> bool {
         if !self.claim(name, range) {
             return false;
         }
@@ -1606,10 +1648,22 @@ impl<'a> Expander<'a> {
             name: name.to_string(),
             source: source.to_string(),
             native_area: EnumValue::from(pin::NativeArea::OFF),
+            continues,
             ..Default::default()
         }));
         self.node(kind, name, range, what);
         true
+    }
+
+    /// Marks an existing `Pin` node `name` as requesting a continuation.
+    pub(super) fn mark_pin_continues(&mut self, name: &str) {
+        for n in &mut self.graph.nodes {
+            if let Some(node::Kind::Pin(p)) = &mut n.kind
+                && p.name == name
+            {
+                p.continues = true;
+            }
+        }
     }
 
     fn via(&mut self, name: &str, bottom: &str, top: &str, at: Option<&str>) -> node::Kind {

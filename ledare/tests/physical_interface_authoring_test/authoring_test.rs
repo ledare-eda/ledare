@@ -699,3 +699,217 @@ fn nested_private_subcells_whole_forwards_landmarks_and_exact_sites_on_both_pdks
         }
     }
 }
+
+#[test]
+fn continuable_blocks_publish_and_preserve_strips_across_both_pdks() {
+    use circuit_rust_proto::ledare::port;
+
+    fn strip_of<'a>(
+        iface: &'a PhysicalInterface,
+        port_name: &str,
+    ) -> (
+        &'a str,
+        &'a physical_interface_rust_proto::ledare::DesignatedConductor,
+    ) {
+        let p = iface
+            .ports
+            .iter()
+            .find(|p| p.name == port_name)
+            .unwrap_or_else(|| panic!("missing port {port_name}"));
+        assert_eq!(p.sites.len(), 1);
+        let site = &p.sites[0];
+        let des = site
+            .designated
+            .as_option()
+            .unwrap_or_else(|| panic!("port {port_name} missing DesignatedConductor"));
+        (site.layer.as_str(), des)
+    }
+    let cont_ends = |des: &physical_interface_rust_proto::ledare::DesignatedConductor| {
+        let mut ends: Vec<port::Edge> = des
+            .mating_ends
+            .iter()
+            .filter(|e| e.continuable)
+            .filter_map(|e| e.side.as_known())
+            .collect();
+        ends.sort_by_key(|e| *e as i32);
+        ends
+    };
+
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let (inv_stk, _, _) = load_published("inv_cont_stick", pdk);
+        let (inv_scr, _, _) = load_published("inv_cont_script", pdk);
+        let (par_stk, _, _) = load_published("cont_parent_stick", pdk);
+        let (par_scr, _, _) = load_published("cont_parent_script", pdk);
+        let (turned, _, _) = load_published("turned_cont_stick", pdk);
+
+        // 1. Leaf inverters (Stick and Script) publish identical continuable axes & ends on both PDKs.
+        for (name, inv) in [("inv_cont_stick", &inv_stk), ("inv_cont_script", &inv_scr)] {
+            let out = inv.outline.as_option().expect("outline");
+            let (vdd_l, vdd_d) = strip_of(inv, "vdd");
+            assert_eq!(vdd_l, "m1", "{name}/{pdk}");
+            assert_eq!(vdd_d.orientation.as_known(), Some(Axis::AXIS_HORIZONTAL));
+            assert_eq!((vdd_d.x0, vdd_d.x1), (out.x0, out.x1), "{name}/{pdk}");
+            assert_eq!(cont_ends(vdd_d), vec![port::Edge::LEFT, port::Edge::RIGHT]);
+
+            let (vss_l, vss_d) = strip_of(inv, "vss");
+            assert_eq!(vss_l, "m1", "{name}/{pdk}");
+            assert_eq!(vss_d.orientation.as_known(), Some(Axis::AXIS_HORIZONTAL));
+            assert_eq!((vss_d.x0, vss_d.x1), (out.x0, out.x1), "{name}/{pdk}");
+            assert_eq!(cont_ends(vss_d), vec![port::Edge::LEFT, port::Edge::RIGHT]);
+
+            let (a_l, a_d) = strip_of(inv, "a");
+            assert_eq!(a_l, "m3", "{name}/{pdk}");
+            assert_eq!(a_d.orientation.as_known(), Some(Axis::AXIS_VERTICAL));
+            assert_eq!((a_d.y0, a_d.y1), (out.y0, out.y1), "{name}/{pdk}");
+            assert_eq!(cont_ends(a_d), vec![port::Edge::TOP, port::Edge::BOTTOM]);
+
+            let (y_l, y_d) = strip_of(inv, "y");
+            assert_eq!(y_l, "m3", "{name}/{pdk}");
+            assert_eq!(y_d.orientation.as_known(), Some(Axis::AXIS_VERTICAL));
+            assert_eq!(y_d.y1, out.y1, "{name}/{pdk}");
+            assert_eq!(cont_ends(y_d), vec![port::Edge::TOP]);
+
+            let mut offer_ends: Vec<(&str, port::Edge)> = inv
+                .guarantees
+                .iter()
+                .filter_map(|g| match &g.kind {
+                    Some(guarantee::Kind::MatingOffer(m)) if m.continuable => {
+                        Some((m.port.as_str(), m.side.as_known().expect("known side")))
+                    }
+                    _ => None,
+                })
+                .collect();
+            offer_ends.sort_by_key(|(p, e)| (*p, *e as i32));
+            assert_eq!(
+                offer_ends,
+                vec![
+                    ("a", port::Edge::TOP),
+                    ("a", port::Edge::BOTTOM),
+                    ("vdd", port::Edge::LEFT),
+                    ("vdd", port::Edge::RIGHT),
+                    ("vss", port::Edge::LEFT),
+                    ("vss", port::Edge::RIGHT),
+                    ("y", port::Edge::TOP),
+                ],
+                "{name}/{pdk}: expected MatingOfferGuarantees for all 7 continuable ends"
+            );
+        }
+
+        let inv_vdd_w = {
+            let (_, d) = strip_of(&inv_stk, "vdd");
+            d.y1 - d.y0
+        };
+        let inv_vss_w = {
+            let (_, d) = strip_of(&inv_stk, "vss");
+            d.y1 - d.y0
+        };
+        assert_eq!(
+            inv_vdd_w,
+            {
+                let (_, d) = strip_of(&inv_scr, "vdd");
+                d.y1 - d.y0
+            },
+            "{pdk}: Stick and Script leaf inverters must produce matching vdd rail width"
+        );
+        assert_eq!(
+            inv_vss_w,
+            {
+                let (_, d) = strip_of(&inv_scr, "vss");
+                d.y1 - d.y0
+            },
+            "{pdk}: Stick and Script leaf inverters must produce matching vss rail width"
+        );
+
+        // 2. Both Stick parent (with private subcell) and Script parent (with reversed & via-split
+        //    bridges) preserve exact rail strip widths across the full parent span and preserve
+        //    intact forwarded `a` and one-ended `y` continuable strips.
+        for (name, par) in [
+            ("cont_parent_stick", &par_stk),
+            ("cont_parent_script", &par_scr),
+        ] {
+            let out = par.outline.as_option().expect("outline");
+            let (_, vdd_d) = strip_of(par, "vdd");
+            assert_eq!(vdd_d.orientation.as_known(), Some(Axis::AXIS_HORIZONTAL));
+            assert_eq!((vdd_d.x0, vdd_d.x1), (out.x0, out.x1), "{name}/{pdk}");
+            assert_eq!(vdd_d.y1 - vdd_d.y0, inv_vdd_w, "{name}/{pdk}: vdd width");
+            assert_eq!(cont_ends(vdd_d), vec![port::Edge::LEFT, port::Edge::RIGHT]);
+
+            let (_, vss_d) = strip_of(par, "vss");
+            assert_eq!(vss_d.orientation.as_known(), Some(Axis::AXIS_HORIZONTAL));
+            assert_eq!((vss_d.x0, vss_d.x1), (out.x0, out.x1), "{name}/{pdk}");
+            assert_eq!(vss_d.y1 - vss_d.y0, inv_vss_w, "{name}/{pdk}: vss width");
+            assert_eq!(cont_ends(vss_d), vec![port::Edge::LEFT, port::Edge::RIGHT]);
+
+            let (_, a_d) = strip_of(par, "a");
+            assert_eq!(a_d.orientation.as_known(), Some(Axis::AXIS_VERTICAL));
+            assert_eq!(cont_ends(a_d), vec![port::Edge::TOP]);
+
+            let (_, y_d) = strip_of(par, "y");
+            assert_eq!(y_d.orientation.as_known(), Some(Axis::AXIS_VERTICAL));
+            assert_eq!(cont_ends(y_d), vec![port::Edge::TOP]);
+        }
+
+        // Verify the m2 side branch off `v_vss_mid` in `cont_parent_script` did NOT inherit the wide m1 rail width!
+        let scr_cells: Library =
+            read_proto(&format!("CONT_PARENT_SCRIPT_{}_CELLS", pdk.to_uppercase()));
+        let top_geom = scr_cells
+            .cells
+            .iter()
+            .find(|c| c.name == scr_cells.top)
+            .and_then(|c| match &c.body {
+                Some(cell::Body::Geometry(g)) => Some(g),
+                _ => None,
+            })
+            .expect("cont_parent_script top geometry");
+        // Measure the exact width of `vss_m2_branch` at the top edge of the parent outline
+        // (independent of canonical slab splitting around the `v_vss_mid` pad).
+        let par_scr_out = par_scr.outline.as_option().expect("outline");
+        let top_m2_slabs: Vec<&cell_rust_proto::ledare::Rect> = top_geom
+            .shapes
+            .iter()
+            .filter(|s| s.layer == "m2" && s.net == "vss")
+            .filter_map(|s| s.rect.as_option())
+            .filter(|r| r.y1 == par_scr_out.y1)
+            .collect();
+        assert!(
+            !top_m2_slabs.is_empty(),
+            "{pdk}: expected vertical m2 side branch reaching top edge on vss in cont_parent_script"
+        );
+        let branch_x0 = top_m2_slabs.iter().map(|r| r.x0).min().unwrap();
+        let branch_x1 = top_m2_slabs.iter().map(|r| r.x1).max().unwrap();
+        let branch_w = branch_x1 - branch_x0;
+        assert!(
+            branch_w < inv_vss_w,
+            "{pdk}: m2 side branch width {branch_w} must remain narrower than continued m1 rail \
+             width {inv_vss_w}"
+        );
+
+        // 3. Turned 90-degree Stick parent continues vertical m1 rails both above and below and
+        //    preserves rotated horizontal `a` and one-ended `to = "left"` `y`.
+        let t_out = turned.outline.as_option().expect("outline");
+        let (tvdd_l, tvdd_d) = strip_of(&turned, "vdd");
+        assert_eq!(tvdd_l, "m1", "turned/{pdk}");
+        assert_eq!(tvdd_d.orientation.as_known(), Some(Axis::AXIS_VERTICAL));
+        assert_eq!((tvdd_d.y0, tvdd_d.y1), (t_out.y0, t_out.y1), "turned/{pdk}");
+        assert_eq!(tvdd_d.x1 - tvdd_d.x0, inv_vdd_w, "turned/{pdk}: vdd width");
+        assert_eq!(cont_ends(tvdd_d), vec![port::Edge::TOP, port::Edge::BOTTOM]);
+
+        let (tvss_l, tvss_d) = strip_of(&turned, "vss");
+        assert_eq!(tvss_l, "m1", "turned/{pdk}");
+        assert_eq!(tvss_d.orientation.as_known(), Some(Axis::AXIS_VERTICAL));
+        assert_eq!((tvss_d.y0, tvss_d.y1), (t_out.y0, t_out.y1), "turned/{pdk}");
+        assert_eq!(tvss_d.x1 - tvss_d.x0, inv_vss_w, "turned/{pdk}: vss width");
+        assert_eq!(cont_ends(tvss_d), vec![port::Edge::TOP, port::Edge::BOTTOM]);
+
+        let (ta_l, ta_d) = strip_of(&turned, "a");
+        assert_eq!(ta_l, "m3", "turned/{pdk}");
+        assert_eq!(ta_d.orientation.as_known(), Some(Axis::AXIS_HORIZONTAL));
+        assert_eq!(cont_ends(ta_d), vec![port::Edge::LEFT, port::Edge::RIGHT]);
+
+        let (ty_l, ty_d) = strip_of(&turned, "y");
+        assert_eq!(ty_l, "m3", "turned/{pdk}");
+        assert_eq!(ty_d.orientation.as_known(), Some(Axis::AXIS_HORIZONTAL));
+        assert_eq!(ty_d.x0, t_out.x0, "turned/{pdk}");
+        assert_eq!(cont_ends(ty_d), vec![port::Edge::LEFT]);
+    }
+}

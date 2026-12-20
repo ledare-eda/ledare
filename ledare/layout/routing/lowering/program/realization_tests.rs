@@ -98,7 +98,7 @@ struct Case {
     terminals: Ordered<String, Shape>,
     caps: Ordered<String, Vec<Shape>>,
     runs: Vec<Vec<Segment>>,
-    continued: Ordered<String, String>,
+    continued: proofs::Continued,
     base_shapes: Vec<Shape>,
     joints: Vec<BTreeSet<String>>,
     coordinates: Coordinates,

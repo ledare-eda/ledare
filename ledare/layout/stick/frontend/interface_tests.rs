@@ -1711,3 +1711,142 @@ layout(
         "{err}"
     );
 }
+
+#[test]
+fn continuable_and_contacts_continues_parse_roundtrip_and_static_checks() {
+    let facts = simple_facts(
+        &["a", "y", "vdd", "vss"],
+        &[
+            (
+                "X1",
+                &[("a", "a"), ("y", "y"), ("vdd", "vdd"), ("vss", "vss")],
+            ),
+            (
+                "X2",
+                &[("a", "a"), ("y", "y"), ("vdd", "vdd"), ("vss", "vss")],
+            ),
+        ],
+    );
+
+    // 1. Valid `continuable(...)` (sole-site omission, named site, optional site, `along`, `to`,
+    //    `when = False` suppression) and `contacts(..., continues = True)` round-trip cleanly.
+    let valid = r#"never = False
+
+layout(
+    interface = interface(
+        ports = [
+            port("a", col_a),
+            port("y", sites = {"main": col_y, "opt": col_y_opt}, optional_sites = ["opt"]),
+            port("vdd", w_vdd),
+            port("vss", w_vss),
+        ],
+        requires_from_parent = [
+            connect("y", all_of = ["main"]),
+        ],
+        guarantees = [
+            continuable("a", to = "top"),
+            continuable("y", site = "opt", along = col_y_opt, to = "bottom"),
+            continuable("vdd", along = w_vdd),
+            continuable("vdd", to = "left", when = never),
+            continuable("vss"),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(stage),
+                col_a := column("a", to = "top"),
+                col_y := column("y", to = "top"),
+                col_y_opt := column("y", to = "bottom"),
+                right_end(stage),
+            ],
+            rows = [
+                stage := cells(
+                    "X1 X2",
+                    above = [
+                        t_vdd := track(w_vdd := wire("vdd", contacts(stage, "vdd", continues = True), layer = "m1", to = ["left", "right"])),
+                        t_a := track(wire("a", contacts(stage, "a"), col_a, layer = "m2")),
+                    ],
+                    below = [
+                        t_y := track(wire("y", contacts(stage, "y"), col_y, col_y_opt, layer = "m2")),
+                        t_vss := track(w_vss := wire("vss", contacts(stage, "vss", continues = True), layer = "m1", to = ["left", "right"])),
+                    ],
+                ),
+            ],
+        ),
+    ],
+)
+"#;
+    let doc = read(valid, &test_schema()).expect("valid continuable diagram parses");
+    let printed = print(&doc);
+    assert!(
+        printed.contains("continuable(\"a\", to = \"top\")"),
+        "{printed}"
+    );
+    assert!(
+        printed.contains("continuable(\"y\", site = \"opt\", along = col_y_opt, to = \"bottom\")"),
+        "{printed}"
+    );
+    assert!(
+        printed.contains("contacts(stage, \"vdd\", continues = True)"),
+        "{printed}"
+    );
+    let doc2 = read(&printed, &test_schema()).expect("printed continuable diagram parses back");
+    assert_eq!(print(&doc2), printed);
+    resolve_text(valid, &facts).unwrap_or_else(|e| panic!("valid continuable must resolve: {e:?}"));
+
+    // 2. Reject duplicate active `continuable` on same site (even on different axes).
+    let dup = valid.replace("never = False\n\n", "").replace(
+        "continuable(\"vdd\", to = \"left\", when = never),",
+        "continuable(\"vdd\", to = \"top\"),",
+    );
+    let err = resolve_text(&dup, &facts)
+        .expect_err("duplicate active continuable must fail")
+        .join("\n");
+    assert!(
+        err.contains("continuable") && err.contains("\"vdd\""),
+        "{err}"
+    );
+
+    // 3. Reject omitted `site` on multi-site port and unknown `site` key.
+    let omit_multi = valid.replace(
+        "continuable(\"y\", site = \"opt\", along = col_y_opt, to = \"bottom\"),",
+        "continuable(\"y\", along = col_y_opt, to = \"bottom\"),",
+    );
+    let err = resolve_text(&omit_multi, &facts)
+        .expect_err("omitting site on multi-site port must fail")
+        .join("\n");
+    assert!(err.contains("multi-site") || err.contains("site"), "{err}");
+
+    let bad_site = valid.replace("site = \"opt\"", "site = \"ghost\"");
+    let err = resolve_text(&bad_site, &facts)
+        .expect_err("unknown site key must fail")
+        .join("\n");
+    assert!(err.contains("ghost"), "{err}");
+
+    // 4. Reject `union(...)` in `along` and reject `cuts` with `continues = True`.
+    let union_along = valid.replace("along = w_vdd", "along = union(w_vdd, w_vss)");
+    assert!(
+        read(&union_along, &test_schema()).is_err(),
+        "union in along must fail at read"
+    );
+
+    let cuts_continues = valid.replace(
+        "contacts(stage, \"vdd\", continues = True)",
+        "contacts(stage, \"vdd\", cuts = \"two_x\", continues = True)",
+    );
+    let err = resolve_text(&cuts_continues, &facts)
+        .expect_err("cuts with continues = True must fail")
+        .join("\n");
+    assert!(err.contains("cuts"), "{err}");
+
+    // 5. Reject `continues = True` on `contact_set(...)`.
+    let bad_cs = valid.replace(
+        "port(\"vdd\", w_vdd),",
+        "port(\"vdd\", contact_set(stage, \"vdd\", continues = True)),",
+    );
+    assert!(
+        read(&bad_cs, &test_schema()).is_err(),
+        "continues on contact_set must fail at read"
+    );
+}

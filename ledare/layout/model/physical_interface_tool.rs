@@ -35,11 +35,11 @@ use physical_interface::drawing_bindings::{
     bind_authored_sites_to_drawing_bindings, merge_drawing_bindings_from_dirs,
 };
 use physical_interface::{
-    FORMAT_VERSION, PlacedChildInstances, Region, SEMANTICS_VERSION, canonical_bytes,
-    clear_unknown_fields_interface, expected_identity_of, interface_digest, normalize,
-    placed_child_instances, project_external_gds, proto_rect, sha256_hex, tree_fingerprints,
-    validate_child_interface, validate_drawing_bindings, validate_for_publication,
-    validate_pdk_descriptor_with_metals, validate_structure,
+    FORMAT_VERSION, PdkInterfaceRules, PlacedChildInstances, Region, SEMANTICS_VERSION,
+    canonical_bytes, clear_unknown_fields_interface, expected_identity_of, interface_digest,
+    normalize, placed_child_instances, project_external_gds, proto_rect, sha256_hex,
+    tree_fingerprints, validate_child_interface, validate_drawing_bindings,
+    validate_for_publication, validate_pdk_descriptor_rules, validate_structure,
 };
 use physical_interface_rust_proto::ledare::{
     Axis, ChildInterfaceDigest, DrawingBindings, ExpectedInterfaceIdentity, InterfaceCheckEntry,
@@ -733,6 +733,7 @@ fn check_local_guarantees(
     tree: &Tree,
     bounds: Rect,
     support_by_site: &HashMap<(String, String), Region>,
+    pdk_rules: &PdkInterfaceRules,
     entries: &mut Vec<InterfaceCheckEntry>,
 ) -> bool {
     let mut all_ok = true;
@@ -828,45 +829,112 @@ fn check_local_guarantees(
                     .iter()
                     .find(|p| p.name == offer.port)
                     .and_then(|p| p.sites.iter().find(|s| s.key == offer.site_key));
-                let passed = found_site.is_some_and(|s| {
-                    s.designated.as_option().is_some_and(|d| {
-                        let end_matches = d.mating_ends.iter().any(|end| {
-                            end.side == offer.side && (!offer.continuable || end.continuable)
-                        });
-                        let reaches_outline = match offer.side.as_known() {
-                            Some(port::Edge::LEFT) => {
-                                d.orientation.as_known() == Some(Axis::AXIS_HORIZONTAL)
-                                    && d.x0 == bounds.x0
+                let mut failure_reason: Option<String> = None;
+                let passed = match found_site {
+                    None => false,
+                    Some(s) => match s.designated.as_option() {
+                        None => false,
+                        Some(d) => {
+                            let end_matches = d.mating_ends.iter().any(|end| {
+                                end.side == offer.side && (!offer.continuable || end.continuable)
+                            });
+                            let reaches_outline = match offer.side.as_known() {
+                                Some(port::Edge::LEFT) => {
+                                    d.orientation.as_known() == Some(Axis::AXIS_HORIZONTAL)
+                                        && d.x0 == bounds.x0
+                                }
+                                Some(port::Edge::RIGHT) => {
+                                    d.orientation.as_known() == Some(Axis::AXIS_HORIZONTAL)
+                                        && d.x1 == bounds.x1
+                                }
+                                Some(port::Edge::BOTTOM) => {
+                                    d.orientation.as_known() == Some(Axis::AXIS_VERTICAL)
+                                        && d.y0 == bounds.y0
+                                }
+                                Some(port::Edge::TOP) => {
+                                    d.orientation.as_known() == Some(Axis::AXIS_VERTICAL)
+                                        && d.y1 == bounds.y1
+                                }
+                                _ => false,
+                            };
+                            let within_bounds = d.x0 < d.x1
+                                && d.y0 < d.y1
+                                && d.x0 >= bounds.x0
+                                && d.x1 <= bounds.x1
+                                && d.y0 >= bounds.y0
+                                && d.y1 <= bounds.y1;
+                            let metal_supported = within_bounds
+                                && support_by_site
+                                    .get(&(offer.port.clone(), offer.site_key.clone()))
+                                    .is_some_and(|support| {
+                                        support.contains_rect(&Rect::new(d.x0, d.y0, d.x1, d.y1))
+                                    });
+                            let mut ok =
+                                end_matches && reaches_outline && within_bounds && metal_supported;
+                            if ok && offer.continuable {
+                                let (across, depth) = match d.orientation.as_known() {
+                                    Some(Axis::AXIS_HORIZONTAL) => (
+                                        i128::from(d.y1) - i128::from(d.y0),
+                                        i128::from(d.x1) - i128::from(d.x0),
+                                    ),
+                                    Some(Axis::AXIS_VERTICAL) => (
+                                        i128::from(d.x1) - i128::from(d.x0),
+                                        i128::from(d.y1) - i128::from(d.y0),
+                                    ),
+                                    _ => (0, 0),
+                                };
+                                let grid = i128::from(pdk_rules.grid_nm);
+                                if 2 * depth < across {
+                                    ok = false;
+                                    failure_reason = Some(format!(
+                                        "continuable offer on port `{}` site `{}` (layer {:?}) \
+                                         strip is {across} nm wide but only {depth} nm deep; \
+                                         continuation anchoring requires full-width depth of at \
+                                         least half its width",
+                                        offer.port, offer.site_key, s.layer
+                                    ));
+                                } else if grid > 0
+                                    && (i128::from(d.x0) % grid != 0
+                                        || i128::from(d.x1) % grid != 0
+                                        || i128::from(d.y0) % grid != 0
+                                        || i128::from(d.y1) % grid != 0)
+                                {
+                                    ok = false;
+                                    failure_reason = Some(format!(
+                                        "continuable offer on port `{}` site `{}` (layer {:?}) \
+                                         has off-grid strip bounds [{}, {}, {}, {}] on a {grid} nm \
+                                         grid",
+                                        offer.port, offer.site_key, s.layer, d.x0, d.y0, d.x1, d.y1
+                                    ));
+                                } else if grid > 0 && across % (2 * grid) != 0 {
+                                    ok = false;
+                                    failure_reason = Some(format!(
+                                        "continuable offer on port `{}` site `{}` (layer {:?}) \
+                                         strip is {across} nm wide on a {grid} nm grid (an odd \
+                                         number of grid steps across); continuation centre \
+                                         placement requires an even number of grid steps",
+                                        offer.port, offer.site_key, s.layer
+                                    ));
+                                } else if let Some(&min_w) =
+                                    pdk_rules.layer_min_widths.get(&s.layer)
+                                    && across < i128::from(min_w)
+                                {
+                                    ok = false;
+                                    failure_reason = Some(format!(
+                                        "continuable offer on port `{}` site `{}` (layer {:?}) \
+                                         strip is {across} nm wide, narrower than {layer} minimum \
+                                         width {min_w} nm",
+                                        offer.port,
+                                        offer.site_key,
+                                        s.layer,
+                                        layer = s.layer
+                                    ));
+                                }
                             }
-                            Some(port::Edge::RIGHT) => {
-                                d.orientation.as_known() == Some(Axis::AXIS_HORIZONTAL)
-                                    && d.x1 == bounds.x1
-                            }
-                            Some(port::Edge::BOTTOM) => {
-                                d.orientation.as_known() == Some(Axis::AXIS_VERTICAL)
-                                    && d.y0 == bounds.y0
-                            }
-                            Some(port::Edge::TOP) => {
-                                d.orientation.as_known() == Some(Axis::AXIS_VERTICAL)
-                                    && d.y1 == bounds.y1
-                            }
-                            _ => false,
-                        };
-                        let within_bounds = d.x0 < d.x1
-                            && d.y0 < d.y1
-                            && d.x0 >= bounds.x0
-                            && d.x1 <= bounds.x1
-                            && d.y0 >= bounds.y0
-                            && d.y1 <= bounds.y1;
-                        let metal_supported = within_bounds
-                            && support_by_site
-                                .get(&(offer.port.clone(), offer.site_key.clone()))
-                                .is_some_and(|support| {
-                                    support.contains_rect(&Rect::new(d.x0, d.y0, d.x1, d.y1))
-                                });
-                        end_matches && reaches_outline && within_bounds && metal_supported
-                    })
-                });
+                            ok
+                        }
+                    },
+                };
                 if !passed {
                     all_ok = false;
                 }
@@ -889,12 +957,14 @@ fn check_local_guarantees(
                         vec![]
                     } else {
                         vec![InterfaceDiagnostic {
-                            message: format!(
-                                "mating offer on `{}` site `{}` is not backed by drawn same-net \
-                                 metal on a matching designated conductor end reaching cell \
-                                 outline {bounds}",
-                                offer.port, offer.site_key
-                            ),
+                            message: failure_reason.unwrap_or_else(|| {
+                                format!(
+                                    "mating offer on `{}` site `{}` is not backed by drawn \
+                                     same-net metal on a matching designated conductor end \
+                                     reaching cell outline {bounds}",
+                                    offer.port, offer.site_key
+                                )
+                            }),
                             rule: "mating_offer".to_string(),
                             ..Default::default()
                         }]
@@ -1774,9 +1844,10 @@ fn run_emit(args: &[String]) -> Result<(), String> {
         .as_deref()
         .map(sha256_hex)
         .unwrap_or_default();
-    let (pdk_rules_digest, pdk_metals) = validate_pdk_descriptor_with_metals(&pdk_desc_bytes, pdk)
+    let pdk_rules = validate_pdk_descriptor_rules(&pdk_desc_bytes, pdk)
         .map_err(|e| format!("{pdk_desc_path}: {e}"))?;
-    let valid_metals: BTreeSet<&str> = pdk_metals.iter().map(String::as_str).collect();
+    let pdk_rules_digest = pdk_rules.digest.clone();
+    let valid_metals: BTreeSet<&str> = pdk_rules.metals.iter().map(String::as_str).collect();
     let circuit_digest = sha256_hex(&circuit_bytes);
     let declarations_digest = compute_declarations_digest(canonical_bindings.as_deref(), &authored);
 
@@ -2344,8 +2415,14 @@ fn run_emit(args: &[String]) -> Result<(), String> {
                 entry.site_key = site_key;
                 entries.push(entry);
             }
-            let guarantees_ok =
-                check_local_guarantees(&candidate, &tree, bounds, &support_by_site, &mut entries);
+            let guarantees_ok = check_local_guarantees(
+                &candidate,
+                &tree,
+                bounds,
+                &support_by_site,
+                &pdk_rules,
+                &mut entries,
+            );
             let ok = children_ok
                 && bindings_ok
                 && drawing_bindings_ok
@@ -2608,10 +2685,10 @@ fn run_validate(args: &[String]) -> Result<(), String> {
             expected_pdk
         ));
     }
-    let (pdk_rules_digest, pdk_metals) =
-        validate_pdk_descriptor_with_metals(&pdk_desc_bytes, expected_pdk)
-            .map_err(|e| format!("{pdk_desc_path}: {e}"))?;
-    let valid_metals: BTreeSet<&str> = pdk_metals.iter().map(String::as_str).collect();
+    let pdk_rules = validate_pdk_descriptor_rules(&pdk_desc_bytes, expected_pdk)
+        .map_err(|e| format!("{pdk_desc_path}: {e}"))?;
+    let pdk_rules_digest = pdk_rules.digest.clone();
+    let valid_metals: BTreeSet<&str> = pdk_rules.metals.iter().map(String::as_str).collect();
 
     let bindings = match flags.get("--bindings") {
         Some(path) => {
@@ -3131,6 +3208,7 @@ fn run_validate(args: &[String]) -> Result<(), String> {
         &tree,
         bounds,
         &support_by_site,
+        &pdk_rules,
         &mut check_entries,
     ) {
         let detail = check_entries

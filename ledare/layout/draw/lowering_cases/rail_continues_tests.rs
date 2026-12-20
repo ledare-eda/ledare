@@ -143,3 +143,46 @@ fn a_pad_on_a_rail_stands_at_its_middle_across_it() {
         pads[0]
     );
 }
+
+/// Terminal-based continuation (`Pin.continues = true` with `Segment.continues = false`)
+/// traces past the intermediate `landing` via onto `on`, producing the exact same full-height
+/// continued run as legacy segment flags while keeping the perpendicular `m2` branch un-widened.
+#[test]
+fn terminal_continues_traces_past_intermediate_via_and_matches_continued_run() {
+    let mut placed = placed();
+    let rail = rows_cases::rect_of(&placed.pin_shape(RAIL));
+    let mut g = continued(Side::LEFT);
+    for node in &mut g.nodes {
+        if let Some(graph_rust_proto::ledare::routing::node::Kind::Pin(p)) = &mut node.kind
+            && p.name == "end"
+        {
+            p.continues = true;
+        }
+    }
+    for seg in &mut g.segments {
+        seg.continues = false;
+    }
+    let request = layerless(placed.request(&g, &[], &[]));
+    let result = result_of(&first(request));
+    let runs: Vec<_> = drawn(&result)
+        .runs
+        .iter()
+        .filter(|r| r.segments.iter().any(|s| s == "to"))
+        .collect();
+    assert_eq!(runs.len(), 1, "{runs:?}");
+    let members: BTreeSet<&str> = runs[0].segments.iter().map(String::as_str).collect();
+    assert_eq!(members, BTreeSet::from(["to", "on"]));
+    let rect = rect_of(last(drawn(&result), &runs[0].name));
+    assert_eq!((rect.y0, rect.y1), (rail.y0, rail.y1));
+    let up_rect = rect_of(last(drawn(&result), "up"));
+    assert!(
+        up_rect.width() < rail.height(),
+        "perpendicular m2 branch ({}) must not inherit rail height ({})",
+        up_rect.width(),
+        rail.height()
+    );
+    placed.apply(&result);
+    let pins = placed.pins_of("vss");
+    assert_eq!(pins, vec![rect]);
+    assert_eq!(pins[0].x0, placed.bbox().x0);
+}

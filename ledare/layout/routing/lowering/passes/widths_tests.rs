@@ -58,18 +58,26 @@ fn sized(
         frozen,
         stated: &[],
     };
-    widths(request, &given, &nets(), &pins, &drawn, &tech)
-        .map(|(g, stated, sized)| {
-            (
-                g.segments
-                    .iter()
-                    .map(|s| (s.name.clone(), s.width))
-                    .collect(),
-                stated.into_iter().collect(),
-                sized.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
-            )
-        })
-        .map_err(|e| e.to_string())
+    widths(
+        request,
+        &given,
+        &nets(),
+        &pins,
+        &drawn,
+        &Ordered::new(),
+        &tech,
+    )
+    .map(|(g, stated, sized)| {
+        (
+            g.segments
+                .iter()
+                .map(|s| (s.name.clone(), s.width))
+                .collect(),
+            stated.into_iter().collect(),
+            sized.iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+        )
+    })
+    .map_err(|e| e.to_string())
 }
 
 fn pairs(found: &[(&str, i64)]) -> Vec<(String, i64)> {
@@ -633,7 +641,16 @@ fn a_grid_whose_two_steps_pass_64_bits_refuses_an_odd_step_width() {
         stated: &[],
     };
     assert_eq!(
-        widths(request, &given, &nets(), &pins, &drawn, &tech).map(|_| ()),
+        widths(
+            request,
+            &given,
+            &nets(),
+            &pins,
+            &drawn,
+            &Ordered::new(),
+            &tech
+        )
+        .map(|_| ()),
         Err(Error::Layout(
             "width wide: 0.4 um is an odd number of sky130A's 4611686018427387904 nm grid \
              steps, which a wire centred on its points can't be"
@@ -658,4 +675,44 @@ fn width_reasons_use_the_label_else_the_whole_literal_name() {
         assert_eq!(stated, ["s0"]);
         assert_eq!(reasons, [("s0".into(), format!("1 um wide by {reason}"))]);
     }
+}
+
+#[test]
+fn stated_width_disagreeing_with_continued_strip_identifies_both_declarations() {
+    let mut given = graph();
+    given.segments[0].width = 500; // continued strip width = 500 nm
+    given
+        .widths
+        .push(width("wide_a", &["a"], 1000, &[], "width(a, 1000)"));
+    let (pins, drawn) = pins_and_drawn();
+    let module = Module {
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["a".into(), "b".into(), "d".into()],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let request = Asking {
+        module: &module,
+        name: "blk",
+        frozen: false,
+        stated: &[],
+    };
+    let mut continued = Ordered::new();
+    continued.insert("s0".to_string(), vec!["x1_right".to_string()]);
+    let err = widths(
+        request,
+        &given,
+        &nets(),
+        &pins,
+        &drawn,
+        &continued,
+        &tech("sky130A"),
+    )
+    .expect_err("stated width disagreeing with continued strip must fail");
+    let msg = format!("{err:?}");
+    assert!(
+        msg.contains("width(a, 1000)") && msg.contains("x1_right") && msg.contains("0.5 um"),
+        "{msg}"
+    );
 }

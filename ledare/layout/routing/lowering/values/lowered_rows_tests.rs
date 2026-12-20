@@ -22,6 +22,8 @@ fn contact(name: &str, matched: bool) -> Contact {
         matched,
         upright: false,
         no_cuts: Vec::new(),
+        checked_site: false,
+        continuable: None,
     }
 }
 

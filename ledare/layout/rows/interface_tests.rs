@@ -1775,3 +1775,229 @@ fn private_subcell_interface_projects_is_subcell_whole_forward_origins_and_landm
         "private native site must not fabricate subcell SiteOrigin"
     );
 }
+
+#[test]
+fn checked_continuable_strips_and_ends_transform_across_all_8_orientations_both_axes() {
+    use circuit_rust_proto::ledare::port;
+    use physical_interface_rust_proto::ledare::MatingEnd;
+
+    let t = tech("sky130A");
+    let outline = Rect::new(0, 0, 2000, 2000);
+    // Horizontal one-ended strip on right edge (m1, width 400, depth 1000) and
+    // vertical two-ended strip spanning bottom..top (m2, width 400, depth 2000).
+    let h_strip = Rect::new(1000, 200, 2000, 600);
+    let v_strip = Rect::new(600, 0, 1000, 2000);
+    let lib = make_child_cell(
+        "leaf_cont",
+        "sky130A",
+        outline,
+        &[("h", "m1", h_strip), ("v", "m2", v_strip)],
+    );
+    let mut h_site = rect_site("", "m1", h_strip, Axis::AXIS_HORIZONTAL, false);
+    h_site.designated = MessageField::some(DesignatedConductor {
+        x0: h_strip.x0,
+        y0: h_strip.y0,
+        x1: h_strip.x1,
+        y1: h_strip.y1,
+        orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+        mating_ends: vec![MatingEnd {
+            side: EnumValue::from(port::Edge::RIGHT),
+            continuable: true,
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    let mut v_site = rect_site("", "m2", v_strip, Axis::AXIS_VERTICAL, false);
+    v_site.designated = MessageField::some(DesignatedConductor {
+        x0: v_strip.x0,
+        y0: v_strip.y0,
+        x1: v_strip.x1,
+        y1: v_strip.y1,
+        orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+        mating_ends: vec![
+            MatingEnd {
+                side: EnumValue::from(port::Edge::BOTTOM),
+                continuable: true,
+                ..Default::default()
+            },
+            MatingEnd {
+                side: EnumValue::from(port::Edge::TOP),
+                continuable: true,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    });
+    let iface = make_checked_interface(
+        "leaf_cont",
+        "sky130A",
+        outline,
+        vec![
+            InterfacePort {
+                name: "h".into(),
+                single_unnamed_site: true,
+                sites: vec![h_site],
+                ..Default::default()
+            },
+            InterfacePort {
+                name: "v".into(),
+                single_unnamed_site: true,
+                sites: vec![v_site],
+                ..Default::default()
+            },
+        ],
+        vec![],
+    );
+    let mut modules = BTreeMap::new();
+    modules.insert(
+        "leaf_cont".into(),
+        Module {
+            name: "leaf_cont".into(),
+            ports: vec![
+                Port {
+                    name: "h".into(),
+                    ..Default::default()
+                },
+                Port {
+                    name: "v".into(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+    );
+    let mut instances_map = BTreeMap::new();
+    instances_map.insert(
+        "X1".into(),
+        Instance {
+            name: "X1".into(),
+            module: "leaf_cont".into(),
+            connections: vec![
+                Connection {
+                    port: "h".into(),
+                    net: "h".into(),
+                    ..Default::default()
+                },
+                Connection {
+                    port: "v".into(),
+                    net: "v".into(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+    );
+    let mut cells_map = BTreeMap::new();
+    cells_map.insert("leaf_cont".into(), lib);
+    let mut iface_map = BTreeMap::new();
+    iface_map.insert("X1".into(), iface);
+
+    let transform_edge = |edge: port::Edge, tf: &Transform| -> port::Edge {
+        let (dx, dy) = match edge {
+            port::Edge::RIGHT => (1_i64, 0_i64),
+            port::Edge::LEFT => (-1, 0),
+            port::Edge::TOP => (0, 1),
+            port::Edge::BOTTOM => (0, -1),
+            port::Edge::EDGE_UNSPECIFIED => unreachable!(),
+        };
+        let (x0, y0) = tf.point(0, 0);
+        let (x1, y1) = tf.point(dx, dy);
+        match (x1 - x0, y1 - y0) {
+            (1, 0) => port::Edge::RIGHT,
+            (-1, 0) => port::Edge::LEFT,
+            (0, 1) => port::Edge::TOP,
+            (0, -1) => port::Edge::BOTTOM,
+            other => panic!("unexpected transformed unit normal {other:?}"),
+        }
+    };
+
+    for mirrored in [false, true] {
+        for turn in [0_i64, 90, 180, 270] {
+            let row = Instances {
+                left: vec!["X1".into()],
+                right: None,
+                name: "r0".into(),
+                mirrored: if mirrored {
+                    vec!["X1".into()].into_iter().collect()
+                } else {
+                    Default::default()
+                },
+                turned: if turn != 0 {
+                    [("X1".into(), turn)].into_iter().collect()
+                } else {
+                    Default::default()
+                },
+                source: None,
+            };
+            let children = Children {
+                instances: &instances_map,
+                cells: &cells_map,
+                differing: &BTreeSet::new(),
+                modules: &modules,
+                subcells: &BTreeMap::new(),
+                child_interfaces: Some(&iface_map),
+            };
+            let drawn = instances::drawn(&t, LeastRows::default(), &children, &row)
+                .unwrap_or_else(|e| panic!("mirrored={mirrored} turn={turn}: {e}"));
+            let placed = &drawn.cells[0];
+            let tf = Transform {
+                x: placed.transform.x,
+                y: placed.transform.y,
+                rotation: placed.transform.rotation,
+                mirror: placed.transform.mirror,
+            };
+
+            let h_pin = placed.pins.iter().find(|p| p.port == "h").expect("h pin");
+            assert!(
+                !h_pin.rail && !h_pin.upright,
+                "checked continuable pin must not auto-classify as legacy rail"
+            );
+            assert_eq!(h_pin.site_designated_rect, Some(tf.rect(&h_strip)));
+            assert_eq!(
+                h_pin.site_designated_orientation,
+                if turn == 90 || turn == 270 {
+                    Axis::AXIS_VERTICAL
+                } else {
+                    Axis::AXIS_HORIZONTAL
+                }
+            );
+            assert_eq!(h_pin.site_mating_ends.len(), 1);
+            assert_eq!(
+                h_pin.site_mating_ends[0].side.as_known(),
+                Some(transform_edge(port::Edge::RIGHT, &tf)),
+                "mirrored={mirrored} turn={turn}"
+            );
+            assert!(h_pin.site_mating_ends[0].continuable);
+
+            let v_pin = placed.pins.iter().find(|p| p.port == "v").expect("v pin");
+            assert!(
+                !v_pin.rail && !v_pin.upright,
+                "checked continuable vertical pin must not auto-classify as legacy rail"
+            );
+            assert_eq!(v_pin.site_designated_rect, Some(tf.rect(&v_strip)));
+            assert_eq!(
+                v_pin.site_designated_orientation,
+                if turn == 90 || turn == 270 {
+                    Axis::AXIS_HORIZONTAL
+                } else {
+                    Axis::AXIS_VERTICAL
+                }
+            );
+            let v_sides: BTreeSet<i32> = v_pin
+                .site_mating_ends
+                .iter()
+                .map(|e| {
+                    assert!(e.continuable);
+                    e.side.to_i32()
+                })
+                .collect();
+            let exp_v_sides: BTreeSet<i32> = [
+                transform_edge(port::Edge::BOTTOM, &tf) as i32,
+                transform_edge(port::Edge::TOP, &tf) as i32,
+            ]
+            .into_iter()
+            .collect();
+            assert_eq!(v_sides, exp_v_sides, "mirrored={mirrored} turn={turn}");
+        }
+    }
+}

@@ -87,6 +87,7 @@ pub(super) enum Part {
         gate: bool,
         parts: Vec<SetPart>,
         pins: Option<PinFilter>,
+        continues: bool,
         range: Span,
     },
     /// A column: its via.
@@ -258,6 +259,12 @@ pub(super) struct Flush {
     /// Whether the pin is a cell's rail pin that stands upright, which the
     /// column may continue ([`Expander::continue_upright`]).
     pub upright: bool,
+    /// True when the join explicitly requested `continues = True`.
+    pub explicit_continues: bool,
+    /// Designated strip for a checked continuable child site, if any.
+    pub checked_strip: Option<Rect>,
+    /// Source span of the join for diagnostics.
+    pub range: Span,
 }
 
 /// A column over a set of the run: its via, and its middle contact, or its
@@ -315,6 +322,7 @@ impl<'a> Expander<'a> {
                     gate,
                     parts,
                     pins,
+                    continues,
                     range,
                 } = part
                 {
@@ -326,6 +334,7 @@ impl<'a> Expander<'a> {
                         *gate,
                         parts,
                         pins.as_ref(),
+                        *continues,
                         *range,
                         (i, j),
                         by,
@@ -1169,16 +1178,6 @@ impl<'a> Expander<'a> {
             let base = format!("{name}/{contact}");
             let layer = layer_of(t.contact).to_string();
             let x = Some(middle(t.contact));
-            // A cell's rail pin that lies across, on the run's own metal,
-            // with no column rising from it: the run continues it from
-            // pins at its ends, made with the pieces, and its own pin
-            // would be one that nothing meets.
-            let continued = t.side.is_none()
-                && t.contact.kind.as_known() == Some(Kind::RAIL)
-                && !t.contact.upright
-                && !rises.contains_key(&k)
-                && top.is_some()
-                && top == self.metal(&layer);
             // The column that rises from it, and the layer it rises to.
             // `resolve` refuses a column over a set that is below its run's
             // layer, and on it but over a row of cells' pins.
@@ -1196,6 +1195,112 @@ impl<'a> Expander<'a> {
             let flush = rise.as_ref().is_some_and(|(_, column_layer, ..)| {
                 self.metal(column_layer) == self.metal(&layer)
             });
+            // Continuation handling: explicit `continues = True` validates
+            // against checked `continuable` offers (or legacy rail pins);
+            // checked sites never auto-continue without `continues = True`,
+            // while unmigrated legacy horizontal rail pins preserve existing
+            // automatic continuation until retirement.
+            let same_layer = top.is_some() && top == self.metal(&layer);
+            let checked_offer = super::checked_continuable_strip(t.contact);
+            let legacy_rail =
+                !t.contact.checked_site && t.contact.kind.as_known() == Some(Kind::RAIL);
+            let continued = if t.continues {
+                let offer_upright = if t.contact.checked_site {
+                    match checked_offer {
+                        Some((_, upright)) => upright,
+                        None => {
+                            refused.insert(t.range.start);
+                            stop_of[k] = None;
+                            self.fail(
+                                t.range,
+                                format!(
+                                    "{} requests `continues = True` on {}, which does not offer a \
+                                     `continuable` strip",
+                                    t.set, contact
+                                ),
+                            );
+                            continue;
+                        }
+                    }
+                } else if legacy_rail {
+                    t.contact.upright
+                } else {
+                    refused.insert(t.range.start);
+                    stop_of[k] = None;
+                    self.fail(
+                        t.range,
+                        format!(
+                            "{} requests `continues = True` on {}, which is not a continuable \
+                             rail pin",
+                            t.set, contact
+                        ),
+                    );
+                    continue;
+                };
+                if t.side.is_some() || !same_layer {
+                    refused.insert(t.range.start);
+                    stop_of[k] = None;
+                    self.fail(
+                        t.range,
+                        format!(
+                            "{} requests `continues = True` on {} (layer {layer}), which does not \
+                             match {words}'s layer {wire_layer}",
+                            t.set, contact
+                        ),
+                    );
+                    continue;
+                }
+                if offer_upright {
+                    if !flush {
+                        refused.insert(t.range.start);
+                        stop_of[k] = None;
+                        self.fail(
+                            t.range,
+                            if rise.is_some() {
+                                format!(
+                                    "{} requests `continues = True` on {}, which offers a \
+                                     vertical continuation on {layer}, but the rising column is \
+                                     not on {layer}",
+                                    t.set, contact
+                                )
+                            } else {
+                                format!(
+                                    "{} requests `continues = True` on {}, which offers a \
+                                     vertical continuation on {layer}, not a horizontal one on \
+                                     {words}: use a flush column on {layer} in brackets with it \
+                                     or a vertical strap between rows",
+                                    t.set, contact
+                                )
+                            },
+                        );
+                        continue;
+                    }
+                    false
+                } else {
+                    if rise.is_some() {
+                        refused.insert(t.range.start);
+                        stop_of[k] = None;
+                        self.fail(
+                            t.range,
+                            format!(
+                                "{} requests `continues = True` on {}, which offers a horizontal \
+                                 continuation on {layer}, so a column cannot rise directly from \
+                                 the pin: continue it horizontally on {words} and join the column \
+                                 at another stop",
+                                t.set, contact
+                            ),
+                        );
+                        continue;
+                    }
+                    true
+                }
+            } else {
+                t.side.is_none()
+                    && legacy_rail
+                    && !t.contact.upright
+                    && rise.is_none()
+                    && same_layer
+            };
             if !continued && !flush {
                 self.pin(t);
             }
@@ -2306,6 +2411,15 @@ impl<'a> Expander<'a> {
                     format!("a piece of {words}"),
                 ),
             };
+            let any_explicit = rightward
+                .and_then(|r| stops[r].rail)
+                .is_some_and(|k| taken[k].continues)
+                || leftward
+                    .and_then(|r| stops[r].rail)
+                    .is_some_and(|k| taken[k].continues)
+                || a.rail.is_some_and(|k| taken[k].continues)
+                || b.rail.is_some_and(|k| taken[k].continues);
+            let seg_continues = continued && !any_explicit;
             let piece = format!("{name}/{}-{}", keys.0, keys.1);
             if !self.claim(&piece, run.range) {
                 continue;
@@ -2316,10 +2430,13 @@ impl<'a> Expander<'a> {
                 start,
                 end,
                 direction,
-                continued,
+                seg_continues,
                 run.range,
                 what,
             );
+            if continued {
+                self.continued_segments.insert(piece.clone());
+            }
             // A strap's own width sizes its piece, but one that continues
             // a cell's rail pin, which is as wide as the rail is across.
             if let Some(width) = run.width {
@@ -2336,8 +2453,12 @@ impl<'a> Expander<'a> {
             }
             let across = match rightward.or(leftward) {
                 Some(r) if continued => stops[r].rail.map_or(0, |k| {
-                    let w = window(taken[k].contact);
-                    w.y1 - w.y0
+                    if let Some((strip, _)) = super::checked_continuable_strip(taken[k].contact) {
+                        strip.y1 - strip.y0
+                    } else {
+                        let w = window(taken[k].contact);
+                        w.y1 - w.y0
+                    }
                 }),
                 _ => 0,
             };
@@ -2356,10 +2477,26 @@ impl<'a> Expander<'a> {
                 end: end.clone(),
                 direction: EnumValue::from(direction),
                 width: across,
-                continues: continued,
+                continues: seg_continues,
                 ..Default::default()
             });
             pieces.push((piece, left_node.clone(), right_node.clone()));
+        }
+        for (at, stop) in stops.iter().enumerate() {
+            if let Some(k) = stop.rail
+                && taken[k].continues
+                && !ends.contains_key(&(at, Edge::Left))
+                && !ends.contains_key(&(at, Edge::Right))
+            {
+                self.fail(
+                    taken[k].range,
+                    format!(
+                        "{} requests `continues = True` on {}, but {words} emits no outward \
+                         segment from it: add another stop or an edge in `to`",
+                        taken[k].set, taken[k].contact.name
+                    ),
+                );
+            }
         }
         // The run may stand past a free end that holds a pair's vias.
         for segment in self.graph.segments.iter_mut().rev().take(pieces.len()) {
@@ -2755,7 +2892,7 @@ impl<'a> Expander<'a> {
         );
         // A name that another thing has is refused at both places, and the
         // pieces from it would name no node: refused with them.
-        self.rail_pin(&pin, &t.contact.name, t.range, what);
+        self.rail_pin_with_continues(&pin, &t.contact.name, t.continues, t.range, what);
         ends.insert((at, edge), pin.clone());
         (pin, key)
     }
@@ -2776,13 +2913,32 @@ impl<'a> Expander<'a> {
         }
         self.flush_stations
             .insert(station.to_string(), t.contact.name.clone());
+        let checked_offer = super::checked_continuable_strip(t.contact);
+        let (upright, checked_strip) = if t.contact.checked_site {
+            if t.continues {
+                match checked_offer {
+                    Some((strip, true)) => (true, Some(strip)),
+                    _ => (false, None),
+                }
+            } else {
+                (false, None)
+            }
+        } else {
+            (
+                t.contact.kind.as_known() == Some(Kind::RAIL) && t.contact.upright,
+                None,
+            )
+        };
         self.flush.push(Flush {
             column,
             station: station.to_string(),
             contact: t.contact.name.clone(),
             window: window(t.contact),
             set: t.set.clone(),
-            upright: t.contact.kind.as_known() == Some(Kind::RAIL) && t.contact.upright,
+            upright,
+            explicit_continues: t.continues,
+            checked_strip,
+            range: t.range,
         });
         true
     }

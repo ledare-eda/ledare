@@ -232,7 +232,10 @@ rust_test(
     env = REQUEST_TESTING_ENV,
     tags = ["manual"],
     target_compatible_with = NATIVE,
-    deps = REQUEST_TESTING_DEPS + ["//ledare/layout/routing/lowering/solve:cpsat_rust"],
+    deps = REQUEST_TESTING_DEPS + [
+        "//ledare/layout:physical_interface_rust_proto",
+        "//ledare/layout/routing/lowering/solve:cpsat_rust",
+    ],
 )
 
 native_test(
@@ -838,6 +841,7 @@ rust_library(
         ":open_orders_rust",
         ":proofs_rust",
         ":reading_rust",
+        ":row_places_rust",
         ":via_rows_rust",
         ":widths_rust",
         "//ledare/layout/devices:devices_rust",

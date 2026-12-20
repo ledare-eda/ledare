@@ -1718,6 +1718,9 @@ pub struct Contacts {
     /// `only = [...]` or `without = [...]` on a row of schematic instances or
     /// a passive row; always `None` on a rail or with `parts`.
     pub pins: Option<PinFilter>,
+    /// True when `continues = True` requests a same-layer, same-width
+    /// continuation of the joined child strip.
+    pub continues: bool,
     /// The join, its words of parts included.
     pub range: Span,
 }
@@ -2748,6 +2751,17 @@ pub enum GuaranteeKind {
     },
     /// Published landmark position guarantee (`line_at(landmark(...), ...)`).
     LineAt(LineAtSpec),
+    /// Continuation offer (`continuable(port, *, site = None, along = None, to = None)`).
+    Continuable {
+        /// Target local port name.
+        port: String,
+        /// Optional local site key (`None` when omitted).
+        site: Option<String>,
+        /// Optional explicit straight source designating the strip.
+        along: Option<Box<AccessExpr>>,
+        /// Optional promised local outline edge (`None` promises both opposite edges).
+        to: Option<Edge>,
+    },
 }
 
 /// Resolved parent connection requirement (`connect(...)`).

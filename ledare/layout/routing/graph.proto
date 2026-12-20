@@ -69,6 +69,10 @@ message Pin {
   string name = 1;
   string source = 2;
   NativeArea native_area = 3;
+  // Whether routing leaving this terminal requests a same-layer, same-width
+  // continuation from the terminal's offered designated conductor strip (or
+  // native rail).
+  bool continues = 4;
 }
 
 // A node at a turn or a branch of segments on one layer.

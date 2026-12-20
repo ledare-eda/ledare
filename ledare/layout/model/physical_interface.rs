@@ -148,13 +148,28 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     out
 }
 
+/// Validated PDK rules extracted from a `ledare.Pdk` descriptor for physical
+/// interface emission and checking.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PdkInterfaceRules {
+    /// Canonical SHA-256 hex digest of the PDK descriptor.
+    pub digest: String,
+    /// Declared routing metal layers (`pdk.layout.metals`).
+    pub metals: Vec<String>,
+    /// Manufacturing grid in integer nm (`pdk.grid_nm`), or `0` if unset.
+    pub grid_nm: i64,
+    /// Minimum widths in integer nm keyed by layer name (`pdk.layout.layers`).
+    pub layer_min_widths: BTreeMap<String, i64>,
+}
+
 /// Decodes `bytes` as a `ledare.Pdk` descriptor, verifies that its `name`
-/// matches `expected_pdk`, and returns `(pdk_rules_digest, metals)` where
-/// `metals` are the PDK's declared routing metal layers (`pdk.layout.metals`).
-pub fn validate_pdk_descriptor_with_metals(
+/// matches `expected_pdk`, and returns [`PdkInterfaceRules`] carrying the
+/// canonical digest, routing metals, manufacturing grid, and per-layer minimum
+/// widths.
+pub fn validate_pdk_descriptor_rules(
     bytes: &[u8],
     expected_pdk: &str,
-) -> Result<(String, Vec<String>), InterfaceError> {
+) -> Result<PdkInterfaceRules, InterfaceError> {
     if expected_pdk.is_empty() {
         return Err(InterfaceError::Malformed(
             "expected PDK name must be non-empty".to_string(),
@@ -169,12 +184,33 @@ pub fn validate_pdk_descriptor_with_metals(
             pdk.name, expected_pdk
         )));
     }
-    let metals = pdk
-        .layout
-        .as_option()
-        .map(|layout| layout.metals.clone())
-        .unwrap_or_default();
-    Ok((sha256_hex(&pdk.encode_to_vec()), metals))
+    let mut metals = Vec::new();
+    let mut layer_min_widths = BTreeMap::new();
+    if let Some(layout) = pdk.layout.as_option() {
+        metals = layout.metals.clone();
+        for layer in &layout.layers {
+            if !layer.name.is_empty() && layer.min_width_nm > 0 {
+                layer_min_widths.insert(layer.name.clone(), layer.min_width_nm);
+            }
+        }
+    }
+    Ok(PdkInterfaceRules {
+        digest: sha256_hex(&pdk.encode_to_vec()),
+        metals,
+        grid_nm: pdk.grid_nm,
+        layer_min_widths,
+    })
+}
+
+/// Decodes `bytes` as a `ledare.Pdk` descriptor, verifies that its `name`
+/// matches `expected_pdk`, and returns `(pdk_rules_digest, metals)` where
+/// `metals` are the PDK's declared routing metal layers (`pdk.layout.metals`).
+pub fn validate_pdk_descriptor_with_metals(
+    bytes: &[u8],
+    expected_pdk: &str,
+) -> Result<(String, Vec<String>), InterfaceError> {
+    let rules = validate_pdk_descriptor_rules(bytes, expected_pdk)?;
+    Ok((rules.digest, rules.metals))
 }
 
 /// Decodes `bytes` as a `ledare.Pdk` descriptor, verifies that its `name`
@@ -1055,6 +1091,25 @@ fn validate_designated(
         if !sides.insert(side as i32) {
             return Err(InterfaceError::Malformed(format!(
                 "duplicate mating end side on port `{port_name}` site `{site_key}`"
+            )));
+        }
+    }
+    if designated.mating_ends.iter().any(|end| end.continuable) {
+        let (across, depth) = match orientation {
+            Axis::AXIS_HORIZONTAL => (
+                i128::from(strip.y1) - i128::from(strip.y0),
+                i128::from(strip.x1) - i128::from(strip.x0),
+            ),
+            Axis::AXIS_VERTICAL => (
+                i128::from(strip.x1) - i128::from(strip.x0),
+                i128::from(strip.y1) - i128::from(strip.y0),
+            ),
+            Axis::AXIS_UNSPECIFIED => unreachable!(),
+        };
+        if 2 * depth < across {
+            return Err(InterfaceError::Malformed(format!(
+                "continuable designated conductor {strip} on port `{port_name}` site `{site_key}` \
+                 has depth {depth} nm, less than half its width ({across} nm)"
             )));
         }
     }

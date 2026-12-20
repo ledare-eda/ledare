@@ -250,6 +250,8 @@ pub(crate) struct Terminal {
     pub site_key: String,
     /// Whether this contact comes from an `optional_sites` entry on a checked child.
     pub optional_site: bool,
+    /// True when this terminal explicitly requests a continuation (`continues = True`).
+    pub continues: bool,
 }
 
 /// A via between two metals.
@@ -748,6 +750,7 @@ impl Routing {
                     name,
                     source: t.source.clone(),
                     native_area: EnumValue::from(area),
+                    continues: t.continues,
                     ..Default::default()
                 }))));
                 let mut origin = origin;

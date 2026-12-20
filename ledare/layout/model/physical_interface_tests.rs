@@ -2925,3 +2925,127 @@ fn check_private_port_optional_sites_validates_keys_duplicates_and_nonempty_defa
         all_opt[0]
     );
 }
+
+#[test]
+fn continuable_strip_validates_half_width_depth_threshold_and_pdk_rules() {
+    use crate::validate_pdk_descriptor_rules;
+
+    let make_iface = |strip_w: i64, strip_d: i64, vertical: bool, continuable: bool| {
+        let outline = Rect::new(0, 0, 2000, 2000);
+        let strip = if vertical {
+            Rect::new(0, 0, strip_w, strip_d)
+        } else {
+            Rect::new(0, 0, strip_d, strip_w)
+        };
+        let orientation = if vertical {
+            Axis::AXIS_VERTICAL
+        } else {
+            Axis::AXIS_HORIZONTAL
+        };
+        let end_side = if vertical {
+            port::Edge::BOTTOM
+        } else {
+            port::Edge::LEFT
+        };
+        let region = Region::from_rects([strip]).unwrap();
+        let mut iface = PhysicalInterface {
+            format_version: FORMAT_VERSION,
+            semantics_version: SEMANTICS_VERSION,
+            identity: MessageField::some(InterfaceIdentity {
+                target_label: "//pkg:leaf".into(),
+                pdk: "sky130A".into(),
+                top_cell: "leaf".into(),
+                cell_fingerprint: "deadbeef".into(),
+                ..Default::default()
+            }),
+            outline: MessageField::some(proto_rect(outline)),
+            ports: vec![InterfacePort {
+                name: "vdd".into(),
+                single_unnamed_site: true,
+                sites: vec![Site {
+                    key: String::new(),
+                    layer: "m1".into(),
+                    region: MessageField::some(region.to_proto()),
+                    straight_orientation: EnumValue::from(orientation),
+                    designated: MessageField::some(DesignatedConductor {
+                        x0: strip.x0,
+                        y0: strip.y0,
+                        x1: strip.x1,
+                        y1: strip.y1,
+                        orientation: EnumValue::from(orientation),
+                        mating_ends: vec![MatingEnd {
+                            side: EnumValue::from(end_side),
+                            continuable,
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            guarantees: vec![Guarantee {
+                kind: Some(guarantee::Kind::MatingOffer(Box::new(
+                    MatingOfferGuarantee {
+                        port: "vdd".into(),
+                        site_key: String::new(),
+                        side: EnumValue::from(end_side),
+                        continuable,
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        iface = normalize(&iface).unwrap();
+        iface
+    };
+
+    // Exact half-width threshold (d = 500, w = 1000) passes on both axes.
+    validate_structure(&make_iface(1000, 500, false, true)).expect("horizontal d = w/2 passes");
+    validate_structure(&make_iface(1000, 500, true, true)).expect("vertical d = w/2 passes");
+
+    // Below half-width (d = 400, w = 1000) fails when continuable = true.
+    let err_h = validate_structure(&make_iface(1000, 400, false, true)).unwrap_err();
+    assert!(
+        err_h.to_string().contains("400") && err_h.to_string().contains("1000"),
+        "{err_h}"
+    );
+    let err_v = validate_structure(&make_iface(1000, 400, true, true)).unwrap_err();
+    assert!(
+        err_v.to_string().contains("400") && err_v.to_string().contains("1000"),
+        "{err_v}"
+    );
+
+    // Pure mating end (continuable = false) does not require half-width depth.
+    validate_structure(&make_iface(1000, 400, false, false))
+        .expect("non-continuable mating end allows d < w/2");
+
+    // PDK descriptor rules extraction parses grid_nm and metal min widths.
+    let pdk_msg = Pdk {
+        name: "testpdk".into(),
+        grid_nm: 5,
+        layout: MessageField::some(pdk_rust_proto::ledare::LayoutRules {
+            metals: vec!["m1".into(), "m2".into()],
+            layers: vec![
+                pdk_rust_proto::ledare::Layer {
+                    name: "m1".into(),
+                    min_width_nm: 140,
+                    ..Default::default()
+                },
+                pdk_rust_proto::ledare::Layer {
+                    name: "m2".into(),
+                    min_width_nm: 140,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let rules = validate_pdk_descriptor_rules(&pdk_msg.encode_to_vec(), "testpdk").unwrap();
+    assert_eq!(rules.grid_nm, 5);
+    assert_eq!(rules.layer_min_widths.get("m1"), Some(&140));
+    assert_eq!(rules.layer_min_widths.get("m2"), Some(&140));
+}
