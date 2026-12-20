@@ -12296,3 +12296,204 @@ fn unfiltered_over_accepts_full_site_filtered_brackets_and_refuses_incomplete_si
             )
         });
 }
+
+#[test]
+fn stacked_checked_sites_reuse_one_to_one_cell_pin_matches_in_routing_correspondences() {
+    use buffa::MessageField;
+    use cell_rust_proto::ledare::Rect as ProtoRect;
+    use physical_interface_rust_proto::ledare::{CanonicalRegion, RegionSlab, YInterval};
+
+    let messages = |found: Vec<stick_frontend::Diagnostic>| -> Vec<String> {
+        found.into_iter().map(|d| d.message).collect()
+    };
+    let run_sym = |sym_stmt: &str| {
+        let doc = format!(
+            r#"layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(r_top, r_bot),
+                right_end(r_top, r_bot),
+            ],
+            rows = [
+                r_top := cells("XS"),
+                r_bot := cells("XV"),
+            ],
+            straps = [
+                strap(
+                    "vss",
+                    contacts(r_top, "vss"),
+                    contacts(r_bot, "vss"),
+                    layer = "m4",
+                ),
+                strap(
+                    "vss",
+                    contacts(r_top, "vss", only_sites = ["bus"]),
+                    contacts(r_bot, "vss", only_sites = ["bus"]),
+                    layer = "m5",
+                ),
+            ],
+            symmetry = [
+                {sym_stmt},
+            ],
+        ),
+    ],
+)
+"#
+        );
+        let pool =
+            Arc::new(DescriptorPool::decode(&runfile("EXPANSION_TEST_DESCRIPTORS")).unwrap());
+        let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
+        let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
+        let circuit = runfile("FIXTURE_CIRCUIT");
+        let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers)
+            .unwrap()
+            .without_port_pin_check();
+        let pdk = Pdk::new("gf180mcuD");
+        let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).unwrap();
+        let document = read(&doc, &schema).unwrap();
+        let parameters = DynamicMessage::new_by_name(pool.clone(), MESSAGE).unwrap();
+        let values = evaluate(&document, &parameters, pdk.clone()).unwrap();
+        let sw = switches(&document, &parameters, pdk);
+        let variant = resolve(&document, &sw, &values, &facts).map_err(messages)?;
+        let declarations = crate::declarations(&variant, "test.stk", &doc).map_err(messages)?;
+        let mut rows = stick_expansion_testing::placed(
+            declarations,
+            &Package::decode_from_slice(&circuit).unwrap(),
+            &PdkDescriptor::decode_from_slice(&runfile("GF180MCUD")).unwrap(),
+            &Library::decode_from_slice(&runfile("FIXTURE_CELLS")).unwrap(),
+        )
+        .unwrap();
+
+        for (row_name, device, normal_y, bus_y) in [
+            ("r_top", "XS", (4000i64, 4400i64), (4800i64, 5200i64)),
+            ("r_bot", "XV", (1000i64, 1400i64), (200i64, 600i64)),
+        ] {
+            let row = rows
+                .rows
+                .iter_mut()
+                .find(|r| r.name == row_name)
+                .expect("row");
+            let base = row
+                .contacts
+                .iter()
+                .find(|c| c.device == device && c.terminal == "s")
+                .expect("s contact")
+                .clone();
+            row.contacts
+                .retain(|c| !(c.device == device && c.terminal == "s"));
+            for (site_key, (y0, y1), optional) in
+                [("normal", normal_y, false), ("bus", bus_y, true)]
+            {
+                let mut c = base.clone();
+                c.name = format!("{row_name}.{device}.s.{site_key}");
+                c.site_key = site_key.into();
+                c.checked_site = true;
+                c.optional_site = optional;
+                c.site_region = MessageField::some(CanonicalRegion {
+                    slabs: vec![RegionSlab {
+                        x0: 200,
+                        x1: 1000,
+                        y_intervals: vec![YInterval {
+                            y0,
+                            y1,
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                });
+                if let Some(s) = c.shape.as_option_mut() {
+                    s.layer = "m3".into();
+                    s.rect = MessageField::some(ProtoRect {
+                        x0: 200,
+                        y0,
+                        x1: 1000,
+                        y1,
+                        ..Default::default()
+                    });
+                }
+                row.contacts.push(c);
+            }
+        }
+        crate::expand(&variant, &rows, &facts).map_err(messages)
+    };
+
+    // 1. `half_turn(about = ...)` with vertically stacked `normal` and `bus` sites
+    //    must pair `normal <-> normal` and `bus <-> bus` in the routing graph, never
+    //    `bus <-> normal`.
+    let ht = run_sym(
+        r#"half_turn(about = [
+            contact_set(r_top, "vss", only_sites = ["normal"]),
+            contact_set(r_bot, "vss", only_sites = ["normal"]),
+        ])"#,
+    )
+    .unwrap_or_else(|e| panic!("stacked half_turn with about must expand: {e:?}"));
+    let ht_pairs: Vec<(String, String)> = ht
+        .graph
+        .as_option()
+        .unwrap()
+        .correspondences
+        .iter()
+        .flat_map(|c| {
+            c.pairs
+                .iter()
+                .map(|p| (p.first.clone(), p.second.clone()))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert!(
+        ht_pairs
+            .iter()
+            .any(|(a, b)| a.contains("XS.s.normal") && b.contains("XV.s.normal")),
+        "expected normal <-> normal routing pair, got: {ht_pairs:?}"
+    );
+    assert!(
+        ht_pairs
+            .iter()
+            .any(|(a, b)| a.contains("XS.s.bus") && b.contains("XV.s.bus")),
+        "expected bus <-> bus routing pair, got: {ht_pairs:?}"
+    );
+    assert!(
+        !ht_pairs.iter().any(|(a, b)| {
+            (a.contains("bus") && b.contains("normal"))
+                || (a.contains("normal") && b.contains("bus"))
+        }),
+        "must never emit contradictory bus <-> normal routing pair, got: {ht_pairs:?}"
+    );
+
+    // 2. `mirror_y()` without known vertical centre must emit zero contradictory
+    //    routing pairs for the stacked sites and list all four in `unpaired`.
+    let my =
+        run_sym("mirror_y()").unwrap_or_else(|e| panic!("stacked mirror_y must expand: {e:?}"));
+    let my_pairs: Vec<(String, String)> = my
+        .graph
+        .as_option()
+        .unwrap()
+        .correspondences
+        .iter()
+        .flat_map(|c| {
+            c.pairs
+                .iter()
+                .map(|p| (p.first.clone(), p.second.clone()))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert!(
+        my_pairs.is_empty(),
+        "stacked mirror_y without vertical centre must emit no contradictory routing pairs, got: \
+         {my_pairs:?}"
+    );
+    let unpaired_contacts: Vec<&str> = my.unpaired.iter().map(|u| u.contact.as_str()).collect();
+    for expected in [
+        "r_top.XS.s.normal",
+        "r_top.XS.s.bus",
+        "r_bot.XV.s.normal",
+        "r_bot.XV.s.bus",
+    ] {
+        assert!(
+            unpaired_contacts.contains(&expected),
+            "expected {expected} in unpaired, got: {unpaired_contacts:?}"
+        );
+    }
+}

@@ -1188,6 +1188,8 @@ impl Expander<'_> {
                     let band_b = self.lines.band(other.of.band);
                     let is_cell_band =
                         |band: Id| matches!(self.variant.thing(band).def, Def::Cells(_));
+                    let mut resolved_cell_pairs: Option<BTreeMap<String, String>> = None;
+                    let mut cell_pin_unpaired: BTreeSet<String> = BTreeSet::new();
                     if is_cell_band(band_a) && is_cell_band(band_b) {
                         let centre_y = self.written_centre_y(s, band_a, band_b);
                         if a.line == Line::Line(set.of.band)
@@ -1217,9 +1219,12 @@ impl Expander<'_> {
                                 .collect();
                             let found =
                                 match_cell_pins(&a_cands, &b_cands, mirror, centre_y, s.kind);
+                            let mut map = BTreeMap::new();
                             for (p, q) in found.paired {
                                 push_cell_pin(p, q);
+                                map.insert(p.to_string(), q.to_string());
                             }
+                            resolved_cell_pairs = Some(map);
                             let point_a_range = self.points.get(a).map(|m| m.range);
                             let point_b_range = self.points.get(b).map(|m| m.range);
                             for (p, reason) in found.unpaired_a {
@@ -1227,6 +1232,7 @@ impl Expander<'_> {
                                 let range = point_a_range
                                     .or_else(|| self.pass_through_span(band_a, &set.net, contact))
                                     .unwrap_or(s.range);
+                                cell_pin_unpaired.insert(p.to_string());
                                 unpaired.push((p.to_string(), set.net.clone(), range, reason));
                             }
                             for (q, reason) in found.unpaired_b {
@@ -1234,6 +1240,7 @@ impl Expander<'_> {
                                 let range = point_b_range
                                     .or_else(|| self.pass_through_span(band_b, &other.net, contact))
                                     .unwrap_or(s.range);
+                                cell_pin_unpaired.insert(q.to_string());
                                 unpaired.push((q.to_string(), other.net.clone(), range, reason));
                             }
                         } else if let (Some(x), Some(y)) = (self.points.get(a), self.points.get(b))
@@ -1298,15 +1305,19 @@ impl Expander<'_> {
                             }
                             let found =
                                 match_cell_pins(&a_cands, &b_cands, mirror, centre_y, s.kind);
+                            let mut map = BTreeMap::new();
                             for (p, q) in found.paired {
                                 push_cell_pin(p, q);
+                                map.insert(p.to_string(), q.to_string());
                             }
+                            resolved_cell_pairs = Some(map);
                             for (p, reason) in found.unpaired_a {
                                 let range = extra_a
                                     .iter()
                                     .find(|c| c.name == p)
                                     .and_then(|c| self.pass_through_span(band_a, &set.net, Some(c)))
                                     .unwrap_or(x.range);
+                                cell_pin_unpaired.insert(p.to_string());
                                 unpaired.push((p.to_string(), set.net.clone(), range, reason));
                             }
                             for (q, reason) in found.unpaired_b {
@@ -1317,6 +1328,7 @@ impl Expander<'_> {
                                         self.pass_through_span(band_b, &other.net, Some(c))
                                     })
                                     .unwrap_or(y.range);
+                                cell_pin_unpaired.insert(q.to_string());
                                 unpaired.push((q.to_string(), other.net.clone(), range, reason));
                             }
                         }
@@ -1356,17 +1368,25 @@ impl Expander<'_> {
                     // but makes no node, on its own metal, is none.
                     let mut lost: Option<&Landed> = None;
                     for p in &x.nodes {
-                        let image = y.nodes.iter().find(|q| {
-                            images(
-                                &p.window,
-                                p.site_region.as_ref(),
-                                &p.layer,
-                                &q.window,
-                                q.site_region.as_ref(),
-                                &q.layer,
-                                mirror,
-                            )
-                        });
+                        let image = if let Some(cell_map) = &resolved_cell_pairs
+                            && !p.contact.is_empty()
+                        {
+                            cell_map
+                                .get(p.contact.as_str())
+                                .and_then(|target| y.nodes.iter().find(|q| q.contact == *target))
+                        } else {
+                            y.nodes.iter().find(|q| {
+                                images(
+                                    &p.window,
+                                    p.site_region.as_ref(),
+                                    &p.layer,
+                                    &q.window,
+                                    q.site_region.as_ref(),
+                                    &q.layer,
+                                    mirror,
+                                )
+                            })
+                        };
                         if p.node.is_some() && image.is_none() && lost.is_none() {
                             lost = Some(p);
                         }
@@ -1391,7 +1411,10 @@ impl Expander<'_> {
                                 any = true;
                                 push(n.clone(), m.clone());
                             }
-                            (_, None) if list_unpaired(set) => {
+                            (_, None)
+                                if list_unpaired(set)
+                                    && !cell_pin_unpaired.contains(p.contact.as_str()) =>
+                            {
                                 unpaired.push((p.contact.clone(), set.net.clone(), x.range, ""));
                             }
                             _ => {}
@@ -1417,17 +1440,28 @@ impl Expander<'_> {
                     // once.
                     if list_unpaired(other) {
                         for q in &y.nodes {
-                            let image = x.nodes.iter().any(|p| {
-                                images(
-                                    &q.window,
-                                    q.site_region.as_ref(),
-                                    &q.layer,
-                                    &p.window,
-                                    p.site_region.as_ref(),
-                                    &p.layer,
-                                    mirror,
-                                )
-                            });
+                            if cell_pin_unpaired.contains(q.contact.as_str()) {
+                                continue;
+                            }
+                            let image = if let Some(cell_map) = &resolved_cell_pairs
+                                && !q.contact.is_empty()
+                            {
+                                cell_map.iter().any(|(src, dst)| {
+                                    dst == &q.contact && x.nodes.iter().any(|p| p.contact == *src)
+                                })
+                            } else {
+                                x.nodes.iter().any(|p| {
+                                    images(
+                                        &q.window,
+                                        q.site_region.as_ref(),
+                                        &q.layer,
+                                        &p.window,
+                                        p.site_region.as_ref(),
+                                        &p.layer,
+                                        mirror,
+                                    )
+                                })
+                            };
                             if !image {
                                 unpaired.push((q.contact.clone(), other.net.clone(), y.range, ""));
                             }
