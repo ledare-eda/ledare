@@ -8,8 +8,8 @@
 
 use cell_rust_proto::ledare::{Library, cell};
 use physical_interface_rust_proto::ledare::{
-    Axis, ConnectForm, DrawingBindings, ExpectedInterfaceIdentity, InterfaceReport,
-    PhysicalInterface, guarantee, requirement,
+    Axis, ConnectForm, DrawingBindings, ExpectedInterfaceIdentity, InterfaceCheckStatus,
+    InterfaceReport, PhysicalInterface, guarantee, requirement,
 };
 
 fn read_bytes(env_var: &str) -> Vec<u8> {
@@ -1327,6 +1327,142 @@ fn forwarded_partial_column_abutment_and_reaches_along_rail_on_both_pdks() {
                 mating_ends_of(&iface, "vdd"),
                 vec![(port::Edge::LEFT, false)],
                 "{rail_ext_name}/{pdk}: reaches(..., to = left, along = rail) must offer non-continuable left end"
+            );
+        }
+    }
+}
+
+#[test]
+fn external_wiring_end_to_end_passing_and_failing_dual_pdk_stick_and_script() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        // 1. Derived `can_leave_open` across real Stick & script layouts:
+        //    - `out_dual.y` bridges X1.y and X2.y internally -> `can_leave_open = true`.
+        //    - `out_split.yl` loads only `XL.y:left` with `XR.a` while forwarding both
+        //      sites under `all_of` -> `can_leave_open = false`; `out_split.yr` inherits `true`.
+        //    - `open_ok` leaves `out_dual.y` open via `no_connect()` -> passes with
+        //      `DELIBERATELY_UNUSED`.
+        //    - `buf_adj` joins abutting `inv_rail` M1 `vdd` rails via a direct mating seam.
+        for style in ["stick", "script"] {
+            let (dual_iface, _, _) = load_published(&format!("out_dual_{style}"), pdk);
+            let dual_y = dual_iface.ports.iter().find(|p| p.name == "y").unwrap();
+            assert!(
+                dual_y.can_leave_open,
+                "out_dual_{style}/{pdk}: internally bridged y must derive can_leave_open=true"
+            );
+
+            let (split_iface, _, _) = load_published(&format!("out_split_{style}"), pdk);
+            let split_yl = split_iface.ports.iter().find(|p| p.name == "yl").unwrap();
+            let split_yr = split_iface.ports.iter().find(|p| p.name == "yr").unwrap();
+            assert!(
+                !split_yl.can_leave_open,
+                "out_split_{style}/{pdk}: split load on yl must derive can_leave_open=false"
+            );
+            assert!(
+                split_yr.can_leave_open,
+                "out_split_{style}/{pdk}: forwarded yr must inherit can_leave_open=true"
+            );
+
+            let (_, _, open_ok_rep) = load_published(&format!("open_ok_{style}"), pdk);
+            assert!(
+                open_ok_rep.entries.iter().any(|e| {
+                    e.key == "external_wiring:open_pin:X1:y"
+                        && e.status.as_known()
+                            == Some(
+                                InterfaceCheckStatus::INTERFACE_CHECK_STATUS_DELIBERATELY_UNUSED,
+                            )
+                }),
+                "open_ok_{style}/{pdk}: expected DELIBERATELY_UNUSED entry for X1.y, got {:?}",
+                open_ok_rep.entries
+            );
+
+            let (buf_adj_iface, _, _) = load_published(&format!("buf_adj_{style}"), pdk);
+            let adj_vdd = buf_adj_iface
+                .ports
+                .iter()
+                .find(|p| p.name == "vdd")
+                .unwrap();
+            assert!(
+                adj_vdd.can_leave_open,
+                "buf_adj_{style}/{pdk}: direct M1 mating seam between X1.vdd and X2.vdd must join them"
+            );
+        }
+
+        // 2. Deliberately failing dual-PDK fixtures (both Stick and script):
+        //    (a) Unfed required site with flat connectivity through child (`cmp_*_unfed`).
+        for block in ["cmp_stick_unfed_checked", "cmp_script_unfed_checked"] {
+            let rep: InterfaceReport = read_proto(&format!(
+                "{}_{}_FAILED_REPORT",
+                block.to_uppercase(),
+                pdk.to_uppercase()
+            ));
+            assert!(rep.checked, "{block}/{pdk}");
+            assert!(!rep.passed, "{block}/{pdk}: unfed required sites must fail");
+            let unfed: Vec<String> = rep
+                .entries
+                .iter()
+                .filter_map(|e| e.counterexample.as_option())
+                .flat_map(|ce| ce.unfed_branches.iter().cloned())
+                .collect();
+            assert!(
+                unfed.iter().any(|b| b.contains("XL.vdd:right")),
+                "{block}/{pdk}: missing XL.vdd:right counterexample in {unfed:?}"
+            );
+            assert!(
+                unfed.iter().any(|b| b.contains("XR.vdd:left")),
+                "{block}/{pdk}: missing XR.vdd:left counterexample in {unfed:?}"
+            );
+        }
+
+        //    (b) `no_connect()` on child port with derived `can_leave_open = false`.
+        for block in ["open_bad_stick_checked", "open_bad_script_checked"] {
+            let rep: InterfaceReport = read_proto(&format!(
+                "{}_{}_FAILED_REPORT",
+                block.to_uppercase(),
+                pdk.to_uppercase()
+            ));
+            assert!(rep.checked, "{block}/{pdk}");
+            assert!(
+                !rep.passed,
+                "{block}/{pdk}: no_connect on can_leave_open=false must fail"
+            );
+            assert!(
+                rep.entries.iter().any(|e| {
+                    e.status.as_known()
+                        == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+                        && e.diagnostics.iter().any(|d| d.rule == "no_connect")
+                }),
+                "{block}/{pdk}: missing no_connect violation in {:?}",
+                rep.entries
+            );
+        }
+
+        //    (c) `union` across two adjacent sites of one child without an external join.
+        for block in [
+            "union_unbridged_stick_checked",
+            "union_unbridged_script_checked",
+        ] {
+            let rep: InterfaceReport = read_proto(&format!(
+                "{}_{}_FAILED_REPORT",
+                block.to_uppercase(),
+                pdk.to_uppercase()
+            ));
+            assert!(rep.checked, "{block}/{pdk}");
+            assert!(
+                !rep.passed,
+                "{block}/{pdk}: unbridged union across child sites must fail"
+            );
+            assert!(
+                rep.entries.iter().any(|e| {
+                    e.status.as_known()
+                        == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+                        && e.diagnostics.iter().any(|d| {
+                            d.rule == "export_union"
+                                && d.message.contains("X1.vdd:left")
+                                && d.message.contains("X1.vdd:right")
+                        })
+                }),
+                "{block}/{pdk}: missing export_union violation naming both operands in {:?}",
+                rep.entries
             );
         }
     }

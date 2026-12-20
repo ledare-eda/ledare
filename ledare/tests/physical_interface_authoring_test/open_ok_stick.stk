@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    interface = interface(
+        ports = [
+            port("a", site("X1.a")),
+            port("vdd", site("X1.vdd")),
+            port("vss", site("X1.vss")),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(stage),
+                right_end(stage),
+            ],
+            rows = [
+                stage := cells("X1"),
+            ],
+        ),
+    ],
+)

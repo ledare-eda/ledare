@@ -3049,3 +3049,53 @@ fn continuable_strip_validates_half_width_depth_threshold_and_pdk_rules() {
     assert_eq!(rules.layer_min_widths.get("m1"), Some(&140));
     assert_eq!(rules.layer_min_widths.get("m2"), Some(&140));
 }
+
+#[test]
+fn validate_for_publication_accepts_passing_check_statuses_and_rejects_non_passing() {
+    let tree = make_drawn_tree("leaf", "gf180mcuD", 400);
+    let iface = make_checked_interface(&tree, "@@//blocks/leaf:leaf");
+    let pdk_digest = iface.identity.as_option().unwrap().pdk_rules_digest.clone();
+    let base_report = InterfaceReport {
+        format_version: FORMAT_VERSION,
+        semantics_version: SEMANTICS_VERSION,
+        identity: iface.identity.clone(),
+        passed: true,
+        checked: true,
+        candidate_digest: interface_digest(&iface),
+        summary: "ok".to_string(),
+        ..Default::default()
+    };
+
+    for status in [
+        InterfaceCheckStatus::INTERFACE_CHECK_STATUS_PASSED,
+        InterfaceCheckStatus::INTERFACE_CHECK_STATUS_SATISFIED_LOCALLY,
+        InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT,
+        InterfaceCheckStatus::INTERFACE_CHECK_STATUS_DELIBERATELY_UNUSED,
+    ] {
+        let mut rep = base_report.clone();
+        rep.entries.push(InterfaceCheckEntry {
+            key: format!("entry:{status:?}"),
+            kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT),
+            status: EnumValue::from(status),
+            ..Default::default()
+        });
+        validate_for_publication(&iface, &rep, &tree, &pdk_digest, None)
+            .unwrap_or_else(|e| panic!("passing status {status:?} must be accepted: {e}"));
+    }
+
+    for status in [
+        InterfaceCheckStatus::INTERFACE_CHECK_STATUS_UNSPECIFIED,
+        InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED,
+        InterfaceCheckStatus::INTERFACE_CHECK_STATUS_UNCHECKED,
+    ] {
+        let mut rep = base_report.clone();
+        rep.entries.push(InterfaceCheckEntry {
+            key: format!("entry:{status:?}"),
+            kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT),
+            status: EnumValue::from(status),
+            ..Default::default()
+        });
+        validate_for_publication(&iface, &rep, &tree, &pdk_digest, None)
+            .expect_err(&format!("non-passing status {status:?} must be rejected"));
+    }
+}

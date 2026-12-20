@@ -39,6 +39,7 @@ layout(
                             wire(
                                 "vdd",
                                 contacts(left_buf, "vdd", only_sites = ["left"]),
+                                contacts(left_buf, "vdd", without_sites = ["left"]),
                                 v_vdd_l := via(vdd_col),
                                 layer = "m4",
                                 to = "left",
@@ -72,6 +73,7 @@ layout(
                             wire(
                                 "vdd",
                                 v_vdd_r := via(vdd_col),
+                                contacts(right_buf, "vdd", only_sites = ["left"]),
                                 contacts(right_buf, "vdd", without_sites = ["left"]),
                                 layer = "m4",
                                 to = "right",

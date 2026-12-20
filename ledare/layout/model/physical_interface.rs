@@ -1271,6 +1271,21 @@ pub fn validate_child_interface(
     Ok(())
 }
 
+/// Whether `status` represents a passing check verdict admissible in a
+/// published `InterfaceReport` (`PASSED`, `SATISFIED_LOCALLY`,
+/// `COVERED_BY_REQUIREMENT`, or `DELIBERATELY_UNUSED`).
+fn is_passing_check_status(status: EnumValue<InterfaceCheckStatus>) -> bool {
+    matches!(
+        status.as_known(),
+        Some(
+            InterfaceCheckStatus::INTERFACE_CHECK_STATUS_PASSED
+                | InterfaceCheckStatus::INTERFACE_CHECK_STATUS_SATISFIED_LOCALLY
+                | InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT
+                | InterfaceCheckStatus::INTERFACE_CHECK_STATUS_DELIBERATELY_UNUSED
+        )
+    )
+}
+
 /// Publishing gate run by the separate validation action
 /// (`LedarePhysicalInterfaceValidate`): verifies `candidate` and `report`
 /// against the drawn `tree`, the current `pdk_rules_digest`, and optional
@@ -1377,7 +1392,7 @@ pub fn validate_for_publication(
     if let Some(entry) = report
         .entries
         .iter()
-        .find(|e| e.status.as_known() != Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_PASSED))
+        .find(|e| !is_passing_check_status(e.status))
     {
         return Err(InterfaceError::ReportRejected(format!(
             "report for {} claims passed=true but contains non-passing entry `{}` ({:?})",
