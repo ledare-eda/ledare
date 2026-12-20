@@ -850,8 +850,7 @@ extraction puts it:
   point's weighted mean of the extracted nodes that stand for it. The parent's
   extraction makes a point of each of the pin's shapes in each tile of the
   shape's conductor that the shape covers, at the point of the tile nearest the
-  shape's lower left corner, where Magic would put a port's node, so a shape
-  over several tiles gives several points;
+  shape's lower left corner, so a shape over several tiles gives several points;
 - an element that no layout draws, an ideal one: its net.
 
 A node on the fixture's ground reads 0 V and keeps its weight. A body, a

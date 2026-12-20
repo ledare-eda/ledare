@@ -212,9 +212,9 @@ message Extraction {
     repeated PinPoint points = 3;
   }
 
-  // A point of a pin's shape, where Magic would put a node of a port of the
-  // shape in one of its tiles: the point of the tile nearest the shape's
-  // lower left corner (third_party/magic/extresist_points.patch).
+  // A point of a pin's shape in one of the tiles of its conductor that the
+  // shape covers: the point of the tile nearest the shape's lower left corner
+  // (third_party/magic/extresist_points.patch).
   message PinPoint {
     // Which of the pin's shapes it is of, in the order of the block's
     // cell.

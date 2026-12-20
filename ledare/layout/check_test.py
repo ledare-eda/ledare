@@ -1051,64 +1051,453 @@ ext2spice -o {netlist}
                 with_resistance[nets], value, delta=1e-3 * value, msg=sorted(nets)
             )
 
-    def test_extraction_keeps_a_pins_nodes_within_their_tiles(self) -> None:
-        """A pin over more than one of Magic's tiles of its layer, as a
-        strap from the cell's bottom edge to its top is where a via's pad or
-        a branch splits it (STAGE's g's, s's and y's), gets a
-        node of its net's resistor network in each, within the tile (Magic
-        is patched for this: extresist_port_in_tile.patch in third_party/magic).
-        Unpatched, all of them were at the pin's lower left corner, outside
-        every tile that doesn't hold it, where a node could take a negative
-        share of its tile's area, and so of the net's capacitance to the
-        substrate; ext2spice then left the pin's nodes out where they added
-        up to less than none (decisions/signoff.md, "A pin's nodes in
-        its net's resistor network are within their tiles"). So each pin's
-        nodes are within its rectangle, at more than one point for a pin
-        over several tiles. Simplification is disabled here because Magic
-        now merges same-name port nodes. A retained node's negative rnode
-        compensates its original substrate capacitance; after adding that
-        back no node may be negative. The conservation test above checks
-        the physical capacitances with simplification enabled."""
-        block = self._strap()
-        gds = self._write(_cell(block, self.pdk, STAGE), "strap.gds")
-        workdir = self.directory / "strap_pex"
-        # Inspect the raw network before simplification. It can contain
-        # sub-milliohm resistors, outside the simulation netlist's grammar,
-        # so this geometry check does not run ext2spice or parse its output.
+    def _raw_extresist(
+        self,
+        gds_path: Path,
+        cell_name: str,
+        workdir: Path,
+        *,
+        reference: bool = False,
+    ) -> tuple[str, str]:
+        """Runs Magic resistance extraction with simplification disabled (and
+        optionally `extresist reference on` to keep every tile-cut node before
+        degree-2 folding) and returns `(ext_text, res_ext_text)`."""
+        mode = "extresist reference on\n" if reference else "extresist simplify off\n"
         magic_testing.run_magic(
             self.magic,
             self.pdk,
-            magic_testing.load_top_cell(gds)
-            + """
+            magic_testing.load_top_cell(gds_path)
+            + f"""
 extract do capacitance
 extract do coupling
 extract do resistance
 extresist threshold 0
 extresist mindelay 0
 extresist prune 0
-extresist simplify off
-extract all
+{mode}extract all
 """,
             workdir,
             parasitics=True,
         )
-        ext = (workdir / f"{block.name}.ext").read_text()
-        rnodes = _records((workdir / f"{block.name}.res.ext").read_text(), "rnode")
+        return (
+            (workdir / f"{cell_name}.ext").read_text(),
+            (workdir / f"{cell_name}.res.ext").read_text(),
+        )
+
+    @staticmethod
+    def _rect_center(x0: int, y0: int, x1: int, y1: int) -> tuple[int, int]:
+        """Integer centre matching Magic's `ResRectCenter()` (C `/` toward 0)."""
+        sx, sy = x0 + x1, y0 + y1
+        cx = -(abs(sx) // 2) if sx < 0 else sx // 2
+        cy = -(abs(sy) // 2) if sy < 0 else sy // 2
+        return (cx, cy)
+
+    def _assert_ports_centred_in_raw_ext(
+        self, ext: str, res_ext: str, expected_ports: dict[str, int]
+    ) -> None:
+        """Asserts that `ext` has the expected ports and pin-rectangle counts,
+        and that every port rectangle gets one centred `rnode` in `res_ext`,
+        non-negative compensated substrate capacitance, and no leftover unnamed
+        `r_ll` origin node."""
+        rnodes = _records(res_ext, "rnode")
         nodecaps = {w[1]: float(w[3]) for w in _records(ext, "node")}
         for words in rnodes:
             self.assertGreaterEqual(
                 float(words[3]) + nodecaps.get(words[1], 0), -1e-6, words
             )
-        split = set()
+        ports: dict[str, list[tuple[int, int, int, int]]] = {}
         for _, pin, _, *corners, _ in _records(ext, "port"):
             x0, y0, x1, y1 = map(int, corners)
-            points = {(int(w[4]), int(w[5])) for w in rnodes if w[1] == pin}
-            for x, y in points:
-                self.assertTrue(x0 <= x <= x1 and y0 <= y <= y1, (pin, x, y))
-            if len(points) > 1:
-                split.add(pin)
-        expected = {"g", "s", "y"}
-        self.assertEqual(split, expected, "pins with nodes at more than one point")
+            ports.setdefault(pin, []).append((x0, y0, x1, y1))
+        self.assertEqual(
+            {pin: len(rects) for pin, rects in ports.items()},
+            expected_ports,
+        )
+        for pin, rects in ports.items():
+            expected_centers = {
+                self._rect_center(x0, y0, x1, y1) for x0, y0, x1, y1 in rects
+            }
+            actual = [(int(w[4]), int(w[5])) for w in rnodes if w[1] == pin]
+            self.assertEqual(len(actual), len(rects), (pin, actual, rects))
+            self.assertEqual(set(actual), expected_centers, (pin, actual, rects))
+            rlls = {(x0, y0) for x0, y0, _, _ in rects} - expected_centers
+            phantom = [
+                (w[1], int(w[4]), int(w[5]))
+                for w in rnodes
+                if _net(w[1]) == pin and w[1] != pin and (int(w[4]), int(w[5])) in rlls
+            ]
+            self.assertEqual(phantom, [], (pin, "leftover r_ll origin node"))
+
+    def test_extraction_keeps_a_pins_nodes_within_their_tiles(self) -> None:
+        """Each pin rectangle gets one centred node in its net's resistor
+        network, within the tile holding its centre, even when the pin spans
+        several of Magic's tiles (as STAGE's g, s and y straps do where via
+        pads split them; Magic is patched for this by
+        extresist_port_center.patch in third_party/magic). Unpatched, Magic
+        attached a port node in every tile at the pin's lower-left corner
+        r_ll (outside other tiles, taking negative substrate capacitance, and
+        shorting across splits), and ResProcessNode() seeded DRIVEONLY
+        extraction at r_ll. Simplification is disabled here to inspect raw
+        node placement and verify no phantom unnamed r_ll origin node remains.
+        A retained node's negative rnode compensates its original substrate
+        capacitance; after adding that back no node may be negative. The
+        conservation test above checks the physical capacitances with
+        simplification enabled."""
+        block = self._strap()
+        gds = self._write(_cell(block, self.pdk, STAGE), "strap.gds")
+        ext, res_ext = self._raw_extresist(
+            gds, block.name, self.directory / "strap_pex"
+        )
+        self._assert_ports_centred_in_raw_ext(ext, res_ext, {"g": 1, "s": 1, "y": 1})
+
+    def _mirrored_pair_on_m2(
+        self,
+        name: str,
+        *,
+        axis: str,
+        length: int,
+        split_stubs: bool = False,
+        pin_mode: str = "full",
+    ) -> Path:
+        """Builds two mirror-image copies of `ONE` (`g1`/`g2`, shared `s`)
+        joined by an `m2` strap of `length` nm along `axis` (`"x"` or `"y"`),
+        or (`pin_mode="edge_pair"`) with separate mirror-image `d1`/`d2`
+        vertical pins of `length` nm. `pin_mode="two_ends"` places two
+        separate pin rectangles on `d` at the ends of the strap; `split_stubs`
+        adds symmetric `m2` stubs along the strap away from its centre so
+        Magic fractures the metal under the pin into multiple tiles."""
+        drawn = _cell(self.block, self.pdk, ONE)
+        cell = Cell(name)
+        width = self.tech.width("m2")
+        drain_m2 = max(
+            (s.rect for s in drawn.shapes if s.layer == "m2" and s.net == "d"),
+            key=lambda r: r.x1,
+        )
+        max_x = max(s.rect.x1 for s in drawn.shapes)
+        min_x = min(s.rect.x0 for s in drawn.shapes)
+        max_y = max(s.rect.y1 for s in drawn.shapes)
+        min_y = min(s.rect.y0 for s in drawn.shapes)
+        s_m1 = min(
+            (s.rect for s in drawn.shapes if s.layer == "m1" and s.net == "s"),
+            key=lambda r: r.y0,
+        )
+
+        def copy_instance(
+            mirror: bool,
+            *,
+            x_mirror2: int | None = None,
+            y_mirror2: int | None = None,
+            drain_net: str,
+            gate_net: str,
+        ) -> None:
+            net_map = {"d": drain_net, "g": gate_net, "s": "s"}
+
+            def xform(r: Rect) -> Rect:
+                if not mirror:
+                    return r
+                if x_mirror2 is not None:
+                    return Rect(x_mirror2 - r.x1, r.y0, x_mirror2 - r.x0, r.y1)
+                assert y_mirror2 is not None
+                return Rect(r.x0, y_mirror2 - r.y1, r.x1, y_mirror2 - r.y0)
+
+            for shape in drawn.shapes:
+                cell.add(
+                    shape.layer,
+                    xform(shape.rect),
+                    net_map.get(shape.net, shape.net),
+                )
+            for pin in drawn.pins:
+                if pin.net != "d":
+                    cell.pin(net_map[pin.net], pin.layer, xform(pin.rect))
+
+        if axis == "x":
+            gap = 2_000
+            x_start = max_x + gap
+            x_end = x_start + length
+            x_mirror2 = x_start + x_end
+            copy_instance(False, drain_net="d", gate_net="g1")
+            copy_instance(True, x_mirror2=x_mirror2, drain_net="d", gate_net="g2")
+            y0 = drain_m2.cy - width // 2
+            y1 = y0 + width
+            # Bridge each drain to its end of the strap, and draw the strap.
+            cell.add("m2", Rect(drain_m2.x1 - width, y0, x_start, y1), "d")
+            cell.add(
+                "m2",
+                Rect(x_end, y0, x_mirror2 - drain_m2.x1 + width, y1),
+                "d",
+            )
+            strap = Rect(x_start, y0, x_end, y1)
+            cell.add("m2", strap, "d")
+            if pin_mode == "full":
+                cell.pin("d", "m2", strap)
+            elif pin_mode == "two_ends":
+                end_len = 4_000
+                cell.pin("d", "m2", Rect(x_start, y0, x_start + end_len, y1))
+                cell.pin("d", "m2", Rect(x_end - end_len, y0, x_end, y1))
+            else:
+                raise ValueError(pin_mode)
+            # Join both copies' source rails below the cells on m1.
+            rail_y1 = min_y - 2_000
+            rail_y0 = rail_y1 - self.tech.width("m1")
+            cell.add("m1", Rect(s_m1.x0, rail_y0, s_m1.x1, s_m1.y0), "s")
+            cell.add(
+                "m1",
+                Rect(x_mirror2 - s_m1.x1, rail_y0, x_mirror2 - s_m1.x0, s_m1.y0),
+                "s",
+            )
+            cell.add("m1", Rect(s_m1.x0, rail_y0, x_mirror2 - s_m1.x0, rail_y1), "s")
+        elif axis == "y":
+            x_col = max_x + 2_000
+            x_col1 = x_col + width
+            y_start = max_y + 2_000
+            y_end = y_start + length
+            y_mirror2 = y_start + y_end
+            d1_net, d2_net = ("d1", "d2") if pin_mode == "edge_pair" else ("d", "d")
+            copy_instance(False, drain_net=d1_net, gate_net="g1")
+            copy_instance(True, y_mirror2=y_mirror2, drain_net=d2_net, gate_net="g2")
+            y0_bot = drain_m2.cy - width // 2
+            y1_bot = y0_bot + width
+            y0_top = y_mirror2 - y1_bot
+            y1_top = y_mirror2 - y0_bot
+            # Horizontal bridge from each drain to the vertical column at x_col.
+            cell.add("m2", Rect(drain_m2.x1 - width, y0_bot, x_col1, y1_bot), d1_net)
+            cell.add("m2", Rect(drain_m2.x1 - width, y0_top, x_col1, y1_top), d2_net)
+            if pin_mode == "full":
+                cell.add("m2", Rect(x_col, y0_bot, x_col1, y_start), "d")
+                cell.add("m2", Rect(x_col, y_end, x_col1, y1_top), "d")
+                strap = Rect(x_col, y_start, x_col1, y_end)
+                cell.add("m2", strap, "d")
+                if split_stubs:
+                    # Two symmetric horizontal stubs at 1/4 and 3/4 fracture
+                    # Magic's maximal-horizontal-strip tiling of the vertical
+                    # strap into five tiles without touching its centre.
+                    stub_w = 1_000
+                    for q in (y_start + length // 4, y_end - length // 4):
+                        cell.add(
+                            "m2",
+                            Rect(
+                                x_col1, q - width // 2, x_col1 + stub_w, q + width // 2
+                            ),
+                            "d",
+                        )
+                cell.pin("d", "m2", strap)
+            elif pin_mode == "edge_pair":
+                # Two mirror-image vertical edge pins: d1 extends downward from
+                # the bottom drain, d2 extends upward from the top drain.
+                pin1 = Rect(x_col, y0_bot - length, x_col1, y0_bot)
+                pin2 = Rect(x_col, y1_top, x_col1, y1_top + length)
+                cell.add("m2", pin1, "d1")
+                cell.add("m2", pin2, "d2")
+                cell.pin("d1", "m2", pin1)
+                cell.pin("d2", "m2", pin2)
+            else:
+                raise ValueError(pin_mode)
+            # Join both copies' source rails outside the cells on m1 (down from
+            # s_m1 below the cell, left past min_x, then vertically up to the
+            # mirrored copy).
+            m1_w = self.tech.width("m1")
+            bot_y1 = min_y - 2_000
+            bot_y0 = bot_y1 - m1_w
+            top_y0 = y_mirror2 - bot_y1
+            top_y1 = y_mirror2 - bot_y0
+            rail_x1 = min_x - 2_000
+            rail_x0 = rail_x1 - m1_w
+            cell.add("m1", Rect(s_m1.x0, bot_y0, s_m1.x1, s_m1.y0), "s")
+            cell.add("m1", Rect(rail_x0, bot_y0, s_m1.x1, bot_y1), "s")
+            cell.add(
+                "m1",
+                Rect(s_m1.x0, y_mirror2 - s_m1.y0, s_m1.x1, top_y1),
+                "s",
+            )
+            cell.add("m1", Rect(rail_x0, top_y0, s_m1.x1, top_y1), "s")
+            cell.add("m1", Rect(rail_x0, bot_y0, rail_x1, top_y1), "s")
+        else:
+            raise ValueError(axis)
+
+        cell.freeze()
+        self.assertEqual(connectivity.check(cell.shapes, self.tech), [])
+        return self._write(cell, f"{name}.gds")
+
+    @staticmethod
+    def _drain_resistance_by_gate(spice: str, drain_net: str, gate_net: str) -> float:
+        """Minimum resistance from port `drain_net` to the drain terminals of
+        devices whose gate belongs to `gate_net`."""
+        terminals = {
+            node
+            for line in spice.splitlines()
+            if line.startswith("X") and _net(line.split()[2]) == gate_net
+            for node in (line.split()[1], line.split()[3])
+            if _net(node) == drain_net
+        }
+        assert terminals, (drain_net, gate_net)
+        return min(_resistance_between(spice, drain_net, t) for t in terminals)
+
+    def test_extraction_centres_horizontal_strap_pin_and_conserves_capacitance(
+        self,
+    ) -> None:
+        """A full-length horizontal strap pin feeds at its centre: mirror-x
+        ends see equal resistance (each half the strap's wire resistance, not
+        shorted along the pin), and capacitance is conserved."""
+        length = 60_000
+        width = self.tech.width("m2") + _M2_BIAS_NM[PDK]
+        half_strap_ohms = _M2_SHEET_OHMS[PDK] * (length / 2) / width
+
+        plain_gds = self._mirrored_pair_on_m2("hstrap_plain", axis="x", length=length)
+        plain_spice = extraction_testing.text_of(
+            extraction_check.extract_parasitics(
+                self.magic, self.pdk, plain_gds, self.directory / "hstrap_plain"
+            )
+        )
+        r_left = self._drain_resistance_by_gate(plain_spice, "d", "g1")
+        r_right = self._drain_resistance_by_gate(plain_spice, "d", "g2")
+        self.assertAlmostEqual(r_left, r_right, delta=0.01 * max(r_left, r_right))
+        # Each side sees half the strap's resistance (not shorted along the pin,
+        # and not biased to one end).
+        short_gds = self._mirrored_pair_on_m2("hstrap_short", axis="x", length=4_000)
+        short_spice = extraction_testing.text_of(
+            extraction_check.extract_parasitics(
+                self.magic, self.pdk, short_gds, self.directory / "hstrap_short"
+            )
+        )
+        r_short = self._drain_resistance_by_gate(short_spice, "d", "g1")
+        expected_added = _M2_SHEET_OHMS[PDK] * ((length - 4_000) / 2) / width
+        self.assertAlmostEqual(
+            r_left - r_short, expected_added, delta=0.05 * expected_added
+        )
+        self.assertGreater(half_strap_ohms, 5.0)
+
+        # Capacitance is conserved with the centred port.
+        with_r = _capacitances(plain_spice)
+        without_r = _capacitances(
+            self._lumped(plain_gds, self.directory / "hstrap_lumped")
+        )
+        self.assertEqual(sorted(map(sorted, with_r)), sorted(map(sorted, without_r)))
+        for nets, value in without_r.items():
+            self.assertAlmostEqual(
+                with_r[nets], value, delta=1e-3 * value, msg=sorted(nets)
+            )
+
+    def test_extraction_centres_vertical_strap_ignores_tile_splits_and_mirror_edge_pins(
+        self,
+    ) -> None:
+        """A full-height vertical column pin feeds at its vertical centre
+        (mirror-y ends see equal resistance), splitting the vertical strap into
+        multiple tiles with horizontal stubs leaves one centred port node and
+        does not short across the splits, and mirror-image vertical edge pins
+        (one extending downward, one upward) both feed at their centres rather
+        than one at its outer corner and the other at its inner corner."""
+        length = 60_000
+        width = self.tech.width("m2") + _M2_BIAS_NM[PDK]
+        vstrap_gds = self._mirrored_pair_on_m2("vstrap_full", axis="y", length=length)
+        ext, plain_res_ext = self._raw_extresist(
+            vstrap_gds,
+            "vstrap_full",
+            self.directory / "vstrap_full_raw",
+            reference=True,
+        )
+        self._assert_ports_centred_in_raw_ext(
+            ext, plain_res_ext, {"d": 1, "g1": 1, "g2": 1, "s": 2}
+        )
+        plain_d_nodes = [
+            w for w in _records(plain_res_ext, "rnode") if _net(w[1]) == "d"
+        ]
+        vstrap_spice = extraction_testing.text_of(
+            extraction_check.extract_parasitics(
+                self.magic, self.pdk, vstrap_gds, self.directory / "vstrap_full"
+            )
+        )
+        r_bot = self._drain_resistance_by_gate(vstrap_spice, "d", "g1")
+        r_top = self._drain_resistance_by_gate(vstrap_spice, "d", "g2")
+        self.assertAlmostEqual(r_bot, r_top, delta=0.01 * max(r_bot, r_top))
+
+        # Splitting the vertical strap into five tiles with horizontal stubs
+        # leaves one centred port node and does not short the strap resistance.
+        split_gds = self._mirrored_pair_on_m2(
+            "vstrap_split", axis="y", length=length, split_stubs=True
+        )
+        split_ext, split_res_ext = self._raw_extresist(
+            split_gds,
+            "vstrap_split",
+            self.directory / "vstrap_split_raw",
+            reference=True,
+        )
+        self._assert_ports_centred_in_raw_ext(
+            split_ext, split_res_ext, {"d": 1, "g1": 1, "g2": 1, "s": 2}
+        )
+        split_d_nodes = [
+            w for w in _records(split_res_ext, "rnode") if _net(w[1]) == "d"
+        ]
+        self.assertGreater(
+            len(split_d_nodes),
+            len(plain_d_nodes),
+            "horizontal stubs must split the vertical strap into additional tiles",
+        )
+        split_spice = extraction_testing.text_of(
+            extraction_check.extract_parasitics(
+                self.magic, self.pdk, split_gds, self.directory / "vstrap_split"
+            )
+        )
+        r_split_bot = self._drain_resistance_by_gate(split_spice, "d", "g1")
+        r_split_top = self._drain_resistance_by_gate(split_spice, "d", "g2")
+        self.assertAlmostEqual(
+            r_split_bot, r_split_top, delta=0.01 * max(r_split_bot, r_split_top)
+        )
+        self.assertAlmostEqual(r_split_bot, r_bot, delta=0.03 * r_bot)
+
+        edge_len = 24_000
+        edge_gds = self._mirrored_pair_on_m2(
+            "vedge_pair", axis="y", length=edge_len, pin_mode="edge_pair"
+        )
+        edge_spice = extraction_testing.text_of(
+            extraction_check.extract_parasitics(
+                self.magic, self.pdk, edge_gds, self.directory / "vedge_pair"
+            )
+        )
+        r_d1 = self._drain_resistance_by_gate(edge_spice, "d1", "g1")
+        r_d2 = self._drain_resistance_by_gate(edge_spice, "d2", "g2")
+        self.assertAlmostEqual(r_d1, r_d2, delta=0.01 * max(r_d1, r_d2))
+        # Each edge pin feeds at its midpoint, adding half its length; before
+        # centring, d1 and d2 differed by the full pin length.
+        half_edge_ohms = _M2_SHEET_OHMS[PDK] * (edge_len / 2) / width
+        self.assertGreater(r_d1, half_edge_ohms)
+        self.assertGreater(r_d2, half_edge_ohms)
+
+    def test_extraction_keeps_multiple_separate_pin_rectangles_per_port(self) -> None:
+        """Multiple intentional pin rectangles on the same port each get their
+        own centred attachment and are merged into the single port node."""
+        length = 60_000
+        width = self.tech.width("m2") + _M2_BIAS_NM[PDK]
+        two_gds = self._mirrored_pair_on_m2(
+            "hstrap_two_pins", axis="x", length=length, pin_mode="two_ends"
+        )
+        ext, res_ext = self._raw_extresist(
+            two_gds, "hstrap_two_pins", self.directory / "hstrap_two_pins_raw"
+        )
+        self._assert_ports_centred_in_raw_ext(
+            ext, res_ext, {"d": 2, "g1": 1, "g2": 1, "s": 2}
+        )
+        two_spice = extraction_testing.text_of(
+            extraction_check.extract_parasitics(
+                self.magic, self.pdk, two_gds, self.directory / "hstrap_two_pins"
+            )
+        )
+        r_left = self._drain_resistance_by_gate(two_spice, "d", "g1")
+        r_right = self._drain_resistance_by_gate(two_spice, "d", "g2")
+        self.assertAlmostEqual(r_left, r_right, delta=0.01 * max(r_left, r_right))
+
+        single_gds = self._mirrored_pair_on_m2(
+            "hstrap_one_pin", axis="x", length=length, pin_mode="full"
+        )
+        single_spice = extraction_testing.text_of(
+            extraction_check.extract_parasitics(
+                self.magic, self.pdk, single_gds, self.directory / "hstrap_one_pin"
+            )
+        )
+        r_single = self._drain_resistance_by_gate(single_spice, "d", "g1")
+        # Each end pin is 4 um long (centre 2 um from its end), saving 28 um
+        # relative to a single centred attachment 30 um from each end.
+        saved_ohms = _M2_SHEET_OHMS[PDK] * ((length / 2) - 2_000) / width
+        self.assertAlmostEqual(r_single - r_left, saved_ohms, delta=0.05 * saved_ohms)
 
     def test_extraction_keeps_capacitance_with_a_nonunit_scale(self) -> None:
         """Changing the tech file's capacitance unit leaves physical
