@@ -102,6 +102,7 @@ pub(crate) struct PlacedSiteValue {
     pub optional: bool,
     pub is_rectangle: bool,
     pub site_orientation: ProtoAxis,
+    pub site_designated_rect: Option<Rect>,
 }
 
 starlark_simple_value!(PlacedSiteValue);
@@ -351,6 +352,7 @@ fn site_value_from_contact(row: &Row, c: &Contact) -> PlacedSiteValue {
         .site_orientation
         .as_known()
         .unwrap_or(ProtoAxis::AXIS_UNSPECIFIED);
+    let site_designated_rect = c.site_designated_rect.as_option().cloned();
     PlacedSiteValue {
         contact: c.name.clone(),
         row: row.name.clone(),
@@ -363,6 +365,7 @@ fn site_value_from_contact(row: &Row, c: &Contact) -> PlacedSiteValue {
         optional: c.optional_site,
         is_rectangle,
         site_orientation,
+        site_designated_rect,
     }
 }
 
@@ -904,7 +907,13 @@ fn unpack_midline_source(
         });
     }
     if let Some(site) = PlacedSiteValue::from_value(value) {
-        if site.site_orientation == ProtoAxis::AXIS_UNSPECIFIED {
+        let has_valid_designated = site
+            .site_designated_rect
+            .as_ref()
+            .is_some_and(|r| r.x0 < r.x1 && r.y0 < r.y1);
+        if site.site_orientation == ProtoAxis::AXIS_UNSPECIFIED
+            || (!has_valid_designated && !site.is_rectangle)
+        {
             return Err(call.fail(format!(
                 "`midline` cannot derive a centreline from undirected or bent site {site}: \
                  publish a named landmark on the child block and reference it with \
@@ -2862,7 +2871,16 @@ fn resolve_midline_source(
                 return None;
             };
             let axis = site.site_orientation;
-            if axis == ProtoAxis::AXIS_UNSPECIFIED {
+            let strip_rect = if axis == ProtoAxis::AXIS_UNSPECIFIED {
+                None
+            } else if let Some(ref r) = site.site_designated_rect {
+                (r.x0 < r.x1 && r.y0 < r.y1).then_some(r)
+            } else if site.is_rectangle {
+                Some(&site.rect)
+            } else {
+                None
+            };
+            let Some(strip_rect) = strip_rect else {
                 errors.push(Diagnostic::at(
                     place,
                     format!(
@@ -2873,14 +2891,14 @@ fn resolve_midline_source(
                     ),
                 ));
                 return None;
-            }
+            };
             let coord_qnm = match axis {
                 ProtoAxis::AXIS_HORIZONTAL => {
-                    i64::try_from(2_i128 * (i128::from(site.rect.y0) + i128::from(site.rect.y1)))
+                    i64::try_from(2_i128 * (i128::from(strip_rect.y0) + i128::from(strip_rect.y1)))
                         .ok()?
                 }
                 ProtoAxis::AXIS_VERTICAL => {
-                    i64::try_from(2_i128 * (i128::from(site.rect.x0) + i128::from(site.rect.x1)))
+                    i64::try_from(2_i128 * (i128::from(strip_rect.x0) + i128::from(strip_rect.x1)))
                         .ok()?
                 }
                 ProtoAxis::AXIS_UNSPECIFIED => return None,

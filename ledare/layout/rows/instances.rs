@@ -203,6 +203,9 @@ pub struct Pin {
     pub site_region: Option<Region>,
     /// Transformed straight-conductor orientation for a checked child site.
     pub site_orientation: Axis,
+    /// Transformed designated-conductor strip rectangle in parent coordinates
+    /// when `Site.designated` is set.
+    pub site_designated_rect: Option<Rect>,
     /// True iff this pin was projected from a checked `PhysicalInterface`.
     pub checked_site: bool,
 }
@@ -385,6 +388,7 @@ impl Placed {
                         r.transform(&shift)
                             .expect("shifted site region within 64-bit nm")
                     }),
+                    site_designated_rect: p.site_designated_rect.map(|r| r.moved(dx, dy)),
                     ..p.clone()
                 })
                 .collect(),
@@ -943,6 +947,7 @@ struct OwnPin {
     optional_site: bool,
     site_region: Option<Region>,
     site_orientation: Axis,
+    site_designated_rect: Option<Rect>,
     checked_site: bool,
 }
 
@@ -1382,6 +1387,19 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
                         )
                     })?;
                     let orientation = site_straight_orientation(site);
+                    let designated_rect = if let Some(des) = site.designated.as_option() {
+                        if des.x0 >= des.x1 || des.y0 >= des.y1 {
+                            return Err(format!(
+                                "its physical interface port {} site {} has an empty designated \
+                                 conductor",
+                                quoted(&port.name),
+                                quoted(&site.key)
+                            ));
+                        }
+                        Some(Rect::new(des.x0, des.y0, des.x1, des.y1))
+                    } else {
+                        None
+                    };
                     site_keys.push(site.key.clone());
                     pins.push(OwnPin {
                         port: port.name.clone(),
@@ -1391,6 +1409,7 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
                         optional_site: site.optional_site,
                         site_region: Some(region),
                         site_orientation: orientation,
+                        site_designated_rect: designated_rect,
                         checked_site: true,
                     });
                 }
@@ -1442,6 +1461,7 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
                     optional_site: false,
                     site_region: None,
                     site_orientation: Axis::AXIS_UNSPECIFIED,
+                    site_designated_rect: None,
                     checked_site: false,
                 });
             }
@@ -1594,6 +1614,7 @@ impl Standing {
                         .unwrap_or_else(|| transform.rect(&p.shape.rect));
                     let site_orientation = transform_axis(p.site_orientation, &transform)
                         .expect("valid placement rotation");
+                    let site_designated_rect = p.site_designated_rect.map(|r| transform.rect(&r));
                     Pin {
                         port: p.port.clone(),
                         shape: Shape::new(&p.shape.layer, rect, &p.shape.net),
@@ -1605,6 +1626,7 @@ impl Standing {
                         optional_site: p.optional_site,
                         site_region: transformed_region,
                         site_orientation,
+                        site_designated_rect,
                         checked_site: true,
                     }
                 } else {
@@ -1624,6 +1646,7 @@ impl Standing {
                         optional_site: false,
                         site_region: None,
                         site_orientation: Axis::AXIS_UNSPECIFIED,
+                        site_designated_rect: None,
                         checked_site: false,
                     }
                 }

@@ -7672,6 +7672,52 @@ impl<'a> Checker<'a> {
         Some(cur)
     }
 
+    /// Statically determine a strap's line coordinate when unambiguous from its
+    /// joins: straps joining contacts/gates across distinct rows run vertically
+    /// (`LineCoord::X`); side-by-side straps run horizontally (`LineCoord::Y`);
+    /// diode straps and lone-terminal pin straps have no straight orientation
+    /// (`None`).
+    fn strap_static_coord(&self, strap: &Strap) -> Option<LineCoord> {
+        if strap.is_diode() {
+            return None;
+        }
+        let joins: Vec<&StrapJoin> = strap.joins.iter().flat_map(Item::joins).collect();
+        if joins.len() <= 1 {
+            return None;
+        }
+        let mut bands = Vec::new();
+        let mut all_sets = true;
+        for join in &joins {
+            match join {
+                StrapJoin::Contacts(c) => bands.push(c.of.band),
+                StrapJoin::Gate(g) => bands.push(g.of.band),
+                _ => all_sets = false,
+            }
+        }
+        if all_sets {
+            bands.dedup();
+            if bands.len() > 1 {
+                return Some(LineCoord::X);
+            }
+        }
+        Some(LineCoord::Y)
+    }
+
+    /// Statically determine whether a `midline` source is known to be
+    /// horizontal (`LineCoord::Y`) or vertical (`LineCoord::X`), returning
+    /// `None` when orientation depends on placed geometry or expansion.
+    fn static_midline_source_coord(&self, src: &MidlineSource) -> Option<LineCoord> {
+        match src {
+            MidlineSource::Conductor(id, _) => match &self.v.thing(*id).def {
+                Def::Wire(_) | Def::Rail(_) => Some(LineCoord::Y),
+                Def::Column(_) => Some(LineCoord::X),
+                Def::Strap(_) => self.strap_static_coord(self.v.strap_of(*id)),
+                _ => None,
+            },
+            MidlineSource::Site { .. } | MidlineSource::ContactSet(_) => None,
+        }
+    }
+
     /// Statically determine whether a line expression is known to be horizontal
     /// (`LineCoord::Y`) or vertical (`LineCoord::X`), returning `None` when
     /// orientation depends on placed child geometry or an unknown/cyclic landmark.
@@ -7689,35 +7735,18 @@ impl<'a> Checker<'a> {
                     SymmetryKind::HalfTurn => None,
                 }
             }
-            LineExpr::Midline { first, second, .. } => {
-                let coord_of = |src: &MidlineSource| -> Option<LineCoord> {
-                    match src {
-                        MidlineSource::Conductor(id, _) => match &self.v.thing(*id).def {
-                            Def::Wire(_) | Def::Rail(_) => Some(LineCoord::Y),
-                            Def::Column(_) => Some(LineCoord::X),
-                            Def::Strap(_) => {
-                                let strap = self.v.strap_of(*id);
-                                if strap.is_diode() {
-                                    None
-                                } else {
-                                    Some(LineCoord::Y)
-                                }
-                            }
-                            _ => None,
-                        },
-                        MidlineSource::Site { .. } | MidlineSource::ContactSet(_) => None,
-                    }
-                };
-                match second {
-                    None => coord_of(first),
-                    Some(second) => match (coord_of(first), coord_of(second)) {
-                        (Some(a), Some(b)) if a == b => Some(a),
-                        (Some(_), Some(_)) => None,
-                        (Some(a), None) | (None, Some(a)) => Some(a),
-                        (None, None) => None,
-                    },
-                }
-            }
+            LineExpr::Midline { first, second, .. } => match second {
+                None => self.static_midline_source_coord(first),
+                Some(second) => match (
+                    self.static_midline_source_coord(first),
+                    self.static_midline_source_coord(second),
+                ) {
+                    (Some(a), Some(b)) if a == b => Some(a),
+                    (Some(_), Some(_)) => None,
+                    (Some(a), None) | (None, Some(a)) => Some(a),
+                    (None, None) => None,
+                },
+            },
             LineExpr::Landmark { .. } | LineExpr::LandmarkOf { .. } => None,
         }
     }
@@ -7798,8 +7827,35 @@ impl<'a> Checker<'a> {
 
     /// Check a `between_joins` endpoint against `run`.
     fn check_join_endpoint(&mut self, run: Id, run_net: &str, ep: &JoinEndpoint) {
+        let run_is_col = matches!(self.v.thing(run).def, Def::Column(_));
+        let run_is_wire = matches!(self.v.thing(run).def, Def::Wire(_));
+        let run_is_rail = matches!(self.v.thing(run).def, Def::Rail(_));
+        let run_is_strap = matches!(self.v.thing(run).def, Def::Strap(_));
         match ep {
             JoinEndpoint::Thing(id, range) => match &self.v.thing(*id).def {
+                Def::Track(_) => {
+                    if !run_is_col {
+                        self.fail(
+                            *range,
+                            format!(
+                                "`between_joins` endpoint {} is a track, which can only stop a \
+                                 column, not {}",
+                                self.name(*id),
+                                self.name(run)
+                            ),
+                        );
+                    } else if !self.joined(run, *id) {
+                        self.fail(
+                            *range,
+                            format!(
+                                "`between_joins` on {} references {}, which {} does not cross",
+                                self.name(run),
+                                self.name(*id),
+                                self.name(run)
+                            ),
+                        );
+                    }
+                }
                 Def::Column(col) => {
                     if col.net != run_net {
                         self.fail(
@@ -7809,6 +7865,25 @@ impl<'a> Checker<'a> {
                                 self.name(*id),
                                 col.net,
                                 run_net,
+                                self.name(run)
+                            ),
+                        );
+                    } else if run_is_col {
+                        self.fail(
+                            *range,
+                            format!(
+                                "`between_joins` on {} cannot stop at column {}",
+                                self.name(run),
+                                self.name(*id)
+                            ),
+                        );
+                    } else if !self.v.run_lists_column(run, *id) {
+                        self.fail(
+                            *range,
+                            format!(
+                                "`between_joins` on {} references {}, which {} does not join",
+                                self.name(run),
+                                self.name(*id),
                                 self.name(run)
                             ),
                         );
@@ -7826,6 +7901,25 @@ impl<'a> Checker<'a> {
                                 self.name(run)
                             ),
                         );
+                    } else if !run_is_col {
+                        self.fail(
+                            *range,
+                            format!(
+                                "`between_joins` endpoint {} is a wire, which cannot stop {}",
+                                self.name(*id),
+                                self.name(run)
+                            ),
+                        );
+                    } else if !self.v.run_lists_column(*id, run) {
+                        self.fail(
+                            *range,
+                            format!(
+                                "`between_joins` on {} references {}, which does not join {}",
+                                self.name(run),
+                                self.name(*id),
+                                self.name(run)
+                            ),
+                        );
                     }
                 }
                 Def::Rail(r) => {
@@ -7837,6 +7931,46 @@ impl<'a> Checker<'a> {
                                 self.name(*id),
                                 r.net,
                                 run_net,
+                                self.name(run)
+                            ),
+                        );
+                    } else if run_is_col {
+                        if !self.joined(run, *id) {
+                            self.fail(
+                                *range,
+                                format!(
+                                    "`between_joins` on {} references {}, which {} does not join",
+                                    self.name(run),
+                                    self.name(*id),
+                                    self.name(run)
+                                ),
+                            );
+                        }
+                    } else if run_is_strap {
+                        let lands = self
+                            .v
+                            .strap_of(run)
+                            .joins
+                            .iter()
+                            .flat_map(Item::joins)
+                            .any(|j| matches!(j, StrapJoin::Rail(l) if l.rail == *id));
+                        if !lands {
+                            self.fail(
+                                *range,
+                                format!(
+                                    "`between_joins` on {} references {}, which {} does not land on",
+                                    self.name(run),
+                                    self.name(*id),
+                                    self.name(run)
+                                ),
+                            );
+                        }
+                    } else {
+                        self.fail(
+                            *range,
+                            format!(
+                                "`between_joins` endpoint {} is a rail, which cannot stop {}",
+                                self.name(*id),
                                 self.name(run)
                             ),
                         );
@@ -7855,6 +7989,25 @@ impl<'a> Checker<'a> {
                                 self.name(run)
                             ),
                         );
+                    } else if !run_is_col {
+                        self.fail(
+                            *range,
+                            format!(
+                                "`between_joins` endpoint {} is a strap, which cannot stop {}",
+                                self.name(*id),
+                                self.name(run)
+                            ),
+                        );
+                    } else if !self.v.run_lists_column(*id, run) {
+                        self.fail(
+                            *range,
+                            format!(
+                                "`between_joins` on {} references {}, which does not join {}",
+                                self.name(run),
+                                self.name(*id),
+                                self.name(run)
+                            ),
+                        );
                     }
                 }
                 Def::Via(v) => {
@@ -7866,6 +8019,46 @@ impl<'a> Checker<'a> {
                                 self.name(*id),
                                 self.v.column(v.column).net,
                                 run_net,
+                                self.name(run)
+                            ),
+                        );
+                    } else if run_is_col {
+                        if v.column != run {
+                            self.fail(
+                                *range,
+                                format!(
+                                    "`between_joins` on {} cannot use via {}, which belongs to \
+                                     {}, not {}",
+                                    self.name(run),
+                                    self.name(*id),
+                                    self.name(v.column),
+                                    self.name(run)
+                                ),
+                            );
+                        }
+                    } else if run_is_wire || run_is_rail {
+                        if v.of != Some(run) {
+                            let (_, owner) = self.v.via_owner(*id);
+                            self.fail(
+                                *range,
+                                format!(
+                                    "`between_joins` on {} cannot use via {}, which belongs to \
+                                     {owner}, not {}",
+                                    self.name(run),
+                                    self.name(*id),
+                                    self.name(run)
+                                ),
+                            );
+                        }
+                    } else if run_is_strap && !self.v.strap_owns_via(run, *id) {
+                        let (_, owner) = self.v.via_owner(*id);
+                        self.fail(
+                            *range,
+                            format!(
+                                "`between_joins` on {} cannot use via {}, which belongs to \
+                                 {owner}, not {}",
+                                self.name(run),
+                                self.name(*id),
                                 self.name(run)
                             ),
                         );
@@ -7888,7 +8081,35 @@ impl<'a> Checker<'a> {
                     );
                 }
             },
-            JoinEndpoint::JoinLabel { .. } => {}
+            JoinEndpoint::JoinLabel {
+                name,
+                def_range,
+                range,
+            } => {
+                if let Some((owner_id, owner_desc)) = self.v.join_label_owner(*def_range) {
+                    if owner_id != Some(run) {
+                        self.fail(
+                            *range,
+                            format!(
+                                "`between_joins` on {} cannot use join `{name}`, which belongs to \
+                                 {owner_desc}, not {}",
+                                self.name(run),
+                                self.name(run)
+                            ),
+                        );
+                    }
+                } else {
+                    self.fail(
+                        *range,
+                        format!(
+                            "`between_joins` on {} cannot use join `{name}`, which does not \
+                             belong to {}",
+                            self.name(run),
+                            self.name(run)
+                        ),
+                    );
+                }
+            }
             JoinEndpoint::ContactSet(set) => {
                 if set.net != run_net {
                     self.fail(
@@ -8023,7 +8244,18 @@ impl<'a> Checker<'a> {
                 self.check_site_pin(pin, Some(port_name), *range);
             }
             AccessExpr::ContactSet(set) => {
-                if set.net != port_name {
+                if !matches!(self.v.thing(set.of.band).def, Def::Cells(_)) {
+                    self.fail(
+                        set.range,
+                        format!(
+                            "`contact_set` in port {port_name:?} access references {} ({}), not a \
+                             row of cells: `contact_set` in port access only selects a placed \
+                             block or private subcell site",
+                            self.name(set.of.band),
+                            self.v.thing(set.of.band).def.word()
+                        ),
+                    );
+                } else if set.net != port_name {
                     self.fail(
                         set.range,
                         format!(
@@ -8076,30 +8308,18 @@ impl<'a> Checker<'a> {
                         }
                     }
                 }
-                if let Some(second) = second {
-                    let coord_of = |src: &MidlineSource| -> Option<LineCoord> {
-                        match src {
-                            MidlineSource::Conductor(id, _) => match &self.v.thing(*id).def {
-                                Def::Wire(_) | Def::Rail(_) => Some(LineCoord::Y),
-                                Def::Column(_) => Some(LineCoord::X),
-                                Def::Strap(_) => {
-                                    let strap = self.v.strap_of(*id);
-                                    (!strap.is_diode()).then_some(LineCoord::Y)
-                                }
-                                _ => None,
-                            },
-                            _ => None,
-                        }
-                    };
-                    if let (Some(a), Some(b)) = (coord_of(first), coord_of(second))
-                        && a != b
-                    {
-                        self.fail(
-                            *range,
-                            "`midline` requires two parallel conductors, not one horizontal and \
-                             one vertical",
-                        );
-                    }
+                if let Some(second) = second
+                    && let (Some(a), Some(b)) = (
+                        self.static_midline_source_coord(first),
+                        self.static_midline_source_coord(second),
+                    )
+                    && a != b
+                {
+                    self.fail(
+                        *range,
+                        "`midline` requires two parallel conductors, not one horizontal and one \
+                         vertical",
+                    );
                 }
             }
             LineExpr::Landmark { name, range } => {

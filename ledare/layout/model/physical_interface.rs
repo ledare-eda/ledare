@@ -2521,6 +2521,55 @@ pub fn site_transverse_bounds(region: &Region, orientation: Axis) -> Option<(i64
     }
 }
 
+/// Returns the straight-conductor strip rectangle for a placed site whose
+/// transformed `orientation`, optional `designated_rect`, and optional
+/// canonical `region` are known.
+///
+/// Requires a known orientation (`AXIS_HORIZONTAL` or `AXIS_VERTICAL`). When
+/// `designated_rect` is present and non-empty, returns that exact strip even
+/// when `region` is non-rectangular (for example an L- or U-shaped site with a
+/// designated arm). Otherwise requires `region` to be a single rectangle,
+/// rejecting an undesignated non-rectangular bend.
+pub fn placed_site_strip_rect(
+    orientation: Axis,
+    designated_rect: Option<Rect>,
+    region: Option<&Region>,
+) -> Option<Rect> {
+    if orientation == Axis::AXIS_UNSPECIFIED {
+        return None;
+    }
+    if let Some(rect) = designated_rect {
+        return (rect.x0 < rect.x1 && rect.y0 < rect.y1).then_some(rect);
+    }
+    region.and_then(Region::single_rect)
+}
+
+/// Returns the exact signed quarter-nm midline coordinate of `rect` along
+/// `orientation` (`2 * (y0 + y1)` for horizontal, `2 * (x0 + x1)` for
+/// vertical), or `None` if `orientation` is unspecified.
+pub fn rect_midline_quarter_nm(rect: Rect, orientation: Axis) -> Option<i128> {
+    match orientation {
+        Axis::AXIS_HORIZONTAL => Some(2 * (i128::from(rect.y0) + i128::from(rect.y1))),
+        Axis::AXIS_VERTICAL => Some(2 * (i128::from(rect.x0) + i128::from(rect.x1))),
+        Axis::AXIS_UNSPECIFIED => None,
+    }
+}
+
+/// Returns the exact signed quarter-nm midline coordinate of a placed checked
+/// site given its proto `site_orientation`, optional `site_designated_rect`,
+/// and optional `site_region`, or `None` if the site is undirected or
+/// non-rectangular without a designated conductor strip.
+pub fn placed_site_midline_quarter_nm(
+    orientation: Axis,
+    designated_rect: Option<&ProtoRect>,
+    site_region: Option<&physical_interface_rust_proto::ledare::CanonicalRegion>,
+) -> Option<i128> {
+    let designated = designated_rect.map(|r| Rect::new(r.x0, r.y0, r.x1, r.y1));
+    let region = site_region.and_then(|r| Region::from_proto_normalized(r).ok());
+    let strip = placed_site_strip_rect(orientation, designated, region.as_ref())?;
+    rect_midline_quarter_nm(strip, orientation)
+}
+
 /// Authored requirement form for a `connect(...)` declaration checked statically
 /// before placement by both Stick and procedural front ends.
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -451,10 +451,18 @@ pub(crate) fn parse_pin_or_site_entry(
     item: Value<'_>,
 ) -> starlark::Result<PinRef> {
     if let Some(sr) = SiteRefValue::from_value(item) {
+        let Some(site) = &sr.site else {
+            return Err(call.fail(format!(
+                "`{keyword}` holds `site(\"{}.{}\")` without a site key: use the bare pin \
+                 string \"{}.{}\" for default sites, or `site(\"{}.{}\", \"key\")` for a named \
+                 site",
+                sr.device, sr.terminal, sr.device, sr.terminal, sr.device, sr.terminal
+            )));
+        };
         return Ok(PinRef {
             device: sr.device.clone(),
             terminal: sr.terminal.clone(),
-            site: sr.site.clone(),
+            site: Some(site.clone()),
         });
     }
     let Some(text) = item.unpack_str() else {

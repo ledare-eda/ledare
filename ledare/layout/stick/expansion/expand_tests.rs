@@ -8763,3 +8763,547 @@ fn column_joining_opposite_aligned_rails_merges_into_one_station() {
         g_order.orders
     );
 }
+
+#[test]
+fn between_joins_station_membership_tracks_multi_piece_exports_vertical_strap_and_device_contact_set()
+ {
+    use expansion_rust_proto::ledare::stick::authored_access_leaf;
+    use physical_interface_rust_proto::ledare::Axis;
+    use stick_frontend::variant::{AccessExpr, JoinEndpoint, PortBody};
+
+    // 1. Three-stop column `c_tail`: compare legacy `pin = [t_top, t_bot]` against
+    //    authored `port("mid", between_joins(c_mid, t_top, t_bot))` using Def::Track
+    //    endpoints. Both must emit identical individual per-piece Export entries
+    //    (not combined via `export_parts`), while `authored_interface` groups both
+    //    pieces into ONE public site.
+    let legacy_three_stop = r#"layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(g1, r1, r2, g2, r3, g3),
+                c_out := column("outn", layer = "m3", pin = [t_top, t_bot]),
+                right_end(g1, r1, r2, g2, r3, g3),
+            ],
+            rows = [
+                g1 := rail("vss"),
+                r1 := row(
+                    "M1",
+                    below = [t_top := track(wire("outn", c_out, contacts(r1, "outn")))],
+                    sd = "up",
+                ),
+                r2 := row(
+                    "MB",
+                    below = [t_mid := track(wire("outn", c_out, contacts(r2, "outn")))],
+                    sd = "up",
+                ),
+                g2 := rail("vss"),
+                r3 := row(
+                    "M3",
+                    below = [t_bot := track(wire("outn", c_out, contacts(r3, "outn")))],
+                    sd = "up",
+                ),
+                g3 := rail("vdd"),
+            ],
+        ),
+    ],
+)
+"#;
+    let extra_port_cols = r#"
+                p_bias := column("bias", layer = "m3", to = ["top", "bottom"]),
+                p_inn := column("inn", layer = "m3", to = ["top", "bottom"]),
+                p_inp := column("inp", layer = "m3", to = ["top", "bottom"]),
+                p_mid := column("mid", layer = "m3", to = ["top", "bottom"]),
+                p_outp := column("outp", layer = "m3", to = ["top", "bottom"]),
+                p_vdd := column("vdd", layer = "m3", to = ["top", "bottom"]),
+                p_vss := column("vss", layer = "m3", to = ["top", "bottom"]),
+"#;
+    let extra_port_decls = r#"
+            port("bias", p_bias),
+            port("inn", p_inn),
+            port("inp", p_inp),
+            port("mid", p_mid),
+            port("outp", p_outp),
+            port("vdd", p_vdd),
+            port("vss", p_vss),
+"#;
+
+    let authored_three_stop = format!(
+        r#"layout(
+    interface = interface(
+        ports = [
+            port("outn", between_joins(c_out, t_top, t_bot)),
+            {extra_port_decls}
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(g1, r1, r2, g2, r3, g3),
+                c_out := column("outn", layer = "m3"),
+                right_end(g1, r1, r2, g2, r3, g3),
+                {extra_port_cols}
+            ],
+            rows = [
+                g1 := rail("vss"),
+                r1 := row(
+                    "M1",
+                    below = [t_top := track(wire("outn", c_out, contacts(r1, "outn")))],
+                    sd = "up",
+                ),
+                r2 := row(
+                    "MB",
+                    below = [t_mid := track(wire("outn", c_out, contacts(r2, "outn")))],
+                    sd = "up",
+                ),
+                g2 := rail("vss"),
+                r3 := row(
+                    "M3",
+                    below = [t_bot := track(wire("outn", c_out, contacts(r3, "outn")))],
+                    sd = "up",
+                ),
+                g3 := rail("vdd"),
+            ],
+        ),
+    ],
+)
+"#
+    );
+    let exp_legacy = expanded(legacy_three_stop).expect("legacy three-stop expands");
+    let exp_authored = expanded(&authored_three_stop).expect("authored three-stop expands");
+    let legacy_exports: Vec<_> = exp_legacy
+        .graph
+        .as_option()
+        .unwrap()
+        .exports
+        .iter()
+        .filter(|e| e.net == "outn")
+        .cloned()
+        .collect();
+    let authored_exports: Vec<_> = exp_authored
+        .graph
+        .as_option()
+        .unwrap()
+        .exports
+        .iter()
+        .filter(|e| e.net == "outn")
+        .cloned()
+        .collect();
+    assert_eq!(legacy_exports.len(), 2, "expected 2 per-piece exports");
+    assert_eq!(
+        authored_exports, legacy_exports,
+        "authored between_joins on 3-stop column must emit identical per-piece exports"
+    );
+    assert!(
+        authored_exports
+            .iter()
+            .all(|e| !e.run && e.parts.is_empty()),
+        "individual piece exports must not merge via parts: {authored_exports:?}"
+    );
+    let iface = exp_authored
+        .authored_interface
+        .as_option()
+        .expect("authored_interface");
+    let outn_port = iface
+        .ports
+        .iter()
+        .find(|p| p.name == "outn")
+        .expect("outn port");
+    assert_eq!(outn_port.sites.len(), 1);
+    let Some(authored_access_leaf::Kind::Segments(segs)) = &outn_port.sites[0].leaves[0].kind
+    else {
+        panic!("expected Segments leaf");
+    };
+    assert_eq!(segs.segments.len(), 2);
+
+    // 2. Defense-in-depth in expansion: mutating a valid `between_joins(c_out, vp, vb)`
+    //    to reference `other := via(aux)` on a different same-net column sharing the track
+    //    must be rejected by expansion, naming both `c_out` and `aux`.
+    let two_cols_valid = format!(
+        r#"layout(
+    interface = interface(
+        ports = [
+            port("outn", between_joins(c_out, vp, vb)),
+            {extra_port_decls}
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(g1, r1, r3),
+                c_out := column("outn", layer = "m3"),
+                aux := column("outn", layer = "m3", to = "bottom"),
+                right_end(g1, r1, r3),
+                {extra_port_cols}
+            ],
+            rows = [
+                g1 := rail("vss"),
+                r1 := row(
+                    "M1",
+                    below = [
+                        t_top := track(
+                            wire("outn", vp := via(c_out), other := via(aux), contacts(r1, "outn")),
+                        ),
+                    ],
+                    sd = "up",
+                ),
+                r3 := row(
+                    "MB",
+                    below = [
+                        t_bot := track(
+                            wire("outn", vb := via(c_out), contacts(r3, "outn")),
+                        ),
+                    ],
+                    sd = "up",
+                ),
+            ],
+        ),
+    ],
+    statements = [
+        left_of(vp, other),
+    ],
+)
+"#
+    );
+    let errs_wrong_col = expanded_with(&two_cols_valid, |variant| {
+        let other = variant
+            .things
+            .iter()
+            .position(|t| t.label.as_deref() == Some("other"))
+            .map(|i| stick_frontend::Id(i as u32))
+            .expect("other");
+        let iface = variant.interface.as_mut().expect("interface");
+        let PortBody::Single(AccessExpr::BetweenJoins { first, .. }) = &mut iface.ports[0].body
+        else {
+            panic!("expected BetweenJoins");
+        };
+        **first = JoinEndpoint::Thing(other, first.range());
+    })
+    .expect_err("expansion must reject via belonging to another column");
+    let msg = errs_wrong_col.join("\n");
+    assert!(
+        msg.contains("`c_out`") && msg.contains("`aux`") && msg.contains("`other`"),
+        "{msg}"
+    );
+
+    // 3. Defense-in-depth in expansion: horizontal wire `between_joins(w_top, j_top, vp)`
+    //    mutated to reference `vb` (via on `w_bot`) is rejected naming both `w_top` and `w_bot`.
+    let horiz_valid = format!(
+        r#"layout(
+    interface = interface(
+        ports = [
+            port("outn", between_joins(w_top, j_top, vp)),
+            {extra_port_decls}
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(g1, r1, r3),
+                c_out := column("outn", layer = "m3"),
+                right_end(g1, r1, r3),
+                {extra_port_cols}
+            ],
+            rows = [
+                g1 := rail("vss"),
+                r1 := row(
+                    "M1",
+                    below = [
+                        t_top := track(
+                            w_top := wire("outn", vp := via(c_out), j_top := contacts(r1, "outn")),
+                        ),
+                    ],
+                    sd = "up",
+                ),
+                r3 := row(
+                    "MB",
+                    below = [
+                        t_bot := track(
+                            w_bot := wire("outn", vb := via(c_out), contacts(r3, "outn")),
+                        ),
+                    ],
+                    sd = "up",
+                ),
+            ],
+        ),
+    ],
+    statements = [
+        above(w_top, w_bot),
+        above(vp, vb),
+    ],
+)
+"#
+    );
+    let errs_wrong_wire_via = expanded_with(&horiz_valid, |variant| {
+        let vb = variant
+            .things
+            .iter()
+            .position(|t| t.label.as_deref() == Some("vb"))
+            .map(|i| stick_frontend::Id(i as u32))
+            .expect("vb");
+        let iface = variant.interface.as_mut().expect("interface");
+        let PortBody::Single(AccessExpr::BetweenJoins { last, .. }) = &mut iface.ports[0].body
+        else {
+            panic!("expected BetweenJoins");
+        };
+        **last = JoinEndpoint::Thing(vb, last.range());
+    })
+    .expect_err("expansion must reject via from another wire on the same column");
+    let msg = errs_wrong_wire_via.join("\n");
+    assert!(
+        msg.contains("`w_top`") && msg.contains("`w_bot`") && msg.contains("`vb`"),
+        "{msg}"
+    );
+
+    // 4. Vertical gate-to-gate strap `bridge` expands `line_at(midline(bridge), x = 0)`
+    //    and `midline(bridge, c_out)` cleanly as vertical `BoundLine`s, and rejects `y = 0`.
+    let vert_strap = r#"layout(
+    interface = interface(
+        ports = [
+            port("bias", bridge),
+            port("inn", p_inn),
+            port("inp", p_inp),
+            port("mid", p_mid),
+            port("outn", c_out),
+            port("outp", p_outp),
+            port("vdd", p_vdd),
+            port("vss", p_vss),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(g1, r1, r2),
+                c_out := column("outn", layer = "m3", to = "top"),
+                right_end(g1, r1, r2),
+                p_inn := column("inn", layer = "m3", to = ["top", "bottom"]),
+                p_inp := column("inp", layer = "m3", to = ["top", "bottom"]),
+                p_mid := column("mid", layer = "m3", to = ["top", "bottom"]),
+                p_outp := column("outp", layer = "m3", to = ["top", "bottom"]),
+                p_vdd := column("vdd", layer = "m3", to = ["top", "bottom"]),
+                p_vss := column("vss", layer = "m3", to = ["top", "bottom"]),
+            ],
+            rows = [
+                g1 := rail("vss"),
+                r1 := row(
+                    "M0",
+                    below = [t_top := track(wire("outn", c_out, contacts(r2, "outn")))],
+                    sd = "up",
+                ),
+                r2 := row("MB", sd = "down"),
+            ],
+            straps = [
+                bridge := strap("bias", gate(r1, "bias"), gate(r2, "bias")),
+            ],
+        ),
+    ],
+    statements = [
+        line_at(midline(bridge), x = 0),
+        line_at(midline(bridge, c_out), x = 0),
+    ],
+)
+"#;
+    let exp_strap = expanded(vert_strap).unwrap_or_else(|e| panic!("vertical strap failed: {e:?}"));
+    assert_eq!(exp_strap.bound_lines.len(), 2);
+    let strap_iface = exp_strap
+        .authored_interface
+        .as_option()
+        .expect("authored_interface");
+    assert_eq!(
+        strap_iface.line_positions[0].axis.as_known(),
+        Some(Axis::AXIS_VERTICAL)
+    );
+    assert_eq!(
+        strap_iface.line_positions[1].axis.as_known(),
+        Some(Axis::AXIS_VERTICAL)
+    );
+    let vert_strap_bad_y = vert_strap.replace(
+        "line_at(midline(bridge), x = 0),",
+        "line_at(midline(bridge), y = 0),",
+    );
+    let errs_y = expanded(&vert_strap_bad_y).expect_err("vertical strap with y=0 must fail");
+    assert!(
+        errs_y.join("\n").contains("vertical") && errs_y.join("\n").contains("`x`"),
+        "{errs_y:?}"
+    );
+
+    // 5. Defense-in-depth in expansion: device-row `contact_set` in port access rejected.
+    let errs_device_cs = expanded_with(&horiz_valid, |variant| {
+        let r1 = variant
+            .things
+            .iter()
+            .position(|t| t.label.as_deref() == Some("r1"))
+            .map(|i| stick_frontend::Id(i as u32))
+            .expect("r1");
+        let iface = variant.interface.as_mut().expect("interface");
+        iface.ports[0].body = PortBody::Single(AccessExpr::ContactSet(
+            stick_frontend::variant::ContactSet {
+                of: stick_frontend::variant::Of {
+                    band: r1,
+                    half: None,
+                },
+                net: "outn".into(),
+                parts: Vec::new(),
+                pins: None,
+                range: iface.ports[0].range,
+            },
+        ));
+    })
+    .expect_err("expansion must reject device-row contact_set in port access");
+    let msg = errs_device_cs.join("\n");
+    assert!(
+        msg.contains("`r1`") && msg.contains("placed block or private subcell site"),
+        "{msg}"
+    );
+}
+
+#[test]
+fn designated_conductor_strip_sets_stick_midline_bound_line() {
+    use buffa::{EnumValue, MessageField};
+    use cell_rust_proto::ledare::Rect as ProtoRect;
+    use lowering_rust_proto::ledare::lowering::{bound_line, line_term};
+    use physical_interface_rust_proto::ledare::{Axis, CanonicalRegion, RegionSlab, YInterval};
+
+    let messages = |found: Vec<stick_frontend::Diagnostic>| -> Vec<String> {
+        found.into_iter().map(|d| d.message).collect()
+    };
+    let diagram = r#"layout(
+    interface = interface(
+        ports = [
+            port("bias", p_bias),
+            port("inn", p_inn),
+            port("inp", p_inp),
+            port("mid", p_mid),
+            port("outn", p_outn),
+            port("outp", p_outp),
+            port("vdd", p_vdd),
+            port("vss", site("X3.vss")),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(plug_row),
+                right_end(plug_row),
+                p_bias := column("bias", layer = "m3", to = ["top", "bottom"]),
+                p_inn := column("inn", layer = "m3", to = ["top", "bottom"]),
+                p_inp := column("inp", layer = "m3", to = ["top", "bottom"]),
+                p_mid := column("mid", layer = "m3", to = ["top", "bottom"]),
+                p_outn := column("outn", layer = "m3", to = ["top", "bottom"]),
+                p_outp := column("outp", layer = "m3", to = ["top", "bottom"]),
+                p_vdd := column("vdd", layer = "m3", to = ["top", "bottom"]),
+            ],
+            rows = [
+                plug_row := cells("X3"),
+            ],
+        ),
+    ],
+    statements = [
+        line_at(midline(site("X3.vss")), x = 3955),
+    ],
+)
+"#;
+    let pool = Arc::new(DescriptorPool::decode(&runfile("EXPANSION_TEST_DESCRIPTORS")).unwrap());
+    let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
+    let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
+    let circuit = runfile("FIXTURE_CIRCUIT");
+    let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers)
+        .unwrap()
+        .without_port_pin_check();
+    let pdk = Pdk::new("gf180mcuD");
+    let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).unwrap();
+    let document = read(diagram, &schema).unwrap();
+    let parameters = DynamicMessage::new_by_name(pool.clone(), MESSAGE).unwrap();
+    let values = evaluate(&document, &parameters, pdk.clone()).unwrap();
+    let switches = switches(&document, &parameters, pdk);
+    let variant = resolve(&document, &switches, &values, &facts).unwrap();
+    let declarations = crate::declarations(&variant, "test.stk", diagram).unwrap();
+    let mut rows = stick_expansion_testing::placed(
+        declarations,
+        &Package::decode_from_slice(&circuit).unwrap(),
+        &PdkDescriptor::decode_from_slice(&runfile("GF180MCUD")).unwrap(),
+        &Library::decode_from_slice(&runfile("FIXTURE_CELLS")).unwrap(),
+    )
+    .unwrap();
+
+    // Mark X3.vss as a checked L-shaped site (x = 3915..4195, bbox centre 4055 nm)
+    // whose vertical designated strip spans x = 3915..4000 (midline 3957.5 nm = 15830 quarter-nm).
+    let l_region = CanonicalRegion {
+        slabs: vec![
+            RegionSlab {
+                x0: 3915,
+                x1: 4000,
+                y_intervals: vec![YInterval {
+                    y0: 200,
+                    y1: 3805,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            RegionSlab {
+                x0: 4000,
+                x1: 4195,
+                y_intervals: vec![YInterval {
+                    y0: 200,
+                    y1: 600,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let x3_contact = rows
+        .rows
+        .iter_mut()
+        .flat_map(|r| r.contacts.iter_mut())
+        .find(|c| c.device == "X3" && c.terminal == "vss")
+        .expect("X3.vss contact");
+    x3_contact.checked_site = true;
+    x3_contact.site_region = MessageField::some(l_region);
+    x3_contact.site_orientation = EnumValue::from(Axis::AXIS_VERTICAL);
+    x3_contact.site_designated_rect = MessageField::some(ProtoRect {
+        x0: 3915,
+        y0: 200,
+        x1: 4000,
+        y1: 3805,
+        ..Default::default()
+    });
+    if let Some(s) = x3_contact.shape.as_option_mut() {
+        s.rect = MessageField::some(ProtoRect {
+            x0: 3915,
+            y0: 200,
+            x1: 4195,
+            y1: 3805,
+            ..Default::default()
+        });
+    }
+
+    let exp = super::expand_freeing(&variant, &rows, &facts, &super::Free::Nothing)
+        .map_err(messages)
+        .expect("designated L-shaped child site midline expands");
+    assert_eq!(exp.bound_lines.len(), 1);
+    let Some(bound_line::Source::Single(term)) = &exp.bound_lines[0].source else {
+        panic!("expected Single bound_line");
+    };
+    let Some(line_term::Kind::Placed(pl)) = &term.kind else {
+        panic!("expected PlacedLine");
+    };
+    assert_eq!(
+        pl.local_quarter_nm, 15830,
+        "Stick expansion must bind exact designated strip midline 3957.5 nm (15830 quarter-nm), \
+         not bbox centre 4055 nm (16220 quarter-nm)"
+    );
+
+    // Clearing `site_designated_rect` leaves an undesignated L-shaped bend, which must be rejected.
+    let x3_contact = rows
+        .rows
+        .iter_mut()
+        .flat_map(|r| r.contacts.iter_mut())
+        .find(|c| c.device == "X3" && c.terminal == "vss")
+        .expect("X3.vss contact");
+    x3_contact.site_designated_rect = MessageField::none();
+    let errs = super::expand_freeing(&variant, &rows, &facts, &super::Free::Nothing)
+        .map_err(messages)
+        .expect_err("undesignated nonrectangular bend must be rejected by Stick midline");
+    assert!(errs.join("\n").contains("undirected or bent"), "{errs:?}");
+}

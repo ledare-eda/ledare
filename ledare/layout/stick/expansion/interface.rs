@@ -204,6 +204,19 @@ impl<'a> Expander<'a> {
                 }
             }
             AccessExpr::ContactSet(set) => {
+                if !matches!(self.variant.thing(set.of.band).def, Def::Cells(_)) {
+                    self.fail(
+                        set.range,
+                        format!(
+                            "`contact_set` in port {port_name:?} access references {} ({}), not a \
+                             row of cells: `contact_set` in port access only selects a placed \
+                             block or private subcell site",
+                            self.variant.name(set.of.band),
+                            self.variant.thing(set.of.band).def.word()
+                        ),
+                    );
+                    return;
+                }
                 let Some(contacts) = self.contact_set(set, "interface") else {
                     return;
                 };
@@ -219,6 +232,18 @@ impl<'a> Expander<'a> {
                     return;
                 }
                 let c = contacts[0];
+                if c.device.is_empty() {
+                    self.fail(
+                        set.range,
+                        format!(
+                            "`contact_set` in port {port_name:?} access matched non-cell contact \
+                             `{}`: `contact_set` in port access only selects a placed block or \
+                             private subcell site",
+                            c.name
+                        ),
+                    );
+                    return;
+                }
                 let row_name = self.label(self.lines.band(set.of.band));
                 out.push(AuthoredAccessLeaf {
                     label: format!(
@@ -799,47 +824,91 @@ impl<'a> Expander<'a> {
 
     /// Match a `JoinEndpoint` against stops of a horizontal run (`run::Made`),
     /// returning candidate `(start_stop_idx, end_stop_idx)` spans (single stop
-    /// `(i, i)` or bracketed landing `(i, j)`).
+    /// `(i, i)` or bracketed landing `(i, j)`), or an ownership/station error
+    /// naming both runs.
     fn match_run_endpoint(
         &mut self,
+        run_id: Id,
         run_line: Id,
         made: &super::run::Made,
         ep: &JoinEndpoint,
-    ) -> Vec<(usize, usize)> {
+    ) -> Result<Vec<(usize, usize)>, String> {
         let stop_idx = |node: &str| made.stops.iter().position(|s| s == node);
+        let run_name = self.variant.name(run_id);
         match ep {
             JoinEndpoint::Thing(id, _) => match &self.variant.thing(*id).def {
                 Def::Column(_) => {
+                    if !self.variant.run_lists_column(run_id, *id) {
+                        return Err(format!(
+                            "`between_joins` on {run_name} references {}, which {run_name} does \
+                             not join",
+                            self.variant.name(*id)
+                        ));
+                    }
                     if let Some(station) = self.stations.get(&(*id, run_line))
                         && let Some(i) = stop_idx(&station.name)
                     {
-                        return vec![(i, i)];
+                        return Ok(vec![(i, i)]);
                     }
                     if let Some((_, first, last)) = made.landed.iter().find(|(c, ..)| *c == *id)
                         && let (Some(i), Some(j)) = (stop_idx(first), stop_idx(last))
                     {
-                        return vec![(i.min(j), i.max(j))];
+                        return Ok(vec![(i.min(j), i.max(j))]);
                     }
-                    Vec::new()
+                    Ok(Vec::new())
                 }
                 Def::Via(v) => {
+                    let owned = match &self.variant.thing(run_id).def {
+                        Def::Wire(_) | Def::Rail(_) => v.of == Some(run_id),
+                        Def::Strap(_) => self.variant.strap_owns_via(run_id, *id),
+                        _ => false,
+                    };
+                    if !owned {
+                        let (_, owner) = self.variant.via_owner(*id);
+                        return Err(format!(
+                            "`between_joins` on {run_name} cannot use via {}, which belongs to \
+                             {owner}, not {run_name}",
+                            self.variant.name(*id)
+                        ));
+                    }
                     let col = v.column;
                     if let Some(station) = self.stations.get(&(col, run_line))
                         && let Some(i) = stop_idx(&station.name)
                     {
-                        return vec![(i, i)];
+                        return Ok(vec![(i, i)]);
                     }
-                    Vec::new()
+                    if let Some((_, first, last)) = made.landed.iter().find(|(c, ..)| *c == col)
+                        && let (Some(i), Some(j)) = (stop_idx(first), stop_idx(last))
+                    {
+                        return Ok(vec![(i.min(j), i.max(j))]);
+                    }
+                    Ok(Vec::new())
                 }
                 Def::Rail(_) => {
+                    let lands = matches!(self.variant.thing(run_id).def, Def::Strap(_))
+                        && self
+                            .variant
+                            .strap_of(run_id)
+                            .joins
+                            .iter()
+                            .flat_map(Item::joins)
+                            .any(|j| matches!(j, StrapJoin::Rail(l) if l.rail == *id));
+                    if !lands {
+                        return Err(format!(
+                            "`between_joins` on {run_name} references {}, which {run_name} does \
+                             not land on",
+                            self.variant.name(*id)
+                        ));
+                    }
                     let rail_label = self.label(*id);
                     let suffix = format!("/{rail_label}");
-                    made.stops
+                    Ok(made
+                        .stops
                         .iter()
                         .enumerate()
                         .filter(|(_, n)| n.ends_with(&suffix))
                         .map(|(i, _)| (i, i))
-                        .collect()
+                        .collect())
                 }
                 Def::Row(_)
                 | Def::Cells(_)
@@ -848,28 +917,47 @@ impl<'a> Expander<'a> {
                 | Def::CapacitorUnits(_)
                 | Def::Diodes(_) => {
                     let row_prefix = format!("{}.", self.label(*id));
-                    made.stop_keys
+                    Ok(made
+                        .stop_keys
                         .iter()
                         .enumerate()
                         .filter(|(_, k)| k.starts_with(&row_prefix))
                         .map(|(i, _)| (i, i))
-                        .collect()
+                        .collect())
                 }
-                _ => Vec::new(),
+                _ => Ok(Vec::new()),
             },
-            JoinEndpoint::JoinLabel { def_range, .. } => made
-                .stop_ranges
-                .iter()
-                .enumerate()
-                .filter(|(_, sr)| **sr == *def_range)
-                .map(|(i, _)| (i, i))
-                .collect(),
+            JoinEndpoint::JoinLabel {
+                name, def_range, ..
+            } => {
+                if let Some((owner_id, owner_desc)) = self.variant.join_label_owner(*def_range) {
+                    if owner_id != Some(run_id) {
+                        return Err(format!(
+                            "`between_joins` on {run_name} cannot use join `{name}`, which \
+                             belongs to {owner_desc}, not {run_name}"
+                        ));
+                    }
+                } else {
+                    return Err(format!(
+                        "`between_joins` on {run_name} cannot use join `{name}`, which does not \
+                         belong to {run_name}"
+                    ));
+                }
+                Ok(made
+                    .stop_ranges
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, sr)| **sr == *def_range)
+                    .map(|(i, _)| (i, i))
+                    .collect())
+            }
             JoinEndpoint::ContactSet(_) | JoinEndpoint::Gate { .. } => {
                 let Some(contacts) = self.endpoint_contacts(ep) else {
-                    return Vec::new();
+                    return Ok(Vec::new());
                 };
                 let set: BTreeSet<&str> = contacts.iter().map(String::as_str).collect();
-                made.stop_keys
+                Ok(made
+                    .stop_keys
                     .iter()
                     .enumerate()
                     .filter(|(_, k)| {
@@ -879,7 +967,7 @@ impl<'a> Expander<'a> {
                                 .is_some_and(|base| set.contains(base))
                     })
                     .map(|(i, _)| (i, i))
-                    .collect()
+                    .collect())
             }
         }
     }
@@ -905,7 +993,7 @@ impl<'a> Expander<'a> {
                     return;
                 };
                 self.expand_between_on_run(
-                    port_name, &who, run_line, &made, first, last, range, out,
+                    port_name, run_id, &who, run_line, &made, first, last, range, out,
                 );
             }
             Def::Strap(_) => {
@@ -921,13 +1009,25 @@ impl<'a> Expander<'a> {
                         let line = *line;
                         let made = made.clone();
                         self.expand_between_on_run(
-                            port_name, &who, line, &made, first, last, range, out,
+                            port_name, run_id, &who, line, &made, first, last, range, out,
                         );
                     }
                     StrapExpanded::Rows { links, .. } => {
                         let links = links.clone();
-                        let a_contacts = self.resolve_rows_strap_endpoint(first);
-                        let b_contacts = self.resolve_rows_strap_endpoint(last);
+                        let a_contacts = match self.resolve_rows_strap_endpoint(run_id, first) {
+                            Ok(c) => c,
+                            Err(msg) => {
+                                self.fail(first.range(), msg);
+                                return;
+                            }
+                        };
+                        let b_contacts = match self.resolve_rows_strap_endpoint(run_id, last) {
+                            Ok(c) => c,
+                            Err(msg) => {
+                                self.fail(last.range(), msg);
+                                return;
+                            }
+                        };
                         let a_set: BTreeSet<&str> = a_contacts.iter().map(String::as_str).collect();
                         let b_set: BTreeSet<&str> = b_contacts.iter().map(String::as_str).collect();
                         let matched: Vec<&(String, String, String)> = links
@@ -1004,8 +1104,20 @@ impl<'a> Expander<'a> {
                 let chain = col.chain.clone();
                 let pieces = col.pieces.clone();
                 let runs = col.runs.clone();
-                let a_idx = self.match_column_endpoint(&chain, first);
-                let b_idx = self.match_column_endpoint(&chain, last);
+                let a_idx = match self.match_column_endpoint(run_id, &chain, first) {
+                    Ok(idx) => idx,
+                    Err(msg) => {
+                        self.fail(first.range(), msg);
+                        return;
+                    }
+                };
+                let b_idx = match self.match_column_endpoint(run_id, &chain, last) {
+                    Ok(idx) => idx,
+                    Err(msg) => {
+                        self.fail(last.range(), msg);
+                        return;
+                    }
+                };
                 let mut valid: Vec<(usize, usize)> = Vec::new();
                 for &i in &a_idx {
                     for &j in &b_idx {
@@ -1036,10 +1148,8 @@ impl<'a> Expander<'a> {
                             .filter(|(_, k)| *lo <= *k && *k < *hi)
                             .map(|(p, _)| p.clone())
                             .collect();
-                        if names.len() > 1 {
-                            self.export_parts(port_name, &names[0], names[1..].to_vec());
-                        } else {
-                            self.export(port_name, &names[0], false);
+                        for piece in &names {
+                            self.export(port_name, piece, false);
                         }
                         out.push(AuthoredAccessLeaf {
                             label: format!("between_joins({who}, ...)"),
@@ -1082,25 +1192,45 @@ impl<'a> Expander<'a> {
                     return;
                 };
                 let beyond_pieces = rail.beyond_pieces.clone();
-                let col_of = |ep: &JoinEndpoint| -> Option<Id> {
+                let col_of = |ep: &JoinEndpoint| -> Result<Id, String> {
                     match ep {
                         JoinEndpoint::Thing(id, _) => match &self.variant.thing(*id).def {
-                            Def::Column(_) => Some(*id),
-                            Def::Via(v) => Some(v.column),
-                            _ => None,
+                            Def::Column(_) => Ok(*id),
+                            Def::Via(v) => {
+                                if v.of != Some(run_id) {
+                                    let (_, owner) = self.variant.via_owner(*id);
+                                    return Err(format!(
+                                        "`between_joins` on rail {who} cannot use via {}, which \
+                                         belongs to {owner}, not {who}",
+                                        self.variant.name(*id)
+                                    ));
+                                }
+                                Ok(v.column)
+                            }
+                            _ => Err(format!(
+                                "`between_joins` on rail {who} requires two column stops beyond \
+                                 one end of the rail"
+                            )),
                         },
-                        _ => None,
-                    }
-                };
-                let (Some(ca), Some(cb)) = (col_of(first), col_of(last)) else {
-                    self.fail(
-                        range,
-                        format!(
+                        _ => Err(format!(
                             "`between_joins` on rail {who} requires two column stops beyond one \
                              end of the rail"
-                        ),
-                    );
-                    return;
+                        )),
+                    }
+                };
+                let ca = match col_of(first) {
+                    Ok(c) => c,
+                    Err(msg) => {
+                        self.fail(first.range(), msg);
+                        return;
+                    }
+                };
+                let cb = match col_of(last) {
+                    Ok(c) => c,
+                    Err(msg) => {
+                        self.fail(last.range(), msg);
+                        return;
+                    }
                 };
                 let mut found_sets: Vec<Vec<String>> = Vec::new();
                 for made in beyond_pieces.values() {
@@ -1151,6 +1281,7 @@ impl<'a> Expander<'a> {
     fn expand_between_on_run(
         &mut self,
         port_name: &str,
+        run_id: Id,
         who: &str,
         run_line: Id,
         made: &super::run::Made,
@@ -1159,8 +1290,20 @@ impl<'a> Expander<'a> {
         range: Span,
         out: &mut Vec<AuthoredAccessLeaf>,
     ) {
-        let a_spans = self.match_run_endpoint(run_line, made, first);
-        let b_spans = self.match_run_endpoint(run_line, made, last);
+        let a_spans = match self.match_run_endpoint(run_id, run_line, made, first) {
+            Ok(spans) => spans,
+            Err(msg) => {
+                self.fail(first.range(), msg);
+                return;
+            }
+        };
+        let b_spans = match self.match_run_endpoint(run_id, run_line, made, last) {
+            Ok(spans) => spans,
+            Err(msg) => {
+                self.fail(last.range(), msg);
+                return;
+            }
+        };
         let mut valid: Vec<(usize, usize)> = Vec::new();
         for &(a0, a1) in &a_spans {
             for &(b0, b1) in &b_spans {
@@ -1235,79 +1378,175 @@ impl<'a> Expander<'a> {
         }
     }
 
-    fn resolve_rows_strap_endpoint(&mut self, ep: &JoinEndpoint) -> Vec<String> {
+    fn resolve_rows_strap_endpoint(
+        &mut self,
+        strap_id: Id,
+        ep: &JoinEndpoint,
+    ) -> Result<Vec<String>, String> {
         if let Some(contacts) = self.endpoint_contacts(ep) {
-            return contacts;
+            return Ok(contacts);
         }
         match ep {
             JoinEndpoint::Thing(id, range) => {
                 let Some(row) = self.row(*id, *range) else {
-                    return Vec::new();
+                    return Ok(Vec::new());
                 };
-                row.contacts.iter().map(|c| c.name.clone()).collect()
+                Ok(row.contacts.iter().map(|c| c.name.clone()).collect())
             }
-            JoinEndpoint::JoinLabel { def_range, .. } => {
+            JoinEndpoint::JoinLabel {
+                name, def_range, ..
+            } => {
                 let target = *def_range;
-                for strap in super::all_straps(self.variant) {
-                    for join in strap.joins.iter().flat_map(Item::joins) {
-                        match join {
-                            StrapJoin::Contacts(c) if c.range == target => {
-                                let set = stick_frontend::variant::ContactSet {
-                                    of: c.of,
-                                    net: c.net.clone(),
-                                    parts: Vec::new(),
-                                    pins: c.pins.clone(),
-                                    range: c.range,
-                                };
-                                return self
-                                    .contact_set(&set, "between_joins")
-                                    .map(|cs| cs.into_iter().map(|c| c.name.clone()).collect())
-                                    .unwrap_or_default();
-                            }
-                            StrapJoin::Gate(g) if g.range == target => {
-                                return self
-                                    .endpoint_contacts(&JoinEndpoint::Gate {
-                                        of: g.of,
-                                        net: g.net.clone(),
-                                        parts: Vec::new(),
-                                        range: g.range,
-                                    })
-                                    .unwrap_or_default();
-                            }
-                            _ => {}
+                let strap_name = self.variant.name(strap_id);
+                if let Some((owner_id, owner_desc)) = self.variant.join_label_owner(target) {
+                    if owner_id != Some(strap_id) {
+                        return Err(format!(
+                            "`between_joins` on {strap_name} cannot use join `{name}`, which \
+                             belongs to {owner_desc}, not {strap_name}"
+                        ));
+                    }
+                } else {
+                    return Err(format!(
+                        "`between_joins` on {strap_name} cannot use join `{name}`, which does not \
+                         belong to {strap_name}"
+                    ));
+                }
+                let strap = self.variant.strap_of(strap_id);
+                for join in strap.joins.iter().flat_map(Item::joins) {
+                    match join {
+                        StrapJoin::Contacts(c) if c.range == target => {
+                            let set = stick_frontend::variant::ContactSet {
+                                of: c.of,
+                                net: c.net.clone(),
+                                parts: Vec::new(),
+                                pins: c.pins.clone(),
+                                range: c.range,
+                            };
+                            return Ok(self
+                                .contact_set(&set, "between_joins")
+                                .map(|cs| cs.into_iter().map(|c| c.name.clone()).collect())
+                                .unwrap_or_default());
                         }
+                        StrapJoin::Gate(g) if g.range == target => {
+                            return Ok(self
+                                .endpoint_contacts(&JoinEndpoint::Gate {
+                                    of: g.of,
+                                    net: g.net.clone(),
+                                    parts: Vec::new(),
+                                    range: g.range,
+                                })
+                                .unwrap_or_default());
+                        }
+                        _ => {}
                     }
                 }
-                Vec::new()
+                Ok(Vec::new())
             }
-            _ => Vec::new(),
+            _ => Ok(Vec::new()),
         }
     }
 
     fn match_column_endpoint(
         &mut self,
+        col_id: Id,
         chain: &[(String, Vec<Id>)],
         ep: &JoinEndpoint,
-    ) -> Vec<usize> {
+    ) -> Result<Vec<usize>, String> {
+        let col_name = self.variant.name(col_id);
+        let station_matches = |this: &Self, line: Id| -> Vec<usize> {
+            let Some(station) = this.stations.get(&(col_id, line)) else {
+                return Vec::new();
+            };
+            chain
+                .iter()
+                .enumerate()
+                .filter(|(_, (node, lines))| *node == station.name && lines.contains(&line))
+                .map(|(i, _)| i)
+                .collect()
+        };
         match ep {
-            JoinEndpoint::Thing(id, _) => {
-                let target_line = match &self.variant.thing(*id).def {
-                    Def::Wire(w) => w.track,
-                    Def::Via(v) => {
-                        super::stations::line_of_via(self.variant, *id).unwrap_or(v.column)
+            JoinEndpoint::Thing(id, _) => match &self.variant.thing(*id).def {
+                Def::Track(_) => {
+                    let matches = station_matches(self, *id);
+                    if matches.is_empty() {
+                        return Err(format!(
+                            "`between_joins` on column {col_name} references {}, which {col_name} \
+                             does not cross",
+                            self.variant.name(*id)
+                        ));
                     }
-                    _ => *id,
-                };
-                chain
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, (_, lines))| lines.contains(&target_line))
-                    .map(|(i, _)| i)
-                    .collect()
-            }
+                    Ok(matches)
+                }
+                Def::Rail(_) => {
+                    let matches = station_matches(self, *id);
+                    if matches.is_empty() {
+                        return Err(format!(
+                            "`between_joins` on column {col_name} references {}, which {col_name} \
+                             does not join",
+                            self.variant.name(*id)
+                        ));
+                    }
+                    Ok(matches)
+                }
+                Def::Via(v) => {
+                    if v.column != col_id {
+                        return Err(format!(
+                            "`between_joins` on column {col_name} cannot use via {}, which \
+                             belongs to {}, not {col_name}",
+                            self.variant.name(*id),
+                            self.variant.name(v.column)
+                        ));
+                    }
+                    let Some(line) = super::stations::line_of_via(self.variant, *id) else {
+                        return Err(format!(
+                            "`between_joins` on column {col_name} references via {}, which has no \
+                             station on {col_name}",
+                            self.variant.name(*id)
+                        ));
+                    };
+                    let matches = station_matches(self, line);
+                    if matches.is_empty() {
+                        return Err(format!(
+                            "`between_joins` on column {col_name} references via {}, which has no \
+                             expanded station on {col_name}",
+                            self.variant.name(*id)
+                        ));
+                    }
+                    Ok(matches)
+                }
+                Def::Wire(w) => {
+                    if !self.variant.run_lists_column(*id, col_id) {
+                        return Err(format!(
+                            "`between_joins` on column {col_name} references {}, which does not \
+                             join {col_name}",
+                            self.variant.name(*id)
+                        ));
+                    }
+                    Ok(station_matches(self, w.track))
+                }
+                Def::Strap(_) => {
+                    if !self.variant.run_lists_column(*id, col_id) {
+                        return Err(format!(
+                            "`between_joins` on column {col_name} references {}, which does not \
+                             join {col_name}",
+                            self.variant.name(*id)
+                        ));
+                    }
+                    match super::stations::strap_kind(self.variant, self.variant.strap_of(*id)) {
+                        super::stations::StrapKind::Beside(Some(line)) => {
+                            Ok(station_matches(self, line))
+                        }
+                        _ => Ok(Vec::new()),
+                    }
+                }
+                _ => Err(format!(
+                    "`between_joins` on column {col_name} cannot stop at {}",
+                    self.variant.name(*id)
+                )),
+            },
             JoinEndpoint::ContactSet(_) | JoinEndpoint::Gate { .. } => {
                 let Some(contacts) = self.endpoint_contacts(ep) else {
-                    return Vec::new();
+                    return Ok(Vec::new());
                 };
                 let set: BTreeSet<&str> = contacts.iter().map(String::as_str).collect();
                 let nodes: BTreeSet<&str> = set
@@ -1315,14 +1554,26 @@ impl<'a> Expander<'a> {
                     .filter_map(|c| self.pin_nodes.get(*c).map(String::as_str))
                     .chain(set.iter().copied())
                     .collect();
-                chain
+                Ok(chain
                     .iter()
                     .enumerate()
                     .filter(|(_, (node, _))| nodes.contains(node.as_str()))
                     .map(|(i, _)| i)
-                    .collect()
+                    .collect())
             }
-            JoinEndpoint::JoinLabel { .. } => Vec::new(),
+            JoinEndpoint::JoinLabel {
+                name, def_range, ..
+            } => {
+                let owner_desc = self
+                    .variant
+                    .join_label_owner(*def_range)
+                    .map(|(_, desc)| desc)
+                    .unwrap_or_else(|| "another run".to_string());
+                Err(format!(
+                    "`between_joins` on column {col_name} cannot use join `{name}`, which belongs \
+                     to {owner_desc}, not {col_name}"
+                ))
+            }
         }
     }
 
@@ -2044,7 +2295,11 @@ impl<'a> Expander<'a> {
             .site_orientation
             .as_known()
             .unwrap_or(Axis::AXIS_UNSPECIFIED);
-        if axis == Axis::AXIS_UNSPECIFIED {
+        let Some(coord_qnm_i128) = physical_interface::placed_site_midline_quarter_nm(
+            axis,
+            contact.site_designated_rect.as_option(),
+            contact.site_region.as_option(),
+        ) else {
             self.fail(
                 range,
                 format!(
@@ -2053,18 +2308,8 @@ impl<'a> Expander<'a> {
                 ),
             );
             return None;
-        }
-        let rect = contact
-            .shape
-            .as_option()
-            .and_then(|s| s.rect.as_option())
-            .cloned()
-            .unwrap_or_default();
-        let coord_qnm = match axis {
-            Axis::AXIS_HORIZONTAL => 2_i64.checked_mul(rect.y0.checked_add(rect.y1)?)?,
-            Axis::AXIS_VERTICAL => 2_i64.checked_mul(rect.x0.checked_add(rect.x1)?)?,
-            Axis::AXIS_UNSPECIFIED => return None,
         };
+        let coord_qnm = i64::try_from(coord_qnm_i128).ok()?;
         let term = placed_line_term(rows, row, axis, coord_qnm, format!("site:{}", contact.name));
         Some((
             AuthoredLineSource {

@@ -14,9 +14,9 @@ use child_cells::{Child, ChildBinding, Children};
 use declarations_rust_proto::ledare::procedural::{InstanceBinding, SchematicBindings};
 use expansion_rust_proto::ledare::stick::{authored_access_leaf, authored_line};
 use physical_interface_rust_proto::ledare::{
-    Axis, CanonicalRegion, ConnectForm, ConnectRequirement, InterfaceIdentity, InterfacePort,
-    Landmark, PhysicalInterface, RegionSlab, Requirement, RequirementOrigin, Site, YInterval,
-    requirement, requirement_origin,
+    Axis, CanonicalRegion, ConnectForm, ConnectRequirement, DesignatedConductor, InterfaceIdentity,
+    InterfacePort, Landmark, PhysicalInterface, RegionSlab, Requirement, RequirementOrigin, Site,
+    YInterval, requirement, requirement_origin,
 };
 
 use crate::run;
@@ -34,6 +34,14 @@ fn err_text(text: &str, inp: &crate::Inputs) -> String {
 }
 
 fn checked_dac_inputs(text: &str, nonrect_vdd: bool) -> crate::Inputs {
+    checked_dac_inputs_with_options(text, nonrect_vdd, false)
+}
+
+fn checked_dac_inputs_with_options(
+    text: &str,
+    nonrect_vdd: bool,
+    designate_nonrect_strip: bool,
+) -> crate::Inputs {
     let base = dac_inputs(text);
     let latch_lib = base.cells()[0].clone();
     let half_lib = base.cells()[1].clone();
@@ -142,6 +150,20 @@ fn checked_dac_inputs(text: &str, nonrect_vdd: bool) -> crate::Inputs {
                 } else {
                     left_reg
                 };
+                let left_designated = if nonrect && designate_nonrect_strip {
+                    let slab0 = &l_site_reg.slabs[0];
+                    let yint = &slab0.y_intervals[0];
+                    MessageField::some(DesignatedConductor {
+                        orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+                        x0: slab0.x0,
+                        y0: yint.y0,
+                        x1: slab0.x1,
+                        y1: yint.y1,
+                        ..Default::default()
+                    })
+                } else {
+                    MessageField::none()
+                };
                 ports.push(InterfacePort {
                     name: net.clone(),
                     single_unnamed_site: false,
@@ -155,6 +177,7 @@ fn checked_dac_inputs(text: &str, nonrect_vdd: bool) -> crate::Inputs {
                             } else {
                                 Axis::AXIS_HORIZONTAL
                             }),
+                            designated: left_designated,
                             optional_site: false,
                             ..Default::default()
                         },
@@ -521,4 +544,168 @@ fn place_rows_alignment_tuple_accepts_landmark_of_and_rejects_local_landmark() {
     );
     let err = err_text(&bad_local_lm, &checked_dac_inputs(&bad_local_lm, false));
     assert!(err.contains("landmark"), "{err}");
+}
+
+#[test]
+fn designated_conductor_strip_sets_procedural_midline_bound_line() {
+    use lowering_rust_proto::ledare::lowering::{bound_line, line_term};
+
+    let with_designated = |text: &str| checked_dac_inputs_with_options(text, true, true);
+
+    for (label, row_stmt, coord_kw) in [
+        ("identity", "cells(\"comparator\", \"XC\")", "x"),
+        (
+            "mirrored",
+            "cells(\"comparator\", \"XC\", mirrored = [\"XC\"])",
+            "x",
+        ),
+        (
+            "rot90",
+            "cells(\"comparator\", \"XC\", turned = {\"XC\": 90})",
+            "y",
+        ),
+    ] {
+        let src = program(&format!(
+            "comp = {row_stmt}\n\
+             arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+             placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+             xc = placed.instance(\"XC\")\n\
+             left_site = xc.port(\"vdd\").site(\"left\")\n\
+             statement(line_at(midline(left_site), {coord_kw} = 0))\n\
+             return interface(\n\
+             \x20\x20\x20\x20ports = [\n\
+             \x20\x20\x20\x20\x20\x20\x20\x20port(\"vdd\", left_site),\n\
+             \x20\x20\x20\x20\x20\x20\x20\x20port(\"vss\", xc.port(\"vss\").site()),\n\
+             \x20\x20\x20\x20],\n\
+             )\n"
+        ));
+        let out = run(&with_designated(&src)).unwrap_or_else(|e| panic!("{label} failed: {e:?}"));
+        let row = out
+            .rows
+            .rows
+            .iter()
+            .find(|r| r.name == "comparator")
+            .expect("comparator row");
+        let contact = row
+            .contacts
+            .iter()
+            .find(|c| c.device == "XC" && c.terminal == "vdd" && c.site_key == "left")
+            .expect("XC.vdd left contact");
+        let des_rect = contact
+            .site_designated_rect
+            .as_option()
+            .expect("site_designated_rect set");
+        let bbox_rect = contact
+            .shape
+            .as_option()
+            .and_then(|s| s.rect.as_option())
+            .expect("bbox rect");
+        let expected_q = if coord_kw == "x" {
+            2 * (des_rect.x0 + des_rect.x1)
+        } else {
+            2 * (des_rect.y0 + des_rect.y1) - 4 * row.offset
+        };
+        let bbox_q = if coord_kw == "x" {
+            2 * (bbox_rect.x0 + bbox_rect.x1)
+        } else {
+            2 * (bbox_rect.y0 + bbox_rect.y1) - 4 * row.offset
+        };
+        assert_ne!(
+            expected_q, bbox_q,
+            "{label}: strip midline must differ from L-shape bbox centre"
+        );
+        assert_eq!(out.expanded.bound_lines.len(), 1);
+        let Some(bound_line::Source::Single(term)) = &out.expanded.bound_lines[0].source else {
+            panic!("{label}: expected Single bound_line");
+        };
+        let Some(line_term::Kind::Placed(pl)) = &term.kind else {
+            panic!("{label}: expected PlacedLine term");
+        };
+        assert_eq!(
+            pl.local_quarter_nm, expected_q,
+            "{label}: BoundLine must use designated strip midline, not bbox"
+        );
+    }
+
+    // Without DesignatedConductor, the same non-rectangular L-shaped site is rejected by midline().
+    let undesignated_src = program(
+        "comp = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         xc = placed.instance(\"XC\")\n\
+         statement(line_at(midline(xc.port(\"vdd\").site(\"left\")), x = 0))\n",
+    );
+    let err = err_text(
+        &undesignated_src,
+        &checked_dac_inputs(&undesignated_src, true),
+    );
+    assert!(err.contains("undirected or bent"), "{err}");
+}
+
+#[test]
+fn only_and_without_reject_unkeyed_site_ref_and_accept_bare_pin_and_keyed_site() {
+    // 1. Unkeyed `site("XC.vdd")` inside `only` or `without` on `contacts(...)`
+    //    or `contact_set(...)` must be rejected with a clear diagnostic explaining
+    //    to use the bare pin string `"XC.vdd"` or keyed `site("XC.vdd", "key")`.
+    for (label, call_expr) in [
+        (
+            "contacts only",
+            "contacts(\"comparator\", \"vdd\", only = [site(\"XC.vdd\")])",
+        ),
+        (
+            "contacts without",
+            "contacts(\"comparator\", \"vdd\", without = [site(\"XC.vdd\")])",
+        ),
+        (
+            "contact_set only",
+            "contact_set(\"comparator\", \"vdd\", only = [site(\"XC.vdd\")])",
+        ),
+        (
+            "contact_set without",
+            "contact_set(\"comparator\", \"vdd\", without = [site(\"XC.vdd\")])",
+        ),
+    ] {
+        let src = program(&format!(
+            "comp = cells(\"comparator\", \"XC\")\n\
+             arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+             place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+             {call_expr}\n"
+        ));
+        let err = err_text(&src, &checked_dac_inputs(&src, false));
+        assert!(
+            err.contains("without a site key")
+                && err.contains("\"XC.vdd\"")
+                && err.contains("site(\"XC.vdd\", \"key\")"),
+            "{label}: unexpected diagnostic: {err}"
+        );
+    }
+
+    // 2. Bare pin string `"XC.vdd"` selects default non-optional sites (`left`, `right`),
+    //    and keyed `site("XC.vdd", "left")` selects only `left`.
+    let valid_src = program(
+        "comp = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         defaults = contacts(\"comparator\", \"vdd\", only = [\"XC.vdd\"])\n\
+         if len(defaults) != 2:\n\
+         \x20\x20\x20\x20fail(\"expected 2 default sites, got \" + str(len(defaults)))\n\
+         v0 = land(\"v0\", defaults[0], top = \"m4\")\n\
+         v1 = land(\"v1\", defaults[1], top = \"m4\")\n\
+         s = segment(\"s\", v0, v1, layer = \"m4\", direction = \"right\")\n\
+         export(\"vdd\", s)\n",
+    );
+    run(&checked_dac_inputs(&valid_src, false))
+        .unwrap_or_else(|e| panic!("valid bare pin filter must succeed: {e:?}"));
+
+    let valid_keyed_src = program(
+        "comp = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         left_only = contacts(\"comparator\", \"vdd\", only = [site(\"XC.vdd\", \"left\")])\n\
+         if len(left_only) != 1:\n\
+         \x20\x20\x20\x20fail(\"expected 1 keyed site, got \" + str(len(left_only)))\n\
+         export(\"vdd\", left_only[0])\n",
+    );
+    run(&checked_dac_inputs(&valid_keyed_src, false))
+        .unwrap_or_else(|e| panic!("valid keyed site filter must succeed: {e:?}"));
 }

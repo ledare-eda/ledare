@@ -341,6 +341,9 @@ message Contact {
   // True iff this contact was projected from a checked `PhysicalInterface`
   // site (distinguishing a checked unnamed sole site from a legacy pin).
   bool checked_site = 16;
+  // Transformed rectangle of a checked child site's designated conductor strip
+  // in placed coordinates when `Site.designated` is set; unset otherwise.
+  ledare.Rect site_designated_rect = 17;
 }
 
 // A cut that no via may draw at a contact (`Contact.no_cuts`), with why.
