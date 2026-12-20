@@ -155,6 +155,17 @@ pub struct ForwardedSite {
     pub child_pin_index: Option<u32>,
 }
 
+/// Resolved attribution for a copied child/subcell pin in `pass_pin`: zero or
+/// more site-attributed [`ForwardedSite`] slices, plus any transformed
+/// extraction points preserved for an unattributed copied pin (a physical pin
+/// copied from a checked child outside every declared site) so 1 nm parity is
+/// kept across rotations and mirrors even when no `ForwardedCopy` is emitted.
+#[derive(Clone, Debug, Default)]
+pub struct ForwardedPin {
+    pub sites: Vec<ForwardedSite>,
+    pub unattributed_extraction_points: Vec<ExtractionPoint>,
+}
+
 /// Mutable provenance accumulator held on [`crate::Drawing`] throughout
 /// lowering, `pass_through`, finishing, and subcell flattening.
 #[derive(Clone, Debug, Default)]
@@ -422,6 +433,37 @@ impl DrawingProvenance {
         pin_rect: &Rect,
         sites: &[ForwardedSite],
     ) {
+        self.record_forwarded_pin(
+            shape_index,
+            pin_index,
+            scope,
+            instance,
+            child_port,
+            parent_port,
+            layer,
+            pin_rect,
+            sites,
+            &[],
+        );
+    }
+
+    /// Like [`Self::record_forwarded_copy`], also preserving transformed
+    /// extraction points when `sites` is empty (a physical pin copied from a
+    /// checked child outside every declared site).
+    #[allow(clippy::too_many_arguments)]
+    pub fn record_forwarded_pin(
+        &mut self,
+        shape_index: u32,
+        pin_index: u32,
+        scope: &str,
+        instance: &str,
+        child_port: &str,
+        parent_port: &str,
+        layer: &str,
+        pin_rect: &Rect,
+        sites: &[ForwardedSite],
+        unattributed_extraction_points: &[ExtractionPoint],
+    ) {
         let contribution_id = self.next_contribution_id();
         let owner_id = format!("{instance}.{child_port}");
         self.run_contributions.push(RunContribution {
@@ -449,6 +491,12 @@ impl DrawingProvenance {
         });
         if sites.is_empty() {
             self.unattributed_copied_pins.push(pin_index);
+            if !unattributed_extraction_points.is_empty() {
+                self.forwarded_extraction_points
+                    .entry((pin_index, String::new(), String::new(), String::new()))
+                    .or_default()
+                    .extend(unattributed_extraction_points.iter().cloned());
+            }
             return;
         }
         for site in sites {

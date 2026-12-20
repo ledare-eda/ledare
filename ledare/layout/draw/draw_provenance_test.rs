@@ -896,7 +896,7 @@ fn multi_level_subcell_flattening_transforms_rects_scopes_ids_and_placements() {
         None,
     );
     let mut top_children = Children::new([leaf_child3]);
-    top_children.set_pdk_rules_digest(pdk_digest);
+    top_children.set_pdk_rules_digest(pdk_digest.clone());
     let mut top_inputs = make_inputs(
         tech,
         package,
@@ -4743,7 +4743,9 @@ fn private_subcell_flattening_preserves_unattributed_copied_pin_with_overlapping
     use cell_rust_proto::ledare::Library;
     use circuit_rust_proto::ledare::{Connection, Instance, Netlist, module};
     use draw_rows::provenance::RowShapeKind;
-    use physical_interface::drawing_bindings::merge_drawing_bindings;
+    use physical_interface::drawing_bindings::{
+        bind_authored_sites_to_drawing_bindings, merge_drawing_bindings,
+    };
     use physical_interface_rust_proto::ledare::{
         FlattenedSubcell, InterfaceIdentity, InterfacePort, PhysicalInterface, Site,
     };
@@ -5008,12 +5010,25 @@ fn private_subcell_flattening_preserves_unattributed_copied_pin_with_overlapping
         vec![0],
         "inner must record copied M3 pin 0 in unattributed_copied_pins"
     );
+    let inner_ep = &inner_bindings
+        .site_backings
+        .iter()
+        .find(|sb| sb.port == "vss")
+        .expect("inner vss backing")
+        .extraction_points[0];
+    assert_eq!(
+        (inner_ep.x_nm, inner_ep.y_nm),
+        (4055, 1842),
+        "inner unattributed odd-height M3 pin extraction point"
+    );
 
-    // Outer cell flattens `inner` shifted by (+200, +100) and forwards its M3
-    // pin (`child_pin_index = Some(0)`). Merging must propagate
-    // `unattributed_copied_pins` and emit zero fabricated `inner.vss`
-    // `ForwardedCopy` entries despite the overlapping via pad.
-    let tf = Transform::checked(200, 100, 0, false).unwrap();
+    // Outer cell flattens `inner` rotated 180 degrees at (5000, 4000) and
+    // forwards its odd-height M3 pin (`child_pin_index = Some(0)`). Merging
+    // must propagate `unattributed_copied_pins`, emit zero fabricated
+    // `inner.vss` `ForwardedCopy` entries despite the overlapping via pad, AND
+    // preserve the exact transformed extraction point `(945, 2158)` (not the
+    // 1 nm-shifted recomputed midpoint `(945, 2157)`).
+    let tf = Transform::checked(5000, 4000, 180, false).unwrap();
     let moved_m3 = tf.rect(&m3_pin);
     let moved_pad = tf.rect(&via_pad_rect);
     let (tech_top, _) = load_tech("GF180MCUD");
@@ -5073,7 +5088,7 @@ fn private_subcell_flattening_preserves_unattributed_copied_pin_with_overlapping
             expected: Some(leaf_expected),
         },
     )]);
-    top_children.set_pdk_rules_digest(pdk_digest);
+    top_children.set_pdk_rules_digest(pdk_digest.clone());
     let mut top_inputs = make_inputs(tech_top, top_pkg, Some(top_sb), top_children, vec![], None);
     let mut top_drawing = Drawing {
         cell: Geometry {
@@ -5173,5 +5188,65 @@ fn private_subcell_flattening_preserves_unattributed_copied_pin_with_overlapping
         top_merged.unattributed_copied_pins,
         vec![0],
         "merged outer must propagate unattributed_copied_pins for deeper flattening"
+    );
+    let merged_ep = &top_merged
+        .site_backings
+        .iter()
+        .find(|sb| sb.port == "vss")
+        .expect("top merged vss backing")
+        .extraction_points[0];
+    assert_eq!(
+        (merged_ep.x_nm, merged_ep.y_nm),
+        (945, 2158),
+        "merged outer must transform unattributed copied pin extraction point with 0 nm error"
+    );
+
+    // Binding the identical M3 rectangle as an authored site on `top_wrap`
+    // must agree on `(945, 2158)`.
+    let moved_m3_reg = Region::from_rects([moved_m3]).expect("moved m3 region");
+    let top_iface = physical_interface::normalize(&PhysicalInterface {
+        format_version: FORMAT_VERSION,
+        semantics_version: SEMANTICS_VERSION,
+        identity: MessageField::some(InterfaceIdentity {
+            target_label: "@@//test:top_wrap".to_string(),
+            pdk,
+            pdk_rules_digest: pdk_digest,
+            top_cell: "top_wrap".to_string(),
+            cell_fingerprint: physical_interface::top_cell_fingerprint(&top_tree).unwrap(),
+            ..Default::default()
+        }),
+        outline: MessageField::some(ProtoRect {
+            x0: 0,
+            y0: 0,
+            x1: 5000,
+            y1: 4000,
+            ..Default::default()
+        }),
+        ports: vec![InterfacePort {
+            name: "vss".to_string(),
+            single_unnamed_site: true,
+            sites: vec![Site {
+                key: String::new(),
+                layer: "m3".to_string(),
+                region: MessageField::some(moved_m3_reg.to_proto()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    })
+    .expect("normalize top iface");
+    let top_bound = bind_authored_sites_to_drawing_bindings(&top_merged, &top_iface, &top_tree);
+    validate_drawing_bindings(&top_bound, &top_tree).expect("top bound validates");
+    let bound_ep = &top_bound
+        .site_backings
+        .iter()
+        .find(|sb| sb.port == "vss")
+        .expect("top bound vss backing")
+        .extraction_points[0];
+    assert_eq!(
+        (bound_ep.x_nm, bound_ep.y_nm),
+        (945, 2158),
+        "bound authored site must match merged extraction point with 0 nm discrepancy"
     );
 }
