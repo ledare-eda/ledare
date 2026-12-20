@@ -1016,6 +1016,90 @@ fn shares_edge_or_overlaps(a: &Rect, b: &Rect) -> bool {
     touch_x || touch_y
 }
 
+/// Matches `fingers::is_beside`: whether diffusion `r` reaches `channel`'s
+/// `side` edge from outside along a positive-length stretch.
+fn is_beside_channel(channel: &Rect, side: fingers::Side, r: &Rect) -> bool {
+    match side {
+        fingers::Side::Left => {
+            r.y1.min(channel.y1) > r.y0.max(channel.y0) && r.x0 < channel.x0 && channel.x0 <= r.x1
+        }
+        fingers::Side::Right => {
+            r.y1.min(channel.y1) > r.y0.max(channel.y0) && r.x0 <= channel.x1 && channel.x1 < r.x1
+        }
+        fingers::Side::Bottom => {
+            r.x1.min(channel.x1) > r.x0.max(channel.x0) && r.y0 < channel.y0 && channel.y0 <= r.y1
+        }
+        fingers::Side::Top => {
+            r.x1.min(channel.x1) > r.x0.max(channel.x0) && r.y0 <= channel.y1 && channel.y1 < r.y1
+        }
+    }
+}
+
+/// Determines which axis the poly gate crosses `channel` along (`Y` means
+/// vertical gate with left/right diffusions; `X` means horizontal gate with
+/// bottom/top diffusions), matching `fingers::finger`.
+fn channel_gate_direction(
+    channel: &Rect,
+    polys: &[spacing::Shape<'_>],
+    diff_regions: &[spacing::Shape<'_>],
+) -> fingers::Direction {
+    let over: Vec<Rect> = polys
+        .iter()
+        .filter(|p| p.rect.overlaps(channel))
+        .map(|p| p.rect)
+        .collect();
+    if let Some(rect) = Rect::bounding(over) {
+        let mut crossing = Vec::new();
+        if rect.y0 < channel.y0
+            && rect.y1 > channel.y1
+            && rect.x0 <= channel.x0
+            && rect.x1 >= channel.x1
+        {
+            crossing.push(fingers::Direction::Y);
+        }
+        if rect.x0 < channel.x0
+            && rect.x1 > channel.x1
+            && rect.y0 <= channel.y0
+            && rect.y1 >= channel.y1
+        {
+            crossing.push(fingers::Direction::X);
+        }
+        if crossing.len() > 1 {
+            let has_side = |side: fingers::Side| {
+                diff_regions
+                    .iter()
+                    .any(|d| is_beside_channel(channel, side, &d.rect))
+            };
+            let ended: Vec<fingers::Direction> = crossing
+                .iter()
+                .copied()
+                .filter(|&dir| {
+                    let (first, second) = match dir {
+                        fingers::Direction::Y => (fingers::Side::Left, fingers::Side::Right),
+                        fingers::Direction::X => (fingers::Side::Bottom, fingers::Side::Top),
+                    };
+                    has_side(first) && has_side(second)
+                })
+                .collect();
+            if !ended.is_empty() {
+                crossing = ended;
+            }
+        }
+        if let Some(&dir) = crossing.first() {
+            return dir;
+        }
+    }
+    let has_lr = diff_regions.iter().any(|d| {
+        is_beside_channel(channel, fingers::Side::Left, &d.rect)
+            || is_beside_channel(channel, fingers::Side::Right, &d.rect)
+    });
+    if has_lr {
+        fingers::Direction::Y
+    } else {
+        fingers::Direction::X
+    }
+}
+
 /// Groups physical shapes `(shape_idx, owner, net, rect)` into connected
 /// components under `shares_edge_or_overlaps` within each `net` and assigns
 /// each component a stable logical endpoint ID (`"<prefix>:<owner>:<net>"` or
@@ -1198,6 +1282,16 @@ fn record_native_shapes_provenance(
         .iter()
         .map(|(&idx, dev)| (dev.clone(), shapes[idx].3))
         .collect();
+    let poly_shapes: Vec<spacing::Shape<'_>> = spacing_shapes
+        .iter()
+        .filter(|s| s.layer == "poly" && !s.net.is_empty())
+        .copied()
+        .collect();
+    let diff_shapes: Vec<spacing::Shape<'_>> = spacing_shapes
+        .iter()
+        .filter(|s| s.layer == "diff" && !s.net.is_empty())
+        .copied()
+        .collect();
 
     // First pass over terminal pieces to classify and identify physical-only
     // groups (taps, dummy gates, dummy diffusions) so touching subdivisions of
@@ -1239,11 +1333,33 @@ fn record_native_shapes_provenance(
                     if shares_edge_or_overlaps(ch, rect)
                         && let Some(m) = mosfets_by_name.get(dev.as_str())
                     {
-                        if m.d == *net {
-                            eps.push(format!("{dev}.d"));
-                        }
-                        if m.s == *net {
-                            eps.push(format!("{dev}.s"));
+                        if m.d == *net && m.s == *net {
+                            // Tied drain and source: match `fingers::diffusions`
+                            // convention (source on the first end: Left for
+                            // vertical gates, Bottom for horizontal gates;
+                            // drain on the second end: Right / Top).
+                            let dir = channel_gate_direction(ch, &poly_shapes, &diff_shapes);
+                            let (first, second) = match dir {
+                                fingers::Direction::Y => {
+                                    (fingers::Side::Left, fingers::Side::Right)
+                                }
+                                fingers::Direction::X => {
+                                    (fingers::Side::Bottom, fingers::Side::Top)
+                                }
+                            };
+                            if is_beside_channel(ch, first, rect) {
+                                eps.push(format!("{dev}.s"));
+                            }
+                            if is_beside_channel(ch, second, rect) {
+                                eps.push(format!("{dev}.d"));
+                            }
+                        } else {
+                            if m.d == *net {
+                                eps.push(format!("{dev}.d"));
+                            }
+                            if m.s == *net {
+                                eps.push(format!("{dev}.s"));
+                            }
                         }
                     }
                 }
