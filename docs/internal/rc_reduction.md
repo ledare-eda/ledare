@@ -261,11 +261,11 @@ the solve. It remains a live node in the finished circuit.
 - **Ladder** uses Bands on nets with several groups. For one group it instead
   orders the contacts by voltage drop and builds up to four taps. Try fewer
   bands if the split saves too few nodes or needs a resistor below 1 mΩ. The
-  last attempt has one tap at the mean. At 1 A total,
-  a segment carries the fraction of contacts at its tap and beyond. Divide the
-  difference in mean voltage between successive taps by this current. This
-  reproduces the mean of each band under the original excitation, even when the
-  groups formed by splitting would have required a negative resistor.
+  last attempt has one tap at the mean. At 1 A total, a segment carries the
+  fraction of contacts at its tap and beyond. Divide the difference in mean
+  voltage between successive taps by this current. This reproduces the mean of
+  each band under the original excitation, even when the groups formed by
+  splitting would have required a negative resistor.
 
 For Mean and Bands, inject one ampere per group in turn, split evenly over
 **contacts**. Let Q have these current vectors as columns, G be the grounded
@@ -291,15 +291,15 @@ can be outside the range of the group means. Discard negative shares and
 fractions below 10⁻⁶ and renormalize for this distribution only. On a ladder,
 interpolate between taps and clamp at the last tap.
 
-For a capacitor between **distinct schematic nets**, distribute both ends by
-the product of their shares. Combining parallel contributions preserves the
-total coupling between the two nets. Within a net, first subtract the weight
-vectors. Emit a capacitor of value `C × di × (−dj)` for each positive and
-negative pair in the difference d. Two points that always move together give
-zero. With just two taps, the equivalent is exactly C times the squared
-difference of the shares at either tap. A projection onto more taps can
-require negative capacitors. Omitting these can overestimate energy. None of
-these rules guarantees agreement on fast edges.
+For a capacitor between **distinct schematic nets**, distribute both ends by the
+product of their shares. Combining parallel contributions preserves the total
+coupling between the two nets. Within a net, first subtract the weight vectors.
+Emit a capacitor of value `C × di × (−dj)` for each positive and negative pair
+in the difference d. Two points that always move together give zero. With just
+two taps, the equivalent is exactly C times the squared difference of the shares
+at either tap. A projection onto more taps can require negative capacitors.
+Omitting these can overestimate energy. None of these rules guarantees agreement
+on fast edges.
 
 Limit a fit to 24 groups and elimination to stars of degree at most 48. Require
 more than 10% fewer nodes on the net and no increase in its resistor count.
@@ -313,8 +313,8 @@ electrical accuracy checks.
 **Guarded** is the 10 Ω bounded contraction with one extra rule. Where a group
 asks for `WIRING_DROP_MATCH`, keep the full resistor network of each net shared
 by two or more members' non-body transistor terminals, resistor ends or
-capacitor plates.
-**Matched** is Ladder with the same rule. Walk into placed modules. The
+capacitor plates. **Matched** is Ladder with the same rule. Walk into placed
+modules. The
 [stage adapter](../../framework_tests/private/reduction/experiment.rs) supplies
 the schematic and the correspondence of extracted fingers to their devices. All
 methods here keep the schematic names and the nodes used in each placed pin's
