@@ -661,8 +661,8 @@ fn schematic_bindings_resolve_identical_geometry_by_field_and_reject_wrong_field
     use child_cells::{Child, ChildBinding, Children};
     use declarations_rust_proto::ledare::procedural::{InstanceBinding, SchematicBindings};
     use physical_interface_rust_proto::ledare::{
-        CanonicalRegion, InterfaceIdentity, InterfacePort, PhysicalInterface, RegionSlab, Site,
-        YInterval,
+        Axis, CanonicalRegion, DesignatedConductor, InterfaceIdentity, InterfacePort, MatingEnd,
+        PhysicalInterface, RegionSlab, Site, YInterval,
     };
 
     let text = program(DAC);
@@ -695,42 +695,6 @@ fn schematic_bindings_resolve_identical_geometry_by_field_and_reject_wrong_field
                 _ => None,
             })
             .expect("top geometry");
-        let mut ports_by_net: std::collections::BTreeMap<String, Vec<Site>> =
-            std::collections::BTreeMap::new();
-        for pin in &geom.pins {
-            let Some(rect) = pin.rect.as_option() else {
-                continue;
-            };
-            let sites = ports_by_net.entry(pin.net.clone()).or_default();
-            let idx = sites.len();
-            sites.push(Site {
-                key: format!("{}:{idx}", pin.net),
-                layer: pin.layer.clone(),
-                region: MessageField::some(CanonicalRegion {
-                    slabs: vec![RegionSlab {
-                        x0: rect.x0,
-                        x1: rect.x1,
-                        y_intervals: vec![YInterval {
-                            y0: rect.y0,
-                            y1: rect.y1,
-                            ..Default::default()
-                        }],
-                        ..Default::default()
-                    }],
-                    ..Default::default()
-                }),
-                ..Default::default()
-            });
-        }
-        let ports: Vec<InterfacePort> = ports_by_net
-            .into_iter()
-            .map(|(net, sites)| InterfacePort {
-                can_leave_open: can_leave_open && net == "vss",
-                name: net,
-                sites,
-                ..Default::default()
-            })
-            .collect();
         let mut x0 = i64::MAX;
         let mut y0 = i64::MAX;
         let mut x1 = i64::MIN;
@@ -763,6 +727,77 @@ fn schematic_bindings_resolve_identical_geometry_by_field_and_reject_wrong_field
                 ..Default::default()
             }
         };
+        let mut ports_by_net: std::collections::BTreeMap<String, Vec<Site>> =
+            std::collections::BTreeMap::new();
+        for pin in &geom.pins {
+            let Some(rect) = pin.rect.as_option() else {
+                continue;
+            };
+            let mut mating_ends = Vec::new();
+            let mut orientation = Axis::AXIS_UNSPECIFIED;
+            if rect.y0 == outline.y0 || rect.y1 == outline.y1 {
+                orientation = Axis::AXIS_VERTICAL;
+                if rect.y0 == outline.y0 {
+                    mating_ends.push(MatingEnd {
+                        side: buffa::EnumValue::from(
+                            circuit_rust_proto::ledare::port::Edge::BOTTOM,
+                        ),
+                        continuable: false,
+                        ..Default::default()
+                    });
+                }
+                if rect.y1 == outline.y1 {
+                    mating_ends.push(MatingEnd {
+                        side: buffa::EnumValue::from(circuit_rust_proto::ledare::port::Edge::TOP),
+                        continuable: false,
+                        ..Default::default()
+                    });
+                }
+            }
+            let designated = if !mating_ends.is_empty() {
+                MessageField::some(DesignatedConductor {
+                    orientation: buffa::EnumValue::from(orientation),
+                    x0: rect.x0,
+                    y0: rect.y0,
+                    x1: rect.x1,
+                    y1: rect.y1,
+                    mating_ends,
+                    ..Default::default()
+                })
+            } else {
+                MessageField::none()
+            };
+            let sites = ports_by_net.entry(pin.net.clone()).or_default();
+            let idx = sites.len();
+            sites.push(Site {
+                key: format!("{}:{idx}", pin.net),
+                layer: pin.layer.clone(),
+                region: MessageField::some(CanonicalRegion {
+                    slabs: vec![RegionSlab {
+                        x0: rect.x0,
+                        x1: rect.x1,
+                        y_intervals: vec![YInterval {
+                            y0: rect.y0,
+                            y1: rect.y1,
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }),
+                designated,
+                ..Default::default()
+            });
+        }
+        let ports: Vec<InterfacePort> = ports_by_net
+            .into_iter()
+            .map(|(net, sites)| InterfacePort {
+                can_leave_open: can_leave_open && net == "vss",
+                name: net,
+                sites,
+                ..Default::default()
+            })
+            .collect();
         let iface = PhysicalInterface {
             format_version: physical_interface::FORMAT_VERSION,
             semantics_version: physical_interface::SEMANTICS_VERSION,

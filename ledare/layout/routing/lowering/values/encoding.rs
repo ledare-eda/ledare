@@ -472,9 +472,10 @@ pub fn drawn_message(drawn: &Drawn) -> lowering::Drawn {
         meeting: drawn
             .meeting
             .iter()
-            .map(|(side, s)| lowering::Meeting {
+            .map(|(side, s, exported)| lowering::Meeting {
                 side: edge_number(*side),
                 shape: MessageField::some(shape_message(s)),
+                unexported: !*exported,
                 ..Default::default()
             })
             .collect(),

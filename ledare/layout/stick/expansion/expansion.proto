@@ -445,6 +445,10 @@ message AuthoredInterface {
   // Continuation offers (`continuable(...)` inside `guarantees`), checked and
   // designated against finished local geometry and cell outline.
   repeated AuthoredContinuable continuables = 9;
+  // Mating offers (`reaches(...)` and expanded `reaches_group(...)` inside
+  // `guarantees`), checked and designated against finished local geometry and
+  // cell outline.
+  repeated AuthoredReaches reaches = 10;
 }
 
 // Whole-pin forward provenance (`forward("X.pin")` or `forward_group(...)`).
@@ -646,4 +650,28 @@ message AuthoredContinuable {
   string label = 6;
   uint32 start = 7;
   uint32 end = 8;
+}
+
+// Mating offer (`reaches(...)` or expanded `reaches_group(...)` member) inside
+// `AuthoredInterface`.
+message AuthoredReaches {
+  // Public port name on this block or private subcell.
+  string port = 1;
+  // Resolved site key local to `port` (empty string for a single unnamed site).
+  string site_key = 2;
+  // True when the author supplied `site = ...` explicitly.
+  bool site_explicit = 3;
+  // Promised local outline edges ("left", "right", "top", or "bottom"),
+  // non-empty and deduplicated.
+  repeated string to_edges = 4;
+  // Optional explicit straight source (`along = ...`) contributing to this
+  // site. Unset when `along` was omitted.
+  AuthoredAccessLeaf along = 5;
+  // Human-readable description of this declaration for diagnostics.
+  string label = 6;
+  // Local schematic port group name when expanded from `reaches_group(...)`,
+  // empty for a direct `reaches(...)` call.
+  string from_group = 7;
+  uint32 start = 8;
+  uint32 end = 9;
 }

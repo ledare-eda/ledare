@@ -855,6 +855,7 @@ struct Shared {
     pins: Vec<Kept>,
     abutting: Vec<Side>,
     allowed: Vec<(Side, Vec<Kept>)>,
+    checked_abutment: Option<relaxed_room::CheckedAbutment>,
     separations: Vec<((String, String, String), i128)>,
     keep_off: Vec<KeepOff>,
     least: tech::LeastRows,
@@ -1151,6 +1152,7 @@ impl Finishing<'_, '_> {
             pins: shared.pins.clone(),
             abutting: shared.abutting.clone(),
             allowed: shared.allowed.clone(),
+            checked_abutment: shared.checked_abutment.clone(),
             separations,
             keep_off: shared.keep_off.clone(),
             capacitor_bases: relaxed_room::Bases::new(bases),
@@ -1400,6 +1402,18 @@ impl Finishing<'_, '_> {
         {
             return Err(Stop::Failed(Failure::Refused(problem)));
         }
+        let origin_rect = origin_shape_index.and_then(|idx| {
+            let s = self.drawing.cell.shapes.get(idx as usize)?;
+            let r = cell_tree::rect(s.rect.as_option());
+            if s.relaxed_strip {
+                self.relaxed_origins
+                    .get(&(s.layer.clone(), r, s.net.clone()))
+                    .and_then(|v| v.first().copied())
+                    .or(Some(r))
+            } else {
+                Some(r)
+            }
+        });
         let shape_index = u32::try_from(self.drawing.cell.shapes.len())
             .map_err(|_| Stop::Failed(Failure::Unread("shapes past u32".to_string())))?;
         self.drawing
@@ -1413,6 +1427,12 @@ impl Finishing<'_, '_> {
                 relaxed_strip: true,
                 ..Default::default()
             });
+        if let Some(orig) = origin_rect {
+            self.relaxed_origins
+                .entry((layer.to_string(), *rect, net.to_string()))
+                .or_default()
+                .push(orig);
+        }
         self.drawing.provenance.record_finishing_shape(
             shape_index,
             fin_kind,
@@ -1579,10 +1599,12 @@ impl Finishing<'_, '_> {
                 abutting.push(side);
             }
         }
+        let checked_abutment = self.checked_eligible_abutment()?;
         let shared = Shared {
             pins,
             abutting,
             allowed,
+            checked_abutment,
             separations,
             keep_off,
             least: self.least_rows(),
@@ -1634,6 +1656,10 @@ impl Finishing<'_, '_> {
                             relaxed_strip: true,
                             ..Default::default()
                         });
+                    self.relaxed_origins
+                        .entry((line.layer.clone(), *strip, line.net.clone()))
+                        .or_default()
+                        .push(line.rect);
                     self.drawing.provenance.record_finishing_shape(
                         shape_index,
                         FinishingKind::FINISHING_RELAXED_STRIP,

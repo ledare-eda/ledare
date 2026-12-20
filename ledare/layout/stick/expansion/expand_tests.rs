@@ -15031,3 +15031,220 @@ fn vertical_continued_strap_pairs_branched_sites_by_designated_strip() {
         "expected right-to-right vertical continuation: {strap_segs:?}"
     );
 }
+
+#[test]
+fn stick_expansion_reaches_segment_alias_canonicalization_and_designated_u_site_midline() {
+    use buffa::{EnumValue, MessageField};
+    use circuit_rust_proto::ledare::port;
+    use lowering_rust_proto::ledare::lowering::{bound_line, line_term};
+    use physical_interface_rust_proto::ledare::{
+        Axis, CanonicalRegion, MatingEnd, RegionSlab, YInterval,
+    };
+
+    let expand_with_u_site = |text: &str| -> Result<Expanded, Vec<String>> {
+        let messages = |ds: Vec<stick_frontend::Diagnostic>| -> Vec<String> {
+            ds.into_iter().map(|d| d.message).collect()
+        };
+        let pool =
+            Arc::new(DescriptorPool::decode(&runfile("EXPANSION_TEST_DESCRIPTORS")).unwrap());
+        let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
+        let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
+        let circuit = runfile("FIXTURE_CIRCUIT");
+        let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers)
+            .unwrap()
+            .without_port_pin_check();
+        let pdk = Pdk::new("gf180mcuD");
+        let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).map_err(messages)?;
+        let document = read(text, &schema).map_err(messages)?;
+        let parameters = DynamicMessage::new_by_name(pool, MESSAGE).unwrap();
+        let values = evaluate(&document, &parameters, pdk.clone()).map_err(messages)?;
+        let switches = switches(&document, &parameters, pdk);
+        let variant = resolve(&document, &switches, &values, &facts).map_err(messages)?;
+        let declarations = crate::declarations(&variant, "test.stk", text).map_err(messages)?;
+        let mut rows = stick_expansion_testing::placed(
+            declarations,
+            &Package::decode_from_slice(&circuit).unwrap(),
+            &PdkDescriptor::decode_from_slice(&runfile("GF180MCUD")).unwrap(),
+            &Library::decode_from_slice(&runfile("FIXTURE_CELLS")).unwrap(),
+        )
+        .map_err(|p| vec![p])?;
+        // Turn `X1.a` into a checked nonrectangular U-shaped site whose designated strip
+        // is the left arm `[x0, x0 + 200] x [y0, y1]` (while its full U bbox is wider).
+        for r in &mut rows.rows {
+            for c in &mut r.contacts {
+                if c.device == "X1" && c.terminal == "a" {
+                    let base = c
+                        .shape
+                        .as_option()
+                        .and_then(|s| s.rect.as_option())
+                        .cloned()
+                        .unwrap_or_default();
+                    let arm_x0 = base.x0;
+                    let arm_x1 = base.x0 + 200;
+                    let right_x0 = base.x0 + 600;
+                    let right_x1 = base.x0 + 800;
+                    let u_region = CanonicalRegion {
+                        slabs: vec![
+                            RegionSlab {
+                                x0: arm_x0,
+                                x1: arm_x1,
+                                y_intervals: vec![YInterval {
+                                    y0: base.y0,
+                                    y1: base.y1,
+                                    ..Default::default()
+                                }],
+                                ..Default::default()
+                            },
+                            RegionSlab {
+                                x0: arm_x1,
+                                x1: right_x0,
+                                y_intervals: vec![YInterval {
+                                    y0: base.y0,
+                                    y1: base.y0 + 200,
+                                    ..Default::default()
+                                }],
+                                ..Default::default()
+                            },
+                            RegionSlab {
+                                x0: right_x0,
+                                x1: right_x1,
+                                y_intervals: vec![YInterval {
+                                    y0: base.y0,
+                                    y1: base.y1,
+                                    ..Default::default()
+                                }],
+                                ..Default::default()
+                            },
+                        ],
+                        ..Default::default()
+                    };
+                    c.checked_site = true;
+                    c.site_orientation = EnumValue::from(Axis::AXIS_UNSPECIFIED);
+                    c.site_region = MessageField::some(u_region);
+                    c.site_designated_orientation = EnumValue::from(Axis::AXIS_VERTICAL);
+                    c.site_designated_rect = MessageField::some(cell_rust_proto::ledare::Rect {
+                        x0: arm_x0,
+                        y0: base.y0,
+                        x1: arm_x1,
+                        y1: base.y1,
+                        ..Default::default()
+                    });
+                    c.site_mating_ends = vec![MatingEnd {
+                        side: EnumValue::from(port::Edge::TOP),
+                        continuable: false,
+                        ..Default::default()
+                    }];
+                }
+            }
+        }
+        super::expand_freeing(&variant, &rows, &facts, &super::Free::Nothing).map_err(messages)
+    };
+
+    // 1. `midline(site("X1.a"))` on the nonrectangular U-shaped site resolves to the
+    //    designated left arm's centre x (NOT the U's bounding box), and moving
+    //    `line_at(landmark("u_arm"), ...)` vs `statements` emits identical `BoundLine`s.
+    let u_text = r#"layout(
+    interface = interface(
+        ports = [
+            port("bias", site("X1.a")),
+            port("inn", col_inn),
+            port("inp", col_inp),
+            port("outn", col_outn),
+            port("outp", col_outp),
+            port("mid", col_mid),
+            port("vdd", w_vdd),
+            port("vss", w_vss),
+        ],
+        landmarks = {
+            "u_arm": midline(site("X1.a")),
+            "vdd_line": midline(w_vdd),
+        },
+        guarantees = [
+            reaches("mid", to = "top"),
+            reaches("vdd", to = ["left", "right"]),
+            line_at(landmark("u_arm"), x = 0),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(stages),
+                col_inn := column("inn", to = ["top", "bottom"]),
+                col_inp := column("inp", to = ["top", "bottom"]),
+                col_outn := column("outn", to = ["top", "bottom"]),
+                col_outp := column("outp", to = ["top", "bottom"]),
+                col_mid := column("mid", to = "top"),
+                right_end(stages),
+            ],
+            rows = [
+                stages := cells(
+                    "X1 X2",
+                    above = [
+                        t_vdd := track(w_vdd := wire("vdd", contacts(stages, "vdd"), layer = "m1", to = ["left", "right"])),
+                        t_mid := track(wire("mid", contacts(stages, "mid"), col_mid, layer = "m4")),
+                    ],
+                    below = [
+                        t_vss := track(w_vss := wire("vss", contacts(stages, "vss"), layer = "m1", to = ["left", "right"])),
+                    ],
+                ),
+            ],
+        ),
+    ],
+)
+"#;
+    let exp_g = expand_with_u_site(u_text)
+        .unwrap_or_else(|e| panic!("U-site midline + reaches expansion must succeed: {e:?}"));
+    closed(&exp_g);
+    let authored_g = exp_g.authored_interface.as_option().expect("authored");
+    assert_eq!(authored_g.reaches.len(), 2);
+    assert_eq!(authored_g.reaches[0].port, "mid");
+    assert_eq!(authored_g.reaches[0].to_edges, vec!["top"]);
+    assert_eq!(authored_g.reaches[1].port, "vdd");
+    assert_eq!(authored_g.reaches[1].to_edges, vec!["left", "right"]);
+    assert_eq!(exp_g.bound_lines.len(), 1);
+
+    let u_stmt = u_text
+        .replace("line_at(landmark(\"u_arm\"), x = 0),", "")
+        .replace(
+            "    ],\n)",
+            "    ],\n    statements = [line_at(landmark(\"u_arm\"), x = 0)],\n)",
+        );
+    let exp_s = expand_with_u_site(&u_stmt)
+        .unwrap_or_else(|e| panic!("statement(line_at(landmark)) must succeed: {e:?}"));
+    assert_eq!(
+        exp_g.bound_lines, exp_s.bound_lines,
+        "moving line_at(landmark) between guarantees and statements must emit identical BoundLine"
+    );
+
+    // 2. Straight-run segment alias canonicalization: `w_vdd` has multiple chained segments;
+    //    its BoundLine must canonicalize to the deterministic minimum segment name in its run.
+    let vdd_line_text = u_text.replace(
+        "line_at(landmark(\"u_arm\"), x = 0),",
+        "line_at(landmark(\"vdd_line\"), y = 0),",
+    );
+    let exp_vdd = expand_with_u_site(&vdd_line_text).expect("vdd line_at expands");
+    let graph = exp_vdd.graph.as_option().expect("graph");
+    let vdd_segs: Vec<&str> = graph
+        .segments
+        .iter()
+        .filter(|s| s.name.starts_with("w_vdd"))
+        .map(|s| s.name.as_str())
+        .collect();
+    assert!(
+        vdd_segs.len() >= 2,
+        "expected multi-segment vdd run: {vdd_segs:?}"
+    );
+    let expected_min = *vdd_segs.iter().min().unwrap();
+    match &exp_vdd.bound_lines[0].source {
+        Some(bound_line::Source::Single(term)) => match &term.kind {
+            Some(line_term::Kind::Segment(seg)) => {
+                assert_eq!(
+                    seg, expected_min,
+                    "BoundLine segment must canonicalize to min member of straight run"
+                );
+            }
+            other => panic!("expected Segment LineTerm, got {other:?}"),
+        },
+        other => panic!("expected Single bound_line source, got {other:?}"),
+    }
+}

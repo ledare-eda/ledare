@@ -954,7 +954,7 @@ pub struct Drawn {
     pub orders: Vec<SpatialOrder>,
     pub pins: Vec<(String, Shape)>,
     pub to_edges: Vec<(String, Edge, Shape)>,
-    pub meeting: Vec<(Edge, Shape)>,
+    pub meeting: Vec<(Edge, Shape, bool)>,
     pub kept: Vec<Kept>,
     pub cuts_kept: Vec<(String, String)>,
     pub vias_found: BTreeSet<String>,

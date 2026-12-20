@@ -1048,3 +1048,211 @@ fn continuable_blocks_publish_and_preserve_strips_across_both_pdks() {
         assert_eq!(cont_ends(ovdd_d), vec![port::Edge::RIGHT]);
     }
 }
+
+#[test]
+fn mating_offers_reaches_group_checked_abutment_facing_meet_and_line_at_parity_on_both_pdks() {
+    use circuit_rust_proto::ledare::port;
+
+    let mating_ends_of = |iface: &PhysicalInterface, port_name: &str| -> Vec<(port::Edge, bool)> {
+        let p = iface
+            .ports
+            .iter()
+            .find(|p| p.name == port_name)
+            .unwrap_or_else(|| panic!("missing port {port_name}"));
+        let d = p.sites[0]
+            .designated
+            .as_option()
+            .unwrap_or_else(|| panic!("missing designated strip on {port_name}"));
+        let mut ends: Vec<(port::Edge, bool)> = d
+            .mating_ends
+            .iter()
+            .map(|e| (e.side.as_known().expect("edge"), e.continuable))
+            .collect();
+        ends.sort_by_key(|(s, _)| *s as i32);
+        ends
+    };
+
+    for pdk in ["gf180mcuD", "sky130A"] {
+        // 1. Both Stick and Procedural grouped leaves publish four-sided abutment, `reaches_group`,
+        //    agreed `continuable` + `reaches` on `vdd`, optional `x = None` landmark preservation,
+        //    `y_col` guaranteed at `x = 0`, and `rails_mid` locally positioned at `y = 0`.
+        for leaf_name in ["mating_leaf_stick", "mating_leaf_script"] {
+            let (leaf, _, _) = load_published(leaf_name, pdk);
+            let abut_edges: Vec<port::Edge> = leaf
+                .guarantees
+                .iter()
+                .filter_map(|g| match &g.kind {
+                    Some(guarantee::Kind::Abutment(a)) => Some(a.edges.as_slice()),
+                    _ => None,
+                })
+                .flatten()
+                .filter_map(|e| e.as_known())
+                .collect();
+            assert_eq!(
+                abut_edges.len(),
+                4,
+                "{leaf_name}/{pdk}: expected all 4 abutting sides"
+            );
+            assert_eq!(
+                mating_ends_of(&leaf, "a"),
+                vec![(port::Edge::TOP, false), (port::Edge::BOTTOM, false)],
+                "{leaf_name}/{pdk}: a via reaches_group"
+            );
+            assert_eq!(
+                mating_ends_of(&leaf, "y"),
+                vec![(port::Edge::TOP, false), (port::Edge::BOTTOM, false)],
+                "{leaf_name}/{pdk}: y via reaches_group"
+            );
+            assert_eq!(
+                mating_ends_of(&leaf, "vdd"),
+                vec![(port::Edge::LEFT, true), (port::Edge::RIGHT, true)],
+                "{leaf_name}/{pdk}: continuable + reaches agree on vdd"
+            );
+            assert_eq!(
+                mating_ends_of(&leaf, "vss"),
+                vec![(port::Edge::LEFT, true), (port::Edge::RIGHT, true)],
+                "{leaf_name}/{pdk}: continuable vss"
+            );
+
+            // `vdd_rail` stays published despite `line_at(..., y = None)`; `y_col == 0`; `a_col == -3000 nm`.
+            assert!(
+                leaf.landmarks.iter().any(|l| l.name == "vdd_rail"),
+                "{leaf_name}/{pdk}: vdd_rail landmark must remain published"
+            );
+            let y_col = leaf
+                .landmarks
+                .iter()
+                .find(|l| l.name == "y_col")
+                .expect("y_col");
+            assert_eq!(y_col.coordinate_quarter_nm, 0, "{leaf_name}/{pdk}");
+            let a_col = leaf
+                .landmarks
+                .iter()
+                .find(|l| l.name == "a_col")
+                .expect("a_col");
+            assert_eq!(
+                a_col.coordinate_quarter_nm,
+                -3000 * 4,
+                "{leaf_name}/{pdk}: local statement line_at(midline(a_pin), x = -3000)"
+            );
+            assert!(
+                leaf.guarantees.iter().any(|g| matches!(
+                    &g.kind,
+                    Some(guarantee::Kind::PublishedPosition(pos))
+                        if pos.landmark == "y_col" && pos.coordinate_nm == 0
+                )),
+                "{leaf_name}/{pdk}: PublishedPosition guarantee on y_col expected"
+            );
+            assert!(
+                !leaf.guarantees.iter().any(|g| matches!(
+                    &g.kind,
+                    Some(guarantee::Kind::PublishedPosition(pos))
+                        if pos.landmark == "vdd_rail" || pos.landmark == "a_col"
+                )),
+                "{leaf_name}/{pdk}: y = None and statement-only line_at must not publish PublishedPosition"
+            );
+        }
+
+        // 2. Moving `line_at(landmark("y_col"), x = 0)` from `guarantees` to `statements`
+        //    preserves drawn geometry, landmarks, and extraction points identically, while
+        //    dropping only the published `PublishedPosition` guarantee!
+        let (leaf_g, _, _) = load_published("mating_leaf_stick", pdk);
+        let (leaf_s, _, _) = load_published("mating_leaf_stmt_stick", pdk);
+        assert_eq!(
+            leaf_g.landmarks, leaf_s.landmarks,
+            "{pdk}: landmarks must match identically between guarantees and statements"
+        );
+        assert_eq!(
+            leaf_g.outline, leaf_s.outline,
+            "{pdk}: outline must match identically between guarantees and statements"
+        );
+        assert!(
+            !leaf_s
+                .guarantees
+                .iter()
+                .any(|g| matches!(&g.kind, Some(guarantee::Kind::PublishedPosition(_)))),
+            "{pdk}: statement-only line_at must not publish PublishedPosition guarantee"
+        );
+        let cells_g: Library =
+            read_proto(&format!("MATING_LEAF_STICK_{}_CELLS", pdk.to_uppercase()));
+        let cells_s: Library = read_proto(&format!(
+            "MATING_LEAF_STMT_STICK_{}_CELLS",
+            pdk.to_uppercase()
+        ));
+        fn top_geom(lib: &Library) -> &cell_rust_proto::ledare::Geometry {
+            lib.cells
+                .iter()
+                .find_map(|c| match (&c.body, c.name == lib.top) {
+                    (Some(cell::Body::Geometry(g)), true) => Some(g.as_ref()),
+                    _ => None,
+                })
+                .expect("top geometry")
+        }
+        assert_eq!(
+            top_geom(&cells_g),
+            top_geom(&cells_s),
+            "{pdk}: moving line_at(landmark) between guarantees and statements must preserve identical geometry"
+        );
+        let bind_g: DrawingBindings = read_proto(&format!(
+            "MATING_LEAF_STICK_{}_BINDINGS",
+            pdk.to_uppercase()
+        ));
+        let bind_s: DrawingBindings = read_proto(&format!(
+            "MATING_LEAF_STMT_STICK_{}_BINDINGS",
+            pdk.to_uppercase()
+        ));
+        assert_eq!(
+            bind_g.site_backings, bind_s.site_backings,
+            "{pdk}: extraction points and site backings must remain identical"
+        );
+
+        // 3. Both Stick and Procedural parents stack X1 over X2 at zero gap with facing-end `meet`
+        //    and re-offer forwarded `a` (top ONLY) and `y` (bottom ONLY), clearing child ends.
+        for par_name in ["mating_parent_stick", "mating_parent_script"] {
+            let (par, _, _) = load_published(par_name, pdk);
+            assert_eq!(
+                mating_ends_of(&par, "a"),
+                vec![(port::Edge::TOP, false)],
+                "{par_name}/{pdk}: forwarded X1.a must re-offer top ONLY"
+            );
+            assert_eq!(
+                mating_ends_of(&par, "y"),
+                vec![(port::Edge::BOTTOM, false)],
+                "{par_name}/{pdk}: forwarded X2.y must re-offer bottom ONLY"
+            );
+            assert_eq!(
+                mating_ends_of(&par, "vdd"),
+                vec![(port::Edge::TOP, false), (port::Edge::BOTTOM, false)],
+                "{par_name}/{pdk}"
+            );
+            assert_eq!(
+                mating_ends_of(&par, "vss"),
+                vec![(port::Edge::TOP, false), (port::Edge::BOTTOM, false)],
+                "{par_name}/{pdk}"
+            );
+            let mid_x = par
+                .landmarks
+                .iter()
+                .find(|l| l.name == "mid_x")
+                .expect("mid_x");
+            let x2_a_x = par
+                .landmarks
+                .iter()
+                .find(|l| l.name == "x2_a_x")
+                .expect("x2_a_x");
+            assert_eq!(
+                mid_x.coordinate_quarter_nm, x2_a_x.coordinate_quarter_nm,
+                "{par_name}/{pdk}: facing-end meet must align X1.y_col and X2.a_col identically"
+            );
+            let supply_mid = par
+                .landmarks
+                .iter()
+                .find(|l| l.name == "supply_mid")
+                .expect("supply_mid");
+            assert_eq!(
+                supply_mid.coordinate_quarter_nm, 0,
+                "{par_name}/{pdk}: bound midpoint supply_mid must sit at x = 0"
+            );
+        }
+    }
+}

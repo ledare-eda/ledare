@@ -287,6 +287,15 @@ impl Walker<'_, '_> {
                     }
                     self.optional(to);
                 }
+                GuaranteeKind::Reaches { to, along, .. } => {
+                    self.formula(to);
+                    if let Some(access) = along {
+                        self.access_expr(access);
+                    }
+                }
+                GuaranteeKind::ReachesGroup { to, .. } => {
+                    self.formula(to);
+                }
             }
         }
     }

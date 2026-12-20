@@ -7264,3 +7264,148 @@ fn merge_bindings_decouples_deepest_source_span_edits_from_intermediate_and_publ
         "PhysicalInterface bytes must remain byte-identical when deepest subcell SourceHandle shifts"
     );
 }
+
+#[test]
+fn validate_requires_exact_equality_between_geometry_abutting_and_published_abut_sides() {
+    let dir = TempDir::new("abut_exact_eq");
+    let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("gf180mcuD", 5));
+    let circuit = dir.write(
+        "circuit.binpb",
+        &simple_package("blk", &[("a", "sig"), ("y", "sig")]),
+    );
+    let bindings = dir.write(
+        "bindings.binpb",
+        &simple_bindings("blk", &[("a", false, "sig"), ("y", false, "sig")], &[]),
+    );
+
+    let check_emit_and_validate =
+        |tag: &str, cells_path: &str, policy_path: &str| -> (InterfaceReport, Result<(), String>) {
+            let cand = dir.path_of(&format!("{tag}_cand.binpb"));
+            let rep_path = dir.path_of(&format!("{tag}_rep.binpb"));
+            let pub_out = dir.path_of(&format!("{tag}_pub.binpb"));
+            run(&[
+                s("emit"),
+                s("--checked"),
+                format!("--cells={cells_path}"),
+                format!("--circuit={circuit}"),
+                format!("--bindings={bindings}"),
+                format!("--authored-interface={policy_path}"),
+                format!("--pdk-descriptor={pdk_desc}"),
+                s("--target-label=@@//blocks/blk:blk"),
+                s("--pdk=gf180mcuD"),
+                format!("--candidate={cand}"),
+                format!("--report={rep_path}"),
+            ])
+            .expect("emit writes candidate and report");
+            let report: InterfaceReport =
+                build_decode::decode(&std::fs::read(&rep_path).unwrap()).unwrap();
+            let validated = run(&[
+                s("validate"),
+                format!("--candidate={cand}"),
+                format!("--report={rep_path}"),
+                format!("--cells={cells_path}"),
+                format!("--circuit={circuit}"),
+                format!("--bindings={bindings}"),
+                format!("--authored-interface={policy_path}"),
+                format!("--pdk-descriptor={pdk_desc}"),
+                format!("--output={pub_out}"),
+            ]);
+            (report, validated)
+        };
+
+    let report_text = |rep: &InterfaceReport| -> String {
+        rep.entries
+            .iter()
+            .map(|e| {
+                let diags = e
+                    .diagnostics
+                    .iter()
+                    .map(|d| d.message.as_str())
+                    .collect::<Vec<_>>()
+                    .join("; ");
+                format!("{}: {diags}", e.key)
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+
+    // 1. Exact match (`Geometry.abutting = [LEFT]` and `AbutmentGuarantee = [LEFT]`) passes!
+    let cells_left = dir.write(
+        "cells_left.binpb",
+        &simple_library("blk", "gf180mcuD", false, vec![port::Edge::LEFT]),
+    );
+    let policy_left = dir.write(
+        "policy_left.binpb",
+        &authored_policy_msg(false, true, None).encode_to_vec(),
+    );
+    let (rep_ok, val_ok) = check_emit_and_validate("ok", &cells_left, &policy_left);
+    assert!(rep_ok.passed, "exact match must pass: {:?}", rep_ok.entries);
+    val_ok.expect("exact Geometry.abutting == published abut must validate");
+
+    // 2. Extra undeclared side in `Geometry.abutting = [LEFT, RIGHT]` while interface publishes
+    //    only `[LEFT]` MUST fail!
+    let cells_extra = dir.write(
+        "cells_extra.binpb",
+        &simple_library(
+            "blk",
+            "gf180mcuD",
+            false,
+            vec![port::Edge::LEFT, port::Edge::RIGHT],
+        ),
+    );
+    let (rep_extra, val_extra) = check_emit_and_validate("extra", &cells_extra, &policy_left);
+    assert!(
+        !rep_extra.passed,
+        "extra Geometry.abutting side must fail report"
+    );
+    let extra_msgs = report_text(&rep_extra);
+    assert!(
+        extra_msgs.contains("abut") && extra_msgs.contains("\"right\""),
+        "expected right mismatch diagnostic, got: {extra_msgs}"
+    );
+    assert!(
+        val_extra.is_err(),
+        "validate must refuse extra Geometry.abutting side"
+    );
+
+    // 3. Non-empty `Geometry.abutting = [LEFT]` while interface publishes NO `Abutment` guarantee
+    //    MUST fail!
+    let policy_none = dir.write(
+        "policy_none.binpb",
+        &authored_policy_msg(false, false, None).encode_to_vec(),
+    );
+    let (rep_none, val_none) = check_emit_and_validate("none", &cells_left, &policy_none);
+    assert!(
+        !rep_none.passed,
+        "Geometry.abutting without Abutment guarantee must fail report"
+    );
+    let none_msgs = report_text(&rep_none);
+    assert!(
+        none_msgs.contains("abut") && none_msgs.contains("\"left\""),
+        "expected missing Abutment guarantee diagnostic, got: {none_msgs}"
+    );
+    assert!(
+        val_none.is_err(),
+        "validate must refuse Geometry.abutting without Abutment guarantee"
+    );
+
+    // 4. Published `AbutmentGuarantee = [LEFT]` while `Geometry.abutting = []` MUST fail!
+    let cells_empty = dir.write(
+        "cells_empty.binpb",
+        &simple_library("blk", "gf180mcuD", false, vec![]),
+    );
+    let (rep_empty, val_empty) = check_emit_and_validate("empty", &cells_empty, &policy_left);
+    assert!(
+        !rep_empty.passed,
+        "published Abutment missing from Geometry.abutting must fail report"
+    );
+    let empty_msgs = report_text(&rep_empty);
+    assert!(
+        empty_msgs.contains("abut") && empty_msgs.contains("\"left\""),
+        "expected missing Geometry.abutting side diagnostic, got: {empty_msgs}"
+    );
+    assert!(
+        val_empty.is_err(),
+        "validate must refuse published Abutment missing from Geometry.abutting"
+    );
+}

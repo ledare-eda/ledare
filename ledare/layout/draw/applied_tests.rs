@@ -706,3 +706,201 @@ fn a_refusal_that_python_raised_of_another_class_than_layout_errors_keeps_it() {
     );
     assert_eq!(written.class, "");
 }
+
+#[test]
+fn met_independently_requires_checked_offered_ends_to_share_min_width_even_with_extra_net_metal() {
+    use buffa::{EnumValue, MessageField};
+    use buffa_descriptor::DescriptorPool;
+    use buffa_descriptor::generated::descriptor::{
+        DescriptorProto, FileDescriptorProto, FileDescriptorSet,
+    };
+    use buffa_descriptor::reflect::DynamicMessage;
+    use circuit_rust_proto::ledare::port;
+    use expansion_rust_proto::ledare::stick::Meeting;
+    use physical_interface_rust_proto::ledare::{Axis, MatingEnd};
+    use placed_rust_proto::ledare::rows::{Contact, Pin as RowPin, Row};
+
+    let bar = |(x0, y0, x1, y1, net): (i64, i64, i64, i64, &str)| Shape {
+        layer: "m3".into(),
+        net: net.into(),
+        rect: RectMessage {
+            x0,
+            y0,
+            x1,
+            y1,
+            ..Default::default()
+        }
+        .into(),
+        ..Default::default()
+    };
+    let directory = std::env::var_os("TEST_TMPDIR").map_or_else(std::env::temp_dir, Into::into);
+    let path = directory.join("checked_met_diagram.stk");
+    std::fs::write(&path, "meet\n").expect("diagram written");
+    let pool = DescriptorPool::new(FileDescriptorSet {
+        file: vec![FileDescriptorProto {
+            name: Some("t.proto".into()),
+            package: Some("t".into()),
+            syntax: Some("proto3".into()),
+            message_type: vec![DescriptorProto {
+                name: Some("P".into()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    })
+    .unwrap();
+    let inputs = Inputs {
+        source: draw_inputs::Source::Diagram(path.clone()),
+        part: None,
+        message: "t.P".into(),
+        parameters: DynamicMessage::new_by_name(std::sync::Arc::new(pool), "t.P").unwrap(),
+        tech: tech::Tech::new(descriptor("sky130A")).expect("sky130A layout rules"),
+        package: Default::default(),
+        bindings: None,
+        children: child_cells::Children::new(Vec::new()),
+        subcells: Vec::new(),
+        declarations: Default::default(),
+        statements: Default::default(),
+    };
+    let mut drawing = Drawing::default();
+    // Wide extra net metal on `topp` crosses the seam at y = 1000 spanning [-400, 700] (1100 nm!),
+    // so the complete-net neck check alone would PASS!
+    drawing.cell.shapes = vec![bar((-400, 500, 700, 1500, "topp"))];
+
+    let run_checked_met =
+        |up_des: (i64, i64, i64, i64), lo_des: (i64, i64, i64, i64), lo_side: port::Edge| {
+            let up_contact = Contact {
+                name: "c.inp".into(),
+                device: "XC".into(),
+                terminal: "inp".into(),
+                shape: MessageField::some(bar((up_des.0, up_des.1, up_des.2, up_des.3, "topp"))),
+                checked_site: true,
+                site_designated_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+                site_designated_rect: MessageField::some(RectMessage {
+                    x0: up_des.0,
+                    y0: up_des.1,
+                    x1: up_des.2,
+                    y1: up_des.3,
+                    ..Default::default()
+                }),
+                site_mating_ends: vec![MatingEnd {
+                    side: EnumValue::from(port::Edge::BOTTOM),
+                    continuable: false,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            let lo_contact = Contact {
+                name: "a.top".into(),
+                device: "XP".into(),
+                terminal: "top".into(),
+                shape: MessageField::some(bar((lo_des.0, lo_des.1, lo_des.2, lo_des.3, "topp"))),
+                checked_site: true,
+                site_designated_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+                site_designated_rect: MessageField::some(RectMessage {
+                    x0: lo_des.0,
+                    y0: lo_des.1,
+                    x1: lo_des.2,
+                    y1: lo_des.3,
+                    ..Default::default()
+                }),
+                site_mating_ends: vec![MatingEnd {
+                    side: EnumValue::from(lo_side),
+                    continuable: false,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            let rows = Rows {
+                rows: vec![
+                    Row {
+                        name: "comparator".into(),
+                        contacts: vec![up_contact],
+                        ..Default::default()
+                    },
+                    Row {
+                        name: "arrays".into(),
+                        contacts: vec![lo_contact],
+                        ..Default::default()
+                    },
+                ],
+                pins: vec![
+                    RowPin {
+                        name: "c.inp".into(),
+                        shape: MessageField::some(bar((
+                            up_des.0, up_des.1, up_des.2, up_des.3, "topp",
+                        ))),
+                        ..Default::default()
+                    },
+                    RowPin {
+                        name: "a.top".into(),
+                        shape: MessageField::some(bar((
+                            lo_des.0, lo_des.1, lo_des.2, lo_des.3, "topp",
+                        ))),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            };
+            let expanded = Expanded {
+                meets: vec![Meeting {
+                    name: "meet(topp)".into(),
+                    net: "topp".into(),
+                    a: vec!["c.inp".into()],
+                    b: vec!["a.top".into()],
+                    start: 0,
+                    end: 4,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            let said = Said {
+                block: "fixture",
+                name: "diagram.stk",
+                path: path.as_os_str(),
+                script: false,
+            };
+            met(&drawing, &inputs, &expanded, &said, &rows)
+        };
+
+    // 1. Offered ends share 400 nm (>= sky130A m3 min_width 300 nm) -> PASSES!
+    assert_eq!(
+        run_checked_met(
+            (100, 1000, 500, 1400),
+            (100, 600, 500, 1000),
+            port::Edge::TOP
+        ),
+        Ok(())
+    );
+
+    // 2. Offered ends share only 200 nm (< 300 nm) -> FAILS EVEN WITH the 1100 nm extra net metal!
+    let err = run_checked_met(
+        (100, 1000, 400, 1400),
+        (200, 600, 500, 1000),
+        port::Edge::TOP,
+    )
+    .expect_err("short offered-end overlap must fail even with wide extra net metal");
+    let msg = err.said();
+    assert!(
+        msg.contains("XC.inp")
+            && msg.contains("XP.top")
+            && msg.contains("m3")
+            && msg.contains("200 nm")
+            && msg.contains("300 nm"),
+        "expected detailed offered-end width refusal, got: {msg}"
+    );
+
+    // 3. Lower checked site missing its facing `TOP` offer -> FAILS!
+    let err_side = run_checked_met(
+        (100, 1000, 500, 1400),
+        (100, 600, 500, 1000),
+        port::Edge::BOTTOM,
+    )
+    .expect_err("missing facing top offer on lower checked site must fail");
+    let msg_side = err_side.said();
+    assert!(
+        msg_side.contains("XP.top") && msg_side.contains("top"),
+        "expected missing facing offer refusal, got: {msg_side}"
+    );
+}

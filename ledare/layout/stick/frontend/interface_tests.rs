@@ -2774,3 +2774,251 @@ layout(
         "continues on contact_set must fail at read"
     );
 }
+
+#[test]
+fn reaches_reaches_group_abut_and_line_at_static_checks() {
+    use circuit_rust_proto::ledare::Port as ProtoPort;
+
+    use crate::facts::PortGroupFacts;
+
+    let mut facts = simple_facts(
+        &["b0", "b1", "y", "vdd", "vss"],
+        &[(
+            "X1",
+            &[
+                ("b0", "b0"),
+                ("b1", "b1"),
+                ("y", "y"),
+                ("vdd", "vdd"),
+                ("vss", "vss"),
+            ],
+        )],
+    );
+    facts.module.ports = vec![
+        ProtoPort {
+            name: "b0".into(),
+            group: "bits".into(),
+            ..Default::default()
+        },
+        ProtoPort {
+            name: "b1".into(),
+            group: "bits".into(),
+            ..Default::default()
+        },
+        ProtoPort {
+            name: "y".into(),
+            ..Default::default()
+        },
+        ProtoPort {
+            name: "vdd".into(),
+            ..Default::default()
+        },
+        ProtoPort {
+            name: "vss".into(),
+            ..Default::default()
+        },
+    ];
+    facts.port_groups.push(PortGroupFacts {
+        name: "bits".into(),
+        port_indices: vec![0, 1],
+    });
+
+    // 1. Valid `reaches` (single edge, list of edges, `site`, `along`, `when = False`),
+    //    `reaches_group`, and optional `line_at(x = None)` / `line_at(x = 0)` round-trip cleanly.
+    let valid = r#"never = False
+unset = None
+
+layout(
+    interface = interface(
+        ports = [
+            port("b0", col_b0),
+            port("b1", col_b1),
+            port("y", sites = {"main": col_y, "aux": col_y_aux}),
+            port("vdd", w_vdd),
+            port("vss", w_vss),
+        ],
+        landmarks = {
+            "b0_x": midline(col_b0),
+            "b1_x": midline(col_b1),
+        },
+        requires_from_parent = [
+            connect("y", all_sites = True),
+        ],
+        guarantees = [
+            abut("top", "bottom", "left", "right"),
+            reaches_group("bits", to = "bottom"),
+            reaches("b0", to = "bottom", when = never),
+            reaches("y", site = "main", along = col_y, to = ["top", "bottom"]),
+            reaches("vdd", to = ["left", "right"]),
+            line_at(landmark("b0_x"), x = unset),
+            line_at(landmark("b0_x"), x = 0, when = never),
+            line_at(landmark("b1_x"), x = 0),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(stage),
+                col_b0 := column("b0", to = "bottom"),
+                col_b1 := column("b1", to = "bottom"),
+                col_y := column("y", to = ["top", "bottom"]),
+                col_y_aux := column("y", to = "top"),
+                right_end(stage),
+            ],
+            rows = [
+                stage := cells(
+                    "X1",
+                    above = [
+                        t_vdd := track(w_vdd := wire("vdd", contacts(stage, "vdd"), layer = "m1", to = ["left", "right"])),
+                        t_b0 := track(wire("b0", contacts(stage, "b0"), col_b0, layer = "m2")),
+                        t_b1 := track(wire("b1", contacts(stage, "b1"), col_b1, layer = "m2")),
+                    ],
+                    below = [
+                        t_y := track(wire("y", contacts(stage, "y"), col_y, col_y_aux, layer = "m2")),
+                        t_vss := track(w_vss := wire("vss", contacts(stage, "vss"), layer = "m1", to = ["left", "right"])),
+                    ],
+                ),
+            ],
+        ),
+    ],
+    statements = [
+        line_at(landmark("b0_x"), x = unset),
+        line_at(midline(col_b0), x = 0, when = never),
+    ],
+)
+"#;
+    let doc = read(valid, &test_schema()).expect("valid reaches diagram parses");
+    let printed = print(&doc);
+    assert!(
+        printed.contains("reaches_group(\"bits\", to = \"bottom\")"),
+        "{printed}"
+    );
+    assert!(
+        printed
+            .contains("reaches(\"y\", to = [\"top\", \"bottom\"], site = \"main\", along = col_y)"),
+        "{printed}"
+    );
+    let doc2 = read(&printed, &test_schema()).expect("printed reaches diagram parses back");
+    assert_eq!(print(&doc2), printed);
+
+    let resolved = resolve_text(valid, &facts)
+        .unwrap_or_else(|e| panic!("valid reaches/reaches_group must resolve: {e:?}"));
+    let iface = resolved.interface.as_ref().expect("interface");
+    // `reaches_group("bits", to = "bottom")` expanded in declaration order (`b0`, then `b1`).
+    let reaches_ports: Vec<(&str, Option<&str>)> = iface
+        .guarantees
+        .iter()
+        .filter_map(|g| match &g.kind {
+            variant::GuaranteeKind::Reaches {
+                port, from_group, ..
+            } => Some((port.as_str(), from_group.as_deref())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        reaches_ports,
+        vec![
+            ("b0", Some("bits")),
+            ("b1", Some("bits")),
+            ("y", None),
+            ("vdd", None),
+        ]
+    );
+    // Inactive `line_at(x = None)` and `when = False` dropped out, leaving only `b1_x = 0`,
+    // while landmark `"b0_x"` remains published!
+    assert!(iface.landmarks.iter().any(|l| l.name == "b0_x"));
+    let active_line_ats: Vec<i64> = iface
+        .guarantees
+        .iter()
+        .filter_map(|g| match &g.kind {
+            variant::GuaranteeKind::LineAt(spec) => Some(spec.value),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(active_line_ats, vec![0]);
+
+    // 2. Duplicate explicit `reaches` vs `reaches_group` on same `(port, site, side)` fails
+    //    naming BOTH declarations!
+    let dup_group = valid.replace(
+        "reaches(\"b0\", to = \"bottom\", when = never),",
+        "reaches(\"b0\", to = \"bottom\"),",
+    );
+    let err = resolve_text(&dup_group, &facts)
+        .expect_err("duplicate explicit reaches with reaches_group must fail")
+        .join("\n");
+    assert!(
+        err.contains("reaches_group(\"bits\")") && err.contains("reaches(\"b0\")"),
+        "{err}"
+    );
+
+    // 3. Mixed horizontal/vertical `to` rejected; empty `to` rejected; `union(...)` in `along` rejected.
+    let mixed_to = valid.replace(
+        "along = col_y, to = [\"top\", \"bottom\"]",
+        "along = col_y, to = [\"top\", \"left\"]",
+    );
+    let err = resolve_text(&mixed_to, &facts)
+        .expect_err("mixed H/V reaches to must fail")
+        .join("\n");
+    assert!(
+        err.contains("horizontal") && err.contains("vertical"),
+        "{err}"
+    );
+
+    let empty_to = valid.replace("to = [\"left\", \"right\"]", "to = []");
+    let err = resolve_text(&empty_to, &facts)
+        .expect_err("empty reaches to must fail")
+        .join("\n");
+    assert!(err.contains("at least one outline edge"), "{err}");
+
+    let union_along = valid.replace("along = col_y", "along = union(col_y, col_y_aux)");
+    assert!(
+        read(&union_along, &test_schema()).is_err(),
+        "union in reaches along must fail at read"
+    );
+
+    // 4. `reaches_group` member with multiple sites fails naming BOTH group and member!
+    let mut multi_facts = facts.clone();
+    multi_facts.port_groups.push(PortGroupFacts {
+        name: "bad_group".into(),
+        port_indices: vec![0, 2],
+    });
+    let multi_member = valid.replace(
+        "reaches_group(\"bits\", to = \"bottom\"),",
+        "reaches_group(\"bad_group\", to = \"bottom\"),",
+    );
+    let err = resolve_text(&multi_member, &multi_facts)
+        .expect_err("reaches_group on multi-site member must fail")
+        .join("\n");
+    assert!(
+        err.contains("reaches_group(\"bad_group\")") && err.contains("\"y\""),
+        "{err}"
+    );
+
+    // 5. `reaches_group` in private subcell (cut = true) refused.
+    let mut cut_facts = facts.clone();
+    cut_facts.cut = true;
+    let err = resolve_text(valid, &cut_facts)
+        .expect_err("reaches_group in private subcell must fail")
+        .join("\n");
+    assert!(err.contains("private subcell"), "{err}");
+
+    // 6. Top-level `abut(...)` in `statements` rejected when `interface(...)` is present.
+    let bad_abut = valid.replace(
+        "statements = [\n",
+        "statements = [\n        abut(\"top\"),\n",
+    );
+    assert!(
+        read(&bad_abut, &test_schema()).is_err(),
+        "abut outside guarantees when interface(...) is present must fail"
+    );
+
+    // 7. Moving `line_at(landmark("b1_x"), x = 0)` from `guarantees` to `statements` resolves cleanly.
+    let moved_stmt = valid
+        .replace("line_at(landmark(\"b1_x\"), x = 0),", "")
+        .replace(
+            "statements = [\n",
+            "statements = [\n        line_at(landmark(\"b1_x\"), x = 0),\n",
+        );
+    resolve_text(&moved_stmt, &facts)
+        .unwrap_or_else(|e| panic!("moving line_at(landmark) to statements must resolve: {e:?}"));
+}
