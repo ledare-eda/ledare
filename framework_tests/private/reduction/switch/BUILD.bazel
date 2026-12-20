@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("//framework_tests/private/reduction:comparison.bzl", "comparison_test")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+)
+
+# Three gate cycles and seven operating points per network on each PDK.
+# Large. Eight methods took about 140 s under load on 2026-12-20.
+comparison_test(
+    name = "switch_test",
+    size = "large",
+    block = "power_switch",
+)
+
+license_check(name = "license_query")

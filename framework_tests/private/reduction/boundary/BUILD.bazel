@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("//framework_tests/private/reduction:comparison.bzl", "comparison_test")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+)
+
+# Three rounds per condition at two maximum steps, on both PDKs. Enormous,
+# about 690 s summed over the two runs under load on 2026-12-20.
+comparison_test(
+    name = "boundary_test",
+    size = "enormous",
+    block = "strongarm",
+)
+
+license_check(name = "license_query")

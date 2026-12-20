@@ -42,24 +42,26 @@ _ESTIMATES = {
     "sky130A": [],
 }
 
-def comparison_test(name, block, size):
+def comparison_test(name, block, size, srcs = None):
     """Run one private solver experiment on each PDK.
 
     Args:
-      name: The test and the stem of its Rust source.
-      block: The block whose post-layout planner provides the fixture.
+      name: The test and the default stem of its Rust source.
+      block: Block name, optionally prefixed by its package and a colon.
       size: Bazel test size for both PDKs together.
+      srcs: Override the source when several tests share one program.
     """
+    package, _, target = block.partition(":")
     for pdk in _PDKS:
         _first_stage(
             name = name + "_stage_" + pdk,
-            pool = "//blocks/%s:%s_%s_postlayout_simulations" % (block, block, pdk),
+            pool = "//blocks/%s:%s_%s_postlayout_simulations" % (package, target or package, pdk),
             tags = ["manual"],
         )
     rust_test(
         name = name,
         size = size,
-        srcs = [name + ".rs"],
+        srcs = srcs or [name + ".rs"],
         args = [
             "--compile=$(rlocationpath //ledare/toolbox/ngspice/compile:ngspice_compile)",
             "--kernel=$(rlocationpath //ledare/toolbox/ngspice/solver:kernel)",
@@ -99,6 +101,7 @@ def comparison_test(name, block, size):
         tags = ["manual"],
         use_libtest_harness = False,
         deps = [
+            "//framework_tests/private/reduction:experiment_rust",
             "//ledare:build_decode_rust",
             "//ledare/circuit:circuit_rust_proto",
             "//ledare/circuit/reduction:reduction_rust",

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Experimental contraction of the wire resistances of a flat extraction.
+//! Experimental reduction of a flat extraction for simulation.
 //! Operates on a copy of the circuit's typed cards, without changing the
 //! extraction, attaching layout metadata or selecting a simulation model.
 
@@ -14,6 +14,7 @@ use circuit_rust_proto::ledare::cards::card::Element;
 
 mod clusters;
 pub mod ports;
+pub mod wiring;
 
 #[cfg(test)]
 #[path = "reduction_tests.rs"]
