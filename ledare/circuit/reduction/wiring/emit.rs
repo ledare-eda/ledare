@@ -1,0 +1,133 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Reconnect the original devices and transport the charge on both
+//! ends of each coupling capacitor in a single pass over the cards.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use circuit_rust_proto::ledare::Cards;
+use circuit_rust_proto::ledare::cards::{Card, Ideal, card::Element};
+
+use super::fit::Fit;
+
+#[derive(Default)]
+pub(super) struct Rewrite<'a> {
+    terminals: BTreeMap<&'a str, &'a str>,
+    resistors: Vec<(&'a str, &'a str, f64)>,
+    weights: BTreeMap<&'a str, Vec<(&'a str, f64)>>,
+}
+
+impl<'a> Rewrite<'a> {
+    pub(super) fn insert(&mut self, names: &[&'a str], fit: Fit) {
+        for (i, j) in fit.terminals {
+            self.terminals.insert(names[i], names[j]);
+        }
+        for (i, j, r) in fit.resistors {
+            self.resistors.push((names[i], names[j], r));
+        }
+        for (&name, shares) in names.iter().zip(fit.weights) {
+            self.weights.insert(
+                name,
+                shares.into_iter().map(|(i, f)| (names[i], f)).collect(),
+            );
+        }
+    }
+
+    pub(super) fn finish(self, original: &Cards) -> Result<Cards, String> {
+        if self.weights.is_empty() {
+            return Ok(original.clone());
+        }
+        let mut out = Cards::default();
+        let mut caps: BTreeMap<_, Vec<_>> = BTreeMap::new();
+        for card in &original.cards {
+            match card.element.as_ref().expect("checked element") {
+                Element::Device(_) => {
+                    let mut copy = card.clone();
+                    let Some(Element::Device(device)) = &mut copy.element else {
+                        unreachable!()
+                    };
+                    for node in &mut device.nets {
+                        if let Some(name) = self.terminals.get(node.as_str()) {
+                            *node = (*name).to_owned();
+                        }
+                    }
+                    out.cards.push(copy);
+                }
+                Element::Resistor(r) => {
+                    if !self.weights.contains_key(r.nets[0].as_str()) {
+                        out.cards.push(card.clone());
+                    }
+                }
+                Element::Capacitor(c) => {
+                    let (a, b) = (c.nets[0].as_str(), c.nets[1].as_str());
+                    let (wa, wb) = (self.weights.get(a), self.weights.get(b));
+                    if wa.is_none() && wb.is_none() {
+                        out.cards.push(card.clone());
+                        continue;
+                    }
+                    let value = circuit_cards::number(&c.value, 0).map_err(|e| e.to_string())?;
+                    if a == b || value == 0. {
+                        continue;
+                    }
+                    for &(i, x) in wa.map_or(&[(a, 1.)][..], Vec::as_slice) {
+                        for &(j, y) in wb.map_or(&[(b, 1.)][..], Vec::as_slice) {
+                            if i != j {
+                                caps.entry((i.min(j), i.max(j)))
+                                    .or_default()
+                                    .push(value * (x * y));
+                            }
+                        }
+                    }
+                    if caps.len() > original.cards.len() {
+                        return Ok(original.clone());
+                    }
+                }
+            }
+        }
+        if out.cards.len() + self.resistors.len() + caps.len() >= original.cards.len() {
+            return Ok(original.clone());
+        }
+        // Avoid collisions even with nonconsecutive or mixed-case names.
+        let names: BTreeSet<_> = original
+            .cards
+            .iter()
+            .map(|c| c.name.to_ascii_lowercase())
+            .collect();
+        let mut serial = 0;
+        let mut add = |kind, a: &str, b: &str, value: f64| -> Result<(), String> {
+            let value = ledare_literals::float(value);
+            circuit_cards::number(&value, 0).map_err(|e| e.to_string())?;
+            let ideal = Box::new(Ideal {
+                nets: vec![a.to_owned(), b.to_owned()],
+                value,
+                ..Default::default()
+            });
+            let name = loop {
+                serial += 1;
+                let name = format!("{kind}{serial}");
+                if !names.contains(&name.to_ascii_lowercase()) {
+                    break name;
+                }
+            };
+            out.cards.push(Card {
+                name,
+                element: Some(if kind == 'R' {
+                    Element::Resistor(ideal)
+                } else {
+                    Element::Capacitor(ideal)
+                }),
+                ..Default::default()
+            });
+            Ok(())
+        };
+        for (a, b, r) in self.resistors {
+            add('R', a, b, r)?;
+        }
+        for ((a, b), mut terms) in caps {
+            terms.sort_unstable_by(f64::total_cmp);
+            add('C', a, b, terms.into_iter().sum())?;
+        }
+        Ok(out)
+    }
+}

@@ -1,0 +1,234 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Several passive realizations of one net's DC response. All node
+//! numbers refer to the original network. No new nodes are needed.
+
+use super::Method;
+use super::solve::{Factor, Group, Resistor, inverse};
+
+const BANDS: usize = 4;
+const MAX_GROUPS: usize = 24;
+
+pub(super) struct Fit {
+    /// Each device contact reconnects to its own group's representative.
+    pub terminals: Vec<(usize, usize)>,
+    pub resistors: Vec<Resistor>,
+    /// Distribute each end of a capacitor over these nodes.
+    pub weights: Vec<Vec<(usize, f64)>>,
+}
+
+fn average(group: &Group, values: &[f64]) -> f64 {
+    let sum: f64 = group.iter().map(|&(i, w)| values[i] * w as f64).sum();
+    sum / group.iter().map(|&(_, w)| w).sum::<usize>() as f64
+}
+
+// Partition by voltage under uniform current per contact. Equal drops
+// stay together, even across a wide plateau in a symmetric layout.
+fn bands(group: &Group, drop: &[f64], count: usize) -> Vec<Group> {
+    let (mut lo, mut hi) = (f64::INFINITY, 0_f64);
+    for &(i, _) in group {
+        lo = lo.min(drop[i]);
+        hi = hi.max(drop[i]);
+    }
+    if count < 2 || hi - lo <= 1e-10 * hi {
+        return vec![group.clone()];
+    }
+    let mut parts = vec![vec![]; count];
+    for &(i, w) in group {
+        let bin = ((drop[i] - lo) * count as f64 / (hi - lo)) as usize;
+        parts[bin.min(count - 1)].push((i, w));
+    }
+    parts.retain(|part| !part.is_empty());
+    parts
+}
+
+fn smaller(m: usize, n: usize) -> bool {
+    (1..=MAX_GROUPS).contains(&m) && (m + 1) * 10 < 9 * n
+}
+
+pub(super) fn fit(n: usize, edges: &[Resistor], groups: &[Group], method: Method) -> Option<Fit> {
+    if !smaller(groups.len(), n) {
+        return None;
+    }
+    let factor = Factor::new(n, edges)?;
+    let solve = |groups: &[Group]| {
+        groups
+            .iter()
+            .map(|g| factor.solve(g))
+            .collect::<Option<Vec<_>>>()
+    };
+    let drops = solve(groups)?;
+    if method == Method::Ladder && groups.len() == 1 {
+        return ladder(&groups[0], &drops[0]);
+    }
+    if matches!(method, Method::Bands | Method::Ladder) {
+        let split: Vec<_> = groups
+            .iter()
+            .zip(&drops)
+            .flat_map(|(g, v)| bands(g, v, BANDS.min(g.len() / 3)))
+            .collect();
+        if split.len() > groups.len()
+            && smaller(split.len(), n)
+            && let Some(v) = solve(&split)
+            && let Some(fit) = network(&split, &v, edges.len())
+        {
+            return Some(fit);
+        }
+    }
+    network(groups, &drops, edges.len())
+}
+
+// For a single group, preserve the mean voltage in each band under
+// the original excitation. Current in a segment is the fraction of
+// contacts at and beyond that band. Other excitations are unconstrained.
+fn ladder(group: &Group, drop: &[f64]) -> Option<Fit> {
+    let parts = bands(group, drop, BANDS);
+    if !smaller(parts.len(), drop.len()) {
+        return None;
+    }
+    let mut taps = vec![(0, 0.)];
+    let mut terminals = Vec::new();
+    let mut resistors = Vec::new();
+    let total: usize = group.iter().map(|&(_, w)| w).sum();
+    let mut remaining = total;
+    for part in parts {
+        let name = part[0].0;
+        let v = average(&part, drop);
+        let &(last, before) = taps.last()?;
+        let r = (v - before) * total as f64 / remaining as f64;
+        if r < magic_netlist::LEAST_OHMS || !r.is_finite() {
+            return None;
+        }
+        resistors.push((last, name, r));
+        taps.push((name, v));
+        for (i, w) in part {
+            terminals.push((i, name));
+            remaining -= w;
+        }
+    }
+    let weights = drop
+        .iter()
+        .map(|&v| {
+            let j = taps.partition_point(|&(_, t)| t < v);
+            if j == 0 {
+                Some(vec![(0, 1.)])
+            } else if j == taps.len() {
+                Some(vec![(taps[j - 1].0, 1.)])
+            } else {
+                let (a, lo) = taps[j - 1];
+                let (b, hi) = taps[j];
+                normalize([(a, (hi - v) / (hi - lo)), (b, (v - lo) / (hi - lo))])
+            }
+        })
+        .collect::<Option<_>>()?;
+    Some(Fit {
+        terminals,
+        resistors,
+        weights,
+    })
+}
+
+// An individual contact can lie outside the range of the group means.
+// Clip extrapolation only when distributing capacitance. Suppress tiny
+// shares to bound fill, then conserve the charge between logical nets.
+fn normalize(weights: impl IntoIterator<Item = (usize, f64)>) -> Option<Vec<(usize, f64)>> {
+    let mut kept: Vec<_> = weights.into_iter().filter(|&(_, f)| f >= 1e-6).collect();
+    let total: f64 = kept.iter().map(|&(_, f)| f).sum();
+    if !total.is_finite() || total <= 0. {
+        return None;
+    }
+    for (_, f) in &mut kept {
+        *f /= total;
+    }
+    Some(kept)
+}
+
+// For contact-current distributions Q and grounded conductance G, the
+// columns of drops are U = G^-1 Q. Z = Q' U takes group currents to
+// contact-weighted mean voltages. Its inverse must admit ordinary positive
+// resistors, a stronger requirement than positive definiteness.
+fn network(groups: &[Group], drops: &[Vec<f64>], original: usize) -> Option<Fit> {
+    let m = groups.len();
+    let z: Vec<Vec<f64>> = groups
+        .iter()
+        .map(|g| drops.iter().map(|v| average(g, v)).collect())
+        .collect();
+    let y = inverse(&z)?;
+    let names: Vec<_> = groups.iter().map(|g| g[0].0).collect();
+    let mut realized = vec![vec![0.; m]; m];
+    let mut resistors = Vec::new();
+    for i in 0..m {
+        // Column m denotes the reference. Reconstruct the admittance
+        // from the actual resistors, omitting numerical zeros.
+        for j in (i + 1)..=m {
+            let g = if j == m {
+                y[i].iter().sum()
+            } else {
+                -(y[i][j] + y[j][i]) * 0.5
+            };
+            let scale = if j == m {
+                y[i][i]
+            } else {
+                y[i][i].min(y[j][j])
+            };
+            if !g.is_finite() || g < -1e-12 * scale {
+                return None;
+            }
+            if g <= 1e-12 * scale {
+                continue;
+            }
+            let r = g.recip();
+            if r < magic_netlist::LEAST_OHMS || !r.is_finite() {
+                return None;
+            }
+            resistors.push((names[i], names.get(j).copied().unwrap_or(0), r));
+            realized[i][i] += g;
+            if j < m {
+                realized[j][j] += g;
+                realized[i][j] = -g;
+                realized[j][i] = -g;
+            }
+        }
+    }
+    if resistors.len() > original {
+        return None;
+    }
+    // A unit injection in each column must come back as the same
+    // injection on the realized network, including the zeros.
+    for (i, row) in realized.iter().enumerate() {
+        for (j, _) in z[0].iter().enumerate() {
+            let current: f64 = (0..m).map(|k| row[k] * z[k][j]).sum();
+            if !current.is_finite() || (current - f64::from(i == j)).abs() > 1e-9 {
+                return None;
+            }
+        }
+    }
+    let mut weights = Vec::new();
+    for (i, _) in drops[0].iter().enumerate() {
+        // Reconstruct a wire voltage from group voltages using U Y.
+        // The reference gets the remaining fraction.
+        let mut shares = Vec::with_capacity(m + 1);
+        let mut left = 1.;
+        for (j, row) in realized.iter().enumerate() {
+            let w: f64 = (0..m).map(|k| drops[k][i] * row[k]).sum();
+            if !w.is_finite() {
+                return None;
+            }
+            left -= w;
+            shares.push((names[j], w));
+        }
+        shares.push((0, left));
+        weights.push(normalize(shares)?);
+    }
+    let terminals = groups
+        .iter()
+        .zip(&names)
+        .flat_map(|(g, &name)| g.iter().map(move |&(i, _)| (i, name)))
+        .collect();
+    Some(Fit {
+        terminals,
+        resistors,
+        weights,
+    })
+}

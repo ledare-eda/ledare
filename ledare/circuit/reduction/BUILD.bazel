@@ -23,6 +23,11 @@ rust_library(
         "ports_tests.rs",
         "reduction.rs",
         "reduction_tests.rs",
+        "wiring.rs",
+        "wiring/emit.rs",
+        "wiring/fit.rs",
+        "wiring/solve.rs",
+        "wiring/tests.rs",
     ],
     crate_name = "rc_reduction",
     crate_root = "reduction.rs",
@@ -32,6 +37,7 @@ rust_library(
         "//ledare/circuit:cards_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:magic_netlist_rust",
+        "//ledare/circuit:net_names_rust",
     ],
 )
 
