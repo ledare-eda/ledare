@@ -395,10 +395,11 @@ alongside the default join. The default already omits it.
 
 ### Selecting joins on an existing route
 
-The short form works wherever one route supplies the net. In a strap declaration
-`gate` requests a join. In [`between_joins`](physical_interface_checks.md) it
-identifies an existing join on the named route. Suppose the left half of a row
-has one bias contact facing its gate strap.
+In declarative Stick both `contacts` and `gate` take their net from the route.
+In a strap declaration they request joins. In
+[`between_joins`](physical_interface_checks.md) they select existing joins on
+the named route. Suppose the left half of a row has one bias contact facing its
+gate strap.
 
 ```python
 # In straps
@@ -406,20 +407,30 @@ bridge := strap(net("ibias"), contacts(bias), gate(bias)),
 
 # In interface.ports
 expose(port("ibias"), between_joins(
-    bridge, gate(left(bias)), contact_set(left(bias), net("ibias")),
+    bridge, gate(left(bias)), contacts(left(bias)),
 )),
 ```
 
-Resolve the endpoint selections, including `inner` and `outer`, against the
-expanded stops of `bridge`. Its net supplies the net of `gate(left(bias))`.
-Check the explicit contact set and exposed port against that net. Changing the
-port cannot rebind the selection. Require exactly one continuous subrun between
-the selections. Report a missing stop or competing pairs. Reject construction
-options such as `cuts` and `no_end_pads` here.
+Both selections inherit `ibias` from `bridge`. An independent
+`contact_set(left(bias), net("ibias"))` can also supply the contact endpoint.
+Check its explicit net and the exposed port against the route. Changing the port
+cannot rebind either selection. Allow endpoint filters, including `inner` and
+`outer`. Reject `cuts`, `head_cuts`, `continues` and new join labels (`:=`)
+inside the selection.
 
-Test that the selection leaves the route, vias and cut choices unchanged. Also
-test a mirrored row, a second matching pair, a missing gate and an exposure on
-the wrong net.
+Require exactly one continuous path between the selections on the named route.
+Keep the endpoints and connecting pieces from
+[strap expansion](../../ledare/layout/stick/expansion/joins.rs), including
+facing pairs on a row strap and junctions on a diode strap. A list of stops
+along one line cannot describe every strap. Here the path is the direct drop to
+the gate. If the contact faces no gate, accept the drop to its junction and the
+bus from there to the selected gate when that path is unique. Exclude side
+branches and never follow another route on the same net. Report missing
+connections, competing endpoint pairs or multiple paths for one pair.
+
+Test both diode paths and a row strap with two separate links. Check that
+selection leaves the route, vias and cut choices unchanged. Also test a mirrored
+row, a second matching pair, a missing gate and an exposure on the wrong net.
 
 ## Language inventory
 
@@ -1087,11 +1098,16 @@ look. In the [planner](../../ledare/spec/runner/plan.rs) check the kind against
 the fixture's actual circuit before combining requests by path.
 
 Dispatch a `Pin` to `resolve_reading` and a `Net` to `resolve_probe` after
-checking schematic pin precedence. Apply the same rule when constructing a
-[fixture view](../../ledare/spec/runner/lookup.rs). Retire `reads_pin` as a way
-to choose the operation for authored probes. A dot cannot establish what the
-author asked to read. After resolution keep the existing measurement protocol
-and result keys.
+checking schematic pin precedence. Keep this
+[lookup](../../ledare/spec/runner/lookup.rs) typed for authored probes. After
+resolution keep the existing measurement protocol and result keys.
+
+The
+[Python fixture helper](../../ledare/spec/measurements/framework/decode_extension.rs)
+receives plain paths from already bound probes. Here use
+`sim_compile_reading::names_pin` on the fixture's circuit to recover the same
+dispatch. A dotted net whose spelling names no pin remains a net. Retire
+`reads_pin` for both paths.
 
 **A net in the extracted circuit.** Extraction can split a schematic wire into
 several nets joined by parasitic resistors. Consider a bias wire connected to
@@ -1136,12 +1152,14 @@ simulation or capture can supply its value.
    require both an unresolved schematic path and a target that uses extraction
    or splices child netlists. A stored binding cannot override these checks.
 3. The [runner](../../ledare/spec/runner/main.rs) can plan a preliminary round
-   on the schematic even for a postlayout look. Use the same schematic checks
-   before [lowering](../../ledare/spec/runner/lowered.rs) merges voltage
-   requests into saves. Never infer the target's extraction policy from that
-   round's `is_extracted`. Leave the existence of an extracted net to the
-   selected netlist or capture. A preliminary check must work without drawing
-   the block.
+   on the schematic even for a postlayout look. Pass the look target's
+   postlayout and child splicing settings from `ledare_look` through
+   [`spec_pool`](../../ledare/spec/simulation.bzl) to `spec_runner plan`,
+   including for the preliminary round. Use the same schematic checks before
+   [lowering](../../ledare/spec/runner/lowered.rs) merges voltage requests into
+   saves. Never infer the target's extraction policy from that round's
+   `is_extracted`. Leave the existence of an extracted net to the selected
+   netlist or capture. A preliminary check must work without drawing the block.
 4. For analysis plots send pins to readings and both kinds of internal nets to
    saves. Remove the [planner's fallback](../../ledare/spec/runner/plan.rs) from
    an unrecognised pin to a save. In
@@ -1151,14 +1169,21 @@ simulation or capture can supply its value.
    Keep existing labels, sorting and deduplication of resolved requests.
 5. Reading a stored test or a bias capture requests no new save. Require the
    corresponding binding and data under the
-   [existing rules](../looks.md#the-bias-point). A bias capture holds net
-   voltages. Reject a pin request even if the capture has a net with that
-   spelling. For a net, check the exact path after validating its kind. Thus
-   `keep_bias_point = True` can read `v(extracted_net("DUT/XX1.mid"))` if a
-   probe or save already bound that exact spelling. If only `DUT/X1/mid` is
-   bound, preserve the [capture reader's hint](../../ledare/spec/look/bias.rs)
-   where applicable, spelling the suggestion `v(net("DUT/X1/mid"))`. Defer this
-   check until the bindings are available.
+   [existing rules](../looks.md#the-bias-point). For `test` and `simulate`, a
+   bias capture holds net voltages. Reject a pin request even if the capture has
+   a net with that spelling. For a net, check the exact path after validating
+   its kind. Thus `keep_bias_point = True` can read
+   `v(extracted_net("DUT/XX1.mid"))` if a probe or save already bound that exact
+   spelling. If only `DUT/X1/mid` is bound, preserve the
+   [capture reader's hint](../../ledare/spec/look/bias.rs) where applicable,
+   spelling the suggestion `v(net("DUT/X1/mid"))`. Defer this check until the
+   bindings are available.
+6. For an `activity` query the
+   [electromigration entry](../../ledare/spec/look/activities.rs) can publish a
+   pin reading at its schematic net. Preserve this for both analysis plots and
+   bias captures. Select `Reading` for a pin and `Net` for a net by validated
+   kind, even when both share a path. Replace the spelling test `term.pin()` in
+   `activities::published`.
 
 Carry the reference kind with the operation and path from
 [vector expressions](../../ledare/spec/format/expression.rs) through path
@@ -1273,6 +1298,11 @@ is useful for design evaluation and must remain optional.
 - In a bench, an inline call and an altered call, probe a drain with a
   same-spelled net. Accept the pin and refuse the net with the pin suggestion.
   Include a valid internal net and reject `pin("DUT/tail")`.
+- Compare the runner's fixture view with the Python helper's for a dotted net
+  naming no pin and for a drain whose spelling also names a net.
+- Read a published pin voltage in an activity's plot and bias capture. Include a
+  net publication with the same spelling. Refuse that pin in the bias captures
+  of `test` and `simulate`.
 - Give conflicting look operands distinct column labels so a duplicate heading
   cannot mask the error. Check both orders and repeat inside computed columns.
 - Build the check, plan and tables independently. With matching stored data,
