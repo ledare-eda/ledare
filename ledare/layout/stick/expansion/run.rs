@@ -178,11 +178,12 @@ pub(super) struct SteppedSlots {
 pub(super) struct Made {
     pub name: String,
     pub stops: Vec<String>,
-    /// Text span of the join that produced each stop in `stops`.
-    pub stop_ranges: Vec<Span>,
-    /// Piece-name key of each stop in `stops` (the `Contact.name` for contact
-    /// and gate stops, or `<contact>.left_end`/`.right_end` for continued rails).
-    pub stop_keys: Vec<String>,
+    /// Text spans of every join that produced or shares each stop in `stops`.
+    pub stop_ranges: Vec<Vec<Span>>,
+    /// Piece-name keys of every join that produced or shares each stop in `stops`
+    /// (`Contact.name` for contact and gate stops, or `<contact>.left_end`/`.right_end`
+    /// for continued rails).
+    pub stop_keys: Vec<Vec<String>>,
     pub pieces: Vec<(String, String, String)>,
     /// Its straight runs, left to right, each its pieces' indices, as the
     /// lowering finds them ([`straight`]).
@@ -1153,6 +1154,10 @@ impl<'a> Expander<'a> {
         let mut stop_of: Vec<Option<Stop>> = vec![None; taken.len()];
         let mut refused: BTreeSet<u32> = BTreeSet::new();
         let mut vias: Vec<Option<String>> = vec![None; taken.len()];
+        // Additional `(contact_key, join_span)` contributors that share a stop's
+        // node (aligned opposite-row vias, shared capacitor-foot vias, duplicate
+        // axis-contact joins, and strap rail-landing join spans).
+        let mut shared_contributors: BTreeMap<String, (Vec<String>, Vec<Span>)> = BTreeMap::new();
         // Each contact that shares the via of one facing it comes after it.
         let order: Vec<usize> = (0..taken.len())
             .filter(|k| !shared.contains_key(k))
@@ -1245,6 +1250,9 @@ impl<'a> Expander<'a> {
                     // join's `cuts` names.
                     if let Some(via) = &vias[u] {
                         self.join_vias.entry(t.range).or_default().push(via.clone());
+                        let entry = shared_contributors.entry(via.clone()).or_default();
+                        entry.0.push(t.contact.name.clone());
+                        entry.1.push(t.range);
                     }
                     continue;
                 }
@@ -1399,6 +1407,9 @@ impl<'a> Expander<'a> {
                         // An aligned foot of another row's via, which is no
                         // stop of its own, as a shared contact's isn't.
                         Some(super::feet::FootVia::Shared(via)) => {
+                            let entry = shared_contributors.entry(via.clone()).or_default();
+                            entry.0.push(t.contact.name.clone());
+                            entry.1.push(t.range);
                             vias[k] = Some(via);
                             stop_of[k] = None;
                             continue;
@@ -1492,6 +1503,13 @@ impl<'a> Expander<'a> {
                 .map(|s| s.node.clone())
                 .or_else(|| vias[k].clone())
         };
+        for (t, u) in &twice {
+            if let Some(node) = node_of(*u) {
+                let entry = shared_contributors.entry(node).or_default();
+                entry.0.push(t.contact.name.clone());
+                entry.1.push(t.range);
+            }
+        }
         // What a join makes of each contact of its set, a point of the
         // symmetry statements: its via, or none where its node is its pin on
         // its own metal, which the rows place. A wire's join is a point of
@@ -1820,6 +1838,11 @@ impl<'a> Expander<'a> {
                             .entry(*join)
                             .or_default()
                             .push(stop.node.clone());
+                        shared_contributors
+                            .entry(stop.node.clone())
+                            .or_default()
+                            .1
+                            .push(*join);
                         let point = Point {
                             line: Line::Line(*rail),
                             place: Place::RailEnd(*rail, half),
@@ -2423,6 +2446,36 @@ impl<'a> Expander<'a> {
             );
             self.fail(self.variant.thing(*via).range, message);
         }
+        // Collect every stop's contributing keys and spans before continued
+        // rails rewrite `stop.node` to an end pin.
+        let stop_ranges: Vec<Vec<Span>> = stops
+            .iter()
+            .map(|s| {
+                let mut ranges = vec![s.range];
+                if let Some((_, extra)) = shared_contributors.get(&s.node) {
+                    for &r in extra {
+                        if !ranges.contains(&r) {
+                            ranges.push(r);
+                        }
+                    }
+                }
+                ranges
+            })
+            .collect();
+        let stop_keys: Vec<Vec<String>> = stops
+            .iter()
+            .map(|s| {
+                let mut keys = vec![s.key.clone()];
+                if let Some((extra, _)) = shared_contributors.get(&s.node) {
+                    for k in extra {
+                        if !k.is_empty() && !keys.contains(k) {
+                            keys.push(k.clone());
+                        }
+                    }
+                }
+                keys
+            })
+            .collect();
         // A continued rail's stop by its end pin, the left one where it
         // has one.
         for (i, stop) in stops.iter_mut().enumerate() {
@@ -2596,8 +2649,6 @@ impl<'a> Expander<'a> {
                 words: words.clone(),
             });
         }
-        let stop_ranges = stops.iter().map(|s| s.range).collect();
-        let stop_keys = stops.iter().map(|s| s.key.clone()).collect();
         Some(Made {
             stops: stops.into_iter().map(|s| s.node).collect(),
             stop_ranges,

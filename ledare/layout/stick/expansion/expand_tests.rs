@@ -9307,3 +9307,485 @@ fn designated_conductor_strip_sets_stick_midline_bound_line() {
         .expect_err("undesignated nonrectangular bend must be rejected by Stick midline");
     assert!(errs.join("\n").contains("undirected or bent"), "{errs:?}");
 }
+
+#[test]
+fn run_at_end_multi_piece_rail_matches_whole_run_export() {
+    let diagram = r#"layout(
+    interface = interface(
+        ports = [
+            port("vss", run_at_end(g1, "left")),
+            port("bias", p_bias),
+            port("inn", p_inn),
+            port("inp", p_inp),
+            port("mid", p_mid),
+            port("outn", p_outn),
+            port("outp", p_outp),
+            port("vdd", p_vdd),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                vss_col := column("vss", layer = "m3", to = ["top", "bottom"]),
+                left_end(g1, r1),
+                right_end(g1, r1),
+                p_bias := column("bias", layer = "m3", to = ["top", "bottom"]),
+                p_inn := column("inn", layer = "m3", to = ["top", "bottom"]),
+                p_inp := column("inp", layer = "m3", to = ["top", "bottom"]),
+                p_mid := column("mid", layer = "m3", to = ["top", "bottom"]),
+                p_outn := column("outn", layer = "m3", to = ["top", "bottom"]),
+                p_outp := column("outp", layer = "m3", to = ["top", "bottom"]),
+                p_vdd := column("vdd", layer = "m3", to = ["top", "bottom"]),
+            ],
+            rows = [
+                g1 := rail("vss", contacts(r1, "vss"), vss_col, to = ["left", "right"]),
+                r1 := row("M0", sd = "up"),
+            ],
+        ),
+    ],
+)
+"#;
+    let exp = expanded(diagram).unwrap_or_else(|e| panic!("multi-piece run_at_end failed: {e:?}"));
+    let graph = exp.graph.as_option().expect("graph");
+    let vss_exp = graph
+        .exports
+        .iter()
+        .find(|e| e.net == "vss")
+        .expect("vss export");
+    assert!(
+        vss_exp.run,
+        "multi-piece rail run_at_end must export the whole run (`run = true`)"
+    );
+    let iface = exp
+        .authored_interface
+        .as_option()
+        .expect("authored_interface");
+    let vss_port = iface
+        .ports
+        .iter()
+        .find(|p| p.name == "vss")
+        .expect("vss port");
+    let leaf = &vss_port.sites[0].leaves[0];
+    let Some(expansion_rust_proto::ledare::stick::authored_access_leaf::Kind::Segments(segs)) =
+        &leaf.kind
+    else {
+        panic!("expected AuthoredSegments for run_at_end(rail)");
+    };
+    assert!(
+        segs.expand_whole_run,
+        "AuthoredSegments must set expand_whole_run = true to match the whole-run export"
+    );
+    assert_eq!(segs.segments, vec![vss_exp.segment.clone()]);
+}
+
+#[test]
+fn between_joins_resolves_both_joins_sharing_a_via() {
+    let make_diagram = |endpoint: &str, label_bot: bool| {
+        let bot_join = if label_bot {
+            r#"g_bot := gate(r2, "bias")"#
+        } else {
+            r#"gate(r2, "bias")"#
+        };
+        format!(
+            r#"layout(
+    interface = interface(
+        ports = [
+            port("bias", between_joins(w_bias, c_bias, {endpoint})),
+            port("inn", p_inn),
+            port("inp", p_inp),
+            port("mid", p_mid),
+            port("outn", p_outn),
+            port("outp", p_outp),
+            port("vdd", p_vdd),
+            port("vss", p_vss),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                c_bias := column("bias", layer = "m3", to = ["top", "bottom"]),
+                left_end(g1, r1, r2),
+                right_end(g1, r1, r2),
+                p_inn := column("inn", layer = "m3", to = ["top", "bottom"]),
+                p_inp := column("inp", layer = "m3", to = ["top", "bottom"]),
+                p_mid := column("mid", layer = "m3", to = ["top", "bottom"]),
+                p_outn := column("outn", layer = "m3", to = ["top", "bottom"]),
+                p_outp := column("outp", layer = "m3", to = ["top", "bottom"]),
+                p_vdd := column("vdd", layer = "m3", to = ["top", "bottom"]),
+                p_vss := column("vss", layer = "m3", to = ["top", "bottom"]),
+            ],
+            rows = [
+                g1 := rail("vss"),
+                r1 := row("M0", sd = "up"),
+                t_b := track(
+                    w_bias := wire("bias", c_bias, gate(r1, "bias"), {bot_join}),
+                ),
+                r2 := row("MB", sd = "down"),
+            ],
+        ),
+    ],
+)
+"#
+        )
+    };
+    let segments_for = |ep: &str, label_bot: bool| -> Vec<String> {
+        let exp = expanded(&make_diagram(ep, label_bot))
+            .unwrap_or_else(|e| panic!("between_joins with endpoint `{ep}` failed: {e:?}"));
+        let iface = exp
+            .authored_interface
+            .as_option()
+            .expect("authored_interface");
+        let port = iface
+            .ports
+            .iter()
+            .find(|p| p.name == "bias")
+            .expect("bias port");
+        let Some(expansion_rust_proto::ledare::stick::authored_access_leaf::Kind::Segments(segs)) =
+            &port.sites[0].leaves[0].kind
+        else {
+            panic!("expected AuthoredSegments");
+        };
+        segs.segments.clone()
+    };
+
+    let via_top = segments_for(r#"gate(r1, "bias")"#, false);
+    let via_bot = segments_for(r#"gate(r2, "bias")"#, false);
+    let via_bot_label = segments_for("g_bot", true);
+    assert!(!via_top.is_empty());
+    assert_eq!(
+        via_bot, via_top,
+        "lower shared-via gate must match upper gate stop"
+    );
+    assert_eq!(
+        via_bot_label, via_top,
+        "lower shared-via join label must match upper gate stop"
+    );
+}
+
+#[test]
+fn straight_diode_strap_preserves_orientation_and_midline_while_bent_is_rejected() {
+    use physical_interface_rust_proto::ledare::Axis;
+
+    // 1. Single-piece straight diode strap on M3 (`d = outn, g = outn`):
+    //    preserves AXIS_VERTICAL in port access and supports `midline(...)` with `x = 0`,
+    //    rejecting `y = 0`.
+    let straight_diagram = r#"layout(
+    interface = interface(
+        ports = [
+            port("outn", d_strap),
+            port("bias", p_bias),
+            port("inn", p_inn),
+            port("inp", p_inp),
+            port("mid", p_mid),
+            port("outp", p_outp),
+            port("vdd", p_vdd),
+            port("vss", p_vss),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(vdd_r, load),
+                right_end(vdd_r, load),
+                p_bias := column("bias", layer = "m3", to = ["top", "bottom"]),
+                p_inn := column("inn", layer = "m3", to = ["top", "bottom"]),
+                p_inp := column("inp", layer = "m3", to = ["top", "bottom"]),
+                p_mid := column("mid", layer = "m3", to = ["top", "bottom"]),
+                p_outp := column("outp", layer = "m3", to = ["top", "bottom"]),
+                p_vdd := column("vdd", layer = "m3", to = ["top", "bottom"]),
+                p_vss := column("vss", layer = "m3", to = ["top", "bottom"]),
+            ],
+            rows = [
+                vdd_r := rail("vdd", contacts(load, "vdd")),
+                load := row("M3", sd = "up"),
+            ],
+            straps = [
+                d_strap := strap("outn", contacts(load, "outn"), gate(load, "outn")),
+            ],
+        ),
+    ],
+    statements = [
+        line_at(midline(d_strap), x = 0),
+    ],
+)
+"#;
+    let exp =
+        expanded(straight_diagram).unwrap_or_else(|e| panic!("straight diode strap failed: {e:?}"));
+    let iface = exp
+        .authored_interface
+        .as_option()
+        .expect("authored_interface");
+    let outn_port = iface
+        .ports
+        .iter()
+        .find(|p| p.name == "outn")
+        .expect("outn port");
+    let Some(expansion_rust_proto::ledare::stick::authored_access_leaf::Kind::Segments(segs)) =
+        &outn_port.sites[0].leaves[0].kind
+    else {
+        panic!("expected AuthoredSegments");
+    };
+    assert_eq!(segs.segments.len(), 1);
+    assert_eq!(
+        segs.straight_orientation.as_known(),
+        Some(Axis::AXIS_VERTICAL),
+        "single-piece diode strap must preserve vertical orientation"
+    );
+    assert_eq!(exp.bound_lines.len(), 1);
+    assert_eq!(
+        iface.line_positions[0].axis.as_known(),
+        Some(Axis::AXIS_VERTICAL)
+    );
+
+    let wrong_axis = straight_diagram.replace(
+        "line_at(midline(d_strap), x = 0),",
+        "line_at(midline(d_strap), y = 0),",
+    );
+    let errs_y = expanded(&wrong_axis).expect_err("vertical diode strap with y = 0 must fail");
+    let errs_y_text = errs_y.join("\n");
+    assert!(
+        (errs_y_text.contains("vertical") || errs_y_text.contains("AXIS_VERTICAL"))
+            && errs_y_text.contains("`x`"),
+        "{errs_y:?}"
+    );
+
+    // 2. Multi-piece bent diode strap (`M3 M4`, drain on M3 plus bus to M4 gate):
+    //    keeps AXIS_UNSPECIFIED in port access and is rejected by `midline(...)`.
+    let bent_access = straight_diagram
+        .replace(
+            r#"load := row("M3", sd = "up"),"#,
+            r#"load := row("M3 M4", sd = "up"),"#,
+        )
+        .replace("line_at(midline(d_strap), x = 0),", "");
+    let exp_bent =
+        expanded(&bent_access).unwrap_or_else(|e| panic!("bent diode strap access failed: {e:?}"));
+    let bent_iface = exp_bent
+        .authored_interface
+        .as_option()
+        .expect("authored_interface");
+    let bent_outn = bent_iface
+        .ports
+        .iter()
+        .find(|p| p.name == "outn")
+        .expect("outn port");
+    let Some(expansion_rust_proto::ledare::stick::authored_access_leaf::Kind::Segments(bent_segs)) =
+        &bent_outn.sites[0].leaves[0].kind
+    else {
+        panic!("expected AuthoredSegments");
+    };
+    assert!(
+        bent_segs.segments.len() > 1,
+        "expected multi-piece bent diode strap"
+    );
+    assert_eq!(
+        bent_segs.straight_orientation.as_known(),
+        Some(Axis::AXIS_UNSPECIFIED),
+        "bent diode strap must remain undirected"
+    );
+    let bent_midline = straight_diagram.replace(
+        r#"load := row("M3", sd = "up"),"#,
+        r#"load := row("M3 M4", sd = "up"),"#,
+    );
+    let errs_bent = expanded(&bent_midline).expect_err("bent diode strap midline must be rejected");
+    assert!(
+        errs_bent.join("\n").contains("single straight conductor"),
+        "{errs_bent:?}"
+    );
+}
+
+#[test]
+fn axis_mirror_y_uses_subcell_twice_axis_y_instead_of_arbitrary_landmark() {
+    use buffa::EnumValue;
+    use lowering_rust_proto::ledare::lowering::{bound_line, mirror_source};
+    use physical_interface_rust_proto::ledare::Axis;
+    use placed_rust_proto::ledare::rows::{PlacedInstance, PlacedLandmark};
+
+    let diagram = r#"def stage_sub():
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(c1, c2),
+                    right_end(c1, c2),
+                    vss_col := column("vss", to = ["top", "bottom"], pin = True),
+                ],
+                rows = [
+                    c1 := capacitors("C1", contacts = "right"),
+                    c2 := capacitors("C2", contacts = "right"),
+                ],
+                straps = [
+                    strap("outp", contacts(c1, "outp"), layer = "m5", pin = True),
+                    strap("outn", contacts(c2, "outn"), layer = "m5", pin = True),
+                    strap("vss", contacts(c1, "vss"), vss_col, layer = "m5"),
+                    strap("vss", contacts(c2, "vss"), vss_col, layer = "m5"),
+                ],
+                symmetry = [
+                    mirror_y(nets = {"outn": "outp"}),
+                ],
+            ),
+        ],
+    )
+
+layout(
+    interface = interface(
+        ports = [
+            port("bias", p_bias),
+            port("inn", p_inn),
+            port("inp", p_inp),
+            port("mid", p_mid),
+            port("outn", p_outn),
+            port("outp", p_outp),
+            port("vdd", p_vdd),
+            port("vss", p_vss),
+        ],
+        landmarks = {
+            "stage_axis": axis(my),
+        },
+    ),
+    frames = [
+        left := frame(
+            columns = [
+                left_end(stage),
+                right_end(stage),
+            ],
+            rows = [
+                stage := cells(stage_sub()),
+            ],
+            symmetry = [
+                my := mirror_y(axis = stage),
+            ],
+        ),
+        side := frame(
+            columns = [
+                left_end(r1),
+                right_end(r1),
+                p_bias := column("bias", layer = "m3", to = ["top", "bottom"]),
+                p_inn := column("inn", layer = "m3", to = ["top", "bottom"]),
+                p_inp := column("inp", layer = "m3", to = ["top", "bottom"]),
+                p_mid := column("mid", layer = "m3", to = ["top", "bottom"]),
+                p_outn := column("outn", layer = "m3", to = ["top", "bottom"]),
+                p_outp := column("outp", layer = "m3", to = ["top", "bottom"]),
+                p_vdd := column("vdd", layer = "m3", to = ["top", "bottom"]),
+                p_vss := column("vss", layer = "m3", to = ["top", "bottom"]),
+            ],
+            rows = [
+                r1 := row("M0", sd = "up"),
+            ],
+        ),
+    ],
+    align = "bottom",
+    statements = [
+        least_gap(left, side, 6000),
+        line_at(axis(my), y = 13050),
+    ],
+)
+"#;
+    let messages = |found: Vec<stick_frontend::Diagnostic>| -> Vec<String> {
+        found.into_iter().map(|d| d.message).collect()
+    };
+    let pool = Arc::new(DescriptorPool::decode(&runfile("EXPANSION_TEST_DESCRIPTORS")).unwrap());
+    let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
+    let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
+    let mut package = Package::decode_from_slice(&runfile("FIXTURE_CIRCUIT")).unwrap();
+    for module in &mut package.modules {
+        if module.name == package.top
+            && let Some(circuit_rust_proto::ledare::module::Body::Netlist(netlist)) =
+                &mut module.body
+        {
+            netlist
+                .devices
+                .retain(|d| matches!(d.name.as_str(), "C1" | "C2" | "M0"));
+            netlist.instances.clear();
+            netlist.intents.clear();
+        }
+    }
+    let circuit = package.encode_to_vec();
+    let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers)
+        .unwrap()
+        .without_port_pin_check();
+    let pdk = Pdk::new("gf180mcuD");
+    let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).unwrap();
+    let document = read(diagram, &schema).unwrap();
+    let parameters = DynamicMessage::new_by_name(pool.clone(), MESSAGE).unwrap();
+    let values = evaluate(&document, &parameters, pdk.clone()).unwrap();
+    let switches = switches(&document, &parameters, pdk);
+    let variant = resolve(&document, &switches, &values, &facts).unwrap();
+
+    // Synthesize placed rows with `stage` having `offset = 500`, `subcell_twice_axis_y = Some(27100)`
+    // (placed y = 13550 nm -> local_quarter_nm = 2 * 27100 - 4 * 500 = 52200), PLUS an unrelated
+    // horizontal landmark at a completely different height (`99999`) to prove it is ignored.
+    let mut rows = Rows::default();
+    rows.rows.push(placed_rust_proto::ledare::rows::Row {
+        name: "stage".into(),
+        frame: "left".into(),
+        offset: 500,
+        subcell_twice_axis_y: Some(27100),
+        placed_instances: vec![PlacedInstance {
+            instance: "stage_sub".into(),
+            checked: true,
+            landmarks: vec![PlacedLandmark {
+                name: "unrelated_h".into(),
+                axis: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                coordinate_quarter_nm: 99999,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    rows.rows.push(placed_rust_proto::ledare::rows::Row {
+        name: "r1".into(),
+        frame: "side".into(),
+        offset: 0,
+        ..Default::default()
+    });
+    for row_name in ["stage", "r1"] {
+        rows.objects.push(placed_rust_proto::ledare::rows::Object {
+            name: format!("row.{row_name}"),
+            row: row_name.into(),
+            role: EnumValue::from(Role::BOUND),
+            rect: buffa::MessageField::some(cell_rust_proto::ledare::Rect {
+                x0: 0,
+                y0: 0,
+                x1: 2000,
+                y1: 2000,
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+        rows.anchors.push(placed_rust_proto::ledare::rows::Anchor {
+            name: format!("row.{row_name}"),
+            row: row_name.into(),
+            ..Default::default()
+        });
+    }
+
+    let exp = super::expand_freeing(&variant, &rows, &facts, &super::Free::Nothing)
+        .map_err(messages)
+        .expect("mirror_y(axis = stage) must resolve via Row.subcell_twice_axis_y");
+    assert_eq!(exp.bound_lines.len(), 1);
+    let Some(bound_line::Source::Mirror(mirror)) = &exp.bound_lines[0].source else {
+        panic!("expected Mirror bound_line");
+    };
+    assert_eq!(mirror.sources.len(), 1);
+    let Some(mirror_source::Kind::Placed(pl)) = &mirror.sources[0].kind else {
+        panic!("expected MirrorSource::Placed");
+    };
+    assert_eq!(pl.row, "stage");
+    assert_eq!(pl.frame, "left");
+    assert_eq!(
+        pl.local_quarter_nm, 52200,
+        "local_quarter_nm must come from subcell_twice_axis_y (2*27100 - 4*500), never unrelated_h"
+    );
+
+    // Clearing `subcell_twice_axis_y` while leaving `unrelated_h` landmark present must fail:
+    // an arbitrary horizontal landmark must never supply `mirror_y(axis = stage)`.
+    rows.rows[0].subcell_twice_axis_y = None;
+    let errs = super::expand_freeing(&variant, &rows, &facts, &super::Free::Nothing)
+        .map_err(messages)
+        .expect_err("missing subcell_twice_axis_y must fail even when unrelated landmarks exist");
+    assert!(
+        errs.join("\n").contains("no checked axis source"),
+        "{errs:?}"
+    );
+}

@@ -709,3 +709,43 @@ fn only_and_without_reject_unkeyed_site_ref_and_accept_bare_pin_and_keyed_site()
     run(&checked_dac_inputs(&valid_keyed_src, false))
         .unwrap_or_else(|e| panic!("valid keyed site filter must succeed: {e:?}"));
 }
+
+#[test]
+fn rail_export_avoids_colliding_segment_name() {
+    // Naming an unrelated M3 segment `vdd.rail.pin` must not hijack `port("vdd", vdd_rail)`:
+    // the physical export must allocate a fresh M1 rail-pin terminal node on `vdd.rail`.
+    let src = "def layout():\n\
+        \x20\x20\x20\x20vdd_rail = rail(\"vdd\", \"vdd\")\n\
+        \x20\x20\x20\x20pmos_row = row(\"pmos\", \"M3\", sd = \"up\")\n\
+        \x20\x20\x20\x20place_rows([vdd_rail, pmos_row])\n\
+        \x20\x20\x20\x20b_top = boundary(\"b_top\", layer = \"m3\", side = \"top\")\n\
+        \x20\x20\x20\x20b_bot = boundary(\"b_bot\", layer = \"m3\", side = \"bottom\")\n\
+        \x20\x20\x20\x20segment(\"vdd.rail.pin\", b_bot, b_top, layer = \"m3\", direction = \"up\")\n\
+        \x20\x20\x20\x20return interface(\n\
+        \x20\x20\x20\x20\x20\x20\x20\x20ports = [\n\
+        \x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20port(\"vdd\", vdd_rail),\n\
+        \x20\x20\x20\x20\x20\x20\x20\x20],\n\
+        \x20\x20\x20\x20)\n";
+    let expanded = run(&crate::testing::inputs(src))
+        .unwrap_or_else(|e| panic!("rail export with colliding segment name must succeed: {e:?}"));
+    let graph = expanded.expanded.graph.as_option().expect("graph");
+    let vdd_exp = graph
+        .exports
+        .iter()
+        .find(|e| e.net == "vdd")
+        .expect("vdd export");
+    assert_ne!(
+        vdd_exp.segment, "vdd.rail.pin",
+        "rail export must not reuse the unrelated M3 segment named `vdd.rail.pin`"
+    );
+    let pin_node = graph.nodes.iter().find_map(|n| match &n.kind {
+        Some(graph_rust_proto::ledare::routing::node::Kind::Pin(p))
+            if p.name == vdd_exp.segment =>
+        {
+            Some(p)
+        }
+        _ => None,
+    });
+    let pin_node = pin_node.expect("exported rail pin must be a Pin node in graph.nodes");
+    assert_eq!(pin_node.source, "vdd.rail");
+}

@@ -2005,6 +2005,11 @@ mod rows_of_cells {
             let stages = found.rows.iter().find(|r| r.name == "stages").unwrap();
             let placed_twice = expected_twice + 2 * stages.offset;
             assert_eq!(
+                stages.subcell_twice_axis_y,
+                Some(placed_twice),
+                "angle={angle:?}: Row.subcell_twice_axis_y must record transformed placed axis"
+            );
+            assert_eq!(
                 rail.y0 + rail.y1,
                 placed_twice,
                 "angle={angle:?}: rail middle must match transformed subcell axis"

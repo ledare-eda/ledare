@@ -227,6 +227,10 @@ message Row {
   // transformed published landmarks and port-to-contact projections in
   // schematic/authored order. Empty for rows without checked child interfaces.
   repeated PlacedInstance placed_instances = 10;
+  // Twice the horizontal symmetry axis height (`2 * y`, in placed cell nm,
+  // including `Row.offset`) for a single-subcell row of cells whose subcell
+  // recorded `Geometry.twice_axis_y` and is not rotated by 90 or 270 degrees.
+  optional int64 subcell_twice_axis_y = 11;
 }
 
 // Transformed metadata for one placed checked child instance in a row of cells.

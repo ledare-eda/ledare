@@ -2289,12 +2289,45 @@ fn resolve_access_leaf(
                 }
             }
             // Ensure a pin node exists on the rail so lowering exports its physical pin.
-            let pin_name = format!("{row}.rail.pin");
-            if recorder.routing.named(&pin_name).is_none() {
-                let shape = rail_contact.shape.as_option().cloned().unwrap_or_default();
-                let rect = shape.rect.as_option().cloned().unwrap_or_default();
+            // Reuse an existing rail-pin terminal only if its identity matches; never
+            // collide with an unrelated routing object (such as a segment named `{row}.rail.pin`).
+            let shape = rail_contact.shape.as_option().cloned().unwrap_or_default();
+            let rect = shape.rect.as_option().cloned().unwrap_or_default();
+            let existing = recorder
+                .routing
+                .things
+                .iter()
+                .find(|thing| {
+                    matches!(
+                        &thing.kind,
+                        ThingKind::Terminal(t)
+                            if t.source == rail_pin_source
+                                && t.net == shape.net
+                                && t.layer == shape.layer
+                                && t.rect == rect
+                                && matches!(t.area, crate::things::Area::Off)
+                                && !t.cell
+                    )
+                })
+                .cloned();
+            let pin_name = if let Some(existing) = existing {
+                recorder.routing.write(std::slice::from_ref(&existing));
+                existing.name.clone()
+            } else {
+                let mut candidate = format!("{row}.rail.pin");
+                if recorder.routing.named(&candidate).is_some() {
+                    let mut suffix = 1usize;
+                    loop {
+                        let next = format!("{row}.rail.pin.{suffix}");
+                        if recorder.routing.named(&next).is_none() {
+                            candidate = next;
+                            break;
+                        }
+                        suffix += 1;
+                    }
+                }
                 let t = recorder.routing.make(
-                    pin_name.clone(),
+                    candidate.clone(),
                     place,
                     format!("the rail pin of `{row}`"),
                     ThingKind::Terminal(crate::things::Terminal {
@@ -2309,7 +2342,8 @@ fn resolve_access_leaf(
                     }),
                 );
                 recorder.routing.write(std::slice::from_ref(&t));
-            }
+                candidate
+            };
             recorder.routing.graph.exports.push(Export {
                 net: port_name.to_string(),
                 segment: pin_name,

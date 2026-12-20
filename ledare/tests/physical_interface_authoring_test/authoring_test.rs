@@ -373,3 +373,142 @@ fn three_stop_column_between_joins_and_whole_preserve_physical_pins_gds_labels_a
         assert_eq!(whole_y.sites.len(), 1);
     }
 }
+
+fn net_pins_of(block: &str, pdk: &str, net: &str) -> Vec<(String, i64, i64, i64, i64)> {
+    let lib: Library = read_proto(&format!(
+        "{}_{}_CELLS",
+        block.to_uppercase(),
+        pdk.to_uppercase()
+    ));
+    let top = lib
+        .cells
+        .iter()
+        .find_map(|c| match (&c.body, c.name == lib.top) {
+            (Some(cell::Body::Geometry(g)), true) => Some(g),
+            _ => None,
+        })
+        .expect("top cell geometry");
+    top.pins
+        .iter()
+        .filter(|p| p.net == net)
+        .map(|p| {
+            let r = p.rect.as_option().expect("pin rect");
+            (p.layer.clone(), r.x0, r.y0, r.x1, r.y1)
+        })
+        .collect()
+}
+
+#[test]
+fn multi_piece_rail_run_at_end_and_shared_via_between_joins_publish_full_geometry_on_both_pdks() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let (iface, _, _) = load_published("inv_stick_selectors", pdk);
+
+        // 1. `run_at_end(vdd, "left")` over a 2-piece tap-rail extension must publish
+        //    the exact full physical pin rectangle (no truncation at the rail end).
+        let vdd_pins = net_pins_of("inv_stick_selectors", pdk, "vdd");
+        assert_eq!(
+            vdd_pins.len(),
+            1,
+            "{pdk}: expected one exported vdd rail-extension pin"
+        );
+        let (ref pin_layer, px0, py0, px1, py1) = vdd_pins[0];
+        assert_eq!(pin_layer, "m1", "{pdk}: vdd tap-rail extension must be m1");
+        let vdd_port = iface.ports.iter().find(|p| p.name == "vdd").expect("vdd");
+        assert_eq!(vdd_port.sites.len(), 1);
+        let site = &vdd_port.sites[0];
+        assert_eq!(site.layer, "m1");
+        let region = physical_interface::Region::from_proto_normalized(
+            site.region.as_option().expect("vdd site region"),
+        )
+        .expect("valid vdd region");
+        let bounds = region.bounds().expect("non-empty bounds");
+        assert_eq!(
+            (bounds.x0, bounds.y0, bounds.x1, bounds.y1),
+            (px0, py0, px1, py1),
+            "{pdk}: run_at_end(vdd, \"left\") site must match the full exported pin width without truncation"
+        );
+
+        // 2. `between_joins(w_input, a_pin, gate(nmos, "a"))` resolves the shared gate via
+        //    even though `gate(pmos, "a")` is the primary owner of the via stop.
+        let a_port = iface.ports.iter().find(|p| p.name == "a").expect("a");
+        assert_eq!(a_port.sites.len(), 1);
+        assert_eq!(
+            a_port.sites[0].straight_orientation.as_known(),
+            Some(Axis::AXIS_HORIZONTAL),
+            "{pdk}: horizontal input subrun must preserve horizontal orientation"
+        );
+    }
+}
+
+#[test]
+fn procedural_rail_export_ignores_colliding_m3_segment_name_on_both_pdks() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let (iface, _, _) = load_published("inv_script_rail_collision", pdk);
+        let vdd_pins = net_pins_of("inv_script_rail_collision", pdk, "vdd");
+        assert!(
+            !vdd_pins.is_empty(),
+            "{pdk}: expected exported physical vdd pin"
+        );
+        for (layer, ..) in &vdd_pins {
+            assert_eq!(
+                layer, "m1",
+                "{pdk}: physical vdd pin must stay on m1 rail, never redirected to m3 segment `vdd.rail.pin`"
+            );
+        }
+        let vdd_port = iface.ports.iter().find(|p| p.name == "vdd").expect("vdd");
+        assert_eq!(vdd_port.sites.len(), 1);
+        assert_eq!(vdd_port.sites[0].layer, "m1");
+        assert_eq!(
+            vdd_port.sites[0].straight_orientation.as_known(),
+            Some(Axis::AXIS_HORIZONTAL)
+        );
+    }
+}
+
+#[test]
+fn straight_diode_strap_publishes_vertical_orientation_and_midline_position_on_both_pdks() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let (iface, _, _) = load_published("diode_strap", pdk);
+        let ibias = iface
+            .ports
+            .iter()
+            .find(|p| p.name == "ibias")
+            .expect("ibias");
+        assert_eq!(ibias.sites.len(), 1);
+        assert_eq!(ibias.sites[0].layer, "m1");
+        assert_eq!(
+            ibias.sites[0].straight_orientation.as_known(),
+            Some(Axis::AXIS_VERTICAL),
+            "{pdk}: straight single-piece diode strap must preserve vertical orientation"
+        );
+        let bias_x = iface
+            .landmarks
+            .iter()
+            .find(|l| l.name == "bias_x")
+            .expect("bias_x landmark");
+        assert_eq!(bias_x.axis.as_known(), Some(Axis::AXIS_VERTICAL));
+        assert_eq!(
+            bias_x.coordinate_quarter_nm, 0,
+            "{pdk}: line_at(midline(bias_link), x = 0) must hold exactly"
+        );
+    }
+}
+
+#[test]
+fn private_subcell_mirror_y_axis_resolves_and_positions_from_twice_axis_y_on_both_pdks() {
+    let expected = [("gf180mcuD", 16200_i64), ("sky130A", 5880_i64)];
+    for (pdk, y_nm) in expected {
+        let (iface, _, _) = load_published("subcell_axis", pdk);
+        let stage_axis = iface
+            .landmarks
+            .iter()
+            .find(|l| l.name == "stage_axis")
+            .expect("stage_axis landmark");
+        assert_eq!(stage_axis.axis.as_known(), Some(Axis::AXIS_HORIZONTAL));
+        assert_eq!(
+            stage_axis.coordinate_quarter_nm,
+            4 * y_nm,
+            "{pdk}: axis(my) must match the private subcell's checked twice_axis_y height"
+        );
+    }
+}

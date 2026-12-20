@@ -1347,6 +1347,7 @@ fn placed_message(p: &Placement) -> message::Placed {
                         ..Default::default()
                     })
                     .collect(),
+                subcell_twice_axis_y: r.subcell_twice_axis_y,
                 ..Default::default()
             })
             .collect(),
