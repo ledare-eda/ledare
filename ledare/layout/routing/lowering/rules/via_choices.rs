@@ -1039,6 +1039,21 @@ pub fn free_axis(
     wire_axis(graph, nodes, &vias).and_then(axis_word)
 }
 
+/// The wire and line axes of a surviving cut choice's `vias` and `cuts` on
+/// `graph` (`choice_axes`), matching [`choices_of_cuts`].
+pub fn choice_axes(
+    tech: &Tech,
+    graph: &Graph,
+    nodes: &Ordered<String, Node>,
+    pins: &Ordered<String, Shape>,
+    vias: &[String],
+    cuts: &BTreeSet<String>,
+) -> Result<(Option<String>, Option<String>), Error> {
+    let wire = wire_axis(graph, nodes, vias).and_then(axis_word);
+    let line = line_axis(tech, graph, nodes, pins, vias, cuts)?.and_then(axis_word);
+    Ok((wire, line))
+}
+
 /// The axis that the wires of `vias`, a group's, all run along, as the
 /// graph states them, those that end at each via or at the point where it
 /// stands: x or y, or None where they run along both or none.

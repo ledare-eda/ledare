@@ -1004,3 +1004,129 @@ fn a_geometric_array_order_reaches_the_grid_boundary_before_the_gap_message() {
         }
     }
 }
+
+#[test]
+fn mixed_single_column_and_rectangular_arrays_are_selected_as_blocks() {
+    let tech = tech();
+    // 3x4 (12 cuts) + 1x4 (4 cuts) = 16 cuts: single-column multi-cut arrays
+    // must join multi-via block discovery so the solver enforces past-reach
+    // separation instead of tripping the post-solve cluster fault.
+    let mut routed = footprints("wide", grid(0, 0, 3, 4, SPACE));
+    routed.extend(footprints("slim", grid(0, 0, 1, 4, SPACE)));
+    let mut c = Constraints::new(tech.grid(), &[], metric::Native);
+    let found = array_rule(&tech, &mut c, &routed, &[]).unwrap();
+    assert_eq!(
+        found.pairs,
+        BTreeSet::from([(LAYER.into(), BTreeSet::from(["slim".into(), "wide".into()]),)])
+    );
+
+    // Non-square 3x5 (15 cuts) next to a 1-cut via reaches 16 cuts and
+    // array_extent_nm on both axes, so Rule 1 selects it against any via;
+    // 3x4 (12 cuts) + 1-cut via stays at most 14 < 16 and is not selected.
+    let mut tall = footprints("tall", grid(0, 0, 3, 5, SPACE));
+    tall.extend(one("single"));
+    let mut c = Constraints::new(tech.grid(), &[], metric::Native);
+    let found_tall = array_rule(&tech, &mut c, &tall, &[]).unwrap();
+    assert_eq!(
+        found_tall.pairs,
+        BTreeSet::from([(
+            LAYER.into(),
+            BTreeSet::from(["single".into(), "tall".into()]),
+        )])
+    );
+
+    let mut short = footprints("short", grid(0, 0, 3, 4, SPACE));
+    short.extend(one("single"));
+    let mut c = Constraints::new(tech.grid(), &[], metric::Native);
+    let found_short = array_rule(&tech, &mut c, &short, &[]).unwrap();
+    assert!(found_short.pairs.is_empty(), "{:?}", found_short.pairs);
+}
+
+#[test]
+fn mixed_block_component_near_completion_with_single_cut_is_selected() {
+    let tech = tech();
+    // 3x4 (12 cuts) + 1x3 (3 cuts) = 15 block cuts; adding a reachable 1-cut
+    // via completes a 16-cut cluster. Near-completion discovery must hold both
+    // the internal block edge and the neighbor edge.
+    let mut routed = footprints("wide", grid(0, 0, 3, 4, SPACE));
+    routed.extend(footprints("mid", grid(0, 0, 1, 3, SPACE)));
+    routed.extend(one("single"));
+    // Keep `wide` (right edge +1300) and `single` (grown left edge -390) > 405
+    // apart so `mid` (width 260) is the sole bridge between them.
+    let mut c = Constraints::new(tech.grid(), &[], metric::Native);
+    c.add("wide.x", "mid.x", 1650, "w-m", &[], "").unwrap();
+    c.add("mid.x", "wide.x", -1700, "m-w", &[], "").unwrap();
+    c.add("mid.x", "single.x", 700, "m-s", &[], "").unwrap();
+    c.add("single.x", "mid.x", -750, "s-m", &[], "").unwrap();
+    let found = array_rule(&tech, &mut c, &routed, &[]).unwrap();
+    assert_eq!(
+        found.pairs,
+        BTreeSet::from([
+            (LAYER.into(), BTreeSet::from(["mid".into(), "wide".into()])),
+            (
+                LAYER.into(),
+                BTreeSet::from(["mid".into(), "single".into()])
+            ),
+        ]),
+        "3x4 + 1x3 + 1x1 component must hold both internal and neighbor pairs: {:?}",
+        found.pairs
+    );
+
+    // Without the single-cut neighbor, 3x4 + 1x3 = 15 < 16 is not held.
+    let mut blocks_only = footprints("wide", grid(0, 0, 3, 4, SPACE));
+    blocks_only.extend(footprints("mid", grid(0, 0, 1, 3, SPACE)));
+    let mut c = Constraints::new(tech.grid(), &[], metric::Native);
+    let found_only = array_rule(&tech, &mut c, &blocks_only, &[]).unwrap();
+    assert!(
+        found_only.pairs.is_empty(),
+        "15 cuts with no neighbor must not be held: {:?}",
+        found_only.pairs
+    );
+}
+
+#[test]
+fn single_cut_bridging_two_blocks_is_selected_when_within_bridge_reach() {
+    let tech = tech();
+    // Positive: 3x4 (12) — 1x1 (bridge) — 1x3 (3) where `wide` and `mid` are
+    // separated past `reach` (405) so `bridge` is the sole link between them,
+    // yet within `2 * reach + span(bridge)` so `bridge` can touch both.
+    let mut routed = footprints("wide", grid(0, 0, 3, 4, SPACE));
+    routed.extend(one("bridge"));
+    routed.extend(footprints("mid", grid(0, 0, 1, 3, SPACE)));
+    let mut c = Constraints::new(tech.grid(), &[], metric::Native);
+    // wide right edge = 1300; bridge grown box = [bridge.x - 390, bridge.x + 390];
+    // place bridge.x = 1890 (left grown 1500, gap 200 <= 400; right grown 2280)
+    // and mid.x = 2420 (gap from wide = 1120 > 405, gap from bridge right = 140 <= 400).
+    hold(&mut c, "wide", 0);
+    hold(&mut c, "bridge", 1890);
+    hold(&mut c, "mid", 2420);
+    let found = array_rule(&tech, &mut c, &routed, &[]).unwrap();
+    assert_eq!(
+        found.pairs,
+        BTreeSet::from([
+            (
+                LAYER.into(),
+                BTreeSet::from(["bridge".into(), "wide".into()])
+            ),
+            (
+                LAYER.into(),
+                BTreeSet::from(["bridge".into(), "mid".into()])
+            ),
+        ]),
+        "single cut bridging 3x4 and 1x3 must hold both bridge pairs: {:?}",
+        found.pairs
+    );
+
+    // Negative: `wide` and `mid` proven past `2 * reach + span(bridge) + grid`
+    // (2*400 + 780 + 5 = 1585) with an unconstrained `bridge` must NOT be
+    // bridged into a false cluster.
+    let mut c_far = Constraints::new(tech.grid(), &[], metric::Native);
+    hold(&mut c_far, "wide", 0);
+    hold(&mut c_far, "mid", 3000);
+    let found_far = array_rule(&tech, &mut c_far, &routed, &[]).unwrap();
+    assert!(
+        found_far.pairs.is_empty(),
+        "distant blocks must not be falsely bridged by a floating single cut: {:?}",
+        found_far.pairs
+    );
+}

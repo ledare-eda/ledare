@@ -827,21 +827,23 @@ on a layer that the width sizes, is the largest array of cuts whose pads fit in
 the square of the narrowest of them (`primitives.via` with `regions`), less the
 enclosures; a rail that the via lands on, a tap row's or a cell's rail pin,
 holds it within its metal both ways, across it and along it, as a short pin
-needs, and the track that a landing stands on bounds it across. An array as long
-both ways as a cut's `array_cuts` keeps its cuts the cut's `array_space_nm`
-apart (GF180MCU's V\*.2b, 0.36 um in a 4 x 4 array or more). Where the cuts of
-several vias, together, would be such an array under its space, as the PDK's
-decks read cuts within a reach of each other (`array_reach_nm`, 0.40 um on
-gf180mcuD) as one, from an extent (`array_extent_nm`), as two landings' arrays
-on neighbouring rails or four small landings in a square, the lowering keeps
-them apart, the vias that can make one selected in the lowering's discovery
-problem, and so it keeps a via apart from the cuts drawn before the routing, a
-child's or an earlier lowering's, that it could make one with; a field or a
-stagger of single cuts is outside the rule, and the lowering refuses any drawn
-array under its space that the rule didn't hold, naming its vias. A via that a
-segment of its layer's least width meets there, such as a contact's escape, has
-no array at that layer: the rows' metal sets it, as many cuts as fit within it
-and the segment that the via joins (see
+needs, as does an unmatched terminal pin of a row of cells or a passive row
+(such as a child's wide column pin) where at least two cuts fit within its metal
+and the stated wires' width, and the track that a landing stands on bounds it
+across. An array as long both ways as a cut's `array_cuts` keeps its cuts the
+cut's `array_space_nm` apart (GF180MCU's V\*.2b, 0.36 um in a 4 x 4 array or
+more). Where the cuts of several vias, together, would be such an array under
+its space, as the PDK's decks read cuts within a reach of each other
+(`array_reach_nm`, 0.40 um on gf180mcuD) as one, from an extent
+(`array_extent_nm`), as two landings' arrays on neighbouring rails or four small
+landings in a square, the lowering keeps them apart, the vias that can make one
+selected in the lowering's discovery problem, and so it keeps a via apart from
+the cuts drawn before the routing, a child's or an earlier lowering's, that it
+could make one with; a field or a stagger of single cuts is outside the rule,
+and the lowering refuses any drawn array under its space that the rule didn't
+hold, naming its vias. A via that a segment of its layer's least width meets
+there, such as a contact's escape, has no array at that layer: the rows' metal
+sets it, as many cuts as fit within it and the segment that the via joins (see
 [The graph's things](#the-graphs-things)). Nor has a cut to a metal that
 `layers=` leaves out, the via's own pad there one cut's, as the net stays narrow
 there. A via that no segment of a stated width meets has no array, as before
@@ -878,9 +880,10 @@ conflict's lines say what the widths make of their items: a segment's width
 (`at the end of a wire 1.5 um wide by ...`) or its arrays' pads
 (`its cuts arrays, its pads up to 1.5 um across by ...`), and, where widths are
 stated, how tall a rail is (`native.mid.rail 0.33 um tall`, and a landing's pin
-window `in a rail 0.33 um tall`), as a rail's height is native placement's, or
-how wide a cell's rail pin that stands upright is (`0.34 um wide`), as its width
-is the child's.
+window `in a rail 0.33 um tall`), as a rail's height is native placement's, how
+wide a cell's rail pin that stands upright is (`0.34 um wide`), as its width is
+the child's, or the size of a non-rail pin that holds an array
+(`in a pin 2.5 by 3 um`).
 
 The lowering refuses a width without a unique name, of no net, of a net that
 nothing in the graph, its pins or what is drawn before it has, of a net that

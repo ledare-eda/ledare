@@ -15,7 +15,7 @@
 //! that its budget sums in order (proposals/done/lowering_in_rust.md,
 //! "Exactness").
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use constraints::Constraints;
 use exact::{Ordered, floor_div, floor_div_wide};
@@ -532,6 +532,81 @@ pub fn tight(cuts: &[Footprint], space: i64) -> bool {
     })
 }
 
+/// How many distinct cut positions `fs` span on the shorter axis.
+pub fn extent(fs: &[Footprint]) -> usize {
+    let across: BTreeSet<(&str, i128)> = fs
+        .iter()
+        .map(|f| (f.x0.variable.as_str(), f.x0.offset))
+        .collect();
+    let up: BTreeSet<(&str, i128)> = fs
+        .iter()
+        .map(|f| (f.y0.variable.as_str(), f.y0.offset))
+        .collect();
+    across.len().min(up.len())
+}
+
+/// Whether `fs`, a via's cuts or a drawn-before-routing cut group on an
+/// arrayed layer, participates in multi-via array-cluster discovery (`is_block`):
+/// any multi-cut array (including single-column or single-row arrays such as
+/// `1 x 4` on a narrow terminal pin under a wide wire), while excluding
+/// single-cut and open cut-choice vias (which carry one footprint before the
+/// solve).
+pub fn is_block(fs: &[Footprint]) -> bool {
+    fs.len() >= 2
+}
+
+/// Whether `fs`, a routed via's fixed cuts on `cut`'s layer, can form or
+/// complete an array by itself or with a single neighboring 1-cut or 2-cut via
+/// (`is_array`): an `n x n` block, or a non-square multi-cut array (such as
+/// `3 x 5`, `3 x 6`, `2 x 7`, or `2 x 8` on GF180MCU) that is within two cuts
+/// and one 2-cut neighbor's reach of `n * n` cuts and `array_extent_nm` on
+/// both axes.
+fn is_array(fs: &[Footprint], cut: &Cut) -> bool {
+    if !is_block(fs) {
+        return false;
+    }
+    let n = i128::from(cut.array_cuts);
+    if extent(fs) as i128 >= n {
+        return true;
+    }
+    let count = fs.len() as i128;
+    if count + 2 < n * n {
+        return false;
+    }
+    let low = |e: fn(&Footprint) -> i128| fs.iter().map(e).min().expect("cuts");
+    let high = |e: fn(&Footprint) -> i128| fs.iter().map(e).max().expect("cuts");
+    let w = high(|g| g.x1.offset) - low(|g| g.x0.offset);
+    let h = high(|g| g.y1.offset) - low(|g| g.y0.offset);
+    let max_neighbor =
+        i128::from(cut.array_reach_nm) + 2 * i128::from(cut.size_nm) + i128::from(cut.space_nm);
+    let need = i128::from(cut.array_extent_nm);
+    w.max(h) >= need && w.min(h) + max_neighbor >= need
+}
+
+/// [`is_array`] for callers holding `tech` and the arrayed cut `layer` name.
+pub fn is_array_on(tech: &Tech, layer: &str, fs: &[Footprint]) -> bool {
+    is_array(fs, cut_of(tech, layer))
+}
+
+/// Whether a drawn-before-routing cut group `rects` already forms an array as
+/// the decks read it (`read`), or is a non-square cut group that a single
+/// neighboring 1-cut or 2-cut routed via can complete into one.
+fn drawn_is_array(rects: &[Rect], cut: &Cut) -> Result<bool, Error> {
+    if !read(rects, cut)?.arrays.is_empty() {
+        return Ok(true);
+    }
+    let n = i128::from(cut.array_cuts);
+    if rects.len() < 2 || (rects.len() as i128) + 2 < n * n {
+        return Ok(false);
+    }
+    let all: Vec<usize> = (0..rects.len()).collect();
+    let (w, h) = spans(rects, &all);
+    let max_neighbor =
+        i128::from(cut.array_reach_nm) + 2 * i128::from(cut.size_nm) + i128::from(cut.space_nm);
+    let need = i128::from(cut.array_extent_nm);
+    Ok(w.max(h) >= need && w.min(h) + max_neighbor >= need)
+}
+
 /// One group of cuts drawn before the routing on an arrayed cut layer
 /// (`DrawnGroup`), moving together with one row and frame: its cut footprints,
 /// its placed holders, whether its own cuts already form an array, and whether
@@ -572,7 +647,7 @@ pub fn drawn_groups(
             out.push(DrawnGroup {
                 footprints: found.iter().map(|(f, _)| f.clone()).collect(),
                 holders: found.iter().map(|(f, _)| f.owner.clone()).collect(),
-                is_array: !read(&grects, cut)?.arrays.is_empty(),
+                is_array: drawn_is_array(&grects, cut)?,
                 crowded: crowded(&grects, cut)?,
             });
         }
@@ -596,18 +671,6 @@ fn arrays_near<S: Solver + Clone>(
 ) -> Result<BTreeSet<BTreeSet<String>>, Error> {
     let n = i128::from(cut.array_cuts);
     let reach = cut.array_reach_nm;
-    // How many cuts it has, across or up, the fewer.
-    let extent = |fs: &[Footprint]| {
-        let across: BTreeSet<(&str, i128)> = fs
-            .iter()
-            .map(|f| (f.x0.variable.as_str(), f.x0.offset))
-            .collect();
-        let up: BTreeSet<(&str, i128)> = fs
-            .iter()
-            .map(|f| (f.y0.variable.as_str(), f.y0.offset))
-            .collect();
-        across.len().min(up.len())
-    };
     // Its cuts' box, a single cut's grown to two along either axis, as
     // every room's, but of cuts drawn before the routing.
     let boxed = |v: &str, fs: &[Footprint]| {
@@ -632,14 +695,13 @@ fn arrays_near<S: Solver + Clone>(
     };
     let blocks: BTreeSet<&String> = vias
         .iter()
-        .filter(|(_, fs)| extent(fs) >= 2)
+        .filter(|(_, fs)| is_block(fs))
         .map(|(v, _)| v)
         .collect();
     let mut arrays: BTreeSet<String> = blocks
         .iter()
         .filter(|v| {
-            drawn.get(v.as_str()).is_none()
-                && extent(vias.get(v.as_str()).expect("a via")) as i128 >= n
+            drawn.get(v.as_str()).is_none() && is_array(vias.get(v.as_str()).expect("a via"), cut)
         })
         .map(|v| (*v).clone())
         .collect();
@@ -682,13 +744,214 @@ fn arrays_near<S: Solver + Clone>(
         parent[rb] = ra;
     }
     let mut count: HashMap<usize, i128> = HashMap::new();
+    let mut comp_members: Ordered<usize, Vec<usize>> = Ordered::new();
     for (i, v) in small.iter().enumerate() {
         let r = root(&mut parent, i);
         *count.entry(r).or_default() += vias.get(v.as_str()).expect("a via").len() as i128;
+        comp_members.setdefault(r, Vec::new).push(i);
     }
+    let threshold = n * n;
+    let mut held_comps: HashSet<usize> = HashSet::new();
+    for (&r, &total) in &count {
+        if total >= threshold {
+            held_comps.insert(r);
+        }
+    }
+    // Bridge and near-completion discovery on multi-cut block components:
+    // - A non-block via `nb` adjacent to two blocks `bi, bj` whose boxes can
+    //   stand within `2 * reach + span(nb) + grid` can physically bridge their
+    //   block components into one mixed-array cluster (e.g., `3x4 + 1x1 + 1x3`
+    //   = 16 cuts on GF180).
+    // - Any bridged component whose block cuts + bridge capacity reach
+    //   `n * n`, or stand within 2 cuts of `n * n` with reachable non-bridge
+    //   neighbors supplying the rest (e.g., `3x4 + 1x3 + 1x1`), holds its
+    //   internal block pairs, bridge pairs, and completing neighbor pairs.
+    let non_blocks: Vec<&String> = vias
+        .iter()
+        .filter(|(_, fs)| !is_block(fs))
+        .map(|(v, _)| v)
+        .collect();
+    let total_all_blocks: i128 = count.values().sum();
+    let can_bridge = comp_members.len() >= 2
+        && total_all_blocks + 2 * i128::try_from(comp_members.len() - 1).expect("a count") + 2
+            >= threshold;
+    let can_near = count
+        .values()
+        .any(|&total| total < threshold && total + 2 >= threshold);
+    if !non_blocks.is_empty() && (can_bridge || can_near) {
+        let nb_cap = |nb: &String| -> i128 {
+            if drawn.get(nb.as_str()).is_some() {
+                vias.get(nb.as_str()).expect("a via").len() as i128
+            } else {
+                2
+            }
+        };
+        if !can_bridge {
+            for (r, members) in comp_members.iter() {
+                let total = count[r];
+                if total >= threshold || total + 2 < threshold {
+                    continue;
+                }
+                let mut extra_edges: Vec<(&String, &String)> = Vec::new();
+                let mut extra_cap: i128 = 0;
+                for &nb in &non_blocks {
+                    let mut hit = false;
+                    for &mi in members {
+                        if near(constraints, small[mi], nb)? {
+                            extra_edges.push((small[mi], nb));
+                            hit = true;
+                        }
+                    }
+                    if hit {
+                        extra_cap += nb_cap(nb);
+                    }
+                }
+                if total + extra_cap >= threshold {
+                    held_comps.insert(*r);
+                    for (b, nb) in extra_edges {
+                        found.insert(BTreeSet::from([b.clone(), nb.clone()]));
+                    }
+                }
+            }
+        } else {
+            let mut bparent = parent.clone();
+            let mut nb_hits: Vec<Vec<usize>> = Vec::with_capacity(non_blocks.len());
+            let mut bridge_edges: Vec<(usize, usize)> = Vec::new();
+            for (nb_idx, &nb) in non_blocks.iter().enumerate() {
+                let mut hits: Vec<usize> = Vec::new();
+                for (bi, &b) in small.iter().enumerate() {
+                    if near(constraints, b, nb)? {
+                        hits.push(bi);
+                    }
+                }
+                if hits.len() >= 2 {
+                    let nb_box = &boxes[nb];
+                    let nb_span = (nb_box.x1.offset - nb_box.x0.offset)
+                        .max(nb_box.y1.offset - nb_box.y0.offset);
+                    let bridge_space = 2 * i128::from(reach) + nb_span + i128::from(tech.grid());
+                    let mut bridged_blocks: BTreeSet<usize> = BTreeSet::new();
+                    for (hi, &bi) in hits.iter().enumerate() {
+                        for &bj in &hits[hi + 1..] {
+                            if root(&mut parent, bi) == root(&mut parent, bj) {
+                                continue;
+                            }
+                            if !proofs::separated(
+                                constraints,
+                                &boxes[small[bi]],
+                                &boxes[small[bj]],
+                                bridge_space,
+                                None,
+                            )? {
+                                let (ra, rb) = (root(&mut bparent, bi), root(&mut bparent, bj));
+                                bparent[rb] = ra;
+                                bridged_blocks.insert(bi);
+                                bridged_blocks.insert(bj);
+                            }
+                        }
+                    }
+                    for bi in bridged_blocks {
+                        bridge_edges.push((nb_idx, bi));
+                    }
+                }
+                nb_hits.push(hits);
+            }
+            let mut bcomp_members: Ordered<usize, Vec<usize>> = Ordered::new();
+            let mut bcomp_block_cuts: HashMap<usize, i128> = HashMap::new();
+            for (i, v) in small.iter().enumerate() {
+                let br = root(&mut bparent, i);
+                *bcomp_block_cuts.entry(br).or_default() +=
+                    vias.get(v.as_str()).expect("a via").len() as i128;
+                bcomp_members.setdefault(br, Vec::new).push(i);
+            }
+            let mut bcomp_bridges: HashMap<usize, BTreeSet<usize>> = HashMap::new();
+            let mut bcomp_bridge_edges: HashMap<usize, Vec<(usize, usize)>> = HashMap::new();
+            for &(nb_idx, bi) in &bridge_edges {
+                let br = root(&mut bparent, bi);
+                bcomp_bridges.entry(br).or_default().insert(nb_idx);
+                bcomp_bridge_edges.entry(br).or_default().push((nb_idx, bi));
+            }
+            for (br, members) in bcomp_members.iter() {
+                let block_total = bcomp_block_cuts[br];
+                let bridges = bcomp_bridges.get(br);
+                let num_direct_comps = members
+                    .iter()
+                    .map(|&mi| root(&mut parent, mi))
+                    .collect::<HashSet<_>>()
+                    .len();
+                // Joining `k` distinct direct block components requires at most
+                // `k - 1` bridging non-blocks; never sum dozens of unrelated
+                // floating signal vias that each independently touch the same
+                // two block components.
+                let bridge_cap: i128 = if num_direct_comps >= 2 {
+                    let mut caps: Vec<i128> = bridges
+                        .into_iter()
+                        .flatten()
+                        .map(|&nb_idx| nb_cap(non_blocks[nb_idx]))
+                        .collect();
+                    caps.sort_unstable_by(|a, b| b.cmp(a));
+                    caps.into_iter().take(num_direct_comps - 1).sum()
+                } else {
+                    0
+                };
+                let base_total = block_total + bridge_cap;
+                if base_total >= threshold {
+                    for &mi in members {
+                        held_comps.insert(root(&mut parent, mi));
+                    }
+                    if let Some(edges) = bcomp_bridge_edges.get(br) {
+                        for &(nb_idx, bi) in edges {
+                            found.insert(BTreeSet::from([
+                                small[bi].clone(),
+                                non_blocks[nb_idx].clone(),
+                            ]));
+                        }
+                    }
+                    continue;
+                }
+                if base_total + 2 < threshold {
+                    continue;
+                }
+                let member_set: HashSet<usize> = members.iter().copied().collect();
+                let mut extra_edges: Vec<(&String, &String)> = Vec::new();
+                let mut extra_cap: i128 = 0;
+                for (nb_idx, &nb) in non_blocks.iter().enumerate() {
+                    if bridges.is_some_and(|bs| bs.contains(&nb_idx)) {
+                        continue;
+                    }
+                    let mut hit = false;
+                    for &mi in &nb_hits[nb_idx] {
+                        if member_set.contains(&mi) {
+                            extra_edges.push((small[mi], nb));
+                            hit = true;
+                        }
+                    }
+                    if hit {
+                        extra_cap += nb_cap(nb);
+                    }
+                }
+                if base_total + extra_cap >= threshold {
+                    for &mi in members {
+                        held_comps.insert(root(&mut parent, mi));
+                    }
+                    if let Some(edges) = bcomp_bridge_edges.get(br) {
+                        for &(nb_idx, bi) in edges {
+                            found.insert(BTreeSet::from([
+                                small[bi].clone(),
+                                non_blocks[nb_idx].clone(),
+                            ]));
+                        }
+                    }
+                    for (b, nb) in extra_edges {
+                        found.insert(BTreeSet::from([b.clone(), nb.clone()]));
+                    }
+                }
+            }
+        }
+    }
+    let _ = &comp_members;
     for &(a, b) in &joined {
         let r = root(&mut parent, a);
-        if count[&r] >= n * n {
+        if held_comps.contains(&r) {
             found.insert(BTreeSet::from([small[a].clone(), small[b].clone()]));
         }
     }
@@ -757,11 +1020,11 @@ fn array_rule<S: Solver + Clone>(
             }
         }
         // A group is an array where its own cuts make one as the decks count
-        // them.
+        // them, or where a single 1-cut or 2-cut neighbor can complete one.
         let mut arrays: BTreeSet<String> = BTreeSet::new();
         for (name, members) in groups.iter() {
             let rects: Vec<Rect> = members.iter().map(|(_, s)| s.rect).collect();
-            if !read(&rects, cut)?.arrays.is_empty() {
+            if drawn_is_array(&rects, cut)? {
                 arrays.insert(name.clone());
             }
         }

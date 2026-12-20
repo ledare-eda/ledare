@@ -174,6 +174,9 @@ pub struct Pads {
     /// and its pin's or junction's, which the cell's edges hold.
     pub room_shapes: Ordered<String, Vec<Shape>>,
     pub room_at: Ordered<String, Vec<String>>,
+    /// The pins where a via with stated-width cut arrays touches the pin's own
+    /// layer, so conflict diagnostics can name the holding pin's dimensions.
+    array_at: BTreeSet<String>,
 }
 
 impl Pads {
@@ -725,6 +728,7 @@ pub fn natural_single_cuts(
         &continued,
         &read.terminals,
         &read.rails,
+        &read.terminal_pins,
         &read.tracks,
         &left_out,
         around,
@@ -858,6 +862,7 @@ fn pads(
         room_options: Ordered::new(),
         room_shapes: Ordered::new(),
         room_at: Ordered::new(),
+        array_at: BTreeSet::new(),
     };
     let padded = Padded {
         sized_landings,
@@ -916,6 +921,7 @@ fn via_pads(read: &Read, pad_sets: &mut Pads, n: &Via, padded: &Padded) -> Resul
         &continued,
         &read.terminals,
         &read.rails,
+        &read.terminal_pins,
         &read.tracks,
         left,
         around,
@@ -1058,6 +1064,15 @@ fn via_placed<S: Solver + Clone>(
             widths::named(&read.graph.widths, &net)
         );
         read.widened_by.insert(n.name.clone(), why);
+        if let Some(at) = n.at.as_deref()
+            && let Some(terminal) = read.terminals.get(at)
+            && stated_regions.iter().any(|(cut, _)| {
+                tech.connects(cut)
+                    .is_ok_and(|layers| layers.iter().any(|l| l == &terminal.layer))
+            })
+        {
+            pad_sets.array_at.insert(at.to_string());
+        }
     }
     if let Some(sized) = &sized {
         let mut meets = false;
@@ -3042,9 +3057,9 @@ fn windows<S: Solver + Clone>(
             }
         }
     }
-    // How far a rail is across its length where a via of a stated width's
-    // arrays lands on it, how tall or how wide, as a conflict says, as the
-    // rail holds the via's pads.
+    // How far a rail is across its length, or a non-rail terminal pin's
+    // dimensions, where a via of a stated width's arrays lands on it, as a
+    // conflict says, as the pin holds the via's pads.
     let mut held: HashMap<String, String> = HashMap::new();
     for n in &read.graph.nodes {
         let Some(Kind::Via(via)) = &n.kind else {
@@ -3053,14 +3068,21 @@ fn windows<S: Solver + Clone>(
         let Some(at) = &via.at else {
             continue;
         };
+        let Some(terminal) = terminals.get(at.as_str()) else {
+            continue;
+        };
         if rails.contains(at) && widened_by.contains_key(via.name.as_str()) {
-            let Some(terminal) = terminals.get(at.as_str()) else {
-                continue;
-            };
             let up = read.upright.contains(at);
             let word = if up { "wide" } else { "tall" };
             let across = lowered_rows::across(&terminal.rect, up);
             held.insert(at.clone(), format!(", in a rail {} um {word}", um(across)));
+        } else if read.terminal_pins.contains(at) && pad_sets.array_at.contains(at.as_str()) {
+            let width = i128::from(terminal.rect.x1) - i128::from(terminal.rect.x0);
+            let height = i128::from(terminal.rect.y1) - i128::from(terminal.rect.y0);
+            held.insert(
+                at.clone(),
+                format!(", in a pin {} by {} um", um(width), um(height)),
+            );
         }
     }
     let window_of =

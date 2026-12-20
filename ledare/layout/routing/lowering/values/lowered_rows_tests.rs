@@ -167,6 +167,39 @@ fn the_rails_are_each_tap_rows_and_each_rail_pin_of_a_row_of_cells() {
 }
 
 #[test]
+fn unmatched_terminals_excludes_rails_transistor_contacts_and_matched_terminals() {
+    let make = |name: &str, kind: Kind, matched: bool| Contact {
+        kind,
+        up: None,
+        shape: Shape::new("m3", Rect::new(0, 0, 2500, 10000), "vref"),
+        region: Rect::new(0, 0, 2500, 10000),
+        matched,
+        upright: false,
+        no_cuts: Vec::new(),
+        ..contact(name, matched)
+    };
+    let mut tap = row("tap", "", vec![contact("tap.sd", false)]);
+    tap.rail = Some(make("tap.rail", Kind::Rail, false));
+    let mixed = row(
+        "mixed",
+        "",
+        vec![
+            make("cells.X1.vref", Kind::Terminal, false),
+            make("cells.X1.vss", Kind::Rail, false),
+            make("res.R1.a", Kind::Terminal, true),
+            make("res.R2.a", Kind::Terminal, false),
+            make("mos.M1.g", Kind::Gate, false),
+            make("mos.M1.s", Kind::Sd, false),
+        ],
+    );
+    let given = rows(vec![tap, mixed], Vec::new(), Vec::new(), Vec::new(), None);
+    assert_eq!(
+        given.unmatched_terminals(),
+        BTreeSet::from(["cells.X1.vref".to_string(), "res.R2.a".to_string()])
+    );
+}
+
+#[test]
 fn gaps_at_least_a_value_are_free() {
     let given = rows(
         vec![

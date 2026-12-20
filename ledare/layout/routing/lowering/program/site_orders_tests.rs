@@ -1238,6 +1238,21 @@ fn minimal_local(
         run_ends: Ordered::new(),
         choices: Vec::new(),
         coupled: Vec::new(),
+        dropped_base_choices: BTreeSet::new(),
+        dropped_base_cuts: Ordered::new(),
+        partial_base_option_rows: Ordered::new(),
+        partial_base_option_dropped: Ordered::new(),
+        changed_base_vias: BTreeSet::new(),
+        changed_base_cuts: Ordered::new(),
+        priv_edges: Vec::new(),
+        priv_vias: Vec::new(),
+        own_segments: Vec::new(),
+        own_alias: Ordered::new(),
+        base_joined_layers: Ordered::new(),
+        changed_order_extents: Ordered::new(),
+        changed_order_own: Ordered::new(),
+        changed_order_rooms: Ordered::new(),
+        changed_order_widened: Ordered::new(),
         targets: Ordered::new(),
         stated: BTreeSet::new(),
         option_rows: Default::default(),
@@ -1365,4 +1380,409 @@ fn cross_clusters_drops_unenforced_empty_witness_so_bridge_survives() {
         "cross_clusters must emit a guarded array-spacing constraint for (b1, b2): {:?}",
         constraints.sums()
     );
+}
+
+#[test]
+fn cross_clusters_selects_single_column_and_rectangular_arrays_across_orbits() {
+    // Orbit 0 owns a 3x4 (12-cut) via and orbit 1 owns a 1x4 (4-cut) via
+    // within reach on an arrayed cut layer (n = 4, n*n = 16). Because
+    // `is_block` admits single-column multi-cut arrays, `cross_clusters` must
+    // select and guard their pair across orbits.
+    let tech = synthetic_arrayed_cut_tech();
+    let grid_cuts = |owner: &str, vx: &str, vy: &str, cols: i128, rows: i128| -> Vec<Footprint> {
+        let mut out = Vec::new();
+        for c in 0..cols {
+            for r in 0..rows {
+                let x = c * 520;
+                let y = r * 520;
+                out.push(Footprint {
+                    owner: owner.into(),
+                    layer: "via2".into(),
+                    net: "n".into(),
+                    x0: Expr::new(vx, x),
+                    y0: Expr::new(vy, y),
+                    x1: Expr::new(vx, x + 260),
+                    y1: Expr::new(vy, y + 260),
+                    joins: BTreeSet::from([owner.into()]),
+                    of: Vec::new(),
+                });
+            }
+        }
+        out
+    };
+    let mut constraints =
+        Constraints::new(5, &[("w.x", 0), ("w.y", 0), ("s.y", 0)], metric::Native);
+    // `s.x` can move freely in [1580, 2100] (gap from `w`'s right edge 1300 is
+    // 280..800 nm, crossing reach = 540 nm).
+    constraints
+        .add("$zero", "s.x", 1580, "min", &[], "")
+        .unwrap();
+    constraints
+        .add("s.x", "$zero", -2100, "max", &[], "")
+        .unwrap();
+    let mut uncond_probe = constraints.copy_of_differences();
+    let locals = vec![
+        minimal_local(
+            0,
+            "$alt.0",
+            "s0",
+            "wide",
+            "w",
+            grid_cuts("w", "w.x", "w.y", 3, 4),
+        ),
+        minimal_local(
+            1,
+            "$alt.1",
+            "s1",
+            "slim",
+            "s",
+            grid_cuts("s", "s.x", "s.y", 1, 4),
+        ),
+    ];
+    let live = vec![0usize, 1usize];
+    let mut probes = vec![
+        constraints.copy_of_differences(),
+        constraints.copy_of_differences(),
+    ];
+    let probe_of = HashMap::from([(0usize, 0usize), (1usize, 1usize)]);
+    let mut ordering = Ordering::default();
+    let cross_cl = cross_clusters(
+        &tech,
+        &mut constraints,
+        &mut uncond_probe,
+        &Ordered::new(),
+        &[],
+        &[],
+        &Clusters::default(),
+        &locals,
+        &live,
+        &mut probes,
+        &probe_of,
+        &[],
+        &mut ordering,
+    )
+    .expect("cross_clusters");
+    let mut projected = Clusters::default();
+    cross_cl.project(&HashSet::from([0usize, 1usize]), &mut projected);
+    let pair = (
+        "via2".to_string(),
+        BTreeSet::from(["s".to_string(), "w".to_string()]),
+    );
+    assert!(
+        projected.pairs.contains(&pair),
+        "3x4 + 1x4 across orbits must project into clusters.pairs: {:?}",
+        projected.pairs
+    );
+    assert!(
+        cross_cl.held.pairs.contains(&pair),
+        "cross_clusters must record distinct-orbit (w, s) in held.pairs for cross_held: {:?}",
+        cross_cl.held.pairs
+    );
+}
+
+#[test]
+fn cross_clusters_selects_mixed_block_component_near_completion_with_single_cut() {
+    // Orbit 0 owns a 3x4 (12-cut) block, orbit 1 owns a 1x3 (3-cut) block
+    // within reach of orbit 0, and base owns a 1x1 (1-cut) via within reach of
+    // orbit 1 (total 16 cuts). Near-completion discovery in `cross_clusters`
+    // must select and project both `(w, m)` and `(m, s)`.
+    let tech = synthetic_arrayed_cut_tech();
+    let grid_cuts = |owner: &str, vx: &str, vy: &str, cols: i128, rows: i128| -> Vec<Footprint> {
+        let mut out = Vec::new();
+        for c in 0..cols {
+            for r in 0..rows {
+                let x = c * 520;
+                let y = r * 520;
+                out.push(Footprint {
+                    owner: owner.into(),
+                    layer: "via2".into(),
+                    net: "n".into(),
+                    x0: Expr::new(vx, x),
+                    y0: Expr::new(vy, y),
+                    x1: Expr::new(vx, x + 260),
+                    y1: Expr::new(vy, y + 260),
+                    joins: BTreeSet::from([owner.into()]),
+                    of: Vec::new(),
+                });
+            }
+        }
+        out
+    };
+    let mut constraints = Constraints::new(
+        5,
+        &[("w.x", 0), ("w.y", 0), ("m.y", 0), ("s.y", 0)],
+        metric::Native,
+    );
+    // `w` right edge is 1300; `m.x` in [1600, 2000] (gap 300..700); `s.x` in
+    // [2160, 2600] (gap from `m` right edge `m.x+260` can be <= 300).
+    constraints
+        .add("$zero", "m.x", 1600, "m min", &[], "")
+        .unwrap();
+    constraints
+        .add("m.x", "$zero", -2000, "m max", &[], "")
+        .unwrap();
+    constraints
+        .add("$zero", "s.x", 2160, "s min", &[], "")
+        .unwrap();
+    constraints
+        .add("s.x", "$zero", -2600, "s max", &[], "")
+        .unwrap();
+    let mut uncond_probe = constraints.copy_of_differences();
+    let base_footprints = grid_cuts("s", "s.x", "s.y", 1, 1);
+    let locals = vec![
+        minimal_local(
+            0,
+            "$alt.0",
+            "s0",
+            "wide",
+            "w",
+            grid_cuts("w", "w.x", "w.y", 3, 4),
+        ),
+        minimal_local(
+            1,
+            "$alt.1",
+            "s1",
+            "mid",
+            "m",
+            grid_cuts("m", "m.x", "m.y", 1, 3),
+        ),
+    ];
+    let live = vec![0usize, 1usize];
+    let mut probes = vec![
+        constraints.copy_of_differences(),
+        constraints.copy_of_differences(),
+    ];
+    let probe_of = HashMap::from([(0usize, 0usize), (1usize, 1usize)]);
+    let mut ordering = Ordering::default();
+    let cross_cl = cross_clusters(
+        &tech,
+        &mut constraints,
+        &mut uncond_probe,
+        &Ordered::new(),
+        &base_footprints,
+        &[],
+        &Clusters::default(),
+        &locals,
+        &live,
+        &mut probes,
+        &probe_of,
+        &[],
+        &mut ordering,
+    )
+    .expect("cross_clusters");
+    let mut projected = Clusters::default();
+    cross_cl.project(&HashSet::from([0usize, 1usize]), &mut projected);
+    let wm = (
+        "via2".to_string(),
+        BTreeSet::from(["m".to_string(), "w".to_string()]),
+    );
+    let ms = (
+        "via2".to_string(),
+        BTreeSet::from(["m".to_string(), "s".to_string()]),
+    );
+    assert!(
+        projected.pairs.contains(&wm) && projected.pairs.contains(&ms),
+        "3x4 + 1x3 + 1x1 across orbits must project both (w, m) and (m, s): {:?}",
+        projected.pairs
+    );
+}
+
+#[test]
+fn cross_clusters_selects_single_cut_bridging_two_orbit_blocks() {
+    // Orbit 0 owns a 3x4 (12-cut) block `w`, orbit 1 owns a 1x3 (3-cut) block
+    // `m` separated past `reach` from `w`, and base owns a 1x1 via `b` between
+    // them within reach of both (3x4 + 1x1 + 1x3 = 16 cuts). `cross_clusters`
+    // must discover the single-cut bridge and project both `(w, b)` and `(m, b)`.
+    let tech = synthetic_arrayed_cut_tech();
+    let grid_cuts = |owner: &str, vx: &str, vy: &str, cols: i128, rows: i128| -> Vec<Footprint> {
+        let mut out = Vec::new();
+        for c in 0..cols {
+            for r in 0..rows {
+                let x = c * 520;
+                let y = r * 520;
+                out.push(Footprint {
+                    owner: owner.into(),
+                    layer: "via2".into(),
+                    net: "n".into(),
+                    x0: Expr::new(vx, x),
+                    y0: Expr::new(vy, y),
+                    x1: Expr::new(vx, x + 260),
+                    y1: Expr::new(vy, y + 260),
+                    joins: BTreeSet::from([owner.into()]),
+                    of: Vec::new(),
+                });
+            }
+        }
+        out
+    };
+    // `w` right edge is 1300; `b` sits at x=1700 (cut [1700, 1960], grown
+    // [1440, 2220], within 400 of `w`); `m` sits at x=2360 (gap from `w` =
+    // 1060 > 405, gap from `b` = 400 <= reach, within bridge_space = 1585).
+    let mut constraints = Constraints::new(
+        5,
+        &[
+            ("w.x", 0),
+            ("w.y", 0),
+            ("b.x", 1700),
+            ("b.y", 0),
+            ("m.x", 2360),
+            ("m.y", 0),
+        ],
+        metric::Native,
+    );
+    let mut uncond_probe = constraints.copy_of_differences();
+    let base_footprints = grid_cuts("b", "b.x", "b.y", 1, 1);
+    let locals = vec![
+        minimal_local(
+            0,
+            "$alt.0",
+            "s0",
+            "wide",
+            "w",
+            grid_cuts("w", "w.x", "w.y", 3, 4),
+        ),
+        minimal_local(
+            1,
+            "$alt.1",
+            "s1",
+            "mid",
+            "m",
+            grid_cuts("m", "m.x", "m.y", 1, 3),
+        ),
+    ];
+    let live = vec![0usize, 1usize];
+    let mut probes = vec![
+        constraints.copy_of_differences(),
+        constraints.copy_of_differences(),
+    ];
+    let probe_of = HashMap::from([(0usize, 0usize), (1usize, 1usize)]);
+    let mut ordering = Ordering::default();
+    let cross_cl = cross_clusters(
+        &tech,
+        &mut constraints,
+        &mut uncond_probe,
+        &Ordered::new(),
+        &base_footprints,
+        &[],
+        &Clusters::default(),
+        &locals,
+        &live,
+        &mut probes,
+        &probe_of,
+        &[],
+        &mut ordering,
+    )
+    .expect("cross_clusters");
+    let mut projected = Clusters::default();
+    cross_cl.project(&HashSet::from([0usize, 1usize]), &mut projected);
+    let wb = (
+        "via2".to_string(),
+        BTreeSet::from(["b".to_string(), "w".to_string()]),
+    );
+    let mb = (
+        "via2".to_string(),
+        BTreeSet::from(["b".to_string(), "m".to_string()]),
+    );
+    assert!(
+        projected.pairs.contains(&wb) && projected.pairs.contains(&mb),
+        "single-cut bridge between orbit blocks must project both (w, b) and (m, b): {:?}",
+        projected.pairs
+    );
+}
+
+#[test]
+fn separate_bbox_guarded_never_emits_order_for_unheld_existing_geometry() {
+    let mut c = Constraints::new(5, &[], metric::Native);
+    let via_fp = pad("v1", "via3", "vref", "v1.x", "v1.y", 100, 100);
+    let unheld_fp = pad(UNHELD, "via3", "obs", "$zero", "$zero", 100, 100);
+    let named_fp = pad("obj0", "via3", "obs", "$zero", "$zero", 100, 100);
+    let open_box: Boxed = [(None, None); 4];
+    let fixed_box: Boxed = [
+        (Some(-100), Some(-100)),
+        (Some(-100), Some(-100)),
+        (Some(100), Some(100)),
+        (Some(100), Some(100)),
+    ];
+
+    let mut out_unheld = Ordering::default();
+    separate_bbox_guarded(
+        &mut c,
+        &via_fp,
+        &open_box,
+        &unheld_fp,
+        &fixed_box,
+        405,
+        None,
+        &[],
+        &["v1".into(), UNHELD.into()],
+        &mut out_unheld,
+    )
+    .expect("separate against unheld");
+    // Separation rows are enforced (4 sides + 1 one-hot), but no `SpatialOrder`
+    // naming `"existing geometry"` is emitted into `out.taken`.
+    assert_eq!(c.sums().len(), 5);
+    assert!(out_unheld.taken.is_empty());
+
+    let mut out_named = Ordering::default();
+    separate_bbox_guarded(
+        &mut c,
+        &via_fp,
+        &open_box,
+        &named_fp,
+        &fixed_box,
+        405,
+        None,
+        &[],
+        &["v1".into(), "obj0".into()],
+        &mut out_named,
+    )
+    .expect("separate against named object");
+    assert_eq!(out_named.taken.len(), 4);
+    assert!(
+        out_named
+            .taken
+            .iter()
+            .all(|t| t.order.items.contains(&"obj0".to_string()))
+    );
+}
+
+#[test]
+fn hull_and_intersect_boxed_and_anchor_rel_combine_orbit_bounds() {
+    let a: Boxed = [
+        (Some(100), Some(200)),
+        (Some(0), None),
+        (Some(300), Some(400)),
+        (None, Some(500)),
+    ];
+    let b: Boxed = [
+        (Some(150), Some(250)),
+        (Some(50), Some(80)),
+        (Some(280), Some(350)),
+        (Some(10), Some(600)),
+    ];
+    assert_eq!(
+        hull_boxed(&a, &b),
+        [
+            (Some(100), Some(250)),
+            (Some(0), None),
+            (Some(280), Some(400)),
+            (None, Some(600)),
+        ]
+    );
+    assert_eq!(
+        intersect_boxed(&a, &b),
+        [
+            (Some(150), Some(200)),
+            (Some(50), Some(80)),
+            (Some(300), Some(350)),
+            (Some(10), Some(500)),
+        ]
+    );
+
+    let ra = vec![(0, Some(10), Some(50)), (1, Some(0), None)];
+    let rb = vec![(0, Some(20), Some(40)), (2, Some(-5), Some(5))];
+    assert_eq!(hull_anchor_rel(&ra, &rb), vec![(0, Some(10), Some(50))]);
+    let mut dst = vec![(0, Some(10), Some(60))];
+    intersect_anchor_rel(&mut dst, &[(0, Some(15), Some(55)), (2, Some(-5), Some(5))]);
+    assert_eq!(dst, vec![(0, Some(15), Some(55)), (2, Some(-5), Some(5))]);
 }

@@ -9619,6 +9619,540 @@ mod one_piece {
     }
 }
 
+/// A parent's stated-width wire landing on a row of cells' non-rail terminal
+/// pins (vertical column pins, `Kind::Terminal`): draws the full cut array
+/// held within each wide pin, falls back cleanly to two cuts on narrow pins or
+/// when `layers=` omits the pin's metal, keeps matched resistor terminals out
+/// of arrays to preserve their `within` enclosure, and names the pin's size in
+/// conflict diagnostics.
+mod terminal_pin_arrays {
+    use super::withins::{bare, drawn, first_of};
+    use super::*;
+    use request_testing::graph::pin::NativeArea;
+    use request_testing::graph::segment::Direction::RIGHT;
+    use request_testing::{pin, request_pin, shape, via};
+
+    type PinSpec<'a> = (&'a str, &'a str, (i64, i64, i64, i64), bool);
+
+    fn column_pins_request(
+        pins: &[PinSpec<'_>],
+        wire_layer: &str,
+        width_nm: i64,
+        width_layers: &[&str],
+    ) -> lowering::Request {
+        column_pins_request_with_nets(&["vref"], pins, wire_layer, width_nm, width_layers)
+    }
+
+    fn column_pins_request_with_nets(
+        nets: &[&str],
+        pins: &[PinSpec<'_>],
+        wire_layer: &str,
+        width_nm: i64,
+        width_layers: &[&str],
+    ) -> lowering::Request {
+        let mut m = bare(nets);
+        m.rules = buffa::MessageField::some(request_testing::descriptor("gf180mcuD"));
+        let mut rows = placed::Rows {
+            rows: vec![placed::Row {
+                name: "cells".into(),
+                envelope: buffa::MessageField::some(rect(-1000, -1000, 20000, 12000)),
+                contacts: pins
+                    .iter()
+                    .map(|(name, layer, (x0, y0, x1, y1), matched)| placed::Contact {
+                        name: (*name).to_string(),
+                        shape: buffa::MessageField::some(shape(
+                            layer,
+                            "vref",
+                            rect(*x0, *y0, *x1, *y1),
+                        )),
+                        region: buffa::MessageField::some(rect(*x0, *y0, *x1, *y1)),
+                        kind: placed::contact::Kind::TERMINAL.into(),
+                        matched: *matched,
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        for (name, layer, (x0, y0, x1, y1), _) in pins {
+            let r = rect(*x0, *y0, *x1, *y1);
+            let s = shape(layer, "vref", r.clone());
+            rows.pins.push(request_pin(name, s.clone()));
+            rows.objects.push(placed::Object {
+                name: format!("native.{name}"),
+                rect: buffa::MessageField::some(r),
+                row: "cells".into(),
+                role: placed::object::Role::SUPPORT.into(),
+                net: "vref".into(),
+                ..Default::default()
+            });
+            for anchor in [(*name).to_string(), format!("native.{name}")] {
+                rows.anchors.push(placed::Anchor {
+                    name: anchor,
+                    row: "cells".into(),
+                    ..Default::default()
+                });
+            }
+            m.placed.get_or_insert_default().shapes.push(s);
+        }
+        m.pins.extend(rows.pins.iter().cloned());
+        withins::objects(&mut m).extend(rows.objects.iter().cloned());
+        m.placed.get_or_insert_default().native_rows = buffa::MessageField::some(rows);
+
+        let g = graph(&mut m);
+        for (i, (name, layer, _, _)) in pins.iter().enumerate() {
+            let p = format!("p{i}");
+            let v = format!("v{i}");
+            g.nodes.push(pin(&p, name, NativeArea::OFF));
+            g.nodes.push(via(&v, layer, wire_layer, Some(&p), None));
+        }
+        for i in 0..pins.len().saturating_sub(1) {
+            g.segments.push(segment(
+                &format!("w{i}"),
+                wire_layer,
+                &format!("v{i}"),
+                &format!("v{}", i + 1),
+                RIGHT,
+                0,
+                false,
+            ));
+        }
+        g.widths.push(request_testing::graph::Width {
+            name: "supply".into(),
+            nets: vec!["vref".into()],
+            nm: width_nm,
+            layers: width_layers.iter().map(|l| (*l).to_string()).collect(),
+            ..Default::default()
+        });
+        m
+    }
+
+    #[test]
+    fn wide_m3_column_pins_draw_4x4_via3_arrays_and_narrow_pin_falls_back_to_two_cuts() {
+        // Two wide vertical m3 column pins (2.5 x 10 um and 4.0 x 10 um) plus
+        // a narrow 0.28 x 5.0 um m3 pin on the same net under a 2.5 um m4 wire
+        // with min_width(["vref"], 2500, layers = ["m3", "m4"]):
+        // - each wide pin gets a 4x4 = 16 via3 array whose m3 pad stays within
+        //   the pin;
+        // - the narrow 0.28 um pin falls back cleanly to 2 via3 cuts;
+        // - omitting m3 (layers = ["m4"]) keeps all three landings at 2 cuts.
+        let pins = [
+            ("cells.X0.vref", "m3", (0, 0, 2500, 10000), false),
+            ("cells.X1.vref", "m3", (6000, 0, 10000, 10000), false),
+            ("cells.X2.vref", "m3", (14000, 2000, 14280, 7000), false),
+        ];
+        let d = drawn(&column_pins_request(&pins, "m4", 2500, &["m3", "m4"]));
+        let cuts_of = |owner: &str| {
+            d.shapes
+                .iter()
+                .filter(|s| s.owner == owner && s.shape.layer == "via3")
+                .count()
+        };
+        assert_eq!(cuts_of("v0"), 16);
+        assert_eq!(cuts_of("v1"), 16);
+        assert_eq!(cuts_of("v2"), 2);
+        // Every m3 pad stays strictly inside its cell pin rectangle.
+        for (i, (_, _, (x0, y0, x1, y1), _)) in pins.iter().enumerate() {
+            let owner = format!("v{i}");
+            let pin_rect = geometry::Rect::new(*x0, *y0, *x1, *y1);
+            let pads: Vec<_> = d
+                .shapes
+                .iter()
+                .filter(|s| s.owner == owner && s.shape.layer == "m3")
+                .collect();
+            assert!(!pads.is_empty(), "{owner}");
+            for pad in pads {
+                let r = &pad.shape.rect;
+                let pad_rect = geometry::Rect::new(r.x0, r.y0, r.x1, r.y1);
+                assert!(
+                    pin_rect.contains(&pad_rect),
+                    "{owner}: {:?} not inside {:?}",
+                    pad_rect,
+                    pin_rect
+                );
+            }
+        }
+        // Omitting m3 in layers= keeps via3 at 2 cuts on every landing.
+        let d_m4_only = drawn(&column_pins_request(&pins, "m4", 2500, &["m4"]));
+        for owner in ["v0", "v1", "v2"] {
+            let count = d_m4_only
+                .shapes
+                .iter()
+                .filter(|s| s.owner == owner && s.shape.layer == "via3")
+                .count();
+            assert_eq!(count, 2, "{owner}");
+        }
+    }
+
+    #[test]
+    fn matched_resistor_terminal_does_not_take_widths_array_and_keeps_matched_enclosure() {
+        // Two matched m1 resistor heads (1.2 x 1.2 um) under a 1.2 um m2 wire
+        // on gf180mcuD: matched terminals stay out of widths::arrays so their
+        // via1 cuts keep the 120 nm matched enclosure inside each m1 head via
+        // matched_vias's `within` / `within_two` window (2 cuts, not a 2x2
+        // array that would lose m1's matched enclosure).
+        let pins = [
+            ("res.R0.a", "m1", (0, 0, 1200, 1200), true),
+            ("res.R1.a", "m1", (4000, 0, 5200, 1200), true),
+        ];
+        let d = drawn(&column_pins_request(&pins, "m2", 1200, &["m2"]));
+        for (i, (_, _, (x0, y0, x1, y1), _)) in pins.iter().enumerate() {
+            let owner = format!("v{i}");
+            let cuts: Vec<_> = d
+                .shapes
+                .iter()
+                .filter(|s| s.owner == owner && s.shape.layer == "via1")
+                .collect();
+            assert_eq!(cuts.len(), 2, "{owner}");
+            let head = geometry::Rect::new(*x0, *y0, *x1, *y1);
+            for cut in cuts {
+                let r = &cut.shape.rect;
+                let cut_rect = geometry::Rect::new(r.x0, r.y0, r.x1, r.y1);
+                let enclosed = cut_rect.grown(120, 120).expect("120 nm enclosure");
+                assert!(
+                    head.contains(&enclosed),
+                    "{owner}: cut {:?} lacks 120 nm matched m1 enclosure in {:?}",
+                    cut_rect,
+                    head
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn conflict_on_pin_clamped_array_names_the_pins_dimensions() {
+        // Two wide m3 column pins vertically disjoint (X0 at y=0..3000, X1 at
+        // y=6000..9000) joined by a single horizontal 2.5 um m4 wire: infeasible
+        // because X0's and X1's pin windows cannot share one y. The conflict
+        // annotates the pin window with ", in a pin 2.5 by 3 um".
+        let pins = [
+            ("cells.X0.vref", "m3", (0, 0, 2500, 3000), false),
+            ("cells.X1.vref", "m3", (6000, 6000, 8500, 9000), false),
+        ];
+        let m = column_pins_request(&pins, "m4", 2500, &["m3", "m4"]);
+        let Err(Stopped::Failed(failure)) = first_of(&m) else {
+            panic!("expected conflict");
+        };
+        let Failure::Constraint(failure) = failure.as_ref() else {
+            panic!("expected constraint failure: {failure:?}");
+        };
+        let conflict = failure.conflict.as_ref().expect("a conflict");
+        let reasons: Vec<&str> = conflict.rows.iter().map(|r| r.reason.as_str()).collect();
+        assert!(
+            reasons.iter().any(|r| r.contains(", in a pin 2.5 by 3 um")),
+            "expected pin size in conflict:\n{reasons:?}"
+        );
+    }
+
+    #[test]
+    fn adjacent_wide_column_pins_keep_array_space_between_arrays() {
+        // Two 2.5 x 10 um m3 column pins separated by 280 nm (m3 min space on
+        // gf180mcuD): wire length minimization pulls v0 right and v1 left inside
+        // their pin windows. Without array_rule their rightmost/leftmost via3
+        // cuts would stand 300 nm apart (< V3.2b's 360 nm array space). Because
+        // widths::arrays builds both 4x4 arrays before the solve, array_rule
+        // holds them at least 360 nm apart while both m3 pads stay inside their
+        // pins.
+        let pins = [
+            ("cells.X0.vref", "m3", (0, 0, 2500, 10000), false),
+            ("cells.X1.vref", "m3", (2780, 0, 5280, 10000), false),
+        ];
+        let d = drawn(&column_pins_request(&pins, "m4", 2500, &["m3", "m4"]));
+        let max_x0 = d
+            .shapes
+            .iter()
+            .filter(|s| s.owner == "v0" && s.shape.layer == "via3")
+            .map(|s| s.shape.rect.x1)
+            .max()
+            .expect("v0 via3 cuts");
+        let min_x1 = d
+            .shapes
+            .iter()
+            .filter(|s| s.owner == "v1" && s.shape.layer == "via3")
+            .map(|s| s.shape.rect.x0)
+            .min()
+            .expect("v1 via3 cuts");
+        assert!(
+            min_x1 - max_x0 >= 360,
+            "expected >= 360 nm array_space between v0 ({max_x0}) and v1 ({min_x1}), got {}",
+            min_x1 - max_x0
+        );
+    }
+
+    #[test]
+    fn narrow_sky130_m2_terminal_falls_back_cleanly_without_inset_error() {
+        // On sky130A, via2 is 200 nm with m2 side=40 nm, end=85 nm (inset=85,
+        // 2*inset=170).
+        // - A 140 x 500 nm m2 pin (< 2*inset) must not fail pads_drawable_as
+        //   with "leaves nothing"; it reaches the pin-window conflict cleanly.
+        let mut narrow = column_pins_request(
+            &[
+                ("cells.X0.vref", "m2", (0, 0, 140, 500), false),
+                ("cells.X1.vref", "m2", (2000, 0, 4000, 4000), false),
+            ],
+            "m3",
+            1500,
+            &["m2", "m3"],
+        );
+        narrow.rules = buffa::MessageField::some(request_testing::descriptor("sky130A"));
+        let Err(Stopped::Failed(failure)) = first_of(&narrow) else {
+            panic!("expected conflict");
+        };
+        let Failure::Constraint(failure) = failure.as_ref() else {
+            panic!("expected constraint failure, not inset refusal: {failure:?}");
+        };
+        let conflict = failure.conflict.as_ref().expect("a conflict");
+        let reasons: Vec<&str> = conflict.rows.iter().map(|r| r.reason.as_str()).collect();
+        assert!(
+            reasons
+                .iter()
+                .any(|r| r.contains("native m2 pin window") && r.contains("wider than the window")),
+            "expected pin window conflict:\n{reasons:?}"
+        );
+
+        // - A 280 x 800 nm m2 pin (holds a 2-cut via2 along y, 280 x 770, but
+        //   280 - 2*85 = 110 < 200 so fits_two is false) falls back cleanly to
+        //   2 cuts while the neighboring 2 x 4 um pin gets its full via2 array.
+        let mut mixed = column_pins_request(
+            &[
+                ("cells.X0.vref", "m2", (0, 0, 280, 800), false),
+                ("cells.X1.vref", "m2", (2000, 0, 4000, 4000), false),
+            ],
+            "m3",
+            1500,
+            &["m2", "m3"],
+        );
+        mixed.rules = buffa::MessageField::some(request_testing::descriptor("sky130A"));
+        let d = drawn(&mixed);
+        let cuts_of = |owner: &str| {
+            d.shapes
+                .iter()
+                .filter(|s| s.owner == owner && s.shape.layer == "via2")
+                .count()
+        };
+        assert_eq!(cuts_of("v0"), 2);
+        assert!(cuts_of("v1") >= 9, "got {}", cuts_of("v1"));
+    }
+
+    #[test]
+    fn mixed_3x4_and_1x4_terminal_pin_arrays_keep_past_reach_without_fault() {
+        // Two 10 um-tall m3 column pins on gf180mcuD of widths 1420 and 380 nm,
+        // separated by 280 nm under a 2000 nm m4 wire, draw 3x4 (12 cuts) and
+        // 1x4 (4 cuts) via3 arrays. Both must enter array_rule block discovery
+        // so the solver pushes them apart to >= 405 nm (reach + grid) instead
+        // of triggering the post-solve cluster fault.
+        let pins = [
+            ("cells.X0.vref", "m3", (0, 0, 1420, 10000), false),
+            ("cells.X1.vref", "m3", (1700, 0, 2080, 10000), false),
+        ];
+        let d = drawn(&column_pins_request(&pins, "m4", 2000, &["m3", "m4"]));
+        let cuts = |owner: &str| {
+            d.shapes
+                .iter()
+                .filter(|s| s.owner == owner && s.shape.layer == "via3")
+                .collect::<Vec<_>>()
+        };
+        let v0 = cuts("v0");
+        let v1 = cuts("v1");
+        assert_eq!(v0.len(), 12, "expected 3x4 via3 array on 1420 nm pin");
+        assert_eq!(v1.len(), 4, "expected 1x4 via3 array on 380 nm pin");
+        let max_x0 = v0.iter().map(|s| s.shape.rect.x1).max().unwrap();
+        let min_x1 = v1.iter().map(|s| s.shape.rect.x0).min().unwrap();
+        assert!(
+            min_x1 - max_x0 >= 405,
+            "expected >= 405 nm past-reach separation between 3x4 ({max_x0}) and 1x4 ({min_x1}), \
+             got {}",
+            min_x1 - max_x0
+        );
+    }
+
+    #[test]
+    fn mixed_3x4_1x3_and_single_cut_terminal_pins_discover_16_cut_cluster_without_fault() {
+        // Three gf180mcuD m3 terminal pins connected consecutively by 2000 nm
+        // m4 segments: 3x4 (12 cuts) + 1x3 (3 cuts) + 1x1 (1 cut) = 16 cuts.
+        // Component near-completion discovery must hold both adjacent pairs
+        // past reach (>= 405 nm) before the solve instead of drawing 16 cuts
+        // under reach and tripping the post-solve cluster FAULT.
+        let pins = [
+            ("cells.X0.vref", "m3", (0, 0, 1420, 10000), false),
+            ("cells.X1.vref", "m3", (1700, 4290, 2080, 5710), false),
+            ("cells.X2.vref", "m3", (2360, 4810, 2740, 5190), false),
+        ];
+        let d = drawn(&column_pins_request(&pins, "m4", 2000, &["m3", "m4"]));
+        let cuts = |owner: &str| {
+            d.shapes
+                .iter()
+                .filter(|s| s.owner == owner && s.shape.layer == "via3")
+                .collect::<Vec<_>>()
+        };
+        let (v0, v1, v2) = (cuts("v0"), cuts("v1"), cuts("v2"));
+        assert_eq!(v0.len(), 12, "expected 3x4 via3 array");
+        assert_eq!(v1.len(), 3, "expected 1x3 via3 array");
+        assert_eq!(v2.len(), 1, "expected 1x1 single cut");
+        let max_x0 = v0.iter().map(|s| s.shape.rect.x1).max().unwrap();
+        let min_x1 = v1.iter().map(|s| s.shape.rect.x0).min().unwrap();
+        let max_x1 = v1.iter().map(|s| s.shape.rect.x1).max().unwrap();
+        let min_x2 = v2.iter().map(|s| s.shape.rect.x0).min().unwrap();
+        assert!(
+            min_x1 - max_x0 >= 405 && min_x2 - max_x1 >= 405,
+            "expected >= 405 nm gaps, got {} and {}",
+            min_x1 - max_x0,
+            min_x2 - max_x1
+        );
+    }
+
+    #[test]
+    fn mixed_3x4_single_cut_and_1x3_bridge_keeps_past_reach_without_fault() {
+        // Reordered pins producing `3x4 + 1x1 + 1x3` = 16 cuts: the 1x1 via
+        // bridges two separate multi-cut components (12 and 3 cuts) that
+        // neither alone reach the 16-cut threshold. Bridge discovery must hold
+        // both adjacent pairs past reach (>= 405 nm) without a post-solve FAULT.
+        let pins = [
+            ("cells.X0.vref", "m3", (0, 0, 1420, 10000), false),
+            ("cells.X1.vref", "m3", (1700, 4810, 2080, 5190), false),
+            ("cells.X2.vref", "m3", (2360, 4290, 2740, 5710), false),
+        ];
+        let d = drawn(&column_pins_request(&pins, "m4", 2000, &["m3", "m4"]));
+        let cuts = |owner: &str| {
+            d.shapes
+                .iter()
+                .filter(|s| s.owner == owner && s.shape.layer == "via3")
+                .collect::<Vec<_>>()
+        };
+        let (v0, v1, v2) = (cuts("v0"), cuts("v1"), cuts("v2"));
+        assert_eq!(v0.len(), 12, "expected 3x4 via3 array");
+        assert_eq!(v1.len(), 1, "expected 1x1 bridge cut");
+        assert_eq!(v2.len(), 3, "expected 1x3 via3 array");
+        let max_x0 = v0.iter().map(|s| s.shape.rect.x1).max().unwrap();
+        let min_x1 = v1.iter().map(|s| s.shape.rect.x0).min().unwrap();
+        let max_x1 = v1.iter().map(|s| s.shape.rect.x1).max().unwrap();
+        let min_x2 = v2.iter().map(|s| s.shape.rect.x0).min().unwrap();
+        let max_y1 = v1.iter().map(|s| s.shape.rect.y1).max().unwrap();
+        let min_y1 = v1.iter().map(|s| s.shape.rect.y0).min().unwrap();
+        let max_y0 = v0.iter().map(|s| s.shape.rect.y1).max().unwrap();
+        let min_y0 = v0.iter().map(|s| s.shape.rect.y0).min().unwrap();
+        let max_y2 = v2.iter().map(|s| s.shape.rect.y1).max().unwrap();
+        let min_y2 = v2.iter().map(|s| s.shape.rect.y0).min().unwrap();
+        let sep01 = (min_x1 - max_x0).max(min_y1 - max_y0).max(min_y0 - max_y1);
+        let sep12 = (min_x2 - max_x1).max(min_y2 - max_y1).max(min_y1 - max_y2);
+        assert!(
+            sep01 >= 405 && sep12 >= 405,
+            "expected >= 405 nm separation across bridge, got {sep01} and {sep12}"
+        );
+    }
+
+    #[test]
+    fn non_square_3x5_terminal_pin_array_keeps_past_reach_from_single_cut_via() {
+        // A 1420 x 10000 nm m3 pin under a 2600 nm m4 wire draws a 3x5 (15-cut)
+        // via3 array. A nearby single-cut via3 on an unsized signal net can
+        // complete a 16-cut cluster meeting array_extent_nm on both axes, so
+        // Rule 1 (`is_array`) must hold them >= 405 nm apart without faulting.
+        let mut m = column_pins_request_with_nets(
+            &["vref", "sig"],
+            &[
+                ("cells.X0.vref", "m3", (0, 0, 1420, 10000), false),
+                ("cells.X1.vref", "m3", (6000, 0, 7420, 10000), false),
+            ],
+            "m4",
+            2600,
+            &["m3", "m4"],
+        );
+        // Add an unsized signal net `sig` with a 380 x 10000 nm m3 pin 280 nm
+        // to the right of X0 (`1700..2080`), kept single-cut.
+        let sig_rect = rect(1700, 0, 2080, 10000);
+        let sig_shape = shape("m3", "sig", sig_rect.clone());
+        let sig_pin = request_pin("cells.S0.sig", sig_shape.clone());
+        let rows = m
+            .placed
+            .get_or_insert_default()
+            .native_rows
+            .as_option_mut()
+            .expect("native rows");
+        rows.rows[0].contacts.push(placed::Contact {
+            name: "cells.S0.sig".into(),
+            shape: buffa::MessageField::some(sig_shape.clone()),
+            region: buffa::MessageField::some(sig_rect.clone()),
+            kind: placed::contact::Kind::TERMINAL.into(),
+            matched: false,
+            ..Default::default()
+        });
+        rows.pins.push(sig_pin.clone());
+        rows.objects.push(placed::Object {
+            name: "native.cells.S0.sig".into(),
+            rect: buffa::MessageField::some(sig_rect),
+            row: "cells".into(),
+            role: placed::object::Role::SUPPORT.into(),
+            net: "sig".into(),
+            ..Default::default()
+        });
+        for anchor in [
+            "cells.S0.sig".to_string(),
+            "native.cells.S0.sig".to_string(),
+        ] {
+            rows.anchors.push(placed::Anchor {
+                name: anchor,
+                row: "cells".into(),
+                ..Default::default()
+            });
+        }
+        m.placed.get_or_insert_default().shapes.push(sig_shape);
+        m.pins.push(sig_pin);
+        withins::objects(&mut m).push(placed::Object {
+            name: "native.cells.S0.sig".into(),
+            rect: buffa::MessageField::some(rect(1700, 0, 2080, 10000)),
+            row: "cells".into(),
+            role: placed::object::Role::SUPPORT.into(),
+            net: "sig".into(),
+            ..Default::default()
+        });
+        let g = graph(&mut m);
+        g.nodes.push(pin("ps", "cells.S0.sig", NativeArea::OFF));
+        g.nodes.push(via("vs", "m3", "m4", Some("ps"), None));
+        let mut single = statements_rust_proto::ledare::Statement {
+            kind: Some(
+                statements_rust_proto::ledare::__buffa::oneof::statement::Kind::SingleCuts(
+                    Box::default(),
+                ),
+            ),
+            ..Default::default()
+        };
+        if let Some(statements_rust_proto::ledare::__buffa::oneof::statement::Kind::SingleCuts(s)) =
+            &mut single.kind
+        {
+            s.nets.push("sig".into());
+            s.why = Some("test".into());
+        }
+        m.stated.push(single);
+
+        let d = drawn(&m);
+        let v0: Vec<_> = d
+            .shapes
+            .iter()
+            .filter(|s| s.owner == "v0" && s.shape.layer == "via3")
+            .collect();
+        let vs: Vec<_> = d
+            .shapes
+            .iter()
+            .filter(|s| s.owner == "vs" && s.shape.layer == "via3")
+            .collect();
+        assert_eq!(v0.len(), 15, "expected 3x5 via3 array");
+        assert_eq!(vs.len(), 1, "expected single-cut via3");
+        let max_x0 = v0.iter().map(|s| s.shape.rect.x1).max().unwrap();
+        let min_xs = vs.iter().map(|s| s.shape.rect.x0).min().unwrap();
+        let max_y0 = v0.iter().map(|s| s.shape.rect.y1).max().unwrap();
+        let min_y0 = v0.iter().map(|s| s.shape.rect.y0).min().unwrap();
+        let min_ys = vs.iter().map(|s| s.shape.rect.y0).min().unwrap();
+        let max_ys = vs.iter().map(|s| s.shape.rect.y1).max().unwrap();
+        let gap_x = min_xs - max_x0;
+        let gap_y = (min_ys - max_y0).max(min_y0 - max_ys);
+        assert!(
+            gap_x.max(gap_y) >= 405,
+            "expected >= 405 nm separation between 3x5 and 1-cut via, got dx={gap_x}, dy={gap_y}"
+        );
+    }
+}
+
 /// What a drawing reports of its objective's levels and of its passes'
 /// CP-SAT work, on small requests whose rows don't move, each level
 /// derived from the geometry or from the definition that it reports

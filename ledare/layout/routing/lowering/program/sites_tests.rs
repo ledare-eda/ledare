@@ -6205,4 +6205,1295 @@ mod dead_zones {
             vec![1500, 1500]
         );
     }
+
+    #[test]
+    fn site_widening_base_pin_via_reconciles_two_cuts_and_natural_arrays() {
+        // Two 800 x 10000 nm m3 terminal pins on gf180mcuD, 3000 nm apart,
+        // with base vias `v0`/`v1` (`m3 -> m4`) and a 2000 nm width stated on
+        // `m3` and `m4`. When a site alternative supplies the 2000 nm m4
+        // connecting segment, `v0` and `v1` become 1x4 vertical natural arrays
+        // (4 cuts each). Verify:
+        // (a) With `two_cuts(..., along="x")` and only the widening
+        //     alternative, the sited request refuses the statement just like
+        //     the materialized plain graph (never drawing 4 vertical cuts
+        //     while reporting `STATED X`).
+        // (b) With `two_cuts(..., along="x")` and a second non-widening
+        //     alternative, the widening alternative is ruled out and the
+        //     non-widening alternative wins with `STATED X`, matching oracle().
+        // (c) Without `two_cuts`, both single-alternative and two-alternative
+        //     (either tier winner) match oracle(), with `v0`/`v1` omitted from
+        //     `drawn.choices.cuts` when the widening alternative wins.
+        let build = |with_plain_alt: bool, wide_tier: i32, plain_tier: i32, state_two: bool| {
+            let mut m = empty("gf180mcuD");
+            net(&mut m, "vref");
+            let pin_specs = [
+                ("cells.X0.vref", "p0", (0, 0, 800, 10000)),
+                ("cells.X1.vref", "p1", (3800, 0, 4600, 10000)),
+                // Auxiliary base pins far to the right so `width` on `vref` is
+                // always consumed even when the non-widening alternative runs.
+                ("cells.A0.vref", "a0", (12000, 0, 14500, 10000)),
+                ("cells.A1.vref", "a1", (16000, 0, 18500, 10000)),
+            ];
+            let mut rows = placed::Rows {
+                rows: vec![placed::Row {
+                    name: "cells".into(),
+                    envelope: MessageField::some(RectMessage {
+                        x0: -1000,
+                        y0: -1000,
+                        x1: 20000,
+                        y1: 12000,
+                        ..Default::default()
+                    }),
+                    contacts: pin_specs
+                        .iter()
+                        .map(|(cname, _, (x0, y0, x1, y1))| placed::Contact {
+                            name: (*cname).into(),
+                            shape: MessageField::some(shape("m3", "vref", (*x0, *y0, *x1, *y1))),
+                            region: MessageField::some(RectMessage {
+                                x0: *x0,
+                                y0: *y0,
+                                x1: *x1,
+                                y1: *y1,
+                                ..Default::default()
+                            }),
+                            kind: placed::contact::Kind::TERMINAL.into(),
+                            ..Default::default()
+                        })
+                        .collect(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            for (cname, node_name, r) in pin_specs {
+                let s = shape("m3", "vref", r);
+                let pin_msg = placed::Pin {
+                    name: cname.into(),
+                    shape: MessageField::some(s.clone()),
+                    ..Default::default()
+                };
+                rows.pins.push(pin_msg.clone());
+                let obj = placed::Object {
+                    name: format!("native.{cname}"),
+                    rect: MessageField::some(RectMessage {
+                        x0: r.0,
+                        y0: r.1,
+                        x1: r.2,
+                        y1: r.3,
+                        ..Default::default()
+                    }),
+                    row: "cells".into(),
+                    role: placed::object::Role::SUPPORT.into(),
+                    net: "vref".into(),
+                    ..Default::default()
+                };
+                rows.objects.push(obj.clone());
+                for anchor in [cname.to_string(), format!("native.{cname}")] {
+                    rows.anchors.push(placed::Anchor {
+                        name: anchor,
+                        row: "cells".into(),
+                        ..Default::default()
+                    });
+                }
+                m.placed.get_or_insert_default().shapes.push(s);
+                m.pins.push(pin_msg);
+                m.objects.get_or_insert_default().objects.push(obj);
+                the_graph(&mut m).nodes.push(request_testing::pin(
+                    node_name,
+                    cname,
+                    graph::pin::NativeArea::OFF,
+                ));
+            }
+            m.placed.get_or_insert_default().native_rows = MessageField::some(rows);
+            the_graph(&mut m).nodes.extend([
+                request_testing::via("v0", "m3", "m4", Some("p0"), None),
+                request_testing::via("v1", "m3", "m4", Some("p1"), None),
+                request_testing::via("va0", "m3", "m4", Some("a0"), None),
+                request_testing::via("va1", "m3", "m4", Some("a1"), None),
+            ]);
+            the_graph(&mut m)
+                .segments
+                .push(seg("aux_m4", "m4", "va0", "va1", Direction::RIGHT));
+            the_graph(&mut m).widths.push(graph::Width {
+                name: "supply".into(),
+                nets: vec!["vref".into()],
+                nm: 2000,
+                layers: vec!["m3".into(), "m4".into()],
+                ..Default::default()
+            });
+            if state_two {
+                two_cuts(&mut m, "v0", CutsAxis::X);
+                two_cuts(&mut m, "v1", CutsAxis::X);
+            }
+            let wide_alt = if wide_tier > plain_tier {
+                // Place an m4 obstacle across the pin span so `wide` must
+                // detour above the pins, making `plain` strictly shorter when
+                // exercising the `plain`-wins branch.
+                drawn(&mut m, "m4", "obs", (1800, -500, 2800, 10500));
+                graph::Alternative {
+                    name: "wide".into(),
+                    preference_tier: wide_tier,
+                    nodes: vec![
+                        request_testing::junction("s.wide.j0", "m4", false),
+                        request_testing::junction("s.wide.j1", "m4", false),
+                    ],
+                    segments: vec![
+                        seg("s.wide.m4a", "m4", "v0", "s.wide.j0", Direction::UP),
+                        seg(
+                            "s.wide.m4b",
+                            "m4",
+                            "s.wide.j0",
+                            "s.wide.j1",
+                            Direction::RIGHT,
+                        ),
+                        seg("s.wide.m4c", "m4", "s.wide.j1", "v1", Direction::DOWN),
+                    ],
+                    ..Default::default()
+                }
+            } else {
+                graph::Alternative {
+                    name: "wide".into(),
+                    preference_tier: wide_tier,
+                    segments: vec![seg("s.wide.m4", "m4", "v0", "v1", Direction::RIGHT)],
+                    ..Default::default()
+                }
+            };
+            let mut alts = vec![wide_alt];
+            if with_plain_alt {
+                // Connects `p0` and `p1` on `m2` (outside `width`'s `layers`),
+                // leaving `v0`/`v1` as single-cut targets without an m4 wire.
+                alts.push(graph::Alternative {
+                    name: "plain".into(),
+                    preference_tier: plain_tier,
+                    nodes: vec![
+                        request_testing::via("s.plain.u0", "m2", "m3", Some("p0"), None),
+                        request_testing::via("s.plain.u1", "m2", "m3", Some("p1"), None),
+                    ],
+                    segments: vec![seg(
+                        "s.plain.m2",
+                        "m2",
+                        "s.plain.u0",
+                        "s.plain.u1",
+                        Direction::RIGHT,
+                    )],
+                    ..Default::default()
+                });
+            }
+            the_graph(&mut m).sites.push(graph::Site {
+                name: "s".into(),
+                family: "wide_pin".into(),
+                alternatives: alts,
+                ..Default::default()
+            });
+            m
+        };
+
+        // (a) `two_cuts(..., along="x")` with only `wide`: refused like plain graph.
+        let m_only_stated = build(false, 0, 1, true);
+        let plain_err = lowered_plain(&m_only_stated, &[("s".into(), "wide".into())])
+            .expect_err("plain graph must refuse two_cuts on 1x4 natural array");
+        assert!(
+            plain_err.contains("makes no connection by one cut"),
+            "unexpected plain error: {plain_err}"
+        );
+        let sited_err =
+            lowered(&m_only_stated).expect_err("sited graph must refuse two_cuts on 1x4 array");
+        assert!(
+            sited_err.contains("makes no connection by one cut"),
+            "unexpected sited error: {sited_err}"
+        );
+        assert!(oracle("site-widening-stated-only/gf180mcuD", &m_only_stated).is_none());
+
+        // (b) `two_cuts(..., along="x")` with `wide` + `plain`: `wide` ruled
+        // out structurally, `plain` wins with genuine 2 cuts along x.
+        let m_both_stated = build(true, 0, 1, true);
+        let d_both_stated = oracle("site-widening-stated-both/gf180mcuD", &m_both_stated)
+            .expect("plain alternative must succeed");
+        assert_eq!(chose(&d_both_stated, "s"), "plain");
+        for v in ["v0", "v1"] {
+            let cuts: Vec<_> = d_both_stated
+                .shapes
+                .iter()
+                .filter(|(o, s)| o == v && s.layer == "via3")
+                .collect();
+            assert_eq!(cuts.len(), 2, "{v} must draw 2 cuts along x");
+            assert_eq!(cuts[0].1.rect.y0, cuts[1].1.rect.y0, "{v} must be along x");
+        }
+
+        // (c) Without `two_cuts`: single-alt (`wide`), two-alt (`wide` wins),
+        // and two-alt (`plain` wins) all match oracle() cleanly.
+        let m_only_open = build(false, 0, 1, false);
+        let d_only_open =
+            oracle("site-widening-open-only/gf180mcuD", &m_only_open).expect("wide draws");
+        assert_eq!(chose(&d_only_open, "s"), "wide");
+        for v in ["v0", "v1"] {
+            let count = d_only_open
+                .shapes
+                .iter()
+                .filter(|(o, s)| o == v && s.layer == "via3")
+                .count();
+            assert_eq!(count, 4, "{v} must draw 1x4 natural array");
+            assert!(
+                !d_only_open.choices.ways().contains_key(v),
+                "{v} must not appear in drawn.choices.rooms: {:?}",
+                d_only_open.choices.rooms
+            );
+        }
+
+        let m_wide_wins = build(true, 0, 1, false);
+        let d_wide_wins =
+            oracle("site-widening-open-wide-wins/gf180mcuD", &m_wide_wins).expect("wide wins");
+        assert_eq!(chose(&d_wide_wins, "s"), "wide");
+        for v in ["v0", "v1"] {
+            let count = d_wide_wins
+                .shapes
+                .iter()
+                .filter(|(o, s)| o == v && s.layer == "via3")
+                .count();
+            assert_eq!(count, 4, "{v} must draw 1x4 natural array");
+            assert!(
+                !d_wide_wins.choices.ways().contains_key(v),
+                "{v} must not appear in drawn.choices.rooms: {:?}",
+                d_wide_wins.choices.rooms
+            );
+        }
+
+        let m_plain_wins = build(true, 1, 0, false);
+        let d_plain_wins =
+            oracle("site-widening-open-plain-wins/gf180mcuD", &m_plain_wins).expect("plain wins");
+        assert_eq!(chose(&d_plain_wins, "s"), "plain");
+        for v in ["v0", "v1"] {
+            let count = d_plain_wins
+                .shapes
+                .iter()
+                .filter(|(o, s)| o == v && s.layer == "via3")
+                .count();
+            assert_eq!(count, 2, "{v} must draw 2-cut room when plain wins");
+            assert!(
+                d_plain_wins.choices.ways().contains_key(v),
+                "{v} must appear in drawn.choices.rooms when plain wins: {:?}",
+                d_plain_wins.choices.rooms
+            );
+        }
+    }
+
+    /// Helper building a GF180 native-row request with m3 terminal pins on
+    /// `vref`, base vias `v0..v{k-1}` from `m3` to `via_top`, and a `width`
+    /// statement on `vref` (`width_nm` on `width_layers`).
+    fn gf180_terminal_pins_base(
+        pin_rects: &[(i64, i64, i64, i64)],
+        via_top: &str,
+        width_nm: i64,
+        width_layers: &[&str],
+    ) -> lowering::Request {
+        let mut m = empty("gf180mcuD");
+        net(&mut m, "vref");
+        let max_x = pin_rects.iter().map(|r| r.2).max().unwrap_or(0) + 2000;
+        let max_y = pin_rects.iter().map(|r| r.3).max().unwrap_or(0) + 2000;
+        let mut rows = placed::Rows {
+            rows: vec![placed::Row {
+                name: "cells".into(),
+                envelope: MessageField::some(RectMessage {
+                    x0: -1000,
+                    y0: -1000,
+                    x1: max_x,
+                    y1: max_y,
+                    ..Default::default()
+                }),
+                contacts: pin_rects
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (x0, y0, x1, y1))| placed::Contact {
+                        name: format!("cells.X{i}.vref"),
+                        shape: MessageField::some(shape("m3", "vref", (*x0, *y0, *x1, *y1))),
+                        region: MessageField::some(RectMessage {
+                            x0: *x0,
+                            y0: *y0,
+                            x1: *x1,
+                            y1: *y1,
+                            ..Default::default()
+                        }),
+                        kind: placed::contact::Kind::TERMINAL.into(),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        for (i, &r) in pin_rects.iter().enumerate() {
+            let cname = format!("cells.X{i}.vref");
+            let pnode = format!("p{i}");
+            let vnode = format!("v{i}");
+            let s = shape("m3", "vref", r);
+            let pin_msg = placed::Pin {
+                name: cname.clone(),
+                shape: MessageField::some(s.clone()),
+                ..Default::default()
+            };
+            rows.pins.push(pin_msg.clone());
+            let obj = placed::Object {
+                name: format!("native.{cname}"),
+                rect: MessageField::some(RectMessage {
+                    x0: r.0,
+                    y0: r.1,
+                    x1: r.2,
+                    y1: r.3,
+                    ..Default::default()
+                }),
+                row: "cells".into(),
+                role: placed::object::Role::SUPPORT.into(),
+                net: "vref".into(),
+                ..Default::default()
+            };
+            rows.objects.push(obj.clone());
+            for anchor in [cname.clone(), format!("native.{cname}")] {
+                rows.anchors.push(placed::Anchor {
+                    name: anchor,
+                    row: "cells".into(),
+                    ..Default::default()
+                });
+            }
+            m.placed.get_or_insert_default().shapes.push(s);
+            m.pins.push(pin_msg);
+            m.objects.get_or_insert_default().objects.push(obj);
+            the_graph(&mut m).nodes.push(request_testing::pin(
+                &pnode,
+                &cname,
+                graph::pin::NativeArea::OFF,
+            ));
+            the_graph(&mut m).nodes.push(request_testing::via(
+                &vnode,
+                "m3",
+                via_top,
+                Some(&pnode),
+                None,
+            ));
+        }
+        m.placed.get_or_insert_default().native_rows = MessageField::some(rows);
+        the_graph(&mut m).widths.push(graph::Width {
+            name: "supply".into(),
+            nets: vec!["vref".into()],
+            nm: width_nm,
+            layers: width_layers.iter().map(|l| (*l).into()).collect(),
+            ..Default::default()
+        });
+        m
+    }
+
+    #[test]
+    fn two_sites_dropping_shared_base_choice_filter_local_near_pairs_without_panic() {
+        // Three 380 x 10000 nm m3 terminal pins, 280 nm apart, with base m3-m4
+        // vias v0..v2 and two independent single-alternative sites supplying
+        // consecutive 2000 nm m4 segments v0-v1 and v1-v2. Orbit 0 drops v0/v1
+        // while orbit 1 can collect a local near pair mentioning v0/v1 (and
+        // vice versa); local near pairs on dropped choices must be filtered
+        // rather than panicking in `choose_cuts_guarded`.
+        let mut m = gf180_terminal_pins_base(
+            &[
+                (0, 0, 380, 10000),
+                (660, 0, 1040, 10000),
+                (1320, 0, 1700, 10000),
+            ],
+            "m4",
+            2000,
+            &["m3", "m4"],
+        );
+        the_graph(&mut m).sites.extend([
+            graph::Site {
+                name: "s0".into(),
+                family: "left".into(),
+                alternatives: vec![graph::Alternative {
+                    name: "m4".into(),
+                    segments: vec![seg("s0.m4", "m4", "v0", "v1", Direction::RIGHT)],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            graph::Site {
+                name: "s1".into(),
+                family: "right".into(),
+                alternatives: vec![graph::Alternative {
+                    name: "m4".into(),
+                    segments: vec![seg("s1.m4", "m4", "v1", "v2", Direction::RIGHT)],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ]);
+        let d = oracle("two-sites-dropped-choice-near/gf180mcuD", &m)
+            .expect("two consecutive m4 sites must draw without panic");
+        for v in ["v0", "v1", "v2"] {
+            let count = d
+                .shapes
+                .iter()
+                .filter(|(o, s)| o == v && s.layer == "via3")
+                .count();
+            assert_eq!(count, 4, "{v} must draw 1x4 via3 array");
+        }
+    }
+
+    #[test]
+    fn site_joining_base_vias_drops_stale_base_metal_separation_order() {
+        // (a) Two 2000 x 10000 nm m3 terminal pins, 280 nm apart, with a single
+        //     site supplying their 2000 nm m4 connecting segment. `D_uncond`
+        //     must not retain a stale `m4` separation order on (v0, v1) that
+        //     faults in `draw_pass` against the 2000 nm pads.
+        let mut m_wide = gf180_terminal_pins_base(
+            &[(0, 0, 2000, 10000), (2280, 0, 4280, 10000)],
+            "m4",
+            2000,
+            &["m3", "m4"],
+        );
+        the_graph(&mut m_wide).sites.push(graph::Site {
+            name: "s".into(),
+            family: "join".into(),
+            alternatives: vec![graph::Alternative {
+                name: "m4".into(),
+                segments: vec![seg("s.m4", "m4", "v0", "v1", Direction::RIGHT)],
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        let d_wide = oracle("site-join-2000x2000/gf180mcuD", &m_wide)
+            .expect("site joining 2000 nm pins on m4 must succeed without FAULT");
+        for v in ["v0", "v1"] {
+            let count = d_wide
+                .shapes
+                .iter()
+                .filter(|(o, s)| o == v && s.layer == "via3")
+                .count();
+            assert_eq!(count, 9, "{v} must draw 3x3 via3 array");
+        }
+
+        // (b) 1420 / 380 nm mixed-array geometry as a single-site connection.
+        let mut m_mixed = gf180_terminal_pins_base(
+            &[(0, 0, 1420, 10000), (1700, 0, 2080, 10000)],
+            "m4",
+            2000,
+            &["m3", "m4"],
+        );
+        the_graph(&mut m_mixed).sites.push(graph::Site {
+            name: "s".into(),
+            family: "join".into(),
+            alternatives: vec![graph::Alternative {
+                name: "m4".into(),
+                segments: vec![seg("s.m4", "m4", "v0", "v1", Direction::RIGHT)],
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        let d_mixed = oracle("site-join-1420x380/gf180mcuD", &m_mixed)
+            .expect("1420/380 nm mixed array via single site must draw cleanly");
+        assert_eq!(
+            d_mixed
+                .shapes
+                .iter()
+                .filter(|(o, s)| o == "v0" && s.layer == "via3")
+                .count(),
+            12
+        );
+        assert_eq!(
+            d_mixed
+                .shapes
+                .iter()
+                .filter(|(o, s)| o == "v1" && s.layer == "via3")
+                .count(),
+            4
+        );
+
+        // (c) Conditional-join two-alternative site (`m4` joins v0-v1 on m4,
+        //     `m2` leaves v0-v1 disjoint on m4) matches oracle() under both
+        //     winners.
+        for (tag, block_m2, want) in [
+            ("site-cond-join-m4-wins/gf180mcuD", true, "m4"),
+            ("site-cond-join-m2-wins/gf180mcuD", false, "m2"),
+        ] {
+            // Keep an aux m4 segment so `width` stays used even when `m2` wins.
+            let mut m = gf180_terminal_pins_base(
+                &[
+                    (0, 0, 2000, 10000),
+                    (2280, 0, 4280, 10000),
+                    (10000, 0, 10800, 10000),
+                    (13000, 0, 13800, 10000),
+                ],
+                "m4",
+                2000,
+                &["m3", "m4"],
+            );
+            the_graph(&mut m)
+                .segments
+                .push(seg("aux_m4", "m4", "v2", "v3", Direction::RIGHT));
+            let m2_alt = if block_m2 {
+                // Force `m2` to detour over an obstacle so `m4` strictly wins
+                // on wire length in both oracle() and lowered().
+                drawn(&mut m, "m2", "obs", (1800, -500, 2500, 10500));
+                graph::Alternative {
+                    name: "m2".into(),
+                    preference_tier: 1,
+                    nodes: vec![
+                        request_testing::via("s.m2.u0", "m2", "m3", Some("p0"), None),
+                        request_testing::via("s.m2.u1", "m2", "m3", Some("p1"), None),
+                        request_testing::junction("s.m2.j0", "m2", false),
+                        request_testing::junction("s.m2.j1", "m2", false),
+                    ],
+                    segments: vec![
+                        seg("s.m2.wa", "m2", "s.m2.u0", "s.m2.j0", Direction::UP),
+                        seg("s.m2.wb", "m2", "s.m2.j0", "s.m2.j1", Direction::RIGHT),
+                        seg("s.m2.wc", "m2", "s.m2.j1", "s.m2.u1", Direction::DOWN),
+                    ],
+                    ..Default::default()
+                }
+            } else {
+                graph::Alternative {
+                    name: "m2".into(),
+                    preference_tier: 0,
+                    nodes: vec![
+                        request_testing::via("s.m2.u0", "m2", "m3", Some("p0"), None),
+                        request_testing::via("s.m2.u1", "m2", "m3", Some("p1"), None),
+                    ],
+                    segments: vec![seg("s.m2.w", "m2", "s.m2.u0", "s.m2.u1", Direction::RIGHT)],
+                    ..Default::default()
+                }
+            };
+            the_graph(&mut m).sites.push(graph::Site {
+                name: "s".into(),
+                family: "cond_join".into(),
+                alternatives: vec![
+                    graph::Alternative {
+                        name: "m4".into(),
+                        preference_tier: if block_m2 { 0 } else { 1 },
+                        segments: vec![seg("s.m4", "m4", "v0", "v1", Direction::RIGHT)],
+                        ..Default::default()
+                    },
+                    m2_alt,
+                ],
+                ..Default::default()
+            });
+            let d = oracle(tag, &m).expect("conditional join must draw cleanly");
+            assert_eq!(chose(&d, "s"), want, "{tag}");
+        }
+    }
+
+    #[test]
+    fn combined_m4_and_m5_sites_reconcile_parallel_via4_and_stated_two_cuts() {
+        // Two 800 x 10000 nm m3 pins 3000 nm apart with m3-m5 base vias v0, v1
+        // and 2000 nm width restricted to m3/m4. Site `sm4` connects v0-v1 on
+        // m4 (turning via3 into 1x4 natural arrays); site `sm5` connects v0-v1
+        // on m5 (together with `sm4` making v0/v1 parallel across via4 so
+        // neither via retains any single-cut connection).
+        let build = |state_two: bool| {
+            let mut m = gf180_terminal_pins_base(
+                &[(0, 0, 800, 10000), (3800, 0, 4600, 10000)],
+                "m5",
+                2000,
+                &["m3", "m4"],
+            );
+            if state_two {
+                two_cuts(&mut m, "v0", CutsAxis::X);
+                two_cuts(&mut m, "v1", CutsAxis::X);
+            }
+            the_graph(&mut m).sites.extend([
+                graph::Site {
+                    name: "sm4".into(),
+                    family: "m4".into(),
+                    alternatives: vec![graph::Alternative {
+                        name: "m4".into(),
+                        segments: vec![seg("sm4.w", "m4", "v0", "v1", Direction::RIGHT)],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                graph::Site {
+                    name: "sm5".into(),
+                    family: "m5".into(),
+                    alternatives: vec![graph::Alternative {
+                        name: "m5".into(),
+                        segments: vec![seg("sm5.w", "m5", "v0", "v1", Direction::RIGHT)],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ]);
+            m
+        };
+
+        // (a) With `two_cuts(..., along="x")`: both plain and sited refuse.
+        let m_stated = build(true);
+        let plain_err = lowered_plain(
+            &m_stated,
+            &[("sm4".into(), "m4".into()), ("sm5".into(), "m5".into())],
+        )
+        .expect_err("plain graph must refuse two_cuts when via3 is array and via4 is parallel");
+        assert!(
+            plain_err.contains("makes no connection by one cut"),
+            "unexpected plain error: {plain_err}"
+        );
+        let sited_err = lowered(&m_stated)
+            .expect_err("sited graph must refuse two_cuts under co-active m4+m5 sites");
+        assert!(
+            sited_err.contains("makes no connection by one cut"),
+            "unexpected sited error: {sited_err}"
+        );
+        assert!(oracle("combined-m4-m5-two-cuts/gf180mcuD", &m_stated).is_none());
+
+        // (b) Without `two_cuts`: both draw 4 via3 + 1 via4 per via with no
+        //     cut choice exposed in `drawn.choices.rooms`.
+        let m_open = build(false);
+        let d_open = oracle("combined-m4-m5-open/gf180mcuD", &m_open)
+            .expect("open m4+m5 sites must draw cleanly");
+        for v in ["v0", "v1"] {
+            let via3_n = d_open
+                .shapes
+                .iter()
+                .filter(|(o, s)| o == v && s.layer == "via3")
+                .count();
+            let via4_n = d_open
+                .shapes
+                .iter()
+                .filter(|(o, s)| o == v && s.layer == "via4")
+                .count();
+            assert_eq!(via3_n, 4, "{v} must draw 4 via3 cuts");
+            assert_eq!(via4_n, 1, "{v} must draw 1 via4 cut");
+            assert!(
+                !d_open.choices.ways().contains_key(v),
+                "{v} must expose no cut choice: {:?}",
+                d_open.choices.rooms
+            );
+        }
+    }
+
+    #[test]
+    fn partial_cut_drop_trims_named_single_cuts_report() {
+        // Same m3-m5 stack with only the m4 site and named `single_cuts` for
+        // v0 and v1: via3 becomes a 1x4 natural array while via4 stays a
+        // stated single-cut connection. `drawn.choices.rooms` must report only
+        // `via4` (never `via3`), matching the materialized plain graph.
+        let mut m = gf180_terminal_pins_base(
+            &[(0, 0, 800, 10000), (3800, 0, 4600, 10000)],
+            "m5",
+            2000,
+            &["m3", "m4"],
+        );
+        one_cut(&mut m, "vref", "v0");
+        one_cut(&mut m, "vref", "v1");
+        the_graph(&mut m).sites.push(graph::Site {
+            name: "sm4".into(),
+            family: "m4".into(),
+            alternatives: vec![graph::Alternative {
+                name: "m4".into(),
+                segments: vec![seg("sm4.w", "m4", "v0", "v1", Direction::RIGHT)],
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        let d_sited = oracle("partial-drop-single-cuts/gf180mcuD", &m)
+            .expect("single_cuts on m3-m5 stack with m4 site must draw cleanly");
+        let d_plain = lowered_plain(&m, &[("sm4".into(), "m4".into())])
+            .expect("plain graph must draw cleanly");
+        assert_eq!(
+            d_sited.choices.rooms, d_plain.choices.rooms,
+            "sited and plain single_cuts reports must match"
+        );
+        for v in ["v0", "v1"] {
+            assert_eq!(
+                d_sited
+                    .shapes
+                    .iter()
+                    .filter(|(o, s)| o == v && s.layer == "via3")
+                    .count(),
+                4
+            );
+            assert_eq!(
+                d_sited
+                    .shapes
+                    .iter()
+                    .filter(|(o, s)| o == v && s.layer == "via4")
+                    .count(),
+                1
+            );
+            let room = d_sited
+                .choices
+                .rooms
+                .iter()
+                .find(|r| r.vias.iter().any(|rv| rv.via == v))
+                .unwrap_or_else(|| panic!("expected single_cuts room for {v}"));
+            assert!(room.stated, "{v} room must be stated");
+            assert_eq!(room.way, results::Way::One);
+            let cuts: BTreeSet<String> = room
+                .vias
+                .iter()
+                .filter(|rv| rv.via == v)
+                .flat_map(|rv| rv.cuts.iter().cloned())
+                .collect();
+            assert_eq!(
+                cuts,
+                BTreeSet::from(["via4".to_string()]),
+                "{v} single_cuts report must list only via4, not dropped via3: {room:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn two_sites_single_cut_bridging_3x4_and_1x3_draws_without_fault() {
+        // Two-site variant of `3x4 + 1x1 + 1x3`: two single-alternative sites
+        // connect consecutive m3-m4 base vias on 2000 nm m4. `cross_clusters`
+        // must discover the 1x1 bridge between the 3x4 and 1x3 blocks so the
+        // joint solve keeps past-reach separation instead of tripping FAULT.
+        let mut m = gf180_terminal_pins_base(
+            &[
+                (0, 0, 1420, 10000),
+                (1700, 4810, 2080, 5190),
+                (2360, 4290, 2740, 5710),
+            ],
+            "m4",
+            2000,
+            &["m3", "m4"],
+        );
+        the_graph(&mut m).sites.extend([
+            graph::Site {
+                name: "s0".into(),
+                family: "left".into(),
+                alternatives: vec![graph::Alternative {
+                    name: "m4".into(),
+                    segments: vec![seg("s0.m4", "m4", "v0", "v1", Direction::RIGHT)],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            graph::Site {
+                name: "s1".into(),
+                family: "right".into(),
+                alternatives: vec![graph::Alternative {
+                    name: "m4".into(),
+                    segments: vec![seg("s1.m4", "m4", "v1", "v2", Direction::RIGHT)],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ]);
+        let d = oracle("two-sites-3x4-1x1-1x3-bridge/gf180mcuD", &m)
+            .expect("two-site 3x4 + 1x1 + 1x3 bridge must draw cleanly without FAULT");
+        assert_eq!(
+            d.shapes
+                .iter()
+                .filter(|(o, s)| o == "v0" && s.layer == "via3")
+                .count(),
+            12
+        );
+        assert_eq!(
+            d.shapes
+                .iter()
+                .filter(|(o, s)| o == "v1" && s.layer == "via3")
+                .count(),
+            1
+        );
+        assert_eq!(
+            d.shapes
+                .iter()
+                .filter(|(o, s)| o == "v2" && s.layer == "via3")
+                .count(),
+            3
+        );
+    }
+
+    #[test]
+    fn partial_cut_drop_clears_stale_base_pin_window_exclusions_and_bounds() {
+        // (a) Two 380 x 10000 nm m3 pins separated by 3000 nm, m3-m5 base vias,
+        //     width 2000 on m3/m4, one m4 site, and `two_cuts(v0, along="x")`.
+        //     `D_uncond` dropped `Way::X` on `v0` due to `via3`'s m3 pin window,
+        //     but the m4 site turns `via3` into a 1x4 natural array leaving only
+        //     `via4`, where `Way::X` is legal. Site lowering must match plain
+        //     lowering and draw 4 `via3` + 2 X-oriented `via4` cuts on `v0`.
+        let mut m380 = gf180_terminal_pins_base(
+            &[(0, 0, 380, 10000), (3380, 0, 3760, 10000)],
+            "m5",
+            2000,
+            &["m3", "m4"],
+        );
+        two_cuts(&mut m380, "v0", CutsAxis::X);
+        the_graph(&mut m380).sites.push(graph::Site {
+            name: "s".into(),
+            family: "m4".into(),
+            alternatives: vec![graph::Alternative {
+                name: "m4".into(),
+                segments: vec![seg("s.m4", "m4", "v0", "v1", Direction::RIGHT)],
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        let d380 = oracle("partial-drop-380-two-cuts-x/gf180mcuD", &m380)
+            .expect("380 nm pin partial drop must allow two_cuts(v0, along=x) on via4");
+        assert_eq!(
+            d380.shapes
+                .iter()
+                .filter(|(o, s)| o == "v0" && s.layer == "via3")
+                .count(),
+            4
+        );
+        assert_eq!(
+            d380.shapes
+                .iter()
+                .filter(|(o, s)| o == "v0" && s.layer == "via4")
+                .count(),
+            2
+        );
+        assert_eq!(d380.choices.ways().get("v0"), Some(&results::Way::X));
+
+        // (b) Same setup on 800 x 10000 nm pins: clearing stale `via3` `Way::X`
+        //     pin-window bounds lets `v0` slide freely inside its 800 nm pin,
+        //     matching plain lowering's exact wire length (3280 nm vs 3540 nm).
+        let mut m800 = gf180_terminal_pins_base(
+            &[(0, 0, 800, 10000), (3800, 0, 4600, 10000)],
+            "m5",
+            2000,
+            &["m3", "m4"],
+        );
+        two_cuts(&mut m800, "v0", CutsAxis::X);
+        the_graph(&mut m800).sites.push(graph::Site {
+            name: "s".into(),
+            family: "m4".into(),
+            alternatives: vec![graph::Alternative {
+                name: "m4".into(),
+                segments: vec![seg("s.m4", "m4", "v0", "v1", Direction::RIGHT)],
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        let d800 = oracle("partial-drop-800-two-cuts-x/gf180mcuD", &m800)
+            .expect("800 nm pin partial drop must match plain wire length");
+        assert_eq!(d800.objective.wire_length, 3280);
+
+        // (c) Conditional 380 nm pin with m4 (drops via3, allows Way::X on via4)
+        //     vs m5 (keeps via3, barred by m3 pin window): joint solve must bar
+        //     m5 and select m4, matching plain lowering.
+        let mut m380_cond = gf180_terminal_pins_base(
+            &[(0, 0, 380, 10000), (3380, 0, 3760, 10000)],
+            "m5",
+            2000,
+            &["m3", "m4"],
+        );
+        two_cuts(&mut m380_cond, "v0", CutsAxis::X);
+        the_graph(&mut m380_cond).sites.push(graph::Site {
+            name: "s".into(),
+            family: "choice".into(),
+            alternatives: vec![
+                graph::Alternative {
+                    name: "m5".into(),
+                    preference_tier: 0,
+                    segments: vec![seg("s.m5", "m5", "v0", "v1", Direction::RIGHT)],
+                    ..Default::default()
+                },
+                graph::Alternative {
+                    name: "m4".into(),
+                    preference_tier: 1,
+                    segments: vec![seg("s.m4", "m4", "v0", "v1", Direction::RIGHT)],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        });
+        let d380_cond = oracle("partial-drop-380-cond-two-cuts-x/gf180mcuD", &m380_cond)
+            .expect("conditional m4/m5 on 380 nm pin must bar m5 and pick m4");
+        assert_eq!(d380_cond.choices.sites, vec![("s".into(), "m4".into())]);
+        assert_eq!(d380_cond.choices.ways().get("v0"), Some(&results::Way::X));
+    }
+
+    #[test]
+    fn conditional_m4_or_m5_alternatives_avoid_false_conflict_on_private_rooms() {
+        // Three 800 x 10000 nm m3 pins separated by 3000 nm, m3-m5 base vias,
+        // width 2000 on m3/m4, and two sites each offering an m4 segment at
+        // tier 0 or an m5 segment at tier 1. Unconditional `edge_bounds` must
+        // never be emitted for alternative-only `$room.*.m5.*` variables that
+        // are pinned to 0 when inactive, and conditional partial drops on v0..v2
+        // must reconcile cleanly across all surviving combinations.
+        let build = |s0_m4: bool| {
+            let mut m = gf180_terminal_pins_base(
+                &[
+                    (0, 0, 800, 10000),
+                    (3800, 0, 4600, 10000),
+                    (7600, 0, 8400, 10000),
+                ],
+                "m5",
+                2000,
+                &["m3", "m4"],
+            );
+            let mut s0_alts = Vec::new();
+            if s0_m4 {
+                s0_alts.push(graph::Alternative {
+                    name: "m4".into(),
+                    preference_tier: 0,
+                    segments: vec![seg("s0.m4", "m4", "v0", "v1", Direction::RIGHT)],
+                    ..Default::default()
+                });
+            }
+            s0_alts.push(graph::Alternative {
+                name: "m5".into(),
+                preference_tier: 1,
+                segments: vec![seg("s0.m5", "m5", "v0", "v1", Direction::RIGHT)],
+                ..Default::default()
+            });
+            the_graph(&mut m).sites.extend([
+                graph::Site {
+                    name: "s0".into(),
+                    family: "seg0".into(),
+                    alternatives: s0_alts,
+                    ..Default::default()
+                },
+                graph::Site {
+                    name: "s1".into(),
+                    family: "seg1".into(),
+                    alternatives: vec![
+                        graph::Alternative {
+                            name: "m4".into(),
+                            preference_tier: 0,
+                            segments: vec![seg("s1.m4", "m4", "v1", "v2", Direction::RIGHT)],
+                            ..Default::default()
+                        },
+                        graph::Alternative {
+                            name: "m5".into(),
+                            preference_tier: 1,
+                            segments: vec![seg("s1.m5", "m5", "v1", "v2", Direction::RIGHT)],
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                },
+            ]);
+            m
+        };
+        // (a) Both sites offer m4 (tier 0) or m5 (tier 1): joint solve matches
+        //     plain M4/M4 with 7080 nm wire length.
+        let d_m4 = oracle("cond-m4-m5-prefer-m4/gf180mcuD", &build(true))
+            .expect("conditional m4/m5 sites must succeed with M4/M4");
+        assert_eq!(
+            d_m4.choices.sites,
+            vec![("s0".into(), "m4".into()), ("s1".into(), "m4".into())]
+        );
+        assert_eq!(d_m4.objective.wire_length, 7080);
+
+        // (b) When s0 offers only m5 and s1 offers m4/m5: joint solve selects
+        //     M5/M4 (since M5/M5 leaves width unused) and matches plain lowering.
+        let d_m5m4 = oracle("cond-m4-m5-only-s0-m5/gf180mcuD", &build(false))
+            .expect("conditional m5 + m4/m5 sites must solve cleanly for M5/M4");
+        assert_eq!(
+            d_m5m4.choices.sites,
+            vec![("s0".into(), "m5".into()), ("s1".into(), "m4".into())]
+        );
+    }
+
+    #[test]
+    fn nine_site_m4_or_m5_chain_scales_without_combination_blowup() {
+        // Ten 800 x 10000 nm m3 pins separated by 3000 nm, m3-m5 base vias,
+        // and nine consecutive sites each offering m4 (tier 0) or m5 (tier 1).
+        // Neither Rule A (filtered by 2-edge-connected components on G_comb)
+        // nor per-choice Rules B/C/D should transitively merge the chain into
+        // 2^9 = 512 combinations.
+        let pins: Vec<(i64, i64, i64, i64)> = (0..10)
+            .map(|i| (i * 3800, 0, i * 3800 + 800, 10000))
+            .collect();
+        for width_layers in [vec!["m3", "m4", "m5"], vec!["m3", "m4"]] {
+            let mut m = gf180_terminal_pins_base(&pins, "m5", 2000, &width_layers);
+            for i in 0..9 {
+                the_graph(&mut m).sites.push(graph::Site {
+                    name: format!("s{i}"),
+                    family: format!("seg{i}"),
+                    alternatives: vec![
+                        graph::Alternative {
+                            name: "m4".into(),
+                            preference_tier: 0,
+                            segments: vec![seg(
+                                &format!("s{i}.m4"),
+                                "m4",
+                                &format!("v{i}"),
+                                &format!("v{}", i + 1),
+                                Direction::RIGHT,
+                            )],
+                            ..Default::default()
+                        },
+                        graph::Alternative {
+                            name: "m5".into(),
+                            preference_tier: 1,
+                            segments: vec![seg(
+                                &format!("s{i}.m5"),
+                                "m5",
+                                &format!("v{i}"),
+                                &format!("v{}", i + 1),
+                                Direction::RIGHT,
+                            )],
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                });
+            }
+            let d_sited = lowered(&m).unwrap_or_else(|e| {
+                panic!("9-site m4/m5 chain ({width_layers:?}) must not blow up: {e}")
+            });
+            let all_m4: Vec<(String, String)> =
+                (0..9).map(|i| (format!("s{i}"), "m4".into())).collect();
+            let d_plain = lowered_plain(&m, &all_m4).expect("all-m4 plain chain must draw");
+            assert_eq!(d_sited.choices.sites, all_m4);
+            assert_eq!(d_sited.objective.wire_length, d_plain.objective.wire_length);
+            for i in 0..10 {
+                let v = format!("v{i}");
+                let via3_n = d_sited
+                    .shapes
+                    .iter()
+                    .filter(|(o, s)| o == &v && s.layer == "via3")
+                    .count();
+                let via4_n = d_sited
+                    .shapes
+                    .iter()
+                    .filter(|(o, s)| o == &v && s.layer == "via4")
+                    .count();
+                assert_eq!(via3_n, 4, "{v} must draw 4 via3 cuts");
+                if width_layers.contains(&"m5") {
+                    assert_eq!(
+                        via4_n, 9,
+                        "{v} must draw 9 via4 cuts when m5 is width-sized"
+                    );
+                } else {
+                    assert_eq!(via4_n, 2, "{v} must draw 2 via4 cuts when m5 is unsized");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn ten_site_dense_chain_collapses_identical_array_overrides_in_cross_clusters() {
+        // Eleven 1420 x 10000 nm m3 pins at 1720 nm pitch, m3-m5 base vias,
+        // 900 nm width on m3/m4/m5, and ten consecutive m4/m5 sites. Every
+        // alternative forms identical 2x2 via3 and via4 cut arrays, so
+        // `cross_clusters` must collapse identical per-orbit base-via cut
+        // overrides instead of hitting the 512-state Cartesian limit (2^10).
+        let pins: Vec<(i64, i64, i64, i64)> = (0..11)
+            .map(|i| (i * 1720, 0, i * 1720 + 1420, 10000))
+            .collect();
+        let mut m = gf180_terminal_pins_base(&pins, "m5", 900, &["m3", "m4", "m5"]);
+        for i in 0..10 {
+            the_graph(&mut m).sites.push(graph::Site {
+                name: format!("s{i}"),
+                family: format!("seg{i}"),
+                alternatives: vec![
+                    graph::Alternative {
+                        name: "m4".into(),
+                        preference_tier: 0,
+                        segments: vec![seg(
+                            &format!("s{i}.m4"),
+                            "m4",
+                            &format!("v{i}"),
+                            &format!("v{}", i + 1),
+                            Direction::RIGHT,
+                        )],
+                        ..Default::default()
+                    },
+                    graph::Alternative {
+                        name: "m5".into(),
+                        preference_tier: 1,
+                        segments: vec![seg(
+                            &format!("s{i}.m5"),
+                            "m5",
+                            &format!("v{i}"),
+                            &format!("v{}", i + 1),
+                            Direction::RIGHT,
+                        )],
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            });
+        }
+        let d_sited = lowered(&m)
+            .unwrap_or_else(|e| panic!("10-site dense m4/m5 chain must draw without blowup: {e}"));
+        let all_m4: Vec<(String, String)> =
+            (0..10).map(|i| (format!("s{i}"), "m4".into())).collect();
+        let d_plain = lowered_plain(&m, &all_m4).expect("all-m4 plain chain must draw");
+        assert_eq!(d_sited.choices.sites, all_m4);
+        assert_eq!(d_sited.objective.wire_length, d_plain.objective.wire_length);
+        assert_eq!(d_sited.objective.wire_length, 16580);
+        let via3_total = d_sited
+            .shapes
+            .iter()
+            .filter(|(_, s)| s.layer == "via3")
+            .count();
+        let via4_total = d_sited
+            .shapes
+            .iter()
+            .filter(|(_, s)| s.layer == "via4")
+            .count();
+        assert_eq!(via3_total, 44);
+        assert_eq!(via4_total, 44);
+    }
+
+    #[test]
+    fn collapsed_always_site_via_near_unheld_existing_geometry_draws_cleanly() {
+        // Round 5 Finding 1: two wide m3 pins (0..2800) and (3100..5900),
+        // m3-m5 vias, width 2500 on all three layers, one site offering m4 or
+        // m5 rightward segment v0-v1, plus a pre-existing unheld via3 cut on
+        // net `obs` at (6600, 1200, 6860, 1460). Both plain alternatives draw;
+        // sited lowering must never project an invalid `SpatialOrder` naming
+        // `"existing geometry"` nor lose orbit-hull pin-window bounds.
+        let pins = [(0, 0, 2800, 4000), (3100, 0, 5900, 4000)];
+        let mut m = gf180_terminal_pins_base(&pins, "m5", 2500, &["m3", "m4", "m5"]);
+        m.placed.get_or_insert_default().shapes.push(shape(
+            "via3",
+            "obs",
+            (6600, 1200, 6860, 1460),
+        ));
+        the_graph(&mut m).sites.push(graph::Site {
+            name: "s0".into(),
+            family: "seg0".into(),
+            alternatives: vec![
+                graph::Alternative {
+                    name: "m4".into(),
+                    preference_tier: 0,
+                    segments: vec![seg("s0.m4", "m4", "v0", "v1", Direction::RIGHT)],
+                    ..Default::default()
+                },
+                graph::Alternative {
+                    name: "m5".into(),
+                    preference_tier: 1,
+                    segments: vec![seg("s0.m5", "m5", "v0", "v1", Direction::RIGHT)],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        });
+        let plain_m4 =
+            lowered_plain(&m, &[("s0".into(), "m4".into())]).expect("plain m4 must draw");
+        let plain_m5 =
+            lowered_plain(&m, &[("s0".into(), "m5".into())]).expect("plain m5 must draw");
+        assert_eq!(plain_m4.objective.wire_length, 2600);
+        assert_eq!(plain_m5.objective.wire_length, 2520);
+        let d_sited = lowered(&m)
+            .unwrap_or_else(|e| panic!("sited lowering must draw against unheld cut: {e}"));
+        assert_eq!(d_sited.choices.sites, vec![("s0".into(), "m5".into())]);
+        assert_eq!(
+            d_sited.objective.wire_length,
+            plain_m5.objective.wire_length
+        );
+    }
+
+    #[test]
+    fn widened_local_order_adding_cut_layers_syncs_base_order_without_conflict() {
+        // Round 5 Finding 2: four 900 x 4000 nm m3 pins at x = 0, 1200, 2400,
+        // 3600, m3-m5 vias, width 900 on all three layers, one site offering
+        // m4 or m5 with rightward segments v0-v1 and v2-v3. Base discovers an
+        // open order on [v1, v2] covering [m4, m5], while local widens them
+        // into 2x2 arrays forming a 16-cut cluster on [m4, m5, via3, via4].
+        // Sited lowering must synchronize the overlapping base order with the
+        // widened local order instead of projecting a stale `v1 left of v2`.
+        let pins = [
+            (0, 0, 900, 4000),
+            (1200, 0, 2100, 4000),
+            (2400, 0, 3300, 4000),
+            (3600, 0, 4500, 4000),
+        ];
+        let mut m = gf180_terminal_pins_base(&pins, "m5", 900, &["m3", "m4", "m5"]);
+        the_graph(&mut m).sites.push(graph::Site {
+            name: "s0".into(),
+            family: "seg0".into(),
+            alternatives: vec![
+                graph::Alternative {
+                    name: "m4".into(),
+                    preference_tier: 0,
+                    segments: vec![
+                        seg("s0.m4a", "m4", "v0", "v1", Direction::RIGHT),
+                        seg("s0.m4b", "m4", "v2", "v3", Direction::RIGHT),
+                    ],
+                    ..Default::default()
+                },
+                graph::Alternative {
+                    name: "m5".into(),
+                    preference_tier: 1,
+                    segments: vec![
+                        seg("s0.m5a", "m5", "v0", "v1", Direction::RIGHT),
+                        seg("s0.m5b", "m5", "v2", "v3", Direction::RIGHT),
+                    ],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        });
+        let plain_m4 =
+            lowered_plain(&m, &[("s0".into(), "m4".into())]).expect("plain m4 must draw");
+        let plain_m5 =
+            lowered_plain(&m, &[("s0".into(), "m5".into())]).expect("plain m5 must draw");
+        assert_eq!(plain_m4.objective.wire_length, 2520);
+        assert_eq!(plain_m5.objective.wire_length, 2370);
+        let d_sited = lowered(&m)
+            .unwrap_or_else(|e| panic!("sited m4/m5 must sync base order and draw: {e}"));
+        assert_eq!(d_sited.choices.sites, vec![("s0".into(), "m5".into())]);
+        assert_eq!(
+            d_sited.objective.wire_length,
+            plain_m5.objective.wire_length
+        );
+
+        // Single m4 alternative must also draw and match plain m4 exactly.
+        let mut m_m4 = m.clone();
+        the_graph(&mut m_m4).sites[0].alternatives.remove(1);
+        let d_m4 = lowered(&m_m4)
+            .unwrap_or_else(|e| panic!("single m4 alternative must sync base order and draw: {e}"));
+        assert_eq!(d_m4.objective.wire_length, plain_m4.objective.wire_length);
+
+        // Single m5 alternative must also draw and match plain m5 exactly.
+        let mut m_m5 = m.clone();
+        the_graph(&mut m_m5).sites[0].alternatives.remove(0);
+        let d_m5 = lowered(&m_m5)
+            .unwrap_or_else(|e| panic!("single m5 alternative must sync base order and draw: {e}"));
+        assert_eq!(d_m5.objective.wire_length, plain_m5.objective.wire_length);
+    }
+
+    #[test]
+    fn collapsed_always_site_preserves_common_local_separation_proofs() {
+        // Round 5 Finding 3: four 900 x 4000 nm m3 pins at x = 0, 1180, 2580,
+        // 3760 (500 nm middle gap > 400 nm reach), m3-m5 vias, width 900 on
+        // all three layers, one site offering m4 or m5 with rightward segments
+        // v0-v1 and v2-v3. Both alternatives prove v1 and v2 > 400 nm apart,
+        // so collapsing their identical 2x2 array overrides must preserve those
+        // common local proofs instead of forming a spurious 16-cut cluster
+        // that worsens wire length from 2360 nm to 2370 nm.
+        let pins = [
+            (0, 0, 900, 4000),
+            (1180, 0, 2080, 4000),
+            (2580, 0, 3480, 4000),
+            (3760, 0, 4660, 4000),
+        ];
+        let mut m = gf180_terminal_pins_base(&pins, "m5", 900, &["m3", "m4", "m5"]);
+        the_graph(&mut m).sites.push(graph::Site {
+            name: "s0".into(),
+            family: "seg0".into(),
+            alternatives: vec![
+                graph::Alternative {
+                    name: "m5".into(),
+                    preference_tier: 0,
+                    segments: vec![
+                        seg("s0.m5a", "m5", "v0", "v1", Direction::RIGHT),
+                        seg("s0.m5b", "m5", "v2", "v3", Direction::RIGHT),
+                    ],
+                    ..Default::default()
+                },
+                graph::Alternative {
+                    name: "m4".into(),
+                    preference_tier: 1,
+                    segments: vec![
+                        seg("s0.m4a", "m4", "v0", "v1", Direction::RIGHT),
+                        seg("s0.m4b", "m4", "v2", "v3", Direction::RIGHT),
+                    ],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        });
+        let plain_m5 =
+            lowered_plain(&m, &[("s0".into(), "m5".into())]).expect("plain m5 must draw");
+        assert_eq!(plain_m5.objective.wire_length, 2360);
+        let d_sited = lowered(&m)
+            .unwrap_or_else(|e| panic!("sited lowering must draw without spurious cluster: {e}"));
+        assert_eq!(d_sited.choices.sites, vec![("s0".into(), "m5".into())]);
+        assert_eq!(
+            d_sited.objective.wire_length,
+            plain_m5.objective.wire_length
+        );
+    }
 }

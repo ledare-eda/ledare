@@ -299,6 +299,13 @@ pub struct How<'a> {
     pub bounds: Option<&'a DecidedBounds>,
     pub sides: &'a [SideDecided],
     pub point: Option<&'a Ordered<String, i64>>,
+    /// Base via/object pairs joined on metal layers by site alternatives
+    /// (`site_decide`), overriding `&read.joined` during `D_uncond` discovery.
+    pub joined: Option<&'a Ordered<graph_rows::Pair, BTreeSet<String>>>,
+    /// Base items whose footprints are modified by live site alternatives
+    /// (`site_decide`), kept as open order choices instead of collapsing into
+    /// forced `D_uncond` directions.
+    pub keep_open: Option<&'a BTreeSet<String>>,
 }
 
 impl How<'_> {
@@ -551,9 +558,10 @@ fn orders_opened<S: Solver + Clone>(
             runs: &read.runs,
             big: discovery.big,
             dry: how.dry,
-            joined: &read.joined,
+            joined: how.joined.unwrap_or(&read.joined),
             object_joints: &assembled.object_joints,
             explain: how.explain,
+            keep_open: how.keep_open,
         };
         let (taken, order_ties, candidates, rows) =
             opened_orders(&mut assembled.constraints, &given)?;

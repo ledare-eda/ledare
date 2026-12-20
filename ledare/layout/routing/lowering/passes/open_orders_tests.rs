@@ -2413,6 +2413,7 @@ fn open_orders_with_captures_choice_bounds_before_held_open_bars_options() {
             &differences,
             10_000,
             true,
+            None,
             &|_| false,
         )
         .expect("opened");
@@ -2645,4 +2646,60 @@ fn holding_orders_matches_stated_orders_by_items_and_same_order() {
     assert_eq!(late_draw.len(), 1);
     assert!(holding_draw[0].is_some());
     assert!(holding_draw[1].is_none());
+}
+
+#[test]
+fn keep_open_preserves_multi_option_choice_when_one_direction_already_holds() {
+    let mut c = Constraints::new(5, &[], metric::Native);
+    // `a` is already left of `b` by 500 nm, while `a` and `b` are still free
+    // in Y (so `below`/`above` are also open).
+    c.add("a.x", "b.x", 500, "a left of b", &[], "").unwrap();
+    use graph_rust_proto::ledare::routing::spatial_order::Direction::{
+        BOTTOM_TO_TOP, LEFT_TO_RIGHT,
+    };
+    let pair = vec![
+        spatial_order(LEFT_TO_RIGHT, ["a", "b"], &["m4"], true, "left", ""),
+        spatial_order(BOTTOM_TO_TOP, ["a", "b"], &["m4"], true, "below", ""),
+        spatial_order(BOTTOM_TO_TOP, ["b", "a"], &["m4"], true, "above", ""),
+    ];
+    let diffs = |o: &SpatialOrder, _collect: bool| -> Result<(Vec<Wide>, Vec<OrderBound>), Error> {
+        let d = match (o.direction.as_known(), o.items[0].as_str()) {
+            (Some(LEFT_TO_RIGHT), "a") => Wide::new("a.x", "b.x", 300, "x sep", &["a", "b"]),
+            (Some(BOTTOM_TO_TOP), "a") => Wide::new("a.y", "b.y", 300, "y sep", &["a", "b"]),
+            _ => Wide::new("b.y", "a.y", 300, "y sep rev", &["b", "a"]),
+        };
+        Ok((vec![d], Vec::new()))
+    };
+    let collapsed = open_orders_with(
+        &mut c.copy_of_differences(),
+        &[],
+        std::slice::from_ref(&pair),
+        &diffs,
+        10_000,
+        true,
+        None,
+        &|_| false,
+    )
+    .unwrap();
+    assert_eq!(collapsed.opened.stated.len(), 1);
+    assert!(collapsed.opened.choices.is_empty());
+
+    let keep = BTreeSet::from(["a".to_string()]);
+    let kept = open_orders_with(
+        &mut c.copy_of_differences(),
+        &[],
+        std::slice::from_ref(&pair),
+        &diffs,
+        10_000,
+        true,
+        Some(&keep),
+        &|_| false,
+    )
+    .unwrap();
+    assert!(kept.opened.stated.is_empty());
+    assert_eq!(kept.opened.choices.len(), 1);
+    assert_eq!(kept.opened.choices[0].len(), 3);
+    let sum_row = kept.opened.rows.last().expect("one-hot sum row");
+    assert_eq!(sum_row.lower, 1);
+    assert_eq!(sum_row.upper, Some(1));
 }

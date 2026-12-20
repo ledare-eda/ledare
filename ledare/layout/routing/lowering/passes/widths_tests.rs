@@ -235,6 +235,7 @@ fn stated_widths_fill_only_the_cut_layers_whose_wires_are_sized() {
             &BTreeSet::new(),
             &terminals,
             &BTreeSet::new(),
+            &BTreeSet::new(),
             &Ordered::new(),
             &left,
             None,
@@ -278,6 +279,7 @@ fn a_short_rail_pins_array_fits_the_pin_both_ways() {
             &BTreeSet::new(),
             &terminals,
             &rails,
+            &BTreeSet::new(),
             &Ordered::new(),
             &[],
             None,
@@ -347,6 +349,7 @@ fn a_matched_rail_array_preserves_capacity_and_fits_the_rail_height() {
             &BTreeSet::new(),
             &terminals,
             &rails,
+            &BTreeSet::new(),
             &Ordered::new(),
             &[],
             Some(&around),
@@ -372,6 +375,7 @@ fn a_matched_rail_array_preserves_capacity_and_fits_the_rail_height() {
             &BTreeSet::new(),
             &turned,
             &rails,
+            &BTreeSet::new(),
             &Ordered::new(),
             &[],
             Some(&around),
@@ -439,6 +443,7 @@ fn a_rails_matched_figure_below_or_above_the_end_enclosure_keeps_cut_capacity() 
                 &BTreeSet::new(),
                 &terminals,
                 &rails,
+                &BTreeSet::new(),
                 &Ordered::new(),
                 &[],
                 Some(&around),
@@ -547,6 +552,7 @@ fn wide_wire_array_regions_keep_margins_past_64_bits() {
             &BTreeSet::new(),
             &terminals,
             &names(&rails),
+            &BTreeSet::new(),
             &Ordered::new(),
             &[],
             figure,
@@ -589,6 +595,7 @@ fn a_landings_track_bounds_its_array_across() {
             &stated,
             &BTreeSet::new(),
             &Ordered::new(),
+            &BTreeSet::new(),
             &BTreeSet::new(),
             &tracks,
             &[],
@@ -658,4 +665,250 @@ fn width_reasons_use_the_label_else_the_whole_literal_name() {
         assert_eq!(stated, ["s0"]);
         assert_eq!(reasons, [("s0".into(), format!("1 um wide by {reason}"))]);
     }
+}
+
+#[test]
+fn a_wide_non_rail_terminal_pin_holds_a_cut_array_bounded_both_ways() {
+    // A child cell's vertical m3 supply column pin under a 2.5 um m4 wire on
+    // gf180mcuD: via3 cuts are 260 nm, end enclosure 60 nm (inset 60), space
+    // 260 nm, array_space 360 nm at 4x4.
+    // - 2.5 x 10 um column: 2.5 x 2.5 um region -> 4x4 = 16 cuts (2120 nm span)
+    // - 4.0 x 10 um column: bounded by wire width 2.5 um -> 4x4 = 16 cuts
+    // - 1.5 x 10 um column: 1.5 x 2.5 um region -> 3x5 = 15 cuts (< 4x4)
+    // - 2.5 x 1.0 um short pin: 2.5 x 1.0 um region -> 5x2 = 10 cuts
+    // - 0.38 x 0.90 um pin: exact fit for 1x2 = 2 cuts
+    let tech = tech("gf180mcuD");
+    let v = via("v", "m3", "m4", Some("col"), None);
+    let meeting = [segment("w", "m4", "v", "j", 2500)];
+    let stated: BTreeSet<String> = ["w".into()].into();
+    let terminal_pins: BTreeSet<String> = ["col".into()].into();
+    for (pin, expected_region, expected_cuts) in [
+        (
+            Rect::new(-1250, -5000, 1250, 5000),
+            (-1250, -1250, 1250, 1250),
+            16,
+        ),
+        (
+            Rect::new(-2000, -5000, 2000, 5000),
+            (-1250, -1250, 1250, 1250),
+            16,
+        ),
+        (
+            Rect::new(-750, -5000, 750, 5000),
+            (-750, -1250, 750, 1250),
+            15,
+        ),
+        (
+            Rect::new(-1250, -500, 1250, 500),
+            (-1250, -500, 1250, 500),
+            10,
+        ),
+        (Rect::new(-190, -450, 190, 450), (-190, -450, 190, 450), 2),
+    ] {
+        let mut terminals = Ordered::new();
+        terminals.insert("col".into(), Shape::new("m3", pin, "a"));
+        let regions = arrays(
+            &tech,
+            &v,
+            &meeting,
+            &stated,
+            &BTreeSet::new(),
+            &terminals,
+            &BTreeSet::new(),
+            &terminal_pins,
+            &Ordered::new(),
+            &[],
+            None,
+        )
+        .expect("terminal pin window");
+        let found: Vec<(&str, Edges)> = regions
+            .iter()
+            .map(|(k, r)| (k.as_str(), (r.x0, r.y0, r.x1, r.y1)))
+            .collect();
+        assert_eq!(found, vec![("via3", expected_region)], "{pin:?}");
+        let drawn_regions = regions
+            .iter()
+            .map(|(cut, r)| {
+                (
+                    cut.clone(),
+                    Rect::new(
+                        i64::try_from(r.x0).expect("i64"),
+                        i64::try_from(r.y0).expect("i64"),
+                        i64::try_from(r.x1).expect("i64"),
+                        i64::try_from(r.y1).expect("i64"),
+                    ),
+                )
+            })
+            .collect();
+        let out = devices::primitives::via(
+            &tech,
+            "m3",
+            "m4",
+            0,
+            0,
+            "a",
+            &devices::primitives::Stack {
+                regions: drawn_regions,
+                landed: vec!["m3".into(), "m4".into()],
+                ..Default::default()
+            },
+        )
+        .expect("drawn array");
+        assert_eq!(
+            out.iter().filter(|s| s.layer == "via3").count(),
+            expected_cuts,
+            "{pin:?}"
+        );
+        for pad in out.iter().filter(|s| s.layer == "m3") {
+            assert!(pin.contains(&pad.rect), "{pin:?}: {:?}", pad.rect);
+        }
+    }
+    // Omitting m3 in layers= still skips the via3 array.
+    let mut terminals = Ordered::new();
+    terminals.insert(
+        "col".into(),
+        Shape::new("m3", Rect::new(-1250, -5000, 1250, 5000), "a"),
+    );
+    let left_out = arrays(
+        &tech,
+        &v,
+        &meeting,
+        &stated,
+        &BTreeSet::new(),
+        &terminals,
+        &BTreeSet::new(),
+        &terminal_pins,
+        &Ordered::new(),
+        &["m3".into()],
+        None,
+    )
+    .expect("left out");
+    assert!(left_out.is_empty());
+}
+
+#[test]
+fn a_narrow_non_rail_terminal_pin_skips_array_without_crashing() {
+    // Narrow non-rail terminal pins cannot hold two cuts (including pins
+    // narrower than twice the end enclosure): arrays() omits their region so
+    // lowering falls back cleanly to 1-cut or 2-cut choices.
+    let gf = tech("gf180mcuD");
+    let v_gf = via("v", "m3", "m4", Some("col"), None);
+    let meeting_gf = [segment("w", "m4", "v", "j", 2500)];
+    let stated: BTreeSet<String> = ["w".into()].into();
+    let terminal_pins: BTreeSet<String> = ["col".into()].into();
+    for pin in [
+        // Narrower than 2 * inset (120 nm).
+        Rect::new(-50, -5000, 50, 5000),
+        // Least m3 width (280 nm): 280 - 120 = 160 < 260 (cut size).
+        Rect::new(-140, -5000, 140, 5000),
+        // Wide enough for one cut (380..890 nm), but not two (needs 900 nm).
+        Rect::new(-445, -445, 445, 445),
+    ] {
+        let mut terminals = Ordered::new();
+        terminals.insert("col".into(), Shape::new("m3", pin, "a"));
+        let regions = arrays(
+            &gf,
+            &v_gf,
+            &meeting_gf,
+            &stated,
+            &BTreeSet::new(),
+            &terminals,
+            &BTreeSet::new(),
+            &terminal_pins,
+            &Ordered::new(),
+            &[],
+            None,
+        )
+        .expect("narrow gf180 pin");
+        assert!(regions.is_empty(), "{pin:?}: {regions:?}");
+    }
+    // On sky130A, m2 least width is 140 nm while via2 inset is 85 nm
+    // (2 * 85 = 170 > 140): must omit rather than emit an un-insettable region.
+    let sky = tech("sky130A");
+    let v_sky = via("v", "m2", "m3", Some("col"), None);
+    let meeting_sky = [segment("w", "m3", "v", "j", 2000)];
+    let mut terminals = Ordered::new();
+    terminals.insert(
+        "col".into(),
+        Shape::new("m2", Rect::new(-70, -1000, 70, 1000), "a"),
+    );
+    let regions = arrays(
+        &sky,
+        &v_sky,
+        &meeting_sky,
+        &stated,
+        &BTreeSet::new(),
+        &terminals,
+        &BTreeSet::new(),
+        &terminal_pins,
+        &Ordered::new(),
+        &[],
+        None,
+    )
+    .expect("narrow sky130 pin");
+    assert!(regions.is_empty(), "{regions:?}");
+}
+
+#[test]
+fn an_unmatched_terminal_pin_with_matched_around_checks_capacity_at_matched_inset() {
+    // An unmatched m1 terminal pin whose via1 is joined to a matched device on
+    // m1 (around = 120 nm on m1 and m2 on gf180mcuD): inset is 120 nm (not 60).
+    // Two cuts need 260 + 2*120 = 500 across and 2*260 + 260 + 2*120 = 1020 along.
+    let tech = tech("gf180mcuD");
+    let v = via("v", "m1", "m2", Some("pin"), None);
+    let meeting = [segment("w", "m2", "v", "j", 900)];
+    let stated: BTreeSet<String> = ["w".into()].into();
+    let terminal_pins: BTreeSet<String> = ["pin".into()].into();
+    let around: devices::primitives::Around =
+        vec![("via1".into(), vec![("m1".into(), 120), ("m2".into(), 120)])];
+    // 900 x 900 pin: fits 2x2 at ordinary inset (60), but only 1x1 at matched
+    // inset (120, needs 1020) -> skipped.
+    let mut small = Ordered::new();
+    small.insert(
+        "pin".into(),
+        Shape::new("m1", Rect::new(-450, -450, 450, 450), "a"),
+    );
+    assert!(
+        arrays(
+            &tech,
+            &v,
+            &meeting,
+            &stated,
+            &BTreeSet::new(),
+            &small,
+            &BTreeSet::new(),
+            &terminal_pins,
+            &Ordered::new(),
+            &[],
+            Some(&around),
+        )
+        .expect("matched small")
+        .is_empty()
+    );
+    // 1020 x 500 pin: excess expands 900 -> 1020, held clamps to 1020 x 500 ->
+    // 2x1 cuts fit at 120 nm inset.
+    let mut wide = Ordered::new();
+    wide.insert(
+        "pin".into(),
+        Shape::new("m1", Rect::new(-510, -250, 510, 250), "a"),
+    );
+    let regions = arrays(
+        &tech,
+        &v,
+        &meeting,
+        &stated,
+        &BTreeSet::new(),
+        &wide,
+        &BTreeSet::new(),
+        &terminal_pins,
+        &Ordered::new(),
+        &[],
+        Some(&around),
+    )
+    .expect("matched wide");
+    let found: Vec<(&str, Edges)> = regions
+        .iter()
+        .map(|(k, r)| (k.as_str(), (r.x0, r.y0, r.x1, r.y1)))
+        .collect();
+    assert_eq!(found, vec![("via1", (-510, -250, 510, 250))]);
 }
