@@ -352,10 +352,19 @@ fn measure(
         waves.vector(index.unwrap() as usize).unwrap()
     };
     let real = |index, key| match read(index, key) {
-        Values::Real(real) | Values::Complex { real, .. } => real.to_vec(),
+        Values::Real(real) => real.to_vec(),
+        Values::Complex { real, imaginary } => {
+            assert!(imaginary.to_vec().iter().all(|&x| x == 0.));
+            real.to_vec()
+        }
     };
-    let offset = real(0, "inp")[0] - real(0, held)[0];
-    let supply = -real(0, "VDD")[0];
+    let op = |key| {
+        let values = real(0, key);
+        assert_eq!(values.len(), 1, "one operating point for {key}");
+        values[0]
+    };
+    let offset = op("inp") - op(held);
+    let supply = -op("VDD");
     assert!(offset.is_finite() && supply > 0. && supply.is_finite());
     let frequency = real(1, "");
     let open = response(read(1, out), false);
@@ -384,7 +393,10 @@ fn measure(
 fn main() {
     let args = arguments();
     let methods = methods(&args, &[Method::Bounded, Method::Ladder, Method::Matched]);
-    let precision = args.get("precision").map_or("planned", |v| v[0].as_str());
+    let precision = args.get("precision").map_or("planned", |v| {
+        assert_eq!(v.len(), 1);
+        v[0].as_str()
+    });
     assert!(matches!(precision, "planned" | "fine"));
     for pdk in args.get("only-pdk").unwrap_or(&args["pdk"]) {
         let plan: StageSimulations =

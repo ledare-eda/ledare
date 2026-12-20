@@ -10,7 +10,7 @@ package(
 )
 
 # Both PDKs, 30 operating points and three 12-cycle converter transients
-# per network. The five methods together took 359 s under concurrent load
+# per network. The five methods together took 470 s under concurrent load
 # on 2026-12-20. Four times this exceeds the large test's 900 s timeout.
 comparison_test(
     name = "buck_test",

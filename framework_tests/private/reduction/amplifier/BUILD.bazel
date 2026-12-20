@@ -11,15 +11,15 @@ package(
 
 # Two PDKs, two PVT cases, four methods including the original extraction.
 # Each case includes an operating point, AC and a transient.
-# Large, 206 s for these 16 cases under concurrent load on 2026-12-20.
+# Enormous, 269 s for these 16 cases under concurrent load on 2026-12-20.
 comparison_test(
     name = "fd_ota_test",
-    size = "large",
+    size = "enormous",
     srcs = ["amplifier.rs"],
     block = "fd_ota",
 )
 
-# Large, 74 s under load for the same 16 cases on 2026-12-20.
+# Large, 96 s under load for the same 16 cases on 2026-12-20.
 comparison_test(
     name = "ota_low_offset_test",
     size = "large",

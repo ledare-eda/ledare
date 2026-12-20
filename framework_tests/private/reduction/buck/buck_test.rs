@@ -304,15 +304,26 @@ fn compare(method: Method, full: &Readings, candidate: &Readings) {
                 "undershoot_mV" => continue,
                 _ => unreachable!(),
             };
-            assert!(error <= limit, "{method:?} {name} error {error} > {limit}");
+            let (metric, unit) = name.rsplit_once('_').unwrap();
+            let suffix = if unit == "ppm" { " ppm" } else { "%" };
+            assert!(
+                error <= limit,
+                "{method:?} {metric} error {error}{suffix} > {limit}{suffix}"
+            );
         }
     }
 }
 
 fn main() {
     let args = arguments();
-    let scope = args.get("scope").map_or("sample", |v| v[0].as_str());
-    let refine = args.get("refine").map_or(1, |v| v[0].parse().unwrap());
+    let one = |flag: &str| {
+        args.get(flag).map(|v| {
+            assert_eq!(v.len(), 1, "one --{flag}");
+            v[0].as_str()
+        })
+    };
+    let scope = one("scope").unwrap_or("sample");
+    let refine = one("refine").map_or(1, |v| v.parse().unwrap());
     assert!(refine > 0);
     let methods = methods(
         &args,

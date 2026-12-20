@@ -154,6 +154,7 @@ fn measure(
         // SAFETY: the solver closed this test's private plot before opening it.
         // No other solve writes into this directory.
         let waves = unsafe { Waveforms::open(&path) }.expect("a plot");
+        assert_eq!(waves.failed(), None, "failed analysis");
         let values = |index: u32| {
             let Values::Real(v) = waves.vector(index as usize).unwrap() else {
                 panic!("a real vector")
@@ -201,7 +202,7 @@ fn measure(
                     100. * drop / supply
                 );
             }
-            Some(analysis::Kind::Tran(_)) => {
+            Some(analysis::Kind::Tran(tran)) => {
                 assert!(call.invocation.starts_with("gate_energy/"));
                 let Some(source_value::Transient::Pulse(pulse)) =
                     &voltage(fixture, "VSLEEP").transient
@@ -213,6 +214,11 @@ fn measure(
                 let rise = pulse.delay_s;
                 let fall = rise + pulse.rise_s + pulse.width_s;
                 let t = values(a.sweep.vector.unwrap());
+                let stop = tran.stop.value.unwrap();
+                assert!(
+                    (t.last().unwrap() - stop).abs() < stop * 1e-10,
+                    "truncated gate cycle"
+                );
                 let i = values(
                     a.currents
                         .iter()
@@ -257,6 +263,7 @@ fn main() {
     for pdk in args.get("only-pdk").unwrap_or(&args["pdk"]) {
         let mut stage = selected(&of(&args, "stage", pdk), pdk);
         if let Some(refine) = args.get("refine") {
+            assert_eq!(refine.len(), 1);
             let factor = refine[0].parse::<f64>().unwrap();
             assert!(factor >= 1. && factor.is_finite());
             for call in &mut stage.simulations {
