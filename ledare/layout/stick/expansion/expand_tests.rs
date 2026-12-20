@@ -12662,65 +12662,76 @@ fn filtered_track_wires_reconcile_whole_row_and_cross_track_cell_pin_matches() {
     let pdk_desc = PdkDescriptor::decode_from_slice(&runfile("GF180MCUD")).unwrap();
     let fixture_cells = Library::decode_from_slice(&runfile("FIXTURE_CELLS")).unwrap();
 
-    let run_case = |doc: &str,
-                    top_sites: &[(&str, i64, i64, i64, i64, bool)],
-                    bot_sites: &[(&str, i64, i64, i64, i64, bool)]| {
-        let document = read(doc, &schema).unwrap();
-        let values = evaluate(&document, &parameters, pdk.clone()).unwrap();
-        let sw = switches(&document, &parameters, pdk.clone());
-        let variant = resolve(&document, &sw, &values, &facts).unwrap();
-        let declarations = crate::declarations(&variant, "test.stk", doc).unwrap();
-        let mut placed_rows =
-            stick_expansion_testing::placed(declarations, &circuit_pkg, &pdk_desc, &fixture_cells)
-                .unwrap();
-        for (row_name, device, specs) in [("r_top", "XS", top_sites), ("r_bot", "XV", bot_sites)] {
-            let row = placed_rows
-                .rows
-                .iter_mut()
-                .find(|r| r.name == row_name)
-                .expect("row");
-            let base = row
-                .contacts
-                .iter()
-                .find(|c| c.device == device && c.terminal == "s")
-                .expect("s contact")
-                .clone();
-            row.contacts
-                .retain(|c| !(c.device == device && c.terminal == "s"));
-            for &(site_key, x0, x1, y0, y1, optional) in specs {
-                let mut c = base.clone();
-                c.name = format!("{row_name}.{device}.s.{site_key}");
-                c.site_key = site_key.into();
-                c.checked_site = true;
-                c.optional_site = optional;
-                c.site_region = MessageField::some(CanonicalRegion {
-                    slabs: vec![RegionSlab {
-                        x0,
-                        x1,
-                        y_intervals: vec![YInterval {
-                            y0,
-                            y1,
+    let run_case_result =
+        |doc: &str,
+         top_sites: &[(&str, i64, i64, i64, i64, bool)],
+         bot_sites: &[(&str, i64, i64, i64, i64, bool)]| {
+            let document = read(doc, &schema).unwrap();
+            let values = evaluate(&document, &parameters, pdk.clone()).unwrap();
+            let sw = switches(&document, &parameters, pdk.clone());
+            let variant = resolve(&document, &sw, &values, &facts).unwrap();
+            let declarations = crate::declarations(&variant, "test.stk", doc).unwrap();
+            let mut placed_rows = stick_expansion_testing::placed(
+                declarations,
+                &circuit_pkg,
+                &pdk_desc,
+                &fixture_cells,
+            )
+            .unwrap();
+            for (row_name, device, specs) in
+                [("r_top", "XS", top_sites), ("r_bot", "XV", bot_sites)]
+            {
+                let row = placed_rows
+                    .rows
+                    .iter_mut()
+                    .find(|r| r.name == row_name)
+                    .expect("row");
+                let base = row
+                    .contacts
+                    .iter()
+                    .find(|c| c.device == device && c.terminal == "s")
+                    .expect("s contact")
+                    .clone();
+                row.contacts
+                    .retain(|c| !(c.device == device && c.terminal == "s"));
+                for &(site_key, x0, x1, y0, y1, optional) in specs {
+                    let mut c = base.clone();
+                    c.name = format!("{row_name}.{device}.s.{site_key}");
+                    c.site_key = site_key.into();
+                    c.checked_site = true;
+                    c.optional_site = optional;
+                    c.site_region = MessageField::some(CanonicalRegion {
+                        slabs: vec![RegionSlab {
+                            x0,
+                            x1,
+                            y_intervals: vec![YInterval {
+                                y0,
+                                y1,
+                                ..Default::default()
+                            }],
                             ..Default::default()
                         }],
                         ..Default::default()
-                    }],
-                    ..Default::default()
-                });
-                if let Some(s) = c.shape.as_option_mut() {
-                    s.layer = "m3".into();
-                    s.rect = MessageField::some(ProtoRect {
-                        x0,
-                        y0,
-                        x1,
-                        y1,
-                        ..Default::default()
                     });
+                    if let Some(s) = c.shape.as_option_mut() {
+                        s.layer = "m3".into();
+                        s.rect = MessageField::some(ProtoRect {
+                            x0,
+                            y0,
+                            x1,
+                            y1,
+                            ..Default::default()
+                        });
+                    }
+                    row.contacts.push(c);
                 }
-                row.contacts.push(c);
             }
-        }
-        crate::expand(&variant, &placed_rows, &facts)
-            .map_err(messages)
+            crate::expand(&variant, &placed_rows, &facts).map_err(messages)
+        };
+    let run_case = |doc: &str,
+                    top_sites: &[(&str, i64, i64, i64, i64, bool)],
+                    bot_sites: &[(&str, i64, i64, i64, i64, bool)]| {
+        run_case_result(doc, top_sites, bot_sites)
             .unwrap_or_else(|e| panic!("expansion failed: {e:?}"))
     };
 
@@ -12926,5 +12937,226 @@ fn filtered_track_wires_reconcile_whole_row_and_cross_track_cell_pin_matches() {
             unpaired3.contains(expected),
             "expected {expected} in unpaired, got: {unpaired3:?}"
         );
+    }
+
+    // 4. Missing mirror bucket on track pair 1 (`bus` at x = 2800..3600) must
+    //    feed unmatched `XS.s.normal` and `XV.s.bus` into statement-wide
+    //    reconciliation so `XS.s.normal` never appears simultaneously in
+    //    `cell_pin_pairs` (or track 2's routing pairs) and `unpaired`.
+    let out4 = run_case(
+        conflicting_tracks_doc,
+        &[
+            ("normal", 200, 1000, 4000, 4400, false),
+            ("bus", 2800, 3600, 4800, 5200, true),
+            ("solo", 1600, 2400, 4400, 4800, false),
+        ],
+        &[
+            ("normal", 200, 1000, 200, 600, false),
+            ("bus", 2800, 3600, 1000, 1400, true),
+            ("solo", 1600, 2400, 600, 1000, false),
+        ],
+    );
+    let corr4 = out4
+        .graph
+        .as_option()
+        .unwrap()
+        .correspondences
+        .first()
+        .expect("mirror_y correspondence");
+    let about4 = corr4.about.as_option().expect("automatic about");
+    assert_eq!(about4.first, "r_top.XS.s.solo");
+    assert_eq!(about4.second, "r_bot.XV.s.solo");
+    let s_pairs4: Vec<(&str, &str)> = out4
+        .cell_pin_pairs
+        .iter()
+        .flat_map(|c| c.pins.iter())
+        .map(|p| (p.first.as_str(), p.second.as_str()))
+        .filter(|(a, b)| a.contains(".s.") || b.contains(".s."))
+        .collect();
+    assert_eq!(s_pairs4, vec![("r_top.XS.s.solo", "r_bot.XV.s.solo")]);
+    assert!(
+        corr4
+            .pairs
+            .iter()
+            .all(|p| !p.first.contains(".normal") && !p.second.contains(".normal")),
+        "track 2 vias for unmatched normal pin must not be paired: {:?}",
+        corr4.pairs
+    );
+    assert!(
+        corr4
+            .pairs
+            .iter()
+            .any(|p| p.first.contains("XS.s.solo.via") && p.second.contains("XV.s.solo.via")),
+        "expected solo via pair in correspondence: {:?}",
+        corr4.pairs
+    );
+    let unpaired4: BTreeSet<&str> = out4.unpaired.iter().map(|u| u.contact.as_str()).collect();
+    for expected in ["r_top.XS.s.normal", "r_bot.XV.s.normal", "r_bot.XV.s.bus"] {
+        assert!(
+            unpaired4.contains(expected),
+            "expected {expected} in unpaired, got: {unpaired4:?}"
+        );
+    }
+
+    // 5. Mixed routed and unrouted exports: mirrored track wires route only
+    //    `normal` while `interface` exports both `normal` and `bus` on both
+    //    rows. Already-routed `normal` must be excluded from the unrouted
+    //    export matching pass so both `normal` and `bus` pair cleanly and
+    //    automatic centre discovery keeps `normal`.
+    let mixed_routed_exported_doc = r#"layout(
+    interface = interface(
+        ports = [
+            port("bias", p_bias),
+            port("inn", p_inn),
+            port("inp", p_inp),
+            port("mid", p_mid),
+            port("outn", p_outn),
+            port("outp", p_outp),
+            port("vdd", p_vdd),
+            port(
+                "vss",
+                sites = {
+                    "top_normal": site("XS.s", "normal"),
+                    "top_bus": site("XS.s", "bus"),
+                    "bot_normal": site("XV.s", "normal"),
+                    "bot_bus": site("XV.s", "bus"),
+                },
+            ),
+        ],
+        requires_from_parent = [
+            connect("vss", all_sites = True),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(r_top, r_bot),
+                right_end(r_top, r_bot),
+                p_bias := column("bias", to = ["top", "bottom"]),
+                p_inn := column("inn", to = ["top", "bottom"]),
+                p_inp := column("inp", to = ["top", "bottom"]),
+                p_mid := column("mid", to = ["top", "bottom"]),
+                p_outn := column("outn", to = ["top", "bottom"]),
+                p_outp := column("outp", to = ["top", "bottom"]),
+                p_vdd := column("vdd", to = ["top", "bottom"]),
+            ],
+            rows = [
+                t_top := track(
+                    wire("vss", end(), contacts(r_top, "vss", only_sites = ["normal"]), end(), layer = "m4"),
+                ),
+                r_top := cells("XS"),
+                r_bot := cells("XV"),
+                t_bot := track(
+                    wire("vss", end(), contacts(r_bot, "vss", only_sites = ["normal"]), end(), layer = "m4"),
+                ),
+            ],
+            symmetry = [
+                mirror_y(),
+            ],
+        ),
+    ],
+)
+"#;
+    let out5 = run_case(
+        mixed_routed_exported_doc,
+        &[
+            ("normal", 200, 1000, 4000, 4400, false),
+            ("bus", 200, 1000, 4800, 5200, false),
+        ],
+        &[
+            ("normal", 200, 1000, 1000, 1400, false),
+            ("bus", 200, 1000, 200, 600, false),
+        ],
+    );
+    let corr5 = out5
+        .graph
+        .as_option()
+        .unwrap()
+        .correspondences
+        .first()
+        .expect("mirror_y correspondence");
+    let about5 = corr5.about.as_option().expect("automatic about");
+    assert_eq!(about5.first, "r_top.XS.s.normal");
+    assert_eq!(about5.second, "r_bot.XV.s.normal");
+    assert!(
+        out5.unpaired.is_empty(),
+        "expected zero unpaired contacts, got: {:?}",
+        out5.unpaired
+    );
+    let s_pairs5: BTreeSet<(&str, &str)> = out5
+        .cell_pin_pairs
+        .iter()
+        .flat_map(|c| c.pins.iter())
+        .map(|p| (p.first.as_str(), p.second.as_str()))
+        .filter(|(a, b)| a.contains(".s.") || b.contains(".s."))
+        .collect();
+    assert_eq!(
+        s_pairs5,
+        BTreeSet::from([
+            ("r_top.XS.s.normal", "r_bot.XV.s.normal"),
+            ("r_top.XS.s.bus", "r_bot.XV.s.bus"),
+        ])
+    );
+
+    // 6. Filtered `over` symmetry must require a one-to-one bijection between
+    //    the two columns' contact sets regardless of `columns = {a: b}` vs
+    //    `{b: a}` direction.
+    let over_doc = |cols: &str| {
+        format!(
+            r#"layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(r_top, r_bot),
+                a := column("vss", layer = "m5", over = contact_set(r_top, "vss", only_sites = ["normal", "bus"])),
+                b := column("vss", layer = "m5", over = contact_set(r_bot, "vss", only_sites = ["normal", "bus"])),
+                right_end(r_top, r_bot),
+            ],
+            rows = [
+                t_top := track(
+                    wire("vss", end(), [contacts(r_top, "vss", only_sites = ["normal", "bus"]), via(a)], contacts(r_top, "vss", only_sites = ["solo"]), end(), layer = "m4"),
+                ),
+                r_top := cells("XS"),
+                r_bot := cells("XV"),
+                t_bot := track(
+                    wire("vss", end(), [contacts(r_bot, "vss", only_sites = ["normal", "bus"]), via(b)], contacts(r_bot, "vss", only_sites = ["solo"]), end(), layer = "m4"),
+                ),
+            ],
+            symmetry = [
+                mirror_y(columns = {cols}),
+            ],
+        ),
+    ],
+)
+"#
+        )
+    };
+    let top_over = &[
+        ("normal", 200, 1000, 4000, 4400, false),
+        ("bus", 200, 1000, 4800, 5200, true),
+        ("solo", 1600, 2400, 4400, 4800, false),
+    ];
+    let bot_over_mismatched = &[
+        ("normal", 200, 1000, 1000, 1400, false),
+        ("bus", 400, 1200, 200, 600, true),
+        ("solo", 1600, 2400, 600, 1000, false),
+    ];
+    for cols in ["{a: b}", "{b: a}"] {
+        let errs = run_case_result(&over_doc(cols), top_over, bot_over_mismatched).expect_err(
+            &format!("non-bijective over with columns = {cols} must fail"),
+        );
+        assert!(
+            errs.iter()
+                .any(|m| m.contains("don't stand at each other's mirror places")),
+            "expected mirror-place refusal for columns = {cols}, got: {errs:?}"
+        );
+    }
+    let bot_over_matched = &[
+        ("normal", 200, 1000, 1000, 1400, false),
+        ("bus", 200, 1000, 200, 600, true),
+        ("solo", 1600, 2400, 600, 1000, false),
+    ];
+    for cols in ["{a: b}", "{b: a}"] {
+        run_case(&over_doc(cols), top_over, bot_over_matched);
     }
 }

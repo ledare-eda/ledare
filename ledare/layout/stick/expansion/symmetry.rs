@@ -556,6 +556,65 @@ fn match_cell_pins<'a>(
     out
 }
 
+/// Whether `p` and `q` admit a one-to-one pairing where every contact of `p`
+/// maps to a distinct mirror image in `q` under `mirror`.
+fn contacts_have_bijective_images(p: &[&Contact], q: &[&Contact], mirror: Mirror) -> bool {
+    if p.len() != q.len() {
+        return false;
+    }
+    let n = p.len();
+    if n == 0 {
+        return true;
+    }
+    let p_regs: Vec<_> = p.iter().map(|c| contact_region(c)).collect();
+    let q_regs: Vec<_> = q.iter().map(|d| contact_region(d)).collect();
+    let adj: Vec<Vec<usize>> = (0..n)
+        .map(|i| {
+            let pw = window(p[i]);
+            let pl = contacts::layer_of(p[i]);
+            (0..n)
+                .filter(|&j| {
+                    images(
+                        &pw,
+                        p_regs[i].as_ref(),
+                        pl,
+                        &window(q[j]),
+                        q_regs[j].as_ref(),
+                        contacts::layer_of(q[j]),
+                        mirror,
+                    )
+                })
+                .collect()
+        })
+        .collect();
+    fn augment(
+        u: usize,
+        adj: &[Vec<usize>],
+        matched_q: &mut [Option<usize>],
+        seen: &mut [bool],
+    ) -> bool {
+        for &v in &adj[u] {
+            if seen[v] {
+                continue;
+            }
+            seen[v] = true;
+            if matched_q[v].is_none() || augment(matched_q[v].unwrap(), adj, matched_q, seen) {
+                matched_q[v] = Some(u);
+                return true;
+            }
+        }
+        false
+    }
+    let mut matched_q: Vec<Option<usize>> = vec![None; n];
+    for u in 0..n {
+        let mut seen = vec![false; n];
+        if !augment(u, &adj, &mut matched_q, &mut seen) {
+            return false;
+        }
+    }
+    true
+}
+
 /// The window that `mirror` makes the image of window `a`: across x the
 /// same under `mirror_y`, else mirrored about its centre.
 fn image_window(a: &Rect, mirror: Mirror) -> Rect {
@@ -1207,6 +1266,7 @@ impl Expander<'_> {
         }
         let mut entry_matches: Vec<Option<EntryCellMatch>> =
             Vec::with_capacity(s.judged.images.len());
+        let mut extra_export_matches: Vec<EntryCellMatch> = Vec::new();
         for (a, b) in &s.judged.images {
             let (Place::Set(set), Place::Set(other)) = (&a.place, &b.place) else {
                 entry_matches.push(None);
@@ -1235,75 +1295,107 @@ impl Expander<'_> {
             let key_a = cell_set_key(set);
             let key_b = cell_set_key(other);
             let usage = &set_pair_usage[&canonical_set_pair(&key_a, &key_b)];
+            let match_unrouted_exports = || -> Option<EntryCellMatch> {
+                let exp_a = self.authored_exported_contacts(band_a, &set.net, set.of.half);
+                let exp_b = self.authored_exported_contacts(band_b, &other.net, other.of.half);
+                let routed_a = routed_contacts_by_set.get(&key_a);
+                let routed_b = routed_contacts_by_set.get(&key_b);
+                let unrouted_a: Vec<&Contact> = exp_a
+                    .into_iter()
+                    .filter(|c| !routed_a.is_some_and(|r| r.contains(&c.name)))
+                    .collect();
+                let unrouted_b: Vec<&Contact> = exp_b
+                    .into_iter()
+                    .filter(|c| !routed_b.is_some_and(|r| r.contains(&c.name)))
+                    .collect();
+                if unrouted_a.is_empty() && unrouted_b.is_empty() {
+                    return None;
+                }
+                let a_cands: Vec<CellPinCandidate<'_>> = unrouted_a
+                    .iter()
+                    .map(|p| CellPinCandidate {
+                        name: p.name.as_str(),
+                        window: window(p),
+                        site_region: contact_region(p),
+                        layer: contacts::layer_of(p),
+                    })
+                    .collect();
+                let b_cands: Vec<CellPinCandidate<'_>> = unrouted_b
+                    .iter()
+                    .map(|q| CellPinCandidate {
+                        name: q.name.as_str(),
+                        window: window(q),
+                        site_region: contact_region(q),
+                        layer: contacts::layer_of(q),
+                    })
+                    .collect();
+                let found = match_cell_pins(&a_cands, &b_cands, mirror, centre_y, s.kind);
+                let paired_a: BTreeSet<&str> = found.paired.iter().map(|(p, _)| *p).collect();
+                let paired_b: BTreeSet<&str> = found.paired.iter().map(|(_, q)| *q).collect();
+                let mut seen_unpaired_a: BTreeSet<&str> = BTreeSet::new();
+                let mut seen_unpaired_b: BTreeSet<&str> = BTreeSet::new();
+                let mut entry_unpaired = Vec::new();
+                for (p, reason) in found.unpaired_a {
+                    seen_unpaired_a.insert(p);
+                    let contact = unrouted_a.iter().find(|c| c.name == p).copied();
+                    let range = self
+                        .pass_through_span(band_a, &set.net, contact)
+                        .unwrap_or(s.range);
+                    entry_unpaired.push((p.to_string(), set.net.clone(), range, reason));
+                }
+                for (q, reason) in found.unpaired_b {
+                    seen_unpaired_b.insert(q);
+                    let contact = unrouted_b.iter().find(|c| c.name == q).copied();
+                    let range = self
+                        .pass_through_span(band_b, &other.net, contact)
+                        .unwrap_or(s.range);
+                    entry_unpaired.push((q.to_string(), other.net.clone(), range, reason));
+                }
+                for c in &unrouted_a {
+                    if !c.name.is_empty()
+                        && !paired_a.contains(c.name.as_str())
+                        && !seen_unpaired_a.contains(c.name.as_str())
+                    {
+                        let range = self
+                            .pass_through_span(band_a, &set.net, Some(c))
+                            .unwrap_or(s.range);
+                        entry_unpaired.push((c.name.clone(), set.net.clone(), range, ""));
+                    }
+                }
+                for c in &unrouted_b {
+                    if !c.name.is_empty()
+                        && !paired_b.contains(c.name.as_str())
+                        && !seen_unpaired_b.contains(c.name.as_str())
+                    {
+                        let range = self
+                            .pass_through_span(band_b, &other.net, Some(c))
+                            .unwrap_or(s.range);
+                        entry_unpaired.push((c.name.clone(), other.net.clone(), range, ""));
+                    }
+                }
+                Some(EntryCellMatch {
+                    paired: found
+                        .paired
+                        .into_iter()
+                        .map(|(p, q)| (p.to_string(), q.to_string()))
+                        .collect(),
+                    unpaired: entry_unpaired,
+                    net_a: set.net.clone(),
+                    net_b: other.net.clone(),
+                    range_a: self
+                        .pass_through_span(band_a, &set.net, None)
+                        .unwrap_or(s.range),
+                    range_b: self
+                        .pass_through_span(band_b, &other.net, None)
+                        .unwrap_or(s.range),
+                })
+            };
             let entry = if is_row_line && point_a.is_none() && point_b.is_none() {
                 if usage.has_filtered_routed
                     && !usage.has_unfiltered_routed
                     && !usage.has_pass_through
                 {
-                    let exp_a = self.authored_exported_contacts(band_a, &set.net, set.of.half);
-                    let exp_b = self.authored_exported_contacts(band_b, &other.net, other.of.half);
-                    let routed_a = routed_contacts_by_set.get(&key_a);
-                    let routed_b = routed_contacts_by_set.get(&key_b);
-                    let all_covered = exp_a
-                        .iter()
-                        .all(|c| routed_a.is_some_and(|r| r.contains(&c.name)))
-                        && exp_b
-                            .iter()
-                            .all(|c| routed_b.is_some_and(|r| r.contains(&c.name)));
-                    if (exp_a.is_empty() && exp_b.is_empty()) || all_covered {
-                        None
-                    } else {
-                        let a_cands: Vec<CellPinCandidate<'_>> = exp_a
-                            .iter()
-                            .map(|p| CellPinCandidate {
-                                name: p.name.as_str(),
-                                window: window(p),
-                                site_region: contact_region(p),
-                                layer: contacts::layer_of(p),
-                            })
-                            .collect();
-                        let b_cands: Vec<CellPinCandidate<'_>> = exp_b
-                            .iter()
-                            .map(|q| CellPinCandidate {
-                                name: q.name.as_str(),
-                                window: window(q),
-                                site_region: contact_region(q),
-                                layer: contacts::layer_of(q),
-                            })
-                            .collect();
-                        let found = match_cell_pins(&a_cands, &b_cands, mirror, centre_y, s.kind);
-                        let mut entry_unpaired = Vec::new();
-                        for (p, reason) in found.unpaired_a {
-                            let contact = exp_a.iter().find(|c| c.name == p).copied();
-                            let range = self
-                                .pass_through_span(band_a, &set.net, contact)
-                                .unwrap_or(s.range);
-                            entry_unpaired.push((p.to_string(), set.net.clone(), range, reason));
-                        }
-                        for (q, reason) in found.unpaired_b {
-                            let contact = exp_b.iter().find(|c| c.name == q).copied();
-                            let range = self
-                                .pass_through_span(band_b, &other.net, contact)
-                                .unwrap_or(s.range);
-                            entry_unpaired.push((q.to_string(), other.net.clone(), range, reason));
-                        }
-                        Some(EntryCellMatch {
-                            paired: found
-                                .paired
-                                .into_iter()
-                                .map(|(p, q)| (p.to_string(), q.to_string()))
-                                .collect(),
-                            unpaired: entry_unpaired,
-                            net_a: set.net.clone(),
-                            net_b: other.net.clone(),
-                            range_a: self
-                                .pass_through_span(band_a, &set.net, None)
-                                .unwrap_or(s.range),
-                            range_b: self
-                                .pass_through_span(band_b, &other.net, None)
-                                .unwrap_or(s.range),
-                        })
-                    }
+                    match_unrouted_exports()
                 } else {
                     let ours = self.contacts_for_cell_pin_match(set);
                     let theirs = self.contacts_for_cell_pin_match(other);
@@ -1383,10 +1475,15 @@ impl Expander<'_> {
                     })
                     .collect();
                 let found = match_cell_pins(&a_cands, &b_cands, mirror, centre_y, s.kind);
+                let paired_a: BTreeSet<&str> = found.paired.iter().map(|(p, _)| *p).collect();
+                let paired_b: BTreeSet<&str> = found.paired.iter().map(|(_, q)| *q).collect();
+                let mut seen_unpaired_a: BTreeSet<&str> = BTreeSet::new();
+                let mut seen_unpaired_b: BTreeSet<&str> = BTreeSet::new();
                 let point_a_range = point_a.map(|m| m.range);
                 let point_b_range = point_b.map(|m| m.range);
                 let mut entry_unpaired = Vec::new();
                 for (p, reason) in found.unpaired_a {
+                    seen_unpaired_a.insert(p);
                     let contact = ours.iter().find(|c| c.name == p).copied();
                     let range = point_a_range
                         .or_else(|| self.pass_through_span(band_a, &set.net, contact))
@@ -1394,11 +1491,35 @@ impl Expander<'_> {
                     entry_unpaired.push((p.to_string(), set.net.clone(), range, reason));
                 }
                 for (q, reason) in found.unpaired_b {
+                    seen_unpaired_b.insert(q);
                     let contact = theirs.iter().find(|c| c.name == q).copied();
                     let range = point_b_range
                         .or_else(|| self.pass_through_span(band_b, &other.net, contact))
                         .unwrap_or(s.range);
                     entry_unpaired.push((q.to_string(), other.net.clone(), range, reason));
+                }
+                if let (Some(x), Some(y)) = (point_a, point_b) {
+                    for p in &x.nodes {
+                        if !p.contact.is_empty()
+                            && !paired_a.contains(p.contact.as_str())
+                            && seen_unpaired_a.insert(p.contact.as_str())
+                        {
+                            entry_unpaired.push((p.contact.clone(), set.net.clone(), x.range, ""));
+                        }
+                    }
+                    for q in &y.nodes {
+                        if !q.contact.is_empty()
+                            && !paired_b.contains(q.contact.as_str())
+                            && seen_unpaired_b.insert(q.contact.as_str())
+                        {
+                            entry_unpaired.push((
+                                q.contact.clone(),
+                                other.net.clone(),
+                                y.range,
+                                "",
+                            ));
+                        }
+                    }
                 }
                 Some(EntryCellMatch {
                     paired: found
@@ -1413,7 +1534,7 @@ impl Expander<'_> {
                     range_b: point_b_range.unwrap_or(s.range),
                 })
             } else if let (Some(x), Some(y)) = (point_a, point_b) {
-                let mut a_cands: Vec<CellPinCandidate<'_>> = x
+                let a_cands: Vec<CellPinCandidate<'_>> = x
                     .nodes
                     .iter()
                     .map(|p| CellPinCandidate {
@@ -1423,7 +1544,7 @@ impl Expander<'_> {
                         layer: p.layer.as_str(),
                     })
                     .collect();
-                let mut b_cands: Vec<CellPinCandidate<'_>> = y
+                let b_cands: Vec<CellPinCandidate<'_>> = y
                     .nodes
                     .iter()
                     .map(|q| CellPinCandidate {
@@ -1433,53 +1554,38 @@ impl Expander<'_> {
                         layer: q.layer.as_str(),
                     })
                     .collect();
-                let mut extra_a: Vec<&Contact> = Vec::new();
-                let mut extra_b: Vec<&Contact> = Vec::new();
-                if is_row_line {
-                    let seen_a: BTreeSet<&str> =
-                        x.nodes.iter().map(|n| n.contact.as_str()).collect();
-                    for c in self.authored_exported_contacts(band_a, &set.net, set.of.half) {
-                        if !seen_a.contains(c.name.as_str()) {
-                            extra_a.push(c);
-                            a_cands.push(CellPinCandidate {
-                                name: c.name.as_str(),
-                                window: window(c),
-                                site_region: contact_region(c),
-                                layer: contacts::layer_of(c),
-                            });
-                        }
-                    }
-                    let seen_b: BTreeSet<&str> =
-                        y.nodes.iter().map(|n| n.contact.as_str()).collect();
-                    for c in self.authored_exported_contacts(band_b, &other.net, other.of.half) {
-                        if !seen_b.contains(c.name.as_str()) {
-                            extra_b.push(c);
-                            b_cands.push(CellPinCandidate {
-                                name: c.name.as_str(),
-                                window: window(c),
-                                site_region: contact_region(c),
-                                layer: contacts::layer_of(c),
-                            });
-                        }
-                    }
+                if is_row_line && let Some(extra) = match_unrouted_exports() {
+                    extra_export_matches.push(extra);
                 }
                 let found = match_cell_pins(&a_cands, &b_cands, mirror, centre_y, s.kind);
+                let paired_a: BTreeSet<&str> = found.paired.iter().map(|(p, _)| *p).collect();
+                let paired_b: BTreeSet<&str> = found.paired.iter().map(|(_, q)| *q).collect();
+                let mut seen_unpaired_a: BTreeSet<&str> = BTreeSet::new();
+                let mut seen_unpaired_b: BTreeSet<&str> = BTreeSet::new();
                 let mut entry_unpaired = Vec::new();
                 for (p, reason) in found.unpaired_a {
-                    let range = extra_a
-                        .iter()
-                        .find(|c| c.name == p)
-                        .and_then(|c| self.pass_through_span(band_a, &set.net, Some(c)))
-                        .unwrap_or(x.range);
-                    entry_unpaired.push((p.to_string(), set.net.clone(), range, reason));
+                    seen_unpaired_a.insert(p);
+                    entry_unpaired.push((p.to_string(), set.net.clone(), x.range, reason));
                 }
                 for (q, reason) in found.unpaired_b {
-                    let range = extra_b
-                        .iter()
-                        .find(|c| c.name == q)
-                        .and_then(|c| self.pass_through_span(band_b, &other.net, Some(c)))
-                        .unwrap_or(y.range);
-                    entry_unpaired.push((q.to_string(), other.net.clone(), range, reason));
+                    seen_unpaired_b.insert(q);
+                    entry_unpaired.push((q.to_string(), other.net.clone(), y.range, reason));
+                }
+                for p in &x.nodes {
+                    if !p.contact.is_empty()
+                        && !paired_a.contains(p.contact.as_str())
+                        && seen_unpaired_a.insert(p.contact.as_str())
+                    {
+                        entry_unpaired.push((p.contact.clone(), set.net.clone(), x.range, ""));
+                    }
+                }
+                for q in &y.nodes {
+                    if !q.contact.is_empty()
+                        && !paired_b.contains(q.contact.as_str())
+                        && seen_unpaired_b.insert(q.contact.as_str())
+                    {
+                        entry_unpaired.push((q.contact.clone(), other.net.clone(), y.range, ""));
+                    }
                 }
                 Some(EntryCellMatch {
                     paired: found
@@ -1533,7 +1639,11 @@ impl Expander<'_> {
         // cannot hold a valid partner anywhere in `s`.
         let mut partners: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         let mut globally_unpaired: BTreeSet<String> = BTreeSet::new();
-        for entry in entry_matches.iter().flatten() {
+        for entry in entry_matches
+            .iter()
+            .flatten()
+            .chain(extra_export_matches.iter())
+        {
             for (p, q) in &entry.paired {
                 partners.entry(p.clone()).or_default().insert(q.clone());
                 partners.entry(q.clone()).or_default().insert(p.clone());
@@ -1793,6 +1903,31 @@ impl Expander<'_> {
                     if let (Some(p), Some(q)) = (self.node_at(s, a), self.node_at(s, b)) {
                         push(p, q);
                     }
+                }
+            }
+        }
+        for entry in &extra_export_matches {
+            let mut seen_extra_unpaired: BTreeSet<String> = BTreeSet::new();
+            for (c, net, range, reason) in &entry.unpaired {
+                seen_extra_unpaired.insert(c.clone());
+                unpaired.push((c.clone(), net.clone(), *range, *reason));
+            }
+            for (p, q) in &entry.paired {
+                if invalid_contacts.contains(p) || invalid_contacts.contains(q) {
+                    let reason =
+                        if conflicting_partners.contains(p) || conflicting_partners.contains(q) {
+                            CONFLICT_REASON
+                        } else {
+                            ""
+                        };
+                    if seen_extra_unpaired.insert(p.clone()) {
+                        unpaired.push((p.clone(), entry.net_a.clone(), entry.range_a, reason));
+                    }
+                    if seen_extra_unpaired.insert(q.clone()) {
+                        unpaired.push((q.clone(), entry.net_b.clone(), entry.range_b, reason));
+                    }
+                } else {
+                    push_cell_pin(p, q);
                 }
             }
         }
@@ -2836,24 +2971,7 @@ impl Expander<'_> {
                 },
                 level: s.kind == SymmetryKind::MirrorX,
             };
-            let images = found.is_some_and(|(p, q)| {
-                p.len() == q.len()
-                    && p.iter().all(|c| {
-                        let c_reg = contact_region(c);
-                        q.iter().any(|d| {
-                            let d_reg = contact_region(d);
-                            images(
-                                &window(c),
-                                c_reg.as_ref(),
-                                contacts::layer_of(c),
-                                &window(d),
-                                d_reg.as_ref(),
-                                contacts::layer_of(d),
-                                mirror,
-                            )
-                        })
-                    })
-            });
+            let images = found.is_some_and(|(p, q)| contacts_have_bijective_images(&p, &q, mirror));
             if !images {
                 let statement = if centre.is_some() {
                     "half_turn, whose centre its `about` gives".to_string()
