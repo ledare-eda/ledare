@@ -1,0 +1,46 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""Parent exposing a private subcell's pass_through child pins via contact_set."""
+
+
+def core():
+    """Private subcell placing X1 and passing its pins through."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(unit),
+                    right_end(unit),
+                ],
+                rows = [
+                    unit := cells("X1"),
+                ],
+            ),
+        ],
+        statements = [
+            pass_through(unit),
+        ],
+    )
+
+
+layout(
+    interface = interface(
+        ports = [
+            port("a", contact_set(stage, "a")),
+            port("vdd", contact_set(stage, "vdd")),
+            port("vss", contact_set(stage, "vss")),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(stage),
+                right_end(stage),
+            ],
+            rows = [
+                stage := cells(core()),
+            ],
+        ),
+    ],
+)

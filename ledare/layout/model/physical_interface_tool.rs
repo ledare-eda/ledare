@@ -39,15 +39,16 @@ use physical_interface::drawing_bindings::{
 use physical_interface::{
     FORMAT_VERSION, PdkInterfaceRules, PlacedChildInstances, Region, SEMANTICS_VERSION,
     canonical_bytes, clear_unknown_fields_interface, expected_identity_of, interface_digest,
-    normalize, placed_child_instances, project_external_gds, proto_rect, sha256_hex,
-    tree_fingerprints, validate_child_interface, validate_drawing_bindings,
-    validate_for_publication, validate_pdk_descriptor_rules, validate_structure,
+    normalize, placed_child_instances, project_external_gds, proto_rect,
+    resolve_port_connect_requirements, sha256_hex, tree_fingerprints, validate_child_interface,
+    validate_drawing_bindings, validate_for_publication, validate_pdk_descriptor_rules,
+    validate_structure,
 };
 use physical_interface_rust_proto::ledare::{
     Axis, ChildInterfaceDigest, DrawingBindings, ExpectedInterfaceIdentity, InterfaceCheckEntry,
     InterfaceCheckEntryKind, InterfaceCheckStatus, InterfaceDiagnostic, InterfaceIdentity,
-    InterfacePort, InterfaceReport, MeasuredWitness, PhysicalInterface, PortGroup, Site, guarantee,
-    requirement, requirement_origin,
+    InterfacePort, InterfaceReport, MeasuredWitness, PhysicalInterface, PortGroup, Requirement,
+    Site, guarantee, requirement, requirement_origin,
 };
 use sha2::{Digest, Sha256};
 
@@ -1365,6 +1366,7 @@ fn validate_whole_forwards(
     bound_field_by_inst: &BTreeMap<&str, &str>,
     validated_children: &HashMap<&str, ValidatedChild>,
     inst_connections: Option<&HashMap<(&str, &str), &str>>,
+    require_resolved: bool,
 ) -> Vec<(String, String)> {
     let mut violations = Vec::new();
     let parent_ports: HashMap<&str, &InterfacePort> =
@@ -1639,8 +1641,70 @@ fn validate_whole_forwards(
                 (None, None) => {}
             }
         }
+        let child_reqs: Vec<&Requirement> = validated_child
+            .interface
+            .requirements
+            .iter()
+            .filter(|r| r.port == child_port.name)
+            .collect();
+        let expected_connects = resolve_port_connect_requirements(child_port, &child_reqs);
+        if require_resolved && fwd.resolved_connects.is_empty() {
+            violations.push((
+                req.port.clone(),
+                format!(
+                    "whole_forward requirement on port `{}` is missing resolved connect choices \
+                     inherited from `{}.{}`",
+                    req.port, fwd.instance, fwd.child_port
+                ),
+            ));
+        } else if !fwd.resolved_connects.is_empty() && fwd.resolved_connects != expected_connects {
+            violations.push((
+                req.port.clone(),
+                format!(
+                    "whole_forward requirement on port `{}` resolved connect choices do not match \
+                     `{}.{}`",
+                    req.port, fwd.instance, fwd.child_port
+                ),
+            ));
+        }
     }
     violations
+}
+
+/// Populates `WholeForwardRequirement.resolved_connects` on `iface` from each
+/// forwarded direct child's validated `PhysicalInterface` so published
+/// interfaces preserve `any_of` / `all_of` choices across forwarding chains.
+fn resolve_whole_forward_connects(
+    iface: &mut PhysicalInterface,
+    bound_field_by_inst: &BTreeMap<&str, &str>,
+    validated_children: &HashMap<&str, ValidatedChild>,
+) {
+    for req in &mut iface.requirements {
+        let Some(requirement::Kind::WholeForward(fwd)) = &mut req.kind else {
+            continue;
+        };
+        let Some(&child_field) = bound_field_by_inst.get(fwd.instance.as_str()) else {
+            continue;
+        };
+        let Some(validated_child) = validated_children.get(child_field) else {
+            continue;
+        };
+        let Some(child_port) = validated_child
+            .interface
+            .ports
+            .iter()
+            .find(|p| p.name == fwd.child_port)
+        else {
+            continue;
+        };
+        let child_reqs: Vec<&Requirement> = validated_child
+            .interface
+            .requirements
+            .iter()
+            .filter(|r| r.port == child_port.name)
+            .collect();
+        fwd.resolved_connects = resolve_port_connect_requirements(child_port, &child_reqs);
+    }
 }
 
 /// Verifies that every declared site's region is covered by actual same-net,
@@ -2433,6 +2497,7 @@ fn run_emit(args: &[String]) -> Result<(), String> {
                 &placed_bound_field_by_inst,
                 &validated_children,
                 Some(&inst_connections),
+                false,
             );
             let whole_forwards_ok = whole_forward_violations.is_empty();
             for (port, msg) in whole_forward_violations {
@@ -2444,6 +2509,13 @@ fn run_emit(args: &[String]) -> Result<(), String> {
                 );
                 entry.port = port;
                 entries.push(entry);
+            }
+            if whole_forwards_ok && structure_ok {
+                resolve_whole_forward_connects(
+                    &mut candidate,
+                    &placed_bound_field_by_inst,
+                    &validated_children,
+                );
             }
             let ref_violations = validate_site_and_origin_references(
                 &candidate,
@@ -3388,6 +3460,11 @@ fn run_validate(args: &[String]) -> Result<(), String> {
             }
         }
     }
+    resolve_whole_forward_connects(
+        &mut expected_candidate,
+        &bound_field_by_inst,
+        &validated_children,
+    );
     if canonical_bytes(&published).map_err(|e| e.to_string())?
         != canonical_bytes(&expected_candidate).map_err(|e| e.to_string())?
     {
@@ -3435,6 +3512,7 @@ fn run_validate(args: &[String]) -> Result<(), String> {
         &bound_field_by_inst,
         &validated_children,
         Some(&inst_connections),
+        true,
     );
     if let Some((_, first_err)) = whole_forward_violations.into_iter().next() {
         return Err(first_err);

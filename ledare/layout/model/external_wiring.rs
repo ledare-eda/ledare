@@ -45,11 +45,12 @@ use cut_connections::Index as RectGridIndex;
 use geometry::{Rect, Transform};
 use pdk_rust_proto::ledare::Pdk;
 use physical_interface::region::{Region, Slab, YInterval};
+use physical_interface::resolve_port_connect_requirements;
 use physical_interface_rust_proto::ledare::{
-    AttachmentEvent, ComponentPath, ConnectForm, ContributionKind, Counterexample, DrawingBindings,
-    InterfaceCheckEntry, InterfaceCheckEntryKind, InterfaceCheckStatus, InterfaceDiagnostic,
-    InterfacePort, LayerOwnership, MeasuredWitness, PhysicalInterface, Requirement, Site,
-    requirement,
+    AttachmentEvent, ComponentPath, ConnectForm, ConnectRequirement, ContributionKind,
+    Counterexample, DrawingBindings, ForwardedCopy, InterfaceCheckEntry, InterfaceCheckEntryKind,
+    InterfaceCheckStatus, InterfaceDiagnostic, InterfacePort, LayerOwnership, MeasuredWitness,
+    PhysicalInterface, Requirement, Site, requirement,
 };
 
 /// Connected-component identifier within a single net's external wiring graph.
@@ -527,11 +528,13 @@ pub struct ExternalWiringInput<'a> {
 }
 
 /// Output of [`check_external_wiring`]: pass/fail verdict, derived
-/// `can_leave_open` per published port, and deterministic inspection entries.
+/// `can_leave_open` per published port, resolved connect choices for any
+/// `WholeForward` port requirements, and deterministic inspection entries.
 #[derive(Clone, Debug)]
 pub struct ExternalWiringResult {
     pub passed: bool,
     pub derived_can_leave_open: BTreeMap<String, bool>,
+    pub resolved_whole_forwards: BTreeMap<String, Vec<ConnectRequirement>>,
     pub entries: Vec<InterfaceCheckEntry>,
 }
 
@@ -988,6 +991,28 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
     }
 
     let mut derived_can_leave_open: BTreeMap<String, bool> = BTreeMap::new();
+    let mut resolved_whole_forwards: BTreeMap<String, Vec<ConnectRequirement>> = BTreeMap::new();
+    for req in &input.candidate.requirements {
+        if let Some(requirement::Kind::WholeForward(fwd)) = &req.kind
+            && let Some(child) = children_by_inst.get(fwd.instance.as_str())
+            && let Some(cport) = child
+                .interface
+                .ports
+                .iter()
+                .find(|p| p.name == fwd.child_port)
+        {
+            let creqs: Vec<&Requirement> = child
+                .interface
+                .requirements
+                .iter()
+                .filter(|r| r.port == cport.name)
+                .collect();
+            resolved_whole_forwards.insert(
+                req.port.clone(),
+                resolve_port_connect_requirements(cport, &creqs),
+            );
+        }
+    }
 
     // 2. Build the external wiring graph ONCE per net and evaluate attachments,
     //    public exports/unions, policy coverage, and derived `can_leave_open`.
@@ -1135,7 +1160,12 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
             let mut public_site_support: HashMap<String, (CompId, usize)> = HashMap::new();
             let mut all_public_sites_ok = true;
             for site in &pub_port.sites {
-                match resolve_public_site_support(pub_port, site, &net_graph) {
+                match resolve_public_site_support(
+                    pub_port,
+                    site,
+                    &net_graph,
+                    &input.drawing_bindings.forwarded_copies,
+                ) {
                     Ok((comp, rep_node)) => {
                         public_site_support.insert(site.key.clone(), (comp, rep_node));
                     }
@@ -1390,6 +1420,7 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
     ExternalWiringResult {
         passed,
         derived_can_leave_open,
+        resolved_whole_forwards,
         entries,
     }
 }
@@ -1727,7 +1758,8 @@ fn build_net_graph(
     };
 
     // 5. Connect parent-to-parent conductors on the same layer via touching /
-    //    overlapping rectangles (using `RectGridIndex`, matching finish).
+    //    overlapping rectangles (`Rect::touches`, excluding corner-only contact,
+    //    matching `geometry::regions` and finish).
     let mut cond_indices_by_layer: HashMap<String, (Vec<(usize, Rect)>, RectGridIndex)> =
         HashMap::new();
     for (layer, items) in &parent_conductors_by_layer {
@@ -1735,7 +1767,7 @@ fn build_net_graph(
         let grid = RectGridIndex::new(&rects);
         for (i, &(u, ri)) in items.iter().enumerate() {
             for j in grid.near(&ri) {
-                if j > i && rects_touch_or_overlap(&ri, &rects[j]) {
+                if j > i && ri.touches(&rects[j]) {
                     add_edge(&mut adj, u, items[j].0);
                 }
             }
@@ -2158,6 +2190,7 @@ fn resolve_public_site_support(
     port: &InterfacePort,
     site: &Site,
     net_graph: &NetGraph,
+    forwarded_copies: &[ForwardedCopy],
 ) -> Result<(CompId, usize), Box<InterfaceCheckEntry>> {
     let site_label = if site.key.is_empty() {
         port.name.clone()
@@ -2324,6 +2357,109 @@ fn resolve_public_site_support(
         }
     }
 
+    // When explicit `site.origins` are absent (for example, a parent site
+    // exported from a private subcell's `pass_through` of a checked child pin),
+    // resolve matching merged `DrawingBindings.forwarded_copies` origins to
+    // their backing placed checked child site nodes without adding conductive
+    // edges for the copies themselves.
+    let mut fwd_origin_nodes: Vec<usize> = Vec::new();
+    let mut seen_fwd_nodes: HashSet<usize> = HashSet::new();
+    let mut fwd_origin_comps: BTreeMap<CompId, Vec<String>> = BTreeMap::new();
+    let mut fwd_support_rects: Vec<Rect> = Vec::new();
+    for fc in forwarded_copies {
+        if fc.parent_port != port.name || fc.layer != site.layer {
+            continue;
+        }
+        if !fc.parent_site_key.is_empty() && fc.parent_site_key != site.key {
+            continue;
+        }
+        let Some(fc_reg) = forwarded_copy_region(fc) else {
+            continue;
+        };
+        if !fc_reg.overlaps_interior(&site_reg) {
+            continue;
+        }
+        let Some(&site_idx) = net_graph.child_site_index.get(&(
+            fc.instance.clone(),
+            fc.child_port.clone(),
+            fc.child_site_key.clone(),
+        )) else {
+            // Forwarded copy of a private subcell's own native metal (not a
+            // placed checked child): ignore here and rely on parent-drawn metal.
+            continue;
+        };
+        let placed = &net_graph.placed_sites[site_idx];
+        if placed.layer != site.layer {
+            continue;
+        }
+        let clipped = fc_reg.intersect(&placed.region);
+        if clipped.is_empty() {
+            continue;
+        }
+        let comp = net_graph.comp_of[placed.node_id];
+        if seen_fwd_nodes.insert(placed.node_id) {
+            fwd_origin_nodes.push(placed.node_id);
+            fwd_origin_comps
+                .entry(comp)
+                .or_default()
+                .push(placed.display_name());
+        }
+        fwd_support_rects.extend(clipped.rects());
+    }
+
+    if !fwd_origin_nodes.is_empty() {
+        if fwd_origin_comps.len() > 1 {
+            let groups: Vec<String> = fwd_origin_comps
+                .iter()
+                .map(|(cid, ops)| format!("component #{cid}: [{}]", ops.join(", ")))
+                .collect();
+            return Err(make_err(
+                format!(
+                    "published site `{site_label}` on `{}` combines forwarded child site operands \
+                     that lack a genuine external join ({})",
+                    site.layer,
+                    groups.join("; ")
+                ),
+                "export_union",
+            ));
+        }
+
+        let (&comp, _) = fwd_origin_comps.iter().next().unwrap();
+        let parent_support =
+            net_graph.support_region_for_component(comp, &site.layer, &empty_allowed);
+        let mut combined_rects: Vec<Rect> = parent_support.rects().to_vec();
+        combined_rects.extend(fwd_support_rects);
+        let support = Region::from_rects(combined_rects).unwrap_or_else(|_| Region::empty());
+        if !support.contains_region(&site_reg) {
+            let other_comps = overlapping_other_components(net_graph, comp, &site.layer, &site_reg);
+            if !other_comps.is_empty() {
+                return Err(make_err(
+                    format!(
+                        "published site `{site_label}` on `{}` spans disconnected external \
+                         component(s) ({}) without a genuine external join",
+                        site.layer,
+                        other_comps.join(", ")
+                    ),
+                    "export_union",
+                ));
+            }
+            return Err(make_err(
+                format!(
+                    "published site `{site_label}` on `{}` leaves an uncovered gap not backed by \
+                     same-layer metal in component #{comp} (an external bridge on another layer \
+                     cannot fill a gap on `{}`)",
+                    site.layer, site.layer
+                ),
+                "export_gap",
+            ));
+        }
+
+        let rep_node = net_graph
+            .representative_node_for_site(comp, &site.layer, &site_reg, &fwd_origin_nodes)
+            .unwrap_or(fwd_origin_nodes[0]);
+        return Ok((comp, rep_node));
+    }
+
     if candidate_comps.len() > 1 {
         let comp_list: Vec<String> = candidate_comps.iter().map(|c| format!("#{c}")).collect();
         return Err(make_err(
@@ -2443,20 +2579,46 @@ fn reduce_child_port_choices(
             }
             Some(requirement::Kind::WholeForward(fwd)) => {
                 has_explicit = true;
-                for k in &fwd.site_keys {
-                    if active_set.contains(k.as_str()) {
-                        let desc = if k.is_empty() {
-                            format!(
-                                "requires forwarded site ({}.{})",
-                                fwd.instance, fwd.child_port
-                            )
-                        } else {
-                            format!(
-                                "requires forwarded site `{k}` ({}.{})",
-                                fwd.instance, fwd.child_port
-                            )
-                        };
-                        out.push((vec![k.clone()], desc));
+                let origin_tag = format!("{}.{}", fwd.instance, fwd.child_port);
+                if !fwd.resolved_connects.is_empty() {
+                    for c in &fwd.resolved_connects {
+                        match c.form.as_known() {
+                            Some(ConnectForm::CONNECT_FORM_ALL_OF) => {
+                                let decl = format!(
+                                    "requires all_of {:?} (forwarded from {origin_tag})",
+                                    c.site_keys
+                                );
+                                for k in &c.site_keys {
+                                    let desc = if k.is_empty() {
+                                        format!("requires forwarded site ({origin_tag})")
+                                    } else {
+                                        format!("requires forwarded site `{k}` ({decl})")
+                                    };
+                                    out.push((vec![k.clone()], desc));
+                                }
+                            }
+                            Some(ConnectForm::CONNECT_FORM_ANY_OF) => {
+                                out.push((
+                                    c.site_keys.clone(),
+                                    format!(
+                                        "requires any_of {:?} (forwarded from {origin_tag})",
+                                        c.site_keys
+                                    ),
+                                ));
+                            }
+                            _ => {}
+                        }
+                    }
+                } else {
+                    for k in &fwd.site_keys {
+                        if active_set.contains(k.as_str()) {
+                            let desc = if k.is_empty() {
+                                format!("requires forwarded site ({origin_tag})")
+                            } else {
+                                format!("requires forwarded site `{k}` ({origin_tag})")
+                            };
+                            out.push((vec![k.clone()], desc));
+                        }
                     }
                 }
             }
@@ -2530,6 +2692,20 @@ fn reduce_parent_port_choices(
                         .collect();
                     for (keys, child_desc) in reduce_child_port_choices(cport, &creqs) {
                         out.push((keys, format!("{fwd_decl} ({child_desc})")));
+                    }
+                } else if !fwd.resolved_connects.is_empty() {
+                    for c in &fwd.resolved_connects {
+                        match c.form.as_known() {
+                            Some(ConnectForm::CONNECT_FORM_ALL_OF) => {
+                                for k in &c.site_keys {
+                                    out.push((vec![k.clone()], fwd_decl.clone()));
+                                }
+                            }
+                            Some(ConnectForm::CONNECT_FORM_ANY_OF) => {
+                                out.push((c.site_keys.clone(), fwd_decl.clone()));
+                            }
+                            _ => {}
+                        }
                     }
                 } else {
                     let active_set: HashSet<&str> =
@@ -2649,6 +2825,17 @@ fn build_counterexample(
     }
 }
 
+fn forwarded_copy_region(fc: &ForwardedCopy) -> Option<Region> {
+    if let Some(proto_reg) = fc.region.as_option()
+        && let Ok(reg) = Region::from_proto_normalized(proto_reg)
+        && !reg.is_empty()
+    {
+        return Some(reg);
+    }
+    let rect = pi_rect_checked(fc.rect.as_option())?;
+    Region::from_rects([rect]).ok().filter(|r| !r.is_empty())
+}
+
 fn pi_rect_checked(r: Option<&ProtoRect>) -> Option<Rect> {
     let r = r?;
     (r.x0 < r.x1 && r.y0 < r.y1).then(|| Rect::new(r.x0, r.y0, r.x1, r.y1))
@@ -2662,10 +2849,6 @@ fn to_pi_rect(r: Rect) -> ProtoRect {
         y1: r.y1,
         ..Default::default()
     }
-}
-
-fn rects_touch_or_overlap(a: &Rect, b: &Rect) -> bool {
-    a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1
 }
 
 fn bounding_box_of(rects: impl Iterator<Item = Rect>) -> Option<Rect> {
