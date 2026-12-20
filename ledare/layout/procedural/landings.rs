@@ -295,9 +295,10 @@ fn words(kind: ContactKind) -> &'static str {
 }
 
 /// The graph's segments of `routing` as the lowering finds their runs:
-/// each of a net that a `width` statement of the graph sizes on its metal
-/// that wide, by the lowering's own rule (`straight_runs::stated_width`),
-/// its net found through what it joins ([`thing_nets`]).
+/// first normalizing `continues` segments to the transverse width of the rail
+/// terminal they continue (matching `proofs::continuing`), then sizing each
+/// segment of a net that a `width` statement of the graph sizes on its metal
+/// by `straight_runs::stated_width`.
 fn sized(inputs: &Inputs, routing: &Routing) -> Vec<Segment> {
     let metals = &inputs.tech().pdk().layout.metals;
     let nets = thing_nets(routing);
@@ -308,10 +309,56 @@ fn sized(inputs: &Inputs, routing: &Routing) -> Vec<Segment> {
         .map(|t| (t.name.as_str(), &nets[t.index]))
         .collect();
     let graph = &routing.graph;
+    let mut terminal_rects: BTreeMap<&str, &cell_rust_proto::ledare::Rect> = BTreeMap::new();
+    for thing in &routing.things {
+        if let Kind::Terminal(t) = &thing.kind {
+            terminal_rects.insert(thing.name.as_str(), &t.rect);
+        }
+    }
+    let mut continued_width: BTreeMap<&str, i64> = BTreeMap::new();
+    let mut end_widths: BTreeMap<&str, i64> = BTreeMap::new();
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for seg in &graph.segments {
+            if !seg.continues || continued_width.contains_key(seg.name.as_str()) {
+                continue;
+            }
+            let horiz = matches!(
+                seg.direction.as_known(),
+                Some(
+                    graph_rust_proto::ledare::routing::segment::Direction::LEFT
+                        | graph_rust_proto::ledare::routing::segment::Direction::RIGHT
+                )
+            );
+            let across = if let Some(rect) = terminal_rects.get(seg.start.as_str()) {
+                Some(if horiz {
+                    rect.y1 - rect.y0
+                } else {
+                    rect.x1 - rect.x0
+                })
+            } else {
+                end_widths.get(seg.start.as_str()).copied()
+            };
+            if let Some(w) = across.filter(|&w| w > 0) {
+                continued_width.insert(seg.name.as_str(), w);
+                end_widths.insert(seg.end.as_str(), w);
+                changed = true;
+            }
+        }
+    }
     graph
         .segments
         .iter()
         .map(|segment| {
+            let base_width = if segment.width == 0 {
+                continued_width
+                    .get(segment.name.as_str())
+                    .copied()
+                    .unwrap_or(0)
+            } else {
+                segment.width
+            };
             let stated = net_of.get(segment.name.as_str()).and_then(|nets| {
                 graph.widths.iter().find_map(|width| {
                     nets.iter()
@@ -320,12 +367,14 @@ fn sized(inputs: &Inputs, routing: &Routing) -> Vec<Segment> {
                         .flatten()
                 })
             });
-            match stated {
-                Some(width) => Segment {
+            let width = stated.unwrap_or(base_width);
+            if width != segment.width {
+                Segment {
                     width,
                     ..segment.clone()
-                },
-                None => segment.clone(),
+                }
+            } else {
+                segment.clone()
             }
         })
         .collect()

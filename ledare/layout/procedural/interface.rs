@@ -222,7 +222,19 @@ fn placed_port_methods(builder: &mut MethodsBuilder) {
         };
         match args.items.as_slice() {
             [] => match this.sites.as_slice() {
-                [only] => Ok(eval.heap().alloc(only.clone())),
+                [only] if only.site_key.is_empty() => Ok(eval.heap().alloc(only.clone())),
+                [only] => Err(call.fail(format!(
+                    "`{}.{}.site()` expects an unnamed site, but `{}.{}` has named site {:?}: \
+                     write `{}.{}.site({:?})`",
+                    this.instance,
+                    this.port,
+                    this.instance,
+                    this.port,
+                    only.site_key,
+                    this.instance,
+                    this.port,
+                    only.site_key,
+                ))),
                 [] => Err(call.fail(format!(
                     "`{}.{}` has no placed sites",
                     this.instance, this.port

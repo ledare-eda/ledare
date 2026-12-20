@@ -186,8 +186,10 @@ impl<'a> EvalContext<'a> {
             return Ok((seg.layer.clone(), net, run_rects));
         }
 
-        // Single segment slice along its longitudinal endpoints, extending by
-        // half the run width at non-boundary endpoints and clamped to the run.
+        // Single segment slice along its longitudinal endpoints, matching
+        // lowering's `local_segments`: square half-width caps at both ends
+        // (including boundary nodes, whose points sit half a width inside the
+        // cell edge), extending to the run box when an overhang is enabled.
         let (sx, sy) = *self.points.get(seg.start.as_str()).ok_or_else(|| {
             format!(
                 "lowered points omit start `{}` of segment `{seg_name}`",
@@ -203,26 +205,19 @@ impl<'a> EvalContext<'a> {
         let horiz = is_horizontal(seg);
         let run_box = Rect::bounding(run_rects.iter().copied())
             .ok_or_else(|| format!("empty run bounds for segment `{seg_name}`"))?;
-        let is_boundary = |name: &str| {
-            self.nodes
-                .get(name)
-                .is_some_and(|n| matches!(n.kind, Some(node::Kind::Boundary(_))))
-        };
         let rect = if horiz {
             let half_w = (run_box.y1 - run_box.y0) / 2;
             let lo = sx.min(ex);
             let hi = sx.max(ex);
-            let lo_is_b =
-                (sx <= ex && is_boundary(&seg.start)) || (ex < sx && is_boundary(&seg.end));
-            let hi_is_b =
-                (ex >= sx && is_boundary(&seg.end)) || (sx > ex && is_boundary(&seg.start));
-            let x0 = if lo_is_b {
-                lo
+            let lo_overhang = (sx <= ex && seg.start_overhang) || (ex < sx && seg.end_overhang);
+            let hi_overhang = (ex >= sx && seg.end_overhang) || (sx > ex && seg.start_overhang);
+            let x0 = if lo_overhang {
+                run_box.x0
             } else {
                 (lo - half_w).max(run_box.x0)
             };
-            let x1 = if hi_is_b {
-                hi
+            let x1 = if hi_overhang {
+                run_box.x1
             } else {
                 (hi + half_w).min(run_box.x1)
             };
@@ -232,17 +227,15 @@ impl<'a> EvalContext<'a> {
             let half_w = (run_box.x1 - run_box.x0) / 2;
             let lo = sy.min(ey);
             let hi = sy.max(ey);
-            let lo_is_b =
-                (sy <= ey && is_boundary(&seg.start)) || (ey < sy && is_boundary(&seg.end));
-            let hi_is_b =
-                (ey >= sy && is_boundary(&seg.end)) || (sy > ey && is_boundary(&seg.start));
-            let y0 = if lo_is_b {
-                lo
+            let lo_overhang = (sy <= ey && seg.start_overhang) || (ey < sy && seg.end_overhang);
+            let hi_overhang = (ey >= sy && seg.end_overhang) || (sy > ey && seg.start_overhang);
+            let y0 = if lo_overhang {
+                run_box.y0
             } else {
                 (lo - half_w).max(run_box.y0)
             };
-            let y1 = if hi_is_b {
-                hi
+            let y1 = if hi_overhang {
+                run_box.y1
             } else {
                 (hi + half_w).min(run_box.y1)
             };
@@ -943,7 +936,7 @@ impl<'a> EvalContext<'a> {
                 let mut rects = vec![rail_rect];
                 for seg_name in &rail.extra_segments {
                     let (seg_layer, seg_net, seg_rects) =
-                        self.segment_shapes(seg_name, true, None)?;
+                        self.segment_shapes(seg_name, false, None)?;
                     if !seg_net.is_empty() && seg_net != port_name {
                         return Err(format!(
                             "{site_desc} ({label}): rail continuation `{seg_name}` carries net \

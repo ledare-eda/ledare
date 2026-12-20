@@ -34,13 +34,22 @@ fn err_text(text: &str, inp: &crate::Inputs) -> String {
 }
 
 fn checked_dac_inputs(text: &str, nonrect_vdd: bool) -> crate::Inputs {
-    checked_dac_inputs_with_options(text, nonrect_vdd, false)
+    checked_dac_inputs_full(text, nonrect_vdd, false, false)
 }
 
 fn checked_dac_inputs_with_options(
     text: &str,
     nonrect_vdd: bool,
     designate_nonrect_strip: bool,
+) -> crate::Inputs {
+    checked_dac_inputs_full(text, nonrect_vdd, designate_nonrect_strip, false)
+}
+
+fn checked_dac_inputs_full(
+    text: &str,
+    nonrect_vdd: bool,
+    designate_nonrect_strip: bool,
+    sole_named_vdd: bool,
 ) -> crate::Inputs {
     let base = dac_inputs(text);
     let latch_lib = base.cells()[0].clone();
@@ -114,7 +123,22 @@ fn checked_dac_inputs_with_options(
         let mut ports = Vec::new();
         let mut requirements = Vec::new();
         for (net, pins) in by_net {
-            if multi_vdd && net == "vdd" {
+            if multi_vdd && sole_named_vdd && net == "vdd" {
+                let (layer, r) = &pins[0];
+                let reg = rect_region(r.x0, r.y0, r.x1, r.y1);
+                ports.push(InterfacePort {
+                    name: net,
+                    single_unnamed_site: false,
+                    sites: vec![Site {
+                        key: "bus".into(),
+                        layer: (*layer).into(),
+                        region: MessageField::some(reg),
+                        straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                });
+            } else if multi_vdd && net == "vdd" {
                 let (layer, r) = &pins[0];
                 let mid_x = (r.x0 + r.x1) / 2;
                 let left_reg = rect_region(r.x0, r.y0, mid_x - 20, r.y1);
@@ -873,6 +897,48 @@ fn duplicate_and_overlapping_union_operands_are_rejected() {
         err.contains("more than once"),
         "duplicate child site must fail:\n{err}"
     );
+
+    // Chained `continues` segment with implicit width followed by a segment with
+    // explicit `min_width` matching the rail height belong to the same lowered
+    // straight run, so exporting both `run(near)` and `run(far)` must fail.
+    let rail_height = out
+        .rows
+        .rows
+        .iter()
+        .find(|r| r.name == "vdd")
+        .and_then(|r| r.rail.as_option())
+        .and_then(|rc| rc.shape.as_option())
+        .and_then(|s| s.rect.as_option())
+        .map(|r| r.y1 - r.y0)
+        .expect("vdd rail height");
+    for (label, far_continues) in [
+        ("both continues, far explicit rail height", true),
+        (
+            "near continues implicit, far non-continues explicit rail height",
+            false,
+        ),
+    ] {
+        let far_flag = if far_continues {
+            ", continues = True"
+        } else {
+            ""
+        };
+        let src = format!(
+            "def layout():\n\
+             \x20\x20\x20\x20vdd_rail = rail(\"vdd\", \"vdd\")\n\
+             \x20\x20\x20\x20pmos_row = row(\"pmos\", \"M3\", sd = \"up\")\n\
+             \x20\x20\x20\x20place_rows([vdd_rail, pmos_row])\n\
+             \x20\x20\x20\x20j_l = junction(\"j_l\", layer = \"m1\")\n\
+             \x20\x20\x20\x20vdd_ext_l = segment(\"vdd_ext_l\", terminal(\"vdd_el\", source = \"vdd.rail\"), j_l, layer = \"m1\", direction = \"left\", continues = True)\n\
+             \x20\x20\x20\x20vdd_to_l = segment(\"vdd_to_l\", j_l, boundary(\"vdd_bl\", layer = \"m1\", side = \"left\"), layer = \"m1\", direction = \"left\", min_width = {rail_height}{far_flag})\n\
+             \x20\x20\x20\x20return interface(ports = [port(\"vdd\", union(run(vdd_ext_l), run(vdd_to_l)))])\n"
+        );
+        let err = err_text(&src, &crate::testing::inputs(&src));
+        assert!(
+            err.contains("overlaps earlier") || err.contains("more than once"),
+            "{label}: expected overlapping-run rejection, got:\n{err}"
+        );
+    }
 }
 
 #[test]
@@ -962,4 +1028,29 @@ fn placed_port_site_rejects_empty_key_on_ambiguous_and_single_unnamed_ports() {
         err.contains("non-empty identifier"),
         "legacy port `.site(\"\")` must be rejected:\n{err}"
     );
+}
+
+#[test]
+fn placed_port_site_without_key_rejects_sole_named_site() {
+    let make_inputs = |src: &str| checked_dac_inputs_full(src, false, false, true);
+    let omitted = program(
+        "comp = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         placed.instance(\"XC\").port(\"vdd\").site()\n",
+    );
+    let err = err_text(&omitted, &make_inputs(&omitted));
+    assert!(
+        err.contains("expects an unnamed site") && err.contains("\"bus\""),
+        "omitted key on sole named site must be rejected:\n{err}"
+    );
+    let explicit = program(
+        "comp = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         s = placed.instance(\"XC\").port(\"vdd\").site(\"bus\")\n\
+         if s.site_key != \"bus\": fail(\"expected bus\")\n",
+    );
+    run(&make_inputs(&explicit))
+        .unwrap_or_else(|e| panic!("explicit `.site(\"bus\")` must succeed: {e:?}"));
 }

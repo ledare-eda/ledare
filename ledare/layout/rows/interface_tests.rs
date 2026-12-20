@@ -1487,3 +1487,395 @@ fn midline_pair_across_rows_accepts_pinned_gaps_and_rejects_free_or_auto_gaps() 
         );
     }
 }
+
+#[test]
+fn meet_rejects_same_placed_site_participating_in_multiple_meets() {
+    use crate::declarations::{Half, Meet, Pins, Source};
+
+    let t = tech("gf180mcuD");
+    let outline = Rect::new(0, 0, 2000, 1200);
+    let left_site = Rect::new(200, 0, 480, 1200);
+    let right_site = Rect::new(1520, 0, 1800, 1200);
+    let lib = make_child_cell(
+        "dual_vdd",
+        "gf180mcuD",
+        outline,
+        &[("vdd", "m3", left_site), ("vdd", "m3", right_site)],
+    );
+    let iface = make_checked_interface(
+        "dual_vdd",
+        "gf180mcuD",
+        outline,
+        vec![InterfacePort {
+            name: "vdd".into(),
+            single_unnamed_site: false,
+            sites: vec![
+                Site {
+                    key: "left".into(),
+                    layer: "m3".into(),
+                    region: MessageField::some(Region::from_rects([left_site]).unwrap().to_proto()),
+                    ..Default::default()
+                },
+                Site {
+                    key: "right".into(),
+                    layer: "m3".into(),
+                    region: MessageField::some(
+                        Region::from_rects([right_site]).unwrap().to_proto(),
+                    ),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        vec![],
+    );
+    let mut modules = BTreeMap::new();
+    modules.insert(
+        "dual_vdd".into(),
+        Module {
+            name: "dual_vdd".into(),
+            ports: vec![Port {
+                name: "vdd".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let mut instances_map = BTreeMap::new();
+    for inst in ["XA", "XB"] {
+        instances_map.insert(
+            inst.into(),
+            Instance {
+                name: inst.into(),
+                module: "dual_vdd".into(),
+                connections: vec![Connection {
+                    port: "vdd".into(),
+                    net: "vdd".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        );
+    }
+    let mut cells_map = BTreeMap::new();
+    cells_map.insert("dual_vdd".into(), lib);
+    let mut iface_map = BTreeMap::new();
+    iface_map.insert("XA".into(), iface.clone());
+    iface_map.insert("XB".into(), iface);
+    let empty_diff = BTreeSet::new();
+    let empty_sub = BTreeMap::new();
+    let children = Children {
+        instances: &instances_map,
+        cells: &cells_map,
+        differing: &empty_diff,
+        modules: &modules,
+        subcells: &empty_sub,
+        child_interfaces: Some(&iface_map),
+    };
+    let decl_a = Instances {
+        left: vec!["XA".into()],
+        right: None,
+        name: "upper".into(),
+        mirrored: Default::default(),
+        turned: Default::default(),
+        source: None,
+    };
+    let decl_b = Instances {
+        left: vec!["XB".into()],
+        right: None,
+        name: "lower".into(),
+        mirrored: Default::default(),
+        turned: Default::default(),
+        source: None,
+    };
+    let row_a =
+        instances::drawn(&t, LeastRows::default(), &children, &decl_a).expect("upper drawn");
+    let row_b =
+        instances::drawn(&t, LeastRows::default(), &children, &decl_b).expect("lower drawn");
+    let make_rows = || {
+        vec![
+            instances::Named {
+                name: "upper".into(),
+                declared: &decl_a,
+                drawn: row_a.clone(),
+            },
+            instances::Named {
+                name: "lower".into(),
+                declared: &decl_b,
+                drawn: row_b.clone(),
+            },
+        ]
+    };
+    let make_meet = |fa: Option<PinFilter>, fb: Option<PinFilter>| Meet {
+        a: Pins {
+            row: "upper".into(),
+            half: Half::Whole,
+            net: "vdd".into(),
+            filter: fa,
+        },
+        b: Pins {
+            row: "lower".into(),
+            half: Half::Whole,
+            net: "vdd".into(),
+            filter: fb,
+        },
+        source: Source::default(),
+    };
+
+    // 1. Disjoint site sets (`only_sites = ["left"]` and `only_sites = ["right"]`) succeed.
+    let disjoint = [
+        make_meet(
+            Some(PinFilter::OnlySites(vec!["left".into()])),
+            Some(PinFilter::OnlySites(vec!["left".into()])),
+        ),
+        make_meet(
+            Some(PinFilter::OnlySites(vec!["right".into()])),
+            Some(PinFilter::OnlySites(vec!["right".into()])),
+        ),
+    ];
+    instances::met(&t, LeastRows::default(), &mut make_rows(), &disjoint, &[])
+        .unwrap_or_else(|e| panic!("disjoint site meets must succeed: {e:?}"));
+
+    // 2. Overlapping site selection via `only_sites` + keyed `only` is refused.
+    let overlap_keyed = [
+        make_meet(
+            Some(PinFilter::OnlySites(vec!["right".into()])),
+            Some(PinFilter::OnlySites(vec!["right".into()])),
+        ),
+        make_meet(
+            Some(PinFilter::Only(vec![PinRef {
+                device: "XA".into(),
+                terminal: "vdd".into(),
+                site: Some("right".into()),
+            }])),
+            Some(PinFilter::Only(vec![PinRef {
+                device: "XB".into(),
+                terminal: "vdd".into(),
+                site: Some("right".into()),
+            }])),
+        ),
+    ];
+    let err = instances::met(
+        &t,
+        LeastRows::default(),
+        &mut make_rows(),
+        &overlap_keyed,
+        &[],
+    )
+    .expect_err("overlapping site-filtered meets must fail");
+    let msg = format!("{err:?}");
+    assert!(
+        msg.contains("already participates in") && msg.contains("at most one meet"),
+        "expected duplicate-meet refusal, got: {msg}"
+    );
+
+    // 3. Whole-row meet + `only_sites` meet on the same site is refused.
+    let overlap_whole = [
+        make_meet(None, None),
+        make_meet(
+            Some(PinFilter::OnlySites(vec!["left".into()])),
+            Some(PinFilter::OnlySites(vec!["left".into()])),
+        ),
+    ];
+    let err = instances::met(
+        &t,
+        LeastRows::default(),
+        &mut make_rows(),
+        &overlap_whole,
+        &[],
+    )
+    .expect_err("whole-row + site-filtered meet must fail");
+    let msg = format!("{err:?}");
+    assert!(
+        msg.contains("already participates in") && msg.contains("at most one meet"),
+        "expected duplicate-meet refusal, got: {msg}"
+    );
+}
+
+#[test]
+fn align_site_rejects_omitted_key_for_sole_named_site() {
+    let t = tech("gf180mcuD");
+    let outline = Rect::new(0, 0, 2000, 1600);
+    let site_rect = Rect::new(0, 400, 2000, 800);
+    let lib = make_child_cell(
+        "named_one",
+        "gf180mcuD",
+        outline,
+        &[("vss", "m1", site_rect)],
+    );
+    let iface = make_checked_interface(
+        "named_one",
+        "gf180mcuD",
+        outline,
+        vec![InterfacePort {
+            name: "vss".into(),
+            single_unnamed_site: false,
+            sites: vec![Site {
+                key: "bus".into(),
+                layer: "m1".into(),
+                region: MessageField::some(Region::from_rects([site_rect]).unwrap().to_proto()),
+                designated: MessageField::some(DesignatedConductor {
+                    orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                    x0: site_rect.x0,
+                    y0: site_rect.y0,
+                    x1: site_rect.x1,
+                    y1: site_rect.y1,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        vec![],
+    );
+    let mos_devices = crate::fixtures::nmos(t.pdk(), &[("M1", "vss", "g1", "d1", 1)]);
+    let grounds: Grounds = ["vss".to_string()].into_iter().collect();
+    let mut modules = BTreeMap::new();
+    modules.insert(
+        "named_one".into(),
+        Module {
+            name: "named_one".into(),
+            ports: vec![Port {
+                name: "vss".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let mut instances_map = BTreeMap::new();
+    instances_map.insert(
+        "XB".into(),
+        Instance {
+            name: "XB".into(),
+            module: "named_one".into(),
+            connections: vec![Connection {
+                port: "vss".into(),
+                net: "vss".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let mut cells_map = BTreeMap::new();
+    cells_map.insert("named_one".into(), lib);
+    let mut iface_map = BTreeMap::new();
+    iface_map.insert("XB".into(), iface);
+    let empty_diff = BTreeSet::new();
+    let empty_sub = BTreeMap::new();
+    let empty_res = BTreeMap::new();
+    let empty_cap = BTreeMap::new();
+    let empty_dio = BTreeMap::new();
+    let empty_matched = BTreeSet::new();
+    let empty_untaken = BTreeMap::new();
+    let empty_uncontacted = crate::uncontacted::Circuit::default();
+    let empty_units = BTreeMap::new();
+    let given = Given {
+        tech: &t,
+        least: LeastRows::default(),
+        devices: &mos_devices,
+        grounds: &grounds,
+        resistors: &empty_res,
+        capacitors: &empty_cap,
+        diodes: &empty_dio,
+        children: Children {
+            instances: &instances_map,
+            cells: &cells_map,
+            differing: &empty_diff,
+            modules: &modules,
+            subcells: &empty_sub,
+            child_interfaces: Some(&iface_map),
+        },
+        matched: &empty_matched,
+        current: &[],
+        single: &[],
+        single_at: &[],
+        untaken: &empty_untaken,
+        uncontacted: &empty_uncontacted,
+        script: false,
+        rows: (0, 0),
+        fill_groups: &[],
+        units: &empty_units,
+    };
+    let run_align = |site_key: &str| {
+        let mut r0 = Taps::on("vss");
+        r0.name = "r0".into();
+        let f0 = Frame {
+            name: "f0".into(),
+            rows: vec![
+                Native::Cell(crate::fixtures::transistors(
+                    "M1",
+                    "nmos",
+                    crate::fixtures::sd("down"),
+                )),
+                Native::Cell(CellRow::Taps(r0)),
+            ],
+            gaps: vec![StatedGap::Nm(200)],
+            images: vec![],
+        };
+        let f1 = Frame {
+            name: "f1".into(),
+            rows: vec![Native::Instances(Instances {
+                left: vec!["XB".into()],
+                right: None,
+                name: "rb".into(),
+                mirrored: Default::default(),
+                turned: Default::default(),
+                source: None,
+            })],
+            gaps: vec![],
+            images: vec![],
+        };
+        let links = vec![DeclaredAlignLink {
+            frame: 1,
+            reference: 0,
+            anchor: DeclaredAlignAnchor::Site {
+                instance: "XB".into(),
+                port: "vss".into(),
+                site: site_key.into(),
+            },
+            ref_anchor: DeclaredAlignAnchor::Row("r0".into()),
+        }];
+        place_frames_linked(
+            &given,
+            &[Some(f0), Some(f1)],
+            &[StatedGap::AtLeast(0)],
+            &Value::None,
+            &links,
+            &[],
+            None,
+            None,
+            &[],
+            &[],
+        )
+    };
+    let err = run_align("").expect_err("omitted site key on sole named site must fail");
+    let msg = format!("{err:?}");
+    assert!(
+        msg.contains("expects an unnamed site") && msg.contains("bus"),
+        "expected sole-named-site refusal, got: {msg}"
+    );
+    let placed = run_align("bus")
+        .unwrap_or_else(|e| panic!("explicit site key \"bus\" must succeed: {e:?}"));
+    let r0_rect = placed
+        .rows
+        .iter()
+        .find(|r| r.name == "r0")
+        .unwrap()
+        .rail
+        .as_ref()
+        .unwrap()
+        .shape
+        .rect;
+    let xb_site_rect = placed
+        .rows
+        .iter()
+        .find(|r| r.name == "rb")
+        .unwrap()
+        .contacts
+        .iter()
+        .find(|c| c.site_key == "bus")
+        .unwrap()
+        .shape
+        .rect;
+    assert_eq!(r0_rect.y0 + r0_rect.y1, xb_site_rect.y0 + xb_site_rect.y1);
+}

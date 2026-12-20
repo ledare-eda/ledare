@@ -80,7 +80,7 @@ impl PortExportTracker {
 impl<'a> Expander<'a> {
     /// Map each segment name in `self.graph` to the ordered list of segments in
     /// its straight run, combining precomputed conductor runs and graph chaining.
-    fn authored_straight_run_members(&self) -> BTreeMap<String, Vec<String>> {
+    fn authored_straight_run_members(&self, rows: &Rows) -> BTreeMap<String, Vec<String>> {
         let mut members: BTreeMap<String, Vec<String>> = BTreeMap::new();
         let mut add_run = |names: Vec<String>| {
             if names.is_empty() {
@@ -118,6 +118,25 @@ impl<'a> Expander<'a> {
             }
         }
         let mut alias: BTreeMap<String, String> = BTreeMap::new();
+        let mut pin_rects: BTreeMap<String, (i64, i64)> = BTreeMap::new();
+        let mut node_nets: BTreeMap<String, String> = BTreeMap::new();
+        let mut contact_spans: BTreeMap<&str, (i64, i64, &str)> = BTreeMap::new();
+        for row in &rows.rows {
+            if let Some(rc) = row.rail.as_option()
+                && let Some(s) = rc.shape.as_option()
+                && let Some(r) = s.rect.as_option()
+            {
+                contact_spans.insert(rc.name.as_str(), (r.x1 - r.x0, r.y1 - r.y0, s.net.as_str()));
+            }
+            for c in &row.contacts {
+                if let Some(s) = c.shape.as_option()
+                    && let Some(r) = s.rect.as_option()
+                {
+                    contact_spans
+                        .insert(c.name.as_str(), (r.x1 - r.x0, r.y1 - r.y0, s.net.as_str()));
+                }
+            }
+        }
         for n in &self.graph.nodes {
             let (name, point) = match &n.kind {
                 Some(graph_rust_proto::ledare::routing::node::Kind::Via(v)) => (
@@ -127,6 +146,12 @@ impl<'a> Expander<'a> {
                         .unwrap_or_else(|| v.name.clone()),
                 ),
                 Some(graph_rust_proto::ledare::routing::node::Kind::Pin(p)) => {
+                    if let Some(&(dx, dy, net)) = contact_spans.get(p.source.as_str()) {
+                        pin_rects.insert(p.name.clone(), (dx, dy));
+                        if !net.is_empty() {
+                            node_nets.insert(p.name.clone(), net.to_string());
+                        }
+                    }
                     (p.name.clone(), p.name.clone())
                 }
                 Some(graph_rust_proto::ledare::routing::node::Kind::Junction(j)) => {
@@ -139,9 +164,91 @@ impl<'a> Expander<'a> {
             };
             alias.insert(name, point);
         }
-        if let Ok(runs) = straight_runs::chained(&self.graph.segments, |name| {
-            alias.get(name).map(String::as_str)
-        }) {
+        // Propagate nets across aliased nodes and graph segments so
+        // `min_width` statements size segments identically to lowering.
+        let mut net_changed = true;
+        while net_changed {
+            net_changed = false;
+            for (name, point) in &alias {
+                if let Some(net) = node_nets.get(name).cloned() {
+                    if !node_nets.contains_key(point) {
+                        node_nets.insert(point.clone(), net);
+                        net_changed = true;
+                    }
+                } else if let Some(net) = node_nets.get(point).cloned() {
+                    node_nets.insert(name.clone(), net);
+                    net_changed = true;
+                }
+            }
+            for seg in &self.graph.segments {
+                let s_net = node_nets.get(&seg.start).cloned();
+                let e_net = node_nets.get(&seg.end).cloned();
+                match (s_net, e_net) {
+                    (Some(net), None) => {
+                        node_nets.insert(seg.end.clone(), net);
+                        net_changed = true;
+                    }
+                    (None, Some(net)) => {
+                        node_nets.insert(seg.start.clone(), net);
+                        net_changed = true;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let mut continued_width: BTreeMap<&str, i64> = BTreeMap::new();
+        let mut end_widths: BTreeMap<&str, i64> = BTreeMap::new();
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for seg in &self.graph.segments {
+                if !seg.continues || continued_width.contains_key(seg.name.as_str()) {
+                    continue;
+                }
+                let horiz = matches!(
+                    seg.direction.as_known(),
+                    Some(segment::Direction::LEFT | segment::Direction::RIGHT)
+                );
+                let across = if let Some(&(dx, dy)) = pin_rects.get(seg.start.as_str()) {
+                    Some(if horiz { dy } else { dx })
+                } else {
+                    end_widths.get(seg.start.as_str()).copied()
+                };
+                if let Some(w) = across.filter(|&w| w > 0) {
+                    continued_width.insert(seg.name.as_str(), w);
+                    end_widths.insert(seg.end.as_str(), w);
+                    changed = true;
+                }
+            }
+        }
+        let sized_segments: Vec<graph_rust_proto::ledare::routing::Segment> = self
+            .graph
+            .segments
+            .iter()
+            .map(|seg| {
+                let base_width = if seg.width == 0 {
+                    continued_width.get(seg.name.as_str()).copied().unwrap_or(0)
+                } else {
+                    seg.width
+                };
+                let stated = node_nets
+                    .get(&seg.start)
+                    .or_else(|| node_nets.get(&seg.end))
+                    .and_then(|net| self.stated_width(net, &seg.layer));
+                let width = stated.unwrap_or(base_width);
+                if width != seg.width {
+                    graph_rust_proto::ledare::routing::Segment {
+                        width,
+                        ..seg.clone()
+                    }
+                } else {
+                    seg.clone()
+                }
+            })
+            .collect();
+        if let Ok(runs) =
+            straight_runs::chained(&sized_segments, |name| alias.get(name).map(String::as_str))
+        {
             for run in runs {
                 add_run(run.iter().map(|s| s.name.clone()).collect());
             }
@@ -180,7 +287,7 @@ impl<'a> Expander<'a> {
         };
 
         if let Some(iface) = iface {
-            let run_members = self.authored_straight_run_members();
+            let run_members = self.authored_straight_run_members(rows);
             for port in &iface.ports {
                 if let Some(ap) = self.expand_authored_port(port, &run_members) {
                     authored.ports.push(ap);

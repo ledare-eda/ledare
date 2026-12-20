@@ -1354,3 +1354,270 @@ fn authored_interface_pins_preserve_symmetry_checks_across_columns_wires_rails_a
         sym_strap.unpaired
     );
 }
+
+#[test]
+fn between_joins_equivalent_contact_selectors_produce_consistent_symmetry() {
+    use circuit_rust_proto::ledare::module;
+
+    let mut facts = simple_facts(&["outn", "outp", "inn", "inp", "vdd", "vss"], &[]);
+    if let Some(module::Body::Netlist(nl)) = &mut facts.module.body {
+        nl.nets.push("tail".into());
+    }
+    for (inst, d, g, s, b) in [
+        ("M1", "outn", "inn", "tail", "vss"),
+        ("M2", "outp", "inp", "tail", "vss"),
+    ] {
+        facts.devices.insert(
+            inst.to_string(),
+            Device {
+                kind: DeviceKind::Mosfet,
+                terminals: [
+                    ("d".into(), d.into()),
+                    ("g".into(), g.into()),
+                    ("s".into(), s.into()),
+                    ("b".into(), b.into()),
+                ]
+                .into_iter()
+                .collect(),
+            },
+        );
+    }
+    // 1. Equivalent whole-row vs half-row `contact_set` selectors on symmetric wires
+    //    (e.g. `contact_set(pair, "outn")` vs `contact_set(right(pair), "outp")`) must
+    //    match their wire joins and produce zero unpaired symmetry points.
+    let mixed_half_src = r#"layout(
+    interface = interface(
+        ports = [
+            port("outn", between_joins(w1n, a, contact_set(pair, "outn"))),
+            port("outp", between_joins(w1p, contact_set(right(pair), "outp"), b)),
+            port("inn", in_a),
+            port("inp", in_b),
+            port("vdd", top),
+            port("vss", bottom),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                in_a := column("inn", to = "bottom"),
+                a := column("outn", to = "top"),
+                left_end(top, pair, bottom),
+                right_end(top, pair, bottom),
+                b := column("outp", to = "top"),
+                in_b := column("inp", to = "bottom"),
+            ],
+            rows = [
+                top := rail("vdd"),
+                t1 := track(
+                    w1n := wire("outn", a, contacts(pair, "outn")),
+                    w1p := wire("outp", contacts(pair, "outp"), b),
+                ),
+                pair := row("M1 | M2", sd = "up"),
+                t_in := track(
+                    wire("inn", in_a, gate(left(pair), "inn")),
+                    wire("inp", gate(right(pair), "inp"), in_b),
+                ),
+                bottom := rail("vss"),
+            ],
+            symmetry = [
+                mirror_x(nets = {"outn": "outp", "inn": "inp"}, columns = {a: b, in_a: in_b}),
+            ],
+        ),
+    ],
+)
+"#;
+    let mixed_half =
+        resolve_text(mixed_half_src, &facts).expect("mixed-half between_joins resolves");
+    assert!(
+        mixed_half.unpaired.is_empty(),
+        "equivalent whole-row vs half-row contact_set selectors must produce zero unpaired points: {:?}",
+        mixed_half.unpaired
+    );
+
+    // 2. Equivalent `outer(...)` part wrappers at different source spans must match too.
+    let parts_src = r#"layout(
+    interface = interface(
+        ports = [
+            port("outn", between_joins(w1n, a, outer(contact_set(left(pair), "outn")))),
+            port("outp", between_joins(w1p, outer(contact_set(right(pair), "outp")), b)),
+            port("inn", in_a),
+            port("inp", in_b),
+            port("vdd", top),
+            port("vss", bottom),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                in_a := column("inn", to = "bottom"),
+                a := column("outn", to = "top"),
+                left_end(top, pair, bottom),
+                right_end(top, pair, bottom),
+                b := column("outp", to = "top"),
+                in_b := column("inp", to = "bottom"),
+            ],
+            rows = [
+                top := rail("vdd"),
+                t1 := track(
+                    w1n := wire("outn", a, outer(contacts(left(pair), "outn")), inner(contacts(left(pair), "outn"), -1)),
+                    w1p := wire("outp", inner(contacts(right(pair), "outp"), -1), outer(contacts(right(pair), "outp")), b),
+                ),
+                pair := row("M1 | M2", sd = "up"),
+                t_in := track(
+                    wire("inn", in_a, gate(left(pair), "inn")),
+                    wire("inp", gate(right(pair), "inp"), in_b),
+                ),
+                bottom := rail("vss"),
+            ],
+            symmetry = [
+                mirror_x(nets = {"outn": "outp", "inn": "inp"}, columns = {a: b, in_a: in_b}),
+            ],
+        ),
+    ],
+)
+"#;
+    let with_parts = resolve_text(parts_src, &facts).expect("part-wrapped between_joins resolves");
+    assert!(
+        with_parts.unpaired.is_empty(),
+        "part-wrapped contact_set selectors across distinct spans must match: {:?}",
+        with_parts.unpaired
+    );
+
+    // 3. Asymmetric between_joins vs whole-wire export still reports the unmatched pin end.
+    let asym_src = r#"layout(
+    interface = interface(
+        ports = [
+            port("outn", between_joins(w1n, a, contact_set(pair, "outn"))),
+            port("outp", b),
+            port("inn", in_a),
+            port("inp", in_b),
+            port("vdd", top),
+            port("vss", bottom),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                in_a := column("inn", to = "bottom"),
+                a := column("outn", to = "top"),
+                left_end(top, pair, bottom),
+                right_end(top, pair, bottom),
+                b := column("outp", to = "top"),
+                in_b := column("inp", to = "bottom"),
+            ],
+            rows = [
+                top := rail("vdd"),
+                t1 := track(
+                    w1n := wire("outn", a, contacts(left(pair), "outn")),
+                    wire("outp", contacts(right(pair), "outp"), b),
+                ),
+                pair := row("M1 | M2", sd = "up"),
+                t_in := track(
+                    wire("inn", in_a, gate(left(pair), "inn")),
+                    wire("inp", gate(right(pair), "inp"), in_b),
+                ),
+                bottom := rail("vss"),
+            ],
+            symmetry = [
+                mirror_x(nets = {"outn": "outp", "inn": "inp"}, columns = {a: b, in_a: in_b}),
+            ],
+        ),
+    ],
+)
+"#;
+    let asym = resolve_text(asym_src, &facts).expect("asym resolves");
+    assert!(
+        !asym.unpaired.is_empty(),
+        "asymmetric between_joins vs column-only export must still report unpaired pin ends"
+    );
+
+    // 4. Site-filter equivalence on a cells row: `only_sites = ["left"]` on one wire's
+    //    `between_joins` and `only = [site("XR.outp", "left")]` on its mirror partner both match
+    //    the underlying `only_sites = ["left"]` wire joins and produce zero unpaired points.
+    let mut cell_facts = simple_facts(
+        &["outn", "outp", "vdd", "vss"],
+        &[
+            ("XL", &[("outn", "outn"), ("vdd", "vdd"), ("vss", "vss")]),
+            ("XR", &[("outp", "outp"), ("vdd", "vdd"), ("vss", "vss")]),
+        ],
+    );
+    cell_facts.devices.insert(
+        "XL".into(),
+        Device {
+            kind: DeviceKind::Instance,
+            terminals: [
+                ("outn".into(), "outn".into()),
+                ("vdd".into(), "vdd".into()),
+                ("vss".into(), "vss".into()),
+            ]
+            .into_iter()
+            .collect(),
+        },
+    );
+    cell_facts.devices.insert(
+        "XR".into(),
+        Device {
+            kind: DeviceKind::Instance,
+            terminals: [
+                ("outp".into(), "outp".into()),
+                ("vdd".into(), "vdd".into()),
+                ("vss".into(), "vss".into()),
+            ]
+            .into_iter()
+            .collect(),
+        },
+    );
+    let site_filter_src = |right_filter: &str| {
+        format!(
+            r#"layout(
+    interface = interface(
+        ports = [
+            port("outn", between_joins(w1n, a, contact_set(c_row, "outn", only_sites = ["left"]))),
+            port("outp", between_joins(w1p, contact_set(c_row, "outp", {right_filter}), b)),
+            port("vdd", top),
+            port("vss", bottom),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                a := column("outn", to = "top"),
+                left_end(top, c_row, bottom),
+                right_end(top, c_row, bottom),
+                b := column("outp", to = "top"),
+            ],
+            rows = [
+                top := rail("vdd"),
+                t1 := track(
+                    w1n := wire("outn", a, contacts(c_row, "outn", only_sites = ["left"])),
+                    w1p := wire("outp", contacts(c_row, "outp", only_sites = ["left"]), b),
+                ),
+                c_row := cells("XL | XR", mirrored = ["XL"]),
+                bottom := rail("vss"),
+            ],
+            symmetry = [
+                mirror_x(nets = {{"outn": "outp"}}, columns = {{a: b}}),
+            ],
+        ),
+    ],
+)
+"#
+        )
+    };
+    let site_eq = resolve_text(
+        &site_filter_src(r#"only = [site("XR.outp", "left")]"#),
+        &cell_facts,
+    )
+    .expect("equivalent site filter resolves");
+    assert!(
+        site_eq.unpaired.is_empty(),
+        "equivalent only_sites vs keyed only filter must produce zero unpaired points: {:?}",
+        site_eq.unpaired
+    );
+    let site_diff = resolve_text(&site_filter_src(r#"only_sites = ["right"]"#), &cell_facts)
+        .expect("mismatched site filter resolves");
+    assert!(
+        !site_diff.unpaired.is_empty(),
+        "disjoint site key in between_joins must not match the wire join and must report unpaired pin end"
+    );
+}

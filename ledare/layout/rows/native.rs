@@ -7708,6 +7708,16 @@ fn resolve_anchor(
                         available.join(", ")
                     ));
                 }
+                if !matching[0].site_key.is_empty() {
+                    return refused(format!(
+                        "{context}: `site(\"{instance}.{port}\")` expects an unnamed site, but \
+                         {instance}.{port} in frame {} has named site {}: write \
+                         `site(\"{instance}.{port}\", {})`",
+                        quoted(&frame.name),
+                        quoted(&matching[0].site_key),
+                        quoted(&matching[0].site_key),
+                    ));
+                }
                 matching[0]
             } else {
                 let Some(contact) = matching.iter().copied().find(|c| c.site_key == *site) else {

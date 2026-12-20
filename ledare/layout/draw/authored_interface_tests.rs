@@ -818,3 +818,152 @@ fn designated_conductor_strip_sets_midline_and_line_at_not_bounding_box() {
     .expect_err("undesignated non-rectangular bend must be rejected");
     assert!(bend_err.contains("undirected or bent"), "{bend_err}");
 }
+
+#[test]
+fn whole_rail_publication_excludes_unselected_same_run_segments_and_preserves_boundary_caps() {
+    use expansion_rust_proto::ledare::stick::AuthoredRail;
+    use lowering_rust_proto::ledare::lowering::DrawnPoint;
+    use placed_rust_proto::ledare::rows::contact::Kind as ContactKind;
+
+    let module = module_with_ports(&["vdd"]);
+    // Cell spans x = 0..4000, y = 0..2000; vdd rail spans x = 1000..3000, y = 0..400 (width 400).
+    // On the left:
+    // - `vdd_ext_l` (selected in AuthoredRail.extra_segments) runs LEFT from (1000, 200) to
+    //   interior junction `j_l` at (600, 200) -> local footprint [400, 0, 1200, 400].
+    // - `vdd_to_l` (NOT selected in extra_segments, same width 400) chains in the same straight
+    //   run from `j_l` (600, 200) to left boundary `b_l` (200, 200) -> full run [0, 0, 1200, 400].
+    // On the right:
+    // - `vdd_ext_r` (selected in extra_segments) runs RIGHT from (3000, 200) to right boundary
+    //   `b_r` (3800, 200) -> local footprint [2800, 0, 4000, 400], reaching cell right edge 4000!
+    let outline = Rect::new(0, 0, 4000, 2000);
+    let graph = Graph {
+        segments: vec![
+            Segment {
+                name: "vdd_ext_l".into(),
+                layer: "m1".into(),
+                start: "p_l".into(),
+                end: "j_l".into(),
+                direction: EnumValue::from(Direction::LEFT),
+                continues: true,
+                ..Default::default()
+            },
+            Segment {
+                name: "vdd_to_l".into(),
+                layer: "m1".into(),
+                start: "j_l".into(),
+                end: "b_l".into(),
+                direction: EnumValue::from(Direction::LEFT),
+                width: 400,
+                continues: false,
+                ..Default::default()
+            },
+            Segment {
+                name: "vdd_ext_r".into(),
+                layer: "m1".into(),
+                start: "p_r".into(),
+                end: "b_r".into(),
+                direction: EnumValue::from(Direction::RIGHT),
+                continues: true,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let drawn = Drawn {
+        shapes: vec![
+            drawn_shape("vdd_ext_l", "m1", "vdd", 0, 0, 1200, 400),
+            drawn_shape("vdd_ext_r", "m1", "vdd", 2800, 0, 4000, 400),
+        ],
+        runs: vec![
+            Run {
+                name: "vdd_ext_l".into(),
+                segments: vec!["vdd_ext_l".into(), "vdd_to_l".into()],
+                ..Default::default()
+            },
+            Run {
+                name: "vdd_ext_r".into(),
+                segments: vec!["vdd_ext_r".into()],
+                ..Default::default()
+            },
+        ],
+        points: vec![
+            DrawnPoint {
+                name: "p_l".into(),
+                x: 1000,
+                y: 200,
+                ..Default::default()
+            },
+            DrawnPoint {
+                name: "j_l".into(),
+                x: 600,
+                y: 200,
+                ..Default::default()
+            },
+            DrawnPoint {
+                name: "b_l".into(),
+                x: 200,
+                y: 200,
+                ..Default::default()
+            },
+            DrawnPoint {
+                name: "p_r".into(),
+                x: 3000,
+                y: 200,
+                ..Default::default()
+            },
+            DrawnPoint {
+                name: "b_r".into(),
+                x: 3800,
+                y: 200,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let rows = Rows {
+        rows: vec![Row {
+            name: "vdd".into(),
+            rail: MessageField::some(Contact {
+                name: "vdd.rail".into(),
+                kind: EnumValue::from(ContactKind::RAIL),
+                shape: MessageField::some(shape("m1", "vdd", 1000, 0, 3000, 400)),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let authored = AuthoredInterface {
+        explicit_interface: true,
+        ports: vec![AuthoredPort {
+            name: "vdd".into(),
+            sites: vec![AuthoredSite {
+                leaves: vec![AuthoredAccessLeaf {
+                    label: "vdd".into(),
+                    kind: Some(authored_access_leaf::Kind::Rail(Box::new(AuthoredRail {
+                        row: "vdd".into(),
+                        extra_segments: vec!["vdd_ext_l".into(), "vdd_ext_r".into()],
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let emitted = check_and_emit_inner(&authored, &module, &graph, &drawn, &rows, outline)
+        .expect("whole rail with selected continuations must emit")
+        .expect("physical interface");
+    let site = &emitted.ports[0].sites[0];
+    let reg =
+        Region::from_proto_strict(site.region.as_option().expect("region")).expect("valid region");
+    assert_eq!(
+        reg.single_rect(),
+        Some(Rect::new(400, 0, 4000, 400)),
+        "published rail site must exclude unselected `vdd_to_l` ([0, 400)) while retaining right \
+         boundary cap to x=4000"
+    );
+}

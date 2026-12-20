@@ -3364,14 +3364,61 @@ pub fn met(
             ..bounded(tech, least, cells)?
         };
     }
+    let uses_sites = |filter: &Option<crate::declarations::PinFilter>| {
+        matches!(
+            filter,
+            Some(
+                crate::declarations::PinFilter::OnlySites(_)
+                    | crate::declarations::PinFilter::WithoutSites(_)
+            )
+        ) || matches!(
+            filter,
+            Some(
+                crate::declarations::PinFilter::Only(list)
+                    | crate::declarations::PinFilter::Without(list)
+            ) if list.iter().any(|p| p.site.is_some())
+        )
+    };
+    let mut seen_met: BTreeMap<MetPin, (usize, usize, &Meet, bool)> = BTreeMap::new();
     let mut pairs = Vec::with_capacity(meets.len());
     for meet in meets {
         let (a, b) = (
             index(&meet.a.row).expect("a row of cells"),
             index(&meet.b.row).expect("a row of cells"),
         );
+        let seam = (a.min(b), a.max(b));
+        let meet_uses_sites = uses_sites(&meet.a.filter) || uses_sites(&meet.b.filter);
         let theirs = pins_of(&rows[a], &meet.a);
         let ours = pins_of(&rows[b], &meet.b);
+        for (row_idx, sel) in [(a, &theirs), (b, &ours)] {
+            for p in sel {
+                let key: MetPin = (row_idx, p.cell, p.pin);
+                let pin = &rows[row_idx].drawn.cells[p.cell].pins[p.pin];
+                let is_checked = pin.site_region.is_some() || !pin.site_key.is_empty();
+                if let Some(&(prev_lo, prev_hi, earlier, prev_uses_sites)) = seen_met.get(&key)
+                    && ((prev_lo, prev_hi) == seam
+                        || meet_uses_sites
+                        || prev_uses_sites
+                        || is_checked)
+                {
+                    let inst = &rows[row_idx].drawn.cells[p.cell].instance;
+                    let site_desc = if pin.site_key.is_empty() {
+                        format!("{}.{}.{}", rows[row_idx].name, inst, pin.port)
+                    } else {
+                        format!(
+                            "{}.{}.{} (site {:?})",
+                            rows[row_idx].name, inst, pin.port, pin.site_key
+                        )
+                    };
+                    return Err(Across::Meet(meet).refused(format!(
+                        "placed site {site_desc} already participates in {}: a placed site may \
+                         participate in at most one meet",
+                        Across::Meet(earlier).code(),
+                    )));
+                }
+                seen_met.insert(key, (seam.0, seam.1, meet, meet_uses_sites));
+            }
+        }
         pairs.push(theirs.into_iter().zip(ours).collect());
     }
     Ok(pairs)
