@@ -33,10 +33,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use expansion_rust_proto::ledare::stick::Origin;
+use expansion_rust_proto::ledare::stick::{
+    AuthoredLine, AuthoredLineSource, Origin, authored_access_leaf, authored_line,
+    authored_line_source,
+};
 use graph_rust_proto::ledare::routing::correspondence::Transform;
 use graph_rust_proto::ledare::routing::spatial_order as order;
 use graph_rust_proto::ledare::routing::{self as graph, Junction, Node, Pair, node};
+use lowering_rust_proto::ledare::lowering::{LineTerm, bound_line, line_term};
 use statements_rust_proto::ledare::{Statement, statement};
 use stick_frontend::Span;
 use stick_frontend::variant::{Edge, Half, Id, Item, Landing, Strap, StrapJoin};
@@ -683,22 +687,88 @@ impl Expander<'_> {
         })
     }
 
+    /// Whether `self.bound_lines` or `self.authored_interface` references any
+    /// segment matching `segment_match` or any node/pin matching `node_match`.
+    fn interface_or_bound_lines_name(
+        &self,
+        segment_match: impl Fn(&str) -> bool,
+        node_match: impl Fn(&str) -> bool,
+    ) -> bool {
+        let term_matches = |term: &LineTerm| match &term.kind {
+            Some(line_term::Kind::Segment(seg)) => segment_match(seg),
+            Some(line_term::Kind::Node(node)) => node_match(node),
+            _ => false,
+        };
+        if self.bound_lines.iter().any(|bl| match &bl.source {
+            Some(bound_line::Source::Single(term)) => term_matches(term),
+            Some(bound_line::Source::Midpoint(mid)) => {
+                mid.first.as_option().is_some_and(&term_matches)
+                    || mid.second.as_option().is_some_and(&term_matches)
+            }
+            Some(bound_line::Source::Mirror(_)) | None => false,
+        }) {
+            return true;
+        }
+        let Some(authored) = self.authored_interface.as_ref() else {
+            return false;
+        };
+        let source_matches = |src: &AuthoredLineSource| match &src.kind {
+            Some(authored_line_source::Kind::Segments(segs)) => {
+                segs.segments.iter().any(|s| segment_match(s))
+            }
+            _ => false,
+        };
+        let line_matches = |line: &AuthoredLine| match &line.kind {
+            Some(authored_line::Kind::Single(src)) => source_matches(src),
+            Some(authored_line::Kind::Midpoint(mid)) => {
+                mid.first.as_option().is_some_and(&source_matches)
+                    || mid.second.as_option().is_some_and(&source_matches)
+            }
+            Some(authored_line::Kind::LocalLandmark(_) | authored_line::Kind::Mirror(_)) | None => {
+                false
+            }
+        };
+        authored.ports.iter().any(|port| {
+            port.sites.iter().any(|site| {
+                site.leaves.iter().any(|leaf| match &leaf.kind {
+                    Some(authored_access_leaf::Kind::Segments(segs)) => {
+                        segs.segments.iter().any(|s| segment_match(s))
+                    }
+                    Some(authored_access_leaf::Kind::Rail(rail)) => {
+                        rail.extra_segments.iter().any(|s| segment_match(s))
+                    }
+                    Some(authored_access_leaf::Kind::PinNode(node)) => node_match(node),
+                    Some(authored_access_leaf::Kind::ChildSite(_)) | None => false,
+                })
+            })
+        }) || authored
+            .landmarks
+            .iter()
+            .any(|lm| lm.line.as_option().is_some_and(&line_matches))
+            || authored
+                .line_positions
+                .iter()
+                .any(|lp| lp.line.as_option().is_some_and(&line_matches))
+    }
+
     /// Whether anything of the graph but a segment of its own names one of
     /// `pieces`, which leave the graph for a site's, the rail's pieces and
     /// last the strap's, or asks a via of one of `stations`, which become
-    /// junctions: an export, a within, a distance, a copper group or a
-    /// correspondence of a piece, or an order of one of the rail's;
-    /// an access's envelope or a within that holds no points, of a station;
-    /// or a via standing at or landing on either.
+    /// junctions: an export, a within, a distance, a copper group, a
+    /// correspondence, an authored interface or bound line reference of a
+    /// piece, or an order of one of the rail's; an access's envelope, bound
+    /// line or a within that holds no points, of a station; or a via standing
+    /// at or landing on either.
     fn names_any(&self, pieces: &[String], stations: &BTreeSet<&str>) -> bool {
         let g = &self.graph;
         let piece = |n: &str| pieces.iter().any(|p| p == n);
         // The strap's piece, last, which an order may name, as a node of its
         // run stands for it there (`rail_end_sites`).
         let rail = |n: &str| pieces[..pieces.len() - 1].iter().any(|p| p == n);
-        g.exports
-            .iter()
-            .any(|e| piece(&e.segment) || e.parts.iter().any(|p| piece(p)))
+        self.interface_or_bound_lines_name(piece, |n| stations.contains(n))
+            || g.exports
+                .iter()
+                .any(|e| piece(&e.segment) || e.parts.iter().any(|p| piece(p)))
             || g.orders.iter().any(|o| o.items.iter().any(|i| rail(i)))
             || g.withins
                 .iter()
@@ -733,7 +803,7 @@ impl Expander<'_> {
     /// anything of the graph but `pieces`, its metal taken on, and a
     /// correspondence's pair names it, which leaves the graph for the
     /// site's alternatives that take that metal on: a correspondence's
-    /// centre among them.
+    /// centre or an authored interface / bound line reference among them.
     fn names_pin(&self, pin: &str, pieces: &[String]) -> bool {
         let g = &self.graph;
         let is_pin = g
@@ -741,6 +811,7 @@ impl Expander<'_> {
             .iter()
             .any(|n| matches!(&n.kind, Some(node::Kind::Pin(p)) if p.name == pin));
         !is_pin
+            || self.interface_or_bound_lines_name(|_| false, |n| n == pin)
             || g.segments
                 .iter()
                 .any(|s| (s.start == pin || s.end == pin) && !pieces.contains(&s.name))

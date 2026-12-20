@@ -1918,8 +1918,10 @@ impl Expander<'_> {
             // both pins of the graph, from which the lowering finds the
             // centre, each of the one's contacts tried in turn.
             let found = a.iter().find_map(|c| {
+                let a_node = self.pin_nodes.get(&c.name)?;
                 let c_reg = contact_region(c);
-                let image = b.iter().find(|d| {
+                b.iter().find_map(|d| {
+                    let b_node = self.pin_nodes.get(&d.name)?;
                     let d_reg = contact_region(d);
                     images(
                         &window(c),
@@ -1930,11 +1932,8 @@ impl Expander<'_> {
                         contacts::layer_of(d),
                         mirror,
                     )
-                })?;
-                match (self.pin_nodes.get(&c.name), self.pin_nodes.get(&image.name)) {
-                    (Some(a), Some(b)) => Some((a.clone(), b.clone())),
-                    _ => None,
-                }
+                    .then(|| (a_node.clone(), b_node.clone()))
+                })
             });
             if found.is_some() {
                 return found;

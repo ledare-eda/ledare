@@ -11545,3 +11545,227 @@ fn shield_grounding_keeps_independent_vertical_strap_arms_separate() {
     )
     .unwrap_or_else(|e| panic!("exporting the left vertical arm must ground shields: {e:?}"));
 }
+
+#[test]
+fn mirror_y_optional_site_centre_ignores_unjoined_same_width_default_site() {
+    use buffa::MessageField;
+    use cell_rust_proto::ledare::Rect as ProtoRect;
+    use physical_interface_rust_proto::ledare::{CanonicalRegion, RegionSlab, YInterval};
+
+    let messages = |found: Vec<stick_frontend::Diagnostic>| -> Vec<String> {
+        found.into_iter().map(|d| d.message).collect()
+    };
+    let doc = r#"layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(r_top, r_bot),
+                right_end(r_top, r_bot),
+            ],
+            rows = [
+                r_top := cells("XS"),
+                r_bot := cells("XV"),
+            ],
+            straps = [
+                strap(
+                    "vss",
+                    contacts(r_top, "vss", only_sites = ["bus"]),
+                    contacts(r_bot, "vss", only_sites = ["bus"]),
+                    layer = "m4",
+                ),
+            ],
+            symmetry = [
+                mirror_y(),
+            ],
+        ),
+    ],
+)
+"#;
+    let pool = Arc::new(DescriptorPool::decode(&runfile("EXPANSION_TEST_DESCRIPTORS")).unwrap());
+    let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
+    let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
+    let circuit = runfile("FIXTURE_CIRCUIT");
+    let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers)
+        .unwrap()
+        .without_port_pin_check();
+    let pdk = Pdk::new("gf180mcuD");
+    let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).unwrap();
+    let document = read(doc, &schema).unwrap();
+    let parameters = DynamicMessage::new_by_name(pool.clone(), MESSAGE).unwrap();
+    let values = evaluate(&document, &parameters, pdk.clone()).unwrap();
+    let switches = switches(&document, &parameters, pdk);
+    let variant = resolve(&document, &switches, &values, &facts).unwrap();
+    let declarations = crate::declarations(&variant, "test.stk", doc).unwrap();
+    let mut rows = stick_expansion_testing::placed(
+        declarations,
+        &Package::decode_from_slice(&circuit).unwrap(),
+        &PdkDescriptor::decode_from_slice(&runfile("GF180MCUD")).unwrap(),
+        &Library::decode_from_slice(&runfile("FIXTURE_CELLS")).unwrap(),
+    )
+    .unwrap();
+
+    // Give both XS (r_top) and XV (r_bot) vertically stacked, identically sized
+    // `normal` (default, unjoined) and `bus` (optional, joined) sites on `s`.
+    // Automatic `mirror_y()` centre discovery must skip unjoined `normal` and
+    // pair `r_top.XS.s.bus` with `r_bot.XV.s.bus`.
+    for (row_name, device, normal_y, bus_y) in [
+        ("r_top", "XS", (4000i64, 4400i64), (4800i64, 5200i64)),
+        ("r_bot", "XV", (1000i64, 1400i64), (200i64, 600i64)),
+    ] {
+        let row = rows
+            .rows
+            .iter_mut()
+            .find(|r| r.name == row_name)
+            .expect("row");
+        let base = row
+            .contacts
+            .iter()
+            .find(|c| c.device == device && c.terminal == "s")
+            .expect("s contact")
+            .clone();
+        row.contacts
+            .retain(|c| !(c.device == device && c.terminal == "s"));
+        for (site_key, (y0, y1), optional) in [("normal", normal_y, false), ("bus", bus_y, true)] {
+            let mut c = base.clone();
+            c.name = format!("{row_name}.{device}.s.{site_key}");
+            c.site_key = site_key.into();
+            c.checked_site = true;
+            c.optional_site = optional;
+            c.site_region = MessageField::some(CanonicalRegion {
+                slabs: vec![RegionSlab {
+                    x0: 200,
+                    x1: 1000,
+                    y_intervals: vec![YInterval {
+                        y0,
+                        y1,
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            });
+            if let Some(s) = c.shape.as_option_mut() {
+                s.rect = MessageField::some(ProtoRect {
+                    x0: 200,
+                    y0,
+                    x1: 1000,
+                    y1,
+                    ..Default::default()
+                });
+            }
+            row.contacts.push(c);
+        }
+    }
+
+    let exp = super::expand_freeing(&variant, &rows, &facts, &super::Free::Nothing)
+        .map_err(messages)
+        .expect("mirror_y must find centre from joined optional bus sites");
+    let about = exp
+        .graph
+        .as_option()
+        .expect("graph")
+        .correspondences
+        .iter()
+        .find_map(|c| c.about.as_option())
+        .expect("mirror_y correspondence about");
+    assert_eq!(about.first, "r_top.XS.s.bus");
+    assert_eq!(about.second, "r_bot.XV.s.bus");
+}
+
+#[test]
+fn rail_end_construction_preserves_midline_bound_line_and_landmark_segments() {
+    // 1. Local `line_at(midline(span), y = 0)` on a rail-end strap keeps the
+    //    strap's segment in `graph.segments` rather than rewriting it into a
+    //    rail-end site that drops the referenced segment.
+    let with_line_at = r#"layout(
+    frames = [
+        frame(
+            columns = [
+                u := column("vss", layer = "m2", to = "top"),
+                v := column("vss", layer = "m2", to = "top"),
+                left_end(n, g),
+                right_end(n, g),
+            ],
+            rows = [
+                n := row("M0", sd = "down"),
+                g := rail("vss", contacts(n, "vss"), v),
+            ],
+        ),
+    ],
+    straps = [span := strap("vss", u, g, layer = "m3")],
+    statements = [line_at(midline(span), y = 0)],
+)
+"#;
+    let found = expanded(with_line_at).expect("line_at on rail-end strap expands");
+    closed(&found);
+    assert!(
+        graph_sites(&found).is_empty(),
+        "rail-end construction must not remove segment referenced by line_at"
+    );
+    assert!(has_segment(&found, "strap.vss.u-g/u-g"));
+    assert!(
+        found.bound_lines.iter().any(|bl| {
+            matches!(
+                &bl.source,
+                Some(lowering_rust_proto::ledare::lowering::bound_line::Source::Single(t))
+                    if matches!(
+                        &t.kind,
+                        Some(lowering_rust_proto::ledare::lowering::line_term::Kind::Segment(s))
+                            if s == "strap.vss.u-g/u-g"
+                    )
+            )
+        }),
+        "bound_lines must reference strap.vss.u-g/u-g: {:?}",
+        found.bound_lines
+    );
+
+    // 2. An authored `interface` landmark referencing `midline(span)` (without
+    //    `line_at`) likewise protects `strap.vss.u-g/u-g` from removal.
+    let with_landmark = r#"layout(
+    interface = interface(
+        ports = [
+            port("bias", p_bias),
+            port("inn", p_inn),
+            port("inp", p_inp),
+            port("mid", p_mid),
+            port("outn", p_outn),
+            port("outp", p_outp),
+            port("vdd", p_vdd),
+            port("vss", u),
+        ],
+        landmarks = {
+            "bus": midline(span),
+        },
+    ),
+    frames = [
+        frame(
+            columns = [
+                u := column("vss", layer = "m2", to = "top"),
+                v := column("vss", layer = "m2", to = "top"),
+                left_end(n, g),
+                right_end(n, g),
+                p_bias := column("bias", layer = "m3", to = ["top", "bottom"]),
+                p_inn := column("inn", layer = "m3", to = ["top", "bottom"]),
+                p_inp := column("inp", layer = "m3", to = ["top", "bottom"]),
+                p_mid := column("mid", layer = "m3", to = ["top", "bottom"]),
+                p_outn := column("outn", layer = "m3", to = ["top", "bottom"]),
+                p_outp := column("outp", layer = "m3", to = ["top", "bottom"]),
+                p_vdd := column("vdd", layer = "m3", to = ["top", "bottom"]),
+            ],
+            rows = [
+                n := row("M0", sd = "down"),
+                g := rail("vss", contacts(n, "vss"), v),
+            ],
+        ),
+    ],
+    straps = [span := strap("vss", u, g, layer = "m3")],
+)
+"#;
+    let found_lm = expanded(with_landmark).expect("landmark on rail-end strap expands");
+    closed(&found_lm);
+    assert!(
+        graph_sites(&found_lm).is_empty(),
+        "rail-end construction must not remove segment referenced by interface landmark"
+    );
+    assert!(has_segment(&found_lm, "strap.vss.u-g/u-g"));
+}
