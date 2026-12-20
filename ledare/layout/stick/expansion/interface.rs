@@ -1344,6 +1344,16 @@ impl<'a> Expander<'a> {
         out: &mut Vec<AuthoredAccessLeaf>,
     ) {
         let who = self.variant.name(run_id);
+        if self.variant.same_join_endpoint(run_id, first, last) {
+            self.fail(
+                range,
+                format!(
+                    "`between_joins` on {who} requires two distinct endpoints, not the same \
+                     endpoint twice"
+                ),
+            );
+            return;
+        }
         match &self.variant.thing(run_id).def {
             Def::Wire(wire) => {
                 let run_line = wire.track;
@@ -1392,6 +1402,16 @@ impl<'a> Expander<'a> {
                         };
                         let a_set: BTreeSet<&str> = a_contacts.iter().map(String::as_str).collect();
                         let b_set: BTreeSet<&str> = b_contacts.iter().map(String::as_str).collect();
+                        if !a_set.is_empty() && a_set == b_set {
+                            self.fail(
+                                range,
+                                format!(
+                                    "`between_joins` on {who} requires two distinct endpoints, not \
+                                     the same endpoint twice"
+                                ),
+                            );
+                            return;
+                        }
                         let chains = rows_strap_chains(&links, run_members);
                         let mut matched: Vec<Vec<String>> = Vec::new();
                         for (contacts, pieces) in chains {
@@ -1506,6 +1526,16 @@ impl<'a> Expander<'a> {
                         return;
                     }
                 };
+                if !a_idx.is_empty() && a_idx == b_idx {
+                    self.fail(
+                        range,
+                        format!(
+                            "`between_joins` on {who} requires two distinct endpoints, not the \
+                             same endpoint twice"
+                        ),
+                    );
+                    return;
+                }
                 let mut valid: Vec<(usize, usize)> = Vec::new();
                 for &i in &a_idx {
                     for &j in &b_idx {
@@ -1675,23 +1705,6 @@ impl<'a> Expander<'a> {
         }
     }
 
-    fn same_run_endpoint(&self, a: &JoinEndpoint, b: &JoinEndpoint) -> bool {
-        let canonical = |id: Id| match &self.variant.thing(id).def {
-            Def::Via(v) => v.column,
-            _ => id,
-        };
-        match (a, b) {
-            (JoinEndpoint::Thing(ia, _), JoinEndpoint::Thing(ib, _)) => {
-                canonical(*ia) == canonical(*ib)
-            }
-            (
-                JoinEndpoint::JoinLabel { def_range: ra, .. },
-                JoinEndpoint::JoinLabel { def_range: rb, .. },
-            ) => ra == rb,
-            _ => false,
-        }
-    }
-
     #[allow(clippy::too_many_arguments)]
     fn expand_between_on_run(
         &mut self,
@@ -1706,7 +1719,7 @@ impl<'a> Expander<'a> {
         tracker: &mut PortExportTracker,
         out: &mut Vec<AuthoredAccessLeaf>,
     ) {
-        if self.same_run_endpoint(first, last) {
+        if self.variant.same_join_endpoint(run_id, first, last) {
             self.fail(
                 range,
                 format!(
@@ -1730,6 +1743,18 @@ impl<'a> Expander<'a> {
                 return;
             }
         };
+        let is_stop_set =
+            |spans: &[(usize, usize)]| !spans.is_empty() && spans.iter().all(|(lo, hi)| lo == hi);
+        if is_stop_set(&a_spans) && a_spans == b_spans {
+            self.fail(
+                range,
+                format!(
+                    "`between_joins` on {who} requires two distinct endpoints, not the same \
+                     endpoint twice"
+                ),
+            );
+            return;
+        }
         let mut valid: Vec<(usize, usize)> = Vec::new();
         for &(a0, a1) in &a_spans {
             for &(b0, b1) in &b_spans {

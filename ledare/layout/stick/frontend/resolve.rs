@@ -850,31 +850,33 @@ impl<'a> Builder<'a> {
             }
             self.collect_strap_vias(strap, None, &rails);
         }
-        // At most one of a label's definitions exists, a join's too.
-        for (name, joins) in &self.joins {
-            let existing: Vec<Span> = joins.iter().filter(|j| j.1).map(|j| j.0).collect();
-            for range in existing.iter().skip(1) {
-                self.diagnostics.push(Diagnostic::new(
-                    *range,
-                    format!(
-                        "`{name}` has {} definitions that exist in this variant, where at most \
-                         one of a label's may",
-                        existing.len()
-                    ),
-                ));
+        // At most one of a label's definitions exists in a variant, across both
+        // things (columns, wires, vias, ...) and labelled joins.
+        let names: BTreeSet<String> = self
+            .joins
+            .keys()
+            .chain(self.labels.keys())
+            .cloned()
+            .collect();
+        for name in names {
+            let mut existing: Vec<Span> = Vec::new();
+            if let Some(joins) = self.joins.get(&name) {
+                existing.extend(joins.iter().filter(|j| j.1).map(|j| j.0));
             }
-        }
-        for (name, slots) in &self.labels {
-            let existing: Vec<&Slot> = slots
-                .iter()
-                .map(|&s| &self.slots[s])
-                .filter(|s| s.id.is_some())
-                .collect();
+            if let Some(slots) = self.labels.get(&name) {
+                existing.extend(
+                    slots
+                        .iter()
+                        .map(|&s| &self.slots[s])
+                        .filter(|s| s.id.is_some())
+                        .map(|s| s.label.as_ref().map_or(Span::default(), |l| l.range)),
+                );
+            }
             if existing.len() > 1 {
-                for slot in &existing[1..] {
-                    let range = slot.label.as_ref().map_or(Span::default(), |l| l.range);
+                existing.sort_by_key(|r| (r.start, r.end));
+                for range in existing.iter().skip(1) {
                     self.diagnostics.push(Diagnostic::new(
-                        range,
+                        *range,
                         format!(
                             "`{name}` has {} definitions that exist in this variant, where at \
                              most one of a label's may",
@@ -1039,6 +1041,13 @@ impl<'a> Builder<'a> {
                     range: *range,
                     net: net.clone(),
                 });
+            }
+            if let Some(id) = self
+                .labels
+                .get(&reference.name)
+                .and_then(|slots| slots.iter().find_map(|&s| self.slots[s].id))
+            {
+                return Some(Released::Via(id));
             }
             self.fail(
                 reference.range,
@@ -1937,6 +1946,13 @@ impl<'a> Builder<'a> {
                             });
                         }
                         [] => {
+                            if let Some(id) = self
+                                .labels
+                                .get(&r.name)
+                                .and_then(|slots| slots.iter().find_map(|&s| self.slots[s].id))
+                            {
+                                return Some(JoinEndpoint::Thing(id, r.range));
+                            }
                             self.fail(
                                 r.range,
                                 format!(

@@ -595,7 +595,9 @@ fn column_pin_ends(p: &mut Points, id: Id, frame: usize) {
 
 /// Resolved `(device, terminal)` identities carried by `(of, net, gate)` on
 /// `of.band`, narrowed by non-site `PinFilter`s where present.
-fn resolved_contact_devices(
+/// Resolves the `(device, terminal)` pairs of a contact or gate set on `of`
+/// carrying `net`, applying any whole-pin `only`/`without` filter.
+pub(crate) fn resolved_contact_devices(
     v: &Variant,
     facts: &Facts,
     of: Of,
@@ -616,6 +618,12 @@ fn resolved_contact_devices(
     let is_diode = matches!(v.thing(of.band).def, Def::Diodes(_));
     let is_cells = matches!(v.thing(of.band).def, Def::Cells(_));
     let mut out = BTreeSet::new();
+    if let Def::Cells(c) = &v.thing(of.band).def
+        && let Some(subcell) = &c.subcell
+        && c.exports.iter().any(|e| e == net)
+    {
+        out.insert((subcell.clone(), net.to_string()));
+    }
     for device in pattern.half(of.half) {
         if is_cells {
             if let Some(d) = facts.devices.get(device.as_str()) {
@@ -679,14 +687,18 @@ fn resolved_contact_devices(
 
 /// Site-level selection of one `PinFilter` on a specific `(device, terminal)`,
 /// ignoring source spans.
-enum SiteSelection<'a> {
+pub(crate) enum SiteSelection<'a> {
     All,
     Empty,
     OnlyKeys(BTreeSet<&'a str>),
     ExceptKeys(BTreeSet<&'a str>),
 }
 
-fn site_selection_on<'a>(filter: &'a PinFilter, dev: &str, term: &str) -> SiteSelection<'a> {
+pub(crate) fn site_selection_on<'a>(
+    filter: &'a PinFilter,
+    dev: &str,
+    term: &str,
+) -> SiteSelection<'a> {
     match filter.kind {
         PinFilterKind::Only => {
             let mut keys = BTreeSet::new();
@@ -750,7 +762,7 @@ fn site_selections_overlap(a: &SiteSelection<'_>, b: &SiteSelection<'_>) -> bool
 /// measured either from the inner end (`Inner(k) = k`) or from the outer end
 /// (`Outer(k) = N - k`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum PartBound {
+pub(crate) enum PartBound {
     Inner(i128),
     Outer(i128),
 }
@@ -785,7 +797,7 @@ impl PartBound {
 /// Evaluates nested `inner`/`outer` [`Part`] operations into the symbolic
 /// half-open slice `[lo, hi)` they select from a list of contacts, or `None`
 /// if the composition is provably empty/invalid.
-fn eval_part_slice(parts: &[Part]) -> Option<(PartBound, PartBound)> {
+pub(crate) fn eval_part_slice(parts: &[Part]) -> Option<(PartBound, PartBound)> {
     let mut lo = PartBound::Inner(0);
     let mut hi = PartBound::Outer(0);
     for part in parts {

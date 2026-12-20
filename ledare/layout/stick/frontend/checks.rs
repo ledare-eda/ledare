@@ -7828,32 +7828,10 @@ impl<'a> Checker<'a> {
     /// Check a `between_joins` endpoint against `run`.
     /// Whether two `between_joins` endpoints on `run` name the exact same
     /// target (e.g. the same column twice, a column and its via on `run`, the
-    /// same track/rail twice, or the same join label twice).
+    /// same track/rail twice, the same contact/gate selector twice, or the
+    /// same join label twice).
     fn same_between_endpoint(&self, run: Id, a: &JoinEndpoint, b: &JoinEndpoint) -> bool {
-        let run_is_col = matches!(self.v.thing(run).def, Def::Column(_));
-        let canonical_thing = |id: Id| -> Id {
-            match &self.v.thing(id).def {
-                Def::Via(v) if run_is_col => match v.of {
-                    Some(owner) => match &self.v.thing(owner).def {
-                        Def::Wire(w) => w.track,
-                        _ => owner,
-                    },
-                    None => id,
-                },
-                Def::Via(v) => v.column,
-                _ => id,
-            }
-        };
-        match (a, b) {
-            (JoinEndpoint::Thing(ia, _), JoinEndpoint::Thing(ib, _)) => {
-                canonical_thing(*ia) == canonical_thing(*ib)
-            }
-            (
-                JoinEndpoint::JoinLabel { def_range: ra, .. },
-                JoinEndpoint::JoinLabel { def_range: rb, .. },
-            ) => ra == rb,
-            _ => false,
-        }
+        self.v.same_join_endpoint(run, a, b)
     }
 
     fn check_join_endpoint(&mut self, run: Id, run_net: &str, ep: &JoinEndpoint) {

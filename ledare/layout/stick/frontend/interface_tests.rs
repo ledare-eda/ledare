@@ -1856,3 +1856,295 @@ fn between_joins_rejects_repeated_identical_endpoints_and_child_site_grounds_shi
         "expected ungrounded shield diagnostic, got: {ungrounded:?}"
     );
 }
+
+#[test]
+fn shield_grounding_respects_contact_set_pin_and_site_selection() {
+    let mut facts = simple_facts(
+        &["sig", "vss"],
+        &[("X3", &[("vss", "vss")]), ("X4", &[("vss", "vss")])],
+    );
+    facts.ports.get_mut("vss").unwrap().role = Role::Ground;
+    facts.devices.insert(
+        "M1".into(),
+        Device {
+            kind: DeviceKind::Mosfet,
+            terminals: [
+                ("d".into(), "sig".into()),
+                ("g".into(), "sig".into()),
+                ("s".into(), "vss".into()),
+                ("b".into(), "vss".into()),
+            ]
+            .into_iter()
+            .collect(),
+        },
+    );
+
+    let half_doc = |vss_export: &str| {
+        format!(
+            r#"layout(
+    interface = interface(
+        ports = [
+            port("sig", s_col),
+            port("vss", {vss_export}),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                sh_l := column("vss", to = "top"),
+                s_col := column("sig", to = "top"),
+                sh_r := column("vss", to = "top"),
+                left_end(r, supply),
+                right_end(r, supply),
+            ],
+            rows = [
+                t_sig := track(wire("sig", s_col, contacts(r, "sig"))),
+                r := row("M1", sd = "up"),
+                t_gnd := track(wire("vss", sh_l, sh_r, contacts(right(supply), "vss"))),
+                supply := cells("X3 | X4"),
+            ],
+        ),
+    ],
+    statements = [
+        shield("sig", by = "vss"),
+    ],
+)
+"#
+        )
+    };
+    // Shields wire exclusively to right(supply) (= X4); exporting X3 alone must NOT ground them.
+    for ungrounded_expr in [
+        r#"site("X3.vss")"#,
+        r#"contact_set(supply, "vss", only = ["X3.vss"])"#,
+        r#"contact_set(supply, "vss", without = ["X4.vss"])"#,
+    ] {
+        let errs = resolve_text(&half_doc(ungrounded_expr), &facts)
+            .expect_err(&format!("{ungrounded_expr} must leave shields ungrounded"));
+        assert!(
+            errs.iter().any(|m| m.contains("joins no rail")),
+            "{ungrounded_expr}: expected ungrounded shield diagnostic, got: {errs:?}"
+        );
+    }
+    // Exporting X4 (via site or contact_set) grounds the right(supply) shields.
+    for grounded_expr in [
+        r#"site("X4.vss")"#,
+        r#"contact_set(supply, "vss", only = ["X4.vss"])"#,
+        r#"contact_set(supply, "vss", without = ["X3.vss"])"#,
+        r#"contact_set(right(supply), "vss")"#,
+    ] {
+        resolve_text(&half_doc(grounded_expr), &facts)
+            .unwrap_or_else(|e| panic!("{grounded_expr} must ground shields: {e:?}"));
+    }
+
+    // Distinct site keys on the same pin must not ground one another.
+    let site_doc = |vss_export: &str| {
+        format!(
+            r#"layout(
+    interface = interface(
+        ports = [
+            port("sig", s_col),
+            port("vss", {vss_export}),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                sh_l := column("vss", to = "top"),
+                s_col := column("sig", to = "top"),
+                sh_r := column("vss", to = "top"),
+                left_end(r, supply),
+                right_end(r, supply),
+            ],
+            rows = [
+                t_sig := track(wire("sig", s_col, contacts(r, "sig"))),
+                r := row("M1", sd = "up"),
+                t_gnd := track(wire("vss", sh_l, sh_r, contacts(supply, "vss", only = [site("X3.vss", "right")]))),
+                supply := cells("X3 | X4"),
+            ],
+        ),
+    ],
+    statements = [
+        shield("sig", by = "vss"),
+    ],
+)
+"#
+        )
+    };
+    let site_mismatch = resolve_text(&site_doc(r#"site("X3.vss", "left")"#), &facts)
+        .expect_err("disjoint site key must not ground shield");
+    assert!(
+        site_mismatch.iter().any(|m| m.contains("joins no rail")),
+        "{site_mismatch:?}"
+    );
+    resolve_text(&site_doc(r#"site("X3.vss", "right")"#), &facts)
+        .unwrap_or_else(|e| panic!("matching site key must ground shield: {e:?}"));
+}
+
+#[test]
+fn between_joins_rejects_repeated_contact_set_gate_and_label_alias_endpoints() {
+    use circuit_rust_proto::ledare::module;
+
+    let mut facts = simple_facts(&["outn", "outp", "vdd", "vss"], &[]);
+    if let Some(module::Body::Netlist(nl)) = &mut facts.module.body {
+        nl.nets.push("tail".into());
+    }
+    facts.devices.insert(
+        "M1".into(),
+        Device {
+            kind: DeviceKind::Mosfet,
+            terminals: [
+                ("d".into(), "outn".into()),
+                ("g".into(), "outp".into()),
+                ("s".into(), "tail".into()),
+                ("b".into(), "vss".into()),
+            ]
+            .into_iter()
+            .collect(),
+        },
+    );
+    let make_doc = |w_def: &str, wg_def: &str, outn_expr: &str, outp_expr: &str| {
+        format!(
+            r#"layout(
+    interface = interface(
+        ports = [
+            port("outn", {outn_expr}),
+            port("outp", {outp_expr}),
+            port("vdd", top),
+            port("vss", bottom),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                a := column("outn", to = "top"),
+                left_end(top, r, bottom),
+                right_end(top, r, bottom),
+                g_col := column("outp", to = "bottom"),
+            ],
+            rows = [
+                top := rail("vdd"),
+                t1 := track({w_def}),
+                r := row("M1", sd = "up"),
+                t2 := track({wg_def}),
+                bottom := rail("vss"),
+            ],
+        ),
+    ],
+)
+"#
+        )
+    };
+
+    for (label, w_def, wg_def, outn_expr, outp_expr) in [
+        (
+            "repeated contact_set",
+            r#"w := wire("outn", [contacts(r, "outn"), a])"#,
+            r#"wire("outp", gate(r, "outp"), g_col)"#,
+            r#"between_joins(w, contact_set(r, "outn"), contact_set(r, "outn"))"#,
+            "g_col",
+        ),
+        (
+            "join label and matching contact_set",
+            r#"w := wire("outn", [j_c := contacts(r, "outn"), a])"#,
+            r#"wire("outp", gate(r, "outp"), g_col)"#,
+            r#"between_joins(w, j_c, contact_set(r, "outn"))"#,
+            "g_col",
+        ),
+        (
+            "repeated gate",
+            r#"wire("outn", [contacts(r, "outn"), a])"#,
+            r#"wg := wire("outp", gate(r, "outp"), g_col)"#,
+            "a",
+            r#"between_joins(wg, gate(r, "outp"), gate(r, "outp"))"#,
+        ),
+        (
+            "join label and matching gate",
+            r#"wire("outn", [contacts(r, "outn"), a])"#,
+            r#"wg := wire("outp", j_g := gate(r, "outp"), g_col)"#,
+            "a",
+            r#"between_joins(wg, j_g, gate(r, "outp"))"#,
+        ),
+    ] {
+        let errs = resolve_text(&make_doc(w_def, wg_def, outn_expr, outp_expr), &facts)
+            .expect_err(&format!("{label}: repeated endpoint must fail"));
+        assert!(
+            errs.iter().any(|m| m.contains("two distinct endpoints")),
+            "{label}: expected distinct-endpoints diagnostic, got: {errs:?}"
+        );
+    }
+}
+
+#[test]
+fn inactive_join_label_does_not_shadow_active_via_and_both_active_is_duplicate() {
+    let mut facts = simple_facts(&["outn", "outp", "vss"], &[]);
+    facts.devices.insert(
+        "M1".into(),
+        Device {
+            kind: DeviceKind::Mosfet,
+            terminals: [
+                ("d".into(), "outn".into()),
+                ("g".into(), "outp".into()),
+                ("s".into(), "vss".into()),
+                ("b".into(), "vss".into()),
+            ]
+            .into_iter()
+            .collect(),
+        },
+    );
+    let doc_with_strap = |switch_expr: &str| {
+        format!(
+            r#"use_strap = {switch_expr}
+
+layout(
+    interface = interface(
+        ports = [
+            port("outn", between_joins(w_top, j_top, vp)),
+            port("outp", g_col),
+            port("vss", g1),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(g1, r1),
+                c_out := column("outn", layer = "m3"),
+                g_col := column("outp", to = "bottom"),
+                right_end(g1, r1),
+            ],
+            rows = [
+                g1 := rail("vss"),
+                r1 := row(
+                    "M1",
+                    below = [
+                        t_top := track(
+                            w_top := wire("outn", vp := via(c_out), j_top := contacts(r1, "outn")),
+                        ),
+                        t_g := track(wire("outp", gate(r1, "outp"), g_col)),
+                    ],
+                    sd = "up",
+                ),
+            ],
+            straps = [
+                strap("vss", vp := via(g1), contacts(r1, "vss"), layer = "m2", when = use_strap),
+            ],
+        ),
+    ],
+)
+"#
+        )
+    };
+
+    // Inactive join label `vp := via(g1)` (pdk == gf180mcuD while resolving on sky130A)
+    // must NOT shadow the active wire via `vp := via(c_out)`.
+    resolve_text(&doc_with_strap(r#"pdk() == "gf180mcuD""#), &facts)
+        .unwrap_or_else(|e| panic!("inactive join label must not shadow active via label: {e:?}"));
+
+    // When both definitions are active in the same variant, duplicate-label error is reported.
+    let errs = resolve_text(&doc_with_strap(r#"pdk() == "sky130A""#), &facts)
+        .expect_err("active join label colliding with active via label must be rejected");
+    assert!(
+        errs.iter()
+            .any(|m| m.contains("`vp`") && m.contains("2 definitions")),
+        "expected duplicate-label diagnostic for `vp`, got: {errs:?}"
+    );
+}

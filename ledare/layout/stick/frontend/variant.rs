@@ -339,6 +339,189 @@ impl Variant {
         None
     }
 
+    /// Whether two `between_joins` endpoints on `run` name the same target
+    /// (including column/via aliases, identical `contact_set`/`gate` selectors
+    /// ignoring spans and filter entry order, and a join label paired with its
+    /// matching `contact_set`, `gate`, or rail target).
+    pub fn same_join_endpoint(&self, run: Id, a: &JoinEndpoint, b: &JoinEndpoint) -> bool {
+        enum EndpointKey<'a> {
+            Thing(Id),
+            JoinRange(Span),
+            Contacts(Of, &'a str, &'a [Part], Option<&'a PinFilter>),
+            Gate(Of, &'a str, &'a [Part]),
+        }
+
+        fn canonical_thing(variant: &Variant, run_is_col: bool, id: Id) -> Id {
+            match &variant.thing(id).def {
+                Def::Via(v) if run_is_col => match v.of {
+                    Some(owner) => match &variant.thing(owner).def {
+                        Def::Wire(w) => w.track,
+                        _ => owner,
+                    },
+                    None => id,
+                },
+                Def::Via(v) => v.column,
+                _ => id,
+            }
+        }
+        fn join_label_key(
+            variant: &Variant,
+            run: Id,
+            run_is_col: bool,
+            def_range: Span,
+        ) -> EndpointKey<'_> {
+            match &variant.thing(run).def {
+                Def::Wire(w) => {
+                    for join in w.joins.iter().flat_map(Item::joins) {
+                        match join {
+                            Join::Contacts(c) if c.range == def_range => {
+                                return EndpointKey::Contacts(
+                                    c.of,
+                                    c.net.as_str(),
+                                    &c.parts,
+                                    c.pins.as_ref(),
+                                );
+                            }
+                            Join::Gate(g) if g.range == def_range => {
+                                return EndpointKey::Gate(g.of, g.net.as_str(), &g.parts);
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                Def::Rail(r) => {
+                    for join in &r.joins {
+                        match join {
+                            RailJoin::Contacts(c) if c.range == def_range => {
+                                return EndpointKey::Contacts(
+                                    c.of,
+                                    c.net.as_str(),
+                                    &c.parts,
+                                    c.pins.as_ref(),
+                                );
+                            }
+                            RailJoin::Gate(g) if g.range == def_range => {
+                                return EndpointKey::Gate(g.of, g.net.as_str(), &g.parts);
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                Def::Strap(_) => {
+                    let strap = variant.strap_of(run);
+                    for join in strap.joins.iter().flat_map(Item::joins) {
+                        match join {
+                            StrapJoin::Contacts(c) if c.range == def_range => {
+                                return EndpointKey::Contacts(
+                                    c.of,
+                                    c.net.as_str(),
+                                    &c.parts,
+                                    c.pins.as_ref(),
+                                );
+                            }
+                            StrapJoin::Gate(g) if g.range == def_range => {
+                                return EndpointKey::Gate(g.of, g.net.as_str(), &g.parts);
+                            }
+                            StrapJoin::Rail(l) if l.range == def_range => {
+                                return EndpointKey::Thing(canonical_thing(
+                                    variant, run_is_col, l.rail,
+                                ));
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                _ => {}
+            }
+            EndpointKey::JoinRange(def_range)
+        }
+        fn key_of<'a>(
+            variant: &'a Variant,
+            run: Id,
+            run_is_col: bool,
+            ep: &'a JoinEndpoint,
+        ) -> EndpointKey<'a> {
+            match ep {
+                JoinEndpoint::Thing(id, _) => {
+                    EndpointKey::Thing(canonical_thing(variant, run_is_col, *id))
+                }
+                JoinEndpoint::JoinLabel { def_range, .. } => {
+                    join_label_key(variant, run, run_is_col, *def_range)
+                }
+                JoinEndpoint::ContactSet(cs) => {
+                    EndpointKey::Contacts(cs.of, cs.net.as_str(), &cs.parts, cs.pins.as_ref())
+                }
+                JoinEndpoint::Gate { of, net, parts, .. } => {
+                    EndpointKey::Gate(*of, net.as_str(), parts)
+                }
+            }
+        }
+        let run_is_col = matches!(self.thing(run).def, Def::Column(_));
+        let same_parts = |pa: &[Part], pb: &[Part]| -> bool {
+            match (
+                crate::symmetry::eval_part_slice(pa),
+                crate::symmetry::eval_part_slice(pb),
+            ) {
+                (Some(sa), Some(sb)) => sa == sb,
+                _ => {
+                    pa.len() == pb.len()
+                        && pa.iter().zip(pb).all(|(x, y)| x.end == y.end && x.n == y.n)
+                }
+            }
+        };
+        let same_pins = |fa: Option<&PinFilter>, fb: Option<&PinFilter>| -> bool {
+            match (fa, fb) {
+                (None, None) => true,
+                (Some(x), Some(y)) => {
+                    if x.kind != y.kind {
+                        return false;
+                    }
+                    let xp: BTreeSet<(&str, &str, Option<&str>)> = x
+                        .pins
+                        .iter()
+                        .map(|p| {
+                            (
+                                p.device.as_str(),
+                                p.terminal.as_str(),
+                                p.site.as_ref().map(|s| s.value.as_str()),
+                            )
+                        })
+                        .collect();
+                    let yp: BTreeSet<(&str, &str, Option<&str>)> = y
+                        .pins
+                        .iter()
+                        .map(|p| {
+                            (
+                                p.device.as_str(),
+                                p.terminal.as_str(),
+                                p.site.as_ref().map(|s| s.value.as_str()),
+                            )
+                        })
+                        .collect();
+                    let xs: BTreeSet<&str> = x.sites.iter().map(|s| s.value.as_str()).collect();
+                    let ys: BTreeSet<&str> = y.sites.iter().map(|s| s.value.as_str()).collect();
+                    xp == yp && xs == ys
+                }
+                _ => false,
+            }
+        };
+
+        match (
+            key_of(self, run, run_is_col, a),
+            key_of(self, run, run_is_col, b),
+        ) {
+            (EndpointKey::Thing(x), EndpointKey::Thing(y)) => x == y,
+            (EndpointKey::JoinRange(x), EndpointKey::JoinRange(y)) => x == y,
+            (EndpointKey::Contacts(oa, na, pa, fa), EndpointKey::Contacts(ob, nb, pb, fb)) => {
+                oa == ob && na == nb && same_parts(pa, pb) && same_pins(fa, fb)
+            }
+            (EndpointKey::Gate(oa, na, pa), EndpointKey::Gate(ob, nb, pb)) => {
+                oa == ob && na == nb && same_parts(pa, pb)
+            }
+            _ => false,
+        }
+    }
+
     /// Whether `run_id` (a wire, rail, or labelled strap) directly lists a via
     /// on `col_id`.
     pub fn run_lists_column(&self, run_id: Id, col_id: Id) -> bool {
