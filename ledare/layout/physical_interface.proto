@@ -364,6 +364,11 @@ message RunContribution {
   Rect rect = 6;
   uint32 shape_index = 7;
   ContributionKind kind = 8;
+  // Ordered routing-graph segment handles composing this lowered wire run
+  // (e.g. `["in_link0", "in_across", "in_side.in_link0"]`, namespaced with the
+  // subcell path when flattened). Empty for non-wire contributions or native
+  // row wires without lowered routing segments.
+  repeated string segment_handles = 9;
 }
 
 message PlacedInstanceBinding {
@@ -388,6 +393,15 @@ message TerminalPiece {
   string net = 6;
   Rect rect = 7;
   uint32 shape_index = 8;
+  // Sorted unique logical endpoint identities served by this physical terminal
+  // piece: schematic device terminals `"<device>.<terminal>"` (e.g. `"M1.s"`,
+  // `"M2.s"`, `"M1.g"`, `"R1.a"`, `"C1.a"`, `"D1.c"`, with shared diffusions
+  // or shared heads listing every endpoint they serve), physical tap endpoints
+  // `"tap:<id>"` (shared across all touching subdivisions of one tap or guard
+  // ring), or dummy device pieces `"dummy:<id>"`. Physical-only endpoints
+  // (`tap:`, `dummy:`) are namespaced by subcell path on flattening, while
+  // schematic device terminals stay in the owning block's module namespace.
+  repeated string endpoints = 9;
 }
 
 message LayerOwnership {

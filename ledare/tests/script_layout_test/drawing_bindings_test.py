@@ -603,6 +603,50 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
                 expected_suffixes,
             )
 
+    def test_multi_segment_runs_preserve_ordered_segment_handles_through_flattening(
+        self,
+    ) -> None:
+        for label, bindings_env, cells_env, prefix in [
+            ("paired", "PAIRED_BINDINGS", "PAIRED_CELLS", ""),
+            (
+                "paired_wrapped",
+                "PAIRED_WRAPPED_BINDINGS",
+                "PAIRED_WRAPPED_CELLS",
+                "inner/",
+            ),
+        ]:
+            db_bytes = _read_rlocation(bindings_env)
+            cells_bytes = _read_rlocation(cells_env)
+            _physical_interface.validate_drawing_bindings(db_bytes, cells_bytes)
+
+            db = physical_interface_pb2.DrawingBindings.FromString(db_bytes)
+            by_run = {
+                c.run_id: list(c.segment_handles)
+                for c in db.run_contributions
+                if c.kind == physical_interface_pb2.CONTRIBUTION_WIRE
+                and c.segment_handles
+            }
+            for net in ("in", "out"):
+                run_id = f"{prefix}{net}_link0"
+                self.assertIn(
+                    run_id,
+                    by_run,
+                    f"{label}: missing multi-segment run {run_id!r}",
+                )
+                self.assertEqual(
+                    by_run[run_id],
+                    [
+                        f"{prefix}{net}_link0",
+                        f"{prefix}{net}_across",
+                        f"{prefix}{net}_side.{net}_link0",
+                    ],
+                    f"{label}: run {run_id!r} must preserve ordered contributing segments",
+                )
+            self.assertEqual(
+                by_run[f"{prefix}vss_across"],
+                [f"{prefix}vss_across"],
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1965,6 +1965,7 @@ fn validate_drawing_bindings_accepts_consistent_bindings_and_rejects_mismatches(
             net: "a".to_string(),
             rect: MessageField::some(proto_rect(Rect::new(0, 300, 200, 500))),
             shape_index: 3,
+            endpoints: vec!["M1.d".to_string()],
             ..Default::default()
         }],
         layer_ownership: vec![
@@ -2726,6 +2727,11 @@ fn merge_drawing_bindings_backfills_native_origins_for_leaf_and_namespaced_subce
     // also resolves cleanly to the namespaced native owner ("sub/r").
     let parent = DrawingBindings {
         format_version: FORMAT_VERSION,
+        identity: MessageField::some(InterfaceIdentity {
+            pdk: "gf180mcuD".to_string(),
+            top_cell: "top".to_string(),
+            ..Default::default()
+        }),
         flattened_subcells: vec![FlattenedSubcell {
             instance: "sub".to_string(),
             subcell_name: "sub_cell".to_string(),
@@ -2744,4 +2750,141 @@ fn merge_drawing_bindings_backfills_native_origins_for_leaf_and_namespaced_subce
     assert_eq!(merged_parent.finishing_provenance[0].owner_id, "sub/r");
     assert_eq!(merged_parent.run_contributions[0].run_id, "sub/r");
     assert_eq!(merged_parent.layer_ownership[0].owner_id, "sub/r");
+}
+
+#[test]
+fn merge_and_validate_segment_handles_and_terminal_endpoints() {
+    use crate::drawing_bindings::merge_drawing_bindings;
+    use physical_interface_rust_proto::ledare::{FlattenedSubcell, RunContribution, TerminalPiece};
+
+    // Subcell with a multi-segment run and both schematic & physical tap endpoints.
+    let sub_raw = DrawingBindings {
+        format_version: FORMAT_VERSION,
+        run_contributions: vec![RunContribution {
+            contribution_id: "c:0".to_string(),
+            run_id: "in_link0".to_string(),
+            layer: "m4".to_string(),
+            net: "in".to_string(),
+            rect: MessageField::some(proto_rect(Rect::new(0, 0, 1000, 200))),
+            shape_index: 0,
+            kind: EnumValue::from(ContributionKind::CONTRIBUTION_WIRE),
+            segment_handles: vec![
+                "in_link0".to_string(),
+                "in_across".to_string(),
+                "in_side.in_link0".to_string(),
+            ],
+            ..Default::default()
+        }],
+        terminal_pieces: vec![
+            TerminalPiece {
+                piece_id: "t:0".to_string(),
+                owner: "pair".to_string(),
+                terminal: "diff".to_string(),
+                layer: "diff".to_string(),
+                net: "tail".to_string(),
+                rect: MessageField::some(proto_rect(Rect::new(0, 0, 200, 200))),
+                shape_index: 1,
+                endpoints: vec!["M1.s".to_string(), "M2.s".to_string()],
+                ..Default::default()
+            },
+            TerminalPiece {
+                piece_id: "t:1".to_string(),
+                owner: "tap".to_string(),
+                terminal: "tap".to_string(),
+                layer: "tap".to_string(),
+                net: "vss".to_string(),
+                rect: MessageField::some(proto_rect(Rect::new(0, 300, 200, 500))),
+                shape_index: 2,
+                endpoints: vec!["tap:tap:vss".to_string()],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let parent = DrawingBindings {
+        format_version: FORMAT_VERSION,
+        identity: MessageField::some(InterfaceIdentity {
+            pdk: "gf180mcuD".to_string(),
+            top_cell: "top".to_string(),
+            ..Default::default()
+        }),
+        flattened_subcells: vec![FlattenedSubcell {
+            instance: "inner".to_string(),
+            subcell_name: "inner_cell".to_string(),
+            shape_offset: 0,
+            shape_count: 3,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mk_shape = |layer: &str, net: &str, r: Rect, scope: &str| Shape {
+        layer: layer.to_string(),
+        net: net.to_string(),
+        rect: MessageField::some(proto_rect(r)),
+        scope: scope.to_string(),
+        ..Default::default()
+    };
+    let top_geom = Geometry {
+        shapes: vec![
+            mk_shape("m4", "in", Rect::new(0, 0, 1000, 200), "inner"),
+            mk_shape("diff", "tail", Rect::new(0, 0, 200, 200), "inner"),
+            mk_shape("tap", "vss", Rect::new(0, 300, 200, 500), "inner"),
+        ],
+        ..Default::default()
+    };
+    let lib = Library {
+        top: "top".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![Cell {
+            name: "top".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(top_geom.clone()))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let tree = Tree::read(lib.encode_to_vec()).expect("tree");
+
+    let merged = merge_drawing_bindings(&parent, &top_geom, &|_, _| Ok(sub_raw.clone()))
+        .expect("merge subcell");
+    validate_drawing_bindings(&merged, &tree).expect("merged bindings validate");
+    assert_eq!(
+        merged.run_contributions[0].segment_handles,
+        vec![
+            "inner/in_link0",
+            "inner/in_across",
+            "inner/in_side.in_link0"
+        ]
+    );
+    // Schematic endpoints keep module namespace; physical tap endpoint is namespaced.
+    assert_eq!(merged.terminal_pieces[0].endpoints, vec!["M1.s", "M2.s"]);
+    assert_eq!(
+        merged.terminal_pieces[1].endpoints,
+        vec!["tap:inner/tap:vss"]
+    );
+
+    // Reject duplicate segment handle.
+    let mut bad_dup_seg = merged.clone();
+    bad_dup_seg.run_contributions[0]
+        .segment_handles
+        .push("inner/in_across".to_string());
+    let err = validate_drawing_bindings(&bad_dup_seg, &tree).unwrap_err();
+    assert!(
+        err.to_string().contains("duplicate segment handle"),
+        "{err}"
+    );
+
+    // Reject empty endpoints.
+    let mut bad_empty_ep = merged.clone();
+    bad_empty_ep.terminal_pieces[0].endpoints.clear();
+    let err = validate_drawing_bindings(&bad_empty_ep, &tree).unwrap_err();
+    assert!(
+        err.to_string().contains("endpoints must be non-empty"),
+        "{err}"
+    );
+
+    // Reject unsorted/duplicate endpoints.
+    let mut bad_order_ep = merged.clone();
+    bad_order_ep.terminal_pieces[0].endpoints = vec!["M2.s".to_string(), "M1.s".to_string()];
+    let err = validate_drawing_bindings(&bad_order_ep, &tree).unwrap_err();
+    assert!(err.to_string().contains("sorted and unique"), "{err}");
 }

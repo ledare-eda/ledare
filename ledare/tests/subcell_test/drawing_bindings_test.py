@@ -182,6 +182,41 @@ class SubcellDrawingBindingsTest(unittest.TestCase):
         )
         self.assertTrue(db.terminal_pieces)
         _assert_finishing_origins_resolved(self, db, cells_bytes)
+        # Every terminal piece carries non-empty sorted logical endpoints:
+        # all 4 touching guard-ring tap bars inside `ringed` share ONE logical
+        # tap endpoint while `first` and `second` keep distinct tap endpoints.
+        ringed_taps = [
+            tp
+            for tp in db.terminal_pieces
+            if tp.scope == "ringed" and tp.terminal == "tap"
+        ]
+        self.assertEqual(len(ringed_taps), 4)
+        self.assertEqual(
+            len({tuple(tp.endpoints) for tp in ringed_taps}),
+            1,
+            f"subdivided guard-ring tap bars must share one logical endpoint: {ringed_taps}",
+        )
+        first_taps = {
+            tuple(tp.endpoints)
+            for tp in db.terminal_pieces
+            if tp.scope == "first" and tp.terminal == "tap"
+        }
+        second_taps = {
+            tuple(tp.endpoints)
+            for tp in db.terminal_pieces
+            if tp.scope == "second" and tp.terminal == "tap"
+        }
+        self.assertEqual(len(first_taps), 1)
+        self.assertEqual(len(second_taps), 1)
+        self.assertNotEqual(first_taps, second_taps)
+        self.assertTrue(
+            any(
+                not ep.startswith(("tap:", "dummy:"))
+                for tp in db.terminal_pieces
+                for ep in tp.endpoints
+            ),
+            "expected schematic device logical endpoints on MOSFET terminal pieces",
+        )
         self.assertTrue(db.site_backings)
 
 

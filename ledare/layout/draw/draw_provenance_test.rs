@@ -708,23 +708,25 @@ fn finishing_provenance_resolves_mirrored_same_net_notch_fills_to_local_partner(
     // cross-mirror attribution is caught immediately by both coordinates and owner_id.
     drawing
         .provenance
-        .record_lowered_shape(15, &shapes[15], "left_via", None, true, true);
+        .record_lowered_shape(15, &shapes[15], "left_via", None, &[], true, true);
     drawing.provenance.record_lowered_shape(
         16,
         &shapes[16],
         "left_via",
         Some("left_m2"),
+        &[],
         false,
         false,
     );
     drawing
         .provenance
-        .record_lowered_shape(19, &shapes[19], "right_via", None, true, true);
+        .record_lowered_shape(19, &shapes[19], "right_via", None, &[], true, true);
     drawing.provenance.record_lowered_shape(
         20,
         &shapes[20],
         "right_via",
         Some("right_m2"),
+        &[],
         false,
         false,
     );
@@ -786,6 +788,184 @@ fn finishing_provenance_resolves_mirrored_same_net_notch_fills_to_local_partner(
         saw_left && saw_right,
         "expected both left and right notch fills"
     );
+}
+
+#[test]
+fn terminal_pieces_preserve_distinct_and_shared_logical_endpoints() {
+    let (tech, _) = load_tech("GF180MCUD");
+    // Differential pair M1 (inp -> outp, tail) and M2 (inn -> outn, tail), with:
+    // - M1 having two separate fingers whose source diffusions sit on `tail`:
+    //   outer source island (M1.s only) and shared middle island touching both
+    //   M1 and M2 channels (["M1.s", "M2.s"]);
+    // - M2 having an outer source island on `tail` (M2.s only);
+    // - Two touching tap pieces forming one subdivided physical tap (same
+    //   logical endpoint) plus a second disconnected tap (distinct endpoint).
+    let module = Module {
+        name: "pair_endpoints".to_string(),
+        ports: ["inp", "inn", "outp", "outn", "tail", "vss"]
+            .into_iter()
+            .map(|n| Port {
+                name: n.to_string(),
+                ..Default::default()
+            })
+            .collect(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: ["inp", "inn", "outp", "outn", "tail", "vss"]
+                .into_iter()
+                .map(str::to_string)
+                .collect(),
+            devices: vec![
+                Device {
+                    name: "M1".to_string(),
+                    kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+                        d: "outp".to_string(),
+                        g: "inp".to_string(),
+                        s: "tail".to_string(),
+                        b: "vss".to_string(),
+                        cell: "nfet_03v3".to_string(),
+                        finger_width_nm: 600,
+                        length_nm: 280,
+                        fingers: 2,
+                        multiplier: 1,
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                Device {
+                    name: "M2".to_string(),
+                    kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+                        d: "outn".to_string(),
+                        g: "inn".to_string(),
+                        s: "tail".to_string(),
+                        b: "vss".to_string(),
+                        cell: "nfet_03v3".to_string(),
+                        finger_width_nm: 600,
+                        length_nm: 280,
+                        fingers: 2,
+                        multiplier: 1,
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let package = Package {
+        top: "pair_endpoints".to_string(),
+        modules: vec![module],
+        ..Default::default()
+    };
+    let mut inputs = make_inputs(tech, package, None, Children::new([]), vec![], None);
+
+    // Row layout left to right (y = 0..600):
+    // 0: diff tail (0..500)        -> M1.s only
+    // 1: diff ""   (500..780)      -> M1 finger 1 channel
+    // 2: diff outp (780..1280)     -> M1.d
+    // 3: diff ""   (1280..1560)    -> M1 finger 2 channel
+    // 4: diff tail (1560..2060)    -> SHARED between M1 and M2 -> ["M1.s", "M2.s"]
+    // 5: diff ""   (2060..2340)    -> M2 finger 1 channel
+    // 6: diff outn (2340..2840)    -> M2.d
+    // 7: diff ""   (2840..3120)    -> M2 finger 2 channel
+    // 8: diff tail (3120..3620)    -> M2.s only
+    // 9..12: poly gates for M1 (inp) and M2 (inn)
+    // 13, 14: two touching tap pieces on vss (-1000..-640) -> ONE tap endpoint
+    // 15: disconnected tap piece on vss (1500..1860) -> SECOND tap endpoint
+    let shapes = vec![
+        make_shape("diff", "tail", 0, 0, 500, 600, ""),
+        make_shape("diff", "", 500, 0, 780, 600, ""),
+        make_shape("diff", "outp", 780, 0, 1280, 600, ""),
+        make_shape("diff", "", 1280, 0, 1560, 600, ""),
+        make_shape("diff", "tail", 1560, 0, 2060, 600, ""),
+        make_shape("diff", "", 2060, 0, 2340, 600, ""),
+        make_shape("diff", "outn", 2340, 0, 2840, 600, ""),
+        make_shape("diff", "", 2840, 0, 3120, 600, ""),
+        make_shape("diff", "tail", 3120, 0, 3620, 600, ""),
+        make_shape("poly", "inp", 500, -220, 780, 820, ""),
+        make_shape("poly", "inp", 1280, -220, 1560, 820, ""),
+        make_shape("poly", "inn", 2060, -220, 2340, 820, ""),
+        make_shape("poly", "inn", 2840, -220, 3120, 820, ""),
+        make_shape("tap", "vss", 0, -1000, 1800, -640, ""),
+        make_shape("tap", "vss", 1800, -1000, 3620, -640, ""),
+        make_shape("tap", "vss", 0, 1500, 3620, 1860, ""),
+        // nplus implant over the NMOS channels so `fingers` identifies polarity.
+        make_shape("nplus", "", -200, -200, 3820, 800, ""),
+        // Minimal contacts/pins so check passes.
+        make_shape("contact", "tail", 140, 190, 360, 410, ""),
+        make_shape("contact", "outp", 920, 190, 1140, 410, ""),
+        make_shape("contact", "tail", 1700, 190, 1920, 410, ""),
+        make_shape("contact", "outn", 2480, 190, 2700, 410, ""),
+        make_shape("contact", "tail", 3260, 190, 3480, 410, ""),
+        make_shape("contact", "inp", 530, 190, 750, 410, ""),
+        make_shape("contact", "inp", 1310, 190, 1530, 410, ""),
+        make_shape("contact", "inn", 2090, 190, 2310, 410, ""),
+        make_shape("contact", "inn", 2870, 190, 3090, 410, ""),
+        make_shape("contact", "vss", 200, -930, 420, -710, ""),
+        make_shape("contact", "vss", 200, 1570, 420, 1790, ""),
+        make_shape("m1", "tail", 80, -480, 3540, -240, ""),
+        make_shape("m1", "tail", 80, -240, 420, 470, ""),
+        make_shape("m1", "tail", 1640, -240, 1980, 470, ""),
+        make_shape("m1", "tail", 3200, -240, 3540, 470, ""),
+        make_shape("m1", "outp", 860, 50, 1200, 500, ""),
+        make_shape("m1", "outn", 2420, 50, 2760, 500, ""),
+        make_shape("m1", "inp", 470, 600, 1590, 900, ""),
+        make_shape("m1", "inp", 470, 130, 810, 600, ""),
+        make_shape("m1", "inp", 1250, 130, 1590, 600, ""),
+        make_shape("m1", "inn", 2030, 600, 3150, 900, ""),
+        make_shape("m1", "inn", 2030, 130, 2370, 600, ""),
+        make_shape("m1", "inn", 2810, 130, 3150, 600, ""),
+        // Connect the two physically separate `vss` tap islands via m1 routing
+        // on the left so the net is electrically connected while the `tap`
+        // shapes themselves stay in two disconnected physical tap islands.
+        make_shape("m1", "vss", -600, -990, -260, 1850, ""),
+        make_shape("m1", "vss", -260, -990, 480, -650, ""),
+        make_shape("m1", "vss", -260, 1510, 480, 1850, ""),
+    ];
+    let mut drawing = Drawing {
+        cell: Geometry {
+            shapes,
+            pins: vec![
+                make_pin("m1", "tail", 80, -480, 3540, -240, ""),
+                make_pin("m1", "outp", 860, 50, 1200, 500, ""),
+                make_pin("m1", "outn", 2420, 50, 2760, 500, ""),
+                make_pin("m1", "inp", 470, 600, 1590, 900, ""),
+                make_pin("m1", "inn", 2030, 600, 3150, 900, ""),
+                make_pin("m1", "vss", -600, -990, -260, 1850, ""),
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    drawing.own.add_drawn("M1".to_string(), 2).unwrap();
+    drawing.own.add_drawn("M2".to_string(), 2).unwrap();
+
+    let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+    assert!(failure.is_none(), "{failure:?}");
+    assert!(checked.refusal.is_none(), "{:?}", checked.refusal);
+    let (_, bindings) = extract_written_cells_and_bindings(&checked);
+
+    let by_shape: std::collections::HashMap<u32, &[String]> = bindings
+        .terminal_pieces
+        .iter()
+        .map(|tp| (tp.shape_index, tp.endpoints.as_slice()))
+        .collect();
+    assert_eq!(by_shape[&0], ["M1.s"]);
+    assert_eq!(by_shape[&2], ["M1.d"]);
+    assert_eq!(by_shape[&4], ["M1.s", "M2.s"]);
+    assert_eq!(by_shape[&6], ["M2.d"]);
+    assert_eq!(by_shape[&8], ["M2.s"]);
+    assert_eq!(by_shape[&9], ["M1.g"]);
+    assert_eq!(by_shape[&10], ["M1.g"]);
+    assert_eq!(by_shape[&11], ["M2.g"]);
+    assert_eq!(by_shape[&12], ["M2.g"]);
+    // Touching tap subdivisions (shapes 13 and 14) share one logical tap endpoint;
+    // disconnected tap (shape 15) gets a distinct logical tap endpoint.
+    assert_eq!(by_shape[&13].len(), 1);
+    assert!(by_shape[&13][0].starts_with("tap:"));
+    assert_eq!(by_shape[&13], by_shape[&14]);
+    assert_ne!(by_shape[&13], by_shape[&15]);
+    assert!(by_shape[&15][0].starts_with("tap:"));
 }
 
 fn build_checked_child(
