@@ -578,14 +578,214 @@ fn finishing_provenance_records_relaxed_strips_end_pads_and_notch_fills() {
         "expected FINISHING_NOTCH_FILL in {:?}",
         bindings.finishing_provenance
     );
-    // Every finishing_provenance shape index points to a real relaxed_strip shape in the cell.
+    // Every finishing_provenance shape index points to a real relaxed_strip shape in the cell,
+    // and every native-conductor finishing strip resolves its origin contribution ID after
+    // native provenance is recorded.
+    let contrib_by_shape: std::collections::HashMap<u32, &str> = bindings
+        .run_contributions
+        .iter()
+        .map(|c| (c.shape_index, c.contribution_id.as_str()))
+        .collect();
     for fp in &bindings.finishing_provenance {
         assert!(
             top_geom.shapes[fp.shape_index as usize].relaxed_strip,
             "finishing shape {} must have relaxed_strip=true",
             fp.shape_index
         );
+        let orig_idx = fp
+            .origin_shape_index
+            .expect("finishing strip must record origin_shape_index");
+        if let Some(&expected_cid) = contrib_by_shape.get(&orig_idx) {
+            assert_eq!(
+                fp.origin_contribution_id, expected_cid,
+                "finishing shape {} must resolve native origin contribution ID",
+                fp.shape_index
+            );
+        }
     }
+}
+
+#[test]
+fn finishing_provenance_resolves_mirrored_same_net_notch_fills_to_local_partner() {
+    use circuit_rust_proto::ledare::{Intent, SymmetryPair, intent};
+
+    let (tech, _) = load_tech("GF180MCUD");
+    // Symmetric two-transistor module pairing M1 and M2 so shared net "a" is
+    // its own mirror image about x = 0, causing relaxed_pads to propose
+    // mirrored left/right end pads sharing `proposal.fills` across both sides.
+    let make_fet = |name: &str| Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+            d: "a".to_string(),
+            g: "a".to_string(),
+            s: "a".to_string(),
+            b: "a".to_string(),
+            cell: "nfet_03v3".to_string(),
+            finger_width_nm: 600,
+            length_nm: 280,
+            fingers: 1,
+            multiplier: 1,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let module = Module {
+        name: "mirrored_fin_cell".to_string(),
+        ports: vec![Port {
+            name: "a".to_string(),
+            ..Default::default()
+        }],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["a".to_string()],
+            devices: vec![make_fet("M1"), make_fet("M2")],
+            intents: vec![Intent {
+                kind: Some(intent::Kind::Symmetry(Box::new(SymmetryPair {
+                    a: "M1".to_string(),
+                    b: "M2".to_string(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let package = Package {
+        top: "mirrored_fin_cell".to_string(),
+        modules: vec![module],
+        ..Default::default()
+    };
+    let mut inputs = make_inputs(tech, package, None, Children::new([]), vec![], None);
+
+    // Mirror pair of via1 + m2 + adjacent m2 bars on net "a" reflected about x = 0:
+    // Left side: via1 at (-2440, 170, -2180, 430), m2 over via at (-2450, 160, -2170, 2000),
+    // adjacent m2 bar at (-3200, 160, -2730, 2000) -> notch fill at x in [-2730, -2450].
+    // Right side: exact mirror at positive x -> notch fill at x in [2450, 2730].
+    let shapes = vec![
+        // Left transistor (M1) at negative x.
+        make_shape("diff", "a", -1280, 0, -780, 600, ""),
+        make_shape("diff", "", -780, 0, -500, 600, ""),
+        make_shape("diff", "a", -500, 0, 0, 600, ""),
+        make_shape("poly", "a", -780, -220, -500, 820, ""),
+        make_shape("contact", "a", -1140, 190, -920, 410, ""),
+        make_shape("contact", "a", -750, 190, -530, 410, ""),
+        make_shape("contact", "a", -360, 190, -140, 410, ""),
+        // Right transistor (M2) at positive x.
+        make_shape("diff", "a", 0, 0, 500, 600, ""),
+        make_shape("diff", "", 500, 0, 780, 600, ""),
+        make_shape("diff", "a", 780, 0, 1280, 600, ""),
+        make_shape("poly", "a", 500, -220, 780, 820, ""),
+        make_shape("contact", "a", 140, 190, 360, 410, ""),
+        make_shape("contact", "a", 530, 190, 750, 410, ""),
+        make_shape("contact", "a", 920, 190, 1140, 410, ""),
+        // Symmetric m1 connecting both sides to left and right via1 cuts.
+        make_shape("m1", "a", -2500, 185, 2500, 415, ""),
+        // Left via1 (index 15) + m2 over via (index 16) + adjacent m2 bar (index 17, 18).
+        make_shape("via1", "a", -2440, 170, -2180, 430, ""),
+        make_shape("m2", "a", -2450, 160, -2170, 2000, ""),
+        make_shape("m2", "a", -3200, 160, -2730, 2000, ""),
+        make_shape("m2", "a", -3200, 1600, -2170, 2000, ""),
+        // Right via1 (index 19) + m2 over via (index 20) + adjacent m2 bar (index 21, 22).
+        make_shape("via1", "a", 2180, 170, 2440, 430, ""),
+        make_shape("m2", "a", 2170, 160, 2450, 2000, ""),
+        make_shape("m2", "a", 2730, 160, 3200, 2000, ""),
+        make_shape("m2", "a", 2170, 1600, 3200, 2000, ""),
+    ];
+    let mut drawing = Drawing {
+        cell: Geometry {
+            shapes: shapes.clone(),
+            pins: vec![
+                make_pin("m2", "a", -3200, 1600, -2170, 2000, ""),
+                make_pin("m2", "a", 2170, 1600, 3200, 2000, ""),
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    drawing.own.add_drawn("M1".to_string(), 1).unwrap();
+    drawing.own.add_drawn("M2".to_string(), 1).unwrap();
+    // Give the left and right via1/m2 shapes distinct lowered owners so any
+    // cross-mirror attribution is caught immediately by both coordinates and owner_id.
+    drawing
+        .provenance
+        .record_lowered_shape(15, &shapes[15], "left_via", None, true, true);
+    drawing.provenance.record_lowered_shape(
+        16,
+        &shapes[16],
+        "left_via",
+        Some("left_m2"),
+        false,
+        false,
+    );
+    drawing
+        .provenance
+        .record_lowered_shape(19, &shapes[19], "right_via", None, true, true);
+    drawing.provenance.record_lowered_shape(
+        20,
+        &shapes[20],
+        "right_via",
+        Some("right_m2"),
+        false,
+        false,
+    );
+
+    let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+    assert!(failure.is_none(), "{failure:?}");
+    assert!(checked.refusal.is_none(), "{:?}", checked.refusal);
+    let (tree, bindings) = extract_written_cells_and_bindings(&checked);
+
+    let Some(cell::Body::Geometry(top_geom)) = &tree.message(0).body else {
+        panic!("expected geometry");
+    };
+    let notch_fills: Vec<_> = bindings
+        .finishing_provenance
+        .iter()
+        .filter(|fp| fp.kind == EnumValue::from(FinishingKind::FINISHING_NOTCH_FILL))
+        .collect();
+    assert!(
+        notch_fills.len() >= 2,
+        "expected mirrored left and right notch fills, got {notch_fills:?}"
+    );
+    let mut saw_left = false;
+    let mut saw_right = false;
+    for fp in notch_fills {
+        let fill_rect = cell_tree::rect(top_geom.shapes[fp.shape_index as usize].rect.as_option());
+        let orig_idx = fp
+            .origin_shape_index
+            .expect("notch fill must record origin_shape_index");
+        let orig_rect = cell_tree::rect(top_geom.shapes[orig_idx as usize].rect.as_option());
+        if fill_rect.x1 <= 0 {
+            saw_left = true;
+            assert!(
+                orig_rect.x1 <= 0,
+                "left notch fill {:?} must reference left conductor, got orig_idx {orig_idx} {:?}",
+                fill_rect,
+                orig_rect
+            );
+            assert!(
+                fp.owner_id == "left_m2" || fp.owner_id == "left_via",
+                "left notch fill owner must be left side, got {:?}",
+                fp.owner_id
+            );
+        } else if fill_rect.x0 >= 0 {
+            saw_right = true;
+            assert!(
+                orig_rect.x0 >= 0,
+                "right notch fill {:?} must reference right conductor, got orig_idx {orig_idx} {:?}",
+                fill_rect,
+                orig_rect
+            );
+            assert!(
+                fp.owner_id == "right_m2" || fp.owner_id == "right_via",
+                "right notch fill owner must be right side, got {:?}",
+                fp.owner_id
+            );
+        }
+    }
+    assert!(
+        saw_left && saw_right,
+        "expected both left and right notch fills"
+    );
 }
 
 fn build_checked_child(

@@ -1188,6 +1188,103 @@ impl Finishing<'_, '_> {
         fallback
     }
 
+    /// Returns whether two closed rectangles share at least one point
+    /// (overlapping interiors or touching edges/corners).
+    fn rects_touch(a: &Rect, b: &Rect) -> bool {
+        a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1
+    }
+
+    /// Looks up the cell-0 `Geometry.shapes` index for an `EndPad` outcome,
+    /// preferring its originating conductor `line` and falling back to its
+    /// `cut`.
+    fn outcome_origin_shape_index(
+        &self,
+        outcome: &relaxed_pads::EndPad,
+        cuts: &[relaxed_pads::Scoped],
+    ) -> Option<u32> {
+        let cut = &cuts[outcome.cut];
+        self.find_own_shape_index(
+            &outcome.line.shape.layer,
+            &outcome.line.shape.net,
+            &outcome.line.shape.rect,
+            &outcome.line.scope,
+        )
+        .or_else(|| {
+            self.find_own_shape_index(
+                &cut.shape.layer,
+                &cut.shape.net,
+                &cut.shape.rect,
+                &cut.scope,
+            )
+        })
+    }
+
+    /// Selects the `EndPad` outcome that produced `fill` among all outcomes
+    /// sharing `fill` in their proposal, resolving mirrored proposals to the
+    /// mirror member whose pad or conductor actually touches `fill` (or connects
+    /// to it through the proposal's fills) rather than attributing every shared
+    /// fill to the first member visited.
+    fn fill_owner_outcome<'a>(
+        current_idx: usize,
+        outcomes: &'a [relaxed_pads::EndPad],
+        fill: &Kept,
+    ) -> Option<&'a relaxed_pads::EndPad> {
+        let candidates: Vec<&relaxed_pads::EndPad> = std::iter::once(current_idx)
+            .chain((0..outcomes.len()).filter(|&i| i != current_idx))
+            .map(|i| &outcomes[i])
+            .filter(|o| o.pad.is_some() && o.fills.contains(fill))
+            .collect();
+        // Tier 1: outcome whose own pad on `(fill.layer, fill.net)` touches `fill`.
+        if let Some(&o) = candidates.iter().find(|o| {
+            o.pad.as_ref().is_some_and(|p| {
+                p.shape.layer == fill.layer
+                    && p.shape.net == fill.net
+                    && Self::rects_touch(&p.shape.rect, &fill.rect)
+            })
+        }) {
+            return Some(o);
+        }
+        // Tier 2: outcome whose originating conductor on `(fill.layer, fill.net)`
+        // touches `fill`.
+        if let Some(&o) = candidates.iter().find(|o| {
+            o.line.shape.layer == fill.layer
+                && o.line.shape.net == fill.net
+                && Self::rects_touch(&o.line.shape.rect, &fill.rect)
+        }) {
+            return Some(o);
+        }
+        // Tier 3: outcome whose pad or conductor connects to `fill` through
+        // chained fills in the same proposal.
+        let mut reachable: Vec<Rect> = vec![fill.rect];
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for other in &outcomes[current_idx].fills {
+                if other.layer == fill.layer
+                    && other.net == fill.net
+                    && !reachable.contains(&other.rect)
+                    && reachable.iter().any(|r| Self::rects_touch(r, &other.rect))
+                {
+                    reachable.push(other.rect);
+                    changed = true;
+                }
+            }
+        }
+        candidates.iter().copied().find(|o| {
+            o.pad.as_ref().is_some_and(|p| {
+                p.shape.layer == fill.layer
+                    && p.shape.net == fill.net
+                    && reachable
+                        .iter()
+                        .any(|r| Self::rects_touch(&p.shape.rect, r))
+            }) || (o.line.shape.layer == fill.layer
+                && o.line.shape.net == fill.net
+                && reachable
+                    .iter()
+                    .any(|r| Self::rects_touch(&o.line.shape.rect, r)))
+        })
+    }
+
     /// Finds a cell-0 shape on `(layer, net)` touching or overlapping `rect`,
     /// preferring non-finishing conductors (`!relaxed_strip`). Used for
     /// mirror-partner notch fills and pads whose net differs from the driving
@@ -1199,7 +1296,7 @@ impl Finishing<'_, '_> {
                 continue;
             }
             let r = cell_tree::rect(s.rect.as_option());
-            if r.x0 > rect.x1 || rect.x0 > r.x1 || r.y0 > rect.y1 || rect.y0 > r.y1 {
+            if !Self::rects_touch(&r, rect) {
                 continue;
             }
             let idx = u32::try_from(i).ok()?;
@@ -1648,23 +1745,8 @@ impl Finishing<'_, '_> {
         )
         .map_err(|s| self.pads_failed(s))?;
         let mut filled: HashSet<Kept> = HashSet::new();
-        for outcome in &enclosures {
-            let cut = &cuts_scoped[outcome.cut];
-            let orig_idx = self
-                .find_own_shape_index(
-                    &outcome.line.shape.layer,
-                    &outcome.line.shape.net,
-                    &outcome.line.shape.rect,
-                    &outcome.line.scope,
-                )
-                .or_else(|| {
-                    self.find_own_shape_index(
-                        &cut.shape.layer,
-                        &cut.shape.net,
-                        &cut.shape.rect,
-                        &cut.scope,
-                    )
-                });
+        for (outcome_idx, outcome) in enclosures.iter().enumerate() {
+            let orig_idx = self.outcome_origin_shape_index(outcome, &cuts_scoped);
             if let Some(pad) = &outcome.pad {
                 let fallback_scope = if pad.shape.net == outcome.line.shape.net {
                     outcome.line.scope.as_str()
@@ -1693,14 +1775,15 @@ impl Finishing<'_, '_> {
             }
             for fill in &outcome.fills {
                 if filled.insert(fill.clone()) {
-                    let fallback_scope = if fill.net == outcome.line.shape.net {
-                        outcome.line.scope.as_str()
-                    } else {
-                        ""
-                    };
+                    let owner_outcome = Self::fill_owner_outcome(outcome_idx, &enclosures, fill);
+                    let primary_orig_idx = owner_outcome
+                        .and_then(|o| self.outcome_origin_shape_index(o, &cuts_scoped));
+                    let fallback_scope = owner_outcome
+                        .filter(|o| fill.net == o.line.shape.net)
+                        .map_or("", |o| o.line.scope.as_str());
                     let (fill_orig_idx, owner_id, origin_contrib_id) = self
                         .resolve_finishing_origin(
-                            orig_idx,
+                            primary_orig_idx,
                             &fill.layer,
                             &fill.net,
                             &fill.rect,
@@ -1776,23 +1859,8 @@ impl Finishing<'_, '_> {
             &mut pad_index,
         )
         .map_err(|s| self.pads_failed(s))?;
-        for outcome in &end_pads {
-            let cut = &pad_cuts_scoped[outcome.cut];
-            let orig_idx = self
-                .find_own_shape_index(
-                    &outcome.line.shape.layer,
-                    &outcome.line.shape.net,
-                    &outcome.line.shape.rect,
-                    &outcome.line.scope,
-                )
-                .or_else(|| {
-                    self.find_own_shape_index(
-                        &cut.shape.layer,
-                        &cut.shape.net,
-                        &cut.shape.rect,
-                        &cut.scope,
-                    )
-                });
+        for (outcome_idx, outcome) in end_pads.iter().enumerate() {
+            let orig_idx = self.outcome_origin_shape_index(outcome, &pad_cuts_scoped);
             if let Some(pad) = &outcome.pad {
                 let fallback_scope = if pad.shape.net == outcome.line.shape.net {
                     outcome.line.scope.as_str()
@@ -1821,14 +1889,15 @@ impl Finishing<'_, '_> {
             }
             for fill in &outcome.fills {
                 if filled.insert(fill.clone()) {
-                    let fallback_scope = if fill.net == outcome.line.shape.net {
-                        outcome.line.scope.as_str()
-                    } else {
-                        ""
-                    };
+                    let owner_outcome = Self::fill_owner_outcome(outcome_idx, &end_pads, fill);
+                    let primary_orig_idx = owner_outcome
+                        .and_then(|o| self.outcome_origin_shape_index(o, &pad_cuts_scoped));
+                    let fallback_scope = owner_outcome
+                        .filter(|o| fill.net == o.line.shape.net)
+                        .map_or("", |o| o.line.scope.as_str());
                     let (fill_orig_idx, owner_id, origin_contrib_id) = self
                         .resolve_finishing_origin(
-                            orig_idx,
+                            primary_orig_idx,
                             &fill.layer,
                             &fill.net,
                             &fill.rect,

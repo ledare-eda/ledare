@@ -2003,6 +2003,7 @@ impl<'t> Finishing<'_, 't> {
             },
             &excluded_rail_rects,
         )?;
+        self.drawing.provenance.resolve_finishing_origins();
 
         let direct_placements: Vec<(String, String, Transform)> = self
             .drawing

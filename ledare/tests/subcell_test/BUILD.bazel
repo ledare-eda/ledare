@@ -1131,6 +1131,7 @@ py_test(
     },
     python_version = PYTHON_VERSION,
     deps = [
+        "//ledare/layout:cell_py_pb2",
         "//ledare/layout:physical_interface_py_pb2",
         "//ledare/layout/model:physical_interface_extension",
         "@rules_python//python/runfiles",

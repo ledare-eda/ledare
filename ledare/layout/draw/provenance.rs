@@ -563,6 +563,86 @@ impl DrawingProvenance {
         (owner, contrib_id)
     }
 
+    /// Resolves `origin_contribution_id` and non-generic `owner_id` (plus
+    /// matching `RunContribution.run_id` and `LayerOwnership.owner_id`) for
+    /// finishing strips whose originating conductors (such as native row shapes)
+    /// were recorded after `relax`, prior to any subcell flattening or
+    /// namespacing.
+    pub fn resolve_finishing_origins(&mut self) {
+        let mut shape_origin: HashMap<u32, (String, String)> = HashMap::new();
+        for rc in &self.run_contributions {
+            shape_origin
+                .entry(rc.shape_index)
+                .or_insert_with(|| (rc.contribution_id.clone(), rc.run_id.clone()));
+        }
+        for lo in &self.layer_ownership {
+            if !lo.owner_id.is_empty() {
+                let entry = shape_origin
+                    .entry(lo.shape_index)
+                    .or_insert_with(|| (String::new(), String::new()));
+                if entry.1.is_empty() {
+                    entry.1 = lo.owner_id.clone();
+                }
+            }
+        }
+        for tp in &self.terminal_pieces {
+            if !tp.owner.is_empty() {
+                let entry = shape_origin
+                    .entry(tp.shape_index)
+                    .or_insert_with(|| (String::new(), String::new()));
+                if entry.1.is_empty() {
+                    entry.1 = tp.owner.clone();
+                }
+            }
+        }
+
+        let is_fallback_owner = |owner: &str, reason: &str| -> bool {
+            owner.is_empty()
+                || owner == reason
+                || owner.rsplit('/').next().is_some_and(|tail| tail == reason)
+        };
+
+        let mut owner_updates: HashMap<u32, String> = HashMap::new();
+        for fp in &mut self.finishing_provenance {
+            let Some(orig_idx) = fp.origin_shape_index else {
+                continue;
+            };
+            let Some((cid, orig_owner)) = shape_origin.get(&orig_idx).cloned() else {
+                continue;
+            };
+            let had_empty_cid = fp.origin_contribution_id.is_empty();
+            if had_empty_cid && !cid.is_empty() {
+                fp.origin_contribution_id = cid;
+            }
+            let generic_owner = is_fallback_owner(&fp.owner_id, &fp.reason)
+                || (had_empty_cid
+                    && !fp.net.is_empty()
+                    && fp.owner_id.ends_with(&format!(".{}", fp.net)));
+            if generic_owner
+                && !orig_owner.is_empty()
+                && !is_fallback_owner(&orig_owner, &fp.reason)
+            {
+                fp.owner_id = orig_owner.clone();
+                owner_updates.insert(fp.shape_index, orig_owner.clone());
+                if let Some((_, entry_owner)) = shape_origin.get_mut(&fp.shape_index) {
+                    *entry_owner = orig_owner;
+                }
+            }
+        }
+        if !owner_updates.is_empty() {
+            for rc in &mut self.run_contributions {
+                if let Some(new_owner) = owner_updates.get(&rc.shape_index) {
+                    rc.run_id = new_owner.clone();
+                }
+            }
+            for lo in &mut self.layer_ownership {
+                if let Some(new_owner) = owner_updates.get(&lo.shape_index) {
+                    lo.owner_id = new_owner.clone();
+                }
+            }
+        }
+    }
+
     /// Records a post-lowering finishing shape added during `relax` (relaxed
     /// line-width strip, relaxed enclosure / end pad, notch fill, or gate end
     /// cap), preserving its originating conductor's shape index, contribution

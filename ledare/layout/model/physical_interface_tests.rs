@@ -2641,3 +2641,107 @@ fn site_representative_point_for_pin_and_authored_parent_forwarded_site_keys() {
         vec![("X1", "left"), ("X2", "right")]
     );
 }
+
+#[test]
+fn merge_drawing_bindings_backfills_native_origins_for_leaf_and_namespaced_subcell() {
+    use crate::drawing_bindings::merge_drawing_bindings;
+    use physical_interface_rust_proto::ledare::{
+        FinishingProvenance, FlattenedSubcell, LayerOwnership, RunContribution,
+    };
+
+    // Leaf DrawingBindings whose finishing strip points to native shape 0
+    // (whose contribution c:10 and owner "r" were recorded after relax).
+    let leaf_raw = DrawingBindings {
+        format_version: FORMAT_VERSION,
+        finishing_provenance: vec![FinishingProvenance {
+            kind: EnumValue::from(FinishingKind::FINISHING_RELAXED_STRIP),
+            layer: "m1".to_string(),
+            net: "a".to_string(),
+            rect: MessageField::some(proto_rect(Rect::new(0, 200, 100, 230))),
+            shape_index: 1,
+            owner_id: "relaxed_line_width".to_string(),
+            reason: "relaxed_line_width".to_string(),
+            origin_shape_index: Some(0),
+            origin_contribution_id: String::new(),
+            ..Default::default()
+        }],
+        run_contributions: vec![
+            RunContribution {
+                contribution_id: "c:0".to_string(),
+                run_id: "relaxed_line_width".to_string(),
+                layer: "m1".to_string(),
+                net: "a".to_string(),
+                rect: MessageField::some(proto_rect(Rect::new(0, 200, 100, 230))),
+                shape_index: 1,
+                kind: EnumValue::from(ContributionKind::CONTRIBUTION_RELAXED_STRIP),
+                ..Default::default()
+            },
+            RunContribution {
+                contribution_id: "c:10".to_string(),
+                run_id: String::new(),
+                layer: "m1".to_string(),
+                net: "a".to_string(),
+                rect: MessageField::some(proto_rect(Rect::new(0, 0, 100, 200))),
+                shape_index: 0,
+                kind: EnumValue::from(ContributionKind::CONTRIBUTION_WIRE),
+                ..Default::default()
+            },
+        ],
+        layer_ownership: vec![
+            LayerOwnership {
+                layer: "m1".to_string(),
+                net: "a".to_string(),
+                rect: MessageField::some(proto_rect(Rect::new(0, 200, 100, 230))),
+                shape_index: 1,
+                owner_id: "relaxed_line_width".to_string(),
+                ..Default::default()
+            },
+            LayerOwnership {
+                layer: "m1".to_string(),
+                net: "a".to_string(),
+                rect: MessageField::some(proto_rect(Rect::new(0, 0, 100, 200))),
+                shape_index: 0,
+                owner_id: "r".to_string(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    let empty_geom = Geometry::default();
+    // 1. Leaf merge (no flattened subcells) resolves origin_contribution_id and owner_id.
+    let merged_leaf = merge_drawing_bindings(&leaf_raw, &empty_geom, &|_, _| {
+        Err("no subcells".to_string())
+    })
+    .expect("leaf merge");
+    assert_eq!(
+        merged_leaf.finishing_provenance[0].origin_contribution_id,
+        "c:10"
+    );
+    assert_eq!(merged_leaf.finishing_provenance[0].owner_id, "r");
+    assert_eq!(merged_leaf.run_contributions[0].run_id, "r");
+    assert_eq!(merged_leaf.layer_ownership[0].owner_id, "r");
+
+    // 2. Flattened subcell whose owner was already namespaced ("sub/relaxed_line_width")
+    // also resolves cleanly to the namespaced native owner ("sub/r").
+    let parent = DrawingBindings {
+        format_version: FORMAT_VERSION,
+        flattened_subcells: vec![FlattenedSubcell {
+            instance: "sub".to_string(),
+            subcell_name: "sub_cell".to_string(),
+            shape_offset: 0,
+            shape_count: 2,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let merged_parent = merge_drawing_bindings(&parent, &empty_geom, &|_, _| Ok(leaf_raw.clone()))
+        .expect("parent merge");
+    assert_eq!(
+        merged_parent.finishing_provenance[0].origin_contribution_id,
+        "sub/c:10"
+    );
+    assert_eq!(merged_parent.finishing_provenance[0].owner_id, "sub/r");
+    assert_eq!(merged_parent.run_contributions[0].run_id, "sub/r");
+    assert_eq!(merged_parent.layer_ownership[0].owner_id, "sub/r");
+}
