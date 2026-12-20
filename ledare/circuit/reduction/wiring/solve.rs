@@ -13,10 +13,10 @@ pub(super) type Resistor = (usize, usize, f64);
 /// Local node and number of terminal contacts on it, one group per column.
 pub(super) type Group = Vec<(usize, usize)>;
 
-struct Star {
-    node: usize,
-    resistance: f64,
-    shares: Vec<(usize, f64)>,
+pub(super) struct Star {
+    pub node: usize,
+    pub resistance: f64,
+    pub shares: Vec<(usize, f64)>,
 }
 
 pub(super) struct Factor<'a> {
@@ -31,48 +31,79 @@ fn add(graph: &mut [BTreeMap<usize, f64>], a: usize, b: usize, g: f64) {
     }
 }
 
-impl<'a> Factor<'a> {
+/// Positive conductances and a deterministic minimum-degree queue. Only
+/// queued nodes can be eliminated, so arbitrary terminals can remain.
+pub(super) struct Mesh {
+    pub rows: Vec<BTreeMap<usize, f64>>,
+    queue: BTreeSet<(usize, usize)>,
+}
+
+impl Mesh {
+    pub(super) fn new(n: usize, edges: &[Resistor], eligible: impl Fn(usize) -> bool) -> Self {
+        let mut rows = vec![BTreeMap::new(); n];
+        for &(a, b, resistance) in edges {
+            add(&mut rows, a, b, resistance.recip());
+        }
+        let queue = (0..n)
+            .filter(|&i| eligible(i))
+            .map(|i| (rows[i].len(), i))
+            .collect();
+        Self { rows, queue }
+    }
+
+    /// The caller can stop at a fill limit or reject a pivot. A
+    /// rejected node stays in the network, out of the queue.
+    pub(super) fn pop(&mut self) -> Option<(usize, usize)> {
+        self.queue.pop_first()
+    }
+
+    pub(super) fn resistance(&self, node: usize) -> Option<f64> {
+        let r = self.rows[node].values().sum::<f64>().recip();
+        (r.is_finite() && r > 0.).then_some(r)
+    }
+
     // At a pivot i, neighbor j gets the fraction gij / sum(gik) of
     // the injected current. Eliminating i adds a positive conductance
     // between every pair of its neighbors. Avoid subtracting two nearly
     // equal conductances and keep the original graph for a residual check.
-    pub(super) fn new(n: usize, edges: &'a [Resistor]) -> Option<Self> {
-        let mut graph = vec![BTreeMap::new(); n];
-        for &(a, b, resistance) in edges {
-            add(&mut graph, a, b, resistance.recip());
+    pub(super) fn eliminate(&mut self, node: usize, resistance: f64) -> Option<Star> {
+        let incident = std::mem::take(&mut self.rows[node]);
+        let mut shares = Vec::with_capacity(incident.len());
+        let mut update = Vec::with_capacity(incident.len());
+        for (&j, &g) in &incident {
+            if self.queue.remove(&(self.rows[j].len(), j)) {
+                update.push(j);
+            }
+            self.rows[j].remove(&node);
+            for &(k, fraction) in &shares {
+                let added: f64 = g * fraction;
+                if !added.is_finite() || added <= 0. {
+                    return None;
+                }
+                add(&mut self.rows, j, k, added);
+            }
+            shares.push((j, g * resistance));
         }
-        let mut queue: BTreeSet<_> = (1..n).map(|i| (graph[i].len(), i)).collect();
+        for j in update {
+            self.queue.insert((self.rows[j].len(), j));
+        }
+        Some(Star {
+            node,
+            resistance,
+            shares,
+        })
+    }
+}
+
+impl<'a> Factor<'a> {
+    pub(super) fn new(n: usize, edges: &'a [Resistor]) -> Option<Self> {
+        let mut mesh = Mesh::new(n, edges, |i| i != 0);
         let mut stars = Vec::with_capacity(n);
-        while let Some((degree, node)) = queue.pop_first() {
-            // Avoid quadratic fill on a dense net. A refused net keeps
-            // its original wiring.
+        while let Some((degree, node)) = mesh.pop() {
             if degree == 0 || degree > 48 {
                 return None;
             }
-            let incident = std::mem::take(&mut graph[node]);
-            let resistance = incident.values().sum::<f64>().recip();
-            if resistance <= 0. || !resistance.is_finite() {
-                return None;
-            }
-            let mut shares = Vec::with_capacity(degree);
-            for (&j, &g) in &incident {
-                if j != 0 {
-                    queue.remove(&(graph[j].len(), j));
-                }
-                graph[j].remove(&node);
-                for &(k, fraction) in &shares {
-                    add(&mut graph, j, k, g * fraction);
-                }
-                shares.push((j, g * resistance));
-            }
-            for &j in incident.keys().filter(|&&j| j != 0) {
-                queue.insert((graph[j].len(), j));
-            }
-            stars.push(Star {
-                node,
-                resistance,
-                shares,
-            });
+            stars.push(mesh.eliminate(node, mesh.resistance(node)?)?);
         }
         Some(Self { edges, stars })
     }

@@ -26,6 +26,7 @@ rust_library(
         "wiring.rs",
         "wiring/emit.rs",
         "wiring/fit.rs",
+        "wiring/interior.rs",
         "wiring/solve.rs",
         "wiring/tests.rs",
     ],

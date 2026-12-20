@@ -58,6 +58,10 @@ impl<'a> Rewrite<'a> {
         }
         let mut out = Cards::default();
         let mut caps: BTreeMap<_, Vec<_>> = BTreeMap::new();
+        // Two interpolated ends can contribute many products to a few
+        // output capacitors. Bound the scratch space for sorted summation
+        // independently of the count of distinct node pairs.
+        let mut budget = original.cards.len().saturating_mul(64);
         for card in &original.cards {
             match card.element.as_ref().expect("checked element") {
                 Element::Device(_) => {
@@ -93,6 +97,10 @@ impl<'a> Rewrite<'a> {
                     let wb = wb.map_or(&at_b[..], Vec::as_slice);
                     let positive = excess(wa, wb);
                     let negative = excess(wb, wa);
+                    let Some(rest) = budget.checked_sub(positive.len() * negative.len()) else {
+                        return Ok(original.clone());
+                    };
+                    budget = rest;
                     for &(i, x) in &positive {
                         for &(j, y) in &negative {
                             caps.entry((i.min(j), i.max(j)))
@@ -116,9 +124,13 @@ impl<'a> Rewrite<'a> {
             .map(|c| c.name.to_ascii_lowercase())
             .collect();
         let mut serial = 0;
-        let mut add = |kind, a: &str, b: &str, value: f64| -> Result<(), String> {
+        let mut add = |kind, a: &str, b: &str, value: f64| {
             let value = ledare_literals::float(value);
-            circuit_cards::number(&value, 0).map_err(|e| e.to_string())?;
+            // A valid input times a small share can need a three-digit
+            // exponent. Decline the rewrite instead of dropping charge.
+            if !matches!(circuit_cards::number(&value, 0), Ok(v) if v > 0.) {
+                return false;
+            }
             let ideal = Box::new(Ideal {
                 nets: vec![a.to_owned(), b.to_owned()],
                 value,
@@ -140,14 +152,18 @@ impl<'a> Rewrite<'a> {
                 }),
                 ..Default::default()
             });
-            Ok(())
+            true
         };
         for (a, b, r) in self.resistors {
-            add('R', a, b, r)?;
+            if !add('R', a, b, r) {
+                return Ok(original.clone());
+            }
         }
         for ((a, b), mut terms) in caps {
             terms.sort_unstable_by(f64::total_cmp);
-            add('C', a, b, terms.into_iter().sum())?;
+            if !add('C', a, b, terms.into_iter().sum()) {
+                return Ok(original.clone());
+            }
         }
         Ok(out)
     }
