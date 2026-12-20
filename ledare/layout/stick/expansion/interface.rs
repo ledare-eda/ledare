@@ -286,15 +286,15 @@ impl<'a> Expander<'a> {
             ..Default::default()
         };
 
+        let run_members = self.authored_straight_run_members(rows);
         if let Some(iface) = iface {
-            let run_members = self.authored_straight_run_members(rows);
             for port in &iface.ports {
                 if let Some(ap) = self.expand_authored_port(port, &run_members) {
                     authored.ports.push(ap);
                 }
             }
             for lm in &iface.landmarks {
-                if let Some(al) = self.expand_authored_landmark(rows, lm) {
+                if let Some(al) = self.expand_authored_landmark(rows, lm, &run_members) {
                     authored.landmarks.push(al);
                 }
             }
@@ -316,7 +316,9 @@ impl<'a> Expander<'a> {
                             LineExpr::Landmark { name, .. } => name.clone(),
                             _ => String::new(),
                         };
-                        if let Some(la) = self.expand_line_at(rows, spec, true, landmark_name) {
+                        if let Some(la) =
+                            self.expand_line_at(rows, spec, true, landmark_name, &run_members)
+                        {
                             authored.line_positions.push(la);
                         }
                     }
@@ -328,7 +330,7 @@ impl<'a> Expander<'a> {
         }
 
         for spec in local_line_ats {
-            if let Some(la) = self.expand_line_at(rows, spec, false, String::new()) {
+            if let Some(la) = self.expand_line_at(rows, spec, false, String::new(), &run_members) {
                 authored.line_positions.push(la);
             }
         }
@@ -408,7 +410,7 @@ impl<'a> Expander<'a> {
                 }
             }
             AccessExpr::Run { id, range } => {
-                self.expand_access_whole_run(port_name, *id, *range, tracker, out);
+                self.expand_access_whole_run(port_name, *id, *range, run_members, tracker, out);
             }
             AccessExpr::EdgePart { run, edge, range } => {
                 self.expand_access_edge_part(port_name, *run, *edge, *range, tracker, out);
@@ -431,7 +433,14 @@ impl<'a> Expander<'a> {
                 range,
             } => {
                 self.expand_access_between_joins(
-                    port_name, *run, first, last, *range, tracker, out,
+                    port_name,
+                    *run,
+                    first,
+                    last,
+                    *range,
+                    run_members,
+                    tracker,
+                    out,
                 );
             }
             AccessExpr::Site { pin, range } => {
@@ -522,6 +531,7 @@ impl<'a> Expander<'a> {
         port_name: &str,
         id: Id,
         range: Span,
+        run_members: &BTreeMap<String, Vec<String>>,
         tracker: &mut PortExportTracker,
         out: &mut Vec<AuthoredAccessLeaf>,
     ) {
@@ -758,22 +768,33 @@ impl<'a> Expander<'a> {
                         });
                     }
                     StrapExpanded::Rows { links, .. } => {
-                        let pieces: Vec<String> = links.iter().map(|(p, ..)| p.clone()).collect();
-                        if pieces.is_empty() {
+                        let links = links.clone();
+                        if links.is_empty() {
                             self.fail(
                                 range,
                                 format!("{who} has no segments to export for port {port_name:?}"),
                             );
                             return;
                         }
+                        let chains = rows_strap_chains(&links, run_members);
+                        let single_straight = chains.len() == 1;
+                        let pieces: Vec<String> = if single_straight {
+                            chains[0].1.iter().map(|s| (*s).to_string()).collect()
+                        } else {
+                            links.iter().map(|(p, ..)| p.clone()).collect()
+                        };
                         if let Err(msg) = tracker.claim_segments(port_name, &who, &pieces) {
                             self.fail(range, msg);
                             return;
                         }
-                        for p in &pieces {
-                            self.export(port_name, p, false);
+                        if single_straight && pieces.len() > 1 {
+                            self.export_parts(port_name, &pieces[0], pieces[1..].to_vec());
+                        } else {
+                            for p in &pieces {
+                                self.export(port_name, p, false);
+                            }
                         }
-                        let orientation = if pieces.len() == 1 {
+                        let orientation = if single_straight {
                             Axis::AXIS_VERTICAL
                         } else {
                             Axis::AXIS_UNSPECIFIED
@@ -1318,6 +1339,7 @@ impl<'a> Expander<'a> {
         first: &JoinEndpoint,
         last: &JoinEndpoint,
         range: Span,
+        run_members: &BTreeMap<String, Vec<String>>,
         tracker: &mut PortExportTracker,
         out: &mut Vec<AuthoredAccessLeaf>,
     ) {
@@ -1370,33 +1392,50 @@ impl<'a> Expander<'a> {
                         };
                         let a_set: BTreeSet<&str> = a_contacts.iter().map(String::as_str).collect();
                         let b_set: BTreeSet<&str> = b_contacts.iter().map(String::as_str).collect();
-                        let matched: Vec<&(String, String, String)> = links
-                            .iter()
-                            .filter(|(_, low, high)| {
-                                (a_set.contains(low.as_str()) && b_set.contains(high.as_str()))
-                                    || (a_set.contains(high.as_str())
-                                        && b_set.contains(low.as_str()))
-                            })
-                            .collect();
+                        let chains = rows_strap_chains(&links, run_members);
+                        let mut matched: Vec<Vec<String>> = Vec::new();
+                        for (contacts, pieces) in chains {
+                            for i in 0..contacts.len() {
+                                for j in (i + 1)..contacts.len() {
+                                    let ab =
+                                        a_set.contains(contacts[i]) && b_set.contains(contacts[j]);
+                                    let ba =
+                                        b_set.contains(contacts[i]) && a_set.contains(contacts[j]);
+                                    if ab || ba {
+                                        let sub: Vec<String> =
+                                            pieces[i..j].iter().map(|p| (*p).to_string()).collect();
+                                        if !matched.contains(&sub) {
+                                            matched.push(sub);
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         match matched.as_slice() {
-                            [(piece, ..)] => {
+                            [selected] => {
                                 let label = format!("between_joins({who}, ...)");
-                                if let Err(msg) = tracker.claim_segments(
-                                    port_name,
-                                    &label,
-                                    std::slice::from_ref(piece),
-                                ) {
+                                if let Err(msg) =
+                                    tracker.claim_segments(port_name, &label, selected)
+                                {
                                     self.fail(range, msg);
                                     return;
                                 }
-                                self.export(port_name, piece, false);
+                                if selected.len() > 1 {
+                                    self.export_parts(
+                                        port_name,
+                                        &selected[0],
+                                        selected[1..].to_vec(),
+                                    );
+                                } else {
+                                    self.export(port_name, &selected[0], false);
+                                }
                                 out.push(AuthoredAccessLeaf {
                                     label,
                                     start: range.start,
                                     end: range.end,
                                     kind: Some(authored_access_leaf::Kind::Segments(Box::new(
                                         AuthoredSegments {
-                                            segments: vec![piece.clone()],
+                                            segments: selected.clone(),
                                             expand_whole_run: false,
                                             straight_orientation: EnumValue::from(
                                                 Axis::AXIS_VERTICAL,
@@ -1411,19 +1450,19 @@ impl<'a> Expander<'a> {
                                 self.fail(
                                     range,
                                     format!(
-                                        "`between_joins` on {who} matched no facing pair between \
-                                         the two endpoints"
+                                        "`between_joins` on {who} matched no facing pair or \
+                                         continuous vertical subrun between the two endpoints"
                                     ),
                                 );
                             }
                             many => {
-                                let names: Vec<&str> =
-                                    many.iter().map(|(p, ..)| p.as_str()).collect();
+                                let names: Vec<String> =
+                                    many.iter().map(|s| s.join("..")).collect();
                                 self.fail(
                                     range,
                                     format!(
                                         "`between_joins` on {who} is ambiguous across {} competing \
-                                         pairs ({}): narrow the endpoints to select one link",
+                                         subruns ({}): narrow the endpoints to select one subrun",
                                         many.len(),
                                         names.join(", ")
                                     ),
@@ -1636,6 +1675,23 @@ impl<'a> Expander<'a> {
         }
     }
 
+    fn same_run_endpoint(&self, a: &JoinEndpoint, b: &JoinEndpoint) -> bool {
+        let canonical = |id: Id| match &self.variant.thing(id).def {
+            Def::Via(v) => v.column,
+            _ => id,
+        };
+        match (a, b) {
+            (JoinEndpoint::Thing(ia, _), JoinEndpoint::Thing(ib, _)) => {
+                canonical(*ia) == canonical(*ib)
+            }
+            (
+                JoinEndpoint::JoinLabel { def_range: ra, .. },
+                JoinEndpoint::JoinLabel { def_range: rb, .. },
+            ) => ra == rb,
+            _ => false,
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn expand_between_on_run(
         &mut self,
@@ -1650,6 +1706,16 @@ impl<'a> Expander<'a> {
         tracker: &mut PortExportTracker,
         out: &mut Vec<AuthoredAccessLeaf>,
     ) {
+        if self.same_run_endpoint(first, last) {
+            self.fail(
+                range,
+                format!(
+                    "`between_joins` on {who} requires two distinct endpoints, not the same \
+                     endpoint twice"
+                ),
+            );
+            return;
+        }
         let a_spans = match self.match_run_endpoint(run_id, run_line, made, first) {
             Ok(spans) => spans,
             Err(msg) => {
@@ -2009,8 +2075,9 @@ impl<'a> Expander<'a> {
         &mut self,
         rows: &Rows,
         lm: &LandmarkDecl,
+        run_members: &BTreeMap<String, Vec<String>>,
     ) -> Option<AuthoredLandmark> {
-        let (line, _) = self.expand_line_expr(rows, &lm.line)?;
+        let (line, _) = self.expand_line_expr(rows, &lm.line, run_members)?;
         Some(AuthoredLandmark {
             name: lm.name.clone(),
             line: MessageField::some(line),
@@ -2026,8 +2093,9 @@ impl<'a> Expander<'a> {
         spec: &LineAtSpec,
         guaranteed: bool,
         guaranteed_landmark: String,
+        run_members: &BTreeMap<String, Vec<String>>,
     ) -> Option<AuthoredLineAt> {
-        let (authored_line, _) = self.expand_line_expr(rows, &spec.line)?;
+        let (authored_line, _) = self.expand_line_expr(rows, &spec.line, run_members)?;
         let label = if guaranteed && !guaranteed_landmark.is_empty() {
             format!("landmark({guaranteed_landmark:?})")
         } else {
@@ -2038,7 +2106,7 @@ impl<'a> Expander<'a> {
         let resolved_expr = self.follow_local_landmarks(&spec.line).cloned();
         if let Some((resolved_line, bound_source)) = resolved_expr
             .as_ref()
-            .and_then(|e| self.expand_line_expr(rows, e))
+            .and_then(|e| self.expand_line_expr(rows, e, run_members))
         {
             if let Some(known_axis) = resolved_line.axis.as_known()
                 && known_axis != Axis::AXIS_UNSPECIFIED
@@ -2100,6 +2168,7 @@ impl<'a> Expander<'a> {
         &mut self,
         rows: &Rows,
         expr: &LineExpr,
+        run_members: &BTreeMap<String, Vec<String>>,
     ) -> Option<(AuthoredLine, Option<bound_line::Source>)> {
         match expr {
             LineExpr::Landmark { name, range } => Some((
@@ -2264,7 +2333,7 @@ impl<'a> Expander<'a> {
                 second,
                 range,
             } => {
-                let (s1, a1, t1) = self.expand_midline_source(rows, first)?;
+                let (s1, a1, t1) = self.expand_midline_source(rows, first, run_members)?;
                 let Some(second) = second else {
                     return Some((
                         AuthoredLine {
@@ -2278,7 +2347,7 @@ impl<'a> Expander<'a> {
                         t1.map(|t| bound_line::Source::Single(Box::new(t))),
                     ));
                 };
-                let (s2, a2, t2) = self.expand_midline_source(rows, second)?;
+                let (s2, a2, t2) = self.expand_midline_source(rows, second, run_members)?;
                 let axis = match (a1, a2) {
                     (Axis::AXIS_UNSPECIFIED, other) | (other, Axis::AXIS_UNSPECIFIED) => other,
                     (a, b) if a == b => a,
@@ -2436,6 +2505,7 @@ impl<'a> Expander<'a> {
         &mut self,
         rows: &Rows,
         src: &MidlineSource,
+        run_members: &BTreeMap<String, Vec<String>>,
     ) -> Option<(AuthoredLineSource, Axis, Option<LineTerm>)> {
         match src {
             MidlineSource::Conductor(id, range) => {
@@ -2574,30 +2644,43 @@ impl<'a> Expander<'a> {
                                     Some(term),
                                 ))
                             }
-                            StrapExpanded::Rows { links, .. } if links.len() == 1 => {
-                                let seg = links[0].0.clone();
-                                let term = LineTerm {
-                                    kind: Some(line_term::Kind::Segment(seg.clone())),
-                                    ..Default::default()
-                                };
-                                Some((
-                                    AuthoredLineSource {
-                                        label: who,
-                                        kind: Some(authored_line_source::Kind::Segments(Box::new(
-                                            AuthoredSegments {
-                                                segments: vec![seg],
-                                                expand_whole_run: false,
-                                                straight_orientation: EnumValue::from(
-                                                    Axis::AXIS_VERTICAL,
-                                                ),
-                                                ..Default::default()
-                                            },
-                                        ))),
+                            StrapExpanded::Rows { links, .. } if !links.is_empty() => {
+                                let chains = rows_strap_chains(links, run_members);
+                                if chains.len() == 1 && !chains[0].1.is_empty() {
+                                    let segs: Vec<String> =
+                                        chains[0].1.iter().map(|s| (*s).to_string()).collect();
+                                    let term = LineTerm {
+                                        kind: Some(line_term::Kind::Segment(segs[0].clone())),
                                         ..Default::default()
-                                    },
-                                    Axis::AXIS_VERTICAL,
-                                    Some(term),
-                                ))
+                                    };
+                                    Some((
+                                        AuthoredLineSource {
+                                            label: who,
+                                            kind: Some(authored_line_source::Kind::Segments(
+                                                Box::new(AuthoredSegments {
+                                                    segments: segs,
+                                                    expand_whole_run: false,
+                                                    straight_orientation: EnumValue::from(
+                                                        Axis::AXIS_VERTICAL,
+                                                    ),
+                                                    ..Default::default()
+                                                }),
+                                            )),
+                                            ..Default::default()
+                                        },
+                                        Axis::AXIS_VERTICAL,
+                                        Some(term),
+                                    ))
+                                } else {
+                                    self.fail(
+                                        *range,
+                                        format!(
+                                            "`midline({who})` requires a single straight \
+                                             conductor, not a multi-column strap"
+                                        ),
+                                    );
+                                    None
+                                }
                             }
                             StrapExpanded::Diode { pieces } if pieces.len() == 1 => {
                                 let axis = self.single_segment_axis(pieces);
@@ -2822,4 +2905,77 @@ fn expand_authored_connect(req: &ConnectDecl) -> AuthoredConnect {
         end: req.range.end,
         ..Default::default()
     }
+}
+
+/// Groups a vertical row-to-row strap's upward `(piece, low_contact, high_contact)`
+/// links into maximal continuous straight-run chains ordered bottom-to-top.
+///
+/// Each returned chain is `(contacts, pieces)` where `contacts.len() == pieces.len() + 1`
+/// and `pieces[i]` runs upward from `contacts[i]` to `contacts[i + 1]` within one
+/// lowered straight run.
+fn rows_strap_chains<'b>(
+    links: &'b [(String, String, String)],
+    run_members: &BTreeMap<String, Vec<String>>,
+) -> Vec<(Vec<&'b str>, Vec<&'b str>)> {
+    let same_run = |p1: &str, p2: &str| {
+        run_members
+            .get(p1)
+            .is_some_and(|members| members.iter().any(|m| m == p2))
+    };
+    let n = links.len();
+    let mut next_of: Vec<Option<usize>> = vec![None; n];
+    let mut prev_count: Vec<usize> = vec![0; n];
+    for (i, (p1, _, high1)) in links.iter().enumerate() {
+        let succs: Vec<usize> = links
+            .iter()
+            .enumerate()
+            .filter(|&(j, (p2, low2, _))| j != i && low2 == high1 && same_run(p1, p2))
+            .map(|(j, _)| j)
+            .collect();
+        if let [j] = succs.as_slice() {
+            next_of[i] = Some(*j);
+            prev_count[*j] += 1;
+        }
+    }
+    // Break any fan-in link so chains remain strictly linear.
+    for slot in &mut next_of {
+        if let Some(j) = *slot
+            && prev_count[j] > 1
+        {
+            *slot = None;
+        }
+    }
+    let mut has_prev = vec![false; n];
+    for j in next_of.iter().flatten() {
+        has_prev[*j] = true;
+    }
+    let mut visited = vec![false; n];
+    let mut chains = Vec::new();
+    for start in 0..n {
+        if has_prev[start] || visited[start] {
+            continue;
+        }
+        let mut contacts = vec![links[start].1.as_str()];
+        let mut pieces = Vec::new();
+        let mut cur = Some(start);
+        while let Some(idx) = cur {
+            if visited[idx] {
+                break;
+            }
+            visited[idx] = true;
+            pieces.push(links[idx].0.as_str());
+            contacts.push(links[idx].2.as_str());
+            cur = next_of[idx];
+        }
+        chains.push((contacts, pieces));
+    }
+    for idx in 0..n {
+        if !visited[idx] {
+            chains.push((
+                vec![links[idx].1.as_str(), links[idx].2.as_str()],
+                vec![links[idx].0.as_str()],
+            ));
+        }
+    }
+    chains
 }

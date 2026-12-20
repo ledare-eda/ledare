@@ -1148,10 +1148,11 @@ impl Expander<'_> {
         }
     }
 
-    /// The text range of the `pass_through` statement passing `net` on `band`,
-    /// if any.
+    /// The text range of the `pass_through` statement or authored interface
+    /// child-site export passing `net` on `band`, if any.
     fn pass_through_span(&self, band: Id, net: &str) -> Option<Span> {
-        self.variant
+        if let Some(range) = self
+            .variant
             .statements
             .iter()
             .find_map(|st| match &st.kind {
@@ -1161,6 +1162,31 @@ impl Expander<'_> {
                     Some(st.range)
                 }
                 _ => None,
+            })
+        {
+            return Some(range);
+        }
+        let row_label = self.variant.thing(band).label.as_deref()?;
+        let authored = self.authored_interface.as_ref()?;
+        authored
+            .ports
+            .iter()
+            .filter(|p| p.name == net)
+            .flat_map(|p| &p.sites)
+            .flat_map(|s| &s.leaves)
+            .find_map(|leaf| {
+                if let Some(
+                    expansion_rust_proto::ledare::stick::authored_access_leaf::Kind::ChildSite(cs),
+                ) = &leaf.kind
+                    && cs.row == row_label
+                {
+                    Some(Span {
+                        start: leaf.start,
+                        end: leaf.end,
+                    })
+                } else {
+                    None
+                }
             })
     }
 
@@ -1227,9 +1253,10 @@ impl Expander<'_> {
     pub(super) fn unpaired_passed(&mut self, rows: &Rows, passed: &[PassedPin]) {
         let variant = self.variant;
         let several = variant.frames.len() > 1;
-        // Each passed pin's contact and band, and the `pass_through` of its
-        // row that passes it.
+        // Each passed or authored-interface child-site pin's contact and band,
+        // and the statement/export span that exposes it.
         let mut found: Vec<(&Contact, Id, Span)> = Vec::new();
+        let mut seen: BTreeSet<(&str, Id)> = BTreeSet::new();
         for st in &variant.statements {
             let StatementKind::PassThrough {
                 rows: passing,
@@ -1250,8 +1277,48 @@ impl Expander<'_> {
                     });
                     if let Some((contact, band)) = placed
                         && passing.contains(&band)
+                        && seen.insert((contact.name.as_str(), band))
                     {
                         found.push((contact, band, st.range));
+                    }
+                }
+            }
+        }
+        if let Some(authored) = self.authored_interface.as_ref() {
+            for port in &authored.ports {
+                for site in &port.sites {
+                    for leaf in &site.leaves {
+                        let Some(
+                            expansion_rust_proto::ledare::stick::authored_access_leaf::Kind::ChildSite(
+                                cs,
+                            ),
+                        ) = &leaf.kind
+                        else {
+                            continue;
+                        };
+                        let placed = rows.rows.iter().find_map(|row| {
+                            if row.name != cs.row {
+                                return None;
+                            }
+                            let contact = row.contacts.iter().find(|c| c.name == cs.contact)?;
+                            let band = variant.things.iter().position(|t| {
+                                matches!(t.def, Def::Cells(_))
+                                    && t.label.as_deref() == Some(row.name.as_str())
+                            })?;
+                            Some((contact, Id(band as u32)))
+                        });
+                        if let Some((contact, band)) = placed
+                            && seen.insert((contact.name.as_str(), band))
+                        {
+                            found.push((
+                                contact,
+                                band,
+                                Span {
+                                    start: leaf.start,
+                                    end: leaf.end,
+                                },
+                            ));
+                        }
                     }
                 }
             }

@@ -1620,4 +1620,239 @@ fn between_joins_equivalent_contact_selectors_produce_consistent_symmetry() {
         !site_diff.unpaired.is_empty(),
         "disjoint site key in between_joins must not match the wire join and must report unpaired pin end"
     );
+
+    // 5. Nested equivalent part selectors (`outer(S)` vs `outer(outer(S))`) on split joins
+    //    must agree in symmetry checking, while disjoint complements (`inner(S, -1)`) still differ.
+    let mut split_facts = simple_facts(&["outn", "outp", "inn", "inp", "vdd", "vss"], &[]);
+    if let Some(module::Body::Netlist(nl)) = &mut split_facts.module.body {
+        nl.nets.push("tail".into());
+    }
+    for (inst, d, g, s, b) in [
+        ("M1", "outn", "inn", "tail", "vss"),
+        ("MF", "outn", "inn", "tail", "vss"),
+        ("ME", "outp", "inp", "tail", "vss"),
+        ("M2", "outp", "inp", "tail", "vss"),
+    ] {
+        split_facts.devices.insert(
+            inst.to_string(),
+            Device {
+                kind: DeviceKind::Mosfet,
+                terminals: [
+                    ("d".into(), d.into()),
+                    ("g".into(), g.into()),
+                    ("s".into(), s.into()),
+                    ("b".into(), b.into()),
+                ]
+                .into_iter()
+                .collect(),
+            },
+        );
+    }
+    let split_parts_src = |right_ep: &str| {
+        format!(
+            r#"layout(
+    interface = interface(
+        ports = [
+            port("outn", between_joins(w1n, a, outer(contact_set(left(pair), "outn")))),
+            port("outp", between_joins(w1p, {right_ep}, b)),
+            port("inn", in_a),
+            port("inp", in_b),
+            port("vdd", top),
+            port("vss", bottom),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                in_a := column("inn", to = "bottom"),
+                a := column("outn", to = "top"),
+                left_end(top, pair, bottom),
+                right_end(top, pair, bottom),
+                b := column("outp", to = "top"),
+                in_b := column("inp", to = "bottom"),
+            ],
+            rows = [
+                top := rail("vdd"),
+                t1 := track(
+                    w1n := wire("outn", a, outer(contacts(left(pair), "outn")), inner(contacts(left(pair), "outn"), -1)),
+                    w1p := wire("outp", inner(contacts(right(pair), "outp"), -1), outer(contacts(right(pair), "outp")), b),
+                ),
+                pair := row("M1 . MF | ME . M2", sd = "up"),
+                t_in := track(
+                    wire("inn", in_a, gate(left(pair), "inn")),
+                    wire("inp", gate(right(pair), "inp"), in_b),
+                ),
+                bottom := rail("vss"),
+            ],
+            symmetry = [
+                mirror_x(nets = {{"outn": "outp", "inn": "inp"}}, columns = {{a: b, in_a: in_b}}),
+            ],
+        ),
+    ],
+)
+"#
+        )
+    };
+    let nested_outer = resolve_text(
+        &split_parts_src(r#"outer(outer(contact_set(right(pair), "outp")))"#),
+        &split_facts,
+    )
+    .expect("nested outer resolves");
+    assert!(
+        nested_outer.unpaired.is_empty(),
+        "outer(S) and outer(outer(S)) must match identically: {:?}",
+        nested_outer.unpaired
+    );
+    let inner_outer = resolve_text(
+        &split_parts_src(r#"inner(outer(contact_set(right(pair), "outp")))"#),
+        &split_facts,
+    )
+    .expect("inner(outer(S)) resolves");
+    assert!(
+        inner_outer.unpaired.is_empty(),
+        "outer(S) and inner(outer(S)) must match identically: {:?}",
+        inner_outer.unpaired
+    );
+}
+
+#[test]
+fn between_joins_rejects_repeated_identical_endpoints_and_child_site_grounds_shields() {
+    use circuit_rust_proto::ledare::module;
+
+    // 1. Repeated identical endpoints (`between_joins(w, a, a)`) are rejected statically.
+    let mut facts = simple_facts(&["outn", "outp", "vdd", "vss"], &[]);
+    if let Some(module::Body::Netlist(nl)) = &mut facts.module.body {
+        nl.nets.push("tail".into());
+    }
+    facts.devices.insert(
+        "M1".into(),
+        Device {
+            kind: DeviceKind::Mosfet,
+            terminals: [
+                ("d".into(), "outn".into()),
+                ("g".into(), "outp".into()),
+                ("s".into(), "tail".into()),
+                ("b".into(), "vss".into()),
+            ]
+            .into_iter()
+            .collect(),
+        },
+    );
+    let dup_end_src = r#"layout(
+    interface = interface(
+        ports = [
+            port("outn", between_joins(w, a, a)),
+            port("outp", g_col),
+            port("vdd", top),
+            port("vss", bottom),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                a := column("outn", to = "top"),
+                left_end(top, r, bottom),
+                right_end(top, r, bottom),
+                g_col := column("outp", to = "bottom"),
+            ],
+            rows = [
+                top := rail("vdd"),
+                t1 := track(w := wire("outn", [contacts(r, "outn"), a])),
+                r := row("M1", sd = "up"),
+                t2 := track(wire("outp", gate(r, "outp"), g_col)),
+                bottom := rail("vss"),
+            ],
+        ),
+    ],
+)
+"#;
+    let errs = resolve_text(dup_end_src, &facts).expect_err("repeated endpoint must be rejected");
+    assert!(
+        errs.iter().any(|m| m.contains("two distinct endpoints")),
+        "expected distinct-endpoints diagnostic, got: {errs:?}"
+    );
+
+    // 2. Authored `site("X3.vss")` (and `contact_set(supply, "vss")`) grounds shield columns
+    //    connected to `X3.vss` through an m2 wire, matching `pass_through(supply)`.
+    let mut shield_facts = simple_facts(&["sig", "vss"], &[("X3", &[("vss", "vss")])]);
+    shield_facts.ports.get_mut("vss").unwrap().role = Role::Ground;
+    shield_facts.devices.insert(
+        "M1".into(),
+        Device {
+            kind: DeviceKind::Mosfet,
+            terminals: [
+                ("d".into(), "sig".into()),
+                ("g".into(), "sig".into()),
+                ("s".into(), "vss".into()),
+                ("b".into(), "vss".into()),
+            ]
+            .into_iter()
+            .collect(),
+        },
+    );
+    shield_facts.devices.insert(
+        "X3".into(),
+        Device {
+            kind: DeviceKind::Instance,
+            terminals: [("vss".into(), "vss".into())].into_iter().collect(),
+        },
+    );
+    let shield_doc = |vss_export: &str, extra_col: &str| {
+        format!(
+            r#"layout(
+    interface = interface(
+        ports = [
+            port("sig", s_col),
+            {vss_export}
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                sh_l := column("vss", to = "top"),
+                s_col := column("sig", to = "top"),
+                sh_r := column("vss", to = "top"),
+                {extra_col}
+                left_end(r, supply),
+                right_end(r, supply),
+            ],
+            rows = [
+                t_sig := track(wire("sig", s_col, contacts(r, "sig"))),
+                r := row("M1", sd = "up"),
+                t_gnd := track(wire("vss", sh_l, sh_r, contacts(supply, "vss"))),
+                supply := cells("X3"),
+            ],
+        ),
+    ],
+    statements = [
+        shield("sig", by = "vss"),
+    ],
+)
+"#
+        )
+    };
+    resolve_text(
+        &shield_doc(r#"port("vss", site("X3.vss")),"#, ""),
+        &shield_facts,
+    )
+    .unwrap_or_else(|e| panic!("site(\"X3.vss\") must ground shields: {e:?}"));
+    resolve_text(
+        &shield_doc(r#"port("vss", contact_set(supply, "vss")),"#, ""),
+        &shield_facts,
+    )
+    .unwrap_or_else(|e| panic!("contact_set(supply, \"vss\") must ground shields: {e:?}"));
+    let ungrounded = resolve_text(
+        &shield_doc(
+            r#"port("vss", other_vss),"#,
+            r#"other_vss := column("vss", to = "bottom"),"#,
+        ),
+        &shield_facts,
+    )
+    .expect_err("unconnected vss column must leave shield columns ungrounded");
+    assert!(
+        ungrounded
+            .iter()
+            .any(|m| m.contains("rail") || m.contains("pin") || m.contains("shield")),
+        "expected ungrounded shield diagnostic, got: {ungrounded:?}"
+    );
 }

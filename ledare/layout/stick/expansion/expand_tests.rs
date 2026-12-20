@@ -9921,3 +9921,254 @@ fn stick_align_lines_allows_midline_across_exact_gaps_and_rejects_free_gaps() {
         );
     }
 }
+
+#[test]
+fn between_joins_repeated_bracketed_endpoint_is_refused_and_distinct_bracketed_pair_succeeds() {
+    let make_doc = |mid_expr: &str| {
+        format!(
+            r#"layout(
+    interface = interface(
+        ports = [
+            port("bias", p_bias),
+            port("inn", p_inn),
+            port("inp", p_inp),
+            port("mid", {mid_expr}),
+            port("outn", p_outn),
+            port("outp", p_outp),
+            port("vdd", p_vdd),
+            port("vss", ground),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, tail, ground),
+                right_end(pair, tail, ground),
+                p_bias := column("bias", to = ["top", "bottom"]),
+                p_inn := column("inn", to = ["top", "bottom"]),
+                p_inp := column("inp", to = ["top", "bottom"]),
+                p_outn := column("outn", to = ["top", "bottom"]),
+                p_outp := column("outp", to = ["top", "bottom"]),
+                p_vdd := column("vdd", to = ["top", "bottom"]),
+            ],
+            rows = [
+                pair := row(
+                    "M1 M2",
+                    above = [t := track(w := wire("mid", [contacts(chain, "mid"), a, b]))],
+                    sd = "up",
+                ),
+                tail := row("M0", sd = "up"),
+                ground := rail("vss"),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(chain, body),
+                a := column("mid", to = "top"),
+                b := column("mid", to = "top"),
+                right_end(chain, body),
+            ],
+            rows = [
+                chain := resistors("R1 R2", body := rail("vss"), tap = "down", turned = ["R1"]),
+            ],
+        ),
+    ],
+    align = "top",
+)
+"#
+        )
+    };
+    let errs = expanded(&make_doc("between_joins(w, a, a)"))
+        .expect_err("repeated bracketed endpoint `between_joins(w, a, a)` must fail");
+    assert!(
+        errs.iter().any(|m| m.contains("two distinct endpoints")),
+        "expected distinct-endpoints diagnostic, got: {errs:?}"
+    );
+    let ok = expanded(&make_doc("between_joins(w, a, b)"))
+        .unwrap_or_else(|e| panic!("distinct bracketed columns must succeed: {e:?}"));
+    let graph = ok.graph.as_option().expect("graph");
+    assert!(
+        graph
+            .exports
+            .iter()
+            .any(|e| e.net == "mid" && e.segment == "w/chain.R1.b-chain.R2.a"),
+        "expected bracketed piece export, got: {:?}",
+        graph.exports
+    );
+}
+
+#[test]
+fn multi_piece_straight_vertical_strap_supports_subruns_vertical_axis_and_midline() {
+    use expansion_rust_proto::ledare::stick::{authored_access_leaf, authored_line};
+    use physical_interface_rust_proto::ledare::Axis;
+
+    // Three stacked cell rows XS, XV, XW joined vertically by one straight m3 strap `bridge`.
+    let make_doc = |vss_expr: &str, with_midline: bool| {
+        let landmarks = if with_midline {
+            "        landmarks = {\"bridge_x\": midline(bridge)},\n"
+        } else {
+            ""
+        };
+        format!(
+            r#"layout(
+    interface = interface(
+        ports = [
+            port("bias", p_bias),
+            port("inn", p_inn),
+            port("inp", p_inp),
+            port("mid", p_mid),
+            port("outn", p_outn),
+            port("outp", p_outp),
+            port("vdd", p_vdd),
+            port("vss", {vss_expr}),
+        ],
+{landmarks}    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(r_s, r_v, r_w),
+                right_end(r_s, r_v, r_w),
+                p_bias := column("bias", to = ["top", "bottom"]),
+                p_inn := column("inn", to = ["top", "bottom"]),
+                p_inp := column("inp", to = ["top", "bottom"]),
+                p_mid := column("mid", to = ["top", "bottom"]),
+                p_outn := column("outn", to = ["top", "bottom"]),
+                p_outp := column("outp", to = ["top", "bottom"]),
+                p_vdd := column("vdd", to = ["top", "bottom"]),
+            ],
+            rows = [
+                r_s := cells("XS"),
+                r_v := cells("XV"),
+                r_w := cells("XW"),
+            ],
+            straps = [
+                bridge := strap("vss", contacts(r_s, "vss"), contacts(r_v, "vss"), contacts(r_w, "vss"), layer = "m3"),
+            ],
+        ),
+    ],
+)
+"#
+        )
+    };
+
+    // 1. Whole straight multi-piece vertical strap keeps AXIS_VERTICAL and accepts `midline(bridge)`.
+    let whole = expanded(&make_doc("bridge", true)).unwrap_or_else(|e| {
+        panic!("whole multi-piece straight vertical strap must succeed: {e:?}")
+    });
+    let authored = whole.authored_interface.as_option().expect("authored");
+    let vss_port = authored
+        .ports
+        .iter()
+        .find(|p| p.name == "vss")
+        .expect("vss port");
+    let leaf = &vss_port.sites[0].leaves[0];
+    let Some(authored_access_leaf::Kind::Segments(segs)) = &leaf.kind else {
+        panic!("expected Segments leaf, got: {leaf:?}");
+    };
+    assert_eq!(segs.segments.len(), 2, "expected 2 chained vertical pieces");
+    assert_eq!(
+        segs.straight_orientation.as_known(),
+        Some(Axis::AXIS_VERTICAL),
+        "straight multi-piece vertical strap must keep AXIS_VERTICAL"
+    );
+    assert_eq!(authored.landmarks.len(), 1);
+    assert_eq!(
+        authored.landmarks[0]
+            .line
+            .as_option()
+            .and_then(|l| l.axis.as_known()),
+        Some(Axis::AXIS_VERTICAL),
+        "midline(bridge) must resolve to AXIS_VERTICAL"
+    );
+    assert!(matches!(
+        authored.landmarks[0]
+            .line
+            .as_option()
+            .and_then(|l| l.kind.as_ref()),
+        Some(authored_line::Kind::Single(_))
+    ));
+    let graph = whole.graph.as_option().expect("graph");
+    let vss_exports: Vec<_> = graph.exports.iter().filter(|e| e.net == "vss").collect();
+    assert_eq!(vss_exports.len(), 1);
+    assert_eq!(vss_exports[0].parts.len(), 1);
+
+    // 2. `between_joins(bridge, contact_set(r_s, "vss"), contact_set(r_w, "vss"))` selects
+    //    both chained vertical pieces across the intermediate row `r_v`.
+    let subrun = expanded(&make_doc(
+        r#"between_joins(bridge, contact_set(r_s, "vss"), contact_set(r_w, "vss"))"#,
+        false,
+    ))
+    .unwrap_or_else(|e| panic!("vertical strap multi-link between_joins must succeed: {e:?}"));
+    let sub_authored = subrun.authored_interface.as_option().expect("authored");
+    let sub_vss = sub_authored
+        .ports
+        .iter()
+        .find(|p| p.name == "vss")
+        .expect("vss port");
+    let Some(authored_access_leaf::Kind::Segments(sub_segs)) = &sub_vss.sites[0].leaves[0].kind
+    else {
+        panic!("expected Segments leaf");
+    };
+    assert_eq!(sub_segs.segments.len(), 2);
+    assert_eq!(
+        sub_segs.straight_orientation.as_known(),
+        Some(Axis::AXIS_VERTICAL)
+    );
+}
+
+#[test]
+fn authored_child_site_exports_participate_in_unpaired_symmetry_checks() {
+    // Equivalent to `cells_passed_within.stk`, written with explicit `interface` child-site
+    // exports instead of `pass_through`: `mirror_x` within [lone, other] must list the
+    // unpaired child pins instead of failing with a fatal "mirror_x pairs no node" refusal.
+    let doc = r#"layout(
+    interface = interface(
+        ports = [
+            port("inp", site("X7.p")),
+            port("inn", site("X7.q")),
+            port("outp", site("X9.l")),
+            port("outn", site("X9.r")),
+            port("bias", site("XT.c")),
+            port("mid", p_mid),
+            port("vdd", p_vdd),
+            port("vss", p_vss),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(lone, other, axis),
+                right_end(lone, other, axis),
+                p_mid := column("mid", to = ["top", "bottom"]),
+                p_vdd := column("vdd", to = ["top", "bottom"]),
+                p_vss := column("vss", to = ["top", "bottom"]),
+            ],
+            rows = [
+                lone := cells("X7"),
+                other := cells("X9"),
+                axis := cells("XT"),
+            ],
+            symmetry = [
+                mirror_x(nets = {"inp": "inn", "outp": "outn"}, within = [lone, other]),
+            ],
+        ),
+    ],
+)
+"#;
+    let out = expanded(doc).unwrap_or_else(|e| {
+        panic!(
+            "authored child-site exports must list unpaired pins, not refuse idle mirror_x: {e:?}"
+        )
+    });
+    assert!(
+        !out.unpaired.is_empty(),
+        "expected unpaired child-site pins listed for mirror_x, got empty"
+    );
+    assert!(
+        out.unpaired
+            .iter()
+            .any(|u| u.contact.contains("X7.") || u.contact.contains("X9.")),
+        "expected unpaired pins from X7/X9, got: {:?}",
+        out.unpaired
+    );
+}

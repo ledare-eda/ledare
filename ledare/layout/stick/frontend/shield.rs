@@ -451,6 +451,66 @@ fn grounded(ix: &Index, by: &str) -> BTreeSet<Id> {
             }
         }
     }
+    if let Some(iface) = &v.interface {
+        fn collect_child_roots(
+            ix: &Index,
+            expr: &crate::variant::AccessExpr,
+            roots: &mut BTreeSet<Node>,
+        ) {
+            use crate::variant::AccessExpr;
+            let v = ix.variant;
+            match expr {
+                AccessExpr::Site { pin, .. } => {
+                    for (index, thing) in v.things.iter().enumerate() {
+                        let Def::Cells(cells) = &thing.def else {
+                            continue;
+                        };
+                        let id = Id(index as u32);
+                        let in_left = cells.pattern.left.iter().any(|d| d == &pin.device);
+                        let in_right = cells
+                            .pattern
+                            .right
+                            .as_ref()
+                            .is_some_and(|r| r.iter().any(|d| d == &pin.device));
+                        if in_left || in_right {
+                            let half = if cells.pattern.right.is_none() {
+                                None
+                            } else if in_left && !in_right {
+                                Some(Half::Left)
+                            } else if in_right && !in_left {
+                                Some(Half::Right)
+                            } else {
+                                None
+                            };
+                            roots.extend(sets(ix, Of { band: id, half }, false));
+                        }
+                    }
+                }
+                AccessExpr::ContactSet(set) => {
+                    roots.extend(sets(ix, set.of, false));
+                }
+                AccessExpr::Union { items, .. } => {
+                    for item in items {
+                        collect_child_roots(ix, item, roots);
+                    }
+                }
+                _ => {}
+            }
+        }
+        for port in &iface.ports {
+            if port.name != by {
+                continue;
+            }
+            match &port.body {
+                crate::variant::PortBody::Single(expr) => collect_child_roots(ix, expr, &mut roots),
+                crate::variant::PortBody::Sites { sites, .. } => {
+                    for site in sites {
+                        collect_child_roots(ix, &site.access, &mut roots);
+                    }
+                }
+            }
+        }
+    }
     let mut reached = roots.clone();
     let mut stack: Vec<Node> = roots.into_iter().collect();
     while let Some(node) = stack.pop() {

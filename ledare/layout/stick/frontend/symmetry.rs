@@ -746,6 +746,96 @@ fn site_selections_overlap(a: &SiteSelection<'_>, b: &SiteSelection<'_>) -> bool
     }
 }
 
+/// One symbolic endpoint of a slice of an ordered contact list of length `N`,
+/// measured either from the inner end (`Inner(k) = k`) or from the outer end
+/// (`Outer(k) = N - k`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PartBound {
+    Inner(i128),
+    Outer(i128),
+}
+
+impl PartBound {
+    /// Strict ordering for every valid list length `N` strictly larger than
+    /// the combined inner and outer offsets.
+    fn lt_asymptotic(self, other: Self) -> bool {
+        match (self, other) {
+            (PartBound::Inner(a), PartBound::Inner(b)) => a < b,
+            (PartBound::Inner(_), PartBound::Outer(_)) => true,
+            (PartBound::Outer(_), PartBound::Inner(_)) => false,
+            (PartBound::Outer(a), PartBound::Outer(b)) => a > b,
+        }
+    }
+
+    fn shift_toward_outer(self, delta: i128) -> Self {
+        match self {
+            PartBound::Inner(k) => PartBound::Inner(k + delta),
+            PartBound::Outer(k) => PartBound::Outer(k - delta),
+        }
+    }
+
+    fn shift_toward_inner(self, delta: i128) -> Self {
+        match self {
+            PartBound::Inner(k) => PartBound::Inner(k - delta),
+            PartBound::Outer(k) => PartBound::Outer(k + delta),
+        }
+    }
+}
+
+/// Evaluates nested `inner`/`outer` [`Part`] operations into the symbolic
+/// half-open slice `[lo, hi)` they select from a list of contacts, or `None`
+/// if the composition is provably empty/invalid.
+fn eval_part_slice(parts: &[Part]) -> Option<(PartBound, PartBound)> {
+    let mut lo = PartBound::Inner(0);
+    let mut hi = PartBound::Outer(0);
+    for part in parts {
+        let n = i128::from(part.n);
+        if n == 0 {
+            return None;
+        }
+        match (part.end, n > 0) {
+            (PartEnd::Inner, true) => {
+                let next_hi = lo.shift_toward_outer(n);
+                if hi.lt_asymptotic(next_hi) {
+                    return None;
+                }
+                hi = next_hi;
+            }
+            (PartEnd::Outer, true) => {
+                let next_lo = hi.shift_toward_inner(n);
+                if next_lo.lt_asymptotic(lo) {
+                    return None;
+                }
+                lo = next_lo;
+            }
+            (PartEnd::Inner, false) => {
+                let next_hi = hi.shift_toward_inner(-n);
+                if !lo.lt_asymptotic(next_hi) {
+                    return None;
+                }
+                hi = next_hi;
+            }
+            (PartEnd::Outer, false) => {
+                let next_lo = lo.shift_toward_outer(-n);
+                if !next_lo.lt_asymptotic(hi) {
+                    return None;
+                }
+                lo = next_lo;
+            }
+        }
+    }
+    lo.lt_asymptotic(hi).then_some((lo, hi))
+}
+
+/// Whether two `inner`/`outer` part chains can select a common contact,
+/// normalizing equivalent nestings such as `outer(S)` and `outer(outer(S))`.
+fn parts_overlap(a: &[Part], b: &[Part]) -> bool {
+    let (Some((lo_a, hi_a)), Some((lo_b, hi_b))) = (eval_part_slice(a), eval_part_slice(b)) else {
+        return false;
+    };
+    lo_a.lt_asymptotic(hi_b) && lo_b.lt_asymptotic(hi_a)
+}
+
 /// Whether a written `contacts(...)` / `gate(...)` join on a wire or strap
 /// resolves to any contact selected by a `between_joins` `contact_set(...)` or
 /// `gate(...)` endpoint, comparing resolved contact identities and canonical
@@ -766,9 +856,7 @@ fn contact_selector_matches(
     if join_of.band != ep_of.band || join_net != ep_net {
         return false;
     }
-    let jw = words(join_parts);
-    let ew = words(ep_parts);
-    if !jw.is_empty() && !ew.is_empty() && jw != ew {
+    if !parts_overlap(join_parts, ep_parts) {
         return false;
     }
     let join_devs =
