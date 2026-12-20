@@ -4147,6 +4147,7 @@ fn judge_step_4_pool_checks_inheritance_all_rules_and_tree() {
     use exceptions_rust_proto::ledare::{
         CheckExceptions, EffectiveEstimateOverride, EffectiveInputs, EffectiveTransientFigure,
         EstimateReasons, ExtractedEstimateFigure, ExtractedEstimateOverride, ExtractedItem,
+        ExtractedTransientFigure, TransientFigures,
     };
     use high_voltage_well_rule_rust_proto::ledare::HighVoltageWellRule;
     use high_voltage_wells_report_rust_proto::ledare::{
@@ -4639,7 +4640,10 @@ fn judge_step_4_pool_checks_inheritance_all_rules_and_tree() {
             declared: vec!["the activity act".into()],
             device_count: 1,
             activities: vec!["act".into()],
-            transients: vec![vf("MN: V_DS", "MN", "V_DS", "", 2.2, 1.95, Some(0.05), "")],
+            transients: vec![
+                vf("MN: V_DS", "MN", "V_DS", "", 2.2, 1.95, Some(0.05), ""),
+                vf("MN: V_GS", "MN", "V_GS", "", 2.0, 1.95, Some(0.02), ""),
+            ],
             ..Default::default()
         },
     );
@@ -4679,7 +4683,7 @@ fn judge_step_4_pool_checks_inheritance_all_rules_and_tree() {
         None,
         None,
     );
-    assert_eq!(status, 1, "longer duration past DC must fail:\n{stdout}");
+    assert_eq!(status, 1, "higher duty must fail:\n{stdout}");
     assert!(
         stdout.contains("worse than `//b:child`'s own sign-off"),
         "stdout={stdout}"
@@ -4737,6 +4741,82 @@ fn judge_step_4_pool_checks_inheritance_all_rules_and_tree() {
         status, 1,
         "mismatched transient_figure must fail:\n{stdout}"
     );
+
+    // Both use the same figure. The child covers the highest peak even
+    // over a longer parent period. Only the parent's high duty needs listing.
+    let figures = ws.write_proto(
+        "_main/core_figures.binpb",
+        &TransientFigures {
+            figures: vec![ExtractedTransientFigure {
+                device_class: "core".into(),
+                peak: 1.05,
+                duty: 0.05,
+                why: "brief excursions".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let mut transients = vec![
+        vf(
+            "X1/MN: V_DS",
+            "X1/MN",
+            "V_DS",
+            "",
+            2.2,
+            1.95,
+            Some(0.05),
+            "X1",
+        ),
+        vf("M2: V_DS", "M2", "V_DS", "", 2.0, 1.95, Some(0.08), ""),
+        vf("M2: V_GS", "M2", "V_GS", "", 2.0, 1.95, Some(0.02), ""),
+    ];
+    for finding in &mut transients {
+        finding.past.get_or_insert_default().seconds *= 3.0;
+    }
+    let mixed = ws.write_proto(
+        "_main/parent_mixed.binpb",
+        &VoltagesReport {
+            cell: "parent".into(),
+            pdk: "toy".into(),
+            declared: vec!["the activity act".into()],
+            device_count: 2,
+            supply_v: 1.95,
+            activities: vec!["act".into()],
+            transients,
+            ..Default::default()
+        },
+    );
+    let (status, stdout, stderr) = ws.run_judge(
+        &[
+            format!("--pdk-list={list_v}"),
+            "--block=//b:parent".into(),
+            format!("--self-inputs={child_tf_inputs}"),
+            format!("--child-inputs=c1|//b:child|{child_tf_inputs}"),
+            "--entry=voltages".into(),
+            format!("--report={mixed}"),
+            format!("--transient-figures={figures}"),
+            format!("--signoff-report={parent_signoff}"),
+            format!("--child-report=c1|{child_v_trans}"),
+        ],
+        None,
+        None,
+    );
+    assert_eq!(status, 1, "{stdout}\n{stderr}");
+    assert_eq!(stdout.matches("item { name:").count(), 1, "{stdout}");
+    assert!(stdout.contains("item { name: \"M2: V_DS\""), "{stdout}");
+    assert!(
+        stdout.contains("Changing the core figure stops inheritance"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains(
+            "3 items over DC, 2 beyond the stated figure, 1 inherited, 1 left for the parent"
+        ),
+        "{stdout}"
+    );
+    assert!(stdout.contains("peak: 1.14"), "{stdout}");
+    assert!(stdout.contains("duty: 0.09"), "{stdout}");
 
     // Named override: child passes under 2.5 V -> no baseline; both fail under 2.0 V -> inherits!
     let est_meta = EstimatedFigure {

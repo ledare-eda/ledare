@@ -8683,11 +8683,16 @@ solely for the cooler lifetime check):
     the finding's `estimate` and `transient_figure` (for overshoot transients),
     confirming the child's raw finding still fails under the child's own
     `EffectiveInputs`, and requiring zero-tolerance `<=` on peak voltage, ratio,
-    `beyond_v`, and `past` (`fraction` and `seconds`) simultaneously. Transient
-    findings judged against an overridden `own_figure` fail closed (never
-    inherit) because `past` duration is measured against the raw limit rather
-    than the overridden figure, and `(parent.past == None, child.past == Some)`
-    likewise fails closed.
+    `beyond_v`, and `past.fraction` simultaneously. Both `past` fields must be
+    finite. The check maximizes duty across activities and conditions. The
+    seconds it reports sum excursions in that selected period. They measure
+    neither the longest pulse nor an independent maximum, and repeating a
+    waveform in a longer period increases the sum at unchanged duty. Only the
+    fraction enters the comparison, as it does for the transient figure.
+    Transient findings judged against an overridden `own_figure` fail closed
+    (never inherit) because `past` duration is measured against the raw limit
+    rather than the overridden figure, and
+    `(parent.past == None, child.past == Some)` likewise fails closed.
   - `hot_carriers`: matches per failing `HotCarrierFinding` (`V_DS`,
     `bidirectional`, `aging_critical`), requiring `aging_critical_from_child`
     for `aging_critical`, matching `EffectiveInputs` on all `report.estimated`
@@ -8738,10 +8743,18 @@ solely for the cooler lifetime check):
   *Rejected:* putting pool inheritance inside `answers_reading::inheritance`
   (would pull `:configs_rust` into `reading_program_rust`, breaking
   `reading_signoff_crates_test`); matching `voltages` transients on peak alone
-  (misses longer duty or duration past the DC figure); inheriting unstated
+  (misses a larger fraction of a period past the DC figure); inheriting unstated
   forward-biased junctions or `diode_bias` shortfalls (neither can be accepted
   by a listing); removing `--listed-child` from `children.py` (still needed for
   the cooler lifetime exemption on `electromigration_opt_out.binpb`).
+
+**Pool checks show the difference that prevented inheritance or exceeded an
+exception's bound.** The failure names the component and compares parent and
+child at the same precision, increasing it until the values differ. An `at_most`
+refusal preserves the bound the author gave. Fixed summary precision could put
+equal numbers on either side of a strict comparison. The extra digits explain
+the decision without adding a tolerance that could accumulate through the
+hierarchy or changing suggested bounds.
 
 **Shortfalls are listed by PDK, net and layer, `vdd: m3`, with the worst ratio
 accepted; a target whose block has nothing to read names the check in
@@ -9130,14 +9143,19 @@ class name, on a peak not above 1 or a duty not strictly between 0 and 1, on a
 blank or multi-line `why`, or on a duplicate `(target, pdk, device_class)`.
 Because `exceptions_extract` reads no PDK descriptors, an unknown device class
 name continues to be refused by the voltage test against the report. Where the
-test fails, it prints the least figure for each class that would hold every one
-of its items over its DC figure, those that the block's figure meets among them,
-but those that an override of an estimate holds, which no such figure would, a
-peak as an `at_most` stands two tolerances above the worst ratio and a duty a
-point of a period above the longest time past, rounded up to a whole percent, a
-point above how far holding the logic blocks' items to three tolerances in place
-of one moved their times past (commit ca077a802), or, where that duty reaches a
-whole period, that no figure holds them. *Rejected:*
+test fails, it suggests listings from the parent's remaining findings alone. For
+a class with remaining overshoots it also reports a figure covering all eligible
+items over DC, including inherited findings and those the stated figure meets.
+An override of an estimate still excludes the items it holds. Changing the
+figure breaks agreement with children using the original one, so a figure
+calculated from the remaining findings alone can leave a newly parent-owned peak
+or duty uncovered. The message separates the count over DC from those beyond the
+stated figure and identifies the inherited share. The peak stands two tolerances
+above the worst ratio as an `at_most` does and the duty a point of a period
+above the longest time past, rounded up to a whole percent, a point above how
+far holding the logic blocks' items to three tolerances in place of one moved
+their times past (commit ca077a802), or, where that duty reaches a whole period,
+that no figure holds them. *Rejected:*
 
 - a figure in `known_violation` for `voltages`, "core: transients" (an entry is
   an accepted shortfall, which rates the line Not OK);

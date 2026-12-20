@@ -551,11 +551,10 @@ pub fn known_problems_with_section(
                 .get(listed)
                 .map(String::as_str)
                 .unwrap_or_default();
+            let (measured_ratio, accepted_ratio) = pool_reading::ratio_and_pin(it.ratio, pin, 3);
             problems.push(format!(
-                "{listed} is {} of its figure, more than the {} that {list_name} accepts: \
+                "{listed} is {measured_ratio} of its figure, more than the {accepted_ratio} that {list_name} accepts: \
                  {}{worse}",
-                format_general(it.ratio, 3),
-                format_g(pin),
                 describe(device, it)
             ));
         }

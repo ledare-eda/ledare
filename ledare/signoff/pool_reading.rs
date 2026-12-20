@@ -76,6 +76,31 @@ pub type CheckSection<'a> = dyn Fn(&str) -> Section + 'a;
 /// for the block's author to fill in, as `<target>` and `<why>`.
 pub const AT_MOST_PLACEHOLDER: &str = "<at_most>";
 
+/// Show the digits that distinguish two measurements. At 17 significant
+/// digits every finite double round-trips. Compare at the same precision
+/// so rounding cannot reverse the order.
+pub fn comparison(a: f64, b: f64, digits: usize) -> (String, String) {
+    let mut precision = digits;
+    loop {
+        let left = python_format::format_general(a, precision);
+        let right = python_format::format_general(b, precision);
+        if left != right || a == b || precision >= 17 {
+            return (left, right);
+        }
+        precision += 1;
+    }
+}
+
+/// Keep the author's bound exact even when the ratio is far above it.
+pub fn ratio_and_pin(ratio: f64, pin: f64, digits: usize) -> (String, String) {
+    let (value, bound) = comparison(ratio, pin, digits);
+    if bound.parse::<f64>() == Ok(pin) {
+        (value, bound)
+    } else {
+        (value, ledare_literals::float(pin))
+    }
+}
+
 /// The `at_most` of an entry that accepts a finding of a check that holds a
 /// figure, of its `ratio`, as the exceptions file writes it: the ratio
 /// rounded up to two decimals, so that the entry that a block pastes accepts
@@ -191,7 +216,7 @@ pub struct InheritanceNotes {
     /// were inherited from verified direct children.
     pub inherited_items: BTreeMap<String, Vec<String>>,
     /// Map `item -> formatted suffix` (e.g.
-    /// `" (worse than \`//b:child\`'s own sign-off, which measures ...)"`)
+    /// `" (worse than \`//b:child\`'s own sign-off, ...)"`)
     /// appended to unlisted or beyond-pin failure messages.
     pub worse_than_child: BTreeMap<String, String>,
 }
