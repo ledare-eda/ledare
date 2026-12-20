@@ -313,6 +313,12 @@ message DrawingBindings {
   // actions to subcell `DrawingBindings`. Must be empty in merged/validated
   // `DrawingBindings`.
   repeated FlattenedSubcell flattened_subcells = 11;
+  // Sorted unique cell-0 pin indices copied from a checked child outside every
+  // declared site (or recursively copied from a flattened subcell's
+  // unattributed pin). Retained explicitly by pin index so private subcell
+  // flattening never invents subcell-owned site attribution even when local
+  // routing or via pads overlap the copied pin.
+  repeated uint32 unattributed_copied_pins = 12;
 }
 
 message FlattenedSubcell {

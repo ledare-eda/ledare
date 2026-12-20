@@ -167,6 +167,7 @@ pub struct DrawingProvenance {
     pub forwarded_copies: Vec<ForwardedCopy>,
     pub finishing_provenance: Vec<FinishingProvenance>,
     pub flattened_subcells: Vec<FlattenedSubcell>,
+    pub unattributed_copied_pins: Vec<u32>,
     /// Transformed extraction points preserved for forwarded child pins during
     /// `pass_pin`, keyed by full origin identity
     /// `(pin_index, instance, child_port, child_site_key)`.
@@ -446,6 +447,10 @@ impl DrawingProvenance {
             is_via_pad: false,
             ..Default::default()
         });
+        if sites.is_empty() {
+            self.unattributed_copied_pins.push(pin_index);
+            return;
+        }
         for site in sites {
             let region_proto = site
                 .region
@@ -668,6 +673,9 @@ impl DrawingProvenance {
         pdk: &str,
         cell: &Geometry,
     ) -> DrawingBindings {
+        let mut unattributed_copied_pins = self.unattributed_copied_pins.clone();
+        unattributed_copied_pins.sort_unstable();
+        unattributed_copied_pins.dedup();
         DrawingBindings {
             format_version: FORMAT_VERSION,
             identity: MessageField::some(InterfaceIdentity {
@@ -684,6 +692,7 @@ impl DrawingProvenance {
             finishing_provenance: self.finishing_provenance.clone(),
             site_backings: self.build_site_backings(cell),
             flattened_subcells: self.flattened_subcells.clone(),
+            unattributed_copied_pins,
             ..Default::default()
         }
     }

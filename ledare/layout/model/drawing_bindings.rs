@@ -18,9 +18,9 @@ use cell_rust_proto::ledare::{Geometry, Library, Rect as ProtoRect, Shape, cell}
 use cell_tree::Tree;
 use geometry::{Rect, Transform};
 use physical_interface_rust_proto::ledare::{
-    Axis, ContributionKind, DrawingBindings, ExtractionPoint, FinishingProvenance,
-    FlattenedSubcell, ForwardedCopy, LayerOwnership, PhysicalInterface, PlacedInstanceBinding,
-    RunContribution, SiteBacking, SiteOrigin, SourceHandle, TerminalPiece,
+    Axis, DrawingBindings, ExtractionPoint, FinishingProvenance, FlattenedSubcell, ForwardedCopy,
+    LayerOwnership, PhysicalInterface, PlacedInstanceBinding, RunContribution, SiteBacking,
+    SiteOrigin, SourceHandle, TerminalPiece,
 };
 
 use crate::region::Region;
@@ -768,11 +768,27 @@ pub fn merge_flattened_subcell(
     // Expand caller `ForwardedCopy` placeholders targeting `flat.instance`
     // so schematic child origins, named sites, clipped regions, and
     // transformed extraction points survive private subcell boundaries.
+    let sub_unattributed: HashSet<u32> = sub_bindings
+        .unattributed_copied_pins
+        .iter()
+        .copied()
+        .collect();
     let existing = std::mem::take(&mut target.forwarded_copies);
     let mut updated: Vec<ForwardedCopy> = Vec::with_capacity(existing.len());
     for fwd in existing {
         if fwd.instance != path {
             updated.push(fwd);
+            continue;
+        }
+        if let Some(target_pin_idx) = fwd.child_pin_index
+            && sub_unattributed.contains(&target_pin_idx)
+        {
+            // This parent pin copied a subcell pin that was itself copied from
+            // a checked child outside every declared site. Propagate its
+            // unattributed status by pin index without fabricating a
+            // subcell-owned `ForwardedCopy` attribution, even when local wires
+            // or via pads overlapped that pin inside the subcell.
+            target.unattributed_copied_pins.push(fwd.pin_index);
             continue;
         }
         let fwd_region = forwarded_copy_region(&fwd);
@@ -857,23 +873,10 @@ pub fn merge_flattened_subcell(
             ));
         }
 
-        let mut skipped_unattributed_child_copy = false;
         if expanded.is_empty() {
             // Subcell drew this pin natively (not forwarded from a child):
             // expand against `sub_bindings.site_backings` restricted to
-            // `child_pin_index`. Skip backings whose contributions are
-            // exclusively `CONTRIBUTION_FORWARDED_COPY` (pins the subcell
-            // copied from a checked child outside that child's declared sites)
-            // so private flattening never invents a subcell-owned site
-            // attribution for them.
-            let forwarded_contrib_ids: HashSet<&str> = sub_bindings
-                .run_contributions
-                .iter()
-                .filter(|rc| {
-                    rc.kind == EnumValue::from(ContributionKind::CONTRIBUTION_FORWARDED_COPY)
-                })
-                .map(|rc| rc.contribution_id.as_str())
-                .collect();
+            // `child_pin_index`.
             for sb in &sub_bindings.site_backings {
                 if sb.port != fwd.child_port {
                     continue;
@@ -890,15 +893,6 @@ pub fn merge_flattened_subcell(
                 } else if !sb.extraction_points.is_empty()
                     && !sb.extraction_points.iter().any(|ep| ep.layer == fwd.layer)
                 {
-                    continue;
-                }
-                if !sb.contribution_ids.is_empty()
-                    && sb
-                        .contribution_ids
-                        .iter()
-                        .all(|id| forwarded_contrib_ids.contains(id.as_str()))
-                {
-                    skipped_unattributed_child_copy = true;
                     continue;
                 }
                 let sb_region = site_backing_region(sb, sub_bindings, &fwd.layer);
@@ -961,9 +955,6 @@ pub fn merge_flattened_subcell(
         }
 
         if expanded.is_empty() {
-            if skipped_unattributed_child_copy {
-                continue;
-            }
             // Subcell bindings had no matching `SiteBacking` (e.g. minimal
             // synthetic fixture); preserve the placeholder and transform its
             // local interior point.
@@ -1016,6 +1007,8 @@ pub fn merge_flattened_subcell(
         }
     }
     target.forwarded_copies = updated;
+    target.unattributed_copied_pins.sort_unstable();
+    target.unattributed_copied_pins.dedup();
 
     Ok(())
 }
