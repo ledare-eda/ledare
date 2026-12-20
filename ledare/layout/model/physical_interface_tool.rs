@@ -744,19 +744,70 @@ fn check_local_guarantees(
         .map(|l| (l.name.as_str(), (l.axis.to_i32(), l.coordinate_quarter_nm)))
         .collect();
 
+    let drawn_abut: BTreeSet<i32> = geometry.abutting.iter().map(|e| e.to_i32()).collect();
+    let published_abut: BTreeSet<i32> = iface
+        .guarantees
+        .iter()
+        .filter_map(|g| match &g.kind {
+            Some(guarantee::Kind::Abutment(abut)) => Some(abut.edges.iter().map(|e| e.to_i32())),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    let edge_label = |code: i32| -> String {
+        match EnumValue::<port::Edge>::from(code).as_known() {
+            Some(port::Edge::TOP) => "\"top\"".to_string(),
+            Some(port::Edge::BOTTOM) => "\"bottom\"".to_string(),
+            Some(port::Edge::LEFT) => "\"left\"".to_string(),
+            Some(port::Edge::RIGHT) => "\"right\"".to_string(),
+            _ => format!("{code}"),
+        }
+    };
+    let mut saw_abut_guarantee = false;
+
     for (idx, g) in iface.guarantees.iter().enumerate() {
         match &g.kind {
             Some(guarantee::Kind::Abutment(abut)) => {
-                let drawn: Vec<i32> = geometry.abutting.iter().map(|e| e.to_i32()).collect();
-                let missing: Vec<i32> = abut
+                saw_abut_guarantee = true;
+                let missing: Vec<String> = abut
                     .edges
                     .iter()
                     .map(|e| e.to_i32())
-                    .filter(|e| !drawn.contains(e))
+                    .filter(|e| !drawn_abut.contains(e))
+                    .map(edge_label)
                     .collect();
-                let passed = missing.is_empty();
+                let extra: Vec<String> = drawn_abut
+                    .iter()
+                    .copied()
+                    .filter(|e| !published_abut.contains(e))
+                    .map(edge_label)
+                    .collect();
+                let passed = missing.is_empty() && extra.is_empty();
                 if !passed {
                     all_ok = false;
+                }
+                let mut diags = Vec::new();
+                if !missing.is_empty() {
+                    diags.push(InterfaceDiagnostic {
+                        message: format!(
+                            "declared abutting edges [{}] are not present on drawn cell's \
+                             Geometry.abutting",
+                            missing.join(", ")
+                        ),
+                        rule: "abutment".to_string(),
+                        ..Default::default()
+                    });
+                }
+                if !extra.is_empty() {
+                    diags.push(InterfaceDiagnostic {
+                        message: format!(
+                            "drawn cell's Geometry.abutting includes undeclared sides [{}] not \
+                             published by `abut(...)` in `guarantees`",
+                            extra.join(", ")
+                        ),
+                        rule: "abutment".to_string(),
+                        ..Default::default()
+                    });
                 }
                 entries.push(InterfaceCheckEntry {
                     key: format!("guarantee:abutment:{idx}"),
@@ -766,17 +817,7 @@ fn check_local_guarantees(
                     } else {
                         InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED
                     }),
-                    diagnostics: if passed {
-                        vec![]
-                    } else {
-                        vec![InterfaceDiagnostic {
-                            message: format!(
-                                "declared abutting edges {missing:?} are not present on drawn cell"
-                            ),
-                            rule: "abutment".to_string(),
-                            ..Default::default()
-                        }]
-                    },
+                    diagnostics: diags,
                     ..Default::default()
                 });
             }
@@ -976,6 +1017,25 @@ fn check_local_guarantees(
                 all_ok = false;
             }
         }
+    }
+    if !saw_abut_guarantee && !drawn_abut.is_empty() {
+        let extra: Vec<String> = drawn_abut.iter().copied().map(edge_label).collect();
+        all_ok = false;
+        entries.push(InterfaceCheckEntry {
+            key: "guarantee:abutment:drawn_mismatch".to_string(),
+            kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_GUARANTEE),
+            status: EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
+            diagnostics: vec![InterfaceDiagnostic {
+                message: format!(
+                    "drawn cell's Geometry.abutting declares sides [{}], but no `abut(...)` \
+                     guarantee is published in `guarantees`",
+                    extra.join(", ")
+                ),
+                rule: "abutment".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
     }
     all_ok
 }

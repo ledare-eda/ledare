@@ -600,6 +600,26 @@ fn guarantee_decl(g: &GuaranteeDecl) -> P {
                 kw.formula("to", to).entry(&g.entry),
             )
         }
+        GuaranteeKind::Reaches {
+            port,
+            to,
+            site,
+            along,
+        } => {
+            let mut kw = Keywords::new().p("to", Some(f(to)));
+            if let Some(site) = site {
+                kw = kw.p("site", Some(string(site)));
+            }
+            if let Some(along) = along {
+                kw = kw.p("along", Some(access_expr(along)));
+            }
+            call("reaches", vec![string(port)], kw.entry(&g.entry))
+        }
+        GuaranteeKind::ReachesGroup { group, to } => call(
+            "reaches_group",
+            vec![string(group)],
+            Keywords::new().p("to", Some(f(to))).entry(&g.entry),
+        ),
     }
 }
 

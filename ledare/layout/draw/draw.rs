@@ -215,7 +215,28 @@ fn main() -> ExitCode {
             }
         };
     }
-    let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+    let checked_abutment = if expanded
+        .authored_interface
+        .as_option()
+        .is_some_and(|a| a.explicit_interface)
+    {
+        match draw_finishing::pre_relax_bbox(&mut drawing, &mut inputs) {
+            Ok(Some(pre_bbox)) => Some(draw_authored_interface::checked_abutment_policy(
+                &drawing,
+                &expanded,
+                &lowered.drawn,
+                pre_bbox,
+            )),
+            Ok(None) => Some(draw_finishing::CheckedAbutment::default()),
+            Err(failure) => {
+                return failed(&arguments, Stage::FINISH, failure);
+            }
+        }
+    } else {
+        None
+    };
+    let (checked, failure) =
+        draw_finishing::checked_with_abutment(&mut drawing, &mut inputs, checked_abutment);
     // A step's failure, of the class that the Python raised a refusal as
     // where it wasn't LayoutError itself.
     let failure = failure.map(|failure| Refusal {

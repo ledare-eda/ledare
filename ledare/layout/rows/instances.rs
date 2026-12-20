@@ -513,16 +513,16 @@ pub struct Part {
 /// CDAC's top-plate column 280 nm wide and its pin to 310 nm. So the
 /// metal that the meet joins is all of the pin's conductor on its layer,
 /// whose notches the meet's own check finds ([`seam`]).
-fn pin_metal(cell: &Placed, pins: &[(Shape, BTreeSet<usize>)]) -> Vec<BTreeSet<usize>> {
+fn pin_metal(cell: &Placed, pins: &[(Shape, Vec<Rect>, BTreeSet<usize>)]) -> Vec<BTreeSet<usize>> {
     let mut found = vec![BTreeSet::new(); cell.shapes.len()];
-    for (p, at) in pins {
+    for (p, seeds, at) in pins {
         let on: Vec<usize> = (0..cell.shapes.len())
             .filter(|&i| cell.shapes[i].layer == p.layer && cell.shapes[i].net == p.net)
             .collect();
         let rects: Vec<Rect> = on.iter().map(|&i| cell.shapes[i].rect).collect();
         let piece = stacking::pieces(&rects);
         let held: BTreeSet<usize> = (0..on.len())
-            .filter(|&k| rects[k].overlaps(&p.rect))
+            .filter(|&k| seeds.iter().any(|seed| rects[k].overlaps(seed)))
             .map(|k| piece[k])
             .collect();
         for (k, &i) in on.iter().enumerate() {
@@ -875,7 +875,7 @@ fn met_pins(
     cell: &Placed,
     k: usize,
     meets: &[(usize, Vec<PinAt>)],
-) -> Vec<(Shape, BTreeSet<usize>)> {
+) -> Vec<(Shape, Vec<Rect>, BTreeSet<usize>)> {
     let mut found: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
     for (m, pins) in meets {
         for at in pins.iter().filter(|at| at.cell == k) {
@@ -884,7 +884,17 @@ fn met_pins(
     }
     found
         .into_iter()
-        .map(|(pin, at)| (cell.pins[pin].shape.clone(), at))
+        .map(|(pin, at)| {
+            let p = &cell.pins[pin];
+            let seeds = if p.checked_site
+                && let Some(region) = p.site_region.as_ref()
+            {
+                region.rects().to_vec()
+            } else {
+                vec![p.shape.rect]
+            };
+            (p.shape.clone(), seeds, at)
+        })
         .collect()
 }
 
@@ -3072,13 +3082,136 @@ const ONE_PLACE: &str =
 const MIRRORED_HALVES: &str = "a mirrored row's halves move as mirror images, so keep one of \
                                the two statements, or line up pins that stand at mirror places";
 
+fn edge_word(edge: port::Edge) -> &'static str {
+    match edge {
+        port::Edge::TOP => "top",
+        port::Edge::BOTTOM => "bottom",
+        port::Edge::LEFT => "left",
+        port::Edge::RIGHT => "right",
+        port::Edge::EDGE_UNSPECIFIED => "unspecified",
+    }
+}
+
+fn site_occurrence_label(row: &Named<'_>, at: PinAt) -> String {
+    let cell = &row.drawn.cells[at.cell];
+    let pin = &cell.pins[at.pin];
+    if pin.site_key.is_empty() {
+        format!("{}.{}", cell.instance, pin.port)
+    } else {
+        format!("{}.{} (site {:?})", cell.instance, pin.port, pin.site_key)
+    }
+}
+
+/// Resolves the pins of `row` selected by `pins` for a `meet` facing side
+/// `facing` (`port::Edge::BOTTOM` on the upper row, `port::Edge::TOP` on the
+/// lower row):
+/// - Every selected checked site MUST offer `facing` in `site_mating_ends` and
+///   aligns by its designated strip's centre x (`site_designated_rect`, NOT
+///   its full bounding box). Never silently filters out sites lacking `facing`.
+/// - A two-ended site contributes once via its facing end.
+/// - Legacy/unchecked pins continue to align by `pin.shape.rect`.
+/// - Sorts by `(end_centre_x * 2, layer, PinAt)` in exact units and rejects
+///   tied centre x on the same layer when a checked site is involved.
+fn meet_pins_of(
+    row: &Named<'_>,
+    pins: &Pins,
+    facing: port::Edge,
+    meet: &Meet,
+) -> Result<Vec<(PinAt, Rect)>> {
+    let refused = |words: String| Across::Meet(meet).refused(words);
+    let (locations, candidates) = collect_pin_candidates(row, pins);
+    let scope = NamedRowScope { row, pins };
+    let selected =
+        match resolve_pin_site_filter(&candidates, &pins.net, pins.filter.as_ref(), &scope, true) {
+            Ok(selected) => selected,
+            Err(_) => return Ok(Vec::new()),
+        };
+    let mut found: Vec<(PinAt, Rect)> = Vec::with_capacity(selected.len());
+    for idx in selected {
+        let at = locations[idx];
+        let pin = row.drawn.pin(at);
+        if pin.checked_site {
+            let has_facing = pin
+                .site_mating_ends
+                .iter()
+                .any(|e| e.side.as_known() == Some(facing));
+            if !has_facing {
+                let offered: Vec<&str> = pin
+                    .site_mating_ends
+                    .iter()
+                    .filter_map(|e| e.side.as_known().map(edge_word))
+                    .collect();
+                let offered_desc = if offered.is_empty() {
+                    "(has no mating offers)".to_string()
+                } else {
+                    format!("(offers only {:?})", offered)
+                };
+                return Err(refused(format!(
+                    "selected site {} in {} has no mating offer on its facing {:?} side \
+                     {offered_desc}: declare `reaches(...)` / `continuable(...)` on that side or \
+                     narrow the selection with `only_sites`",
+                    site_occurrence_label(row, at),
+                    what_moves(pins),
+                    edge_word(facing)
+                )));
+            }
+            let Some(strip) = pin.site_designated_rect else {
+                return Err(refused(format!(
+                    "selected site {} in {} offers {:?} but has no designated strip rectangle",
+                    site_occurrence_label(row, at),
+                    what_moves(pins),
+                    edge_word(facing)
+                )));
+            };
+            found.push((at, strip));
+        } else {
+            found.push((at, pin.shape.rect));
+        }
+    }
+    found.sort_by_key(|(at, rect)| {
+        let mid2 = i128::from(rect.x0) + i128::from(rect.x1);
+        let layer = row.drawn.pin(*at).shape.layer.clone();
+        (mid2, layer, *at)
+    });
+    for pair in found.windows(2) {
+        let ((at1, r1), (at2, r2)) = (pair[0], pair[1]);
+        let (p1, p2) = (row.drawn.pin(at1), row.drawn.pin(at2));
+        if !(p1.checked_site || p2.checked_site) {
+            continue;
+        }
+        let mid1 = i128::from(r1.x0) + i128::from(r1.x1);
+        let mid2 = i128::from(r2.x0) + i128::from(r2.x1);
+        if mid1 == mid2 && p1.shape.layer == p2.shape.layer {
+            let x_desc = if mid1 % 2 == 0 {
+                format!("{} nm", mid1 / 2)
+            } else {
+                format!("{}.5 nm", mid1 / 2)
+            };
+            return Err(refused(format!(
+                "ambiguous facing ends in {} on layer {:?}: {} and {} share the same offered-end \
+                 centre x = {x_desc}",
+                what_moves(pins),
+                p1.shape.layer,
+                site_occurrence_label(row, at1),
+                site_occurrence_label(row, at2)
+            )));
+        }
+    }
+    Ok(found)
+}
+
 /// The move across, `dx`, that puts the middles of `meet`'s `b` pins, of
 /// `rows[b]`, at the middles of its `a` pins, of `rows[a]`, each pair at
 /// one place, refused where no one move does so on the grid.
 fn meeting(tech: &Tech, rows: &[Named<'_>], a: usize, b: usize, meet: &Meet) -> Result<i64> {
     let refused = |words: String| Across::Meet(meet).refused(words);
-    let theirs = pins_of(&rows[a], &meet.a);
-    let ours = pins_of(&rows[b], &meet.b);
+    let (facing_a, facing_b) = if a < b {
+        (port::Edge::BOTTOM, port::Edge::TOP)
+    } else {
+        (port::Edge::TOP, port::Edge::BOTTOM)
+    };
+    let theirs = meet_pins_of(&rows[a], &meet.a, facing_a, meet)?;
+    let ours = meet_pins_of(&rows[b], &meet.b, facing_b, meet)?;
     if theirs.is_empty() || ours.is_empty() {
         let none = if theirs.is_empty() { &meet.a } else { &meet.b };
         return Err(refused(format!("there are no {}", pins_named(none))));
@@ -3093,7 +3226,7 @@ fn meeting(tech: &Tech, rows: &[Named<'_>], a: usize, b: usize, meet: &Meet) -> 
         )));
     }
     let mut twice: Option<i128> = None;
-    for (x, y) in theirs.iter().zip(&ours) {
+    for ((x, r), (y, t)) in theirs.iter().zip(&ours) {
         let (p, q) = (rows[a].drawn.pin(*x), rows[b].drawn.pin(*y));
         if p.shape.layer != q.shape.layer {
             return Err(refused(format!(
@@ -3105,7 +3238,6 @@ fn meeting(tech: &Tech, rows: &[Named<'_>], a: usize, b: usize, meet: &Meet) -> 
                 q.shape.layer
             )));
         }
-        let (r, t) = (p.shape.rect, q.shape.rect);
         let apart = i128::from(r.x0) + i128::from(r.x1) - i128::from(t.x0) - i128::from(t.x1);
         match twice {
             Some(first) if first != apart => {
@@ -3286,6 +3418,40 @@ pub fn met(
                  with its image, left({}) or right({})",
                 b.row, b.row, b.row
             )));
+        }
+    }
+    // Verify facing offers and uniqueness of checked placed site participation
+    // across all `meet` statements (including whole-row vs half-row overlap).
+    let mut seen_meet_sites: BTreeMap<(usize, PinAt), String> = BTreeMap::new();
+    for meet in meets {
+        let (a_idx, b_idx) = (
+            index(&meet.a.row).expect("a row of cells"),
+            index(&meet.b.row).expect("a row of cells"),
+        );
+        let (facing_a, facing_b) = if a_idx < b_idx {
+            (port::Edge::BOTTOM, port::Edge::TOP)
+        } else {
+            (port::Edge::TOP, port::Edge::BOTTOM)
+        };
+        let theirs = meet_pins_of(&rows[a_idx], &meet.a, facing_a, meet)?;
+        let ours = meet_pins_of(&rows[b_idx], &meet.b, facing_b, meet)?;
+        let code = Across::Meet(meet).code();
+        for (row_idx, list) in [(a_idx, &theirs), (b_idx, &ours)] {
+            for &(pin_at, _) in list {
+                if !rows[row_idx].drawn.pin(pin_at).checked_site {
+                    continue;
+                }
+                if let Some(prev_code) = seen_meet_sites.get(&(row_idx, pin_at)) {
+                    return Err(Across::Meet(meet).refused(format!(
+                        "placed site {} in row {} participates in more than one `meet` (already \
+                         used by {prev_code}): each placed site may participate in at most one \
+                         `meet`",
+                        site_occurrence_label(&rows[row_idx], pin_at),
+                        rows[row_idx].name
+                    )));
+                }
+                seen_meet_sites.insert((row_idx, pin_at), code.clone());
+            }
         }
     }
     // The rows that the meets and line-ups move, each once all that the
@@ -3483,9 +3649,20 @@ pub fn met(
             index(&meet.a.row).expect("a row of cells"),
             index(&meet.b.row).expect("a row of cells"),
         );
-        let theirs = pins_of(&rows[a], &meet.a);
-        let ours = pins_of(&rows[b], &meet.b);
-        pairs.push(theirs.into_iter().zip(ours).collect());
+        let (facing_a, facing_b) = if a < b {
+            (port::Edge::BOTTOM, port::Edge::TOP)
+        } else {
+            (port::Edge::TOP, port::Edge::BOTTOM)
+        };
+        let theirs = meet_pins_of(&rows[a], &meet.a, facing_a, meet)?;
+        let ours = meet_pins_of(&rows[b], &meet.b, facing_b, meet)?;
+        pairs.push(
+            theirs
+                .into_iter()
+                .map(|(at, _)| at)
+                .zip(ours.into_iter().map(|(at, _)| at))
+                .collect(),
+        );
     }
     Ok(pairs)
 }

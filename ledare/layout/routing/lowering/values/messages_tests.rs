@@ -2858,7 +2858,12 @@ fn what_a_drawing_drew_gives_its_every_value() {
         .map(|(g, e, _)| (g.as_str(), *e))
         .collect();
     assert_eq!(edges, [("w", Edge::Top), ("w2", Edge::Left)]);
-    assert_eq!(d.meeting, [(Edge::Bottom, m2)]);
+    assert_eq!(d.meeting, [(Edge::Bottom, m2.clone(), true)]);
+    let mut unexported_drawn = written_drawn();
+    unexported_drawn.meeting[0].unexported = true;
+    let unexported_taken = drawn_of_message(&unexported_drawn).expect("an unexported meeting");
+    assert_eq!(unexported_taken.meeting, [(Edge::Bottom, m2, false)]);
+    assert!(drawn_message(&unexported_taken).meeting[0].unexported);
     let kept: Vec<String> = d
         .kept
         .iter()
@@ -5778,6 +5783,70 @@ fn bound_lines_reject_duplicate_canonical_positions_and_allow_distinct_coinciden
     let err = request_of_message(&dup_id).expect_err("duplicate source_id rejected");
     assert!(
         err.contains("duplicate x position") && err.contains("'X1.clk'"),
+        "unexpected error: {err}"
+    );
+
+    // Self-bisector `midline(w1, w1)` collapses to `Single(w1)` and collides with `midline(w1)`.
+    let mut self_bisector = request();
+    placed(&mut self_bisector).bound_lines = vec![
+        lowering::BoundLine {
+            label: "midline(w1)".into(),
+            axis: EnumValue::from(lowering::LineAxis::Y),
+            at_nm: 500,
+            source: Some(S::Single(Box::new(seg_term("w1")))),
+            ..Default::default()
+        },
+        lowering::BoundLine {
+            label: "midline(w1, w1)".into(),
+            axis: EnumValue::from(lowering::LineAxis::Y),
+            at_nm: 500,
+            source: Some(S::Midpoint(Box::new(lowering::LineMidpoint {
+                first: MessageField::some(seg_term("w1")),
+                second: MessageField::some(seg_term("w1")),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        },
+    ];
+    let err = request_of_message(&self_bisector).expect_err("self-bisector duplicate rejected");
+    assert!(
+        err.contains("duplicate y position")
+            && err.contains("midline(w1)")
+            && err.contains("midline(w1, w1)"),
+        "unexpected error: {err}"
+    );
+
+    // Reversed bisector `midline(w1, w2)` vs `midline(w2, w1)` collides cleanly.
+    let mut rev_bisector = request();
+    placed(&mut rev_bisector).bound_lines = vec![
+        lowering::BoundLine {
+            label: "midline(w1, w2)".into(),
+            axis: EnumValue::from(lowering::LineAxis::Y),
+            at_nm: 500,
+            source: Some(S::Midpoint(Box::new(lowering::LineMidpoint {
+                first: MessageField::some(seg_term("w1")),
+                second: MessageField::some(seg_term("w2")),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        },
+        lowering::BoundLine {
+            label: "midline(w2, w1)".into(),
+            axis: EnumValue::from(lowering::LineAxis::Y),
+            at_nm: 500,
+            source: Some(S::Midpoint(Box::new(lowering::LineMidpoint {
+                first: MessageField::some(seg_term("w2")),
+                second: MessageField::some(seg_term("w1")),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        },
+    ];
+    let err = request_of_message(&rev_bisector).expect_err("reversed bisector duplicate rejected");
+    assert!(
+        err.contains("duplicate y position")
+            && err.contains("midline(w1, w2)")
+            && err.contains("midline(w2, w1)"),
         "unexpected error: {err}"
     );
 }

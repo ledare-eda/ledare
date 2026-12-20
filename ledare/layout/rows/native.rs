@@ -5993,9 +5993,99 @@ fn touching(
     };
     for (m, (meet, found)) in meets.iter().zip(pairs).enumerate() {
         let code = located(&meet.source, &meet_repr(meet));
+        let row_pos = |name: &str| {
+            rows.iter()
+                .position(|r| r.name() == name)
+                .expect("a meet's row of cells")
+        };
+        let a_is_upper = row_pos(&meet.a.row) < row_pos(&meet.b.row);
         let ((a, ka), (b, kb)) = (standing(&meet.a.row), standing(&meet.b.row));
         for (x, y) in found {
-            let (p, q) = (a.pin(*x).shape.rect, b.pin(*y).shape.rect);
+            let (pa, pb) = (a.pin(*x), b.pin(*y));
+            if pa.checked_site || pb.checked_site {
+                let (upper_drawn, upper_at, lower_drawn, lower_at) = if a_is_upper {
+                    (&a, *x, &b, *y)
+                } else {
+                    (&b, *y, &a, *x)
+                };
+                let (up, lo) = (upper_drawn.pin(upper_at), lower_drawn.pin(lower_at));
+                let up_rect = if up.checked_site {
+                    up.site_designated_rect.unwrap_or(up.shape.rect)
+                } else {
+                    up.shape.rect
+                };
+                let lo_rect = if lo.checked_site {
+                    lo.site_designated_rect.unwrap_or(lo.shape.rect)
+                } else {
+                    lo.shape.rect
+                };
+                let occ = |d: &cells::Drawn, at: cells::PinAt| {
+                    let c = &d.cells[at.cell];
+                    let p = &c.pins[at.pin];
+                    if p.site_key.is_empty() {
+                        format!("{}.{}", c.instance, p.port)
+                    } else {
+                        format!("{}.{} (site {:?})", c.instance, p.port, p.site_key)
+                    }
+                };
+                let up_occ = occ(upper_drawn, upper_at);
+                let lo_occ = occ(lower_drawn, lower_at);
+                let min_width = given.tech.layer(&up.shape.layer)?.min_width_nm;
+                if up.shape.layer != lo.shape.layer {
+                    return refused(format!(
+                        "{code}: offered ends {up_occ} (bottom, layer {:?}, x=[{}, {}] at y={} \
+                         nm) and {lo_occ} (top, layer {:?}, x=[{}, {}] at y={} nm) are on \
+                         different layers (measured shared width: 0 nm)",
+                        up.shape.layer,
+                        up_rect.x0,
+                        up_rect.x1,
+                        up_rect.y0,
+                        lo.shape.layer,
+                        lo_rect.x0,
+                        lo_rect.x1,
+                        lo_rect.y1,
+                    ));
+                }
+                if up_rect.y0 != lo_rect.y1 {
+                    let gap = i128::from(up_rect.y0) - i128::from(lo_rect.y1);
+                    return refused(format!(
+                        "{code}: offered ends {up_occ} (bottom, layer {:?}, x=[{}, {}] at y={} \
+                         nm) and {lo_occ} (top, layer {:?}, x=[{}, {}] at y={} nm) do not meet at \
+                         zero gap (vertical offset {gap} nm, measured shared width: 0 nm, requires \
+                         at least {min_width} nm)",
+                        up.shape.layer,
+                        up_rect.x0,
+                        up_rect.x1,
+                        up_rect.y0,
+                        lo.shape.layer,
+                        lo_rect.x0,
+                        lo_rect.x1,
+                        lo_rect.y1,
+                    ));
+                }
+                let overlap = (i128::from(up_rect.x1.min(lo_rect.x1))
+                    - i128::from(up_rect.x0.max(lo_rect.x0)))
+                .max(0);
+                if overlap < i128::from(min_width) {
+                    return refused(format!(
+                        "{code}: offered ends {up_occ} (bottom, layer {:?}, x=[{}, {}] at y={} \
+                         nm) and {lo_occ} (top, layer {:?}, x=[{}, {}] at y={} nm) share only \
+                         {overlap} nm on the seam, under {}'s minimum width of {min_width} nm \
+                         (extra net metal cannot substitute for offered-end overlap)",
+                        up.shape.layer,
+                        up_rect.x0,
+                        up_rect.x1,
+                        up_rect.y0,
+                        lo.shape.layer,
+                        lo_rect.x0,
+                        lo_rect.x1,
+                        lo_rect.y1,
+                        up.shape.layer,
+                    ));
+                }
+                continue;
+            }
+            let (p, q) = (pa.shape.rect, pb.shape.rect);
             if p.touches(&q) {
                 continue;
             }
@@ -6063,7 +6153,23 @@ fn touching(
                 .collect();
             let pin_shapes: Vec<Shape> = found
                 .iter()
-                .flat_map(|(x, y)| [a.pin(*x).shape.clone(), b.pin(*y).shape.clone()])
+                .flat_map(|(x, y)| {
+                    let pa = a.pin(*x);
+                    let pb = b.pin(*y);
+                    let mut sa = pa.shape.clone();
+                    if pa.checked_site
+                        && let Some(dr) = pa.site_designated_rect
+                    {
+                        sa.rect = dr;
+                    }
+                    let mut sb = pb.shape.clone();
+                    if pb.checked_site
+                        && let Some(dr) = pb.site_designated_rect
+                    {
+                        sb.rect = dr;
+                    }
+                    [sa, sb]
+                })
                 .collect();
             let pins: Vec<(&str, Rect)> = pin_shapes
                 .iter()

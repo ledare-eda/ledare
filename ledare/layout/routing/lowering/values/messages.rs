@@ -496,7 +496,9 @@ fn canonical_line_source(source: &LineSource, rows: Option<&Rows>) -> CanonicalL
         LineSource::Midpoint { first, second } => {
             let a = canonical_term(first, rows);
             let b = canonical_term(second, rows);
-            if a <= b {
+            if a == b {
+                CanonicalLineSource::Single(a)
+            } else if a < b {
                 CanonicalLineSource::Midpoint(a, b)
             } else {
                 CanonicalLineSource::Midpoint(b, a)
@@ -1688,9 +1690,9 @@ fn drawn_of(message: &lowering::Drawn, field: &str) -> Result<Drawn, String> {
         .map(|(i, m)| {
             let at = format!("{field}.meeting[{i}]");
             let side = edge_of(&m.side, &format!("{at}.side"))?;
-            Ok((side, held(m.shape.as_option(), &at)?))
+            Ok((side, held(m.shape.as_option(), &at)?, !m.unexported))
         })
-        .collect::<Result<Vec<(Edge, Shape)>, String>>()?;
+        .collect::<Result<Vec<(Edge, Shape, bool)>, String>>()?;
     let vias_found = members(
         &format!("{field}.vias_found"),
         message.vias_found.iter().cloned().map(Ok),

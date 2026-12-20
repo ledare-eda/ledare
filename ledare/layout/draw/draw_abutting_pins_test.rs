@@ -994,3 +994,197 @@ fn pins_at_takes_a_place_that_an_i64_of_nm_holds() {
         other => panic!("expected Raised OverflowError, got {other:?}"),
     }
 }
+
+#[test]
+fn checked_abutment_exemption_requires_offered_mating_end_on_that_side_on_both_pdks() {
+    use draw_finishing::{CheckedAbutment, EligibleEnd, checked_with_abutment, pre_relax_bbox};
+    use geometry::Side;
+
+    for pdk_env in ["GF180MCUD", "SKY130A"] {
+        // 1. Checked block with NO offered ends on abutting sides refuses exported edge pins!
+        let (mut no_offers, mut inputs_no) = drawn(
+            pdk_env,
+            "SUPPLIES_RAILS",
+            ALL_SIDES,
+            &[],
+            &format!("checked_no_offers_{pdk_env}"),
+        );
+        let (res, failure) = checked_with_abutment(
+            &mut no_offers,
+            &mut inputs_no,
+            Some(CheckedAbutment::default()),
+        );
+        assert!(
+            failure.is_none(),
+            "{pdk_env}: unexpected failure {failure:?}"
+        );
+        assert_eq!(
+            res.terminal, "refuse",
+            "{pdk_env}: checked block with abutting edges and zero offers must refuse exported pins"
+        );
+        let msg = res.refusal.unwrap_or_default();
+        assert!(
+            msg.contains("abuts") && msg.contains("offered mating end"),
+            "{pdk_env}: expected abutting margin refusal, got: {msg}"
+        );
+
+        // 2. Checked block offering ONLY the actual exported pins on the edges they reach passes,
+        //    whereas dropping ONE offered side (e.g. `outa` on bottom) is refused!
+        let (mut offered, mut inputs_ok) = drawn(
+            pdk_env,
+            "SUPPLIES_RAILS",
+            ALL_SIDES,
+            &[],
+            &format!("checked_offered_{pdk_env}"),
+        );
+        let bbox = pre_relax_bbox(&mut offered, &mut inputs_ok)
+            .expect("pre_relax_bbox")
+            .expect("non-empty bbox");
+        let mut all_sides: Vec<(Side, Vec<EligibleEnd>)> =
+            [Side::Top, Side::Bottom, Side::Left, Side::Right]
+                .into_iter()
+                .map(|s| (s, Vec::new()))
+                .collect();
+        for pin in &offered.cell.pins {
+            let r = rect_of(pin.rect.as_option());
+            let matching_shapes: Vec<Rect> = offered
+                .cell
+                .shapes
+                .iter()
+                .filter(|s| s.layer == pin.layer && s.net == pin.net)
+                .map(|s| rect_of(s.rect.as_option()))
+                .filter(|sr| {
+                    let x_touch = sr.x0 <= r.x1 && r.x0 <= sr.x1;
+                    let y_touch = sr.y0 <= r.y1 && r.y0 <= sr.y1;
+                    x_touch && y_touch && !(sr.x1 == r.x0 && sr.y1 == r.y0)
+                })
+                .collect();
+            let mut contributors = vec![r];
+            contributors.extend(matching_shapes);
+            for (side, touches) in [
+                (Side::Top, r.y1 == bbox.y1),
+                (Side::Bottom, r.y0 == bbox.y0),
+                (Side::Left, r.x0 == bbox.x0),
+                (Side::Right, r.x1 == bbox.x1),
+            ] {
+                if touches && let Some((_, ends)) = all_sides.iter_mut().find(|(s, _)| *s == side) {
+                    ends.push(EligibleEnd {
+                        layer: pin.layer.clone(),
+                        net: pin.net.clone(),
+                        strip: r,
+                        contributors: contributors.clone(),
+                    });
+                }
+            }
+        }
+        assert!(
+            all_sides.iter().any(|(_, ends)| !ends.is_empty()),
+            "{pdk_env}: expected edge-reaching pins"
+        );
+        let (res_ok, failure_ok) = checked_with_abutment(
+            &mut offered,
+            &mut inputs_ok,
+            Some(CheckedAbutment {
+                sides: all_sides.clone(),
+            }),
+        );
+        assert!(
+            failure_ok.is_none(),
+            "{pdk_env}: unexpected failure {failure_ok:?}"
+        );
+        assert_eq!(
+            res_ok.terminal, "freeze",
+            "{pdk_env}: checked block offering all edge-reaching pins must pass, got: {:?}",
+            res_ok.refusal
+        );
+
+        // Drop the `outa` bottom offer while keeping all other offers -> bottom MUST fail!
+        let mut without_outa_bottom = all_sides.clone();
+        let before_bottom = without_outa_bottom
+            .iter()
+            .find(|(s, _)| *s == Side::Bottom)
+            .map_or(0, |(_, v)| v.len());
+        if let Some((_, list)) = without_outa_bottom
+            .iter_mut()
+            .find(|(s, _)| *s == Side::Bottom)
+        {
+            list.retain(|e| e.net != "outa");
+        }
+        let after_bottom = without_outa_bottom
+            .iter()
+            .find(|(s, _)| *s == Side::Bottom)
+            .map_or(0, |(_, v)| v.len());
+        assert!(
+            after_bottom < before_bottom,
+            "{pdk_env}: expected outa bottom end to exist"
+        );
+        let (mut drop_one, mut inputs_drop) = drawn(
+            pdk_env,
+            "SUPPLIES_RAILS",
+            ALL_SIDES,
+            &[],
+            &format!("checked_drop_outa_{pdk_env}"),
+        );
+        let (res_drop, failure_drop) = checked_with_abutment(
+            &mut drop_one,
+            &mut inputs_drop,
+            Some(CheckedAbutment {
+                sides: without_outa_bottom,
+            }),
+        );
+        assert!(failure_drop.is_none());
+        assert_eq!(
+            res_drop.terminal, "refuse",
+            "{pdk_env}: dropping outa bottom offer must refuse outa on abutting bottom edge"
+        );
+        let drop_msg = res_drop.refusal.unwrap_or_default();
+        assert!(
+            drop_msg.contains("outa") && drop_msg.contains("bottom"),
+            "{pdk_env}: expected outa bottom refusal, got: {drop_msg}"
+        );
+
+        // 3. Unrelated same-net shape near the abutting top edge NOT owned by any offered end
+        //    is STILL refused on a checked block!
+        let (mut behind, mut inputs_behind) = drawn(
+            pdk_env,
+            "SUPPLIES_RAILS",
+            ALL_SIDES,
+            &[],
+            &format!("checked_behind_{pdk_env}"),
+        );
+        let ina_top = all_sides
+            .iter()
+            .find(|(s, _)| *s == Side::Top)
+            .and_then(|(_, v)| v.iter().find(|e| e.net == "ina"))
+            .expect("ina top offer");
+        let unowned = Rect::new(
+            ina_top.strip.x1 + 500,
+            bbox.y1 - 50,
+            ina_top.strip.x1 + 800,
+            bbox.y1 - 10,
+        );
+        behind.cell.shapes.push(Shape {
+            layer: ina_top.layer.clone(),
+            net: "ina".into(),
+            rect: MessageField::some(cell_rust_proto::ledare::Rect {
+                x0: unowned.x0,
+                y0: unowned.y0,
+                x1: unowned.x1,
+                y1: unowned.y1,
+                ..Default::default()
+            }),
+            source: EnumValue::from(ShapeSource::GENERATED),
+            ..Default::default()
+        });
+        let (res_behind, failure_behind) = checked_with_abutment(
+            &mut behind,
+            &mut inputs_behind,
+            Some(CheckedAbutment { sides: all_sides }),
+        );
+        assert!(failure_behind.is_none());
+        assert_eq!(
+            res_behind.terminal, "refuse",
+            "{pdk_env}: unoffered same-net metal near abutting top edge must be refused"
+        );
+    }
+}

@@ -56,6 +56,11 @@ ledare_exceptions(
         ":inv_cont_rail_ext_stick",
         ":inv_cont_rail_ext_script",
         ":cont_ordinary_run_script",
+        ":mating_leaf_stick",
+        ":mating_leaf_stmt_stick",
+        ":mating_leaf_script",
+        ":mating_parent_stick",
+        ":mating_parent_script",
     ],
 )
 
@@ -515,6 +520,82 @@ ledare_block(
     deps = [":authoring_py_pb2"],
 )
 
+# Mating offers (`reaches`, `reaches_group`), checked four-sided abutment exemption,
+# `line_at` `statements` vs `guarantees` parity, and exact facing-end `meet` parents
+# in both Stick and Procedural on both gf180mcuD and sky130A.
+ledare_block(
+    name = "mating_leaf_stick",
+    checked_interface = True,
+    exceptions = ":authoring_exceptions",
+    layout = "mating_leaf_stick.stk",
+    parameters_files = _INV_PARAMETERS,
+    parameters_message = "ledare.tests.physical_interface_authoring_test.InvParameters",
+    pdks = PDKS,
+    schematic = "mating_leaf.schi.star",
+    verification = ":inv_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "mating_leaf_stmt_stick",
+    checked_interface = True,
+    exceptions = ":authoring_exceptions",
+    layout = "mating_leaf_stmt_stick.stk",
+    parameters_files = _INV_PARAMETERS,
+    parameters_message = "ledare.tests.physical_interface_authoring_test.InvParameters",
+    pdks = PDKS,
+    schematic = "mating_leaf.schi.star",
+    verification = ":inv_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "mating_leaf_script",
+    checked_interface = True,
+    exceptions = ":authoring_exceptions",
+    layout = "mating_leaf_script.stk.star",
+    parameters_files = _INV_PARAMETERS,
+    parameters_message = "ledare.tests.physical_interface_authoring_test.InvParameters",
+    pdks = PDKS,
+    schematic = "mating_leaf.schi.star",
+    verification = ":inv_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "mating_parent_stick",
+    checked_interface = True,
+    children = {"inv": ":mating_leaf_stick"},
+    exceptions = ":authoring_exceptions",
+    layout = "mating_parent_stick.stk",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.BufParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "buf.schi.star",
+    verification = ":buf_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "mating_parent_script",
+    checked_interface = True,
+    children = {"inv": ":mating_leaf_script"},
+    exceptions = ":authoring_exceptions",
+    layout = "mating_parent_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.BufParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "buf.schi.star",
+    verification = ":buf_verification",
+    deps = [":authoring_py_pb2"],
+)
+
 _BLOCKS = [
     "inv_stick",
     "buf_stick",
@@ -541,6 +622,11 @@ _BLOCKS = [
     "inv_cont_rail_ext_stick",
     "inv_cont_rail_ext_script",
     "cont_ordinary_run_script",
+    "mating_leaf_stick",
+    "mating_leaf_stmt_stick",
+    "mating_leaf_script",
+    "mating_parent_stick",
+    "mating_parent_script",
 ]
 
 _CELLS_INSPECT_BLOCKS = [
@@ -551,6 +637,8 @@ _CELLS_INSPECT_BLOCKS = [
     "inv_stick_selectors",
     "inv_script_rail_collision",
     "cont_parent_script",
+    "mating_leaf_stick",
+    "mating_leaf_stmt_stick",
 ]
 
 _THREE_STOP_BLOCKS = [
@@ -595,16 +683,20 @@ _TEST_PDKS = [
     for pdk in _TEST_PDKS
 ]
 
+_BINDINGS_BLOCKS = [
+    "inv_three_stop_authored",
+    "inv_three_stop_whole_authored",
+    "mating_leaf_stick",
+    "mating_leaf_stmt_stick",
+]
+
 [
     layout_output_files(
         name = "%s_%s_bindings_out" % (block, pdk),
         layout = ":%s_%s_layout" % (block, pdk),
         output_group = "drawing_bindings",
     )
-    for block in [
-        "inv_three_stop_authored",
-        "inv_three_stop_whole_authored",
-    ]
+    for block in _BINDINGS_BLOCKS
     for pdk in _TEST_PDKS
 ]
 
@@ -628,10 +720,7 @@ rust_test(
         for pdk in _TEST_PDKS
     ] + [
         ":%s_%s_bindings_out" % (block, pdk)
-        for block in [
-            "inv_three_stop_authored",
-            "inv_three_stop_whole_authored",
-        ]
+        for block in _BINDINGS_BLOCKS
         for pdk in _TEST_PDKS
     ],
     edition = RUST_EDITION,
@@ -676,10 +765,7 @@ rust_test(
                 ),
                 "$(rlocationpath :%s_%s_bindings_out)" % (block, pdk),
             )
-            for block in [
-                "inv_three_stop_authored",
-                "inv_three_stop_whole_authored",
-            ]
+            for block in _BINDINGS_BLOCKS
             for pdk in _TEST_PDKS
         ],
     ),

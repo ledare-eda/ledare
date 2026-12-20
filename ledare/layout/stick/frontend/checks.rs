@@ -9030,10 +9030,12 @@ impl<'a> Checker<'a> {
             }
         }
 
-        // 3. Check guarantees (`abut`, `line_at`, and `continuable`).
+        // 3. Check guarantees (`abut`, `line_at`, `continuable`, and `reaches`).
         let mut abut_edges: BTreeMap<Edge, Span> = BTreeMap::new();
         let mut guaranteed_landmarks: BTreeMap<&str, Span> = BTreeMap::new();
         let mut continuable_sites: BTreeMap<(&str, Option<&str>), Span> = BTreeMap::new();
+        let mut reaches_offers: BTreeMap<(&str, Option<&str>, Edge), (Span, String)> =
+            BTreeMap::new();
         for g in &iface.guarantees {
             match &g.kind {
                 GuaranteeKind::Abut { edges } => {
@@ -9178,6 +9180,168 @@ impl<'a> Checker<'a> {
                                 access.range(),
                                 "`continuable`'s `along` must name a single straight run, piece, \
                                  or placed site, not `union(...)`",
+                            );
+                        } else {
+                            self.check_access_expr(port, access);
+                        }
+                    }
+                }
+                GuaranteeKind::Reaches {
+                    port,
+                    to,
+                    site,
+                    along,
+                    from_group,
+                } => {
+                    let decl_label = match (from_group.as_deref(), site.as_deref()) {
+                        (Some(group), _) => {
+                            format!("`reaches_group({group:?})` (member {port:?})")
+                        }
+                        (None, Some(k)) => format!("`reaches({port:?}, site = {k:?})`"),
+                        (None, None) => format!("`reaches({port:?})`"),
+                    };
+                    if let Some(key) = site.as_deref()
+                        && key.is_empty()
+                    {
+                        self.fail(
+                            g.range,
+                            format!(
+                                "{decl_label} passed an empty `site` key; omit `site` to select a \
+                                 port's sole site"
+                            ),
+                        );
+                        continue;
+                    }
+                    let has_h = to.iter().any(|e| matches!(e, Edge::Left | Edge::Right));
+                    let has_v = to.iter().any(|e| matches!(e, Edge::Top | Edge::Bottom));
+                    if has_h && has_v {
+                        let listed: Vec<String> =
+                            to.iter().map(|e| format!("{:?}", e.as_str())).collect();
+                        self.fail(
+                            g.range,
+                            format!(
+                                "{decl_label}: `to = [{}]` mixes horizontal and vertical outline \
+                                 edges: one site's designated strip can only run normal to \
+                                 opposite sides along a single axis",
+                                listed.join(", ")
+                            ),
+                        );
+                        continue;
+                    }
+                    let Some(&port_decl) = seen_ports.get(port.as_str()) else {
+                        self.fail(
+                            g.range,
+                            format!(
+                                "{decl_label} references port {port:?}, which has no active \
+                                 `port(...)` or `forward(...)` declaration in `interface`"
+                            ),
+                        );
+                        continue;
+                    };
+                    let resolved_site: Option<Option<&str>> = match &port_decl.body {
+                        PortBody::Single(_) => {
+                            if site.is_some() {
+                                self.fail(
+                                    g.range,
+                                    format!(
+                                        "{decl_label}: port {port:?} has a single unnamed site; \
+                                         omit `site`"
+                                    ),
+                                );
+                                None
+                            } else {
+                                Some(Some(""))
+                            }
+                        }
+                        PortBody::Sites { sites, .. } => {
+                            if let Some(key) = site.as_deref() {
+                                if sites.iter().any(|s| s.key == key) {
+                                    Some(Some(key))
+                                } else {
+                                    let available: Vec<String> =
+                                        sites.iter().map(|s| format!("{:?}", s.key)).collect();
+                                    self.fail(
+                                        g.range,
+                                        format!(
+                                            "{decl_label} names unknown site {key:?} (available \
+                                             sites: {})",
+                                            available.join(", ")
+                                        ),
+                                    );
+                                    None
+                                }
+                            } else if sites.len() == 1 {
+                                Some(Some(sites[0].key.as_str()))
+                            } else {
+                                let available: Vec<String> =
+                                    sites.iter().map(|s| format!("{:?}", s.key)).collect();
+                                if let Some(group) = from_group.as_deref() {
+                                    self.fail(
+                                        g.range,
+                                        format!(
+                                            "`reaches_group({group:?})` member {port:?} declares \
+                                             {} sites ({}): `reaches_group` requires exactly one \
+                                             site on each member port; declare individual \
+                                             `reaches({port:?}, site = ..., to = ...)` guarantees \
+                                             instead",
+                                            sites.len(),
+                                            available.join(", ")
+                                        ),
+                                    );
+                                } else {
+                                    self.fail(
+                                        g.range,
+                                        format!(
+                                            "{decl_label} omits `site`, which is ambiguous because \
+                                             port {port:?} declares {} sites ({})",
+                                            sites.len(),
+                                            available.join(", ")
+                                        ),
+                                    );
+                                }
+                                None
+                            }
+                        }
+                        PortBody::Forward { .. } => {
+                            // Forwarded port site keys (and `reaches_group` single-site
+                            // requirement) are resolved against placed child interfaces during
+                            // expansion.
+                            Some(site.as_deref())
+                        }
+                    };
+                    if let Some(resolved_key) = resolved_site {
+                        for &edge in to {
+                            if let Some((first_span, first_label)) =
+                                reaches_offers.get(&(port.as_str(), resolved_key, edge))
+                            {
+                                let site_desc = match resolved_key {
+                                    Some("") | None => String::new(),
+                                    Some(k) => format!(" site {k:?}"),
+                                };
+                                self.fail(
+                                    g.range,
+                                    format!(
+                                        "duplicate explicit mating offer on port {port:?}{site_desc} \
+                                         side {:?}: {decl_label} conflicts with earlier \
+                                         {first_label} (at byte {})",
+                                        edge.as_str(),
+                                        first_span.start
+                                    ),
+                                );
+                            } else {
+                                reaches_offers.insert(
+                                    (port.as_str(), resolved_key, edge),
+                                    (g.range, decl_label.clone()),
+                                );
+                            }
+                        }
+                    }
+                    if let Some(access) = along {
+                        if matches!(access.as_ref(), AccessExpr::Union { .. }) {
+                            self.fail(
+                                access.range(),
+                                "`reaches`'s `along` must name a single straight run, piece, or \
+                                 placed site, not `union(...)`",
                             );
                         } else {
                             self.check_access_expr(port, access);

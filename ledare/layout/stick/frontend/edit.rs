@@ -1408,12 +1408,18 @@ fn rename(document: &mut Document, from: &str, to: &str) {
             }
         }
         for g in &mut iface.guarantees {
-            if let GuaranteeKind::Continuable {
-                along: Some(access),
-                ..
-            } = &mut g.kind
-            {
-                rename_access(access, from, to);
+            match &mut g.kind {
+                GuaranteeKind::Continuable {
+                    along: Some(access),
+                    ..
+                }
+                | GuaranteeKind::Reaches {
+                    along: Some(access),
+                    ..
+                } => {
+                    rename_access(access, from, to);
+                }
+                _ => {}
             }
         }
     }
@@ -1715,12 +1721,18 @@ fn merge(
             }
         }
         for g in &iface.guarantees {
-            if let GuaranteeKind::Continuable {
-                along: Some(access),
-                ..
-            } = &g.kind
-            {
-                check_merge_access(access, upper, lower, &mut diagnostics);
+            match &g.kind {
+                GuaranteeKind::Continuable {
+                    along: Some(access),
+                    ..
+                }
+                | GuaranteeKind::Reaches {
+                    along: Some(access),
+                    ..
+                } => {
+                    check_merge_access(access, upper, lower, &mut diagnostics);
+                }
+                _ => {}
             }
         }
     }
@@ -1972,12 +1984,18 @@ fn split(
             }
         }
         for g in &mut iface.guarantees {
-            if let GuaranteeKind::Continuable {
-                along: Some(access),
-                ..
-            } = &mut g.kind
-            {
-                split_access(access, wires, order, new, name, new_label, &mut diagnostics);
+            match &mut g.kind {
+                GuaranteeKind::Continuable {
+                    along: Some(access),
+                    ..
+                }
+                | GuaranteeKind::Reaches {
+                    along: Some(access),
+                    ..
+                } => {
+                    split_access(access, wires, order, new, name, new_label, &mut diagnostics);
+                }
+                _ => {}
             }
         }
     }

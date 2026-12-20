@@ -2001,3 +2001,578 @@ fn checked_continuable_strips_and_ends_transform_across_all_8_orientations_both_
         }
     }
 }
+
+#[test]
+fn checked_facing_end_meet_u_arm_alignment_mixed_side_refusal_min_width_and_non_abutting_spacing() {
+    use circuit_rust_proto::ledare::port;
+    use physical_interface_rust_proto::ledare::{
+        AbutmentGuarantee, Guarantee, MatingEnd, guarantee,
+    };
+
+    use crate::declarations::{Half, Meet, PinFilter, Pins, Source};
+
+    for pdk_name in ["gf180mcuD", "sky130A"] {
+        let t = tech(pdk_name);
+        let min_w = t.width("m3").expect("m3 min width");
+        let strip_w = (min_w + 100) / 10 * 10; // generous legal width >= min_w
+
+        // Upper child `up_cell` [0..4000] x [0..2000]:
+        // - Port `sig`: single site with `reaches("sig", to = "bottom")` along vertical strip
+        //   x = [1000, 1000 + strip_w], y = [0, 2000] (centre x = 1000 + strip_w/2).
+        // - Port `mix`: two sites: `"bot"` reaches bottom, `"top"` reaches top only!
+        let up_outline = Rect::new(0, 0, 5000, 2000);
+        let up_sig_strip = Rect::new(1000, 0, 1000 + strip_w, 2000);
+        let up_mix_bot = Rect::new(3400, 0, 3400 + strip_w, 1200);
+        let up_mix_top = Rect::new(4200, 800, 4200 + strip_w, 2000);
+
+        let make_geom_lib = |name: &str,
+                             outline: Rect,
+                             shapes_spec: &[(&str, &str, Rect)],
+                             abutting: &[port::Edge]|
+         -> Library {
+            let mut shapes = vec![ProtoShape {
+                layer: "m1".into(),
+                net: "vss".into(),
+                rect: MessageField::some(rect_msg(
+                    outline.x0 + 600,
+                    outline.y0 + 600,
+                    outline.x1 - 600,
+                    outline.y1 - 600,
+                )),
+                ..Default::default()
+            }];
+            let mut pins = Vec::new();
+            for &(net, layer, r) in shapes_spec {
+                shapes.push(ProtoShape {
+                    layer: layer.into(),
+                    net: net.into(),
+                    rect: MessageField::some(rect_msg(r.x0, r.y0, r.x1, r.y1)),
+                    ..Default::default()
+                });
+                pins.push(ProtoPin {
+                    net: net.into(),
+                    layer: layer.into(),
+                    rect: MessageField::some(rect_msg(r.x0, r.y0, r.x1, r.y1)),
+                    ..Default::default()
+                });
+            }
+            // Add outline bounding frame on non-conflicting marker layer? No, keep outline via
+            // explicit shapes touching corners on m1 inset or use explicit outline in interface.
+            // Keep shapes inside outline with corners on vss where abutting is false, or inset m1.
+            Library {
+                pdk: pdk_name.into(),
+                top: name.into(),
+                cells: vec![Cell {
+                    name: name.into(),
+                    body: Some(cell::Body::Geometry(Box::new(Geometry {
+                        shapes,
+                        pins,
+                        abutting: abutting.iter().map(|&e| EnumValue::from(e)).collect(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }
+        };
+
+        let make_site =
+            |key: &str, layer: &str, region: Region, strip: Rect, ends: &[port::Edge]| -> Site {
+                Site {
+                    key: key.into(),
+                    layer: layer.into(),
+                    region: MessageField::some(region.to_proto()),
+                    designated: MessageField::some(DesignatedConductor {
+                        orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+                        x0: strip.x0,
+                        y0: strip.y0,
+                        x1: strip.x1,
+                        y1: strip.y1,
+                        mating_ends: ends
+                            .iter()
+                            .map(|&side| MatingEnd {
+                                side: EnumValue::from(side),
+                                continuable: false,
+                                ..Default::default()
+                            })
+                            .collect(),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }
+            };
+
+        // Lower child `lo_cell` [0..4000] x [0..2000]:
+        // - Port `sig`: NONRECTANGULAR U-shaped site spanning x = [400..2600] (bbox centre 1500
+        //   is in EMPTY SPACE!), with `reaches("sig", to = ["top", "bottom"], along = left_arm)`
+        //   where `left_arm` is x = [400, 400 + strip_w], y = [0, 2000]!
+        //   (Two-ended site: contributes ONCE on its facing `top` side!)
+        // - Port `mix`: single site reaching `top` at x = [1600, 1600 + strip_w].
+        let lo_outline = Rect::new(0, 0, 5000, 2000);
+        let u_left_arm = Rect::new(400, 0, 400 + strip_w, 2000);
+        let u_bridge = Rect::new(400 + strip_w, 400, 1600, 400 + strip_w);
+        let u_right_arm = Rect::new(1600, 0, 1600 + strip_w, 1600);
+        let u_region = Region::from_rects([u_left_arm, u_bridge, u_right_arm]).unwrap();
+        assert!(!u_region.is_rectangle());
+        let lo_mix_top = Rect::new(2800, 0, 2800 + strip_w, 2000);
+
+        let up_lib = make_geom_lib(
+            "up_cell",
+            up_outline,
+            &[
+                ("sig", "m3", up_sig_strip),
+                ("mix", "m3", up_mix_bot),
+                ("mix", "m3", up_mix_top),
+            ],
+            &[port::Edge::BOTTOM],
+        );
+        let lo_lib_abut = make_geom_lib(
+            "lo_cell",
+            lo_outline,
+            &[
+                ("sig", "m3", u_left_arm),
+                ("sig", "m3", u_bridge),
+                ("sig", "m3", u_right_arm),
+                ("mix", "m3", lo_mix_top),
+            ],
+            &[port::Edge::TOP],
+        );
+
+        let mut up_iface = make_checked_interface(
+            "up_cell",
+            pdk_name,
+            up_outline,
+            vec![
+                InterfacePort {
+                    name: "sig".into(),
+                    single_unnamed_site: true,
+                    sites: vec![make_site(
+                        "",
+                        "m3",
+                        Region::from_rects([up_sig_strip]).unwrap(),
+                        up_sig_strip,
+                        &[port::Edge::BOTTOM],
+                    )],
+                    ..Default::default()
+                },
+                InterfacePort {
+                    name: "mix".into(),
+                    sites: vec![
+                        make_site(
+                            "bot",
+                            "m3",
+                            Region::from_rects([up_mix_bot]).unwrap(),
+                            up_mix_bot,
+                            &[port::Edge::BOTTOM],
+                        ),
+                        make_site(
+                            "top",
+                            "m3",
+                            Region::from_rects([up_mix_top]).unwrap(),
+                            up_mix_top,
+                            &[port::Edge::TOP],
+                        ),
+                    ],
+                    ..Default::default()
+                },
+            ],
+            vec![],
+        );
+        up_iface.guarantees.push(Guarantee {
+            kind: Some(guarantee::Kind::Abutment(Box::new(AbutmentGuarantee {
+                edges: vec![EnumValue::from(port::Edge::BOTTOM)],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+
+        let mut lo_iface = make_checked_interface(
+            "lo_cell",
+            pdk_name,
+            lo_outline,
+            vec![
+                InterfacePort {
+                    name: "sig".into(),
+                    single_unnamed_site: true,
+                    sites: vec![make_site(
+                        "",
+                        "m3",
+                        u_region.clone(),
+                        u_left_arm,
+                        &[port::Edge::TOP, port::Edge::BOTTOM],
+                    )],
+                    ..Default::default()
+                },
+                InterfacePort {
+                    name: "mix".into(),
+                    single_unnamed_site: true,
+                    sites: vec![make_site(
+                        "",
+                        "m3",
+                        Region::from_rects([lo_mix_top]).unwrap(),
+                        lo_mix_top,
+                        &[port::Edge::TOP],
+                    )],
+                    ..Default::default()
+                },
+            ],
+            vec![],
+        );
+        lo_iface.guarantees.push(Guarantee {
+            kind: Some(guarantee::Kind::Abutment(Box::new(AbutmentGuarantee {
+                edges: vec![EnumValue::from(port::Edge::TOP)],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+
+        let make_modules_and_instances = || {
+            let mut modules = BTreeMap::new();
+            for name in ["up_cell", "lo_cell"] {
+                modules.insert(
+                    name.into(),
+                    Module {
+                        name: name.into(),
+                        ports: vec![
+                            Port {
+                                name: "sig".into(),
+                                ..Default::default()
+                            },
+                            Port {
+                                name: "mix".into(),
+                                ..Default::default()
+                            },
+                        ],
+                        ..Default::default()
+                    },
+                );
+            }
+            let mut instances_map = BTreeMap::new();
+            instances_map.insert(
+                "XU".into(),
+                Instance {
+                    name: "XU".into(),
+                    module: "up_cell".into(),
+                    connections: vec![
+                        Connection {
+                            port: "sig".into(),
+                            net: "sig".into(),
+                            ..Default::default()
+                        },
+                        Connection {
+                            port: "mix".into(),
+                            net: "mix".into(),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                },
+            );
+            instances_map.insert(
+                "XL".into(),
+                Instance {
+                    name: "XL".into(),
+                    module: "lo_cell".into(),
+                    connections: vec![
+                        Connection {
+                            port: "sig".into(),
+                            net: "sig".into(),
+                            ..Default::default()
+                        },
+                        Connection {
+                            port: "mix".into(),
+                            net: "mix".into(),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                },
+            );
+            (modules, instances_map)
+        };
+        let (modules, instances_map) = make_modules_and_instances();
+
+        let empty_dev = Devices::default();
+        let grounds = Grounds::default();
+        let empty_res = Default::default();
+        let empty_cap = Default::default();
+        let empty_dio = Default::default();
+        let empty_diff = BTreeSet::new();
+        let empty_sub = BTreeMap::new();
+        let empty_matched = Default::default();
+        let empty_untaken = Default::default();
+        let empty_uncontacted = Default::default();
+        let empty_units = Default::default();
+
+        let run_meet = |cells_map: &BTreeMap<String, Library>,
+                        iface_map: &BTreeMap<String, PhysicalInterface>,
+                        meets: &[Meet]| {
+            let given = Given {
+                tech: &t,
+                least: LeastRows::default(),
+                devices: &empty_dev,
+                grounds: &grounds,
+                resistors: &empty_res,
+                capacitors: &empty_cap,
+                diodes: &empty_dio,
+                children: Children {
+                    instances: &instances_map,
+                    cells: cells_map,
+                    differing: &empty_diff,
+                    modules: &modules,
+                    subcells: &empty_sub,
+                    child_interfaces: Some(iface_map),
+                },
+                matched: &empty_matched,
+                current: &[],
+                single: &[],
+                single_at: &[],
+                untaken: &empty_untaken,
+                uncontacted: &empty_uncontacted,
+                script: false,
+                rows: (0, 0),
+                fill_groups: &[],
+                units: &empty_units,
+            };
+            let rows = vec![
+                Native::Instances(Instances {
+                    left: vec!["XU".into()],
+                    right: None,
+                    name: "upper".into(),
+                    mirrored: Default::default(),
+                    turned: Default::default(),
+                    source: None,
+                }),
+                Native::Instances(Instances {
+                    left: vec!["XL".into()],
+                    right: None,
+                    name: "lower".into(),
+                    mirrored: Default::default(),
+                    turned: Default::default(),
+                    source: None,
+                }),
+            ];
+            crate::native::place(
+                &given,
+                &rows,
+                &[StatedGap::Nm(0)],
+                None,
+                &[],
+                meets,
+                &[],
+                &[],
+            )
+        };
+
+        let mut cells_map = BTreeMap::new();
+        cells_map.insert("up_cell".into(), up_lib.clone());
+        cells_map.insert("lo_cell".into(), lo_lib_abut.clone());
+        let mut iface_map = BTreeMap::new();
+        iface_map.insert("XU".into(), up_iface.clone());
+        iface_map.insert("XL".into(), lo_iface.clone());
+
+        let sig_meet = Meet {
+            a: Pins {
+                row: "upper".into(),
+                half: Half::Whole,
+                net: "sig".into(),
+                filter: None,
+            },
+            b: Pins {
+                row: "lower".into(),
+                half: Half::Whole,
+                net: "sig".into(),
+                filter: None,
+            },
+            source: Source::default(),
+        };
+
+        // 1. U-shaped site aligns by its designated `left_arm` centre x (NOT its U bbox centre!).
+        let placed = run_meet(&cells_map, &iface_map, std::slice::from_ref(&sig_meet))
+            .unwrap_or_else(|e| panic!("{pdk_name}: U-arm meet must succeed: {e:?}"));
+        let up_c = placed.rows[0]
+            .contacts
+            .iter()
+            .find(|c| c.terminal == "sig")
+            .unwrap();
+        let lo_c = placed.rows[1]
+            .contacts
+            .iter()
+            .find(|c| c.terminal == "sig")
+            .unwrap();
+        let up_des = up_c.site_designated_rect.expect("up designated");
+        let lo_des = lo_c.site_designated_rect.expect("lo designated");
+        assert_eq!(
+            up_des.x0 + up_des.x1,
+            lo_des.x0 + lo_des.x1,
+            "{pdk_name}: U-shaped site must align left_arm centreline exactly to upper strip"
+        );
+        assert_eq!(
+            up_des.y0, lo_des.y1,
+            "{pdk_name}: abutting offered ends must meet at zero vertical gap"
+        );
+
+        // 2. Mixed-side bulk selection on `mix` MUST fail (NEVER silently filter `"top"`!),
+        //    naming instance `XU`, port `mix`, site `"top"`, and missing `"bottom"` side!
+        let mix_bulk = Meet {
+            a: Pins {
+                row: "upper".into(),
+                half: Half::Whole,
+                net: "mix".into(),
+                filter: None,
+            },
+            b: Pins {
+                row: "lower".into(),
+                half: Half::Whole,
+                net: "mix".into(),
+                filter: None,
+            },
+            source: Source::default(),
+        };
+        let err = run_meet(&cells_map, &iface_map, &[mix_bulk])
+            .expect_err("mixed-side bulk meet must fail");
+        let msg = format!("{err:?}");
+        assert!(
+            msg.contains("XU.mix") && msg.contains("top") && msg.contains("bottom"),
+            "{pdk_name}: unexpected mixed-side error: {msg}"
+        );
+
+        // Narrowing with `only_sites = ["bot"]` passes cleanly!
+        let mix_narrowed = Meet {
+            a: Pins {
+                row: "upper".into(),
+                half: Half::Whole,
+                net: "mix".into(),
+                filter: Some(PinFilter::OnlySites(vec!["bot".into()])),
+            },
+            b: Pins {
+                row: "lower".into(),
+                half: Half::Whole,
+                net: "mix".into(),
+                filter: None,
+            },
+            source: Source::default(),
+        };
+        run_meet(&cells_map, &iface_map, &[sig_meet.clone(), mix_narrowed])
+            .unwrap_or_else(|e| panic!("{pdk_name}: only_sites narrowed meet must pass: {e:?}"));
+
+        // 3. Duplicate site participation across two meets (even whole-row vs identical) fails!
+        let err = run_meet(
+            &cells_map,
+            &iface_map,
+            &[sig_meet.clone(), sig_meet.clone()],
+        )
+        .expect_err("duplicate site across two meets must fail");
+        let msg = format!("{err:?}");
+        assert!(msg.contains("more than one `meet`"), "{pdk_name}: {msg}");
+
+        // 4. Non-abutting DAC-style spacing path: lower cell does NOT declare `abut("top")`,
+        //    so spacer uses actual shape spacing allowing the joined metal to touch!
+        let lo_mix_recessed = Rect::new(2800, 0, 2800 + strip_w, 1200);
+        let mut lo_no_abut_iface = lo_iface.clone();
+        lo_no_abut_iface.guarantees.clear();
+        lo_no_abut_iface.ports[1].sites[0] = make_site(
+            "",
+            "m3",
+            Region::from_rects([lo_mix_recessed]).unwrap(),
+            lo_mix_recessed,
+            &[],
+        );
+        let lo_lib_no_abut = make_geom_lib(
+            "lo_cell",
+            lo_outline,
+            &[
+                ("sig", "m3", u_left_arm),
+                ("sig", "m3", u_bridge),
+                ("sig", "m3", u_right_arm),
+                ("mix", "m3", lo_mix_recessed),
+            ],
+            &[],
+        );
+        let mut cells_dac = cells_map.clone();
+        cells_dac.insert("lo_cell".into(), lo_lib_no_abut);
+        let mut ifaces_dac = iface_map.clone();
+        ifaces_dac.insert("XL".into(), lo_no_abut_iface.clone());
+        run_meet(&cells_dac, &ifaces_dac, std::slice::from_ref(&sig_meet)).unwrap_or_else(|e| {
+            panic!("{pdk_name}: clear non-abutting DAC-style meet must pass: {e:?}")
+        });
+
+        // Adding a conflicting other-net m3 shape right at the seam on the non-abutting lower
+        // cell fails shape spacing!
+        let mut lo_lib_blocked = make_geom_lib(
+            "lo_cell",
+            lo_outline,
+            &[
+                ("sig", "m3", u_left_arm),
+                ("sig", "m3", u_bridge),
+                ("sig", "m3", u_right_arm),
+                ("mix", "m3", lo_mix_recessed),
+            ],
+            &[],
+        );
+        if let Some(cell::Body::Geometry(g)) = &mut lo_lib_blocked.cells[0].body {
+            g.shapes.push(ProtoShape {
+                layer: "m3".into(),
+                net: "other".into(),
+                rect: MessageField::some(rect_msg(
+                    400 + strip_w + 50,
+                    1950,
+                    400 + strip_w + 400,
+                    2000,
+                )),
+                ..Default::default()
+            });
+        }
+        cells_dac.insert("lo_cell".into(), lo_lib_blocked);
+        assert!(
+            run_meet(&cells_dac, &ifaces_dac, std::slice::from_ref(&sig_meet)).is_err(),
+            "{pdk_name}: non-abutting shape conflict at seam must be refused"
+        );
+
+        // 5. Offered-end shared span < `layer.min_width_nm` on the seam fails EVEN WHEN
+        //    extra net metal bridges the seam!
+        let short_w = min_w - 40;
+        let short_arm = Rect::new(400, 0, 400 + short_w, 2000);
+        let extra_bridge_bar = Rect::new(200, 1700, 1200, 2000); // wide extra metal on `sig`!
+        let lo_lib_short = make_geom_lib(
+            "lo_cell",
+            lo_outline,
+            &[
+                ("sig", "m3", short_arm),
+                ("sig", "m3", extra_bridge_bar),
+                ("mix", "m3", lo_mix_recessed),
+            ],
+            &[port::Edge::TOP],
+        );
+        let mut lo_iface_short = lo_iface.clone();
+        lo_iface_short.ports[0].sites[0] = make_site(
+            "",
+            "m3",
+            Region::from_rects([short_arm, extra_bridge_bar]).unwrap(),
+            short_arm,
+            &[port::Edge::TOP],
+        );
+        lo_iface_short.ports[1].sites[0] = make_site(
+            "",
+            "m3",
+            Region::from_rects([lo_mix_recessed]).unwrap(),
+            lo_mix_recessed,
+            &[],
+        );
+        let mut cells_short = cells_map.clone();
+        cells_short.insert("lo_cell".into(), lo_lib_short);
+        let mut ifaces_short = iface_map.clone();
+        ifaces_short.insert("XL".into(), lo_iface_short);
+        let err = run_meet(&cells_short, &ifaces_short, &[sig_meet]).expect_err(
+            "short offered-end span < min_width_nm must fail even with extra net metal",
+        );
+        let msg = format!("{err:?}");
+        assert!(
+            msg.contains("XU.sig")
+                && msg.contains("XL.sig")
+                && msg.contains("m3")
+                && msg.contains(&format!("{short_w} nm")),
+            "{pdk_name}: unexpected short-span diagnostic: {msg}"
+        );
+    }
+}

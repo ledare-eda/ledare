@@ -151,6 +151,8 @@ const WORDS: &[&str] = &[
     "landmark_of",
     "connect",
     "continuable",
+    "reaches",
+    "reaches_group",
     "schematic",
     "p",
     "pdk",
@@ -2399,7 +2401,7 @@ impl<'t> Reader<'t> {
     fn guarantee_decl(&mut self, expr: &Py) -> Option<GuaranteeDecl> {
         let (label, call, word) = self.definition(
             expr,
-            &["abut", "line_at", "continuable"],
+            &["abut", "line_at", "continuable", "reaches", "reaches_group"],
             "`interface`'s `guarantees`",
         )?;
         self.unlabelled(&label, word);
@@ -2457,6 +2459,70 @@ impl<'t> Reader<'t> {
                         along,
                         to,
                     },
+                    entry,
+                    range: args.range,
+                })
+            }
+            "reaches" => {
+                const SIG: Sig = sig(
+                    &["port"],
+                    None,
+                    &[("to", true), ("site", false), ("along", false)],
+                    true,
+                );
+                let args = self.bind(call, "reaches", &SIG)?;
+                let port = self.string(args.positional[0], "`reaches`'s `port`")?;
+                let to = self.formula(
+                    args.keyword("to").expect("required keyword `to`"),
+                    "`reaches`'s `to`",
+                )?;
+                let site = match given(args.keyword("site")) {
+                    Some(expr) => Some(self.string(expr, "`reaches`'s `site`")?),
+                    None => None,
+                };
+                let along = match given(args.keyword("along")) {
+                    Some(expr) => {
+                        let access = self.access_expr(expr, "`reaches`'s `along`")?;
+                        if matches!(access, AccessExpr::Union { .. }) {
+                            return self.fail(
+                                access.range(),
+                                "`reaches`'s `along` must name a single straight run, piece, or \
+                                 placed site, not `union(...)`",
+                            );
+                        }
+                        Some(Box::new(access))
+                    }
+                    None => None,
+                };
+                let entry = self.entry(&args);
+                Some(GuaranteeDecl {
+                    kind: GuaranteeKind::Reaches {
+                        port,
+                        to,
+                        site,
+                        along,
+                    },
+                    entry,
+                    range: args.range,
+                })
+            }
+            "reaches_group" => {
+                const SIG: Sig = sig(&["group"], None, &[("to", true)], true);
+                let args = self.bind(call, "reaches_group", &SIG)?;
+                let group = self.string(args.positional[0], "`reaches_group`'s `group`")?;
+                if group.value.is_empty() {
+                    return self.fail(
+                        group.range,
+                        "`reaches_group`'s `group` must be a non-empty port group name",
+                    );
+                }
+                let to = self.formula(
+                    args.keyword("to").expect("required keyword `to`"),
+                    "`reaches_group`'s `to`",
+                )?;
+                let entry = self.entry(&args);
+                Some(GuaranteeDecl {
+                    kind: GuaranteeKind::ReachesGroup { group, to },
                     entry,
                     range: args.range,
                 })

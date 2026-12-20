@@ -428,7 +428,7 @@ class Drawn:
     orders: tuple[SpatialOrder, ...] = ()
     pins: tuple[tuple[str, Shape], ...] = ()
     to_edges: tuple[tuple[str, str, Shape], ...] = ()
-    meeting: tuple[tuple[CellEdge, Shape], ...] = ()
+    meeting: tuple[tuple[CellEdge, Shape, bool], ...] = ()
     kept: tuple[Spaced | Widened | SameMetal, ...] = ()
     cuts_kept: tuple[tuple[str, str], ...] = ()
     vias_found: frozenset[str] = frozenset()

@@ -642,11 +642,14 @@ fn room_on(space_nm: i64, shapes: &[Flat]) -> Result<Room, Stop> {
         clearance_checks: 0,
         drawn_units: Vec::new(),
         plated: Vec::new(),
+        checked_abutment: None,
+        relaxed_origins: HashMap::new(),
     };
     let shared = Shared {
         pins: Vec::new(),
         abutting: Vec::new(),
         allowed: Vec::new(),
+        checked_abutment: None,
         separations: Vec::new(),
         keep_off: Vec::new(),
         least: tech::LeastRows::default(),

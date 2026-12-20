@@ -11,9 +11,9 @@ use buffa::{EnumValue, MessageField};
 use expansion_rust_proto::ledare::stick::{
     AuthoredAccessLeaf, AuthoredChildLandmark, AuthoredChildSite, AuthoredConnect,
     AuthoredContinuable, AuthoredInterface, AuthoredLandmark, AuthoredLine, AuthoredLineAt,
-    AuthoredLineMidpoint, AuthoredLineSource, AuthoredPort, AuthoredRail, AuthoredSegments,
-    AuthoredSite, AuthoredSiteKeys, AuthoredWholeForward, authored_access_leaf, authored_connect,
-    authored_line, authored_line_source,
+    AuthoredLineMidpoint, AuthoredLineSource, AuthoredPort, AuthoredRail, AuthoredReaches,
+    AuthoredSegments, AuthoredSite, AuthoredSiteKeys, AuthoredWholeForward, authored_access_leaf,
+    authored_connect, authored_line, authored_line_source,
 };
 use graph_rust_proto::ledare::routing::segment;
 use lowering_rust_proto::ledare::lowering::{
@@ -175,19 +175,22 @@ impl<'a> Expander<'a> {
             ..Default::default()
         };
 
+        let run_members = self.authored_straight_run_members();
+
         if let Some(iface) = iface {
-            let run_members = self.authored_straight_run_members();
             for port in &iface.ports {
                 if let Some(ap) = self.expand_authored_port(port, &run_members) {
                     authored.ports.push(ap);
                 }
             }
             for lm in &iface.landmarks {
-                if let Some(al) = self.expand_authored_landmark(rows, lm) {
+                if let Some(al) = self.expand_authored_landmark(rows, lm, &run_members) {
                     authored.landmarks.push(al);
                 }
             }
             let mut seen_continuables: BTreeSet<(String, String)> = BTreeSet::new();
+            let mut seen_reaches: BTreeMap<(String, String, Edge), (Span, String)> =
+                BTreeMap::new();
             for g in &iface.guarantees {
                 match &g.kind {
                     GuaranteeKind::Abut { edges } => {
@@ -206,7 +209,9 @@ impl<'a> Expander<'a> {
                             LineExpr::Landmark { name, .. } => name.clone(),
                             _ => String::new(),
                         };
-                        if let Some(la) = self.expand_line_at(rows, spec, true, landmark_name) {
+                        if let Some(la) =
+                            self.expand_line_at(rows, spec, true, landmark_name, &run_members)
+                        {
                             authored.line_positions.push(la);
                         }
                     }
@@ -345,6 +350,180 @@ impl<'a> Expander<'a> {
                             ..Default::default()
                         });
                     }
+                    GuaranteeKind::Reaches {
+                        port,
+                        to,
+                        site,
+                        along,
+                        from_group,
+                    } => {
+                        let decl_label = match (from_group.as_deref(), site.as_deref()) {
+                            (Some(group), _) => {
+                                format!("reaches_group({group:?}) (member {port:?})")
+                            }
+                            (None, Some(k)) => format!("reaches({port:?}, site = {k:?})"),
+                            (None, None) => format!("reaches({port:?})"),
+                        };
+                        let Some(ap) = authored.ports.iter().find(|p| p.name == *port) else {
+                            self.fail(
+                                g.range,
+                                format!(
+                                    "`{decl_label}` references unknown or inactive port {port:?}"
+                                ),
+                            );
+                            continue;
+                        };
+                        let resolved_site = match site {
+                            Some(req) => {
+                                if !ap.named_sites {
+                                    self.fail(
+                                        g.range,
+                                        format!(
+                                            "`{decl_label}` specifies `site = {req:?}`, but port \
+                                             {port:?} has a single unnamed site: omit `site`"
+                                        ),
+                                    );
+                                    continue;
+                                }
+                                if !ap.sites.iter().any(|s| s.key == *req) {
+                                    let keys: Vec<String> =
+                                        ap.sites.iter().map(|s| format!("{:?}", s.key)).collect();
+                                    self.fail(
+                                        g.range,
+                                        format!(
+                                            "`{decl_label}` references unknown site {req:?} \
+                                             (available sites: {})",
+                                            keys.join(", ")
+                                        ),
+                                    );
+                                    continue;
+                                }
+                                req.clone()
+                            }
+                            None => {
+                                if ap.sites.len() == 1 {
+                                    ap.sites[0].key.clone()
+                                } else if ap.sites.is_empty() {
+                                    self.fail(
+                                        g.range,
+                                        format!(
+                                            "`{decl_label}` on port {port:?} has no active site \
+                                             to bind"
+                                        ),
+                                    );
+                                    continue;
+                                } else {
+                                    let keys: Vec<String> =
+                                        ap.sites.iter().map(|s| format!("{:?}", s.key)).collect();
+                                    if let Some(group) = from_group.as_deref() {
+                                        self.fail(
+                                            g.range,
+                                            format!(
+                                                "`reaches_group({group:?})` member {port:?} has {} \
+                                                 sites ({}): `reaches_group` requires exactly one \
+                                                 site on each member port; declare individual \
+                                                 `reaches({port:?}, site = ..., to = ...)` \
+                                                 guarantees instead",
+                                                ap.sites.len(),
+                                                keys.join(", ")
+                                            ),
+                                        );
+                                    } else {
+                                        self.fail(
+                                            g.range,
+                                            format!(
+                                                "`{decl_label}` on multi-site port {port:?} \
+                                                 requires `site = ...` (available sites: {})",
+                                                keys.join(", ")
+                                            ),
+                                        );
+                                    }
+                                    continue;
+                                }
+                            }
+                        };
+                        let label = match (from_group.as_deref(), resolved_site.is_empty()) {
+                            (Some(group), _) => {
+                                format!("reaches_group({group:?}) (member {port:?})")
+                            }
+                            (None, true) => format!("reaches({port:?})"),
+                            (None, false) => format!("reaches({port:?}, site = {resolved_site:?})"),
+                        };
+                        let mut dup = false;
+                        for &edge in to {
+                            if let Some((first_span, first_label)) =
+                                seen_reaches.get(&(port.clone(), resolved_site.clone(), edge))
+                            {
+                                let site_desc = if resolved_site.is_empty() {
+                                    String::new()
+                                } else {
+                                    format!(" site {resolved_site:?}")
+                                };
+                                self.fail(
+                                    g.range,
+                                    format!(
+                                        "duplicate explicit mating offer on port \
+                                         {port:?}{site_desc} side {:?}: `{label}` conflicts with \
+                                         earlier `{first_label}` (at byte {})",
+                                        edge.as_str(),
+                                        first_span.start
+                                    ),
+                                );
+                                dup = true;
+                            } else {
+                                seen_reaches.insert(
+                                    (port.clone(), resolved_site.clone(), edge),
+                                    (g.range, label.clone()),
+                                );
+                            }
+                        }
+                        if dup {
+                            continue;
+                        }
+                        let along_leaf = if let Some(expr) = along {
+                            let diag_before = self.diagnostics.len();
+                            let mut along_leaves: Vec<AuthoredAccessLeaf> = Vec::new();
+                            let mut noop = PortExportTracker {
+                                suppress_exports: true,
+                                ..Default::default()
+                            };
+                            self.expand_access_expr(
+                                port,
+                                expr,
+                                &run_members,
+                                &mut noop,
+                                &mut along_leaves,
+                            );
+                            if along_leaves.len() != 1 {
+                                if self.diagnostics.len() == diag_before {
+                                    self.fail(
+                                        expr.range(),
+                                        format!(
+                                            "`{label}` `along` must select one straight conductor \
+                                             or placed site (got {})",
+                                            along_leaves.len()
+                                        ),
+                                    );
+                                }
+                                continue;
+                            }
+                            MessageField::some(along_leaves.remove(0))
+                        } else {
+                            MessageField::none()
+                        };
+                        authored.reaches.push(AuthoredReaches {
+                            port: port.clone(),
+                            site_key: resolved_site,
+                            site_explicit: site.is_some(),
+                            to_edges: to.iter().map(|e| e.as_str().to_string()).collect(),
+                            along: along_leaf,
+                            label,
+                            from_group: from_group.clone().unwrap_or_default(),
+                            start: g.range.start,
+                            end: g.range.end,
+                            ..Default::default()
+                        });
+                    }
                 }
             }
             for req in &iface.requires_from_parent {
@@ -353,7 +532,7 @@ impl<'a> Expander<'a> {
         }
 
         for spec in local_line_ats {
-            if let Some(la) = self.expand_line_at(rows, spec, false, String::new()) {
+            if let Some(la) = self.expand_line_at(rows, spec, false, String::new(), &run_members) {
                 authored.line_positions.push(la);
             }
         }
@@ -2344,8 +2523,9 @@ impl<'a> Expander<'a> {
         &mut self,
         rows: &Rows,
         lm: &LandmarkDecl,
+        run_members: &BTreeMap<String, Vec<String>>,
     ) -> Option<AuthoredLandmark> {
-        let (line, _) = self.expand_line_expr(rows, &lm.line)?;
+        let (line, _) = self.expand_line_expr(rows, &lm.line, run_members)?;
         Some(AuthoredLandmark {
             name: lm.name.clone(),
             line: MessageField::some(line),
@@ -2361,8 +2541,9 @@ impl<'a> Expander<'a> {
         spec: &LineAtSpec,
         guaranteed: bool,
         guaranteed_landmark: String,
+        run_members: &BTreeMap<String, Vec<String>>,
     ) -> Option<AuthoredLineAt> {
-        let (authored_line, _) = self.expand_line_expr(rows, &spec.line)?;
+        let (authored_line, _) = self.expand_line_expr(rows, &spec.line, run_members)?;
         let label = if guaranteed && !guaranteed_landmark.is_empty() {
             format!("landmark({guaranteed_landmark:?})")
         } else {
@@ -2373,7 +2554,7 @@ impl<'a> Expander<'a> {
         let resolved_expr = self.follow_local_landmarks(&spec.line).cloned();
         if let Some((resolved_line, bound_source)) = resolved_expr
             .as_ref()
-            .and_then(|e| self.expand_line_expr(rows, e))
+            .and_then(|e| self.expand_line_expr(rows, e, run_members))
         {
             if let Some(known_axis) = resolved_line.axis.as_known()
                 && known_axis != Axis::AXIS_UNSPECIFIED
@@ -2435,6 +2616,7 @@ impl<'a> Expander<'a> {
         &mut self,
         rows: &Rows,
         expr: &LineExpr,
+        run_members: &BTreeMap<String, Vec<String>>,
     ) -> Option<(AuthoredLine, Option<bound_line::Source>)> {
         match expr {
             LineExpr::Landmark { name, range } => Some((
@@ -2599,7 +2781,7 @@ impl<'a> Expander<'a> {
                 second,
                 range,
             } => {
-                let (s1, a1, t1) = self.expand_midline_source(rows, first)?;
+                let (s1, a1, t1) = self.expand_midline_source(rows, first, run_members)?;
                 let Some(second) = second else {
                     return Some((
                         AuthoredLine {
@@ -2613,7 +2795,7 @@ impl<'a> Expander<'a> {
                         t1.map(|t| bound_line::Source::Single(Box::new(t))),
                     ));
                 };
-                let (s2, a2, t2) = self.expand_midline_source(rows, second)?;
+                let (s2, a2, t2) = self.expand_midline_source(rows, second, run_members)?;
                 let axis = match (a1, a2) {
                     (Axis::AXIS_UNSPECIFIED, other) | (other, Axis::AXIS_UNSPECIFIED) => other,
                     (a, b) if a == b => a,
@@ -2791,6 +2973,7 @@ impl<'a> Expander<'a> {
         &mut self,
         rows: &Rows,
         src: &MidlineSource,
+        run_members: &BTreeMap<String, Vec<String>>,
     ) -> Option<(AuthoredLineSource, Axis, Option<LineTerm>)> {
         match src {
             MidlineSource::Conductor(id, range) => {
@@ -2811,7 +2994,10 @@ impl<'a> Expander<'a> {
                             return None;
                         }
                         let term = LineTerm {
-                            kind: Some(line_term::Kind::Segment(segs[0].clone())),
+                            kind: Some(line_term::Kind::Segment(canonical_run_segment(
+                                run_members,
+                                &segs[0],
+                            ))),
                             ..Default::default()
                         };
                         Some((
@@ -2850,7 +3036,10 @@ impl<'a> Expander<'a> {
                             return None;
                         }
                         let term = LineTerm {
-                            kind: Some(line_term::Kind::Segment(segs[0].clone())),
+                            kind: Some(line_term::Kind::Segment(canonical_run_segment(
+                                run_members,
+                                &segs[0],
+                            ))),
                             ..Default::default()
                         };
                         Some((
@@ -2907,7 +3096,10 @@ impl<'a> Expander<'a> {
                                     return None;
                                 }
                                 let term = LineTerm {
-                                    kind: Some(line_term::Kind::Segment(segs[0].clone())),
+                                    kind: Some(line_term::Kind::Segment(canonical_run_segment(
+                                        run_members,
+                                        &segs[0],
+                                    ))),
                                     ..Default::default()
                                 };
                                 Some((
@@ -2932,7 +3124,10 @@ impl<'a> Expander<'a> {
                             StrapExpanded::Rows { links, .. } if links.len() == 1 => {
                                 let seg = links[0].0.clone();
                                 let term = LineTerm {
-                                    kind: Some(line_term::Kind::Segment(seg.clone())),
+                                    kind: Some(line_term::Kind::Segment(canonical_run_segment(
+                                        run_members,
+                                        &seg,
+                                    ))),
                                     ..Default::default()
                                 };
                                 Some((
@@ -2968,7 +3163,10 @@ impl<'a> Expander<'a> {
                                 }
                                 let seg = pieces[0].clone();
                                 let term = LineTerm {
-                                    kind: Some(line_term::Kind::Segment(seg.clone())),
+                                    kind: Some(line_term::Kind::Segment(canonical_run_segment(
+                                        run_members,
+                                        &seg,
+                                    ))),
                                     ..Default::default()
                                 };
                                 Some((
@@ -3093,10 +3291,23 @@ impl<'a> Expander<'a> {
         label: String,
         range: Span,
     ) -> Option<(AuthoredLineSource, Axis, Option<LineTerm>)> {
-        let axis = contact
-            .site_orientation
-            .as_known()
-            .unwrap_or(Axis::AXIS_UNSPECIFIED);
+        let axis = if contact.site_designated_rect.is_set() {
+            contact
+                .site_designated_orientation
+                .as_known()
+                .filter(|&a| a != Axis::AXIS_UNSPECIFIED)
+                .unwrap_or_else(|| {
+                    contact
+                        .site_orientation
+                        .as_known()
+                        .unwrap_or(Axis::AXIS_UNSPECIFIED)
+                })
+        } else {
+            contact
+                .site_orientation
+                .as_known()
+                .unwrap_or(Axis::AXIS_UNSPECIFIED)
+        };
         let Some(coord_qnm_i128) = physical_interface::placed_site_midline_quarter_nm(
             axis,
             contact.site_designated_rect.as_option(),
@@ -3148,6 +3359,14 @@ impl<'a> Expander<'a> {
             _ => Axis::AXIS_UNSPECIFIED,
         }
     }
+}
+
+fn canonical_run_segment(run_members: &BTreeMap<String, Vec<String>>, seg: &str) -> String {
+    run_members
+        .get(seg)
+        .and_then(|members| members.iter().min())
+        .cloned()
+        .unwrap_or_else(|| seg.to_string())
 }
 
 fn placed_line_term(

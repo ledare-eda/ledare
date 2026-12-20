@@ -1,0 +1,60 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+pin_width = {"gf180mcuD": 300, "sky130A": 340}[pdk()]
+unset_x = None
+
+layout(
+    interface = interface(
+        ports = [
+            port("a", a_pin),
+            port("y", y_pin),
+            port("vdd", vdd),
+            port("vss", vss),
+        ],
+        landmarks = {
+            "a_col": midline(a_pin),
+            "y_col": midline(y_pin),
+            "vdd_rail": midline(vdd),
+            "vss_rail": midline(vss),
+            "rails_mid": midline(vdd, vss),
+        },
+        guarantees = [
+            abut("top", "bottom", "left", "right"),
+            reaches_group("sig", to = ["top", "bottom"]),
+            continuable("vdd"),
+            reaches("vdd", to = ["left", "right"]),
+            continuable("vss"),
+            line_at(landmark("vdd_rail"), y = unset_x),
+            line_at(landmark("y_col"), x = 0),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                a_pin := column("a", min_width = pin_width, to = ["top", "bottom"]),
+                left_end(vdd, pmos, nmos, vss),
+                y_pin := column("y", min_width = pin_width, to = ["top", "bottom"]),
+                right_end(vdd, pmos, nmos, vss),
+            ],
+            rows = [
+                vdd := rail("vdd", contacts(pmos, "vdd"), to = ["left", "right"]),
+                pmos := row(
+                    "MP",
+                    below = [t_y_pmos := track(wire("y", y_pin, contacts(pmos, "y")))],
+                    sd = "up",
+                ),
+                t_a := track(wire("a", a_pin, gate(pmos, "a"), gate(nmos, "a"))),
+                nmos := row(
+                    "MN",
+                    below = [t_y_nmos := track(wire("y", y_pin, contacts(nmos, "y")))],
+                    sd = "down",
+                ),
+                vss := rail("vss", contacts(nmos, "vss"), to = ["left", "right"]),
+            ],
+        ),
+    ],
+    statements = [
+        line_at(midline(a_pin), x = -3000),
+    ],
+)

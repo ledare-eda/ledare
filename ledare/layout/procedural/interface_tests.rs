@@ -42,7 +42,14 @@ fn checked_dac_inputs_with_options(
     nonrect_vdd: bool,
     designate_nonrect_strip: bool,
 ) -> crate::Inputs {
-    let base = dac_inputs(text);
+    checked_dac_inputs_on(dac_inputs(text), nonrect_vdd, designate_nonrect_strip)
+}
+
+fn checked_dac_inputs_on(
+    base: crate::Inputs,
+    nonrect_vdd: bool,
+    designate_nonrect_strip: bool,
+) -> crate::Inputs {
     let latch_lib = base.cells()[0].clone();
     let half_lib = base.cells()[1].clone();
     let pdk_digest = physical_interface::sha256_hex(&base.tech().pdk().encode_to_vec());
@@ -1950,4 +1957,188 @@ fn procedural_run_separates_uncontinued_segment_from_continued_bridge_at_ordinar
         err.contains("overlaps earlier") || err.contains("more than once"),
         "same-width segments in one run must still reject overlap:\n{err}"
     );
+}
+
+#[test]
+fn procedural_reaches_reaches_group_abut_segment_alias_and_line_at_parity() {
+    use lowering_rust_proto::ledare::lowering::{bound_line, line_term};
+
+    let dac_rows = "comp = cells(\"comparator\", \"XC\")\n\
+        arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+        rvss = rail(\"vss\", \"vss\")\n\
+        placed = place_rows([comp, arrays, rvss], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+        xc = placed.instance(\"XC\")\n";
+
+    // 1. `statement(abut(...))`, `statement(reaches(...))`, `statement(reaches_group(...))`,
+    //    and standalone `abut(...)` with returned `interface(...)` are all refused.
+    for bad_call in [
+        "statement(abut(\"top\"))",
+        "statement(reaches(\"vdd\", to = \"top\"))",
+        "statement(reaches_group(\"sig\", to = \"top\"))",
+    ] {
+        let src = program(&format!("{dac_rows}{bad_call}\n"));
+        let err = err_text(&src, &checked_dac_inputs(&src, false));
+        assert!(
+            err.contains("`statement` accepts only `line_at(...)`"),
+            "{bad_call}: {err}"
+        );
+    }
+
+    let standalone_abut = program(&format!(
+        "{dac_rows}\
+         abut(\"top\")\n\
+         return interface(\n\
+             ports = [port(\"vdd\", xc.port(\"vdd\").site(\"left\")), port(\"vss\", rvss)],\n\
+         )\n"
+    ));
+    let err = err_text(
+        &standalone_abut,
+        &checked_dac_inputs(&standalone_abut, false),
+    );
+    assert!(
+        err.contains("unused `abut`") && err.contains("guarantees"),
+        "{err}"
+    );
+
+    // 2. Valid `reaches` (str, list, tuple `to`, `when = False`), `reaches_group` on grouped
+    //    ports in declaration order, `line_at` `None`/`when = False`/`0`, and moving
+    //    `line_at(landmark(...), ...)` between `statement(...)` and `guarantees`.
+    let make_grouped_inputs = |src: &str| {
+        let mut pkg = crate::testing::dac();
+        for m in &mut pkg.modules {
+            if m.name == pkg.top {
+                for p in &mut m.ports {
+                    if p.name == "vdd" || p.name == "vss" {
+                        p.group = "supplies".into();
+                    }
+                }
+            }
+        }
+        let base = crate::testing::dac_inputs_of(src, pkg);
+        checked_dac_inputs_on(base, true, true)
+    };
+
+    let valid_src = program(&format!(
+        "{dac_rows}\
+         s_left = xc.port(\"vdd\").site(\"left\")\n\
+         b1 = boundary(\"b1\", layer = \"m2\", side = \"left\")\n\
+         j1 = junction(\"j1\", layer = \"m2\")\n\
+         b2 = boundary(\"b2\", layer = \"m2\", side = \"right\")\n\
+         seg_b = segment(\"seg_b\", b1, j1, layer = \"m2\", direction = \"right\")\n\
+         seg_a = segment(\"seg_a\", j1, b2, layer = \"m2\", direction = \"right\")\n\
+         return interface(\n\
+             ports = [\n\
+                 port(\"vdd\", union(seg_b, seg_a)),\n\
+                 port(\"vss\", rvss),\n\
+             ],\n\
+             landmarks = {{\n\
+                 \"l_arm\": midline(s_left),\n\
+                 \"vdd_y\": midline(seg_b),\n\
+             }},\n\
+             guarantees = [\n\
+                 abut(\"left\", \"right\"),\n\
+                 reaches_group(\"supplies\", to = (\"left\", \"right\")),\n\
+                 reaches(\"vdd\", to = [\"left\", \"right\"], when = False),\n\
+                 line_at(landmark(\"l_arm\"), x = None),\n\
+                 line_at(landmark(\"l_arm\"), x = 0, when = False),\n\
+                 line_at(landmark(\"vdd_y\"), y = 0),\n\
+             ],\n\
+         )\n"
+    ));
+    let out = run(&make_grouped_inputs(&valid_src))
+        .unwrap_or_else(|e| panic!("valid procedural reaches/reaches_group must succeed: {e:?}"));
+    let authored = out
+        .expanded
+        .authored_interface
+        .as_option()
+        .expect("authored");
+    assert_eq!(authored.reaches.len(), 2);
+    assert_eq!(authored.reaches[0].port, "vdd");
+    assert_eq!(authored.reaches[0].to_edges, vec!["left", "right"]);
+    assert_eq!(authored.reaches[1].port, "vss");
+    assert_eq!(authored.reaches[1].to_edges, vec!["left", "right"]);
+    // Landmark `l_arm` stays published even though its `line_at` was `None` / `when = False`.
+    assert!(authored.landmarks.iter().any(|l| l.name == "l_arm"));
+    // Straight-run segment alias canonicalization: `seg_b` chained with `seg_a` canonicalizes to `seg_a`!
+    assert_eq!(out.expanded.bound_lines.len(), 1);
+    match &out.expanded.bound_lines[0].source {
+        Some(bound_line::Source::Single(term)) => match &term.kind {
+            Some(line_term::Kind::Segment(seg)) => {
+                assert_eq!(
+                    seg, "seg_a",
+                    "BoundLine for seg_b must canonicalize to deterministic min segment `seg_a`"
+                );
+            }
+            other => panic!("expected Segment LineTerm, got {other:?}"),
+        },
+        other => panic!("expected Single bound_line source, got {other:?}"),
+    }
+
+    // Moving `line_at(landmark("vdd_y"), y = 0)` from `guarantees` to `statement(...)`
+    // emits the exact same `BoundLine`!
+    let moved_src = valid_src
+        .replace("line_at(landmark(\"vdd_y\"), y = 0),\n", "")
+        .replace(
+            "    return interface(",
+            "    statement(line_at(landmark(\"vdd_y\"), y = 0))\n    return interface(",
+        );
+    let out_moved = run(&make_grouped_inputs(&moved_src))
+        .unwrap_or_else(|e| panic!("moved statement(line_at(landmark)) must succeed: {e:?}"));
+    assert_eq!(out.expanded.bound_lines, out_moved.expanded.bound_lines);
+
+    // 3. Duplicate explicit `reaches` vs `reaches_group` fails naming BOTH declarations!
+    let dup_reaches = valid_src.replace(
+        "reaches(\"vdd\", to = [\"left\", \"right\"], when = False),",
+        "reaches(\"vdd\", to = \"left\"),",
+    );
+    let err = err_text(&dup_reaches, &make_grouped_inputs(&dup_reaches));
+    assert!(
+        err.contains("reaches_group(\"supplies\")") && err.contains("reaches(\"vdd\")"),
+        "{err}"
+    );
+
+    // 4. `reaches_group` on multi-site member fails naming group AND member!
+    let multi_member = valid_src
+        .replace(
+            "port(\"vdd\", union(seg_b, seg_a)),",
+            "port(\"vdd\", sites = {\"a\": seg_b, \"b\": seg_a}),",
+        )
+        .replace(
+            "guarantees = [",
+            "requires_from_parent = [connect(\"vdd\", all_sites = True)],\n        guarantees = [",
+        );
+    let err = err_text(&multi_member, &make_grouped_inputs(&multi_member));
+    assert!(
+        err.contains("reaches_group(\"supplies\")") && err.contains("\"vdd\""),
+        "{err}"
+    );
+
+    // 5. `reaches_group` in private subcell is refused!
+    let priv_sub = "\
+def sub():
+    comp = cells(\"comparator\", \"XC\")
+    arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])
+    rvss = rail(\"vss\", \"vss\")
+    placed = place_rows([comp, arrays, rvss], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])
+    xc = placed.instance(\"XC\")
+    return interface(
+        ports = [port(\"vdd\", xc.port(\"vdd\").site(\"left\")), port(\"vss\", rvss)],
+        guarantees = [reaches_group(\"supplies\", to = \"left\")],
+    )
+
+def layout():
+    sub_r = cells(\"sub_r\", subcell(sub))
+    place_rows([sub_r])
+";
+    let plan = crate::plan(&make_grouped_inputs(priv_sub)).expect("subcell plan");
+    let (_, sub_part) = plan
+        .subcells
+        .iter()
+        .find(|(_, p)| p.name == "sub")
+        .expect("planned subcell part");
+    let err = err_text(
+        priv_sub,
+        &make_grouped_inputs(priv_sub).of_subcell(sub_part.clone()),
+    );
+    assert!(err.contains("private subcell"), "{err}");
 }

@@ -22,9 +22,9 @@ use circuit_rust_proto::ledare::module;
 use expansion_rust_proto::ledare::stick::{
     AuthoredAccessLeaf, AuthoredChildLandmark, AuthoredChildSite, AuthoredConnect,
     AuthoredContinuable, AuthoredInterface, AuthoredLandmark, AuthoredLine, AuthoredLineAt,
-    AuthoredLineMidpoint, AuthoredLineSource, AuthoredPort, AuthoredRail, AuthoredSegments,
-    AuthoredSite, AuthoredSiteKeys, AuthoredWholeForward, authored_access_leaf, authored_connect,
-    authored_line, authored_line_source,
+    AuthoredLineMidpoint, AuthoredLineSource, AuthoredPort, AuthoredRail, AuthoredReaches,
+    AuthoredSegments, AuthoredSite, AuthoredSiteKeys, AuthoredWholeForward, authored_access_leaf,
+    authored_connect, authored_line, authored_line_source,
 };
 use graph_rust_proto::ledare::routing::{Export, correspondence};
 use lowering_rust_proto::ledare::lowering::{
@@ -35,7 +35,8 @@ use physical_interface_rust_proto::ledare::Axis as ProtoAxis;
 use placed_rust_proto::ledare::rows::contact::Kind as ContactKind;
 use placed_rust_proto::ledare::rows::{Contact, Row, Rows};
 use procedural_host::{
-    Call, Diagnostic, Keywords, Place, described, known_keywords, no_keywords, str_of, strs,
+    Call, Diagnostic, Keywords, Place, bool_of, described, known_keywords, no_keywords, str_of,
+    strs,
 };
 use rows::declarations::{CellRow, Pins};
 use rows::native::Native;
@@ -46,7 +47,7 @@ use starlark::starlark_simple_value;
 use starlark::values::dict::{AllocDict, DictRef};
 use starlark::values::list::{AllocList, ListRef};
 use starlark::values::structs::AllocStruct;
-use starlark::values::tuple::UnpackTuple;
+use starlark::values::tuple::{TupleRef, UnpackTuple};
 use starlark::values::{
     Heap, NoSerialize, ProvidesStaticType, StarlarkPagablePanic, StarlarkValue, Value,
     starlark_value,
@@ -105,6 +106,7 @@ pub(crate) struct PlacedSiteValue {
     pub is_rectangle: bool,
     pub has_continuable: bool,
     pub site_orientation: ProtoAxis,
+    pub site_designated_orientation: ProtoAxis,
     pub site_designated_rect: Option<Rect>,
 }
 
@@ -363,16 +365,14 @@ fn site_value_from_contact(row: &Row, c: &Contact) -> PlacedSiteValue {
     } else {
         true
     };
-    let mut site_orientation = c
+    let site_orientation = c
         .site_orientation
         .as_known()
         .unwrap_or(ProtoAxis::AXIS_UNSPECIFIED);
-    if site_orientation == ProtoAxis::AXIS_UNSPECIFIED {
-        site_orientation = c
-            .site_designated_orientation
-            .as_known()
-            .unwrap_or(ProtoAxis::AXIS_UNSPECIFIED);
-    }
+    let site_designated_orientation = c
+        .site_designated_orientation
+        .as_known()
+        .unwrap_or(ProtoAxis::AXIS_UNSPECIFIED);
     let has_continuable = if c.checked_site {
         c.site_mating_ends.iter().any(|e| e.continuable)
     } else {
@@ -392,6 +392,7 @@ fn site_value_from_contact(row: &Row, c: &Contact) -> PlacedSiteValue {
         is_rectangle,
         has_continuable,
         site_orientation,
+        site_designated_orientation,
         site_designated_rect,
     }
 }
@@ -885,12 +886,27 @@ pub(crate) enum TrackedDeclKind {
         coord: ScriptLineCoord,
         /// `None` when the script passed `x = None` / `y = None` (inactive).
         value: Option<i64>,
+        /// False when the script passed `when = False` (inactive).
+        active: bool,
     },
     Continuable {
         port: String,
         site: Option<String>,
         along: Option<ScriptAccessLeaf>,
         to: Option<String>,
+        active: bool,
+    },
+    Reaches {
+        port: String,
+        to: Vec<String>,
+        site: Option<String>,
+        along: Option<ScriptAccessLeaf>,
+        active: bool,
+    },
+    ReachesGroup {
+        group: String,
+        to: Vec<String>,
+        active: bool,
     },
 }
 
@@ -935,11 +951,19 @@ impl TrackedDecl {
             TrackedDeclKind::Connect { .. } => "connect",
             TrackedDeclKind::LineAt { .. } => "line_at",
             TrackedDeclKind::Continuable { .. } => "continuable",
+            TrackedDeclKind::Reaches { .. } => "reaches",
+            TrackedDeclKind::ReachesGroup { .. } => "reaches_group",
         }
     }
 
     pub fn is_inactive(&self) -> bool {
-        matches!(self.kind, TrackedDeclKind::LineAt { value: None, .. })
+        match &self.kind {
+            TrackedDeclKind::LineAt { value, active, .. } => !*active || value.is_none(),
+            TrackedDeclKind::Continuable { active, .. }
+            | TrackedDeclKind::Reaches { active, .. }
+            | TrackedDeclKind::ReachesGroup { active, .. } => !*active,
+            _ => false,
+        }
     }
 }
 
@@ -1751,7 +1775,7 @@ pub(crate) fn interface_words(builder: &mut GlobalsBuilder) {
         })))
     }
 
-    /// Line position assertion/constraint (`line_at(line, *, x = ... | y = ...)`).
+    /// Line position assertion/constraint (`line_at(line, *, x = ... | y = ..., when = True)`).
     fn line_at<'v>(
         #[starlark(require = pos)] line: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
@@ -1759,7 +1783,11 @@ pub(crate) fn interface_words(builder: &mut GlobalsBuilder) {
     ) -> starlark::Result<Value<'v>> {
         let call = layout_call(eval, "line_at")?;
         let keywords = Keywords::new(kwargs);
-        known_keywords(&call, "line_at", &keywords, &["x", "y"])?;
+        known_keywords(&call, "line_at", &keywords, &["x", "y", "when"])?;
+        let active = match keywords.given("when") {
+            Some(v) => bool_of(&call, "when", v)?,
+            None => true,
+        };
         let Some(lv) = LineValue::from_value(line) else {
             let hint = if line.unpack_str().is_some() {
                 " (a bare string is not a line; use `landmark(...)`, `axis(...)`, `midline(...)`, \
@@ -1804,6 +1832,7 @@ pub(crate) fn interface_words(builder: &mut GlobalsBuilder) {
                     line: Box::new(lv.0.clone()),
                     coord,
                     value,
+                    active,
                 },
                 place: call.place,
                 consumers: Vec::new(),
@@ -1816,7 +1845,7 @@ pub(crate) fn interface_words(builder: &mut GlobalsBuilder) {
         }))
     }
 
-    /// Continuation offer (`continuable(port, *, site = None, along = None, to = None)`).
+    /// Continuation offer (`continuable(port, *, site = None, along = None, to = None, when = True)`).
     fn continuable<'v>(
         #[starlark(require = pos)] port: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
@@ -1824,7 +1853,16 @@ pub(crate) fn interface_words(builder: &mut GlobalsBuilder) {
     ) -> starlark::Result<Value<'v>> {
         let call = layout_call(eval, "continuable")?;
         let keywords = Keywords::new(kwargs);
-        known_keywords(&call, "continuable", &keywords, &["site", "along", "to"])?;
+        known_keywords(
+            &call,
+            "continuable",
+            &keywords,
+            &["site", "along", "to", "when"],
+        )?;
+        let active = match keywords.given("when") {
+            Some(v) => bool_of(&call, "when", v)?,
+            None => true,
+        };
         let port_name = str_of(&call, "port", port, "a port name, a str")?.to_string();
         if port_name.is_empty() {
             return Err(call.fail("`continuable` port name must be non-empty"));
@@ -1833,7 +1871,7 @@ pub(crate) fn interface_words(builder: &mut GlobalsBuilder) {
             None => None,
             Some(val) => {
                 let key = str_of(&call, "site", val, "a non-empty site key identifier, a str")?;
-                if key.is_empty() || !file_format::is_name(key) {
+                if key.is_empty() || !file_format::is_identifier(key) {
                     return Err(call.fail(format!(
                         "`continuable` `site` key {key:?} must be a non-empty identifier; omit \
                          `site` for a single unnamed site"
@@ -1892,6 +1930,7 @@ pub(crate) fn interface_words(builder: &mut GlobalsBuilder) {
                     site,
                     along,
                     to,
+                    active,
                 },
                 place: call.place,
                 consumers: Vec::new(),
@@ -1901,6 +1940,133 @@ pub(crate) fn interface_words(builder: &mut GlobalsBuilder) {
         Ok(eval.heap().alloc(DeclValue {
             id,
             word: "continuable",
+        }))
+    }
+
+    /// Mating offer (`reaches(port, *, to, site = None, along = None, when = True)`).
+    fn reaches<'v>(
+        #[starlark(require = pos)] port: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = layout_call(eval, "reaches")?;
+        let keywords = Keywords::new(kwargs);
+        known_keywords(
+            &call,
+            "reaches",
+            &keywords,
+            &["to", "site", "along", "when"],
+        )?;
+        let active = match keywords.given("when") {
+            Some(v) => bool_of(&call, "when", v)?,
+            None => true,
+        };
+        let port_name = str_of(&call, "port", port, "a port name, a str")?.to_string();
+        if port_name.is_empty() {
+            return Err(call.fail("`reaches` port name must be non-empty"));
+        }
+        let to_val = keywords
+            .get("to")
+            .ok_or_else(|| call.fail("`reaches` requires `to = ...`"))?;
+        let to = unpack_to_edges(&call, "reaches", to_val)?;
+        let site = match keywords.given("site") {
+            None => None,
+            Some(val) => {
+                let key = str_of(&call, "site", val, "a non-empty site key identifier, a str")?;
+                if key.is_empty() || !file_format::is_identifier(key) {
+                    return Err(call.fail(format!(
+                        "`reaches` `site` key {key:?} must be a non-empty identifier; omit `site` \
+                         for a single unnamed site"
+                    )));
+                }
+                Some(key.to_string())
+            }
+        };
+        let layout = Layout::of(call.host);
+        let along = match keywords.given("along") {
+            None => None,
+            Some(val) => {
+                if UnionAccessValue::from_value(val).is_some() {
+                    return Err(call.fail(
+                        "`reaches` `along` cannot be a `union(...)`: pass one straight run, \
+                         straight piece, rail, or placed site",
+                    ));
+                }
+                let recorder = layout.recorder.borrow();
+                let mut leaves = Vec::new();
+                unpack_access_leaves(&call, "along", val, &recorder, &mut leaves)?;
+                if leaves.len() != 1 {
+                    return Err(call.fail(format!(
+                        "`reaches` `along` must select one straight conductor or placed site \
+                         (got {})",
+                        leaves.len()
+                    )));
+                }
+                Some(leaves.remove(0))
+            }
+        };
+        let id = {
+            let mut recorder = layout.recorder.borrow_mut();
+            let id = recorder.interface_decls.len();
+            recorder.interface_decls.push(TrackedDecl {
+                kind: TrackedDeclKind::Reaches {
+                    port: port_name,
+                    to,
+                    site,
+                    along,
+                    active,
+                },
+                place: call.place,
+                consumers: Vec::new(),
+            });
+            id
+        };
+        Ok(eval.heap().alloc(DeclValue {
+            id,
+            word: "reaches",
+        }))
+    }
+
+    /// Group mating offer (`reaches_group(group, *, to, when = True)`).
+    fn reaches_group<'v>(
+        #[starlark(require = pos)] group: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = layout_call(eval, "reaches_group")?;
+        let keywords = Keywords::new(kwargs);
+        known_keywords(&call, "reaches_group", &keywords, &["to", "when"])?;
+        let active = match keywords.given("when") {
+            Some(v) => bool_of(&call, "when", v)?,
+            None => true,
+        };
+        let group_name =
+            str_of(&call, "group", group, "a local port group name, a str")?.to_string();
+        if group_name.is_empty() {
+            return Err(call.fail("`reaches_group` group name must be non-empty"));
+        }
+        let to_val = keywords
+            .get("to")
+            .ok_or_else(|| call.fail("`reaches_group` requires `to = ...`"))?;
+        let to = unpack_to_edges(&call, "reaches_group", to_val)?;
+        let layout = Layout::of(call.host);
+        let id = {
+            let mut recorder = layout.recorder.borrow_mut();
+            let id = recorder.interface_decls.len();
+            recorder.interface_decls.push(TrackedDecl {
+                kind: TrackedDeclKind::ReachesGroup {
+                    group: group_name,
+                    to,
+                    active,
+                },
+                place: call.place,
+                consumers: Vec::new(),
+            });
+            id
+        };
+        Ok(eval.heap().alloc(DeclValue {
+            id,
+            word: "reaches_group",
         }))
     }
 
@@ -2013,8 +2179,8 @@ pub(crate) fn interface_words(builder: &mut GlobalsBuilder) {
         if let Some(g_val) = keywords.given("guarantees") {
             let Some(list) = ListRef::from_value(g_val) else {
                 return Err(call.fail(format!(
-                    "`guarantees` is {}: expected a list of `abut(...)`, `line_at(...)`, or \
-                     `continuable(...)` declarations",
+                    "`guarantees` is {}: expected a list of `abut(...)`, `line_at(...)`, \
+                     `continuable(...)`, `reaches(...)`, or `reaches_group(...)` declarations",
                     described(g_val)
                 )));
             };
@@ -2022,15 +2188,18 @@ pub(crate) fn interface_words(builder: &mut GlobalsBuilder) {
             for item in list.content() {
                 let Some(decl) = DeclValue::from_value(*item) else {
                     return Err(call.fail(format!(
-                        "`guarantees` contains {}: expected `abut(...)`, `line_at(...)`, or \
-                         `continuable(...)`",
+                        "`guarantees` contains {}: expected `abut(...)`, `line_at(...)`, \
+                         `continuable(...)`, `reaches(...)`, or `reaches_group(...)`",
                         described(*item)
                     )));
                 };
-                if !matches!(decl.word, "abut" | "line_at" | "continuable") {
+                if !matches!(
+                    decl.word,
+                    "abut" | "line_at" | "continuable" | "reaches" | "reaches_group"
+                ) {
                     return Err(call.fail(format!(
-                        "`guarantees` contains `{}()`: expected `abut(...)`, `line_at(...)`, or \
-                         `continuable(...)`",
+                        "`guarantees` contains `{}()`: expected `abut(...)`, `line_at(...)`, \
+                         `continuable(...)`, `reaches(...)`, or `reaches_group(...)`",
                         decl.word
                     )));
                 }
@@ -2142,8 +2311,10 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
                     | TrackedDeclKind::Forward { .. }
                     | TrackedDeclKind::ForwardGroup { .. }
                     | TrackedDeclKind::Connect { .. }
-                    | TrackedDeclKind::Continuable { .. } => {
-                        if decl.consumers.is_empty() {
+                    | TrackedDeclKind::Continuable { .. }
+                    | TrackedDeclKind::Reaches { .. }
+                    | TrackedDeclKind::ReachesGroup { .. } => {
+                        if !decl.is_inactive() && decl.consumers.is_empty() {
                             errors.push(Diagnostic::at(
                                 &decl.place,
                                 format!(
@@ -2183,6 +2354,7 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
             }
             // Emit standalone `statement(line_at(...))` checks if any were stated.
             if !recorder.local_line_statements.is_empty() {
+                let run_members = crate::landings::straight_run_members(inputs, recorder);
                 let mut authored = AuthoredInterface {
                     explicit_interface: false,
                     ..Default::default()
@@ -2195,6 +2367,7 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
                         line,
                         coord,
                         value: Some(at_nm),
+                        active: true,
                     } = decl.kind
                         && let Some((la, bl)) = resolve_line_at(
                             inputs,
@@ -2205,6 +2378,7 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
                             at_nm,
                             false,
                             String::new(),
+                            &run_members,
                             &decl.place,
                             &mut errors,
                         )
@@ -2816,6 +2990,7 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
                     &iface.landmarks,
                     line,
                     false,
+                    &run_members,
                     &mut errors,
                 ) {
                     authored.landmarks.push(AuthoredLandmark {
@@ -2832,8 +3007,13 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
             let mut guaranteed_landmarks: BTreeMap<String, Place> = BTreeMap::new();
             let mut seen_abut: BTreeMap<String, Place> = BTreeMap::new();
             let mut seen_continuables: BTreeMap<(String, String), Place> = BTreeMap::new();
+            let mut seen_reaches: BTreeMap<(String, String, String), (Place, String)> =
+                BTreeMap::new();
             for &decl_id in &iface.guarantees {
                 let decl = recorder.interface_decls[decl_id].clone();
+                if decl.is_inactive() {
+                    continue;
+                }
                 match decl.kind {
                     TrackedDeclKind::Abut { edges } => {
                         for edge in edges {
@@ -2859,6 +3039,7 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
                         line,
                         coord,
                         value: Some(at_nm),
+                        active: true,
                     } => {
                         let lm_name = match line.as_ref() {
                             ScriptLine::Landmark { name, .. } => name.clone(),
@@ -2885,6 +3066,7 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
                             at_nm,
                             true,
                             lm_name,
+                            &run_members,
                             &decl.place,
                             &mut errors,
                         ) {
@@ -2894,12 +3076,13 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
                             }
                         }
                     }
-                    TrackedDeclKind::LineAt { value: None, .. } => {}
+                    TrackedDeclKind::LineAt { .. } => {}
                     TrackedDeclKind::Continuable {
                         port,
                         site,
                         along,
                         to,
+                        active: true,
                     } => {
                         let Some(ap) = authored.ports.iter().find(|p| p.name == port) else {
                             errors.push(Diagnostic::at(
@@ -3023,6 +3206,72 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
                             ..Default::default()
                         });
                     }
+                    TrackedDeclKind::Reaches {
+                        port,
+                        to,
+                        site,
+                        along,
+                        active: true,
+                    } => {
+                        emit_authored_reaches(
+                            inputs,
+                            recorder,
+                            &run_members,
+                            &mut authored,
+                            &mut seen_reaches,
+                            port,
+                            to,
+                            site,
+                            along,
+                            None,
+                            &decl.place,
+                            &mut errors,
+                        );
+                    }
+                    TrackedDeclKind::ReachesGroup {
+                        group,
+                        to,
+                        active: true,
+                    } => {
+                        if is_subcell {
+                            errors.push(Diagnostic::at(
+                                &decl.place,
+                                format!(
+                                    "`reaches_group({group:?})` cannot be used in a private \
+                                     subcell: private subcells have no local schematic port \
+                                     groups; declare `reaches(...)` individually instead"
+                                ),
+                            ));
+                            continue;
+                        }
+                        let members =
+                            match circuit::port_groups::lookup(&inputs.module().ports, &group) {
+                                Ok(members) => members,
+                                Err(err) => {
+                                    errors.push(Diagnostic::at(
+                                        &decl.place,
+                                        format!("`reaches_group({group:?})`: {err}"),
+                                    ));
+                                    continue;
+                                }
+                            };
+                        for member in members {
+                            emit_authored_reaches(
+                                inputs,
+                                recorder,
+                                &run_members,
+                                &mut authored,
+                                &mut seen_reaches,
+                                member.name.clone(),
+                                to.clone(),
+                                None,
+                                None,
+                                Some(group.clone()),
+                                &decl.place,
+                                &mut errors,
+                            );
+                        }
+                    }
                     _ => {}
                 }
             }
@@ -3034,6 +3283,7 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
                     line,
                     coord,
                     value: Some(at_nm),
+                    active: true,
                 } = decl.kind
                     && let Some((la, bl)) = resolve_line_at(
                         inputs,
@@ -3044,6 +3294,7 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
                         at_nm,
                         false,
                         String::new(),
+                        &run_members,
                         &decl.place,
                         &mut errors,
                     )
@@ -3098,6 +3349,227 @@ fn segment_orientation(thing: &Thing) -> ProtoAxis {
         },
         _ => ProtoAxis::AXIS_UNSPECIFIED,
     }
+}
+
+/// Unpacks `to = ...` on `reaches(...)` or `reaches_group(...)`: accepts a
+/// single outline edge string or a non-empty list/tuple of distinct outline
+/// edge strings along one axis (`"left"`/`"right"` or `"top"`/`"bottom"`).
+fn unpack_to_edges<'v>(
+    call: &Call<'_, '_>,
+    word: &str,
+    val: Value<'v>,
+) -> starlark::Result<Vec<String>> {
+    let items: Vec<Value<'v>> = if val.unpack_str().is_some() {
+        vec![val]
+    } else if let Some(list) = ListRef::from_value(val) {
+        list.content().to_vec()
+    } else if let Some(tuple) = TupleRef::from_value(val) {
+        tuple.content().to_vec()
+    } else {
+        return Err(call.fail(format!(
+            "`{word}` `to` is {}: expected an outline edge (\"left\", \"right\", \"top\", or \
+             \"bottom\") or a list/tuple of edges",
+            described(val)
+        )));
+    };
+    if items.is_empty() {
+        return Err(call.fail(format!(
+            "`{word}` `to` must name at least one outline edge: \"left\", \"right\", \"top\", or \
+             \"bottom\""
+        )));
+    }
+    let mut edges = Vec::with_capacity(items.len());
+    for (idx, item) in items.iter().enumerate() {
+        let arg_name = if items.len() == 1 {
+            "to".to_string()
+        } else {
+            format!("to[{idx}]")
+        };
+        let edge = str_of(
+            call,
+            &arg_name,
+            *item,
+            "an outline edge, \"left\", \"right\", \"top\", or \"bottom\"",
+        )?;
+        if !matches!(edge, "left" | "right" | "top" | "bottom") {
+            return Err(call.fail(format!(
+                "`{word}` `{arg_name}` is {edge:?}: expected \"left\", \"right\", \"top\", or \
+                 \"bottom\""
+            )));
+        }
+        if edges.iter().any(|e: &String| e == edge) {
+            return Err(call.fail(format!("`{word}` `to` names edge {edge:?} more than once")));
+        }
+        edges.push(edge.to_string());
+    }
+    let has_h = edges.iter().any(|e| matches!(e.as_str(), "left" | "right"));
+    let has_v = edges.iter().any(|e| matches!(e.as_str(), "top" | "bottom"));
+    if has_h && has_v {
+        let listed: Vec<String> = edges.iter().map(|e| format!("{e:?}")).collect();
+        return Err(call.fail(format!(
+            "`{word}` `to = [{}]` mixes horizontal and vertical outline edges: one site's \
+             designated strip can only run normal to opposite sides along a single axis",
+            listed.join(", ")
+        )));
+    }
+    Ok(edges)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_authored_reaches(
+    inputs: &Inputs,
+    recorder: &mut Recorder,
+    run_members: &BTreeMap<String, Vec<String>>,
+    authored: &mut AuthoredInterface,
+    seen_reaches: &mut BTreeMap<(String, String, String), (Place, String)>,
+    port: String,
+    to: Vec<String>,
+    site: Option<String>,
+    along: Option<ScriptAccessLeaf>,
+    from_group: Option<String>,
+    place: &Place,
+    errors: &mut Vec<Diagnostic>,
+) {
+    let decl_label = match (from_group.as_deref(), site.as_deref()) {
+        (Some(group), _) => format!("reaches_group({group:?}) (member {port:?})"),
+        (None, Some(k)) => format!("reaches({port:?}, site = {k:?})"),
+        (None, None) => format!("reaches({port:?})"),
+    };
+    let Some(ap) = authored.ports.iter().find(|p| p.name == port) else {
+        errors.push(Diagnostic::at(
+            place,
+            format!("`{decl_label}` references unknown or inactive port {port:?}"),
+        ));
+        return;
+    };
+    let resolved_site = match &site {
+        Some(req) => {
+            if !ap.named_sites {
+                errors.push(Diagnostic::at(
+                    place,
+                    format!(
+                        "`{decl_label}` specifies `site = {req:?}`, but port {port:?} has a \
+                         single unnamed site: omit `site`"
+                    ),
+                ));
+                return;
+            }
+            if !ap.sites.iter().any(|s| s.key == *req) {
+                let keys: Vec<String> = ap.sites.iter().map(|s| format!("{:?}", s.key)).collect();
+                errors.push(Diagnostic::at(
+                    place,
+                    format!(
+                        "`{decl_label}` references unknown site {req:?} (available sites: {})",
+                        keys.join(", ")
+                    ),
+                ));
+                return;
+            }
+            req.clone()
+        }
+        None => {
+            if ap.sites.len() == 1 {
+                ap.sites[0].key.clone()
+            } else if ap.sites.is_empty() {
+                errors.push(Diagnostic::at(
+                    place,
+                    format!("`{decl_label}` on port {port:?} has no active site to bind"),
+                ));
+                return;
+            } else {
+                let keys: Vec<String> = ap.sites.iter().map(|s| format!("{:?}", s.key)).collect();
+                if let Some(group) = from_group.as_deref() {
+                    errors.push(Diagnostic::at(
+                        place,
+                        format!(
+                            "`reaches_group({group:?})` member {port:?} has {} sites ({}): \
+                             `reaches_group` requires exactly one site on each member port; \
+                             declare individual `reaches({port:?}, site = ..., to = ...)` \
+                             guarantees instead",
+                            ap.sites.len(),
+                            keys.join(", ")
+                        ),
+                    ));
+                } else {
+                    errors.push(Diagnostic::at(
+                        place,
+                        format!(
+                            "`{decl_label}` on multi-site port {port:?} requires `site = ...` \
+                             (available sites: {})",
+                            keys.join(", ")
+                        ),
+                    ));
+                }
+                return;
+            }
+        }
+    };
+    let label = match (from_group.as_deref(), resolved_site.is_empty()) {
+        (Some(group), _) => format!("reaches_group({group:?}) (member {port:?})"),
+        (None, true) => format!("reaches({port:?})"),
+        (None, false) => format!("reaches({port:?}, site = {resolved_site:?})"),
+    };
+    let mut dup = false;
+    for edge in &to {
+        if let Some((first_place, first_label)) =
+            seen_reaches.get(&(port.clone(), resolved_site.clone(), edge.clone()))
+        {
+            let site_desc = if resolved_site.is_empty() {
+                String::new()
+            } else {
+                format!(" site {resolved_site:?}")
+            };
+            errors.push(Diagnostic::at(
+                place,
+                format!(
+                    "duplicate explicit mating offer on port {port:?}{site_desc} side {edge:?}: \
+                     `{label}` conflicts with earlier `{first_label}` (at line {})",
+                    line_number(inputs, first_place)
+                ),
+            ));
+            dup = true;
+        } else {
+            seen_reaches.insert(
+                (port.clone(), resolved_site.clone(), edge.clone()),
+                (place.clone(), label.clone()),
+            );
+        }
+    }
+    if dup {
+        return;
+    }
+    let along_leaf = if let Some(leaf) = along {
+        let mut noop = PortExportTracker {
+            suppress_exports: true,
+            ..Default::default()
+        };
+        let Some(resolved) = resolve_access_leaf(
+            inputs,
+            &port,
+            &leaf,
+            recorder,
+            run_members,
+            &mut noop,
+            errors,
+        ) else {
+            return;
+        };
+        MessageField::some(resolved)
+    } else {
+        MessageField::none()
+    };
+    authored.reaches.push(AuthoredReaches {
+        port,
+        site_key: resolved_site,
+        site_explicit: site.is_some(),
+        to_edges: to,
+        along: along_leaf,
+        label,
+        from_group: from_group.unwrap_or_default(),
+        start: bound_u32(place.call.start),
+        end: bound_u32(place.call.end),
+        ..Default::default()
+    });
 }
 
 /// Tracks physical sources already exported for one port so repeated or
@@ -4051,12 +4523,21 @@ fn resolve_line_at(
     at_nm: i64,
     guaranteed: bool,
     guaranteed_landmark: String,
+    run_members: &BTreeMap<String, Vec<String>>,
     place: &Place,
     errors: &mut Vec<Diagnostic>,
 ) -> Option<(AuthoredLineAt, Option<BoundLine>)> {
-    let (authored_line, _) = resolve_script_line(inputs, recorder, landmarks, line, false, errors)?;
+    let (authored_line, _) = resolve_script_line(
+        inputs,
+        recorder,
+        landmarks,
+        line,
+        false,
+        run_members,
+        errors,
+    )?;
     let (resolved_line, bound_source) =
-        resolve_script_line(inputs, recorder, landmarks, line, true, errors)?;
+        resolve_script_line(inputs, recorder, landmarks, line, true, run_members, errors)?;
     let want_axis = match coord {
         ScriptLineCoord::X => ProtoAxis::AXIS_VERTICAL,
         ScriptLineCoord::Y => ProtoAxis::AXIS_HORIZONTAL,
@@ -4117,6 +4598,7 @@ fn resolve_script_line(
     landmarks: &[(String, ScriptLine, Place)],
     line: &ScriptLine,
     follow_landmarks: bool,
+    run_members: &BTreeMap<String, Vec<String>>,
     errors: &mut Vec<Diagnostic>,
 ) -> Option<(AuthoredLine, Option<bound_line::Source>)> {
     match line {
@@ -4143,7 +4625,15 @@ fn resolve_script_line(
                     }
                     cur = &landmarks.iter().find(|(n, ..)| n == next)?.1;
                 }
-                return resolve_script_line(inputs, recorder, landmarks, cur, true, errors);
+                return resolve_script_line(
+                    inputs,
+                    recorder,
+                    landmarks,
+                    cur,
+                    true,
+                    run_members,
+                    errors,
+                );
             }
             Some((
                 AuthoredLine {
@@ -4244,7 +4734,8 @@ fn resolve_script_line(
             second,
             place,
         } => {
-            let (s1, a1, t1) = resolve_midline_source(inputs, recorder, first, place, errors)?;
+            let (s1, a1, t1) =
+                resolve_midline_source(inputs, recorder, first, run_members, place, errors)?;
             let Some(second) = second else {
                 return Some((
                     AuthoredLine {
@@ -4258,7 +4749,8 @@ fn resolve_script_line(
                     t1.map(|t| bound_line::Source::Single(Box::new(t))),
                 ));
             };
-            let (s2, a2, t2) = resolve_midline_source(inputs, recorder, second, place, errors)?;
+            let (s2, a2, t2) =
+                resolve_midline_source(inputs, recorder, second, run_members, place, errors)?;
             let axis = match (a1, a2) {
                 (ProtoAxis::AXIS_UNSPECIFIED, other) | (other, ProtoAxis::AXIS_UNSPECIFIED) => {
                     other
@@ -4476,10 +4968,19 @@ fn resolve_landmark_of_source(
     ))
 }
 
+fn canonical_run_segment(run_members: &BTreeMap<String, Vec<String>>, seg: &str) -> String {
+    run_members
+        .get(seg)
+        .and_then(|members| members.iter().min())
+        .cloned()
+        .unwrap_or_else(|| seg.to_string())
+}
+
 fn resolve_midline_source(
     inputs: &Inputs,
     recorder: &Recorder,
     src: &ScriptMidlineSource,
+    run_members: &BTreeMap<String, Vec<String>>,
     place: &Place,
     errors: &mut Vec<Diagnostic>,
 ) -> Option<(AuthoredLineSource, ProtoAxis, Option<LineTerm>)> {
@@ -4490,7 +4991,10 @@ fn resolve_midline_source(
         } => {
             let axis = segment_orientation(thing);
             let term = LineTerm {
-                kind: Some(line_term::Kind::Segment(thing.name.clone())),
+                kind: Some(line_term::Kind::Segment(canonical_run_segment(
+                    run_members,
+                    &thing.name,
+                ))),
                 ..Default::default()
             };
             Some((
@@ -4555,7 +5059,13 @@ fn resolve_child_site_midline(
         ));
         return None;
     };
-    let axis = site.site_orientation;
+    let axis = if site.site_designated_rect.is_some()
+        && site.site_designated_orientation != ProtoAxis::AXIS_UNSPECIFIED
+    {
+        site.site_designated_orientation
+    } else {
+        site.site_orientation
+    };
     let strip_rect = if axis == ProtoAxis::AXIS_UNSPECIFIED {
         None
     } else if let Some(ref r) = site.site_designated_rect {

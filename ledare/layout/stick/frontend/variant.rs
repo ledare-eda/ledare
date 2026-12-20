@@ -2762,6 +2762,20 @@ pub enum GuaranteeKind {
         /// Optional promised local outline edge (`None` promises both opposite edges).
         to: Option<Edge>,
     },
+    /// Mating offer (`reaches(port, *, to, site = None, along = None)` or expanded
+    /// member of `reaches_group(group, *, to)`).
+    Reaches {
+        /// Target local port name.
+        port: String,
+        /// Required local outline edges (non-empty, deduplicated).
+        to: Vec<Edge>,
+        /// Optional local site key (`None` when omitted).
+        site: Option<String>,
+        /// Optional explicit straight source designating the strip.
+        along: Option<Box<AccessExpr>>,
+        /// Originating local schematic port group name when expanded from `reaches_group`.
+        from_group: Option<String>,
+    },
 }
 
 /// Resolved parent connection requirement (`connect(...)`).
