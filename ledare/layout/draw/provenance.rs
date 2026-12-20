@@ -13,7 +13,7 @@ use std::path::Path;
 
 use buffa::{EnumValue, MessageField};
 use cell_rust_proto::ledare::{Geometry, Rect as ProtoRect, Shape};
-use expansion_rust_proto::ledare::stick::Expanded;
+use expansion_rust_proto::ledare::stick::{ColumnIndex, Expanded, Origin};
 use geometry::{Rect, Transform};
 use graph_rust_proto::ledare::routing::node;
 use physical_interface::FORMAT_VERSION;
@@ -24,36 +24,37 @@ use physical_interface_rust_proto::ledare::{
 };
 
 /// Byte-offset to 1-based `(line, column)` lookup table for source files.
-struct LineIndex {
+struct LineIndex<'a> {
+    bytes: &'a [u8],
     starts: Vec<usize>,
-    len: usize,
 }
 
-impl LineIndex {
-    fn new(bytes: &[u8]) -> Self {
+impl<'a> LineIndex<'a> {
+    fn new(bytes: &'a [u8]) -> Self {
         let mut starts = vec![0usize];
         for (i, &b) in bytes.iter().enumerate() {
             if b == b'\n' {
                 starts.push(i + 1);
             }
         }
-        Self {
-            starts,
-            len: bytes.len(),
-        }
+        Self { bytes, starts }
     }
 
     fn line_col(&self, offset: u32) -> (u32, u32) {
-        if self.len == 0 {
+        if self.bytes.is_empty() {
             return (0, 0);
         }
-        let byte_off = (offset as usize).min(self.len);
+        let byte_off = (offset as usize).min(self.bytes.len());
         let idx = match self.starts.binary_search(&byte_off) {
             Ok(i) => i,
             Err(i) => i.saturating_sub(1),
         };
         let line = u32::try_from(idx + 1).unwrap_or(u32::MAX);
-        let col = u32::try_from(byte_off - self.starts[idx] + 1).unwrap_or(u32::MAX);
+        let line_slice = &self.bytes[self.starts[idx]..byte_off];
+        let char_col = std::str::from_utf8(line_slice)
+            .map(|s| s.chars().count())
+            .unwrap_or(line_slice.len());
+        let col = u32::try_from(char_col + 1).unwrap_or(u32::MAX);
         (line, col)
     }
 
@@ -73,6 +74,49 @@ impl LineIndex {
             ..Default::default()
         }
     }
+}
+
+/// Resolves a column declaration's `(start, end)` byte span when `ColumnIndex`
+/// does not carry explicit bounds directly, preferring boundary nodes and
+/// column segments (whose origins record the `column(...)` declaration) over
+/// join vias on tracks.
+fn resolve_column_span_from_origins(
+    col: &ColumnIndex,
+    origin_by_name: &HashMap<&str, (u32, u32)>,
+    node_kinds: &HashMap<&str, &'static str>,
+    segment_names: &HashSet<&str>,
+    provenance: &[Origin],
+) -> (u32, u32) {
+    if let Some(&span) = origin_by_name.get(col.label.as_str())
+        && (span.0 > 0 || span.1 > 0)
+    {
+        return span;
+    }
+    for node in &col.nodes {
+        if node_kinds.get(node.as_str()) == Some(&"boundary")
+            && let Some(&span) = origin_by_name.get(node.as_str())
+            && (span.0 > 0 || span.1 > 0)
+        {
+            return span;
+        }
+    }
+    let seg_prefix = format!("{}/", col.label);
+    for origin in provenance {
+        if origin.name.starts_with(&seg_prefix)
+            && segment_names.contains(origin.name.as_str())
+            && (origin.start > 0 || origin.end > 0)
+        {
+            return (origin.start, origin.end);
+        }
+    }
+    for node in &col.nodes {
+        if let Some(&span) = origin_by_name.get(node.as_str())
+            && (span.0 > 0 || span.1 > 0)
+        {
+            return span;
+        }
+    }
+    (0, 0)
 }
 
 fn proto_rect(r: &Rect) -> MessageField<ProtoRect, buffa::Inline<ProtoRect>> {
@@ -96,6 +140,18 @@ fn rotate_axis(axis: EnumValue<Axis>, rotation: i32) -> EnumValue<Axis> {
     }
 }
 
+/// Computes the default integer-midpoint [`ExtractionPoint`] for `rect` on
+/// `layer` in local coordinates.
+pub fn midpoint_extraction_point(layer: &str, rect: &Rect) -> ExtractionPoint {
+    ExtractionPoint {
+        layer: layer.to_string(),
+        x_nm: rect.x0 + (rect.x1 - rect.x0) / 2,
+        y_nm: rect.y0 + (rect.y1 - rect.y0) / 2,
+        weight: 1.0,
+        ..Default::default()
+    }
+}
+
 /// Transforms an [`ExtractionPoint`] by `tf`, returning `None` on 64-bit
 /// coordinate overflow.
 pub fn transform_extraction_point(tf: &Transform, ep: &ExtractionPoint) -> Option<ExtractionPoint> {
@@ -107,6 +163,28 @@ pub fn transform_extraction_point(tf: &Transform, ep: &ExtractionPoint) -> Optio
         weight: ep.weight,
         ..Default::default()
     })
+}
+
+fn rect_contains_point(rect: &Rect, x: i64, y: i64) -> bool {
+    rect.x0 <= x && x <= rect.x1 && rect.y0 <= y && y <= rect.y1
+}
+
+/// Classification for a native/row netted shape recorded during finishing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RowShapeKind {
+    Wire,
+    ViaCut,
+    ViaPad,
+}
+
+/// One resolved child site attribution produced when forwarding a child pin in
+/// `pass_pin`, carrying its clipped rectangle and transformed extraction points
+/// in parent coordinates.
+#[derive(Clone, Debug)]
+pub struct ForwardedSite {
+    pub child_site_key: String,
+    pub rect: Rect,
+    pub extraction_points: Vec<ExtractionPoint>,
 }
 
 /// Mutable provenance accumulator held on [`crate::Drawing`] throughout
@@ -123,6 +201,12 @@ pub struct DrawingProvenance {
     /// Optional subcell `DrawingBindings` loaded for flattening, keyed by
     /// subcell instance/part name.
     pub subcell_bindings: HashMap<String, DrawingBindings>,
+    /// Transformed extraction points preserved for forwarded child/subcell pins
+    /// during `pass_pin`, keyed by `(pin_index, child_site_key)`.
+    forwarded_extraction_points: HashMap<(u32, String), Vec<ExtractionPoint>>,
+    /// Transformed extraction points preserved from flattened subcell
+    /// `SiteBacking`s during `merge_flattened_subcell` (`(port, site_key, point)`).
+    flattened_extraction_points: Vec<(String, String, ExtractionPoint)>,
     next_id: u64,
 }
 
@@ -152,6 +236,26 @@ impl DrawingProvenance {
             origin_by_name
                 .entry(origin.name.as_str())
                 .or_insert((origin.start, origin.end));
+        }
+
+        let mut node_kinds: HashMap<&str, &'static str> = HashMap::new();
+        let mut segment_names: HashSet<&str> = HashSet::new();
+        if let Some(graph) = expanded.graph.as_option() {
+            for n in &graph.nodes {
+                let entry = match &n.kind {
+                    Some(node::Kind::Via(v)) => Some((v.name.as_str(), "via")),
+                    Some(node::Kind::Pin(p)) => Some((p.name.as_str(), "pin")),
+                    Some(node::Kind::Boundary(b)) => Some((b.name.as_str(), "boundary")),
+                    Some(node::Kind::Junction(j)) => Some((j.name.as_str(), "junction")),
+                    None => None,
+                };
+                if let Some((name, kind)) = entry {
+                    node_kinds.insert(name, kind);
+                }
+            }
+            for s in &graph.segments {
+                segment_names.insert(s.name.as_str());
+            }
         }
 
         let mut seen: HashSet<(String, String)> = self
@@ -202,10 +306,17 @@ impl DrawingProvenance {
             }
             for col in &frame.columns {
                 if !col.label.is_empty() && seen.insert((col.label.clone(), "column".to_string())) {
-                    let (start, end) = origin_by_name
-                        .get(col.label.as_str())
-                        .copied()
-                        .unwrap_or((0, 0));
+                    let (start, end) = if col.start > 0 || col.end > 0 {
+                        (col.start, col.end)
+                    } else {
+                        resolve_column_span_from_origins(
+                            col,
+                            &origin_by_name,
+                            &node_kinds,
+                            &segment_names,
+                            &expanded.provenance,
+                        )
+                    };
                     self.source_handles.push(SourceHandle {
                         handle: col.label.clone(),
                         kind: "column".to_string(),
@@ -216,26 +327,6 @@ impl DrawingProvenance {
                         ..Default::default()
                     });
                 }
-            }
-        }
-
-        let mut node_kinds: HashMap<&str, &'static str> = HashMap::new();
-        let mut segment_names: HashSet<&str> = HashSet::new();
-        if let Some(graph) = expanded.graph.as_option() {
-            for n in &graph.nodes {
-                let entry = match &n.kind {
-                    Some(node::Kind::Via(v)) => Some((v.name.as_str(), "via")),
-                    Some(node::Kind::Pin(p)) => Some((p.name.as_str(), "pin")),
-                    Some(node::Kind::Boundary(b)) => Some((b.name.as_str(), "boundary")),
-                    Some(node::Kind::Junction(j)) => Some((j.name.as_str(), "junction")),
-                    None => None,
-                };
-                if let Some((name, kind)) = entry {
-                    node_kinds.insert(name, kind);
-                }
-            }
-            for s in &graph.segments {
-                segment_names.insert(s.name.as_str());
             }
         }
 
@@ -351,7 +442,8 @@ impl DrawingProvenance {
     }
 
     /// Records a forwarded child pin copy (`pass_pin`) with its exact pushed
-    /// `shape_index` and `pin_index`.
+    /// `shape_index`, `pin_index`, resolved site attributions, and transformed
+    /// extraction points.
     #[allow(clippy::too_many_arguments)]
     pub fn record_forwarded_copy(
         &mut self,
@@ -360,10 +452,10 @@ impl DrawingProvenance {
         scope: &str,
         instance: &str,
         child_port: &str,
-        child_site_key: &str,
         parent_port: &str,
         layer: &str,
-        rect: &Rect,
+        pin_rect: &Rect,
+        sites: &[ForwardedSite],
     ) {
         let contribution_id = self.next_contribution_id();
         let owner_id = format!("{instance}.{child_port}");
@@ -373,7 +465,7 @@ impl DrawingProvenance {
             scope: scope.to_string(),
             layer: layer.to_string(),
             net: parent_port.to_string(),
-            rect: proto_rect(rect),
+            rect: proto_rect(pin_rect),
             shape_index,
             kind: EnumValue::from(ContributionKind::CONTRIBUTION_FORWARDED_COPY),
             ..Default::default()
@@ -384,24 +476,47 @@ impl DrawingProvenance {
             owner_id,
             via_name: String::new(),
             scope: scope.to_string(),
-            rect: proto_rect(rect),
+            rect: proto_rect(pin_rect),
             shape_index,
             is_via_cut: false,
             is_via_pad: false,
             ..Default::default()
         });
-        self.forwarded_copies.push(ForwardedCopy {
-            scope: scope.to_string(),
-            instance: instance.to_string(),
-            child_port: child_port.to_string(),
-            child_site_key: child_site_key.to_string(),
-            parent_port: parent_port.to_string(),
-            parent_site_key: String::new(),
-            layer: layer.to_string(),
-            rect: proto_rect(rect),
-            pin_index,
-            ..Default::default()
-        });
+        if sites.is_empty() {
+            self.forwarded_copies.push(ForwardedCopy {
+                scope: scope.to_string(),
+                instance: instance.to_string(),
+                child_port: child_port.to_string(),
+                child_site_key: String::new(),
+                parent_port: parent_port.to_string(),
+                parent_site_key: String::new(),
+                layer: layer.to_string(),
+                rect: proto_rect(pin_rect),
+                pin_index,
+                ..Default::default()
+            });
+            return;
+        }
+        for site in sites {
+            self.forwarded_copies.push(ForwardedCopy {
+                scope: scope.to_string(),
+                instance: instance.to_string(),
+                child_port: child_port.to_string(),
+                child_site_key: site.child_site_key.clone(),
+                parent_port: parent_port.to_string(),
+                parent_site_key: String::new(),
+                layer: layer.to_string(),
+                rect: proto_rect(&site.rect),
+                pin_index,
+                ..Default::default()
+            });
+            if !site.extraction_points.is_empty() {
+                self.forwarded_extraction_points
+                    .entry((pin_index, site.child_site_key.clone()))
+                    .or_default()
+                    .extend(site.extraction_points.iter().cloned());
+            }
+        }
     }
 
     /// Records a post-lowering finishing shape added during `relax` (relaxed
@@ -498,8 +613,8 @@ impl DrawingProvenance {
     }
 
     /// Records layer ownership (and optional contribution) for a native/row
-    /// netted cut or conductor shape not already covered by lowering,
-    /// forwarding, or finishing.
+    /// netted cut, native via-enclosure pad, or conductor shape not already
+    /// covered by lowering, forwarding, or finishing.
     #[allow(clippy::too_many_arguments)]
     pub fn record_row_shape(
         &mut self,
@@ -509,30 +624,31 @@ impl DrawingProvenance {
         layer: &str,
         net: &str,
         rect: &Rect,
-        is_cut: bool,
+        row_kind: RowShapeKind,
+        via_name: &str,
         add_contribution: bool,
         add_ownership: bool,
     ) {
+        let (contrib_kind, is_via_cut, is_via_pad) = match row_kind {
+            RowShapeKind::ViaCut => (ContributionKind::CONTRIBUTION_VIA_CUT, true, false),
+            RowShapeKind::ViaPad => (ContributionKind::CONTRIBUTION_VIA_PAD, false, true),
+            RowShapeKind::Wire => (ContributionKind::CONTRIBUTION_WIRE, false, false),
+        };
         if add_contribution {
             let contribution_id = self.next_contribution_id();
-            let kind = if is_cut {
-                ContributionKind::CONTRIBUTION_VIA_CUT
-            } else {
-                ContributionKind::CONTRIBUTION_WIRE
-            };
             self.run_contributions.push(RunContribution {
                 contribution_id,
-                run_id: if is_cut {
-                    String::new()
-                } else {
+                run_id: if matches!(row_kind, RowShapeKind::Wire) {
                     owner.to_string()
+                } else {
+                    String::new()
                 },
                 scope: scope.to_string(),
                 layer: layer.to_string(),
                 net: net.to_string(),
                 rect: proto_rect(rect),
                 shape_index,
-                kind: EnumValue::from(kind),
+                kind: EnumValue::from(contrib_kind),
                 ..Default::default()
             });
         }
@@ -541,16 +657,16 @@ impl DrawingProvenance {
                 layer: layer.to_string(),
                 net: net.to_string(),
                 owner_id: owner.to_string(),
-                via_name: if is_cut {
-                    owner.to_string()
+                via_name: if matches!(row_kind, RowShapeKind::ViaCut | RowShapeKind::ViaPad) {
+                    via_name.to_string()
                 } else {
                     String::new()
                 },
                 scope: scope.to_string(),
                 rect: proto_rect(rect),
                 shape_index,
-                is_via_cut: is_cut,
-                is_via_pad: false,
+                is_via_cut,
+                is_via_pad,
                 ..Default::default()
             });
         }
@@ -562,17 +678,18 @@ impl DrawingProvenance {
     }
 
     /// Transforms and merges a flattened subcell's `DrawingBindings` into this
-    /// drawing's provenance: transforms all rectangles by `tf`, shifts every
-    /// `shape_index` by `shape_offset`, rewrites every `scope` via
-    /// `scope_rewrite`, namespaces local IDs by `path`, rotates handle axes
-    /// on quarter turns, and composes nested `PlacedInstanceBinding`
-    /// transforms via `child_tf.checked_then(tf)`.
+    /// drawing's provenance: transforms all rectangles and extraction points by
+    /// `tf`, shifts every `shape_index` by `shape_offset`, rewrites every
+    /// `scope` via `scope_rewrite`, namespaces local IDs by `path`, rotates
+    /// handle axes on quarter turns, and composes nested
+    /// `PlacedInstanceBinding` transforms via `child_tf.checked_then(tf)`.
     ///
     /// Note: `flatten_one` does not append subcell `pins` to the parent's
     /// `cell.pins`, so subcell `forwarded_copies` and `site_backings` are not
-    /// copied with invalid `pin_index` values; parent-level `pass_pin` copies
-    /// and post-flatten `build_site_backings` index the parent's actual pins
-    /// against all merged shapes and contributions.
+    /// copied with invalid `pin_index` values; instead, subcell extraction
+    /// points are transformed via [`transform_extraction_point`] and retained so
+    /// parent-level `build_site_backings` preserves exact transformed extraction
+    /// coordinates rather than recomputing integer midpoints in parent space.
     pub fn merge_flattened_subcell(
         &mut self,
         path: &str,
@@ -692,24 +809,35 @@ impl DrawingProvenance {
             });
         }
 
+        for sb in &sub_bindings.site_backings {
+            for ep in &sb.extraction_points {
+                let moved_ep = transform_extraction_point(tf, ep).ok_or_else(|| {
+                    format!("extraction point overflow flattening subcell {path}")
+                })?;
+                self.flattened_extraction_points.push((
+                    sb.port.clone(),
+                    sb.site_key.clone(),
+                    moved_ep,
+                ));
+            }
+        }
+
         Ok(())
     }
 
     /// Builds `SiteBacking` associations over the finalized `cell.pins` and
-    /// `self.run_contributions`, keeping overlapping contributions at
-    /// identical coordinates distinct.
+    /// `self.run_contributions`, preserving per-site identity (explicit site
+    /// keys from `ForwardedCopy`, `""` for a single unnamed pin, or `pin_<i>`
+    /// for multi-pin ports without explicit site keys), keeping overlapping
+    /// contributions distinct, preserving transformed extraction points, and
+    /// sorting canonically by `(port, site_key)`.
     pub fn build_site_backings(&self, cell: &Geometry) -> Vec<SiteBacking> {
-        // Group pins by port name in deterministic first-seen order.
-        let mut port_order: Vec<&str> = Vec::new();
         let mut pins_by_port: BTreeMap<&str, Vec<(u32, &str, Rect)>> = BTreeMap::new();
         for (idx, pin) in cell.pins.iter().enumerate() {
             let Ok(pin_idx) = u32::try_from(idx) else {
                 continue;
             };
             let rect = cell_tree::rect(pin.rect.as_option());
-            if !pins_by_port.contains_key(pin.net.as_str()) {
-                port_order.push(pin.net.as_str());
-            }
             pins_by_port.entry(pin.net.as_str()).or_default().push((
                 pin_idx,
                 pin.layer.as_str(),
@@ -717,73 +845,203 @@ impl DrawingProvenance {
             ));
         }
 
-        let mut backings = Vec::with_capacity(port_order.len());
-        for port in port_order {
-            let port_pins = &pins_by_port[port];
-            let pin_indices: Vec<u32> = port_pins.iter().map(|(i, _, _)| *i).collect();
-            let mut seen_shapes: HashSet<u32> = HashSet::new();
-            let mut shape_indices: Vec<u32> = Vec::new();
-            let mut seen_contribs: HashSet<&str> = HashSet::new();
-            let mut contribution_ids: Vec<String> = Vec::new();
+        let mut forwarded_by_pin: HashMap<(&str, u32), Vec<&ForwardedCopy>> = HashMap::new();
+        for fc in &self.forwarded_copies {
+            forwarded_by_pin
+                .entry((fc.parent_port.as_str(), fc.pin_index))
+                .or_default()
+                .push(fc);
+        }
 
-            for rc in &self.run_contributions {
-                if rc.net != port {
-                    continue;
-                }
-                let rc_rect = cell_tree::rect(rc.rect.as_option());
-                let overlaps_pin = port_pins.iter().any(|(_, pin_layer, pin_rect)| {
-                    *pin_layer == rc.layer && pin_rect.overlaps(&rc_rect)
-                });
-                if overlaps_pin {
-                    if seen_contribs.insert(rc.contribution_id.as_str()) {
-                        contribution_ids.push(rc.contribution_id.clone());
+        struct RawSlice<'a> {
+            pin_order: usize,
+            pin_idx: u32,
+            layer: &'a str,
+            rect: Rect,
+            parent_site_key: &'a str,
+            child_site_key: &'a str,
+            instance: &'a str,
+        }
+
+        let mut backings = Vec::new();
+        for (port, port_pins) in pins_by_port {
+            let mut slices: Vec<RawSlice<'_>> = Vec::new();
+            for (pin_order, &(pin_idx, pin_layer, pin_rect)) in port_pins.iter().enumerate() {
+                let named_fwds: Vec<&ForwardedCopy> = forwarded_by_pin
+                    .get(&(port, pin_idx))
+                    .map(|list| {
+                        list.iter()
+                            .copied()
+                            .filter(|fc| {
+                                !fc.parent_site_key.is_empty() || !fc.child_site_key.is_empty()
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                if !named_fwds.is_empty() {
+                    for fc in named_fwds {
+                        slices.push(RawSlice {
+                            pin_order,
+                            pin_idx,
+                            layer: fc.layer.as_str(),
+                            rect: cell_tree::rect(fc.rect.as_option()),
+                            parent_site_key: fc.parent_site_key.as_str(),
+                            child_site_key: fc.child_site_key.as_str(),
+                            instance: fc.instance.as_str(),
+                        });
                     }
-                    if seen_shapes.insert(rc.shape_index) {
-                        shape_indices.push(rc.shape_index);
-                    }
+                } else {
+                    slices.push(RawSlice {
+                        pin_order,
+                        pin_idx,
+                        layer: pin_layer,
+                        rect: pin_rect,
+                        parent_site_key: "",
+                        child_site_key: "",
+                        instance: "",
+                    });
                 }
             }
 
-            // Include any additional drawn backing shapes on the pin's (layer, net).
-            for (idx, shape) in cell.shapes.iter().enumerate() {
-                if shape.net != port {
-                    continue;
+            let mut child_key_counts: HashMap<&str, usize> = HashMap::new();
+            let mut inst_child_key_counts: HashMap<(&str, &str), usize> = HashMap::new();
+            for s in &slices {
+                if s.parent_site_key.is_empty() && !s.child_site_key.is_empty() {
+                    *child_key_counts.entry(s.child_site_key).or_insert(0) += 1;
+                    *inst_child_key_counts
+                        .entry((s.instance, s.child_site_key))
+                        .or_insert(0) += 1;
                 }
-                let Ok(shape_idx) = u32::try_from(idx) else {
-                    continue;
+            }
+
+            let single_unnamed = slices.len() == 1
+                && slices[0].parent_site_key.is_empty()
+                && slices[0].child_site_key.is_empty();
+
+            let mut grouped: BTreeMap<String, Vec<&RawSlice<'_>>> = BTreeMap::new();
+            for s in &slices {
+                let key = if !s.parent_site_key.is_empty() {
+                    s.parent_site_key.to_string()
+                } else if !s.child_site_key.is_empty() {
+                    if child_key_counts.get(s.child_site_key).copied().unwrap_or(0) == 1 {
+                        s.child_site_key.to_string()
+                    } else if !s.instance.is_empty()
+                        && inst_child_key_counts
+                            .get(&(s.instance, s.child_site_key))
+                            .copied()
+                            .unwrap_or(0)
+                            == 1
+                    {
+                        format!("{}:{}", s.instance, s.child_site_key)
+                    } else {
+                        format!("pin_{}:{}", s.pin_order, s.child_site_key)
+                    }
+                } else if single_unnamed {
+                    String::new()
+                } else {
+                    format!("pin_{}", s.pin_order)
                 };
-                if seen_shapes.contains(&shape_idx) {
-                    continue;
-                }
-                let shape_rect = cell_tree::rect(shape.rect.as_option());
-                if port_pins.iter().any(|(_, pin_layer, pin_rect)| {
-                    *pin_layer == shape.layer && pin_rect.overlaps(&shape_rect)
-                }) {
-                    seen_shapes.insert(shape_idx);
-                    shape_indices.push(shape_idx);
-                }
+                grouped.entry(key).or_default().push(s);
             }
 
-            let extraction_points: Vec<ExtractionPoint> = port_pins
-                .iter()
-                .map(|(_, layer, rect)| ExtractionPoint {
-                    layer: (*layer).to_string(),
-                    x_nm: rect.x0 + (rect.x1 - rect.x0) / 2,
-                    y_nm: rect.y0 + (rect.y1 - rect.y0) / 2,
-                    weight: 1.0,
-                    ..Default::default()
-                })
-                .collect();
+            for (site_key, site_slices) in grouped {
+                let mut pin_indices: Vec<u32> = site_slices.iter().map(|s| s.pin_idx).collect();
+                pin_indices.sort_unstable();
+                pin_indices.dedup();
 
-            backings.push(SiteBacking {
-                port: port.to_string(),
-                site_key: String::new(),
-                pin_indices,
-                shape_indices,
-                contribution_ids,
-                extraction_points,
-                ..Default::default()
-            });
+                let mut seen_shapes: HashSet<u32> = HashSet::new();
+                let mut shape_indices: Vec<u32> = Vec::new();
+                let mut seen_contribs: HashSet<&str> = HashSet::new();
+                let mut contribution_ids: Vec<String> = Vec::new();
+
+                for rc in &self.run_contributions {
+                    if rc.net != port {
+                        continue;
+                    }
+                    let rc_rect = cell_tree::rect(rc.rect.as_option());
+                    let overlaps_site = site_slices
+                        .iter()
+                        .any(|s| s.layer == rc.layer && s.rect.overlaps(&rc_rect));
+                    if overlaps_site {
+                        if seen_contribs.insert(rc.contribution_id.as_str()) {
+                            contribution_ids.push(rc.contribution_id.clone());
+                        }
+                        if seen_shapes.insert(rc.shape_index) {
+                            shape_indices.push(rc.shape_index);
+                        }
+                    }
+                }
+
+                // Include any additional drawn backing shapes on the site's (layer, net).
+                for (idx, shape) in cell.shapes.iter().enumerate() {
+                    if shape.net != port {
+                        continue;
+                    }
+                    let Ok(shape_idx) = u32::try_from(idx) else {
+                        continue;
+                    };
+                    if seen_shapes.contains(&shape_idx) {
+                        continue;
+                    }
+                    let shape_rect = cell_tree::rect(shape.rect.as_option());
+                    if site_slices
+                        .iter()
+                        .any(|s| s.layer == shape.layer && s.rect.overlaps(&shape_rect))
+                    {
+                        seen_shapes.insert(shape_idx);
+                        shape_indices.push(shape_idx);
+                    }
+                }
+
+                let mut seen_eps: HashSet<(String, i64, i64, u64)> = HashSet::new();
+                let mut extraction_points: Vec<ExtractionPoint> = Vec::new();
+                let mut push_ep = |ep: ExtractionPoint| {
+                    let key = (ep.layer.clone(), ep.x_nm, ep.y_nm, ep.weight.to_bits());
+                    if seen_eps.insert(key) {
+                        extraction_points.push(ep);
+                    }
+                };
+
+                for s in &site_slices {
+                    if let Some(preserved) = self
+                        .forwarded_extraction_points
+                        .get(&(s.pin_idx, s.child_site_key.to_string()))
+                        && !preserved.is_empty()
+                    {
+                        for ep in preserved {
+                            push_ep(ep.clone());
+                        }
+                        continue;
+                    }
+                    let flattened: Vec<&ExtractionPoint> = self
+                        .flattened_extraction_points
+                        .iter()
+                        .filter(|(fp_port, _, fp_ep)| {
+                            fp_port == port
+                                && fp_ep.layer == s.layer
+                                && rect_contains_point(&s.rect, fp_ep.x_nm, fp_ep.y_nm)
+                        })
+                        .map(|(_, _, ep)| ep)
+                        .collect();
+                    if !flattened.is_empty() {
+                        for ep in flattened {
+                            push_ep(ep.clone());
+                        }
+                    } else {
+                        push_ep(midpoint_extraction_point(s.layer, &s.rect));
+                    }
+                }
+
+                backings.push(SiteBacking {
+                    port: port.to_string(),
+                    site_key,
+                    pin_indices,
+                    shape_indices,
+                    contribution_ids,
+                    extraction_points,
+                    ..Default::default()
+                });
+            }
         }
         backings
     }

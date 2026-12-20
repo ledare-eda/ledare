@@ -4269,11 +4269,31 @@ terminal attribution (`terminal_pieces` and `CONTRIBUTION_TERMINAL`) uses
 channels, resistor heads touching bodies, and capacitor top/bottom plates
 overlapping their counterpart plates) while strictly excluding the pin-overlap
 fallback so pin-covered routing metal is never misclassified as a device
-terminal. Subcell drawing actions in `layout.bzl` emit
+terminal. Unrecorded native non-terminal conductors that tightly enclose
+unrecorded native cuts of the same `(net, scope)` under `Tech` enclosure/width/
+area rules (such as MIM capacitor top/bottom contact pads and device contact
+landing pads, excluding tap rails, guard rings, and multi-pad bridging straps)
+are classified as `CONTRIBUTION_VIA_PAD` with `is_via_pad = true` and a shared
+non-empty `via_name` (`native:<scope_or_owner>:<cut_layers>`). Column
+declaration spans are carried on `ColumnIndex.{start,end}` (with origin-based
+fallback to column boundary/segment origins) so column `SourceHandle` locations
+match their exact declarations. When `pass_pin` forwards a pin of a checked
+child, every named child site whose open interior intersects the pin in
+child-local coordinates emits a deterministic `ForwardedCopy` clipped to its
+transformed intersection rectangle (sorted canonically by
+`(child_site_key, rect)` independent of child site declaration order), and
+`build_site_backings` emits per-site `SiteBacking` entries sorted by
+`(port, site_key)` preserving explicit site keys, `""` for a single unnamed pin,
+and `pin_<i>` for multi-pin ports without explicit site keys. Extraction points
+for forwarded pins and flattened subcells are transformed from
+child/subcell-local coordinates via `transform_extraction_point` rather than
+recomputing integer midpoints in parent coordinates, preserving 1 nm parity
+under rotation and reflection. Subcell drawing actions in `layout.bzl` emit
 `<def>/drawing_bindings.binpb` into per-level `level_<k>_bindings` directories
-and pass them to callers via `--callee-bindings=<name>=<path>` (nested subcells)
-and `--subcell-bindings=<dir>` (top-level blocks); during
-`finishing_records.rs::flatten_one`, subcell provenance rectangles and
+and pass them to callers via `--callee-bindings=<name>|<path>` (nested subcells;
+`|` matches `--callee` so procedural keyword-argument subcell names containing
+`=` parse unambiguously) and `--subcell-bindings=<dir>` (top-level blocks);
+during `finishing_records.rs::flatten_one`, subcell provenance rectangles and
 extraction points are transformed by the subcell placement `Transform`,
 `shape_index` values are shifted by the subcell shape offset, `scope` fields are
 rewritten with the same `scoped` rule used for `Shape.scope`, local IDs
@@ -4288,14 +4308,20 @@ bindings remain under `<stem>_unedited_drawing_bindings.binpb` in the `edit`
 output group while `LedareLayoutInfo.drawing_bindings` is `None` and
 `--drawing-bindings` is omitted), where
 `physical_interface::validate_drawing_bindings` verifies every `shape_index`,
-`pin_index`, `(layer, net, rect, scope)`, `contribution_id`, and non-subcell
-`PlacedInstanceBinding` against the drawn cell tree while keeping
+`pin_index`, `(layer, net, rect, scope)`, `ForwardedCopy` rect containment and
+uniqueness, `SiteBacking` `(port, site_key)` uniqueness, `contribution_id`, and
+non-subcell `PlacedInstanceBinding` against the drawn cell tree while keeping
 `LedarePhysicalInterfaceValidate` and `PhysicalInterface` completely isolated
 from drawing provenance. *Rejected:* recovering run or via ownership by post-hoc
 geometric unioning or reverse-engineering GDS/cells (loses distinct overlapping
 contributions and authored local handles); reusing `floating`'s pin-overlap
 fallback for `TerminalPiece` classification (mislabels pinned routing metal as
-device terminals); passing `drawing_bindings` into
+device terminals); first-hit child site attribution in declaration order or
+collapsing multi-pin ports into one unnamed `SiteBacking` (makes attribution
+order-dependent and drops per-site identity); recomputing integer midpoints in
+parent coordinates after rotation (shifts odd-span extraction points by 1 nm);
+splitting `--callee-bindings` on `=` (breaks procedural subcell names with
+keyword arguments); passing `drawing_bindings` into
 `LedarePhysicalInterfaceValidate` or copying handles/spans into
 `PhysicalInterface` (couples public interface publication and caching to private
 drawing provenance).

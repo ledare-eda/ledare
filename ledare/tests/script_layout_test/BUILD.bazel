@@ -79,6 +79,7 @@ ledare_exceptions(
         ":drawn_cut",
         ":drawn_nested",
         ":drawn_nested_flat",
+        ":drawn_nested_kw",
         ":drawn_turned",
         ":drawn_variant",
         ":lined_up",
@@ -1017,6 +1018,22 @@ ledare_block(
     deps = [":drawn_py_pb2"],
 )
 
+# Nested procedural subcell fixture whose level-2 callee is invoked with a
+# keyword argument (`subcell(pair, side = "left")`), giving a cut name
+# containing `=` (`pair(side=left)`).
+ledare_block(
+    name = "drawn_nested_kw",
+    exceptions = ":shared_exceptions",
+    layout = "drawn_nested_kw.stk.star",
+    parameters_files = {"gf180mcuD": _DRAWN_PARAMETERS["gf180mcuD"]},
+    parameters_message = "ledare.tests.script_layout_test.DrawnParameters",
+    pdks = PDKS,
+    schematic = "drawn_nested_kw.schi.star",
+    subcell_depth = 2,
+    verification = ":drawn_nested_verification",
+    deps = [":drawn_py_pb2"],
+)
+
 ledare_verification(
     name = "cut_across_verification",
     bench = "drawn.bench",
@@ -1695,6 +1712,29 @@ fails_to_build_test(
     target_under_test = ":draws_untested_for_tests",
 )
 
+py_test(
+    name = "drawn_nested_kw_drawer_lines_test",
+    size = "medium",
+    args = [
+        "$(rlocationpath :drawn_nested_kw_gf180mcuD_drawing_lines)",
+        "$(rlocationpath :drawn_nested_kw_gf180mcuD_layout_reference)",
+        "$(rlocationpath :drawn_nested_kw_gf180mcuD_cells.binpb)",
+    ],
+    data = [
+        ":drawn_nested_kw_gf180mcuD_cells.binpb",
+        ":drawn_nested_kw_gf180mcuD_drawing_lines",
+        ":drawn_nested_kw_gf180mcuD_drawing_lines_files",
+        ":drawn_nested_kw_gf180mcuD_layout_reference",
+    ],
+    main_module = "ledare.layout.drawer_lines",
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":drawn_nested_kw",
+        "//ledare/layout:drawer_lines",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+    ],
+)
+
 [
     filegroup(
         name = "%s_gf180mcuD_drawing_bindings" % block,
@@ -1706,6 +1746,8 @@ fails_to_build_test(
         "drawn",
         "paired",
         "drawn_nested",
+        "drawn_nested_kw",
+        "drawn_turned",
     )
 ]
 
@@ -1718,6 +1760,10 @@ py_test(
         ":drawn_gf180mcuD_drawing_bindings",
         ":drawn_nested_gf180mcuD_cells.binpb",
         ":drawn_nested_gf180mcuD_drawing_bindings",
+        ":drawn_nested_kw_gf180mcuD_cells.binpb",
+        ":drawn_nested_kw_gf180mcuD_drawing_bindings",
+        ":drawn_turned_gf180mcuD_cells.binpb",
+        ":drawn_turned_gf180mcuD_drawing_bindings",
         ":paired_gf180mcuD_cells.binpb",
         ":paired_gf180mcuD_drawing_bindings",
     ],
@@ -1726,8 +1772,12 @@ py_test(
         "DRAWN_CELLS": "$(rlocationpath :drawn_gf180mcuD_cells.binpb)",
         "NESTED_BINDINGS": "$(rlocationpath :drawn_nested_gf180mcuD_drawing_bindings)",
         "NESTED_CELLS": "$(rlocationpath :drawn_nested_gf180mcuD_cells.binpb)",
+        "NESTED_KW_BINDINGS": "$(rlocationpath :drawn_nested_kw_gf180mcuD_drawing_bindings)",
+        "NESTED_KW_CELLS": "$(rlocationpath :drawn_nested_kw_gf180mcuD_cells.binpb)",
         "PAIRED_BINDINGS": "$(rlocationpath :paired_gf180mcuD_drawing_bindings)",
         "PAIRED_CELLS": "$(rlocationpath :paired_gf180mcuD_cells.binpb)",
+        "TURNED_BINDINGS": "$(rlocationpath :drawn_turned_gf180mcuD_drawing_bindings)",
+        "TURNED_CELLS": "$(rlocationpath :drawn_turned_gf180mcuD_cells.binpb)",
     },
     python_version = PYTHON_VERSION,
     deps = [

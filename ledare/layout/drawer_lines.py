@@ -124,7 +124,7 @@ def normal(line: list[str]) -> list[str]:
         elif flag == "--callee" and equals:
             found.append(f"{flag}={Path(value.partition('|')[0]).parent.name}")
         elif flag == "--callee-bindings" and equals:
-            found.append(f"{flag}={value.partition('=')[0]}")
+            found.append(f"{flag}={value.partition('|')[0]}")
         elif equals and flag in _FILES:
             found.append(flag)
         else:

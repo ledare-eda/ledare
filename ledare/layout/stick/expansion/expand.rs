@@ -748,6 +748,7 @@ impl Expander<'_> {
                     })
                     .map(|c| {
                         let column = variant.column(c);
+                        let range = variant.thing(c).range;
                         ColumnIndex {
                             label: self.label(c),
                             net: column.net.clone(),
@@ -757,6 +758,8 @@ impl Expander<'_> {
                                 .get(&c)
                                 .map(|made| made.chain.iter().map(|(n, _)| n.clone()).collect())
                                 .unwrap_or_default(),
+                            start: range.start,
+                            end: range.end,
                             ..Default::default()
                         }
                     })

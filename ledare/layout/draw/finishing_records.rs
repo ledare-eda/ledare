@@ -20,6 +20,7 @@ use cell_tree::Tree;
 use circuit_rust_proto::ledare::{Device, device, intent, port};
 use draw_inputs::Failure;
 use draw_rows::Object;
+use draw_rows::provenance::RowShapeKind;
 use geometry::{Rect, Transform};
 use parameters_rust_proto::ledare::{NoMatchedEnclosures, SingleCuts};
 use physical_interface_rust_proto::ledare::PlacedInstanceBinding;
@@ -709,6 +710,265 @@ pub(crate) fn scopes_moved(
         });
     }
     Some(found)
+}
+
+/// Builds a deterministic non-empty `via_name` for a native cut or native
+/// via-enclosure pad in `(scope, owner)` covering `cut_layers`.
+fn native_via_name(scope: &str, owner: &str, cut_layers: &str) -> String {
+    if !scope.is_empty() {
+        format!("native:{scope}:{cut_layers}")
+    } else if !owner.is_empty() {
+        format!("native:{owner}:{cut_layers}")
+    } else {
+        format!("native:{cut_layers}")
+    }
+}
+
+/// Checks whether a native non-terminal conductor shape acts as a tight
+/// via-enclosure pad over unrecorded native cuts of the same `(net, scope)`
+/// (such as MIM capacitor `m5`/`m4` top/bottom contact pads, resistor/diode
+/// `up_to_m1` pads, or transistor contact landing pads) rather than a rail,
+/// guard ring, bridging strap, or general wire.
+///
+/// Returns the canonical non-empty `via_name` (`native:<scope_or_owner>:<cut>`)
+/// when the shape is a native via pad, or `None` when it should remain a wire.
+#[allow(clippy::too_many_arguments)]
+fn classify_native_via_pad(
+    tech: &tech::Tech,
+    shape_idx: usize,
+    layer: &str,
+    net: &str,
+    rect: &Rect,
+    scope: &str,
+    owner: &str,
+    excluded_rail_rects: &HashSet<(String, String, Rect)>,
+    tap_spans: &HashSet<(String, String, i64, i64)>,
+    native_cuts: &[(usize, &str, &str, Rect, &str)],
+    native_conductors: &[(usize, &str, &str, Rect, &str)],
+) -> Option<String> {
+    if !tech.conductors().contains(&layer) {
+        return None;
+    }
+    if excluded_rail_rects.contains(&(layer.to_string(), net.to_string(), *rect)) {
+        return None;
+    }
+    if tap_spans.contains(&(net.to_string(), scope.to_string(), rect.x0, rect.x1))
+        || tap_spans.contains(&(net.to_string(), scope.to_string(), rect.y0, rect.y1))
+    {
+        return None;
+    }
+
+    let mut covered_cut_rects: Vec<Rect> = Vec::new();
+    let mut covered_cut_layers: BTreeSet<&str> = BTreeSet::new();
+    for &(_, cut_layer, cut_net, cut_rect, cut_scope) in native_cuts {
+        if cut_net != net || cut_scope != scope || !rect.contains(&cut_rect) {
+            continue;
+        }
+        if tech
+            .connects(cut_layer)
+            .is_ok_and(|connected| connected.contains(&layer))
+        {
+            covered_cut_rects.push(cut_rect);
+            covered_cut_layers.insert(cut_layer);
+        }
+    }
+    if covered_cut_rects.is_empty() {
+        return None;
+    }
+
+    // If a strictly smaller native conductor on the same (layer, net, scope)
+    // already encloses some of these cuts (for example, parallel resistor unit
+    // pads bridged by a spanning `m1` bar), this outer shape is a bridging
+    // strap/wire rather than a via pad.
+    let bridges_smaller_pads = native_conductors.iter().any(
+        |&(other_idx, other_layer, other_net, other_rect, other_scope)| {
+            other_idx != shape_idx
+                && other_layer == layer
+                && other_net == net
+                && other_scope == scope
+                && other_rect != *rect
+                && rect.contains(&other_rect)
+                && covered_cut_rects.iter().any(|c| other_rect.contains(c))
+        },
+    );
+    if bridges_smaller_pads {
+        return None;
+    }
+
+    let cuts_bbox = Rect::bounding(covered_cut_rects)?;
+    let left = cuts_bbox.x0 - rect.x0;
+    let right = rect.x1 - cuts_bbox.x1;
+    let bottom = cuts_bbox.y0 - rect.y0;
+    let top = rect.y1 - cuts_bbox.y1;
+
+    let mut base_margin = 0i64;
+    for &cut_layer in &covered_cut_layers {
+        let enc = tech
+            .enclosure(layer, cut_layer)
+            .map_or(0, |e| e.sides.max(e.ends));
+        let matched = tech.matched_enclosure(layer, cut_layer).unwrap_or(0);
+        base_margin = base_margin.max(enc.max(matched));
+    }
+
+    let mut min_pad_width = tech.width(layer).unwrap_or(0);
+    for cut_rule in &tech.pdk().layout.cuts {
+        if cut_rule.below.iter().any(|below| below == layer) {
+            let enc = tech
+                .enclosure(layer, &cut_rule.name)
+                .map_or(0, |e| e.sides.max(e.ends));
+            let matched = tech.matched_enclosure(layer, &cut_rule.name).unwrap_or(0);
+            min_pad_width = min_pad_width.max(cut_rule.size_nm + 2 * enc.max(matched));
+        }
+    }
+
+    let grid = tech.grid().max(1);
+    let min_area = tech.area(layer).unwrap_or(0);
+    let axis_tight = |lo: i64, hi: i64, span: i64, other_span: i64| -> bool {
+        if lo <= base_margin && hi <= base_margin {
+            return true;
+        }
+        let symmetric = (lo - hi).abs() <= 2 * grid;
+        if !symmetric {
+            return false;
+        }
+        if span <= min_pad_width + 2 * grid {
+            return true;
+        }
+        min_area > 0
+            && i128::from((span - 2 * grid).max(0)) * i128::from(other_span) < i128::from(min_area)
+    };
+    if !axis_tight(left, right, rect.width(), rect.height())
+        || !axis_tight(bottom, top, rect.height(), rect.width())
+    {
+        return None;
+    }
+
+    let cut_layers = covered_cut_layers.into_iter().collect::<Vec<_>>().join("+");
+    Some(native_via_name(scope, owner, &cut_layers))
+}
+
+/// Records provenance for a slice of unrecorded native/row shapes (either the
+/// cell's own native shapes before flattening, or a flattened subcell's shapes
+/// when `subcell_bindings` were omitted).
+#[allow(clippy::too_many_arguments)]
+fn record_native_shapes_provenance(
+    provenance: &mut draw_rows::provenance::DrawingProvenance,
+    tech: &tech::Tech,
+    shapes: &[(usize, String, String, Rect, String)],
+    recorded_contribs: &HashSet<u32>,
+    recorded_owners: &HashSet<u32>,
+    owner_for: impl Fn(usize) -> String,
+    excluded_rail_rects: &HashSet<(String, String, Rect)>,
+) -> Result<(), Stop> {
+    let spacing_shapes: Vec<spacing::Shape<'_>> = shapes
+        .iter()
+        .map(|(_, layer, net, rect, _)| spacing::Shape {
+            layer: layer.as_str(),
+            rect: *rect,
+            net: net.as_str(),
+        })
+        .collect();
+    let matcher = connectivity::DeviceTerminalMatcher::new(&spacing_shapes, tech);
+
+    let mut tap_spans: HashSet<(String, String, i64, i64)> = HashSet::new();
+    let mut native_cuts: Vec<(usize, &str, &str, Rect, &str)> = Vec::new();
+    let mut native_conductors: Vec<(usize, &str, &str, Rect, &str)> = Vec::new();
+    for (idx, layer, net, rect, scope) in shapes {
+        if net.is_empty() {
+            continue;
+        }
+        if layer == "tap" {
+            tap_spans.insert((net.clone(), scope.clone(), rect.x0, rect.x1));
+            tap_spans.insert((net.clone(), scope.clone(), rect.y0, rect.y1));
+        }
+        let Ok(shape_index) = u32::try_from(*idx) else {
+            continue;
+        };
+        if recorded_contribs.contains(&shape_index) {
+            continue;
+        }
+        if tech.is_cut(layer) {
+            native_cuts.push((*idx, layer.as_str(), net.as_str(), *rect, scope.as_str()));
+        } else if tech.is_conductor(layer) && matcher.terminal_kind(layer, rect).is_none() {
+            native_conductors.push((*idx, layer.as_str(), net.as_str(), *rect, scope.as_str()));
+        }
+    }
+
+    for (idx, layer, net, rect, scope) in shapes {
+        if net.is_empty() {
+            continue;
+        }
+        let is_cut = tech.is_cut(layer);
+        let is_conductor = !is_cut && tech.is_conductor(layer);
+        if !is_cut && !is_conductor {
+            continue;
+        }
+        let shape_index = u32::try_from(*idx)
+            .map_err(|_| Stop::Failed(Failure::Unread("shapes past u32".to_string())))?;
+        let owner = owner_for(*idx);
+        let need_contrib = !recorded_contribs.contains(&shape_index);
+        let need_owner = !recorded_owners.contains(&shape_index);
+
+        if is_conductor && let Some(term_kind) = matcher.terminal_kind(layer, rect) {
+            provenance.record_terminal_piece(
+                shape_index,
+                scope,
+                &owner,
+                term_kind.as_str(),
+                layer,
+                net,
+                rect,
+                need_contrib,
+            );
+            if need_owner {
+                provenance.record_row_shape(
+                    shape_index,
+                    scope,
+                    &owner,
+                    layer,
+                    net,
+                    rect,
+                    RowShapeKind::Wire,
+                    "",
+                    false,
+                    true,
+                );
+            }
+        } else if need_contrib || need_owner {
+            let (row_kind, via_name) = if is_cut {
+                (RowShapeKind::ViaCut, native_via_name(scope, &owner, layer))
+            } else if let Some(via_name) = classify_native_via_pad(
+                tech,
+                *idx,
+                layer,
+                net,
+                rect,
+                scope,
+                &owner,
+                excluded_rail_rects,
+                &tap_spans,
+                &native_cuts,
+                &native_conductors,
+            ) {
+                (RowShapeKind::ViaPad, via_name)
+            } else {
+                (RowShapeKind::Wire, String::new())
+            };
+            provenance.record_row_shape(
+                shape_index,
+                scope,
+                &owner,
+                layer,
+                net,
+                rect,
+                row_kind,
+                &via_name,
+                need_contrib,
+                need_owner,
+            );
+        }
+    }
+    Ok(())
 }
 
 /// What the flatten keeps from one subcell to the next (subcells.py's
@@ -1490,10 +1750,12 @@ impl<'t> Finishing<'_, 't> {
 
     /// Records provenance for this cell's own native/row shapes (classifying
     /// device terminals with [`connectivity::DeviceTerminalMatcher`] without
-    /// pin-overlap fallback) and its own direct non-subcell placements before
+    /// pin-overlap fallback, and native cut-enclosure pads as
+    /// `CONTRIBUTION_VIA_PAD`) and its own direct non-subcell placements before
     /// subcell flattening begins.
     fn record_own_rows_and_instances(&mut self) -> Result<(), Stop> {
         let mut owner_by_shape: HashMap<usize, String> = HashMap::new();
+        let mut excluded_rail_rects: HashSet<(String, String, Rect)> = HashSet::new();
         let native_range = if let Some(view) = RowsView::of(self)? {
             let [start, end, _] = self.drawing.rows.native_at;
             if let Some(rows) = view.placed.rows.as_option() {
@@ -1502,11 +1764,37 @@ impl<'t> Finishing<'_, 't> {
                         owner_by_shape.insert(start + k, o.row.clone());
                     }
                 }
+                for row in &rows.rows {
+                    if let Some(rail) = row.rail.as_option()
+                        && let Some(shape) = rail.shape.as_option()
+                    {
+                        excluded_rail_rects.insert((
+                            shape.layer.clone(),
+                            shape.net.clone(),
+                            cell_tree::rect(shape.rect.as_option()),
+                        ));
+                    }
+                }
             }
             Some(start..end)
         } else {
             None
         };
+        for ring in &self.drawing.cell.guard_rings {
+            for r in [
+                ring.top.as_option(),
+                ring.bottom.as_option(),
+                ring.left.as_option(),
+                ring.right.as_option(),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                let rect = cell_tree::rect(Some(r));
+                excluded_rail_rects.insert(("m1".to_string(), ring.net.clone(), rect));
+                excluded_rail_rects.insert(("li".to_string(), ring.net.clone(), rect));
+            }
+        }
 
         let recorded_contribs: HashSet<u32> = self
             .drawing
@@ -1539,73 +1827,25 @@ impl<'t> Finishing<'_, 't> {
                 )
             })
             .collect();
-        let spacing_shapes: Vec<spacing::Shape<'_>> = own_shapes
-            .iter()
-            .map(|(_, layer, net, rect, _)| spacing::Shape {
-                layer: layer.as_str(),
-                rect: *rect,
-                net: net.as_str(),
-            })
-            .collect();
-        let matcher = connectivity::DeviceTerminalMatcher::new(&spacing_shapes, &self.inputs.tech);
 
-        for (idx, layer, net, rect, scope) in &own_shapes {
-            if net.is_empty() {
-                continue;
-            }
-            let is_cut = self.inputs.tech.is_cut(layer);
-            let is_conductor = !is_cut && self.inputs.tech.is_conductor(layer);
-            if !is_cut && !is_conductor {
-                continue;
-            }
-            let shape_index = u32::try_from(*idx)
-                .map_err(|_| Stop::Failed(Failure::Unread("shapes past u32".to_string())))?;
-            let in_native = native_range.as_ref().is_some_and(|r| r.contains(idx));
-            let owner = owner_by_shape
-                .get(idx)
-                .map(String::as_str)
-                .unwrap_or(if in_native { "rows" } else { "" });
-            let need_contrib = !recorded_contribs.contains(&shape_index);
-            let need_owner = !recorded_owners.contains(&shape_index);
-
-            if is_conductor && let Some(term_kind) = matcher.terminal_kind(layer, rect) {
-                self.drawing.provenance.record_terminal_piece(
-                    shape_index,
-                    scope,
-                    owner,
-                    term_kind.as_str(),
-                    layer,
-                    net,
-                    rect,
-                    need_contrib,
-                );
-                if need_owner {
-                    self.drawing.provenance.record_row_shape(
-                        shape_index,
-                        scope,
-                        owner,
-                        layer,
-                        net,
-                        rect,
-                        false,
-                        false,
-                        true,
-                    );
-                }
-            } else if need_contrib || need_owner {
-                self.drawing.provenance.record_row_shape(
-                    shape_index,
-                    scope,
-                    owner,
-                    layer,
-                    net,
-                    rect,
-                    is_cut,
-                    need_contrib,
-                    need_owner,
-                );
-            }
-        }
+        record_native_shapes_provenance(
+            &mut self.drawing.provenance,
+            &self.inputs.tech,
+            &own_shapes,
+            &recorded_contribs,
+            &recorded_owners,
+            |idx| {
+                let in_native = native_range.as_ref().is_some_and(|r| r.contains(&idx));
+                owner_by_shape.get(&idx).cloned().unwrap_or_else(|| {
+                    if in_native {
+                        "rows".to_string()
+                    } else {
+                        String::new()
+                    }
+                })
+            },
+            &excluded_rail_rects,
+        )?;
 
         let direct_placements: Vec<(String, String, Transform)> = self
             .drawing
@@ -1782,8 +2022,9 @@ impl<'t> Finishing<'_, 't> {
         } else {
             // Fallback when a direct caller or test flattens a subcell without
             // supplying subcell `DrawingBindings`: classify flattened shapes
-            // with `DeviceTerminalMatcher` and record composed placements so
-            // index and placement integrity still hold.
+            // with `DeviceTerminalMatcher` and native via-pad detection, and
+            // record composed placements so index and placement integrity still
+            // hold.
             let flat_slice: Vec<(usize, String, String, Rect, String)> = self.drawing.cell.shapes
                 [shape_offset as usize..]
                 .iter()
@@ -1798,63 +2039,17 @@ impl<'t> Finishing<'_, 't> {
                     )
                 })
                 .collect();
-            let flat_spacing: Vec<spacing::Shape<'_>> = flat_slice
-                .iter()
-                .map(|(_, layer, net, rect, _)| spacing::Shape {
-                    layer: layer.as_str(),
-                    rect: *rect,
-                    net: net.as_str(),
-                })
-                .collect();
-            let matcher =
-                connectivity::DeviceTerminalMatcher::new(&flat_spacing, &self.inputs.tech);
-            for (idx, layer, net, rect, scope) in &flat_slice {
-                if net.is_empty() {
-                    continue;
-                }
-                let is_cut = self.inputs.tech.is_cut(layer);
-                let is_conductor = !is_cut && self.inputs.tech.is_conductor(layer);
-                if !is_cut && !is_conductor {
-                    continue;
-                }
-                let shape_index = u32::try_from(*idx)
-                    .map_err(|_| Stop::Failed(Failure::Unread("shapes past u32".to_string())))?;
-                if is_conductor && let Some(term_kind) = matcher.terminal_kind(layer, rect) {
-                    self.drawing.provenance.record_terminal_piece(
-                        shape_index,
-                        scope,
-                        &path,
-                        term_kind.as_str(),
-                        layer,
-                        net,
-                        rect,
-                        true,
-                    );
-                    self.drawing.provenance.record_row_shape(
-                        shape_index,
-                        scope,
-                        &path,
-                        layer,
-                        net,
-                        rect,
-                        false,
-                        false,
-                        true,
-                    );
-                } else {
-                    self.drawing.provenance.record_row_shape(
-                        shape_index,
-                        scope,
-                        &path,
-                        layer,
-                        net,
-                        rect,
-                        is_cut,
-                        true,
-                        true,
-                    );
-                }
-            }
+            let empty_recorded = HashSet::new();
+            let empty_excluded = HashSet::new();
+            record_native_shapes_provenance(
+                &mut self.drawing.provenance,
+                &self.inputs.tech,
+                &flat_slice,
+                &empty_recorded,
+                &empty_recorded,
+                |_| path.clone(),
+                &empty_excluded,
+            )?;
             for child in &made.instances {
                 let composed = child
                     .transform

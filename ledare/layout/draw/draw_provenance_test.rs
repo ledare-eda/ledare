@@ -40,8 +40,9 @@ use physical_interface::{
     validate_drawing_bindings,
 };
 use physical_interface_rust_proto::ledare::{
-    Axis, ContributionKind, DrawingBindings, ExtractionPoint, FinishingKind, InterfaceIdentity,
-    InterfacePort, PhysicalInterface, Site, SourceHandle,
+    Axis, ConnectForm, ConnectRequirement, ContributionKind, DrawingBindings, ExtractionPoint,
+    FinishingKind, InterfaceIdentity, InterfacePort, PhysicalInterface, Requirement,
+    RequirementOrigin, Site, SourceHandle, requirement, requirement_origin,
 };
 use placed_rust_proto::ledare::rows::{Contact, Pin as RowPin, Row, Rows, contact};
 use placement_rust_proto::ledare::rows::{Declarations, Placed, PlacedRow, Subcell};
@@ -1278,6 +1279,11 @@ fn repeated_placements_distinct_variants_and_forwarded_named_site_copy() {
     assert_eq!(fwd.parent_port, "in_a");
     assert_eq!(fwd.pin_index, 0);
 
+    // SiteBacking preserves the unambiguous forwarded site key `"west"`.
+    assert_eq!(bindings.site_backings.len(), 1);
+    assert_eq!(bindings.site_backings[0].port, "in_a");
+    assert_eq!(bindings.site_backings[0].site_key, "west");
+
     // SourceHandles recorded horizontal wire with along_handle and vertical column.
     assert!(bindings.source_handles.iter().any(|h| {
         h.handle == "w_in"
@@ -1290,4 +1296,608 @@ fn repeated_placements_distinct_variants_and_forwarded_named_site_copy() {
             && h.kind == "column"
             && h.orientation == EnumValue::from(Axis::AXIS_VERTICAL)
     }));
+}
+
+#[test]
+fn forwarded_pin_covering_multiple_named_sites_is_order_independent_and_splits_site_backings() {
+    let (tech, pdk_digest) = load_tech("SKY130A");
+    let full_pin = Rect::new(0, 0, 400, 1000);
+    let south_rect = Rect::new(0, 0, 400, 300);
+    let north_rect = Rect::new(0, 700, 400, 1000);
+
+    let run_with_order = |sites: Vec<(&str, Rect)>| -> DrawingBindings {
+        let lib = Library {
+            top: "two_site_child".to_string(),
+            pdk: "sky130A".to_string(),
+            cells: vec![Cell {
+                name: "two_site_child".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: vec![make_shape("m1", "vss", 0, 0, 400, 1000, "")],
+                    pins: vec![make_pin("m1", "vss", 0, 0, 400, 1000, "")],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let bytes = lib.encode_to_vec();
+        let tree = Tree::read(bytes.clone()).expect("child tree");
+        let cell_fp = physical_interface::tree_fingerprints(&tree).unwrap()[0].clone();
+        let site_keys: Vec<String> = sites.iter().map(|(k, _)| (*k).to_string()).collect();
+        let requirements = if site_keys.len() > 1 {
+            vec![Requirement {
+                port: "vss".to_string(),
+                origin: MessageField::some(RequirementOrigin {
+                    source: Some(requirement_origin::Source::Own(Box::default())),
+                    ..Default::default()
+                }),
+                kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
+                    form: EnumValue::from(ConnectForm::CONNECT_FORM_ANY_OF),
+                    site_keys,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }]
+        } else {
+            Vec::new()
+        };
+        let iface = PhysicalInterface {
+            format_version: FORMAT_VERSION,
+            semantics_version: SEMANTICS_VERSION,
+            identity: MessageField::some(InterfaceIdentity {
+                target_label: "@@//pkg:two_site_child".to_string(),
+                pdk: "sky130A".to_string(),
+                pdk_rules_digest: pdk_digest.clone(),
+                top_cell: "two_site_child".to_string(),
+                cell_fingerprint: cell_fp,
+                ..Default::default()
+            }),
+            outline: MessageField::some(physical_interface::proto_rect(full_pin)),
+            ports: vec![InterfacePort {
+                name: "vss".to_string(),
+                single_unnamed_site: false,
+                sites: sites
+                    .into_iter()
+                    .map(|(key, rect)| Site {
+                        key: key.to_string(),
+                        layer: "m1".to_string(),
+                        region: MessageField::some(Region::from_rects([rect]).unwrap().to_proto()),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }],
+            requirements,
+            ..Default::default()
+        };
+        let expected = expected_identity_of(&iface).expect("expected identity");
+        let child = Child::with_binding(
+            lib,
+            bytes,
+            "@@//pkg:two_site_child's layout".to_string(),
+            ChildBinding {
+                field: "sub".to_string(),
+                target_label: "@@//pkg:two_site_child".to_string(),
+                interface: Some(iface),
+                expected: Some(expected),
+            },
+        );
+        let parent_mod = Module {
+            name: "top_two_site".to_string(),
+            ports: vec![Port {
+                name: "vss".to_string(),
+                ..Default::default()
+            }],
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: vec!["vss".to_string()],
+                instances: vec![Instance {
+                    name: "X1".to_string(),
+                    module: "two_site_child".to_string(),
+                    connections: vec![Connection {
+                        port: "vss".to_string(),
+                        net: "vss".to_string(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let child_mod = Module {
+            name: "two_site_child".to_string(),
+            ports: vec![Port {
+                name: "vss".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let package = Package {
+            top: "top_two_site".to_string(),
+            modules: vec![parent_mod, child_mod],
+            ..Default::default()
+        };
+        let sb = SchematicBindings {
+            module: "top_two_site".to_string(),
+            instances: vec![InstanceBinding {
+                name: "X1".to_string(),
+                child_field: "sub".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let mut children = Children::new([child]);
+        children.set_pdk_rules_digest(pdk_digest.clone());
+        let mut inputs = make_inputs(tech.clone(), package, Some(sb), children, vec![], None);
+
+        let placed_rows = Placed {
+            rows: MessageField::some(Rows {
+                rows: vec![Row {
+                    name: "cells".to_string(),
+                    contacts: vec![Contact {
+                        name: "cells.X1.vss".to_string(),
+                        shape: MessageField::some(make_shape("m1", "vss", 0, 0, 400, 1000, "")),
+                        kind: EnumValue::from(contact::Kind::TERMINAL),
+                        device: "X1".to_string(),
+                        terminal: "vss".to_string(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                pins: vec![RowPin {
+                    name: "cells.X1.vss".to_string(),
+                    shape: MessageField::some(make_shape("m1", "vss", 0, 0, 400, 1000, "")),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            placed_rows: vec![PlacedRow {
+                placements: vec![Placement {
+                    name: "X1".to_string(),
+                    cell: "two_site_child".to_string(),
+                    x: 0,
+                    y: 0,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let mut drawing = Drawing {
+            cell: Geometry {
+                // Separate side wires overlapping ONLY south vs ONLY north verify per-site
+                // shape and contribution attribution stays strictly scoped.
+                shapes: vec![
+                    make_shape("m1", "vss", -300, 0, 100, 300, ""),
+                    make_shape("m1", "vss", 300, 700, 700, 1000, ""),
+                ],
+                placements: vec![Placement {
+                    name: "X1".to_string(),
+                    cell: "two_site_child".to_string(),
+                    x: 0,
+                    y: 0,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        drawing.rows.native = Some(draw_state::Native {
+            rows: draw_rows::Object::Rows(Box::default()),
+            placed: Some(placed_rows.encode_to_vec().into()),
+        });
+        let expanded = Expanded {
+            passed: vec![PassedPin {
+                port: "vss".to_string(),
+                contacts: vec!["cells.X1.vss".to_string()],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let said_ctx = draw_lowering::Said {
+            block: "//pkg:top_two_site",
+            name: "test.stk",
+            path: std::ffi::OsStr::new("test.stk"),
+            script: false,
+        };
+        assert!(
+            draw_lowering::applied::said(&mut drawing, &inputs, &expanded, &said_ctx).is_ok(),
+            "applied::said"
+        );
+        let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+        assert!(failure.is_none(), "{failure:?}");
+        assert!(checked.refusal.is_none(), "{:?}", checked.refusal);
+        let (_tree, bindings) = extract_written_cells_and_bindings(&checked);
+        bindings
+    };
+
+    let bindings_sn = run_with_order(vec![("south", south_rect), ("north", north_rect)]);
+    let bindings_ns = run_with_order(vec![("north", north_rect), ("south", south_rect)]);
+
+    // Both declaration orders produce the exact same forwarded copies and site backings.
+    assert_eq!(bindings_sn.forwarded_copies, bindings_ns.forwarded_copies);
+    assert_eq!(bindings_sn.site_backings, bindings_ns.site_backings);
+
+    assert_eq!(bindings_sn.forwarded_copies.len(), 2);
+    assert_eq!(bindings_sn.forwarded_copies[0].child_site_key, "north");
+    assert_eq!(
+        cell_tree::rect(bindings_sn.forwarded_copies[0].rect.as_option()),
+        north_rect
+    );
+    assert_eq!(bindings_sn.forwarded_copies[0].pin_index, 0);
+    assert_eq!(bindings_sn.forwarded_copies[1].child_site_key, "south");
+    assert_eq!(
+        cell_tree::rect(bindings_sn.forwarded_copies[1].rect.as_option()),
+        south_rect
+    );
+    assert_eq!(bindings_sn.forwarded_copies[1].pin_index, 0);
+
+    assert_eq!(bindings_sn.site_backings.len(), 2);
+    let north_sb = &bindings_sn.site_backings[0];
+    let south_sb = &bindings_sn.site_backings[1];
+    assert_eq!(
+        (north_sb.port.as_str(), north_sb.site_key.as_str()),
+        ("vss", "north")
+    );
+    assert_eq!(
+        (south_sb.port.as_str(), south_sb.site_key.as_str()),
+        ("vss", "south")
+    );
+    assert_eq!(north_sb.pin_indices, vec![0]);
+    assert_eq!(south_sb.pin_indices, vec![0]);
+    // Side shape 0 touches only south; side shape 1 touches only north.
+    assert!(south_sb.shape_indices.contains(&0));
+    assert!(!south_sb.shape_indices.contains(&1));
+    assert!(north_sb.shape_indices.contains(&1));
+    assert!(!north_sb.shape_indices.contains(&0));
+    assert_eq!(north_sb.extraction_points[0].x_nm, 200);
+    assert_eq!(north_sb.extraction_points[0].y_nm, 850);
+    assert_eq!(south_sb.extraction_points[0].x_nm, 200);
+    assert_eq!(south_sb.extraction_points[0].y_nm, 150);
+
+    // Partial single-site coverage clips ForwardedCopy.rect strictly to the covered site.
+    let partial = run_with_order(vec![("south", south_rect)]);
+    assert_eq!(partial.forwarded_copies.len(), 1);
+    assert_eq!(partial.forwarded_copies[0].child_site_key, "south");
+    assert_eq!(
+        cell_tree::rect(partial.forwarded_copies[0].rect.as_option()),
+        south_rect
+    );
+}
+
+#[test]
+fn flattened_subcell_transforms_odd_height_extraction_point_without_midpoint_recomputation() {
+    let (tech, _) = load_tech("SKY130A");
+    let module = Module {
+        name: "top_odd".to_string(),
+        ports: vec![Port {
+            name: "outn".to_string(),
+            ..Default::default()
+        }],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["outn".to_string()],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let package = Package {
+        top: "top_odd".to_string(),
+        modules: vec![module],
+        ..Default::default()
+    };
+
+    // Subcell with odd-height pin (-2540, -160)-(-2260, 1335): height = 1495,
+    // so local midpoint is (-2400, 587).
+    let sub_part = Part {
+        name: "pair".to_string(),
+        ports: vec!["outn".to_string()],
+        ..Default::default()
+    };
+    let mut sub_inputs = make_inputs(
+        tech.clone(),
+        package.clone(),
+        None,
+        Children::new([]),
+        vec![],
+        Some(sub_part.clone()),
+    );
+    let mut sub_drawing = Drawing {
+        cell: Geometry {
+            subcell: true,
+            shapes: vec![make_shape("m3", "outn", -2540, -160, -2260, 1335, "")],
+            pins: vec![make_pin("m3", "outn", -2540, -160, -2260, 1335, "")],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let (sub_checked, sub_fail) = draw_finishing::checked(&mut sub_drawing, &mut sub_inputs);
+    assert!(sub_fail.is_none(), "{sub_fail:?}");
+    assert!(sub_checked.refusal.is_none(), "{:?}", sub_checked.refusal);
+    let (_sub_tree, sub_bindings) = extract_written_cells_and_bindings(&sub_checked);
+    assert_eq!(
+        sub_bindings.site_backings[0].extraction_points[0].x_nm,
+        -2400
+    );
+    assert_eq!(sub_bindings.site_backings[0].extraction_points[0].y_nm, 587);
+    let sub_lib: Library = build_decode::decode(
+        &sub_checked
+            .written
+            .as_ref()
+            .unwrap()
+            .files
+            .iter()
+            .find(|(f, _)| *f == "--cells")
+            .unwrap()
+            .1,
+    )
+    .unwrap();
+
+    // Parent flattens `pair` rotated 180 deg + translated (0, 3645) without `pass_pin`:
+    // transformed rect is (2260, 2310)-(2540, 3805); recomputed midpoint is (2400, 3057),
+    // while transformed extraction point is (2400, 3058).
+    let tf = Transform::checked(0, 3645, 180, false).unwrap();
+    let moved_rect = tf.rect(&Rect::new(-2540, -160, -2260, 1335));
+    assert_eq!(moved_rect, Rect::new(2260, 2310, 2540, 3805));
+
+    let mut top_inputs = make_inputs(
+        tech,
+        package,
+        None,
+        Children::new([]),
+        vec![Subcell {
+            part: MessageField::some(sub_part),
+            cells: MessageField::some(sub_lib),
+            ..Default::default()
+        }],
+        None,
+    );
+    let mut top_drawing = Drawing {
+        cell: Geometry {
+            shapes: vec![make_shape(
+                "m3",
+                "outn",
+                moved_rect.x0,
+                moved_rect.y0,
+                moved_rect.x1,
+                moved_rect.y1,
+                "pair",
+            )],
+            placements: vec![Placement {
+                name: "pair".to_string(),
+                cell: "pair".to_string(),
+                x: tf.x,
+                y: tf.y,
+                rotation: tf.rotation,
+                mirror: tf.mirror,
+                ..Default::default()
+            }],
+            pins: vec![make_pin(
+                "m3",
+                "outn",
+                moved_rect.x0,
+                moved_rect.y0,
+                moved_rect.x1,
+                moved_rect.y1,
+                "pair",
+            )],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    top_drawing
+        .provenance
+        .subcell_bindings
+        .insert("pair".to_string(), sub_bindings);
+
+    let (top_checked, top_fail) = draw_finishing::checked(&mut top_drawing, &mut top_inputs);
+    assert!(top_fail.is_none(), "{top_fail:?}");
+    assert!(top_checked.refusal.is_none(), "{:?}", top_checked.refusal);
+    let (_top_tree, top_bindings) = extract_written_cells_and_bindings(&top_checked);
+    assert_eq!(top_bindings.site_backings.len(), 1);
+    let ep = &top_bindings.site_backings[0].extraction_points[0];
+    assert_eq!(ep.layer, "m3");
+    assert_eq!((ep.x_nm, ep.y_nm), (2400, 3058));
+}
+
+#[test]
+fn native_via_pad_classification_distinguishes_enclosure_pads_from_wires() {
+    let (tech, _) = load_tech("GF180MCUD");
+    let module = Module {
+        name: "native_pad_cell".to_string(),
+        ports: vec![Port {
+            name: "b".to_string(),
+            ..Default::default()
+        }],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["b".to_string()],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let package = Package {
+        top: "native_pad_cell".to_string(),
+        modules: vec![module],
+        ..Default::default()
+    };
+    let mut inputs = make_inputs(tech, package, None, Children::new([]), vec![], None);
+    let mut drawing = Drawing {
+        cell: Geometry {
+            shapes: vec![
+                // 0-2: native via4 cuts on net b (260x260)
+                make_shape("via4", "b", 2900, 940, 3160, 1200, ""),
+                make_shape("via4", "b", 2900, 1460, 3160, 1720, ""),
+                make_shape("via4", "b", 2900, 1980, 3160, 2240, ""),
+                // 3: tight m5 enclosure pad (440 nm min width, 60 nm end enclosure) -> VIA_PAD
+                make_shape("m5", "b", 2810, 880, 3250, 2300, ""),
+                // 4: long m4 routing wire extending far past the cuts -> WIRE (not VIA_PAD)
+                make_shape("m4", "b", 0, 880, 3560, 2300, ""),
+            ],
+            pins: vec![make_pin("m5", "b", 2810, 880, 3250, 2300, "")],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+
+    let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+    assert!(failure.is_none(), "{failure:?}");
+    assert!(checked.refusal.is_none(), "{:?}", checked.refusal);
+    let (_tree, bindings) = extract_written_cells_and_bindings(&checked);
+
+    let contrib = |idx: u32| {
+        bindings
+            .run_contributions
+            .iter()
+            .find(|c| c.shape_index == idx)
+            .expect("contribution")
+    };
+    let owner = |idx: u32| {
+        bindings
+            .layer_ownership
+            .iter()
+            .find(|o| o.shape_index == idx)
+            .expect("ownership")
+    };
+    assert_eq!(
+        contrib(0).kind,
+        EnumValue::from(ContributionKind::CONTRIBUTION_VIA_CUT)
+    );
+    assert_eq!(
+        contrib(1).kind,
+        EnumValue::from(ContributionKind::CONTRIBUTION_VIA_CUT)
+    );
+    assert_eq!(
+        contrib(2).kind,
+        EnumValue::from(ContributionKind::CONTRIBUTION_VIA_CUT)
+    );
+    assert_eq!(
+        contrib(3).kind,
+        EnumValue::from(ContributionKind::CONTRIBUTION_VIA_PAD)
+    );
+    assert!(owner(3).is_via_pad);
+    assert!(!owner(3).is_via_cut);
+    assert!(!owner(3).via_name.is_empty());
+    assert_eq!(owner(3).via_name, owner(0).via_name);
+
+    assert_eq!(
+        contrib(4).kind,
+        EnumValue::from(ContributionKind::CONTRIBUTION_WIRE)
+    );
+    assert!(!owner(4).is_via_pad);
+    assert!(owner(4).via_name.is_empty());
+}
+
+#[test]
+fn column_source_handles_resolve_explicit_and_origin_spans() {
+    use graph_rust_proto::ledare::routing::{Boundary, Graph, Node, Segment, Via, node};
+
+    let dir = std::env::temp_dir().join(format!("ledare_col_span_test_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("mkdir");
+    let src_path = dir.join("sample.stk");
+    let text = concat!(
+        "layout(\n",                         // line 1
+        "    columns = [\n",                 // line 2
+        "        a_col := column(\"a\"),\n", // line 3, col 9
+        "        b_col := column(\"b\"),\n", // line 4, col 9
+        "    ],\n",                          // line 5
+        "    track = wire(\"b\", b_col),\n", // line 6
+        ")\n",                               // line 7
+    );
+    std::fs::write(&src_path, text).expect("write");
+    let a_start = text.find("a_col := column(\"a\")").unwrap() as u32;
+    let a_end = a_start + "a_col := column(\"a\")".len() as u32;
+    let b_start = text.find("b_col := column(\"b\")").unwrap() as u32;
+    let b_end = b_start + "b_col := column(\"b\")".len() as u32;
+    let join_start = text.rfind("b_col").unwrap() as u32;
+    let join_end = join_start + "b_col".len() as u32;
+
+    let expanded = Expanded {
+        graph: MessageField::some(Graph {
+            nodes: vec![
+                Node {
+                    kind: Some(node::Kind::Via(Box::new(Via {
+                        name: "b_col@t".to_string(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                Node {
+                    kind: Some(node::Kind::Boundary(Box::new(Boundary {
+                        name: "b_col.bottom".to_string(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+            ],
+            segments: vec![Segment {
+                name: "b_col/bottom-t".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        frames: vec![FrameIndex {
+            name: "main".to_string(),
+            columns: vec![
+                // Explicit ColumnIndex start/end
+                ColumnIndex {
+                    label: "a_col".to_string(),
+                    net: "a".to_string(),
+                    layer: "m3".to_string(),
+                    start: a_start,
+                    end: a_end,
+                    ..Default::default()
+                },
+                // Zero start/end: must prefer boundary/segment origin (line 4)
+                // over the track join via origin (line 6).
+                ColumnIndex {
+                    label: "b_col".to_string(),
+                    net: "b".to_string(),
+                    layer: "m3".to_string(),
+                    nodes: vec!["b_col@t".to_string(), "b_col.bottom".to_string()],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        provenance: vec![
+            Origin {
+                name: "b_col@t".to_string(),
+                start: join_start,
+                end: join_end,
+                ..Default::default()
+            },
+            Origin {
+                name: "b_col.bottom".to_string(),
+                start: b_start,
+                end: b_end,
+                ..Default::default()
+            },
+            Origin {
+                name: "b_col/bottom-t".to_string(),
+                start: b_start,
+                end: b_end,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    let mut prov = draw_rows::provenance::DrawingProvenance::default();
+    prov.record_source_handles_from_expanded(&expanded, &src_path);
+    let _ = std::fs::remove_dir_all(&dir);
+
+    let a_handle = prov
+        .source_handles
+        .iter()
+        .find(|h| h.kind == "column" && h.handle == "a_col")
+        .expect("a_col handle");
+    let a_loc = a_handle.location.as_option().expect("a_col location");
+    assert_eq!((a_loc.line, a_loc.column), (3, 9));
+
+    let b_handle = prov
+        .source_handles
+        .iter()
+        .find(|h| h.kind == "column" && h.handle == "b_col")
+        .expect("b_col handle");
+    let b_loc = b_handle.location.as_option().expect("b_col location");
+    assert_eq!((b_loc.line, b_loc.column), (4, 9));
 }
