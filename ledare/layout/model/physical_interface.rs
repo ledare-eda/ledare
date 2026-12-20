@@ -2112,6 +2112,33 @@ pub fn validate_drawing_bindings(
         }
     }
 
+    let forwarded_pin_indices: HashSet<u32> = bindings
+        .forwarded_copies
+        .iter()
+        .map(|f| f.pin_index)
+        .collect();
+    let mut seen_unattributed_pins: HashSet<u32> =
+        HashSet::with_capacity(bindings.unattributed_copied_pins.len());
+    for (i, &pin_index) in bindings.unattributed_copied_pins.iter().enumerate() {
+        let ctx = format!("unattributed_copied_pins[{i}]");
+        if !seen_unattributed_pins.insert(pin_index) {
+            return Err(InterfaceError::Malformed(format!(
+                "{ctx}: duplicate pin_index {pin_index}"
+            )));
+        }
+        if (pin_index as usize) >= geom.pins.len() {
+            return Err(InterfaceError::Malformed(format!(
+                "{ctx}: pin_index {pin_index} out of bounds (cell has {} pins)",
+                geom.pins.len()
+            )));
+        }
+        if forwarded_pin_indices.contains(&pin_index) {
+            return Err(InterfaceError::Malformed(format!(
+                "{ctx}: pin_index {pin_index} is also present in forwarded_copies"
+            )));
+        }
+    }
+
     let mut seen_site_backings: HashSet<(&str, &str)> =
         HashSet::with_capacity(bindings.site_backings.len());
     let mut port_backing_counts: HashMap<&str, (usize, bool)> = HashMap::new();

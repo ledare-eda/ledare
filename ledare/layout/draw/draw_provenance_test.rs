@@ -4736,3 +4736,442 @@ fn checked_pin_outside_declared_sites_omits_fictitious_unnamed_forwarded_copy() 
         }
     }
 }
+
+#[test]
+fn private_subcell_flattening_preserves_unattributed_copied_pin_with_overlapping_via_pad() {
+    use buffa::EnumValue;
+    use cell_rust_proto::ledare::Library;
+    use circuit_rust_proto::ledare::{Connection, Instance, Netlist, module};
+    use draw_rows::provenance::RowShapeKind;
+    use physical_interface::drawing_bindings::merge_drawing_bindings;
+    use physical_interface_rust_proto::ledare::{
+        FlattenedSubcell, InterfaceIdentity, InterfacePort, PhysicalInterface, Site,
+    };
+
+    let (tech_inner, pdk_digest) = load_tech("GF180MCUD");
+    let pdk = tech_inner.pdk().name.clone();
+
+    // Checked child exposes ONLY an M1 `vss` site (`rail`); its physical M3
+    // `vss` pin lies outside every declared site (connected to M1 via M2/vias
+    // inside the leaf so net `vss` forms a single connected component).
+    let m1_rail = Rect::new(3915, 40, 4195, 1000);
+    let m3_pin = Rect::new(3915, 40, 4195, 3645);
+    let m1_reg = Region::from_rects([m1_rail]).expect("m1 region");
+
+    let leaf_lib = Library {
+        top: "m1_only_leaf".to_string(),
+        pdk: pdk.clone(),
+        cells: vec![Cell {
+            name: "m1_only_leaf".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes: vec![
+                    make_shape(
+                        "m1", "vss", m1_rail.x0, m1_rail.y0, m1_rail.x1, m1_rail.y1, "",
+                    ),
+                    make_shape("via1", "vss", 3955, 100, 4155, 300, ""),
+                    make_shape(
+                        "m2", "vss", m1_rail.x0, m1_rail.y0, m1_rail.x1, m1_rail.y1, "",
+                    ),
+                    make_shape("via2", "vss", 3955, 100, 4155, 300, ""),
+                    make_shape("m3", "vss", m3_pin.x0, m3_pin.y0, m3_pin.x1, m3_pin.y1, ""),
+                ],
+                pins: vec![
+                    make_pin(
+                        "m1", "vss", m1_rail.x0, m1_rail.y0, m1_rail.x1, m1_rail.y1, "",
+                    ),
+                    make_pin("m3", "vss", m3_pin.x0, m3_pin.y0, m3_pin.x1, m3_pin.y1, ""),
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let leaf_bytes = leaf_lib.encode_to_vec();
+    let leaf_tree = Tree::of(leaf_lib.clone(), leaf_bytes.clone()).expect("leaf tree");
+    let leaf_iface = physical_interface::normalize(&PhysicalInterface {
+        format_version: FORMAT_VERSION,
+        semantics_version: SEMANTICS_VERSION,
+        identity: MessageField::some(InterfaceIdentity {
+            target_label: "@@//test:m1_only_leaf".to_string(),
+            pdk: pdk.clone(),
+            pdk_rules_digest: pdk_digest.clone(),
+            top_cell: "m1_only_leaf".to_string(),
+            cell_fingerprint: physical_interface::top_cell_fingerprint(&leaf_tree).unwrap(),
+            ..Default::default()
+        }),
+        outline: MessageField::some(ProtoRect {
+            x0: 0,
+            y0: 0,
+            x1: 4200,
+            y1: 3700,
+            ..Default::default()
+        }),
+        ports: vec![InterfacePort {
+            name: "vss".to_string(),
+            single_unnamed_site: false,
+            sites: vec![Site {
+                key: "rail".to_string(),
+                layer: "m1".to_string(),
+                region: MessageField::some(m1_reg.to_proto()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    })
+    .expect("normalize leaf iface");
+    let leaf_expected = expected_identity_of(&leaf_iface).expect("leaf expected");
+
+    // Private subcell `inner` places `X1`, copies its M3 pin (outside every
+    // declared site on `m1_only_leaf`), AND draws an overlapping local M3 via
+    // pad on that same pin.
+    let inner_pkg = Package {
+        top: "inner_sub".to_string(),
+        modules: vec![
+            Module {
+                name: "inner_sub".to_string(),
+                ports: vec![Port {
+                    name: "vss".to_string(),
+                    ..Default::default()
+                }],
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    nets: vec!["vss".to_string()],
+                    instances: vec![Instance {
+                        name: "X1".to_string(),
+                        module: "m1_only_leaf".to_string(),
+                        connections: vec![Connection {
+                            port: "vss".to_string(),
+                            net: "vss".to_string(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            Module {
+                name: "m1_only_leaf".to_string(),
+                ports: vec![Port {
+                    name: "vss".to_string(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let inner_sb = SchematicBindings {
+        module: "inner_sub".to_string(),
+        instances: vec![InstanceBinding {
+            name: "X1".to_string(),
+            child_field: "leaf".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut inner_children = Children::new([Child::with_binding(
+        leaf_lib.clone(),
+        leaf_bytes.clone(),
+        "@@//test:m1_only_leaf's layout".to_string(),
+        ChildBinding {
+            field: "leaf".to_string(),
+            target_label: "@@//test:m1_only_leaf".to_string(),
+            interface: Some(leaf_iface.clone()),
+            expected: Some(leaf_expected.clone()),
+        },
+    )]);
+    inner_children.set_pdk_rules_digest(pdk_digest.clone());
+    let inner_placed = Placed {
+        rows: MessageField::some(Rows {
+            rows: vec![Row {
+                name: "r".to_string(),
+                contacts: vec![Contact {
+                    name: "r.X1.vss".to_string(),
+                    shape: MessageField::some(make_shape(
+                        "m3", "vss", m3_pin.x0, m3_pin.y0, m3_pin.x1, m3_pin.y1, "",
+                    )),
+                    kind: EnumValue::from(contact::Kind::TERMINAL),
+                    device: "X1".to_string(),
+                    terminal: "vss".to_string(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            pins: vec![RowPin {
+                name: "r.X1.vss".to_string(),
+                shape: MessageField::some(make_shape(
+                    "m3", "vss", m3_pin.x0, m3_pin.y0, m3_pin.x1, m3_pin.y1, "",
+                )),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        placed_rows: vec![PlacedRow {
+            placements: vec![Placement {
+                name: "X1".to_string(),
+                cell: "m1_only_leaf".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut inner_drawing = Drawing {
+        cell: Geometry {
+            placements: vec![Placement {
+                name: "X1".to_string(),
+                cell: "m1_only_leaf".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    inner_drawing.rows.native = Some(draw_state::Native {
+        rows: draw_rows::Object::Rows(Box::default()),
+        placed: Some(inner_placed.encode_to_vec().into()),
+    });
+    let inner_expanded = Expanded {
+        passed: vec![PassedPin {
+            port: "vss".to_string(),
+            contacts: vec!["r.X1.vss".to_string()],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut inner_inputs = make_inputs(
+        tech_inner,
+        inner_pkg,
+        Some(inner_sb),
+        inner_children,
+        vec![],
+        None,
+    );
+    let inner_said = draw_lowering::Said {
+        block: "//test:inner_sub",
+        name: "inner_sub.stk",
+        path: std::ffi::OsStr::new("inner_sub.stk"),
+        script: false,
+    };
+    assert!(
+        draw_lowering::applied::said(
+            &mut inner_drawing,
+            &inner_inputs,
+            &inner_expanded,
+            &inner_said
+        )
+        .is_ok()
+    );
+    // Add an overlapping local M3 via pad on the same copied M3 pin.
+    let via_pad_rect = Rect::new(3915, 1000, 4195, 1400);
+    let pad_shape_idx = u32::try_from(inner_drawing.cell.shapes.len()).unwrap();
+    inner_drawing.cell.shapes.push(make_shape(
+        "m3",
+        "vss",
+        via_pad_rect.x0,
+        via_pad_rect.y0,
+        via_pad_rect.x1,
+        via_pad_rect.y1,
+        "",
+    ));
+    inner_drawing.provenance.record_row_shape(
+        pad_shape_idx,
+        "",
+        "via_pad",
+        "m3",
+        "vss",
+        &via_pad_rect,
+        RowShapeKind::ViaPad,
+        "via2_pad",
+        true,
+        true,
+    );
+    let (inner_checked, inner_fail) =
+        draw_finishing::checked(&mut inner_drawing, &mut inner_inputs);
+    assert!(inner_fail.is_none(), "{inner_fail:?}");
+    assert!(
+        inner_checked.refusal.is_none(),
+        "{:?}",
+        inner_checked.refusal
+    );
+    let (inner_tree, inner_bindings) = extract_written_cells_and_bindings(&inner_checked);
+    validate_drawing_bindings(&inner_bindings, &inner_tree).expect("inner validates");
+    assert!(
+        inner_bindings.forwarded_copies.is_empty(),
+        "inner must emit zero forwarded_copies for unattributed M3 pin: {:?}",
+        inner_bindings.forwarded_copies
+    );
+    assert_eq!(
+        inner_bindings.unattributed_copied_pins,
+        vec![0],
+        "inner must record copied M3 pin 0 in unattributed_copied_pins"
+    );
+
+    // Outer cell flattens `inner` shifted by (+200, +100) and forwards its M3
+    // pin (`child_pin_index = Some(0)`). Merging must propagate
+    // `unattributed_copied_pins` and emit zero fabricated `inner.vss`
+    // `ForwardedCopy` entries despite the overlapping via pad.
+    let tf = Transform::checked(200, 100, 0, false).unwrap();
+    let moved_m3 = tf.rect(&m3_pin);
+    let moved_pad = tf.rect(&via_pad_rect);
+    let (tech_top, _) = load_tech("GF180MCUD");
+    let top_pkg = Package {
+        top: "top_wrap".to_string(),
+        modules: vec![
+            Module {
+                name: "top_wrap".to_string(),
+                ports: vec![Port {
+                    name: "vss".to_string(),
+                    ..Default::default()
+                }],
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    nets: vec!["vss".to_string()],
+                    instances: vec![Instance {
+                        name: "X1".to_string(),
+                        module: "m1_only_leaf".to_string(),
+                        connections: vec![Connection {
+                            port: "vss".to_string(),
+                            net: "vss".to_string(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            Module {
+                name: "m1_only_leaf".to_string(),
+                ports: vec![Port {
+                    name: "vss".to_string(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let top_sb = SchematicBindings {
+        module: "top_wrap".to_string(),
+        instances: vec![InstanceBinding {
+            name: "X1".to_string(),
+            child_field: "leaf".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut top_children = Children::new([Child::with_binding(
+        leaf_lib,
+        leaf_bytes,
+        "@@//test:m1_only_leaf's layout".to_string(),
+        ChildBinding {
+            field: "leaf".to_string(),
+            target_label: "@@//test:m1_only_leaf".to_string(),
+            interface: Some(leaf_iface),
+            expected: Some(leaf_expected),
+        },
+    )]);
+    top_children.set_pdk_rules_digest(pdk_digest);
+    let mut top_inputs = make_inputs(tech_top, top_pkg, Some(top_sb), top_children, vec![], None);
+    let mut top_drawing = Drawing {
+        cell: Geometry {
+            placements: vec![Placement {
+                name: "X1".to_string(),
+                cell: "m1_only_leaf".to_string(),
+                x: tf.x,
+                y: tf.y,
+                rotation: tf.rotation,
+                mirror: tf.mirror,
+                ..Default::default()
+            }],
+            shapes: vec![
+                make_shape(
+                    "m3",
+                    "vss",
+                    moved_m3.x0,
+                    moved_m3.y0,
+                    moved_m3.x1,
+                    moved_m3.y1,
+                    "X1",
+                ),
+                make_shape(
+                    "m3",
+                    "vss",
+                    moved_pad.x0,
+                    moved_pad.y0,
+                    moved_pad.x1,
+                    moved_pad.y1,
+                    "inner",
+                ),
+            ],
+            pins: vec![make_pin(
+                "m3",
+                "vss",
+                moved_m3.x0,
+                moved_m3.y0,
+                moved_m3.x1,
+                moved_m3.y1,
+                "X1",
+            )],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    top_drawing
+        .provenance
+        .record_flattened_subcell(FlattenedSubcell {
+            instance: "inner".to_string(),
+            subcell_name: "inner_sub".to_string(),
+            x: tf.x,
+            y: tf.y,
+            rotation: tf.rotation,
+            mirror: tf.mirror,
+            shape_offset: 0,
+            shape_count: 2,
+            block_instances: vec!["X1".to_string()],
+            ..Default::default()
+        });
+    top_drawing.provenance.record_forwarded_copy(
+        0,
+        0,
+        "X1",
+        "inner",
+        "vss",
+        "vss",
+        "m3",
+        &moved_m3,
+        &[draw_rows::provenance::ForwardedSite {
+            child_site_key: String::new(),
+            rect: moved_m3,
+            region: Region::from_rects([moved_m3]).ok(),
+            extraction_points: Vec::new(),
+            child_pin_index: Some(0),
+        }],
+    );
+    let (top_checked, top_fail) = draw_finishing::checked(&mut top_drawing, &mut top_inputs);
+    assert!(top_fail.is_none(), "{top_fail:?}");
+    assert!(top_checked.refusal.is_none(), "{:?}", top_checked.refusal);
+    let (top_tree, mut top_local) = extract_written_raw_cells_and_bindings(&top_checked);
+    // `X1` originates inside the flattened `inner` subcell (carried in
+    // `inner_bindings.instances` and merged below).
+    top_local.instances.clear();
+    let top_merged = merge_drawing_bindings(&top_local, top_tree.geometry(0), &|depth, name| {
+        assert_eq!(depth, 0);
+        assert_eq!(name, "inner_sub");
+        Ok(inner_bindings.clone())
+    })
+    .expect("merge top");
+    validate_drawing_bindings(&top_merged, &top_tree).expect("top merged validates");
+    assert!(
+        top_merged.forwarded_copies.is_empty(),
+        "merged outer must not fabricate inner.vss forwarded_copies despite overlapping via pad: {:?}",
+        top_merged.forwarded_copies
+    );
+    assert_eq!(
+        top_merged.unattributed_copied_pins,
+        vec![0],
+        "merged outer must propagate unattributed_copied_pins for deeper flattening"
+    );
+}
