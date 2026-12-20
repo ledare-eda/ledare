@@ -968,6 +968,185 @@ fn terminal_pieces_preserve_distinct_and_shared_logical_endpoints() {
     assert!(by_shape[&15][0].starts_with("tap:"));
 }
 
+#[test]
+fn tied_mosfet_terminals_follow_finger_side_convention_and_junction_covers_omit_segments() {
+    let (tech, _) = load_tech("GF180MCUD");
+    // Two tied-SD MOSFETs (d == s == "vss"):
+    // - MD: vertical gate (2 fingers sharing a middle diffusion):
+    //   left outer diff -> ["MD.s"], shared middle diff -> ["MD.d", "MD.s"],
+    //   right outer diff -> ["MD.d"].
+    // - MR: horizontal gate (1 finger, 90-degree turned):
+    //   bottom diff -> ["MR.s"], top diff -> ["MR.d"].
+    // Plus a non-run junction copper-group cover (`a_reach.turn`) recorded via
+    // `record_lowered_shape` with `run_id = None`, verifying junction ownership
+    // stays in `layer_ownership` while `run_id` and `segment_handles` stay empty.
+    let module = Module {
+        name: "tied_and_cover".to_string(),
+        ports: ["vss", "g1", "g2"]
+            .into_iter()
+            .map(|n| Port {
+                name: n.to_string(),
+                ..Default::default()
+            })
+            .collect(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: ["vss", "g1", "g2"]
+                .into_iter()
+                .map(str::to_string)
+                .collect(),
+            devices: vec![
+                Device {
+                    name: "MD".to_string(),
+                    kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+                        d: "vss".to_string(),
+                        g: "g1".to_string(),
+                        s: "vss".to_string(),
+                        b: "vss".to_string(),
+                        cell: "nfet_03v3".to_string(),
+                        finger_width_nm: 600,
+                        length_nm: 280,
+                        fingers: 2,
+                        multiplier: 1,
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                Device {
+                    name: "MR".to_string(),
+                    kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+                        d: "vss".to_string(),
+                        g: "g2".to_string(),
+                        s: "vss".to_string(),
+                        b: "vss".to_string(),
+                        cell: "nfet_03v3".to_string(),
+                        finger_width_nm: 600,
+                        length_nm: 280,
+                        fingers: 1,
+                        multiplier: 1,
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let package = Package {
+        top: "tied_and_cover".to_string(),
+        modules: vec![module],
+        ..Default::default()
+    };
+    let mut inputs = make_inputs(tech, package, None, Children::new([]), vec![], None);
+
+    // 0: MD left outer diff (0..500, 0..600) -> ["MD.s"]
+    // 1: MD finger 1 channel (500..780, 0..600)
+    // 2: MD shared middle diff (780..1280, 0..600) -> ["MD.d", "MD.s"]
+    // 3: MD finger 2 channel (1280..1560, 0..600)
+    // 4: MD right outer diff (1560..2060, 0..600) -> ["MD.d"]
+    // 5, 6: MD vertical poly gates (g1)
+    // 7: MR bottom diff (3000..3600, 0..500) -> ["MR.s"]
+    // 8: MR channel (3000..3600, 500..780)
+    // 9: MR top diff (3000..3600, 780..1280) -> ["MR.d"]
+    // 10: MR horizontal poly gate (g2)
+    // 11: nplus implant
+    // 12..: contacts + m1 + junction cover shape (index 19)
+    let shapes = vec![
+        make_shape("diff", "vss", 0, 0, 500, 600, ""),
+        make_shape("diff", "", 500, 0, 780, 600, ""),
+        make_shape("diff", "vss", 780, 0, 1280, 600, ""),
+        make_shape("diff", "", 1280, 0, 1560, 600, ""),
+        make_shape("diff", "vss", 1560, 0, 2060, 600, ""),
+        make_shape("poly", "g1", 500, -220, 780, 1050, ""),
+        make_shape("poly", "g1", 1280, -220, 1560, 1050, ""),
+        make_shape("diff", "vss", 3000, 0, 3600, 500, ""),
+        make_shape("diff", "", 3000, 500, 3600, 780, ""),
+        make_shape("diff", "vss", 3000, 780, 3600, 1280, ""),
+        make_shape("poly", "g2", 2780, 500, 3820, 780, ""),
+        make_shape("nplus", "", -200, -200, 4000, 1500, ""),
+        make_shape("contact", "vss", 140, 190, 360, 410, ""),
+        make_shape("contact", "vss", 920, 190, 1140, 410, ""),
+        make_shape("contact", "vss", 1700, 190, 1920, 410, ""),
+        make_shape("contact", "g1", 530, 700, 750, 920, ""),
+        make_shape("contact", "g1", 1310, 700, 1530, 920, ""),
+        make_shape("contact", "vss", 3190, 140, 3410, 360, ""),
+        make_shape("contact", "vss", 3190, 920, 3410, 1140, ""),
+        make_shape("contact", "g2", 2820, 530, 3040, 750, ""),
+        // Index 20: lowered junction copper-group cover (owner = "a_reach.turn").
+        make_shape("m1", "g1", 470, 640, 1590, 980, ""),
+        make_shape("m1", "g2", 2760, 470, 3100, 920, ""),
+        make_shape("m1", "vss", 80, -480, 3470, -240, ""),
+        make_shape("m1", "vss", 80, -240, 420, 470, ""),
+        make_shape("m1", "vss", 860, -240, 1200, 470, ""),
+        make_shape("m1", "vss", 1640, -240, 1980, 470, ""),
+        make_shape("m1", "vss", 3130, -240, 3470, 420, ""),
+        make_shape("m1", "vss", 3470, 80, 3900, 1200, ""),
+        make_shape("m1", "vss", 3130, 860, 3900, 1200, ""),
+    ];
+    let mut drawing = Drawing {
+        cell: Geometry {
+            shapes: shapes.clone(),
+            pins: vec![
+                make_pin("m1", "vss", 80, -480, 3470, -240, ""),
+                make_pin("m1", "g1", 470, 640, 1590, 980, ""),
+                make_pin("m1", "g2", 2760, 470, 3100, 920, ""),
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    drawing.own.add_drawn("MD".to_string(), 2).unwrap();
+    drawing.own.add_drawn("MR".to_string(), 1).unwrap();
+    // Record index 20 as a lowered junction copper-group cover (not in `Drawn.runs`).
+    drawing.provenance.record_lowered_shape(
+        20,
+        &shapes[20],
+        "a_reach.turn",
+        None,
+        &[],
+        false,
+        false,
+    );
+
+    let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+    assert!(failure.is_none(), "{failure:?}");
+    assert!(checked.refusal.is_none(), "{:?}", checked.refusal);
+    let (_, bindings) = extract_written_cells_and_bindings(&checked);
+
+    let by_shape: std::collections::HashMap<u32, &[String]> = bindings
+        .terminal_pieces
+        .iter()
+        .map(|tp| (tp.shape_index, tp.endpoints.as_slice()))
+        .collect();
+    // Vertical-gate tied MOSFET MD: left=s, shared middle=[d, s], right=d.
+    assert_eq!(by_shape[&0], ["MD.s"]);
+    assert_eq!(by_shape[&2], ["MD.d", "MD.s"]);
+    assert_eq!(by_shape[&4], ["MD.d"]);
+    // Horizontal-gate tied MOSFET MR: bottom=s, top=d.
+    assert_eq!(by_shape[&7], ["MR.s"]);
+    assert_eq!(by_shape[&9], ["MR.d"]);
+
+    // Junction copper cover shape 20 keeps ownership in layer_ownership
+    // without fabricating a run_id or segment handle.
+    let cover_rc = bindings
+        .run_contributions
+        .iter()
+        .find(|c| c.shape_index == 20)
+        .expect("cover contribution");
+    assert_eq!(cover_rc.run_id, "");
+    assert!(
+        cover_rc.segment_handles.is_empty(),
+        "junction cover must not fabricate segment_handles: {:?}",
+        cover_rc.segment_handles
+    );
+    let cover_lo = bindings
+        .layer_ownership
+        .iter()
+        .find(|o| o.shape_index == 20)
+        .expect("cover layer ownership");
+    assert_eq!(cover_lo.owner_id, "a_reach.turn");
+}
+
 fn build_checked_child(
     cell_name: &str,
     target_label: &str,

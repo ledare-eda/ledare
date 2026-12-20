@@ -400,19 +400,15 @@ impl DrawingProvenance {
                 String::new(),
             )
         } else {
-            let mut segs: Vec<String> = Vec::new();
-            for s in segment_handles {
-                if !s.is_empty() && !segs.contains(s) {
-                    segs.push(s.clone());
-                }
-            }
-            if segs.is_empty() && !owner.is_empty() {
-                segs.push(owner.to_string());
-            }
+            // Non-run lowered conductors (such as junction copper-group covers
+            // like `a_reach.turn`) do not belong to any routing run in
+            // `Drawn.runs`. Preserve their junction ownership in
+            // `LayerOwnership.owner_id` without inventing a run ID or segment
+            // handle.
             (
                 ContributionKind::CONTRIBUTION_WIRE,
-                owner.to_string(),
-                segs,
+                String::new(),
+                Vec::new(),
                 false,
                 false,
                 String::new(),
