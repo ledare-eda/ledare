@@ -409,6 +409,11 @@ message ForwardedCopy {
   // Exact canonical region of the forwarded site slice in parent coordinates
   // (`rect` holds its tight bounding box).
   CanonicalRegion region = 10;
+  // Originating cell-0 pin index inside a placed subcell before flattening,
+  // retained on unmerged local placeholders so `merge-bindings` expands only
+  // the originating subcell pin's `SiteBacking`s when multiple subcell pins
+  // overlap on the same port and layer. Cleared once merged.
+  optional uint32 child_pin_index = 11;
 }
 
 enum FinishingKind {

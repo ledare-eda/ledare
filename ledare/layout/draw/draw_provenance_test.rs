@@ -2391,3 +2391,282 @@ fn column_source_handles_resolve_explicit_and_origin_spans() {
     let b_loc = b_handle.location.as_option().expect("b_col location");
     assert_eq!((b_loc.line, b_loc.column), (4, 9));
 }
+
+#[test]
+fn overlapping_subcell_pins_preserve_originating_pin_identity_across_nested_merges() {
+    use buffa::MessageField;
+    use cell_rust_proto::ledare::Library;
+    use physical_interface::Region;
+    use physical_interface::drawing_bindings::merge_drawing_bindings;
+    use physical_interface_rust_proto::ledare::{
+        DrawingBindings, ExtractionPoint, FlattenedSubcell, ForwardedCopy, SiteBacking,
+    };
+
+    // Inner subcell exports two adjoining `vss` pins on `m3` whose ends overlap
+    // over y in [400, 480], indexed 4 and 5 (mirroring a column split at an m3
+    // junction inside a nested procedural subcell).
+    let pin4_rect = Rect::new(-4200, 0, -3910, 480);
+    let pin5_rect = Rect::new(-4200, 400, -3910, 1000);
+    let inner_bindings = DrawingBindings {
+        format_version: 1,
+        site_backings: vec![
+            SiteBacking {
+                port: "vss".to_string(),
+                site_key: "pin_0".to_string(),
+                pin_indices: vec![4],
+                layer: "m3".to_string(),
+                region: MessageField::some(Region::from_rects([pin4_rect]).unwrap().to_proto()),
+                extraction_points: vec![ExtractionPoint {
+                    layer: "m3".to_string(),
+                    x_nm: -4055,
+                    y_nm: 240,
+                    weight: 1.0,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            SiteBacking {
+                port: "vss".to_string(),
+                site_key: "pin_1".to_string(),
+                pin_indices: vec![5],
+                layer: "m3".to_string(),
+                region: MessageField::some(Region::from_rects([pin5_rect]).unwrap().to_proto()),
+                extraction_points: vec![ExtractionPoint {
+                    layer: "m3".to_string(),
+                    x_nm: -4055,
+                    y_nm: 700,
+                    weight: 1.0,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    let make_placeholder = |instance: &str, pin_idx: u32, rect: Rect| ForwardedCopy {
+        scope: String::new(),
+        instance: instance.to_string(),
+        child_port: "vss".to_string(),
+        child_site_key: String::new(),
+        parent_port: "vss".to_string(),
+        parent_site_key: String::new(),
+        layer: "m3".to_string(),
+        rect: MessageField::some(cell_rust_proto::ledare::Rect {
+            x0: rect.x0,
+            y0: rect.y0,
+            x1: rect.x1,
+            y1: rect.y1,
+            ..Default::default()
+        }),
+        region: MessageField::some(Region::from_rects([rect]).unwrap().to_proto()),
+        pin_index: pin_idx,
+        child_pin_index: Some(pin_idx),
+        ..Default::default()
+    };
+
+    let outer_local = DrawingBindings {
+        format_version: 1,
+        flattened_subcells: vec![FlattenedSubcell {
+            instance: "pair(side=left)".to_string(),
+            subcell_name: "pair(side=left)".to_string(),
+            ..Default::default()
+        }],
+        forwarded_copies: vec![
+            make_placeholder("pair(side=left)", 4, pin4_rect),
+            make_placeholder("pair(side=left)", 5, pin5_rect),
+        ],
+        ..Default::default()
+    };
+
+    let top_local = DrawingBindings {
+        format_version: 1,
+        identity: MessageField::some(physical_interface_rust_proto::ledare::InterfaceIdentity {
+            pdk: "gf180mcuD".to_string(),
+            top_cell: "top".to_string(),
+            ..Default::default()
+        }),
+        flattened_subcells: vec![FlattenedSubcell {
+            instance: "outer".to_string(),
+            subcell_name: "outer".to_string(),
+            ..Default::default()
+        }],
+        forwarded_copies: vec![
+            make_placeholder("outer", 4, pin4_rect),
+            make_placeholder("outer", 5, pin5_rect),
+        ],
+        ..Default::default()
+    };
+
+    let mut top_pins = vec![
+        make_pin("m3", "a", 0, 0, 200, 200, ""),
+        make_pin("m3", "b", 300, 0, 500, 200, ""),
+        make_pin("m3", "c", 600, 0, 800, 200, ""),
+        make_pin("m3", "d", 900, 0, 1100, 200, ""),
+        make_pin(
+            "m3",
+            "vss",
+            pin4_rect.x0,
+            pin4_rect.y0,
+            pin4_rect.x1,
+            pin4_rect.y1,
+            "",
+        ),
+        make_pin(
+            "m3",
+            "vss",
+            pin5_rect.x0,
+            pin5_rect.y0,
+            pin5_rect.x1,
+            pin5_rect.y1,
+            "",
+        ),
+    ];
+    let top_geom = Geometry {
+        shapes: vec![
+            make_shape(
+                "m3",
+                "vss",
+                pin4_rect.x0,
+                pin4_rect.y0,
+                pin4_rect.x1,
+                pin4_rect.y1,
+                "",
+            ),
+            make_shape(
+                "m3",
+                "vss",
+                pin5_rect.x0,
+                pin5_rect.y0,
+                pin5_rect.x1,
+                pin5_rect.y1,
+                "",
+            ),
+        ],
+        pins: std::mem::take(&mut top_pins),
+        ..Default::default()
+    };
+    let top_lib = Library {
+        top: "top".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![Cell {
+            name: "top".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(top_geom))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let top_bytes = top_lib.encode_to_vec();
+    let top_tree = cell_tree::Tree::of(top_lib, top_bytes).expect("top tree");
+    let merged = merge_drawing_bindings(&top_local, top_tree.geometry(0), &|level, name| match (
+        level, name,
+    ) {
+        (0, "outer") => Ok(outer_local.clone()),
+        (1, "pair(side=left)") => Ok(inner_bindings.clone()),
+        _ => Err(format!("unexpected lookup level={level} name={name}")),
+    })
+    .expect("merge overlapping subcell pins");
+
+    validate_drawing_bindings(&merged, &top_tree)
+        .expect("merged overlapping subcell pins must validate");
+
+    let vss_backings: Vec<_> = merged
+        .site_backings
+        .iter()
+        .filter(|sb| sb.port == "vss")
+        .collect();
+    assert_eq!(
+        vss_backings.len(),
+        2,
+        "overlapping subcell pins must not multiply SiteBackings: {vss_backings:?}"
+    );
+    let mut by_pin: std::collections::HashMap<u32, (i64, i64)> = std::collections::HashMap::new();
+    for sb in &vss_backings {
+        assert_eq!(sb.pin_indices.len(), 1);
+        assert_eq!(sb.extraction_points.len(), 1);
+        let ep = &sb.extraction_points[0];
+        assert_ne!(
+            (ep.x_nm, ep.y_nm),
+            (-4055, 440),
+            "must not synthesize overlap extraction point"
+        );
+        by_pin.insert(sb.pin_indices[0], (ep.x_nm, ep.y_nm));
+    }
+    assert_eq!(by_pin.get(&4), Some(&(-4055, 240)));
+    assert_eq!(by_pin.get(&5), Some(&(-4055, 700)));
+}
+
+#[test]
+fn native_stacked_via_pads_and_cuts_share_stack_specific_via_name() {
+    let (tech, _) = load_tech("SKY130A");
+    let module = Module {
+        name: "native_stacked_via_cell".to_string(),
+        ports: vec![Port {
+            name: "outn".to_string(),
+            ..Default::default()
+        }],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["outn".to_string()],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let package = Package {
+        top: "native_stacked_via_cell".to_string(),
+        modules: vec![module],
+        ..Default::default()
+    };
+    let mut inputs = make_inputs(tech, package, None, Children::new([]), vec![], None);
+    // Two separate stacked native vias (contact + li pad + mcon) on the same
+    // `(net, scope)` inside a row.
+    let mut drawing = Drawing {
+        cell: Geometry {
+            shapes: vec![
+                // Stack 0: contact cut (0), li pad (1), mcon cut (2)
+                make_shape("contact", "outn", 100, 100, 270, 270, "pair"),
+                make_shape("li", "outn", 20, 20, 350, 350, "pair"),
+                make_shape("mcon", "outn", 100, 100, 270, 270, "pair"),
+                // Stack 1: spatially separated contact cut (3), li pad (4), mcon cut (5)
+                make_shape("contact", "outn", 1100, 100, 1270, 270, "pair"),
+                make_shape("li", "outn", 1020, 20, 1350, 350, "pair"),
+                make_shape("mcon", "outn", 1100, 100, 1270, 270, "pair"),
+                // Spanning m1 routing wire carrying the pin (6) and underlying diff contacts (7, 8)
+                make_shape("m1", "outn", 0, 0, 1400, 400, "pair"),
+                make_shape("diff", "outn", 0, 0, 370, 370, "pair"),
+                make_shape("diff", "outn", 1000, 0, 1370, 370, "pair"),
+            ],
+            pins: vec![make_pin("m1", "outn", 0, 0, 1400, 400, "pair")],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+
+    let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+    assert!(failure.is_none(), "{failure:?}");
+    assert!(checked.refusal.is_none(), "{:?}", checked.refusal);
+    let (_tree, bindings) = extract_written_cells_and_bindings(&checked);
+
+    let owner = |idx: u32| {
+        bindings
+            .layer_ownership
+            .iter()
+            .find(|o| o.shape_index == idx)
+            .expect("ownership")
+    };
+    // Stack 0: contact (0), li pad (1), and mcon (2) share one exact via_name.
+    assert!(owner(0).is_via_cut);
+    assert!(owner(1).is_via_pad);
+    assert!(owner(2).is_via_cut);
+    assert!(!owner(1).via_name.is_empty());
+    assert_eq!(owner(0).via_name, owner(1).via_name);
+    assert_eq!(owner(2).via_name, owner(1).via_name);
+
+    // Stack 1: contact (3), li pad (4), and mcon (5) share one exact via_name,
+    // distinct from Stack 0 on the same row and net.
+    assert!(owner(3).is_via_cut);
+    assert!(owner(4).is_via_pad);
+    assert!(owner(5).is_via_cut);
+    assert_eq!(owner(3).via_name, owner(4).via_name);
+    assert_eq!(owner(5).via_name, owner(4).via_name);
+    assert_ne!(owner(1).via_name, owner(4).via_name);
+}

@@ -665,6 +665,11 @@ pub fn merge_flattened_subcell(
             if sb.port != fwd.child_port {
                 continue;
             }
+            if let Some(target_pin_idx) = fwd.child_pin_index
+                && !sb.pin_indices.contains(&target_pin_idx)
+            {
+                continue;
+            }
             if !sb.layer.is_empty() {
                 if sb.layer != fwd.layer {
                     continue;
@@ -725,6 +730,7 @@ pub fn merge_flattened_subcell(
                     rect: proto_rect_inline(&parent_bounds),
                     region: MessageField::some(parent_region.to_proto()),
                     pin_index: fwd.pin_index,
+                    child_pin_index: None,
                     ..Default::default()
                 },
                 moved_eps,
@@ -735,20 +741,22 @@ pub fn merge_flattened_subcell(
             // Subcell bindings had no matching `SiteBacking` (e.g. minimal
             // synthetic fixture); preserve the placeholder and transform its
             // local interior point.
-            if let Some(local_ep) = region_extraction_point(&fwd.layer, &local_region)
+            let mut cleared = fwd;
+            cleared.child_pin_index = None;
+            if let Some(local_ep) = region_extraction_point(&cleared.layer, &local_region)
                 && let Some(moved_ep) = transform_extraction_point(&tf, &local_ep)
             {
                 forwarded_extraction_points
                     .entry((
-                        fwd.pin_index,
-                        fwd.instance.clone(),
-                        fwd.child_port.clone(),
-                        fwd.child_site_key.clone(),
+                        cleared.pin_index,
+                        cleared.instance.clone(),
+                        cleared.child_port.clone(),
+                        cleared.child_site_key.clone(),
                     ))
                     .or_default()
                     .push(moved_ep);
             }
-            updated.push(fwd);
+            updated.push(cleared);
         } else {
             expanded.sort_by(|(a, _), (b, _)| {
                 let ra = cell_tree::rect(a.rect.as_option());
