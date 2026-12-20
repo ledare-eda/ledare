@@ -1743,6 +1743,17 @@ two joins ([stick_format.md](stick_format.md#edges-and-pins)). A pin beyond the
 places that its wire joins is only pin, which a parent joins at one height: the
 rest of it adds capacitance, and couples to the wires beside it.
 
+In standalone parasitic extraction, each top-cell pin rectangle attaches to its
+net's resistor network at one point: its centre (within the tile holding or
+nearest that centre). Separate pin rectangles of the same port each attach at
+their own centre and are joined into the port node, while incidental tile splits
+along a single pin rectangle neither add extra port attachments nor short the
+wire along its length. This gives a symmetric modelling convention for
+standalone checks without depending on Magic's internal tiling; when the block
+is placed in a parent, its pins are replaced by the parent's drawn connections,
+so any resistance difference from where a parent actually lands along a strap is
+captured by the parent's own flat extraction.
+
 `finish` checks the intent from the drawn cell
 (`ledare/layout/finish/pinning.rs`): that each port with an edge has a pin that
 reaches that edge of the cell, whoever drew it (a diagram or a script), naming

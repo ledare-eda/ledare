@@ -3184,36 +3184,63 @@ differences); pre-fill `C_sub` weighting for the 1-median (worse symmetry on
 `strongarm` `M1.d`/`M10.d`); giving the 9-digit rounding remainder of an `n`-way
 split to the last card (would break exact symmetry across equal branches).
 
-**A pin's nodes in its net's resistor network are within their tiles.** A pin
-that covers more than one of Magic's tiles of its layer, as a strap does where a
-via's pad or a branch splits it, gets a node of its net's network in each tile,
-and Magic 8.3.685 put every one at the pin's lower left corner
-(`ResAddPortFunc`), outside every tile that doesn't hold it. A node outside its
-tile takes a negative share of the tile's area (`ResCalcNorthSouth`,
-`ResCalcEastWest`), and so of the net's capacitance to the substrate, which the
-network shares out by area; where a pin's nodes, one node of the netlist, added
-up to less than none, ext2spice, which writes no capacitor that isn't above its
-threshold, left them out, and the net had that much more capacitance to the
-substrate with its network than without: the voltage divider's `vin` on
-gf180mcuD 2.02 fF to `vss` against 0.92 fF. Ledare's Magic is patched
-(`third_party/magic/extresist_port_in_tile.patch`): each tile's node of a pin is
-at the point of the tile nearest the pin's corner, so that a net's capacitance
-doesn't depend on where Magic's tiles split its pin. The resistance from a pin
-to a device's terminal changes too, by up to 9.7 Ω (the mirror bank's `outb` on
-sky130A), and is kept: a node within its tile is the more faithful network, its
-resistors spanning the tile's own metal, where a resistor from a node outside
-the tile spanned metal that the other tiles counted again. Tests check that
-every net of a layout with straps keeps its capacitance with its network, and
-that its pins' nodes are within their rectangles before simplification, and that
-compensation for retained nodes leaves physical capacitance nonnegative.
-*Rejected:* `ext2spice cthresh` below 0 (it writes the pin's negative capacitor,
-−0.18 fF in the strap fixture, and one of 0 F at every node of the substrate's
-network); each pin shrunk to a square at its lower left end in the copy
-extracted with resistance (extraction/flat.rs; it stands the pin at its strap's
-end, 2.3 Ω further from the divider's `vin` on sky130A, and fails where a via's
-pad splits the square); correcting the netlist afterwards (as for capacitance,
-above); leaving it (a net's capacitance would depend on where Magic's tiles
-split its pin).
+**Each pin rectangle attaches to its net's resistor network at one point: its
+centre, within the tile holding or nearest that centre.** Upstream Magic's
+`ResMakeDriverSinkPorts` and `ResMakeLabelPorts` searched every tile overlapping
+a port rectangle and attached a port node in each at the pin's lower left corner
+(`r_ll`), while `ResProcessNode` (`ResRex.c`) seeded `DRIVEONLY` extraction at
+`rc_rect.r_ll`. That had three defects: (1) a node at `r_ll` fell outside every
+other tile covering the pin and took a negative share of that tile's area and
+substrate capacitance (`ResCalcNorthSouth`, `ResCalcEastWest`), causing
+`ext2spice` to drop the port's capacitor where the pin's nodes summed below
+threshold (the voltage divider's `vin` on gf180mcuD had 2.02 fF to `vss` with
+its network against 0.92 fF without; the earlier `extresist_port_in_tile.patch`
+clipped each tile's node inside its tile to fix that); (2) a single-tile pin
+such as a wide supply rail or full-height column fed at its lower-left corner,
+breaking mirror-x and mirror-y symmetry on axis-crossing pins (a symmetric
+downstream `charge_pump` with full-height pinned `vss` columns measured +75 to
++211 µV of one-sided skew across all 30 corners purely from off-axis port
+attachment) and on mirror-image edge-pin pairs; and (3) a multi-tile pin such as
+a strap split by via pads or branches received a port node in every tile, which
+`ResMergeSameNameNodes` then shorted at 0 Ω so standalone resistance depended on
+incidental tile fracturing (e.g., 23 shorted nodes on `cdac`'s `vss` and 9 on
+`folded_cascode`'s `inn`/`inp`). Ledare's Magic is patched
+(`third_party/magic/extresist_port_center.patch`): `ResRectCenter`,
+`ResPortPlaneAndMask`, and `ResFindPortTile` pick the single tile overlapping
+each port rectangle that holds or lies nearest its integer centre, and attach
+one port node there in `ResMakeDriverSinkPorts` and `ResMakeLabelPorts`;
+`ResProcessNode` (`rg_devloc`, `rg_devrect`) and `FindStartTile` resolve
+`DRIVEONLY` port start tiles through the same helper so `ResStartTile` and port
+breakpoints merge into one node rather than leaving an uneliminable unnamed
+`RES_NODE_ORIGIN` at `r_ll`; and `extresist_idealsub.patch`'s `ResIdealSubCheck`
+seeds port reachability from the same tile. Multiple separate pin rectangles of
+the same port each get their own centred attachment and remain merged by
+`ResMergeSameNameNodes`. The centre is a symmetric modelling convention for
+standalone extraction, consistent with electromigration's point-feed model
+("Electromigration checks each pin at a point, ..."); in a parent layout the
+child's pins are replaced by the parent's drawn connections, so the parent's own
+flat extraction captures where it actually lands along a strap.
+`//ledare/layout:check_test_*` checks centred raw placement, absence of leftover
+`r_ll` origin nodes, nonnegative compensated substrate capacitance, capacitance
+conservation, mirror-x and mirror-y strap symmetry, mirror-image edge-pin
+symmetry, invariance to tile splitting (verified non-vacuously under
+`extresist reference on`), and multiple pin rectangles per port. On 2026-12-19,
+full dual-PDK qualification (`gf180mcuD` and `sky130A`) passed all 923 block
+targets (zero signoff/symmetry/postlayout regressions or exception updates), all
+8,213 Magic/Ledare/framework tests, and resolved two pre-existing `r_ll`
+artefacts: SKY130's drain contact-column characterization moved from 32.81 Ω
+(2.4 % over) to 32.04 Ω against the 49-contact ladder's 32.03 Ω, and GF180MCU's
+pad-centred resistor heads folded from 0.12–0.16 Ω to 0 Ω. *Rejected:* keeping
+per-tile clipping (`extresist_port_in_tile.patch`, or per-tile centring: leaves
+`r_ll` asymmetry on single-tile straps and still shorts multi-tile pins whenever
+an incidental via pad or branch fractures them); attaching ports at both ends or
+shorting along the whole pin (hides real strap IR drop and diverges from
+electromigration's point-feed decision); shrinking pins to small squares in
+`extraction/flat.rs` (couples `flat.rs` to PDK Magic grids, breaks `flat.rs`
+`gdstk` parity, and mishandles zero-area or contact-cut pins); changing
+`ext2spice cthresh` below 0 (writes negative capacitors and 0 F substrate
+capacitors); correcting the netlist afterwards (doesn't fix internal mesh
+topology or resistance distribution).
 
 **A placed block's pin is read at points of its net's network, each a weighted
 mean of the netlist's nodes, which the extraction records and the netlist
@@ -3227,41 +3254,41 @@ cell's frame, mirrored placements too (toolbox/extraction/flat.rs's
 `placed_pins`), is given to Magic as a point (`extresist point`,
 third_party/magic/extresist_points.patch), its conductor the type that Magic
 reads a label on the shape's GDS layer as. In each tile of that conductor that
-the shape covers, at the point of the tile nearest the shape's lower left
-corner, where Magic would put a port's node (`ResAddPortFunc`, with
-extresist_port_in_tile.patch), Magic makes a point that is no breakpoint, so
-that each tile is cut as without it: at a breakpoint, or before a tile's first
-or after its last, which that breakpoint's node takes the area of, it reads that
-node; between two, it reads their nodes at one minus its share of the way and
-its share, as the voltage along the resistor between them is. From the first
-tile cut, each change of the network carries the weights by what it does to
-nodes, whichever of Magic's functions makes it: a node taken out (a dead end, a
-node whose resistors go to one neighbour, two resistors made one in series,
-`ResSimplifyNet`'s fold of small ones in series among them, a star-mesh
-transform) passes its weight to its distinct neighbours in proportion to their
-conductances to it, all of it to one where it has one; a node merged into
-another (`ResMergeNodes`: a resistor of no resistance, `ResScrunchNet`'s fold,
-ports of one name) passes it to the one kept; and resistors made one in
-parallel, a delta-to-wye transform and pruning move none, as the nodes that
-remain keep their voltages. Magic writes each point's nodes and weights to the
-cell's `.res.points` file, made only where points are given, so its `.ext` and
-`.res.ext` files and its netlist are as without them. The extraction finds the
-nodes in Magic's netlist, carries the weights through its own joins of resistors
-under 1 mΩ ("Extraction joins the two nodes of a resistor that Magic leaves
-under 1 mΩ"), a node joined passing its weight to the one kept, and through the
-nets' names, and records each point in its typed result (`Extraction.pins`, by
-the pin's instance path and name), held to weights at least 0 and summing to 1
-within 1e-9 on nodes of the netlist and, where its nets are named as the
-schematic's, of the pin's net (toolbox/extraction/pins.rs). A shape that no tile
-of a net's network holds is its net's node where the net is one node, and else
-unbound, on no conductor of its net, with why; a point that Magic leaves unbound
-otherwise is refused. The reading is a reconstruction from the reduced network:
-what a node put back there with no current of its own, from a device or a
-capacitance, would read. At DC it is the point's voltage in the network as cut
-wherever the changes are exact and move no device's terminal; pruning,
-delta-to-wye, which adds half a milliohm to each arm, and merges, among them
-`ResSimplifyNet`'s small series fold, which can carry a device's terminal, are
-approximate to their own extent. Every extraction's typed result but this
+the shape covers, at the point of the tile nearest the shape's lower left corner
+(kept per-tile as Magic's original `ResAddPortFunc` did, separate from
+`extresist_port_center.patch`'s single centred port attachment), Magic makes a
+point that is no breakpoint, so that each tile is cut as without it: at a
+breakpoint, or before a tile's first or after its last, which that breakpoint's
+node takes the area of, it reads that node; between two, it reads their nodes at
+one minus its share of the way and its share, as the voltage along the resistor
+between them is. From the first tile cut, each change of the network carries the
+weights by what it does to nodes, whichever of Magic's functions makes it: a
+node taken out (a dead end, a node whose resistors go to one neighbour, two
+resistors made one in series, `ResSimplifyNet`'s fold of small ones in series
+among them, a star-mesh transform) passes its weight to its distinct neighbours
+in proportion to their conductances to it, all of it to one where it has one; a
+node merged into another (`ResMergeNodes`: a resistor of no resistance,
+`ResScrunchNet`'s fold, ports of one name) passes it to the one kept; and
+resistors made one in parallel, a delta-to-wye transform and pruning move none,
+as the nodes that remain keep their voltages. Magic writes each point's nodes
+and weights to the cell's `.res.points` file, made only where points are given,
+so its `.ext` and `.res.ext` files and its netlist are as without them. The
+extraction finds the nodes in Magic's netlist, carries the weights through its
+own joins of resistors under 1 mΩ ("Extraction joins the two nodes of a resistor
+that Magic leaves under 1 mΩ"), a node joined passing its weight to the one
+kept, and through the nets' names, and records each point in its typed result
+(`Extraction.pins`, by the pin's instance path and name), held to weights at
+least 0 and summing to 1 within 1e-9 on nodes of the netlist and, where its nets
+are named as the schematic's, of the pin's net (toolbox/extraction/pins.rs). A
+shape that no tile of a net's network holds is its net's node where the net is
+one node, and else unbound, on no conductor of its net, with why; a point that
+Magic leaves unbound otherwise is refused. The reading is a reconstruction from
+the reduced network: what a node put back there with no current of its own, from
+a device or a capacitance, would read. At DC it is the point's voltage in the
+network as cut wherever the changes are exact and move no device's terminal;
+pruning, delta-to-wye, which adds half a milliohm to each arm, and merges, among
+them `ResSimplifyNet`'s small series fold, which can carry a device's terminal,
+are approximate to their own extent. Every extraction's typed result but this
 record, its netlist among it, is the same, byte for byte, with the points and
 without them, so no simulation reruns for them, and a layout that places no
 block gives Magic no point: on 2026-12-12 the 476 typed results that the
@@ -3270,10 +3297,13 @@ and 128 parents' but for this record, whose 1,236 points read at most seven
 nodes each, none unbound. framework_tests/private's extraction_message_test
 holds each block's points to their cards and prints the most nodes that one
 reads, and dac_comparator_pins_test holds the mirrored array's points to the
-drawn one's and each to its net. The resistor preamplifier's layout test holds
-its two parents' bindings, the supply parent's `vdd`, a pin of two shapes whose
-lowest tile is a stub that Magic cuts no resistor of, and its passed-through
-`ibias`, which reads the port alone, and the diagram parent's `ibias`, on a
+drawn one's (matching heights and weights) and each to its net (with centred
+parent ports, passed-through column pins read weighted combinations of their
+net's network). The resistor preamplifier's layout test holds its two parents'
+bindings, the supply parent's `vdd`, a pin of two shapes whose lowest tile is a
+stub that Magic cuts no resistor of, and its passed-through `ibias`, whose
+centred lower tile reads the port alone while its upper tile reads a weighted
+combination of the port and its network, and the diagram parent's `ibias`, on a
 junction that the reduction takes out; and, by
 ledare/layout/pin_points_check.py, Magic's files the same without the points,
 and each point's reading of the reduced network against its own node's voltage
@@ -3730,20 +3760,22 @@ the test holds within the tolerance, beside a reference of Ledare's, so that a
 change to the extraction shows. A drain's contact column is one: SR.diff.1 asks
 only that diffusion have no extracted resistance, which its diffusion's measure
 holds, and says nothing of how the li over and between a column's contacts
-carries the current; Magic's network, the li cut into tiles and each cut's area
-one node, gives the column 2.4 % over a ladder of its contacts and the li
-between them, 32.81 ohms against 32.03, which the characterization pins.
-*Rejected:* holding the extraction to the tech file's own figures (the test
-would show that Magic reads its file, not that the extraction follows SkyWater's
-rules); a tolerance per rule (no source gives one, where SR.X gives 2 %);
-answering a held rule by the `postlayout` check (a block's check, which reads
-the extraction but tests none of its rules) or by a key of `CHECKS` of its own
-(no block lists the extraction); fixtures that copy a block (a test of Ledare
-has fixtures of Ledare's own); answering SR.diff.1 by the contact column (a
-reference of Ledare's for what the rule says nothing of, which would keep the
-rule waiting), a tolerance widened for it (a figure chosen to pass) or a patch
-to Magic's network to reproduce the ladder (an idealization too, no righter than
-the tile network's 2-D approximation of the current).
+carries the current; with centred port attachment
+(`extresist_port_center.patch`) on the middle contact's li pin, Magic extracts
+32.04 ohms against a ladder of its 49 contacts and the li between them, 32.03
+ohms (holding within 2 %, where lower-left `r_ll` port attachment previously
+gave 32.81 ohms, 2.4 % over), which the characterization pins. *Rejected:*
+holding the extraction to the tech file's own figures (the test would show that
+Magic reads its file, not that the extraction follows SkyWater's rules); a
+tolerance per rule (no source gives one, where SR.X gives 2 %); answering a held
+rule by the `postlayout` check (a block's check, which reads the extraction but
+tests none of its rules) or by a key of `CHECKS` of its own (no block lists the
+extraction); fixtures that copy a block (a test of Ledare has fixtures of
+Ledare's own); answering SR.diff.1 by the contact column (a reference of
+Ledare's for what the rule says nothing of, which would keep the rule waiting),
+a tolerance widened for it (a figure chosen to pass) or a patch to Magic's
+network to reproduce the ladder (an idealization too, no righter than the tile
+network's 2-D approximation of the current).
 
 **The parasitic extraction reads a copy of a PDK's Magic tech file, which no
 other tool reads, patched toward what the PDK itself publishes: its rules for

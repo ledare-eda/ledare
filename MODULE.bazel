@@ -1019,7 +1019,7 @@ http_archive(
         "//third_party/magic:extresist_driver_wl.patch",
         "//third_party/magic:extresist_resistor_heads.patch",
         "//third_party/magic:mask_hints_of_the_top_cell.patch",
-        "//third_party/magic:extresist_port_in_tile.patch",
+        "//third_party/magic:extresist_port_center.patch",
         "//third_party/magic:ext2spice_small_values.patch",
         "//third_party/magic:extresist_tied_terminals.patch",
         "//third_party/magic:extract_tied_terminal_areas.patch",

@@ -640,11 +640,22 @@ class PinPointsTest(unittest.TestCase):
 
     def test_a_supply_parent_reads_its_passed_through_pin_and_a_stub(self) -> None:
         extraction, workdir = _extracted(_supply_parent(), "supply_parent")
-        # ibias, which the parent passes through as its own pin, reads the
-        # parent's port alone at each of its tiles.
-        ibias = _points(extraction, "ibias")
+        # ibias, which the parent passes through as its own pin, spans two
+        # tiles. With port attachment centred on the pin rectangle rather than
+        # shorted across every tile (extresist_port_center.patch), the lower
+        # tile carrying the centred port reads the port alone, while the upper
+        # tile reads a weighted combination of the port and its network.
+        ibias = sorted(_points(extraction, "ibias"), key=lambda p: p[2])
         self.assertGreater(len(ibias), 1)
-        self.assertEqual([p[3] for p in ibias], [{"ibias": 1.0}] * len(ibias))
+        for _, _, _, weights in ibias:
+            self.assertTrue(
+                all(n == "ibias" or n.startswith("ibias.") for n in weights), weights
+            )
+            self.assertTrue(all(w > 0 for w in weights.values()), weights)
+            self.assertAlmostEqual(sum(weights.values()), 1.0, places=9)
+        self.assertEqual(ibias[0][3], {"ibias": 1.0})
+        self.assertIn("ibias", ibias[-1][3])
+        self.assertGreater(len(ibias[-1][3]), 1)
         # vdd, a pin of two shapes, has points of both, each on vdd's network.
         vdd = _points(extraction, "vdd")
         self.assertEqual({p[0] for p in vdd}, {0, 1})

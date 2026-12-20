@@ -1,0 +1,701 @@
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-FileCopyrightText: 1985, 1990 Regents of the University of California
+SPDX-License-Identifier: HPND-UC-export-US
+
+Source: Magic 8.3.703.
+
+Resistance extraction (extresist) attaches each port rectangle at a single
+point: its centre, within the tile that holds or lies nearest that centre.
+
+Previously, ResMakeDriverSinkPorts() and ResMakeLabelPorts() searched every
+tile overlapping a port rectangle and ResAddPortFunc() / ResAddLabelFunc()
+attached a port node in each tile at the port rectangle's lower-left corner
+(r_ll).  That had three defects:
+1. A node at r_ll fell outside every tile that did not hold r_ll, taking a
+   negative share of the tile's area and capacitance in ResCalcNorthSouth() /
+   ResCalcEastWest() (what extresist_port_in_tile.patch previously clipped).
+2. A single-tile pin (such as a wide supply rail or full-height column) got
+   one port node at its lower-left corner r_ll rather than its centre,
+   breaking both mirror-x and mirror-y symmetry on axis-crossing pins and on
+   mirror-image edge-pin pairs.
+3. A multi-tile pin (such as a narrow wire split by via pads) got a port node
+   in every tile, which ResMergeSameNameNodes() then shorted together at 0 ohm,
+   making standalone resistance depend on incidental tile fracturing.
+
+In addition, ResProcessNode() in ResRex.c set the DRIVEONLY extraction start
+point rg_devloc to rc_rect.r_ll, which FindStartTile() + ResStartTile() turn
+into an uneliminable RES_NODE_ORIGIN breakpoint.  Moving rg_devloc to the same
+centred point and resolving DRIVEONLY port start tiles through the same
+ResFindPortTile() helper ensures ResStartTile() and resMakePortBreakpoints()
+land on the same tile and coordinate and merge into one node.
+
+Multiple separate pin rectangles on the same port each get their own centred
+attachment and remain merged by ResMergeSameNameNodes().  Upstream Magic
+8.3.703 has the old code.
+
+diff --git a/resis/ResMain.c b/resis/ResMain.c
+--- a/resis/ResMain.c
++++ b/resis/ResMain.c
+@@ -195,17 +195,208 @@ ResDissolveContacts(contacts)
+     }
+ }
+ 
+-/* Structure used by ResMakeDriverSinkPorts() to pass information to
+- * ResAddPortFunc().  Contains a reference to a node, so that the
+- * link between the tile and the node can be maintained, and the
+- * driver or sink, which has the information about the position and
+- * tile type of the connection.
++/*
++ *---------------------------------------------------------------------------
++ *
++ * ResRectCenter --
++ *
++ *	Return the integer centre point of "rect".  Truncation toward zero
++ *	matches ResExtractNet() and preserves mirror symmetry about 0.
++ *
++ *---------------------------------------------------------------------------
++ */
++
++Point
++ResRectCenter(const Rect *rect)
++{
++    Point p;
++
++    p.p_x = (int)(((dlong)rect->r_xbot + (dlong)rect->r_xtop) / 2);
++    p.p_y = (int)(((dlong)rect->r_ybot + (dlong)rect->r_ytop) / 2);
++    return p;
++}
++
++/*
++ *---------------------------------------------------------------------------
++ *
++ * ResPortPlaneAndMask --
++ *
++ *	Resolve the plane and tile-type mask for a port of type "rtype".
++ *	If "rtype" is a contact, it has been dissolved, so use its
++ *	uppermost residue plane (matching ResMakeDriverSinkPorts()).
++ *
++ *---------------------------------------------------------------------------
+  */
+ 
+-typedef struct driversinkdata {
+-    ResExtNode	*dsd_node;
+-    ResConnect  *dsd_connect;
+-} DriverSinkData;
++Plane *
++ResPortPlaneAndMask(
++    CellDef *def,
++    TileType rtype,
++    TileTypeBitMask *mask)
++{
++    if (rtype <= 0)
++	return NULL;
++
++    if (DBIsContact(rtype))
++    {
++	TileType type;
++
++	DBFullResidueMask(rtype, mask);
++	for (type = DBNumUserLayers - 1; type >= TT_TECHDEPBASE; type--)
++	    if (TTMaskHasType(mask, type))
++		return def->cd_planes[DBPlane(type)];
++	return NULL;
++    }
++
++    TTMaskSetOnlyType(mask, rtype);
++    return def->cd_planes[DBPlane(rtype)];
++}
++
++typedef struct porttiledata
++{
++    Point	 ptd_center;
++    Tile	*ptd_bestTile;
++    Point	 ptd_bestLoc;
++    dlong	 ptd_bestDist2;
++    bool	 ptd_bestContains;
++} PortTileData;
++
++static int
++resFindPortTileFunc(
++    Tile *tile,
++    TileType dinfo,
++    ClientData cdata)
++{
++    PortTileData *ptd = (PortTileData *)cdata;
++    Rect trect;
++    Point loc;
++    dlong dx, dy, dist2;
++    bool contains, better;
++
++    if (TiGetClient(tile) == CLIENTDEFAULT)
++	return 0;
++
++    /* To simplify processing, if a split tile does not have TT_SPACE
++     * on either side, then only the left side is processed.
++     */
++    if (IsSplit(tile))
++	if (TiGetLeftType(tile) != TT_SPACE && TiGetRightType(tile) != TT_SPACE)
++	    if (dinfo & TT_SIDE)
++		return 0;
++
++    TiToRect(tile, &trect);
++    loc = ptd->ptd_center;
++    GeoClipPoint(&loc, &trect);
++    dx = (dlong)loc.p_x - (dlong)ptd->ptd_center.p_x;
++    dy = (dlong)loc.p_y - (dlong)ptd->ptd_center.p_y;
++    dist2 = dx * dx + dy * dy;
++    contains = (ptd->ptd_center.p_x >= trect.r_xbot &&
++		ptd->ptd_center.p_x < trect.r_xtop &&
++		ptd->ptd_center.p_y >= trect.r_ybot &&
++		ptd->ptd_center.p_y < trect.r_ytop);
++
++    if (ptd->ptd_bestTile == NULL)
++	better = TRUE;
++    else if (dist2 != ptd->ptd_bestDist2)
++	better = (dist2 < ptd->ptd_bestDist2);
++    else if (contains != ptd->ptd_bestContains)
++	better = contains;
++    else if (loc.p_x != ptd->ptd_bestLoc.p_x)
++	better = (loc.p_x < ptd->ptd_bestLoc.p_x);
++    else if (loc.p_y != ptd->ptd_bestLoc.p_y)
++	better = (loc.p_y < ptd->ptd_bestLoc.p_y);
++    else if (LEFT(tile) != LEFT(ptd->ptd_bestTile))
++	better = (LEFT(tile) < LEFT(ptd->ptd_bestTile));
++    else if (BOTTOM(tile) != BOTTOM(ptd->ptd_bestTile))
++	better = (BOTTOM(tile) < BOTTOM(ptd->ptd_bestTile));
++    else if (RIGHT(tile) != RIGHT(ptd->ptd_bestTile))
++	better = (RIGHT(tile) < RIGHT(ptd->ptd_bestTile));
++    else
++	better = (TOP(tile) < TOP(ptd->ptd_bestTile));
++
++    if (better)
++    {
++	ptd->ptd_bestTile = tile;
++	ptd->ptd_bestLoc = loc;
++	ptd->ptd_bestDist2 = dist2;
++	ptd->ptd_bestContains = contains;
++    }
++    return 0;
++}
++
++/*
++ *---------------------------------------------------------------------------
++ *
++ * ResFindPortTile --
++ *
++ *	Find the single tile matching "mask" on "plane" overlapping "rect"
++ *	that holds the centre of "rect" (or lies nearest to it if the centre
++ *	falls in space), and write the attachment point within that tile to
++ *	"*locOut".  Using one centred attachment point per port rectangle
++ *	avoids both corner bias (r_ll) and shorting across incidental tile
++ *	splits when a port spans multiple tiles.
++ *
++ *---------------------------------------------------------------------------
++ */
++
++Tile *
++ResFindPortTile(
++    Plane *plane,
++    const Rect *rect,
++    TileTypeBitMask *mask,
++    Point *locOut)
++{
++    PortTileData ptd;
++    Rect search;
++
++    if (plane == NULL || rect == NULL)
++	return NULL;
++
++    search = *rect;
++    /* Beware of zero-area ports */
++    if (search.r_xbot == search.r_xtop)
++    {
++	search.r_xbot--;
++	search.r_xtop++;
++    }
++    if (search.r_ybot == search.r_ytop)
++    {
++	search.r_ybot--;
++	search.r_ytop++;
++    }
++
++    ptd.ptd_center = ResRectCenter(rect);
++    ptd.ptd_bestTile = NULL;
++    ptd.ptd_bestLoc = ptd.ptd_center;
++    ptd.ptd_bestDist2 = 0;
++    ptd.ptd_bestContains = FALSE;
++
++    (void) DBSrPaintArea((Tile *)NULL, plane, &search, mask,
++		resFindPortTileFunc, (ClientData)&ptd);
++
++    if (ptd.ptd_bestTile != NULL && locOut != NULL)
++	*locOut = ptd.ptd_bestLoc;
++    return ptd.ptd_bestTile;
++}
++
++static void
++resAddPortToTile(
++    Tile *tile,
++    const Rect *bbox,
++    Point loc,
++    ResConnect *connect,
++    char *nodename)
++{
++    resInfo *pX = (resInfo *)TiGetClient(tile);
++    resPort *rp = (resPort *)mallocMagic((unsigned)(sizeof(resPort)));
++
++    rp->rp_nextPort = pX->portList;
++    rp->rp_bbox = *bbox;
++    rp->rp_loc = loc;
++    rp->rp_connect = connect;
++    rp->rp_nodename = nodename;
++    pX->portList = rp;
++}
+ 
+ /*
+  *---------------------------------------------------------------------------
+@@ -213,8 +404,8 @@ typedef struct driversinkdata {
+  *  ResMakeDriverSinkPorts --
+  *
+  *  Search through the list of node drivers and sinks (connections up
+- *  and down in the hierarchy), and make sure this information is
+- *  copied to the resInfo record of the tile(s) found at the connection.
++ *  and down in the hierarchy), and attach one centred port entry per
++ *  port rectangle to the tile found at its centre.
+  *
+  * Results:
+  *	None.
+@@ -230,14 +421,13 @@ ResMakeDriverSinkPorts(def)
+     CellDef *def;
+ {
+     Plane	*plane;
+-    Rect	*rect;
++    Tile	*tile;
++    Point	loc;
+     TileTypeBitMask mask;
+     HashSearch  hs;
+     HashEntry   *entry;
+     ResExtNode  *node;
+     ResConnect  *rdriver, *rsink;
+-    DriverSinkData dsd;
+-    int ResAddPortFunc();	/* Forward Declaration */
+ 
+     HashStartSearch(&hs);
+     while((entry = HashNext(&ResNodeTable, &hs)) != NULL)
+@@ -252,36 +442,11 @@ ResMakeDriverSinkPorts(def)
+ 		continue;
+ 	    }
+ 
+-	    rect = &(rdriver->rc_rect);
+-
+-	    /* If label is on a contact, the contact has been dissolved. */
+-	    /* Assume that the uppermost residue is the port.  This may	 */
+-	    /* not necessarily be the case.  Could do a boundary scan on */
+-	    /* each residue plane to see which side of the contact is	 */
+-	    /* the internal connection in the def. . .			 */
+-
+-	    if (DBIsContact(rdriver->rc_type))
+-	    {
+-		TileType type;
+-
+-		DBFullResidueMask(rdriver->rc_type, &mask);
+-		for (type = DBNumUserLayers - 1; type >= TT_TECHDEPBASE; type--)
+-		    if (TTMaskHasType(&mask, type))
+-		    {
+-			plane = def->cd_planes[DBPlane(type)];
+-			break;
+-		    }
+-	    }
+-	    else
+-	    {
+-		TTMaskSetOnlyType(&mask, rdriver->rc_type);
+-		plane = def->cd_planes[DBPlane(rdriver->rc_type)];
+-	    }
+-
+-	    dsd.dsd_connect = rdriver;
+-	    dsd.dsd_node = node;
+-	    (void) DBSrPaintArea((Tile *) NULL, plane, rect, &mask,
+-			ResAddPortFunc, (ClientData)&dsd);
++	    plane = ResPortPlaneAndMask(def, rdriver->rc_type, &mask);
++	    tile = ResFindPortTile(plane, &rdriver->rc_rect, &mask, &loc);
++	    if (tile != NULL)
++		resAddPortToTile(tile, &rdriver->rc_rect, loc, rdriver,
++			node->name);
+ 	}
+ 
+ 	/* Process sink points in the same way */
+@@ -294,124 +459,15 @@ ResMakeDriverSinkPorts(def)
+ 		continue;
+ 	    }
+ 
+-	    rect = &(rsink->rc_rect);
+-
+-	    /* Beware of zero-area ports */
+-	    if (rect->r_xbot == rect->r_xtop)
+-	    {
+-		rect->r_xbot--;
+-		rect->r_xtop++;
+-	    }
+-	    if (rect->r_ybot == rect->r_ytop)
+-	    {
+-		rect->r_ybot--;
+-		rect->r_ytop++;
+-	    }
+-
+-	    /* If label is on a contact, the contact has been dissolved. */
+-	    /* Assume that the uppermost residue is the port.  This may	 */
+-	    /* not necessarily be the case.  Could do a boundary scan on */
+-	    /* each residue plane to see which side of the contact is	 */
+-	    /* the internal connection in the def. . .			 */
+-
+-	    if (DBIsContact(rsink->rc_type))
+-	    {
+-		TileType type;
+-
+-		DBFullResidueMask(rsink->rc_type, &mask);
+-		for (type = DBNumUserLayers - 1; type >= TT_TECHDEPBASE; type--)
+-		    if (TTMaskHasType(&mask, type))
+-		    {
+-			plane = def->cd_planes[DBPlane(type)];
+-			break;
+-		    }
+-	    }
+-	    else
+-	    {
+-		TTMaskSetOnlyType(&mask, rsink->rc_type);
+-		plane = def->cd_planes[DBPlane(rsink->rc_type)];
+-	    }
+-
+-	    dsd.dsd_connect = rsink;
+-	    dsd.dsd_node = node;
+-	    (void) DBSrPaintArea((Tile *) NULL, plane, rect, &mask,
+-			ResAddPortFunc, (ClientData)&dsd);
++	    plane = ResPortPlaneAndMask(def, rsink->rc_type, &mask);
++	    tile = ResFindPortTile(plane, &rsink->rc_rect, &mask, &loc);
++	    if (tile != NULL)
++		resAddPortToTile(tile, &rsink->rc_rect, loc, rsink,
++			node->name);
+ 	}
+     }
+ }
+ 
+-/*
+- *----------------------------------------------------------------------------
+- *
+- * ResAddPortFunc --
+- *
+- *	Add a portList entry to the "resInfo" structure of the tile.  The
+- *	portList entry keeps a record of the area of overlap or abutment
+- *	of the port, as well as a pointer to the resNode.
+- *
+- * Results:
+- *	Always returns 0;
+- *
+- * Side effects:
+- *	Adds information to a tile's "resInfo" clientData.
+- *
+- *----------------------------------------------------------------------------
+- */
+-
+-int
+-ResAddPortFunc(tile, dinfo, dsd)
+-    Tile *tile;
+-    TileType dinfo;		/* (unused) */
+-    DriverSinkData *dsd;	/* Data for driver or sink */
+-{
+-    resPort *rp;
+-    resInfo *pX;
+-    Rect rect;
+-    ResConnect *connect;
+-    ResExtNode *node;
+-
+-    if (TiGetClient(tile) == CLIENTDEFAULT)
+-	return 0;
+-
+-    /* To simplify processing, if a split tile does not have TT_SPACE
+-     * on either side, then only the left side is processed.
+-     */
+-    if (IsSplit(tile))
+-	if (TiGetLeftType(tile) != TT_SPACE && TiGetRightType(tile) != TT_SPACE)
+-	    if (dinfo & TT_SIDE)
+-		return 0;
+-
+-    node = dsd->dsd_node;
+-    connect = dsd->dsd_connect;
+-
+-    TiToRect(tile, &rect);
+-
+-    pX = (resInfo *)TiGetClient(tile);
+-
+-    rp = (resPort *) mallocMagic((unsigned)(sizeof(resPort)));
+-    rp->rp_nextPort = pX->portList;
+-    rp->rp_bbox = connect->rc_rect;
+-    rp->rp_loc = connect->rc_rect.r_ll;
+-    rp->rp_connect = connect;
+-    rp->rp_nodename = node->name;
+-    pX->portList = rp;
+-
+-    return 0;
+-}
+-
+-/* Structure used by ResMakeLabelPorts() to pass information to
+- * ResAddPortFunc().  Contains a reference to a node, so that the
+- * link between the tile and the node can be maintained, and the
+- * label, which has the information about the position and tile
+- * type of the label.
+- */
+-
+-typedef struct reslabeldata {
+-    ResExtNode	*rld_node;
+-    Label	*rld_label;
+-    ResConnect  *rld_connect;
+-} ResLabelData;
+-
+ /*
+  *---------------------------------------------------------------------------
+  *
+@@ -437,13 +493,13 @@ ResMakeLabelPorts(def, resisdata)
+     ResisData   *resisdata;
+ {
+     Plane	*plane;
++    Tile	*tile;
++    Point	loc;
+     TileTypeBitMask mask;
+     HashEntry   *entry;
+     ResExtNode  *node;
+     ResConnect  *rdriver, *newsink;
+     Label	*slab;
+-    ResLabelData rld;
+-    int ResAddLabelFunc();	/* Forward Declaration */
+ 
+     for (slab = def->cd_labels; slab != NULL; slab = slab->lab_next)
+     {
+@@ -484,102 +540,16 @@ ResMakeLabelPorts(def, resisdata)
+ 		GEO_ENCLOSE(resisdata->rg_devloc, &slab->lab_rect))
+ 	    resisdata->rg_ttype = slab->lab_type;
+ 
+-        newsink->rc_rect = slab->lab_rect;
+-        newsink->rc_type = slab->lab_type;
+-
+-	/* If label is on a contact, the contact has been dissolved.	*/
+-	/* Assume that the uppermost residue is the port.  This may	*/
+-	/* not necessarily be the case.  Could do a boundary scan on	*/
+-	/* each residue plane to see which side of the contact is	*/
+-	/* the internal connection in the def. . .			*/
+-
+-	if (DBIsContact(slab->lab_type))
+-	{
+-	    TileType type;
+-
+-	    DBFullResidueMask(slab->lab_type, &mask);
+-	    for (type = DBNumUserLayers - 1; type >= TT_TECHDEPBASE; type--)
+-		if (TTMaskHasType(&mask, type))
+-		{
+-		    plane = def->cd_planes[DBPlane(type)];
+-		    break;
+-		}
+-	}
+-	else
+-	{
+-		TTMaskSetOnlyType(&mask, slab->lab_type);
+-		plane = def->cd_planes[DBPlane(slab->lab_type)];
+-	}
++	newsink->rc_rect = slab->lab_rect;
++	newsink->rc_type = slab->lab_type;
+ 
+-	rld.rld_node = node;
+-	rld.rld_label = slab;
+-	rld.rld_connect = newsink;
+-	(void) DBSrPaintArea((Tile *) NULL, plane, &newsink->rc_rect, &mask,
+-			ResAddLabelFunc, (ClientData)&rld);
++	plane = ResPortPlaneAndMask(def, slab->lab_type, &mask);
++	tile = ResFindPortTile(plane, &slab->lab_rect, &mask, &loc);
++	if (tile != NULL)
++	    resAddPortToTile(tile, &slab->lab_rect, loc, newsink, node->name);
+     }
+ }
+ 
+-/*
+- *----------------------------------------------------------------------------
+- *
+- * ResAddLabelFunc --
+- *
+- *	Add a portList entry to the "resInfo" structure of the tile.  The
+- *	portList entry keeps a record of the area of overlap or abutment
+- *	of the port, as well as a pointer to the resNode.
+- *
+- * Results:
+- *	Always returns 0;
+- *
+- * Side effects:
+- *	Adds information to a tile's "resInfo" clientData.
+- *
+- *----------------------------------------------------------------------------
+- */
+-
+-int
+-ResAddLabelFunc(tile, dinfo, rld)
+-    Tile *tile;
+-    TileType dinfo;		/* (unused) */
+-    ResLabelData *rld;		/* Label and node data */
+-{
+-    resPort *rp;
+-    resInfo *pX;
+-    Rect rect;
+-    Label *label;
+-    ResExtNode *node;
+-    ResConnect *connect;
+-
+-    if (TiGetClient(tile) == CLIENTDEFAULT)
+-	return 0;
+-
+-    /* To simplify processing, if a split tile does not have TT_SPACE
+-     * on either side, then only the left side is processed.
+-     */
+-    if (IsSplit(tile))
+-	if (TiGetLeftType(tile) != TT_SPACE && TiGetRightType(tile) != TT_SPACE)
+-	    if (dinfo & TT_SIDE)
+-		return 0;
+-
+-    node = rld->rld_node;
+-    label = rld->rld_label;
+-    connect = rld->rld_connect;
+-
+-    TiToRect(tile, &rect);
+-
+-    pX = (resInfo *)TiGetClient(tile);
+-
+-    rp = (resPort *) mallocMagic((unsigned)(sizeof(resPort)));
+-    rp->rp_nextPort = pX->portList;
+-    rp->rp_bbox = label->lab_rect;
+-    rp->rp_loc = label->lab_rect.r_ll;
+-    rp->rp_connect = connect;
+-    rp->rp_nodename = node->name;
+-    pX->portList = rp;
+-
+-    return 0;
+-}
+-
+ /*
+  *---------------------------------------------------------------------------
+  *
+@@ -1724,6 +1694,26 @@ FindStartTile(resisdata, SourcePoint)
+     bool	complex;
+     static Stack *devStack = NULL;
+ 
++    /* For a port drivepoint or sinkpoint, select the exact same tile and
++     * centred point that ResMakeDriverSinkPorts() / ResMakeLabelPorts()
++     * attach the port to, so ResStartTile() and resMakePortBreakpoints()
++     * merge into one node rather than leaving a separate unnamed origin
++     * node at another corner or tile.
++     */
++    if ((resisdata->rg_status & DRIVEONLY) && (resisdata->rg_devrect != NULL))
++    {
++	TileTypeBitMask mask;
++	Plane *plane;
++
++	plane = ResPortPlaneAndMask(ResUse->cu_def, resisdata->rg_ttype, &mask);
++	if (plane != NULL)
++	{
++	    tile = ResFindPortTile(plane, resisdata->rg_devrect, &mask, SourcePoint);
++	    if (tile != NULL)
++		return tile;
++	}
++    }
++
+     /* If the drive point is on a contact, check for the contact residues   */
+     /* first, then the contact type itself.				    */
+ 
+diff --git a/resis/ResRex.c b/resis/ResRex.c
+--- a/resis/ResRex.c
++++ b/resis/ResRex.c
+@@ -256,6 +256,7 @@ ResInit()
+     resisdata->rg_tilecount = 0;
+     resisdata->rg_status = 0;
+     resisdata->rg_devloc = NULL;
++    resisdata->rg_devrect = NULL;
+     resisdata->rg_name = NULL;
+ 
+     return resisdata;
+@@ -757,6 +758,7 @@ typedef enum {
+ 		tt = DBTechNoisyNameType(cmd->tx_argv[2]);
+ 		if (tt <= 0 || ToolGetBox(&def, &rect)== FALSE) return;
+ 		resisdata->rg_devloc = &rect.r_ll;
++		resisdata->rg_devrect = NULL;
+ 		resisdata->rg_ttype = tt;
+ 		resisdata->rg_status = DRIVEONLY;
+ 		oldoptions = ResOptionsFlags;
+@@ -1179,6 +1181,7 @@ ResProcessNode(
+     ResSortDrivepoints(&node->drivepoints);
+ 
+     resisdata->rg_devloc = (Point *) NULL;
++    resisdata->rg_devrect = (Rect *) NULL;
+     resisdata->rg_status = FALSE;
+     resisdata->rg_nodecap = node->capacitance;
+ 
+@@ -1255,7 +1258,9 @@ ResProcessNode(
+     {
+ 	if ((node->status & DRIVELOC) && (node->drivepoints != NULL))
+ 	{
+-	    resisdata->rg_devloc = &node->drivepoints->rc_rect.r_ll;
++	    resisdata->rg_devpoint = ResRectCenter(&node->drivepoints->rc_rect);
++	    resisdata->rg_devloc = &resisdata->rg_devpoint;
++	    resisdata->rg_devrect = &node->drivepoints->rc_rect;
+ 	    resisdata->rg_ttype = node->drivepoints->rc_type;
+ 	    resisdata->rg_status |= DRIVEONLY;
+ 	}
+@@ -1266,7 +1271,9 @@ ResProcessNode(
+ 	 */
+ 	else if ((node->status & DRIVELOC) && (node->sinkpoints != NULL))
+ 	{
+-	    resisdata->rg_devloc = &node->sinkpoints->rc_rect.r_ll;
++	    resisdata->rg_devpoint = ResRectCenter(&node->sinkpoints->rc_rect);
++	    resisdata->rg_devloc = &resisdata->rg_devpoint;
++	    resisdata->rg_devrect = &node->sinkpoints->rc_rect;
+ 	    resisdata->rg_ttype = node->sinkpoints->rc_type;
+ 	    resisdata->rg_status |= DRIVEONLY;
+ 	}
+@@ -1284,13 +1291,17 @@ ResProcessNode(
+     {
+ 	if (node->drivepoints != NULL)
+ 	{
+-	    resisdata->rg_devloc = &node->drivepoints->rc_rect.r_ll;
++	    resisdata->rg_devpoint = ResRectCenter(&node->drivepoints->rc_rect);
++	    resisdata->rg_devloc = &resisdata->rg_devpoint;
++	    resisdata->rg_devrect = &node->drivepoints->rc_rect;
+ 	    resisdata->rg_ttype = node->drivepoints->rc_type;
+ 	    resisdata->rg_status |= DRIVEONLY;
+ 	}
+ 	else if (node->sinkpoints != NULL)
+ 	{
+-	    resisdata->rg_devloc = &node->sinkpoints->rc_rect.r_ll;
++	    resisdata->rg_devpoint = ResRectCenter(&node->sinkpoints->rc_rect);
++	    resisdata->rg_devloc = &resisdata->rg_devpoint;
++	    resisdata->rg_devrect = &node->sinkpoints->rc_rect;
+ 	    resisdata->rg_ttype = node->sinkpoints->rc_type;
+ 	    resisdata->rg_status |= DRIVEONLY;
+ 	}
+diff --git a/resis/resis.h b/resis/resis.h
+--- a/resis/resis.h
++++ b/resis/resis.h
+@@ -307,6 +307,8 @@ typedef struct resoptions
+     int		rg_tilecount;
+     int		rg_status;
+     Point	*rg_devloc;
++    Point	rg_devpoint;	/* Centre of a port drivepoint or sinkpoint */
++    Rect	*rg_devrect;	/* Bounding box of a port drivepoint or sinkpoint */
+     char	*rg_name;
+ } ResisData;
+ 
+@@ -622,6 +624,11 @@ extern void ResNewTermDevice();
+ extern void ResNewSubDevice();
+ extern void ResPreProcessDevices();
+ extern void ResMarkResistorHeads();
++extern Point ResRectCenter(const Rect *rect);
++extern Plane *ResPortPlaneAndMask(CellDef *def, TileType rtype,
++		TileTypeBitMask *mask);
++extern Tile *ResFindPortTile(Plane *plane, const Rect *rect,
++		TileTypeBitMask *mask, Point *locOut);
+ extern void ResFreeDevTiles();
+ extern void ResPrintDeviceList();
+ extern void ResPrintExtDev();

@@ -160,23 +160,35 @@ patch, the cell's hints follow its paint, clipped and moved with it. Ledare's
 extraction and LVS do not set `gds maskhints`; its composed passive fixture
 checks those paths and the package's DRC decks.
 
-[`extresist_port_in_tile.patch`](extresist_port_in_tile.patch) keeps each node
-of a pin's network within its tile. A pin that covers more than one tile of its
-layer, as a strap does where a via's pad or a branch splits it, gets a node of
-its net's network in each, and `ResAddPortFunc` put every one at the pin's lower
-left corner, outside every tile that doesn't hold it. A tile shares its area,
-and so the net's capacitance to the substrate, among its nodes from their
-places, and a node outside its tile took a negative share; where a pin's nodes,
-one node of the netlist, added up to less than none, `ext2spice` left them out,
-and the net had more capacitance to the substrate with its network than without
-(see "A pin's nodes in its net's resistor network are within their tiles" in
-[decisions/signoff.md](../../docs/internal/decisions/signoff.md)). With the
-patch, each tile's node of a pin is at the point of the tile nearest the pin's
-corner, in `ResAddPortFunc` and, for labels, `ResAddLabelFunc`.
-`//ledare/layout:check_test_*` checks that a strap's nodes are within it, none
-with negative physical capacitance after compensation, and that every net of the
-strap's layout keeps its capacitance with its network. Upstream Magic 8.3.703
-has the old code.
+[`extresist_port_center.patch`](extresist_port_center.patch) attaches each port
+rectangle to its net's resistor network at one point: its centre, within the
+tile that holds or lies nearest that centre. Upstream Magic's `ResAddPortFunc`
+and `ResAddLabelFunc` searched every tile overlapping a port rectangle and
+attached a port node in each at the pin's lower left corner (`r_ll`), while
+`ResProcessNode` seeded `DRIVEONLY` extraction at `rc_rect.r_ll`. That had three
+defects: a node at `r_ll` fell outside every other tile overlapping the pin and
+took a negative share of that tile's substrate capacitance (what the earlier
+`extresist_port_in_tile.patch` clipped per tile); a single-tile pin such as a
+wide supply rail or full-height column fed at its lower-left corner, breaking
+mirror-x and mirror-y symmetry on axis-crossing pins and mirror-image edge-pin
+pairs; and a multi-tile pin such as a strap split by via pads or branches got a
+port node in every tile, which `ResMergeSameNameNodes` then shorted at 0 Ω so
+standalone resistance depended on incidental tile fracturing. With the patch,
+`ResMakeDriverSinkPorts`, `ResMakeLabelPorts`, `ResProcessNode` (`rg_devloc` and
+`rg_devrect`), `FindStartTile` and `extresist_idealsub.patch`'s
+`ResIdealSubCheck` all resolve each port rectangle through `ResRectCenter`,
+`ResPortPlaneAndMask` and `ResFindPortTile`, attaching one centred node per pin
+rectangle without leaving a separate unnamed `r_ll` origin node; separate pin
+rectangles of the same port each get their own centred attachment and remain
+merged by `ResMergeSameNameNodes` (see "Each pin rectangle attaches to its net's
+resistor network at one point: its centre, within the tile holding or nearest
+that centre" in
+[decisions/signoff.md](../../docs/internal/decisions/signoff.md)).
+`//ledare/layout:check_test_*` checks centred raw placement, absence of leftover
+`r_ll` origin nodes, nonnegative compensated substrate capacitance, capacitance
+conservation, mirror-x and mirror-y strap symmetry, mirror-image edge-pin
+symmetry, invariance to tile splitting, and multiple pin rectangles per port.
+Upstream Magic 8.3.703 has the old code.
 
 [`ext2spice_small_values.patch`](ext2spice_small_values.patch) makes `ext2spice`
 write every value to six significant digits at least. `esSIvalue` writes a value
@@ -295,12 +307,13 @@ reads a label on that GDS layer as, and `extresist point none` forgets them.
 Ledare gives each shape of each placed block's pin (see "A placed block's pin is
 read at points of its net's network, ..." in [decisions/signoff.md][signoff]).
 In each tile of the conductor that the shape covers, at the point of the tile
-nearest the shape's lower left corner, where `ResAddPortFunc` puts a port's
-node, Magic makes a point that is no breakpoint, so each tile is cut as without
-it: at a breakpoint, or beyond a tile's first or last, it reads that
-breakpoint's node; between two, their nodes at one minus its share of the way
-and its share. From the first tile cut, a node taken out (a dead end, a node
-whose resistors go to one neighbour, two resistors made one in series, a
+nearest the shape's lower left corner (kept per-tile as Magic's original
+`ResAddPortFunc` did, rather than following `extresist_port_center.patch`'s
+single centred port point), Magic makes a point that is no breakpoint, so each
+tile is cut as without it: at a breakpoint, or beyond a tile's first or last, it
+reads that breakpoint's node; between two, their nodes at one minus its share of
+the way and its share. From the first tile cut, a node taken out (a dead end, a
+node whose resistors go to one neighbour, two resistors made one in series, a
 star-mesh transform) passes its weight to its distinct neighbours by their
 conductances to it, a node merged into another (`ResMergeNodes`) passes it to
 the one kept, and parallel resistors, a delta-to-wye transform and pruning move

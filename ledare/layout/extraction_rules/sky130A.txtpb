@@ -248,8 +248,10 @@ rules {
   # to its terminal, against a reference of Ledare's, the ladder of its
   # contacts and the li between them, as wide as made (SR.X), with no
   # resistance in the diffusion (SR.diff.1, held by its diffusion's
-  # measure above). Magic's network divides the li over and between the
-  # contacts otherwise: 32.81 ohms against 32.03, 2.4 % over.
+  # measure above). With port attachment centred on the middle contact's
+  # li pin (extresist_port_center.patch), Magic extracts 32.04 ohms
+  # against the 49-contact ladder's 32.03 (previously 32.81 ohms when the
+  # port attached at the pin's lower-left corner).
   measures {
     contact_column {
       ohms {
@@ -274,7 +276,8 @@ rules {
         source_number: 1
       }
     }
-    recorded: 32.81
+    held: true
+    recorded: 32.04
   }
 }
 rules {

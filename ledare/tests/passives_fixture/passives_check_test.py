@@ -927,16 +927,14 @@ class PassivesCheckTest(unittest.TestCase):
     def _end_networks(self, spice: str) -> dict[str, float]:
         """The total of each end's resistor network in `spice`, from
         `_extract_resistor`: at least its resistance between the pin and the
-        resistor."""
+        resistor, or 0 where no resistor remains on the end net."""
         nets = {"a0", "b0", "vss"}
         networks: dict[str, float] = {}
         for words in map(str.split, spice.splitlines()):
             if words and words[0].startswith("R"):
                 net = names.net(words[1], nets)
                 networks[net] = networks.get(net, 0.0) + float(words[3])
-        for end in ("a0", "b0"):
-            self.assertIn(end, networks, spice)
-        return {end: networks[end] for end in ("a0", "b0")}
+        return {end: networks.get(end, 0.0) for end in ("a0", "b0")}
 
     def _end_capacitances(self, spice: str) -> list[float]:
         """The capacitances to vss of the resistor's two terminal nodes in
@@ -972,12 +970,13 @@ class PassivesCheckTest(unittest.TestCase):
         """Extraction gives a resistor's heads, their contacts and the poly
         between them and the body, no resistance, as the model has it in its
         end resistance: each end's network has only the wiring above the
-        contacts, 9.7 ohms on SKY130, and on GF180MCU 0.16 for poly_high
-        and 0.12 for poly_p. Magic counts SKY130's contact slot as three
-        contacts, 50.7 ohms (and gives a turned head's poly 39.5 more), and
-        GF180MCU's contacts and head poly have 4.0 and 3.1 for poly_high,
-        and 11.1 together for poly_p's single contact at its least
-        width."""
+        contacts, 9.7 ohms on SKY130, and on GF180MCU 0 ohms once port
+        attachment is centred on the head pad (previously 0.16 for poly_high
+        and 0.12 for poly_p from the pad's lower-left corner). Magic counts
+        SKY130's contact slot as three contacts, 50.7 ohms (and gives a turned
+        head's poly 39.5 more), and GF180MCU's contacts and head poly have
+        4.0 and 3.1 for poly_high, and 11.1 together for poly_p's single
+        contact at its least width."""
         for c in self.pdk.descriptor.resistor_classes:
             for turned in (False, True):
                 spice = self._extract_resistor(self.pdk, "heads", turned, c.name)

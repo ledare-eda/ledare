@@ -73,7 +73,7 @@ diff -ruN a/resis/ResBasic.c b/resis/ResBasic.c
 diff -ruN a/resis/ResIdealSub.c b/resis/ResIdealSub.c
 --- a/resis/ResIdealSub.c	2026-12-19 01:15:09
 +++ b/resis/ResIdealSub.c	2026-12-19 01:16:00
-@@ -0,0 +1,1439 @@
+@@ -0,0 +1,1401 @@
 +/*
 + * ResIdealSub.c --
 + *
@@ -483,43 +483,6 @@ diff -ruN a/resis/ResIdealSub.c b/resis/ResIdealSub.c
 +}
 +
 +static int
-+resSeedTileFunc(
-+    Tile *tile,
-+    TileType dinfo,
-+    ClientData clientdata)
-+{
-+    Stack *stack = (Stack *)clientdata;
-+
-+    if (TiGetClient(tile) == CLIENTDEFAULT) return 0;
-+    if (IsSplit(tile) &&
-+	    (TiGetLeftType(tile) != TT_SPACE) &&
-+	    (TiGetRightType(tile) != TT_SPACE) &&
-+	    (dinfo & TT_SIDE))
-+	return 0;
-+    resPushReachable(tile, stack);
-+    return 0;
-+}
-+
-+/* Resolve the plane and dissolved mask for a port or label type, matching
-+ * ResMakeDriverSinkPorts() and ResMakeLabelPorts().
-+ */
-+static Plane *
-+resPortPlaneAndMask(CellDef *def, TileType type, TileTypeBitMask *mask)
-+{
-+    if (DBIsContact(type))
-+    {
-+	TileType rtype;
-+	DBFullResidueMask(type, mask);
-+	for (rtype = DBNumUserLayers - 1; rtype >= TT_TECHDEPBASE; rtype--)
-+	    if (TTMaskHasType(mask, rtype))
-+		return def->cd_planes[DBPlane(rtype)];
-+	return NULL;
-+    }
-+    TTMaskSetOnlyType(mask, type);
-+    return def->cd_planes[DBPlane(type)];
-+}
-+
-+static int
 +resClearPushedFunc(
 +    Tile *tile,
 +    TileType dinfo,
@@ -783,27 +746,25 @@ diff -ruN a/resis/ResIdealSub.c b/resis/ResIdealSub.c
 +	{
 +	    TileTypeBitMask mask;
 +	    Plane *plane;
++	    Tile *ptile;
 +
 +	    if (rc->rc_type <= 0) continue;
-+	    plane = resPortPlaneAndMask(def, rc->rc_type, &mask);
-+	    if (plane != NULL)
-+		(void) DBSrPaintArea((Tile *)NULL, plane, &rc->rc_rect, &mask,
-+			resSeedTileFunc, (ClientData)stack);
++	    plane = ResPortPlaneAndMask(def, rc->rc_type, &mask);
++	    ptile = ResFindPortTile(plane, &rc->rc_rect, &mask, NULL);
++	    if (ptile != NULL)
++		resPushReachable(ptile, stack);
 +	}
 +	for (rc = enode->sinkpoints; rc != NULL; rc = rc->rc_next)
 +	{
 +	    TileTypeBitMask mask;
 +	    Plane *plane;
-+	    Rect r;
++	    Tile *ptile;
 +
 +	    if (rc->rc_type <= 0) continue;
-+	    r = rc->rc_rect;
-+	    if (r.r_xbot == r.r_xtop) { r.r_xbot--; r.r_xtop++; }
-+	    if (r.r_ybot == r.r_ytop) { r.r_ybot--; r.r_ytop++; }
-+	    plane = resPortPlaneAndMask(def, rc->rc_type, &mask);
-+	    if (plane != NULL)
-+		(void) DBSrPaintArea((Tile *)NULL, plane, &r, &mask,
-+			resSeedTileFunc, (ClientData)stack);
++	    plane = ResPortPlaneAndMask(def, rc->rc_type, &mask);
++	    ptile = ResFindPortTile(plane, &rc->rc_rect, &mask, NULL);
++	    if (ptile != NULL)
++		resPushReachable(ptile, stack);
 +	}
 +    }
 +
@@ -814,16 +775,17 @@ diff -ruN a/resis/ResIdealSub.c b/resis/ResIdealSub.c
 +    {
 +	TileTypeBitMask mask;
 +	Plane *plane;
++	Tile *ptile;
 +
 +	if (*(slab->lab_text) == '\0') continue;
 +	if (!(slab->lab_flags & PORT_DIR_MASK)) continue;
 +	if (slab->lab_type <= 0) continue;
 +	if (resLabelTouchesDrivepoint(slab)) continue;
 +
-+	plane = resPortPlaneAndMask(def, slab->lab_type, &mask);
-+	if (plane != NULL)
-+	    (void) DBSrPaintArea((Tile *)NULL, plane, &slab->lab_rect, &mask,
-+		    resSeedTileFunc, (ClientData)stack);
++	plane = ResPortPlaneAndMask(def, slab->lab_type, &mask);
++	ptile = ResFindPortTile(plane, &slab->lab_rect, &mask, NULL);
++	if (ptile != NULL)
++	    resPushReachable(ptile, stack);
 +    }
 +
 +    /* Walk connected tiles across same-plane junctions and contacts. */
