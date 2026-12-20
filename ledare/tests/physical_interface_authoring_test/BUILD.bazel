@@ -8,6 +8,7 @@ load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_verification")
 load("//ledare/layout:layout.bzl", "layout_output_files")
 load("//ledare/tests:pdks.bzl", "PDKS")
+load("//LICENSES:lint.bzl", "license_check")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
@@ -456,3 +457,5 @@ rust_test(
         "@rules_rust//rust/runfiles",
     ],
 )
+
+license_check(name = "license_query")
