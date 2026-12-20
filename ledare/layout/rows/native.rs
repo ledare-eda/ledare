@@ -7803,7 +7803,12 @@ fn resolve_anchor(
                 let has_free_gap = if frame.gaps.is_empty() {
                     true
                 } else {
-                    (lo..hi).any(|g| matches!(frame.gaps.get(g), Some(StatedGap::AtLeast(_))))
+                    (lo..hi).any(|g| {
+                        !matches!(
+                            frame.gaps.get(g).and_then(StatedGap::gap),
+                            Some(Gap::Pinned(_))
+                        )
+                    })
                 };
                 if has_free_gap {
                     return refused(format!(

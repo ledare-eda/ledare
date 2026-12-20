@@ -749,3 +749,217 @@ fn rail_export_avoids_colliding_segment_name() {
     let pin_node = pin_node.expect("exported rail pin must be a Pin node in graph.nodes");
     assert_eq!(pin_node.source, "vdd.rail");
 }
+
+#[test]
+fn rail_export_includes_continuation_segments_in_export_parts() {
+    let src = "def layout():\n\
+        \x20\x20\x20\x20vdd_rail = rail(\"vdd\", \"vdd\")\n\
+        \x20\x20\x20\x20pmos_row = row(\"pmos\", \"M3\", sd = \"up\")\n\
+        \x20\x20\x20\x20place_rows([vdd_rail, pmos_row])\n\
+        \x20\x20\x20\x20vdd_via = via(\"vdd_via\", bottom = \"m1\", top = \"m3\")\n\
+        \x20\x20\x20\x20segment(\"vdd_ext_l\", terminal(\"vdd_el\", source = \"vdd.rail\"), vdd_via, layer = \"m1\", direction = \"left\", continues = True)\n\
+        \x20\x20\x20\x20segment(\"vdd_to_l\", vdd_via, boundary(\"vdd_bl\", layer = \"m1\", side = \"left\"), layer = \"m1\", direction = \"left\", continues = True)\n\
+        \x20\x20\x20\x20segment(\"vdd_to_r\", terminal(\"vdd_er\", source = \"vdd.rail\"), boundary(\"vdd_br\", layer = \"m1\", side = \"right\"), layer = \"m1\", direction = \"right\", continues = True)\n\
+        \x20\x20\x20\x20return interface(ports = [port(\"vdd\", vdd_rail)])\n";
+    let out = run(&crate::testing::inputs(src))
+        .unwrap_or_else(|e| panic!("rail export with extensions must succeed: {e:?}"));
+    let graph = out.expanded.graph.as_option().expect("graph");
+    let vdd_exports: Vec<_> = graph.exports.iter().filter(|e| e.net == "vdd").collect();
+    assert_eq!(vdd_exports.len(), 1, "must emit one combined rail export");
+    let mut members = vec![vdd_exports[0].segment.as_str()];
+    members.extend(vdd_exports[0].parts.iter().map(String::as_str));
+    for expected in ["vdd_ext_l", "vdd_to_l", "vdd_to_r"] {
+        assert!(
+            members.contains(&expected),
+            "combined rail export must include continuation `{expected}`: {members:?}"
+        );
+    }
+    assert!(
+        members.iter().any(|m| {
+            graph.nodes.iter().any(|n| {
+                matches!(
+                    &n.kind,
+                    Some(graph_rust_proto::ledare::routing::node::Kind::Pin(p))
+                        if p.name == *m && p.source == "vdd.rail"
+                )
+            })
+        }),
+        "combined rail export must include a Pin node for vdd.rail: {members:?}"
+    );
+}
+
+#[test]
+fn duplicate_and_overlapping_union_operands_are_rejected() {
+    let make_src = |extra_decl: &str, iface_body: &str| {
+        format!(
+            "def layout():\n\
+             \x20\x20\x20\x20vdd_rail = rail(\"vdd\", \"vdd\")\n\
+             \x20\x20\x20\x20pmos_row = row(\"pmos\", \"M3\", sd = \"up\")\n\
+             \x20\x20\x20\x20place_rows([vdd_rail, pmos_row])\n\
+             \x20\x20\x20\x20j_bot = boundary(\"j_bot\", layer = \"m3\", side = \"bottom\")\n\
+             \x20\x20\x20\x20j_mid = junction(\"j_mid\", layer = \"m3\")\n\
+             \x20\x20\x20\x20j_top = boundary(\"j_top\", layer = \"m3\", side = \"top\")\n\
+             \x20\x20\x20\x20y_mid = segment(\"y_mid\", j_bot, j_mid, layer = \"m3\", direction = \"up\")\n\
+             \x20\x20\x20\x20y_top = segment(\"y_top\", j_mid, j_top, layer = \"m3\", direction = \"up\")\n\
+             \x20\x20\x20\x20vdd_ext = segment(\"vdd_ext\", terminal(\"vdd_el\", source = \"vdd.rail\"), boundary(\"vdd_bl\", layer = \"m1\", side = \"left\"), layer = \"m1\", direction = \"left\", continues = True)\n\
+             {extra_decl}\
+             \x20\x20\x20\x20return interface({iface_body})\n"
+        )
+    };
+
+    // Disjoint segments in union succeed with 2 exports.
+    let ok = make_src("", "ports = [port(\"vdd\", union(y_mid, y_top))]");
+    let out = run(&crate::testing::inputs(&ok))
+        .unwrap_or_else(|e| panic!("disjoint union must succeed: {e:?}"));
+    let graph = out.expanded.graph.as_option().expect("graph");
+    assert_eq!(graph.exports.len(), 2);
+
+    // Repeated segment, run+member, member+run, rail+extension, rail+terminal, and overlapping sites fail.
+    for (label, extra_decl, iface_body) in [
+        (
+            "repeated segment",
+            "",
+            "ports = [port(\"vdd\", union(y_mid, y_top, y_mid))]",
+        ),
+        (
+            "run then member",
+            "",
+            "ports = [port(\"vdd\", union(run(y_top), y_mid))]",
+        ),
+        (
+            "member then run",
+            "",
+            "ports = [port(\"vdd\", union(y_mid, run(y_top)))]",
+        ),
+        (
+            "rail then extension",
+            "",
+            "ports = [port(\"vdd\", union(vdd_rail, vdd_ext))]",
+        ),
+        (
+            "extension then rail",
+            "",
+            "ports = [port(\"vdd\", union(vdd_ext, vdd_rail))]",
+        ),
+        (
+            "rail then terminal",
+            "    vdd_t = terminal(\"vdd_t\", source = \"vdd.rail\")\n",
+            "ports = [port(\"vdd\", union(vdd_rail, vdd_t))]",
+        ),
+        (
+            "overlapping named sites",
+            "",
+            "ports = [port(\"vdd\", sites = {\"a\": y_mid, \"b\": run(y_top)})], requires_from_parent = [connect(\"vdd\", all_sites = True)]",
+        ),
+    ] {
+        let src = make_src(extra_decl, iface_body);
+        let err = err_text(&src, &crate::testing::inputs(&src));
+        assert!(
+            err.contains("overlaps earlier") || err.contains("more than once"),
+            "{label}: expected duplicate-source error, got:\n{err}"
+        );
+    }
+
+    // Repeated child site in union is also rejected.
+    let dup_site = program(
+        "comp = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         xc = placed.instance(\"XC\")\n\
+         return interface(ports = [port(\"vdd\", union(xc.port(\"vdd\").site(\"left\"), xc.port(\"vdd\").site(\"left\")))])\n",
+    );
+    let err = err_text(&dup_site, &checked_dac_inputs(&dup_site, false));
+    assert!(
+        err.contains("more than once"),
+        "duplicate child site must fail:\n{err}"
+    );
+}
+
+#[test]
+fn place_rows_align_allows_midline_across_exact_gaps_and_rejects_free_gaps() {
+    let make_src = |gaps_arg: &str| {
+        format!(
+            "def layout():\n\
+             \x20\x20\x20\x20vdd_rail = rail(\"vdd\", \"vdd\")\n\
+             \x20\x20\x20\x20pmos_row = row(\"pmos\", \"M3\", sd = \"up\")\n\
+             \x20\x20\x20\x20vss_rail = rail(\"vss\", \"vss\")\n\
+             \x20\x20\x20\x20nmos_row = row(\"nmos\", \"M1\", sd = \"down\")\n\
+             \x20\x20\x20\x20s = rail(\"s\", \"vss\")\n\
+             \x20\x20\x20\x20place_rows([\n\
+             \x20\x20\x20\x20\x20\x20\x20\x20frame(\"first\", [vdd_rail, pmos_row, vss_rail]{gaps_arg}),\n\
+             \x20\x20\x20\x20\x20\x20\x20\x20frame(\"second\", [nmos_row, s]),\n\
+             \x20\x20\x20\x20], align = (midline(vdd_rail, vss_rail), midline(s)))\n"
+        )
+    };
+
+    // Exact gaps between vdd_rail and vss_rail fix their midpoint and align cleanly.
+    let pinned_src = make_src(
+        ", gaps = [exact_gap(\"vdd\", \"pmos\", 2000), exact_gap(\"pmos\", \"vss\", 2000)]",
+    );
+    let out = run(&crate::testing::inputs(&pinned_src))
+        .unwrap_or_else(|e| panic!("midline across exact_gaps must succeed: {e:?}"));
+    let rail_mid_twice = |name: &str| -> i64 {
+        let r = out.rows.rows.iter().find(|r| r.name == name).unwrap();
+        let rect = r
+            .rail
+            .as_option()
+            .unwrap()
+            .shape
+            .as_option()
+            .unwrap()
+            .rect
+            .as_option()
+            .unwrap();
+        rect.y0 + rect.y1
+    };
+    assert_eq!(
+        rail_mid_twice("vdd") + rail_mid_twice("vss"),
+        2 * rail_mid_twice("s"),
+        "aligned second-frame rail must sit at exact midpoint of vdd and vss rails"
+    );
+
+    // Free gaps (omitted or least_gap) between vdd_rail and vss_rail are refused.
+    for (label, gaps_arg) in [
+        ("default free gaps", ""),
+        (
+            "one least_gap",
+            ", gaps = [exact_gap(\"vdd\", \"pmos\", 2000), least_gap(\"pmos\", \"vss\", 2000)]",
+        ),
+    ] {
+        let src = make_src(gaps_arg);
+        let err = err_text(&src, &crate::testing::inputs(&src));
+        assert!(
+            err.contains("depends on a free gap"),
+            "{label}: expected free-gap refusal, got:\n{err}"
+        );
+    }
+}
+
+#[test]
+fn placed_port_site_rejects_empty_key_on_ambiguous_and_single_unnamed_ports() {
+    // 1. Checked single-unnamed port (`XC.outn` or similar) rejects `.site("")`.
+    let checked_src = program(
+        "comp = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         placed.instance(\"XC\").port(\"vdd\").site(\"\")\n",
+    );
+    let err = err_text(&checked_src, &checked_dac_inputs(&checked_src, false));
+    assert!(
+        err.contains("non-empty identifier"),
+        "checked port `.site(\"\")` must be rejected:\n{err}"
+    );
+
+    // 2. Legacy (unchecked) multi-pin port rejects `.site("")` instead of returning the first pin.
+    let legacy_src = program(
+        "comp = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         placed.instance(\"XC\").port(\"vss\").site(\"\")\n",
+    );
+    let err = err_text(&legacy_src, &dac_inputs(&legacy_src));
+    assert!(
+        err.contains("non-empty identifier"),
+        "legacy port `.site(\"\")` must be rejected:\n{err}"
+    );
+}

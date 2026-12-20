@@ -182,26 +182,49 @@ impl Variant {
         }
     }
 
-    /// Whether conductor `id` is referenced by any active port access expression
-    /// in `self.interface`.
-    pub fn is_interface_exported(&self, id: Id) -> bool {
-        fn expr_names(expr: &AccessExpr, target: Id) -> bool {
+    /// Every leaf `AccessExpr` in `self.interface` that directly selects
+    /// conductor `id` (unwrapping `AccessExpr::Union` recursively, across both
+    /// single-site and named-site ports).
+    pub fn interface_access_for(&self, id: Id) -> Vec<&AccessExpr> {
+        fn collect<'a>(expr: &'a AccessExpr, target: Id, out: &mut Vec<&'a AccessExpr>) {
             match expr {
                 AccessExpr::Run { id, .. }
                 | AccessExpr::EdgePart { run: id, .. }
                 | AccessExpr::RunAtEnd { run: id, .. }
-                | AccessExpr::BetweenJoins { run: id, .. } => *id == target,
-                AccessExpr::Union { items, .. } => items.iter().any(|e| expr_names(e, target)),
-                AccessExpr::Site { .. } | AccessExpr::ContactSet(_) => false,
+                | AccessExpr::BetweenJoins { run: id, .. }
+                    if *id == target =>
+                {
+                    out.push(expr);
+                }
+                AccessExpr::Union { items, .. } => {
+                    for item in items {
+                        collect(item, target, out);
+                    }
+                }
+                _ => {}
             }
         }
         let Some(iface) = &self.interface else {
-            return false;
+            return Vec::new();
         };
-        iface.ports.iter().any(|p| match &p.body {
-            PortBody::Single(expr) => expr_names(expr, id),
-            PortBody::Sites { sites, .. } => sites.iter().any(|s| expr_names(&s.access, id)),
-        })
+        let mut out = Vec::new();
+        for port in &iface.ports {
+            match &port.body {
+                PortBody::Single(expr) => collect(expr, id, &mut out),
+                PortBody::Sites { sites, .. } => {
+                    for site in sites {
+                        collect(&site.access, id, &mut out);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Whether conductor `id` is referenced by any active port access expression
+    /// in `self.interface`.
+    pub fn is_interface_exported(&self, id: Id) -> bool {
+        !self.interface_access_for(id).is_empty()
     }
 
     /// Whether `strap` (identified by its call `range`) is referenced by any

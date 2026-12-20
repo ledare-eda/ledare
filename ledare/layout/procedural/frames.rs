@@ -823,13 +823,6 @@ fn align_anchor_for(
                     None => return Ok(a1),
                     Some(s2) => {
                         let a2 = rail_anchor(s2)?;
-                        if a1.row != a2.row {
-                            return Err(call.fail(format!(
-                                "`align` cannot bisect rows `{}` and `{}`: a pre-placement \
-                                 alignment line must be fixed from a single row",
-                                a1.row, a2.row
-                            )));
-                        }
                         return Ok(AlignAnchor {
                             kind: EnumValue::from(align_anchor::Kind::MIDLINE_PAIR),
                             row: a1.row.clone(),

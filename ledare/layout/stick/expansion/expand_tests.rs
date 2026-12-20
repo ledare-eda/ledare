@@ -9789,3 +9789,135 @@ layout(
         "{errs:?}"
     );
 }
+
+#[test]
+fn stick_interface_rejects_duplicate_and_overlapping_union_operands() {
+    let make_doc = |vdd_expr: &str, outn_expr: &str| {
+        format!(
+            r#"layout(
+    interface = interface(
+        ports = [
+            port("bias", p_bias),
+            port("inn", p_inn),
+            port("inp", p_inp),
+            port("mid", p_mid),
+            port("outn", {outn_expr}),
+            port("outp", p_outp),
+            port("vdd", {vdd_expr}),
+            port("vss", vss),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                vdd_l := column("vdd"),
+                left_end(vdd, loads, vss),
+                outn_col := column("outn", to = "top"),
+                right_end(vdd, loads, vss),
+                p_bias := column("bias", to = ["top", "bottom"]),
+                p_inn := column("inn", to = ["top", "bottom"]),
+                p_inp := column("inp", to = ["top", "bottom"]),
+                p_mid := column("mid", to = ["top", "bottom"]),
+                p_outp := column("outp", to = ["top", "bottom"]),
+            ],
+            rows = [
+                vdd := rail("vdd", vdd_l, to = ["left", "right"]),
+                t1 := track(wire("outn", outn_col, contacts(loads, "outn"))),
+                loads := row("M3", sd = "up"),
+                vss := rail("vss"),
+            ],
+        ),
+    ],
+)
+"#
+        )
+    };
+
+    for (label, vdd_expr, outn_expr) in [
+        ("repeated column", "vdd", "union(outn_col, outn_col)"),
+        (
+            "column plus edge_part",
+            "vdd",
+            "union(outn_col, edge_part(outn_col, \"top\"))",
+        ),
+        (
+            "rail plus run_at_end",
+            "union(vdd, run_at_end(vdd, \"left\"))",
+            "outn_col",
+        ),
+        (
+            "run_at_end plus edge_part on rail",
+            "union(run_at_end(vdd, \"left\"), edge_part(vdd, \"left\"))",
+            "outn_col",
+        ),
+    ] {
+        let errs = expanded(&make_doc(vdd_expr, outn_expr))
+            .expect_err(&format!("{label}: overlapping union must be rejected"));
+        let joined = errs.join("\n");
+        assert!(
+            joined.contains("more than once") || joined.contains("overlaps earlier"),
+            "{label}: unexpected diagnostic:\n{joined}"
+        );
+    }
+}
+
+#[test]
+fn stick_align_lines_allows_midline_across_exact_gaps_and_rejects_free_gaps() {
+    let make_doc = |gap_stmts: &str| {
+        format!(
+            r#"layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(vdd, loads, vss),
+                right_end(vdd, loads, vss),
+            ],
+            rows = [
+                vdd := rail("vdd"),
+                loads := row("M3", sd = "up"),
+                vss := rail("vss"),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(pair, s),
+                right_end(pair, s),
+            ],
+            rows = [
+                pair := row("M1", sd = "down"),
+                s := rail("vss"),
+            ],
+        ),
+    ],
+    statements = [
+        {gap_stmts}
+        align_lines(midline(vdd, vss), midline(s)),
+    ],
+)
+"#
+        )
+    };
+
+    // Exact gaps between `vdd` and `vss` succeed through declarations, row placement, and expansion.
+    expanded(&make_doc(
+        "exact_gap(vdd, loads, 2000),\n        exact_gap(loads, vss, 2000),",
+    ))
+    .unwrap_or_else(|e| panic!("align_lines midline across exact_gaps must succeed: {e:?}"));
+
+    // Free gaps (omitted or least_gap) are refused during row placement.
+    for (label, gap_stmts) in [
+        ("no gaps", ""),
+        (
+            "one least_gap",
+            "exact_gap(vdd, loads, 2000),\n        least_gap(loads, vss, 2000),",
+        ),
+    ] {
+        let errs = expanded(&make_doc(gap_stmts))
+            .expect_err(&format!("{label}: free gap between midline rows must fail"));
+        let joined = errs.join("\n");
+        assert!(
+            joined.contains("depends on a free gap"),
+            "{label}: expected free-gap refusal, got:\n{joined}"
+        );
+    }
+}
