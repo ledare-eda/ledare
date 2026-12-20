@@ -1,0 +1,38 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Places two abutted inverters whose M1 `vdd` rails mate directly along the shared vertical cell
+    edge, exposing two adjacent M1 sites `left` and `right`.
+"""
+
+layout(
+    interface = interface(
+        ports = [
+            port("a", site("X1.a")),
+            port("y", site("X2.y")),
+            port("vdd", sites = {"left": site("X1.vdd"), "right": site("X2.vdd")}),
+            port("vss", site("X1.vss")),
+        ],
+        requires_from_parent = [
+            connect("vdd", all_of = ["left", "right"]),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(stages),
+                right_end(stages),
+            ],
+            rows = [
+                stages := cells(
+                    "X1 X2",
+                    above = [
+                        t_mid := track(wire("mid", contacts(stages, "mid"), layer = "m4")),
+                        t_vss := track(wire("vss", contacts(stages, "vss"), layer = "m4")),
+                    ],
+                ),
+            ],
+        ),
+    ],
+)
