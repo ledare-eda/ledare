@@ -450,16 +450,18 @@ impl<'a> Expander<'a> {
                 if sets.is_empty() {
                     continue;
                 }
-                // Of a part or pin filter, its contacts alone, which the spine
-                // stands over.
+                // Resolve the complete contact set named by `over` (including
+                // unfiltered default-site sets when bracketed joins use site
+                // filters) so expansion checks exact membership and places the
+                // spine over the requested contacts alone.
                 let chosen = match over {
-                    Some(over) if !over.parts.is_empty() || over.pins.is_some() => {
+                    Some(over) => {
                         let Some(chosen) = self.contact_set(over, "the column") else {
                             continue;
                         };
                         Some(chosen)
                     }
-                    _ => None,
+                    None => None,
                 };
                 // The set's contacts that the joins in the brackets take,
                 // left to right, each with its set in the diagram's words: a

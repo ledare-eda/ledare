@@ -1424,12 +1424,21 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
                 });
             }
             let mut own_landmarks = Vec::with_capacity(iface.landmarks.len());
+            let landmark_limit_q = i128::from(stacking::REACH) * 4;
             for lm in &iface.landmarks {
                 let axis = lm.axis.as_known().unwrap_or(Axis::AXIS_UNSPECIFIED);
                 if axis == Axis::AXIS_UNSPECIFIED {
                     return Err(format!(
                         "its physical interface landmark {} has an unspecified axis",
                         quoted(&lm.name)
+                    ));
+                }
+                if i128::from(lm.coordinate_quarter_nm).abs() > landmark_limit_q {
+                    return Err(format!(
+                        "its physical interface landmark {} coordinate {} quarter-nm exceeds the \
+                         placement coordinate limit (±{landmark_limit_q} quarter-nm)",
+                        quoted(&lm.name),
+                        lm.coordinate_quarter_nm,
                     ));
                 }
                 own_landmarks.push(PlacedLandmark {

@@ -3184,11 +3184,24 @@ impl<'a> Checker<'a> {
                             && sets(found, over)
                         {
                             placed.insert(column);
+                            let has_site_filter =
+                                over.pins.as_ref().is_some_and(PinFilter::uses_sites)
+                                    || found.iter().any(|&(of, net, gate, pins)| {
+                                        !gate
+                                            && of == over.of
+                                            && net == over.net
+                                            && pins.is_some_and(PinFilter::uses_sites)
+                                    });
                             let has_filter = over.pins.is_some()
                                 || found.iter().any(|&(of, net, gate, pins)| {
                                     !gate && of == over.of && net == over.net && pins.is_some()
                                 });
-                            if has_filter
+                            if has_site_filter {
+                                // Site-level filters (`only_sites`, `without_sites`, or keyed
+                                // `site(...)` entries) depend on placed child site membership and
+                                // are checked during expansion once the full `over` contact set is
+                                // resolved.
+                            } else if has_filter
                                 && over.parts.is_empty()
                                 && self.filterable_row(over.of.band)
                             {

@@ -12159,3 +12159,129 @@ fn local_line_at_refuses_row_handle_on_mixed_checked_and_legacy_row() {
         "expected multi-instance refusal, got: {errs:?}"
     );
 }
+
+#[test]
+fn unfiltered_over_accepts_full_site_filtered_brackets_and_refuses_incomplete_site_brackets() {
+    use buffa::MessageField;
+    use cell_rust_proto::ledare::Rect as ProtoRect;
+    use physical_interface_rust_proto::ledare::{CanonicalRegion, RegionSlab, YInterval};
+
+    let messages = |found: Vec<stick_frontend::Diagnostic>| -> Vec<String> {
+        found.into_iter().map(|d| d.message).collect()
+    };
+    let run_case = |join_expr: &str| {
+        let doc = format!(
+            r#"layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stage),
+                vss_col := column(
+                    "vss",
+                    layer = "m5",
+                    over = contact_set(stage, "vss"),
+                    to = "top",
+                ),
+                right_end(stage),
+            ],
+            rows = [
+                stage := cells("XS"),
+            ],
+            straps = [
+                strap("vss", [{join_expr}, vss_col], layer = "m4"),
+            ],
+        ),
+    ],
+)
+"#
+        );
+        let pool =
+            Arc::new(DescriptorPool::decode(&runfile("EXPANSION_TEST_DESCRIPTORS")).unwrap());
+        let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
+        let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
+        let circuit = runfile("FIXTURE_CIRCUIT");
+        let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers)
+            .unwrap()
+            .without_port_pin_check();
+        let pdk = Pdk::new("gf180mcuD");
+        let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).unwrap();
+        let document = read(&doc, &schema).map_err(messages)?;
+        let parameters = DynamicMessage::new_by_name(pool.clone(), MESSAGE).unwrap();
+        let values = evaluate(&document, &parameters, pdk.clone()).map_err(messages)?;
+        let sw = switches(&document, &parameters, pdk);
+        let variant = resolve(&document, &sw, &values, &facts).map_err(messages)?;
+        let declarations = crate::declarations(&variant, "test.stk", &doc).map_err(messages)?;
+        let mut rows = stick_expansion_testing::placed(
+            declarations,
+            &Package::decode_from_slice(&circuit).unwrap(),
+            &PdkDescriptor::decode_from_slice(&runfile("GF180MCUD")).unwrap(),
+            &Library::decode_from_slice(&runfile("FIXTURE_CELLS")).unwrap(),
+        )
+        .unwrap();
+
+        let row = rows
+            .rows
+            .iter_mut()
+            .find(|r| r.name == "stage")
+            .expect("stage row");
+        let base = row
+            .contacts
+            .iter()
+            .find(|c| c.device == "XS" && c.terminal == "s")
+            .cloned()
+            .expect("base s contact");
+        let y0 = base.shape.as_option().unwrap().rect.as_option().unwrap().y0;
+        let y1 = base.shape.as_option().unwrap().rect.as_option().unwrap().y1;
+        row.contacts
+            .retain(|c| !(c.device == "XS" && c.terminal == "s"));
+        for (site_key, x0, x1, optional_site) in [
+            ("left", -1200i64, -800i64, false),
+            ("right", 800i64, 1200i64, false),
+            ("bus", -200i64, 200i64, true),
+        ] {
+            let mut c = base.clone();
+            c.name = format!("stage.XS.s.{site_key}");
+            c.site_key = site_key.to_string();
+            c.optional_site = optional_site;
+            c.checked_site = true;
+            if let Some(s) = c.shape.as_option_mut() {
+                s.layer = "m3".to_string();
+                s.rect = MessageField::some(ProtoRect {
+                    x0,
+                    y0,
+                    x1,
+                    y1,
+                    ..Default::default()
+                });
+            }
+            c.site_region = MessageField::some(CanonicalRegion {
+                slabs: vec![RegionSlab {
+                    x0,
+                    x1,
+                    y_intervals: vec![YInterval {
+                        y0,
+                        y1,
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            });
+            row.contacts.push(c);
+        }
+        crate::expand(&variant, &rows, &facts).map_err(messages)
+    };
+
+    // Selecting both default sites via `only_sites` satisfies unfiltered `over`.
+    run_case(r#"contacts(stage, "vss", only_sites = ["left", "right"])"#)
+        .unwrap_or_else(|e| panic!("only_sites covering all default sites must pass: {e:?}"));
+
+    // Dropping one default site via keyed `without` must be refused by unfiltered `over`.
+    let errs = run_case(r#"contacts(stage, "vss", without = [site("XS.s", "right")])"#)
+        .expect_err("dropping a default site from brackets under unfiltered over must fail");
+    assert!(
+        errs.iter()
+            .any(|e| e.contains("stage.XS.s.right") && e.contains("don't take")),
+        "expected refusal naming missing stage.XS.s.right, got: {errs:?}"
+    );
+}

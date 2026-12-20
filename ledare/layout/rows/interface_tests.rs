@@ -2098,3 +2098,121 @@ fn meet_refuses_nonrectangular_selected_site_and_allows_rectangular_sibling() {
     run_meet("center")
         .unwrap_or_else(|e| panic!("rectangular sibling site 'center' must pass: {e:?}"));
 }
+
+#[test]
+fn extreme_landmark_coordinate_returns_placement_diagnostic_instead_of_panicking() {
+    let t = tech("gf180mcuD");
+    let outline = Rect::new(0, 0, 2000, 1200);
+    let lib = make_child_cell(
+        "huge_lm",
+        "gf180mcuD",
+        outline,
+        &[("vss", "m1", Rect::new(0, 0, 2000, 200))],
+    );
+    let iface = make_checked_interface(
+        "huge_lm",
+        "gf180mcuD",
+        outline,
+        vec![InterfacePort {
+            name: "vss".into(),
+            single_unnamed_site: true,
+            sites: vec![rect_site(
+                "",
+                "m1",
+                Rect::new(0, 0, 2000, 200),
+                Axis::AXIS_HORIZONTAL,
+                false,
+            )],
+            ..Default::default()
+        }],
+        vec![Landmark {
+            name: "high".into(),
+            axis: EnumValue::from(Axis::AXIS_HORIZONTAL),
+            coordinate_quarter_nm: i64::MAX,
+            ..Default::default()
+        }],
+    );
+    let mut modules = BTreeMap::new();
+    modules.insert(
+        "huge_lm".into(),
+        Module {
+            name: "huge_lm".into(),
+            ports: vec![Port {
+                name: "vss".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let mut instances_map = BTreeMap::new();
+    instances_map.insert(
+        "X1".into(),
+        Instance {
+            name: "X1".into(),
+            module: "huge_lm".into(),
+            connections: vec![Connection {
+                port: "vss".into(),
+                net: "vss".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let mut cells_map = BTreeMap::new();
+    cells_map.insert("huge_lm".into(), lib);
+    let mut iface_map = BTreeMap::new();
+    iface_map.insert("X1".into(), iface);
+    let empty_devices = Devices::default();
+    let grounds: Grounds = ["vss".to_string()].into_iter().collect();
+    let empty_res = BTreeMap::new();
+    let empty_cap = BTreeMap::new();
+    let empty_dio = BTreeMap::new();
+    let empty_diff = BTreeSet::new();
+    let empty_sub = BTreeMap::new();
+    let empty_matched = BTreeSet::new();
+    let empty_untaken = BTreeMap::new();
+    let empty_uncontacted = crate::uncontacted::Circuit::default();
+    let empty_units = BTreeMap::new();
+    let given = Given {
+        tech: &t,
+        least: LeastRows::default(),
+        devices: &empty_devices,
+        grounds: &grounds,
+        resistors: &empty_res,
+        capacitors: &empty_cap,
+        diodes: &empty_dio,
+        children: Children {
+            instances: &instances_map,
+            cells: &cells_map,
+            differing: &empty_diff,
+            modules: &modules,
+            subcells: &empty_sub,
+            child_interfaces: Some(&iface_map),
+        },
+        matched: &empty_matched,
+        current: &[],
+        single: &[],
+        single_at: &[],
+        untaken: &empty_untaken,
+        uncontacted: &empty_uncontacted,
+        script: false,
+        rows: (0, 0),
+        fill_groups: &[],
+        units: &empty_units,
+    };
+    let rows = vec![Native::Instances(Instances {
+        left: vec!["X1".into()],
+        right: None,
+        name: "r1".into(),
+        mirrored: Default::default(),
+        turned: Default::default(),
+        source: None,
+    })];
+    let err = crate::native::place(&given, &rows, &[], None, &[], &[], &[], &[])
+        .expect_err("i64::MAX landmark coordinate must fail cleanly instead of panicking");
+    let msg = format!("{err:?}");
+    assert!(
+        msg.contains("high") && msg.contains("coordinate limit"),
+        "expected landmark coordinate limit diagnostic, got: {msg}"
+    );
+}
