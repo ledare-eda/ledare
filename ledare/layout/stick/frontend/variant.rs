@@ -224,6 +224,132 @@ impl Variant {
         })
     }
 
+    /// Descriptive name for a run (`Wire`, `Rail`, or `Strap`) in diagnostics,
+    /// naming an unlabelled wire by its track.
+    pub fn run_owner_name(&self, id: Id) -> String {
+        let thing = self.thing(id);
+        if let Some(label) = &thing.label {
+            return format!("`{label}`");
+        }
+        match &thing.def {
+            Def::Wire(w) => format!("a wire on {}", self.name(w.track)),
+            _ => self.name(id),
+        }
+    }
+
+    /// Returns `(owner_id, owner_description)` for the wire, rail, or strap
+    /// that contains `via_id`.
+    pub fn via_owner(&self, via_id: Id) -> (Option<Id>, String) {
+        let v = self.via(via_id);
+        if let Some(of) = v.of {
+            return (Some(of), self.run_owner_name(of));
+        }
+        for strap in self
+            .frames
+            .iter()
+            .flat_map(|&f| self.frame(f).straps.iter())
+            .chain(&self.straps)
+        {
+            let has_via = strap
+                .joins
+                .iter()
+                .flat_map(Item::joins)
+                .any(|j| matches!(j, StrapJoin::Via(id) if *id == via_id));
+            if has_via {
+                return match self.strap_id(strap) {
+                    Some(sid) => (Some(sid), self.name(sid)),
+                    None => (None, format!("a strap on {:?}", strap.net)),
+                };
+            }
+        }
+        (None, "another run".to_string())
+    }
+
+    /// Returns `(owner_id, owner_description)` for the wire, rail, or strap
+    /// that contains the labelled join at `def_range`.
+    pub fn join_label_owner(&self, def_range: Span) -> Option<(Option<Id>, String)> {
+        for (i, thing) in self.things.iter().enumerate() {
+            let id = Id(i as u32);
+            match &thing.def {
+                Def::Wire(w) => {
+                    let owns = w.joins.iter().flat_map(Item::joins).any(|j| match j {
+                        Join::Contacts(c) => c.range == def_range,
+                        Join::Gate(g) => g.range == def_range,
+                        _ => false,
+                    });
+                    if owns {
+                        return Some((Some(id), self.run_owner_name(id)));
+                    }
+                }
+                Def::Rail(r) => {
+                    let owns = r.joins.iter().any(|j| match j {
+                        RailJoin::Contacts(c) => c.range == def_range,
+                        RailJoin::Gate(g) => g.range == def_range,
+                        _ => false,
+                    });
+                    if owns {
+                        return Some((Some(id), self.name(id)));
+                    }
+                }
+                _ => {}
+            }
+        }
+        for strap in self
+            .frames
+            .iter()
+            .flat_map(|&f| self.frame(f).straps.iter())
+            .chain(&self.straps)
+        {
+            let owns = strap.joins.iter().flat_map(Item::joins).any(|j| match j {
+                StrapJoin::Contacts(c) => c.range == def_range,
+                StrapJoin::Gate(g) => g.range == def_range,
+                StrapJoin::Rail(l) => l.range == def_range,
+                _ => false,
+            });
+            if owns {
+                return Some(match self.strap_id(strap) {
+                    Some(sid) => (Some(sid), self.name(sid)),
+                    None => (None, format!("a strap on {:?}", strap.net)),
+                });
+            }
+        }
+        None
+    }
+
+    /// Whether `run_id` (a wire, rail, or labelled strap) directly lists a via
+    /// on `col_id`.
+    pub fn run_lists_column(&self, run_id: Id, col_id: Id) -> bool {
+        match &self.thing(run_id).def {
+            Def::Wire(w) => w
+                .joins
+                .iter()
+                .flat_map(Item::joins)
+                .any(|j| matches!(j, Join::Via(v) if self.via(*v).column == col_id)),
+            Def::Rail(r) => r
+                .joins
+                .iter()
+                .any(|j| matches!(j, RailJoin::Via(v) if self.via(*v).column == col_id)),
+            Def::Strap(_) => self
+                .strap_of(run_id)
+                .joins
+                .iter()
+                .flat_map(Item::joins)
+                .any(|j| matches!(j, StrapJoin::Via(v) if self.via(*v).column == col_id)),
+            _ => false,
+        }
+    }
+
+    /// Whether labelled strap `strap_id` directly owns `via_id`.
+    pub fn strap_owns_via(&self, strap_id: Id, via_id: Id) -> bool {
+        matches!(self.thing(strap_id).def, Def::Strap(_))
+            && self
+                .strap_of(strap_id)
+                .joins
+                .iter()
+                .flat_map(Item::joins)
+                .any(|j| matches!(j, StrapJoin::Via(v) if *v == via_id))
+    }
+
     /// The thing `id`.
     pub fn thing(&self, id: Id) -> &Thing {
         &self.things[id.index()]

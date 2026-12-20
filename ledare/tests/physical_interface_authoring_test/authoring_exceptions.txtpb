@@ -10,6 +10,10 @@ target: "buf_stick"
 target: "buf_script"
 target: "cmp_stick"
 target: "cmp_script"
+target: "inv_three_stop_legacy"
+target: "inv_three_stop_authored"
+target: "inv_three_stop_whole_legacy"
+target: "inv_three_stop_whole_authored"
 
 unchecked {
   check: "electromigration"
@@ -32,4 +36,44 @@ guideline_decline {
   why: "dedicated top and bottom supply tap rails keep the cell abuttable left and right"
   item { name: "MN" }
   item { name: "MP" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "inv_three_stop_legacy"
+  why: "dedicated supply tap rails keep the three-stop test cell abuttable left and right"
+  item { name: "MN" }
+  item { name: "MP1" }
+  item { name: "MP2" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "inv_three_stop_authored"
+  why: "dedicated supply tap rails keep the three-stop test cell abuttable left and right"
+  item { name: "MN" }
+  item { name: "MP1" }
+  item { name: "MP2" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "inv_three_stop_whole_legacy"
+  why: "dedicated supply tap rails keep the three-stop test cell abuttable left and right"
+  item { name: "MN" }
+  item { name: "MP1" }
+  item { name: "MP2" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "inv_three_stop_whole_authored"
+  why: "dedicated supply tap rails keep the three-stop test cell abuttable left and right"
+  item { name: "MN" }
+  item { name: "MP1" }
+  item { name: "MP2" }
 }

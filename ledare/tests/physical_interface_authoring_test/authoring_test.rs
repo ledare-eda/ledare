@@ -6,16 +6,21 @@
 //! procedural scripts (`.stk.star`) across a 3-level hierarchy:
 //! leaf inverter -> multi-site buffer -> two-frame landmark-aligned parent.
 
+use cell_rust_proto::ledare::{Library, cell};
 use physical_interface_rust_proto::ledare::{
-    Axis, ConnectForm, ExpectedInterfaceIdentity, InterfaceReport, PhysicalInterface, guarantee,
-    requirement,
+    Axis, ConnectForm, DrawingBindings, ExpectedInterfaceIdentity, InterfaceReport,
+    PhysicalInterface, guarantee, requirement,
 };
 
-fn read_proto<M: buffa::Message + Default>(env_var: &str) -> M {
+fn read_bytes(env_var: &str) -> Vec<u8> {
     let rf = runfiles::Runfiles::create().expect("runfiles");
     let rel = std::env::var(env_var).unwrap_or_else(|_| panic!("missing env {env_var}"));
     let path = rf.rlocation(&rel).expect("rlocation");
-    let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()));
+    std::fs::read(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
+}
+
+fn read_proto<M: buffa::Message + Default>(env_var: &str) -> M {
+    let bytes = read_bytes(env_var);
     build_decode::decode(&bytes).unwrap_or_else(|e| panic!("decode {env_var}: {e}"))
 }
 
@@ -226,5 +231,145 @@ fn two_frame_parents_align_child_landmarks_filter_sites_and_export_unions_on_bot
                 "{block}/{pdk}: align_lines must align XL and XR rails_mid landmarks exactly"
             );
         }
+    }
+}
+
+#[test]
+fn three_stop_column_between_joins_and_whole_preserve_physical_pins_gds_labels_and_single_site() {
+    let y_pins_of = |block: &str, pdk: &str| -> Vec<(String, i64, i64, i64, i64)> {
+        let lib: Library = read_proto(&format!(
+            "{}_{}_CELLS",
+            block.to_uppercase(),
+            pdk.to_uppercase()
+        ));
+        let top = lib
+            .cells
+            .iter()
+            .find_map(|c| match (&c.body, c.name == lib.top) {
+                (Some(cell::Body::Geometry(g)), true) => Some(g),
+                _ => None,
+            })
+            .expect("top cell geometry");
+        top.pins
+            .iter()
+            .filter(|p| p.net == "y")
+            .map(|p| {
+                let r = p.rect.as_option().expect("pin rect");
+                (p.layer.clone(), r.x0, r.y0, r.x1, r.y1)
+            })
+            .collect()
+    };
+    let y_gds_labels_of = |block: &str, pdk: &str| -> Vec<(u16, u16, i32, i32, String)> {
+        let lib: Library = read_proto(&format!(
+            "{}_{}_CELLS",
+            block.to_uppercase(),
+            pdk.to_uppercase()
+        ));
+        let bytes = read_bytes(&format!(
+            "{}_{}_GDS",
+            block.to_uppercase(),
+            pdk.to_uppercase()
+        ));
+        let gds_lib = gds::read(&bytes).expect("read gds");
+        let top = gds_lib
+            .structures
+            .iter()
+            .find(|s| s.name == lib.top)
+            .unwrap_or_else(|| panic!("{block}/{pdk}: missing top gds structure {:?}", lib.top));
+        let mut labels: Vec<(u16, u16, i32, i32, String)> = top
+            .elements
+            .iter()
+            .filter_map(|el| match &el.kind {
+                gds::ElementKind::Text(t) if t.string == "y" => Some((
+                    t.layer,
+                    t.text_type,
+                    t.position.x,
+                    t.position.y,
+                    t.string.clone(),
+                )),
+                _ => None,
+            })
+            .collect();
+        labels.sort();
+        labels
+    };
+
+    for pdk in ["gf180mcuD", "sky130A"] {
+        // 1. `between_joins(y_pin, t_y_pmos, t_y_nmos)` vs legacy `pin = [t_y_pmos, t_y_nmos]`:
+        //    identical 2 overlapping physical pin records and 2 GDS labels, grouped into ONE public site.
+        let legacy_pins = y_pins_of("inv_three_stop_legacy", pdk);
+        let authored_pins = y_pins_of("inv_three_stop_authored", pdk);
+        assert_eq!(
+            legacy_pins.len(),
+            2,
+            "{pdk}: three-stop column between outer tracks must produce 2 pin shapes"
+        );
+        assert_eq!(
+            authored_pins, legacy_pins,
+            "{pdk}: authored between_joins must preserve identical physical pins to legacy pin=[a, b]"
+        );
+        let legacy_labels = y_gds_labels_of("inv_three_stop_legacy", pdk);
+        let authored_labels = y_gds_labels_of("inv_three_stop_authored", pdk);
+        assert_eq!(legacy_labels.len(), 2, "{pdk}: expected 2 GDS labels on y");
+        assert_eq!(
+            authored_labels, legacy_labels,
+            "{pdk}: authored between_joins must preserve identical GDS labels to legacy"
+        );
+        let (iface, _, _) = load_published("inv_three_stop_authored", pdk);
+        let y_port = iface.ports.iter().find(|p| p.name == "y").expect("y port");
+        assert!(y_port.single_unnamed_site, "{pdk}: single unnamed site");
+        assert_eq!(
+            y_port.sites.len(),
+            1,
+            "{pdk}: two pieces must form one public site"
+        );
+        assert_eq!(
+            y_port.sites[0].straight_orientation.as_known(),
+            Some(Axis::AXIS_VERTICAL),
+            "{pdk}: combined column site must preserve vertical orientation"
+        );
+        let bindings: DrawingBindings = read_proto(&format!(
+            "INV_THREE_STOP_AUTHORED_{}_BINDINGS",
+            pdk.to_uppercase()
+        ));
+        let y_backings: Vec<_> = bindings
+            .site_backings
+            .iter()
+            .filter(|sb| sb.port == "y")
+            .collect();
+        assert_eq!(y_backings.len(), 1, "{pdk}: one SiteBacking for y");
+        assert_eq!(
+            y_backings[0].pin_indices.len(),
+            2,
+            "{pdk}: both pin_indices recorded"
+        );
+        assert_eq!(
+            y_backings[0].pin_shape_ordinals,
+            vec![0, 1],
+            "{pdk}: both pin_shape_ordinals recorded under the single site"
+        );
+
+        // 2. Whole-column `port("y", y_pin)` vs legacy `pin = True`:
+        //    identical physical pin records, identical GDS labels, and one public site.
+        let whole_legacy_pins = y_pins_of("inv_three_stop_whole_legacy", pdk);
+        let whole_authored_pins = y_pins_of("inv_three_stop_whole_authored", pdk);
+        assert_eq!(
+            whole_authored_pins, whole_legacy_pins,
+            "{pdk}: whole column pins parity"
+        );
+        let whole_legacy_labels = y_gds_labels_of("inv_three_stop_whole_legacy", pdk);
+        let whole_authored_labels = y_gds_labels_of("inv_three_stop_whole_authored", pdk);
+        assert_eq!(
+            whole_authored_labels, whole_legacy_labels,
+            "{pdk}: whole column GDS labels parity"
+        );
+        let (whole_iface, _, _) = load_published("inv_three_stop_whole_authored", pdk);
+        let whole_y = whole_iface
+            .ports
+            .iter()
+            .find(|p| p.name == "y")
+            .expect("y port");
+        assert!(whole_y.single_unnamed_site);
+        assert_eq!(whole_y.sites.len(), 1);
     }
 }

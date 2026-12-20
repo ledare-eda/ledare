@@ -6040,3 +6040,257 @@ fn private_subcell_flattening_does_not_leak_boundary_representative_points_acros
         );
     }
 }
+
+#[test]
+fn legacy_pass_through_copies_exact_canonical_slabs_of_checked_l_site_without_notch() {
+    let (tech, pdk_digest) = load_tech("GF180MCUD");
+    let leg = Rect::new(3915, 200, 4000, 3805);
+    let foot = Rect::new(4000, 200, 4195, 600);
+    let notch = Rect::new(4000, 600, 4195, 3805);
+    let bbox = Rect::new(3915, 200, 4195, 3805);
+    let l_region = Region::from_rects([leg, foot]).unwrap();
+    assert_eq!(l_region.slabs().len(), 2);
+
+    let child_lib = Library {
+        top: "l_child".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![Cell {
+            name: "l_child".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes: vec![
+                    make_shape("m3", "vss", leg.x0, leg.y0, leg.x1, leg.y1, ""),
+                    make_shape("m3", "vss", foot.x0, foot.y0, foot.x1, foot.y1, ""),
+                ],
+                pins: vec![
+                    Pin {
+                        net: "vss".to_string(),
+                        layer: "m3".to_string(),
+                        rect: MessageField::some(ProtoRect {
+                            x0: leg.x0,
+                            y0: leg.y0,
+                            x1: leg.x1,
+                            y1: leg.y1,
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                    Pin {
+                        net: "vss".to_string(),
+                        layer: "m3".to_string(),
+                        rect: MessageField::some(ProtoRect {
+                            x0: foot.x0,
+                            y0: foot.y0,
+                            x1: foot.x1,
+                            y1: foot.y1,
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let child_bytes = child_lib.encode_to_vec();
+    let child_tree = Tree::read(child_bytes.clone()).unwrap();
+    let child_fp = physical_interface::top_cell_fingerprint(&child_tree).unwrap();
+    let iface = PhysicalInterface {
+        format_version: FORMAT_VERSION,
+        semantics_version: SEMANTICS_VERSION,
+        identity: MessageField::some(InterfaceIdentity {
+            target_label: "@@//pkg:l_child".to_string(),
+            pdk: "gf180mcuD".to_string(),
+            pdk_rules_digest: pdk_digest.clone(),
+            circuit_digest: "c".to_string(),
+            top_cell: "l_child".to_string(),
+            cell_fingerprint: child_fp,
+            declarations_digest: "d".to_string(),
+            unchecked: false,
+            ..Default::default()
+        }),
+        outline: MessageField::some(ProtoRect {
+            x0: 0,
+            y0: 0,
+            x1: 4200,
+            y1: 3900,
+            ..Default::default()
+        }),
+        ports: vec![InterfacePort {
+            name: "vss".to_string(),
+            single_unnamed_site: true,
+            sites: vec![Site {
+                key: String::new(),
+                layer: "m3".to_string(),
+                region: MessageField::some(l_region.to_proto()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let expected = expected_identity_of(&iface).unwrap();
+    let child = Child::with_binding(
+        child_lib,
+        child_bytes,
+        "@@//pkg:l_child's layout".to_string(),
+        ChildBinding {
+            field: "sub".to_string(),
+            target_label: "@@//pkg:l_child".to_string(),
+            interface: Some(iface),
+            expected: Some(expected),
+        },
+    );
+    let parent_mod = Module {
+        name: "top_legacy_l".to_string(),
+        ports: vec![Port {
+            name: "vss".to_string(),
+            ..Default::default()
+        }],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["vss".to_string()],
+            instances: vec![Instance {
+                name: "X1".to_string(),
+                module: "l_child".to_string(),
+                connections: vec![Connection {
+                    port: "vss".to_string(),
+                    net: "vss".to_string(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let child_mod = Module {
+        name: "l_child".to_string(),
+        ports: vec![Port {
+            name: "vss".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let package = Package {
+        top: "top_legacy_l".to_string(),
+        modules: vec![parent_mod, child_mod],
+        ..Default::default()
+    };
+    let sb = SchematicBindings {
+        module: "top_legacy_l".to_string(),
+        instances: vec![InstanceBinding {
+            name: "X1".to_string(),
+            child_field: "sub".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut children = Children::new([child]);
+    children.set_pdk_rules_digest(pdk_digest);
+    let mut inputs = make_inputs(tech, package, Some(sb), children, vec![], None);
+
+    // Checked contact carries tight bounding box in `shape`/`pins` plus exact L-shaped `site_region`.
+    let placed_rows = Placed {
+        rows: MessageField::some(Rows {
+            rows: vec![Row {
+                name: "cells".to_string(),
+                contacts: vec![Contact {
+                    name: "cells.X1.vss".to_string(),
+                    shape: MessageField::some(make_shape(
+                        "m3", "vss", bbox.x0, bbox.y0, bbox.x1, bbox.y1, "",
+                    )),
+                    kind: EnumValue::from(contact::Kind::TERMINAL),
+                    device: "X1".to_string(),
+                    terminal: "vss".to_string(),
+                    checked_site: true,
+                    site_region: MessageField::some(l_region.to_proto()),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            pins: vec![RowPin {
+                name: "cells.X1.vss".to_string(),
+                shape: MessageField::some(make_shape(
+                    "m3", "vss", bbox.x0, bbox.y0, bbox.x1, bbox.y1, "",
+                )),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        placed_rows: vec![PlacedRow {
+            placements: vec![Placement {
+                name: "X1".to_string(),
+                cell: "l_child".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut drawing = Drawing {
+        cell: Geometry {
+            placements: vec![Placement {
+                name: "X1".to_string(),
+                cell: "l_child".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    drawing.rows.native = Some(draw_state::Native {
+        rows: draw_rows::Object::Rows(Box::default()),
+        placed: Some(placed_rows.encode_to_vec().into()),
+    });
+    let expanded = Expanded {
+        passed: vec![PassedPin {
+            port: "vss".to_string(),
+            contacts: vec!["cells.X1.vss".to_string()],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let said_ctx = draw_lowering::Said {
+        block: "//pkg:top_legacy_l",
+        name: "test.stk",
+        path: std::ffi::OsStr::new("test.stk"),
+        script: false,
+    };
+    assert!(
+        draw_lowering::applied::said(&mut drawing, &inputs, &expanded, &said_ctx).is_ok(),
+        "legacy pass_through on checked L site must succeed"
+    );
+
+    let copied_pin_rects: Vec<Rect> = drawing
+        .cell
+        .pins
+        .iter()
+        .map(|p| cell_tree::rect(p.rect.as_option()))
+        .collect();
+    assert_eq!(
+        copied_pin_rects,
+        vec![leg, foot],
+        "legacy pass_through must emit exact L slabs, never the full bbox"
+    );
+    let copied_shape_rects: Vec<Rect> = drawing
+        .cell
+        .shapes
+        .iter()
+        .map(|s| cell_tree::rect(s.rect.as_option()))
+        .collect();
+    assert_eq!(copied_shape_rects, vec![leg, foot]);
+    let notch_region = Region::from_rects([notch]).unwrap();
+    for r in &copied_pin_rects {
+        assert!(
+            !notch_region.overlaps_interior_rect(r),
+            "copied slab {r:?} must never overlap excluded notch"
+        );
+    }
+
+    let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+    assert!(failure.is_none(), "{failure:?}");
+    assert!(checked.refusal.is_none(), "{:?}", checked.refusal);
+    let (tree, bindings) = extract_written_cells_and_bindings(&checked);
+    validate_drawing_bindings(&bindings, &tree).expect("bindings validate cleanly");
+}

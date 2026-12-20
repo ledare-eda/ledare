@@ -35,6 +35,10 @@ ledare_exceptions(
         ":buf_script",
         ":cmp_stick",
         ":cmp_script",
+        ":inv_three_stop_legacy",
+        ":inv_three_stop_authored",
+        ":inv_three_stop_whole_legacy",
+        ":inv_three_stop_whole_authored",
     ],
 )
 
@@ -175,6 +179,59 @@ ledare_block(
     deps = [":authoring_py_pb2"],
 )
 
+# Three-stop column parity fixtures comparing legacy `pin = [t_y_pmos, t_y_nmos]` /
+# `pin = True` against authored `between_joins(y_pin, t_y_pmos, t_y_nmos)` /
+# `port("y", y_pin)` for physical pin records, GDS labels, and single-site backings.
+ledare_block(
+    name = "inv_three_stop_legacy",
+    exceptions = ":authoring_exceptions",
+    layout = "inv_three_stop_legacy.stk",
+    parameters_files = _INV_PARAMETERS,
+    parameters_message = "ledare.tests.physical_interface_authoring_test.InvParameters",
+    pdks = PDKS,
+    schematic = "inv_three_stop.schi.star",
+    verification = ":inv_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "inv_three_stop_authored",
+    checked_interface = True,
+    exceptions = ":authoring_exceptions",
+    layout = "inv_three_stop_authored.stk",
+    parameters_files = _INV_PARAMETERS,
+    parameters_message = "ledare.tests.physical_interface_authoring_test.InvParameters",
+    pdks = PDKS,
+    schematic = "inv_three_stop.schi.star",
+    verification = ":inv_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "inv_three_stop_whole_legacy",
+    exceptions = ":authoring_exceptions",
+    layout = "inv_three_stop_whole_legacy.stk",
+    parameters_files = _INV_PARAMETERS,
+    parameters_message = "ledare.tests.physical_interface_authoring_test.InvParameters",
+    pdks = PDKS,
+    schematic = "inv_three_stop.schi.star",
+    verification = ":inv_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "inv_three_stop_whole_authored",
+    checked_interface = True,
+    exceptions = ":authoring_exceptions",
+    layout = "inv_three_stop_whole_authored.stk",
+    parameters_files = _INV_PARAMETERS,
+    parameters_message = "ledare.tests.physical_interface_authoring_test.InvParameters",
+    pdks = PDKS,
+    schematic = "inv_three_stop.schi.star",
+    verification = ":inv_verification",
+    deps = [":authoring_py_pb2"],
+)
+
 _BLOCKS = [
     "inv_stick",
     "buf_stick",
@@ -182,6 +239,15 @@ _BLOCKS = [
     "inv_script",
     "buf_script",
     "cmp_script",
+    "inv_three_stop_authored",
+    "inv_three_stop_whole_authored",
+]
+
+_THREE_STOP_BLOCKS = [
+    "inv_three_stop_legacy",
+    "inv_three_stop_authored",
+    "inv_three_stop_whole_legacy",
+    "inv_three_stop_whole_authored",
 ]
 
 _TEST_PDKS = [
@@ -219,6 +285,19 @@ _TEST_PDKS = [
     for pdk in _TEST_PDKS
 ]
 
+[
+    layout_output_files(
+        name = "%s_%s_bindings_out" % (block, pdk),
+        layout = ":%s_%s_layout" % (block, pdk),
+        output_group = "drawing_bindings",
+    )
+    for block in [
+        "inv_three_stop_authored",
+        "inv_three_stop_whole_authored",
+    ]
+    for pdk in _TEST_PDKS
+]
+
 rust_test(
     name = "authoring_test",
     size = "small",
@@ -229,21 +308,76 @@ rust_test(
         for block in _BLOCKS
         for pdk in _TEST_PDKS
         for kind in ("interface", "identity", "report")
+    ] + [
+        ":%s_%s_cells.binpb" % (block, pdk)
+        for block in _THREE_STOP_BLOCKS
+        for pdk in _TEST_PDKS
+    ] + [
+        ":%s_%s.gds" % (block, pdk)
+        for block in _THREE_STOP_BLOCKS
+        for pdk in _TEST_PDKS
+    ] + [
+        ":%s_%s_bindings_out" % (block, pdk)
+        for block in [
+            "inv_three_stop_authored",
+            "inv_three_stop_whole_authored",
+        ]
+        for pdk in _TEST_PDKS
     ],
     edition = RUST_EDITION,
-    env = {
-        "%s_%s_%s" % (
-            block.upper(),
-            pdk.upper(),
-            kind.upper(),
-        ): "$(rlocationpath :%s_%s_published_%s)" % (block, pdk, kind)
-        for block in _BLOCKS
-        for pdk in _TEST_PDKS
-        for kind in ("interface", "identity", "report")
-    },
+    env = dict(
+        [
+            (
+                "%s_%s_%s" % (
+                    block.upper(),
+                    pdk.upper(),
+                    kind.upper(),
+                ),
+                "$(rlocationpath :%s_%s_published_%s)" % (block, pdk, kind),
+            )
+            for block in _BLOCKS
+            for pdk in _TEST_PDKS
+            for kind in ("interface", "identity", "report")
+        ] + [
+            (
+                "%s_%s_CELLS" % (
+                    block.upper(),
+                    pdk.upper(),
+                ),
+                "$(rlocationpath :%s_%s_cells.binpb)" % (block, pdk),
+            )
+            for block in _THREE_STOP_BLOCKS
+            for pdk in _TEST_PDKS
+        ] + [
+            (
+                "%s_%s_GDS" % (
+                    block.upper(),
+                    pdk.upper(),
+                ),
+                "$(rlocationpath :%s_%s.gds)" % (block, pdk),
+            )
+            for block in _THREE_STOP_BLOCKS
+            for pdk in _TEST_PDKS
+        ] + [
+            (
+                "%s_%s_BINDINGS" % (
+                    block.upper(),
+                    pdk.upper(),
+                ),
+                "$(rlocationpath :%s_%s_bindings_out)" % (block, pdk),
+            )
+            for block in [
+                "inv_three_stop_authored",
+                "inv_three_stop_whole_authored",
+            ]
+            for pdk in _TEST_PDKS
+        ],
+    ),
     deps = [
         "//ledare:build_decode_rust",
+        "//ledare/layout:cell_rust_proto",
         "//ledare/layout:physical_interface_rust_proto",
+        "//ledare/layout/gds",
         "//ledare/layout/model:physical_interface_rust",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",

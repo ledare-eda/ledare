@@ -775,7 +775,14 @@ fn cells(
     let subcells = subcell_info(drawing)?;
     let placing = Placing::of(rows, &placed);
     for (port, contacts) in by_port {
-        let mut passed: Vec<(String, String, Shape, String, String)> = Vec::new();
+        let mut passed: Vec<(
+            String,
+            String,
+            Shape,
+            String,
+            String,
+            &placed_rust_proto::ledare::rows::Contact,
+        )> = Vec::new();
         for name in &contacts {
             let instance = placing
                 .instance(name)
@@ -804,6 +811,7 @@ fn cells(
             let shape = pins_of
                 .get(name.as_str())
                 .map(|s| (*s).clone())
+                .or_else(|| found.shape.as_option().cloned())
                 .unwrap_or_default();
             passed.push((
                 instance,
@@ -811,6 +819,7 @@ fn cells(
                 shape,
                 found.scope.clone(),
                 name.clone(),
+                found,
             ));
         }
         let edge = module
@@ -825,10 +834,12 @@ fn cells(
                 )
             });
         if let (Some(edge), Some(bbox)) = (edge, box_) {
-            let reaching: Vec<(String, String, Shape, String, String)> = passed
+            let reaching: Vec<_> = passed
                 .iter()
-                .filter(|(_, _, s, _, _)| {
-                    at_edge(&cell_tree::rect(s.rect.as_option()), &bbox, edge)
+                .filter(|(_, _, s, _, _, found)| {
+                    contact_site_rects(found, s)
+                        .iter()
+                        .any(|r| at_edge(r, &bbox, edge))
                 })
                 .cloned()
                 .collect();
@@ -836,51 +847,66 @@ fn cells(
                 passed = reaching;
             }
         }
-        for (instance, child_port, shape, scope, contact_name) in passed {
-            let drawer = drawer(&subcells.scopes, &instance, &scope);
-            let pin_rect = cell_tree::rect(shape.rect.as_option());
+        for (instance, child_port, shape, scope, contact_name, found) in passed {
+            let drawer_scope = drawer(&subcells.scopes, &instance, &scope);
+            let layer = shape.layer.clone();
+            let slab_rects = contact_site_rects(found, &shape);
             let is_subcell = subcells.scopes.contains_key(&instance)
                 || inputs
                     .subcells
                     .iter()
                     .any(|s| s.part.as_option().is_some_and(|p| p.name == instance));
-            let child_pin_index = if is_subcell {
-                resolve_subcell_pin_index(
+            for slab_rect in slab_rects {
+                let slab_shape = Shape {
+                    layer: layer.clone(),
+                    net: shape.net.clone(),
+                    rect: buffa::MessageField::some(cell_rust_proto::ledare::Rect {
+                        x0: slab_rect.x0,
+                        y0: slab_rect.y0,
+                        x1: slab_rect.x1,
+                        y1: slab_rect.y1,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                };
+                let child_pin_index = if is_subcell {
+                    resolve_subcell_pin_index(
+                        drawing,
+                        &subcells.pins,
+                        &placing,
+                        &contact_name,
+                        &instance,
+                        &child_port,
+                        &layer,
+                        &slab_rect,
+                    )
+                } else {
+                    None
+                };
+                let forwarded = forwarded_child_sites(
                     drawing,
-                    &subcells.pins,
-                    &placing,
-                    &contact_name,
+                    inputs,
+                    module,
                     &instance,
                     &child_port,
-                    &shape.layer,
-                    &pin_rect,
-                )
-            } else {
-                None
-            };
-            let forwarded = forwarded_child_sites(
-                drawing,
-                inputs,
-                module,
-                &instance,
-                &child_port,
-                &scope,
-                &shape.layer,
-                &pin_rect,
-                is_subcell,
-                child_pin_index,
-            );
-            pass_pin(
-                drawing,
-                inputs,
-                module,
-                &shape,
-                drawer,
-                &port,
-                &instance,
-                &child_port,
-                &forwarded,
-            )?;
+                    &scope,
+                    &layer,
+                    &slab_rect,
+                    is_subcell,
+                    child_pin_index,
+                );
+                pass_pin(
+                    drawing,
+                    inputs,
+                    module,
+                    &slab_shape,
+                    drawer_scope.clone(),
+                    &port,
+                    &instance,
+                    &child_port,
+                    &forwarded,
+                )?;
+            }
         }
     }
     if let Some(authored) = expanded.authored_interface.as_option() {
@@ -932,16 +958,7 @@ fn cells(
                         .or_else(|| found.shape.as_option().cloned())
                         .unwrap_or_default();
                     let layer = base_shape.layer.clone();
-                    let slab_rects: Vec<Rect> = if found.checked_site
-                        && let Some(proto_reg) = found.site_region.as_option()
-                        && let Ok(reg) =
-                            physical_interface::Region::from_proto_normalized(proto_reg)
-                        && !reg.is_empty()
-                    {
-                        reg.rects().to_vec()
-                    } else {
-                        vec![cell_tree::rect(base_shape.rect.as_option())]
-                    };
+                    let slab_rects = contact_site_rects(found, &base_shape);
                     let drawer_scope = drawer(&subcells.scopes, &instance, &found.scope);
                     let is_subcell = subcells.scopes.contains_key(&instance)
                         || inputs
@@ -1014,6 +1031,24 @@ fn cells(
         )?;
     }
     Ok(())
+}
+
+/// Expands a placed contact's exact canonical `site_region` slabs when present
+/// and non-empty so nonrectangular checked sites never expose excluded notch
+/// metal via their bounding box; falls back to `base_shape.rect` for legacy
+/// rectangular pins.
+fn contact_site_rects(
+    found: &placed_rust_proto::ledare::rows::Contact,
+    base_shape: &Shape,
+) -> Vec<Rect> {
+    if let Some(proto_reg) = found.site_region.as_option()
+        && let Ok(reg) = physical_interface::Region::from_proto_normalized(proto_reg)
+        && !reg.is_empty()
+    {
+        reg.rects().to_vec()
+    } else {
+        vec![cell_tree::rect(base_shape.rect.as_option())]
+    }
 }
 
 #[allow(clippy::too_many_arguments)]

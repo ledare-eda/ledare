@@ -43,7 +43,9 @@ use circuit_rust_proto::ledare::Mosfet;
 use devices::passives::{self, Capacitor, Diode, Drawing, Resistor};
 use devices::{Rect, Shape, mos, primitives};
 use ledare_literals::quoted;
-use physical_interface::{Region, format_quarter_nm, site_transverse_bounds};
+use physical_interface::{
+    Region, format_quarter_nm, placed_site_strip_rect, rect_midline_quarter_nm,
+};
 use physical_interface_rust_proto::ledare::Axis;
 use placed::{
     Align, AlignLink, Apart, Edges, Gap, MatchedGroup, MatchedMember, PlacedChannels, Reach,
@@ -427,6 +429,9 @@ pub struct Contact {
     pub site_region: Option<Region>,
     /// Transformed straight-conductor orientation for a checked child site.
     pub site_orientation: Axis,
+    /// Transformed designated-conductor strip rectangle in layout coordinates
+    /// when `Site.designated` is set.
+    pub site_designated_rect: Option<Rect>,
     /// True iff this contact was projected from a checked `PhysicalInterface`.
     pub checked_site: bool,
 }
@@ -2637,6 +2642,7 @@ fn passive_row(
                     optional_site: false,
                     site_region: None,
                     site_orientation: Axis::AXIS_UNSPECIFIED,
+                    site_designated_rect: None,
                     checked_site: false,
                 });
             }
@@ -2666,6 +2672,7 @@ fn passive_row(
             optional_site: false,
             site_region: None,
             site_orientation: Axis::AXIS_UNSPECIFIED,
+            site_designated_rect: None,
             checked_site: false,
         });
     }
@@ -2808,6 +2815,7 @@ fn instance_row(
                 optional_site: pin.optional_site,
                 site_region: pin.site_region.clone(),
                 site_orientation: pin.site_orientation,
+                site_designated_rect: pin.site_designated_rect,
                 checked_site: pin.checked_site,
             });
         }
@@ -5283,6 +5291,7 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
                 optional_site: false,
                 site_region: None,
                 site_orientation: Axis::AXIS_UNSPECIFIED,
+                site_designated_rect: None,
                 checked_site: false,
             };
             records.pins.insert(&key, contact.shape.clone());
@@ -5310,6 +5319,7 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
                 optional_site: false,
                 site_region: None,
                 site_orientation: Axis::AXIS_UNSPECIFIED,
+                site_designated_rect: None,
                 checked_site: false,
             };
             records.pins.insert(&key, contact.shape.clone());
@@ -7719,13 +7729,17 @@ fn resolve_anchor(
                     quoted(&frame.name),
                 ));
             };
-            if selected.site_orientation == Axis::AXIS_UNSPECIFIED || !region.is_rectangle() {
+            let Some(strip_rect) = placed_site_strip_rect(
+                selected.site_orientation,
+                selected.site_designated_rect,
+                Some(region),
+            ) else {
                 return refused(format!(
                     "{context}: site of {instance}.{port} in frame {} is not a straight directed \
                      conductor; publish a named child landmark instead",
                     quoted(&frame.name),
                 ));
-            }
+            };
             if selected.site_orientation != Axis::AXIS_HORIZONTAL {
                 return refused(format!(
                     "{context}: site of {instance}.{port} in frame {} is vertical after placement \
@@ -7733,7 +7747,7 @@ fn resolve_anchor(
                     quoted(&frame.name),
                 ));
             }
-            let Some((y0, y1)) = site_transverse_bounds(region, Axis::AXIS_HORIZONTAL) else {
+            let Some(quarter_y) = rect_midline_quarter_nm(strip_rect, Axis::AXIS_HORIZONTAL) else {
                 return refused(format!(
                     "{context}: site of {instance}.{port} in frame {} is not a straight \
                      horizontal conductor",
@@ -7747,7 +7761,7 @@ fn resolve_anchor(
             };
             Ok(ResolvedAnchor {
                 row: row.name.clone(),
-                quarter_y: 2 * (i128::from(y0) + i128::from(y1)),
+                quarter_y,
                 is_rail: false,
                 is_edge: false,
                 detail,
@@ -8078,6 +8092,7 @@ fn shifted(native: &Placement, dx: i64, dy: i64) -> Placement {
             r.transform(&shift)
                 .expect("shifted contact site region within 64-bit nm")
         }),
+        site_designated_rect: c.site_designated_rect.map(|r| r.moved(dx, dy)),
         ..c.clone()
     };
     let rows = native

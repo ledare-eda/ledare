@@ -375,23 +375,17 @@ impl<'a> EvalContext<'a> {
                     .site_orientation
                     .as_known()
                     .unwrap_or(Axis::AXIS_UNSPECIFIED);
-                if axis == Axis::AXIS_UNSPECIFIED {
+                let Some(q) = physical_interface::placed_site_midline_quarter_nm(
+                    axis,
+                    contact.site_designated_rect.as_option(),
+                    contact.site_region.as_option(),
+                ) else {
                     return Err(format!(
                         "{label}: site `{}.{}` is undirected or bent and cannot define a \
                          midline; publish a named child landmark and reference it with \
                          `landmark_of({:?}, \"<landmark>\")`",
                         cs.instance, cs.child_port, cs.instance
                     ));
-                }
-                let r = contact
-                    .shape
-                    .as_option()
-                    .and_then(|s| rect_of(s.rect.as_option()))
-                    .ok_or_else(|| format!("{label}: contact `{}` has no bounds", cs.contact))?;
-                let q = match axis {
-                    Axis::AXIS_HORIZONTAL => 2 * (i128::from(r.y0) + i128::from(r.y1)),
-                    Axis::AXIS_VERTICAL => 2 * (i128::from(r.x0) + i128::from(r.x1)),
-                    Axis::AXIS_UNSPECIFIED => unreachable!(),
                 };
                 Ok((axis, q))
             }

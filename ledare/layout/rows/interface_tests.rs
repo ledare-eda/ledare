@@ -18,7 +18,7 @@ use circuit_rust_proto::ledare::{Connection, Instance, Module, Port};
 use geometry::{Rect, Transform};
 use physical_interface::Region;
 use physical_interface_rust_proto::ledare::{
-    Axis, InterfaceIdentity, InterfacePort, Landmark, PhysicalInterface, Site,
+    Axis, DesignatedConductor, InterfaceIdentity, InterfacePort, Landmark, PhysicalInterface, Site,
 };
 use tech::LeastRows;
 
@@ -1043,4 +1043,198 @@ fn align_lines_quarter_nm_divisibility_off_axis_rail_in_mirrored_frame_and_verti
         .unwrap();
     assert_eq!(m_top.active.y0 - m_bot.active.y1, orig_gap);
     assert_eq!(m_top.active.height(), m_bot.active.height());
+}
+
+#[test]
+fn designated_conductor_strip_transforms_across_all_orientations_and_preserves_midline() {
+    let t = tech("gf180mcuD");
+    // L-shaped site: vertical designated strip x = 3915..4000, y = 200..3805
+    // (centre 3957.5 nm = 15830 quarter-nm) inside L-shape bounding box
+    // x = 3915..4195, y = 200..3805 (bbox centre 4055 nm = 16220 quarter-nm).
+    let l_region = Region::from_rects([
+        Rect::new(3915, 200, 4000, 3805),
+        Rect::new(4000, 200, 4195, 600),
+    ])
+    .unwrap();
+    assert!(!l_region.is_rectangle());
+    let strip_local = Rect::new(3915, 200, 4000, 3805);
+    let strip_mid_local_qnm: i64 = 2 * (3915 + 4000); // 15830 quarter-nm (3957.5 nm)
+    assert_eq!(strip_mid_local_qnm, 15830);
+
+    let geom = Geometry {
+        shapes: vec![
+            ProtoShape {
+                layer: "m3".into(),
+                net: "vss".into(),
+                rect: MessageField::some(rect_msg(3915, 200, 4000, 3805)),
+                ..Default::default()
+            },
+            ProtoShape {
+                layer: "m3".into(),
+                net: "vss".into(),
+                rect: MessageField::some(rect_msg(4000, 200, 4195, 600)),
+                ..Default::default()
+            },
+        ],
+        pins: vec![ProtoPin {
+            net: "vss".into(),
+            layer: "m3".into(),
+            rect: MessageField::some(rect_msg(3915, 200, 4195, 3805)),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let lib = Library {
+        top: "leaf_l".into(),
+        pdk: "gf180mcuD".into(),
+        cells: vec![Cell {
+            name: "leaf_l".into(),
+            body: Some(cell::Body::Geometry(Box::new(geom))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let iface = PhysicalInterface {
+        format_version: physical_interface::FORMAT_VERSION,
+        semantics_version: physical_interface::SEMANTICS_VERSION,
+        identity: MessageField::some(InterfaceIdentity {
+            target_label: "@@//test:leaf_l".into(),
+            pdk: "gf180mcuD".into(),
+            top_cell: "leaf_l".into(),
+            unchecked: false,
+            ..Default::default()
+        }),
+        outline: MessageField::some(rect_msg(0, 0, 4200, 4000)),
+        ports: vec![InterfacePort {
+            name: "vss".into(),
+            single_unnamed_site: true,
+            sites: vec![Site {
+                key: String::new(),
+                layer: "m3".into(),
+                region: MessageField::some(l_region.to_proto()),
+                straight_orientation: EnumValue::from(Axis::AXIS_UNSPECIFIED),
+                designated: MessageField::some(DesignatedConductor {
+                    orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+                    x0: strip_local.x0,
+                    y0: strip_local.y0,
+                    x1: strip_local.x1,
+                    y1: strip_local.y1,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let mut modules = BTreeMap::new();
+    modules.insert(
+        "leaf_l".into(),
+        Module {
+            name: "leaf_l".into(),
+            ports: vec![Port {
+                name: "vss".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let mut instances_map = BTreeMap::new();
+    instances_map.insert(
+        "X1".into(),
+        Instance {
+            name: "X1".into(),
+            module: "leaf_l".into(),
+            connections: vec![Connection {
+                port: "vss".into(),
+                net: "vss".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let mut cells_map = BTreeMap::new();
+    cells_map.insert("leaf_l".into(), lib);
+    let mut iface_map = BTreeMap::new();
+    iface_map.insert("X1".into(), iface);
+
+    for mirrored in [false, true] {
+        for turn in [0_i64, 90, 180, 270] {
+            let row = Instances {
+                left: vec!["X1".into()],
+                right: None,
+                name: "r0".into(),
+                mirrored: if mirrored {
+                    vec!["X1".into()].into_iter().collect()
+                } else {
+                    Default::default()
+                },
+                turned: if turn != 0 {
+                    [("X1".into(), turn)].into_iter().collect()
+                } else {
+                    Default::default()
+                },
+                source: None,
+            };
+            let children = Children {
+                instances: &instances_map,
+                cells: &cells_map,
+                differing: &BTreeSet::new(),
+                modules: &modules,
+                subcells: &BTreeMap::new(),
+                child_interfaces: Some(&iface_map),
+            };
+            let drawn = instances::drawn(&t, LeastRows::default(), &children, &row)
+                .unwrap_or_else(|e| panic!("mirrored={mirrored} turn={turn}: {e}"));
+            let placed = &drawn.cells[0];
+            let tf = Transform {
+                x: placed.transform.x,
+                y: placed.transform.y,
+                rotation: placed.transform.rotation,
+                mirror: placed.transform.mirror,
+            };
+            let vss_pin = placed
+                .pins
+                .iter()
+                .find(|p| p.port == "vss")
+                .expect("vss pin");
+            let expected_strip = tf.rect(&strip_local);
+            let (expected_axis, expected_q) = physical_interface::transform_line_quarter_nm(
+                Axis::AXIS_VERTICAL,
+                strip_mid_local_qnm,
+                &tf,
+            )
+            .unwrap();
+            assert_eq!(
+                vss_pin.site_orientation, expected_axis,
+                "mirrored={mirrored} turn={turn}"
+            );
+            assert_eq!(
+                vss_pin.site_designated_rect,
+                Some(expected_strip),
+                "mirrored={mirrored} turn={turn}"
+            );
+            let strip = physical_interface::placed_site_strip_rect(
+                vss_pin.site_orientation,
+                vss_pin.site_designated_rect,
+                vss_pin.site_region.as_ref(),
+            )
+            .expect("designated strip resolves");
+            assert_eq!(strip, expected_strip);
+            let actual_q =
+                physical_interface::rect_midline_quarter_nm(strip, vss_pin.site_orientation)
+                    .expect("strip midline");
+            assert_eq!(actual_q, expected_q, "mirrored={mirrored} turn={turn}");
+            let bbox_q = physical_interface::rect_midline_quarter_nm(
+                vss_pin.shape.rect,
+                vss_pin.site_orientation,
+            )
+            .expect("bbox midline");
+            assert_ne!(
+                actual_q, bbox_q,
+                "designated strip midline must differ from L-shape bbox centre"
+            );
+        }
+    }
 }

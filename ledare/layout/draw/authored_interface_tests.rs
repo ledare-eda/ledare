@@ -601,3 +601,220 @@ fn quarter_nm_landmarks_and_line_at_exact_checking_and_policy_emission() {
     .expect_err("0.25 nm mismatch must fail without rounding");
     assert!(err.contains("251") && err.contains("251.25"), "{err}");
 }
+
+#[test]
+fn designated_conductor_strip_sets_midline_and_line_at_not_bounding_box() {
+    let module = module_with_ports(&["vss"]);
+    let outline = Rect::new(0, 0, 5000, 5000);
+    let make_authored = |line_at: Option<(Axis, i64)>| {
+        let cs = AuthoredChildSite {
+            contact: "r0.X1.vss".into(),
+            row: "r0".into(),
+            instance: "X1".into(),
+            child_port: "vss".into(),
+            child_site_key: String::new(),
+            ..Default::default()
+        };
+        let line = AuthoredLine {
+            label: "midline(X1.vss)".into(),
+            kind: Some(authored_line::Kind::Single(Box::new(AuthoredLineSource {
+                label: "X1.vss".into(),
+                kind: Some(authored_line_source::Kind::ChildSite(Box::new(cs.clone()))),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let line_positions = line_at
+            .map(|(axis, at_nm)| AuthoredLineAt {
+                label: "midline(X1.vss)".into(),
+                line: MessageField::some(line.clone()),
+                axis: EnumValue::from(axis),
+                at_nm,
+                guaranteed: false,
+                ..Default::default()
+            })
+            .into_iter()
+            .collect();
+        AuthoredInterface {
+            explicit_interface: true,
+            ports: vec![AuthoredPort {
+                name: "vss".into(),
+                sites: vec![AuthoredSite {
+                    leaves: vec![AuthoredAccessLeaf {
+                        label: "site(X1.vss)".into(),
+                        kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(cs))),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            landmarks: vec![AuthoredLandmark {
+                name: "vss_strip".into(),
+                line: MessageField::some(line),
+                ..Default::default()
+            }],
+            line_positions,
+            ..Default::default()
+        }
+    };
+    let make_rows = |region: &Region, axis: Axis, designated: Option<Rect>| {
+        let bounds = region.bounds().unwrap();
+        Rows {
+            rows: vec![Row {
+                name: "r0".into(),
+                contacts: vec![Contact {
+                    name: "r0.X1.vss".into(),
+                    device: "X1".into(),
+                    terminal: "vss".into(),
+                    checked_site: true,
+                    site_region: MessageField::some(region.to_proto()),
+                    site_orientation: EnumValue::from(axis),
+                    site_designated_rect: match designated {
+                        Some(r) => MessageField::some(ProtoRect {
+                            x0: r.x0,
+                            y0: r.y0,
+                            x1: r.x1,
+                            y1: r.y1,
+                            ..Default::default()
+                        }),
+                        None => MessageField::none(),
+                    },
+                    shape: MessageField::some(shape(
+                        "m3", "vss", bounds.x0, bounds.y0, bounds.x1, bounds.y1,
+                    )),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+    };
+
+    // 1. Offset vertical strip x = 3915..4000 inside L-shape bbox x = 3915..4195:
+    //    exact midline is 3957.5 nm (15830 quarter-nm); bbox centre 4055 nm must fail.
+    let l_frac = Region::from_rects([
+        Rect::new(3915, 200, 4000, 3805),
+        Rect::new(4000, 200, 4195, 600),
+    ])
+    .unwrap();
+    let rows_frac = make_rows(
+        &l_frac,
+        Axis::AXIS_VERTICAL,
+        Some(Rect::new(3915, 200, 4000, 3805)),
+    );
+    let emitted = check_and_emit_inner(
+        &make_authored(None),
+        &module,
+        &Graph::default(),
+        &Drawn::default(),
+        &rows_frac,
+        outline,
+    )
+    .expect("designated L-shape landmark passes")
+    .expect("emitted");
+    assert_eq!(
+        emitted.landmarks[0].axis.as_known(),
+        Some(Axis::AXIS_VERTICAL)
+    );
+    assert_eq!(emitted.landmarks[0].coordinate_quarter_nm, 15830);
+
+    let bbox_err = check_and_emit_inner(
+        &make_authored(Some((Axis::AXIS_VERTICAL, 4055))),
+        &module,
+        &Graph::default(),
+        &Drawn::default(),
+        &rows_frac,
+        outline,
+    )
+    .expect_err("bbox centre 4055 nm must be rejected");
+    assert!(
+        bbox_err.contains("4055") && bbox_err.contains("3957.5"),
+        "{bbox_err}"
+    );
+
+    // 2. Integer-centred strip (x = 3910..4000 -> 3955 nm inside bbox 3910..4190 -> 4050 nm)
+    //    under identity, horizontal mirror, and 90-degree rotation.
+    let l_int = Region::from_rects([
+        Rect::new(3910, 200, 4000, 3800),
+        Rect::new(4000, 200, 4190, 600),
+    ])
+    .unwrap();
+    let strip_int = Rect::new(3910, 200, 4000, 3800);
+    for (label, tf, expected_axis, true_nm, bbox_nm) in [
+        (
+            "identity",
+            geometry::Transform {
+                x: 0,
+                y: 0,
+                rotation: 0,
+                mirror: false,
+            },
+            Axis::AXIS_VERTICAL,
+            3955_i64,
+            4050_i64,
+        ),
+        (
+            "mirrored",
+            geometry::Transform {
+                x: 10000,
+                y: 0,
+                rotation: 180,
+                mirror: true,
+            },
+            Axis::AXIS_VERTICAL,
+            10000 - 3955,
+            10000 - 4050,
+        ),
+        (
+            "rot90",
+            geometry::Transform {
+                x: 4000,
+                y: 0,
+                rotation: 90,
+                mirror: false,
+            },
+            Axis::AXIS_HORIZONTAL,
+            3955_i64,
+            4050_i64,
+        ),
+    ] {
+        let placed_reg = l_int.transform(&tf).unwrap();
+        let placed_strip = tf.rect(&strip_int);
+        let placed_rows = make_rows(&placed_reg, expected_axis, Some(placed_strip));
+        let ok = check_and_emit_inner(
+            &make_authored(Some((expected_axis, true_nm))),
+            &module,
+            &Graph::default(),
+            &Drawn::default(),
+            &placed_rows,
+            Rect::new(-10000, -10000, 20000, 20000),
+        )
+        .unwrap_or_else(|e| panic!("{label}: true strip centre {true_nm} should pass: {e}"))
+        .expect("emitted");
+        assert_eq!(ok.landmarks[0].coordinate_quarter_nm, true_nm * 4);
+        let bad = check_and_emit_inner(
+            &make_authored(Some((expected_axis, bbox_nm))),
+            &module,
+            &Graph::default(),
+            &Drawn::default(),
+            &placed_rows,
+            Rect::new(-10000, -10000, 20000, 20000),
+        )
+        .expect_err(&format!("{label}: bbox centre {bbox_nm} must fail"));
+        assert!(bad.contains(&bbox_nm.to_string()), "{label}: {bad}");
+    }
+
+    // 3. Undesignated non-rectangular bend is rejected even if site_orientation is set.
+    let rows_undesignated = make_rows(&l_frac, Axis::AXIS_VERTICAL, None);
+    let bend_err = check_and_emit_inner(
+        &make_authored(None),
+        &module,
+        &Graph::default(),
+        &Drawn::default(),
+        &rows_undesignated,
+        outline,
+    )
+    .expect_err("undesignated non-rectangular bend must be rejected");
+    assert!(bend_err.contains("undirected or bent"), "{bend_err}");
+}

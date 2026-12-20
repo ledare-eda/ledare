@@ -1222,6 +1222,10 @@ fn contact_view(c: &native::Contact) -> view::Contact {
             Axis::AXIS_UNSPECIFIED
         }),
         checked_site: c.checked_site,
+        site_designated_rect: match c.site_designated_rect {
+            Some(r) if c.checked_site => rect_message(&r),
+            _ => MessageField::default(),
+        },
         ..Default::default()
     }
 }

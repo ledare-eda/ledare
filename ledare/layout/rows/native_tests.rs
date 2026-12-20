@@ -4288,6 +4288,7 @@ mod mirrored_cases {
                 optional_site: false,
                 site_region: None,
                 site_orientation: physical_interface_rust_proto::ledare::Axis::AXIS_UNSPECIFIED,
+                site_designated_rect: None,
                 checked_site: false,
             };
             let inputs = format!("(Contact({}),)", quoted(name));
