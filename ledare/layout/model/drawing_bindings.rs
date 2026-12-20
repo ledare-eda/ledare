@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 
 use buffa::{EnumValue, MessageField};
-use cell_rust_proto::ledare::{Geometry, Rect as ProtoRect, Shape};
+use cell_rust_proto::ledare::{Geometry, Library, Rect as ProtoRect, Shape, cell};
 use cell_tree::Tree;
 use geometry::{Rect, Transform};
 use physical_interface_rust_proto::ledare::{
@@ -96,6 +96,131 @@ pub fn site_extraction_point_for_pin(
     } else {
         region_extraction_point(layer, site_region)
     }
+}
+
+const IDENTITY_TRANSFORM: Transform = Transform {
+    x: 0,
+    y: 0,
+    rotation: 0,
+    mirror: false,
+};
+
+/// Walks a pin's `/`-separated `scope` path through `tree` (`cells.binpb`)
+/// down to the originating descendant cell or flattened subcell scope that
+/// drew the pin, returning the composed `origin_to_top` transform from that
+/// originating cell's local coordinates into `tree` cell 0's coordinates.
+pub fn originating_cell_transform(tree: &Tree, scope: &str) -> Transform {
+    let mut cell_idx = 0usize;
+    let mut composed = IDENTITY_TRANSFORM;
+    let mut rem = scope;
+    while !rem.is_empty() {
+        let (segment, rest) = rem.split_once('/').unwrap_or((rem, ""));
+        if segment.is_empty() {
+            break;
+        }
+        if let Some(inst) = tree.cells()[cell_idx]
+            .instances
+            .iter()
+            .find(|i| i.name == segment)
+        {
+            let Some(next) = inst.transform.checked_then(&composed) else {
+                break;
+            };
+            composed = next;
+            cell_idx = inst.cell;
+            rem = rest;
+            continue;
+        }
+        if let Some(sub) = tree
+            .geometry(cell_idx)
+            .subcells
+            .iter()
+            .find(|s| s.path == rem)
+            && let Ok(sub_tf) =
+                Transform::checked(sub.x, sub.y, i64::from(sub.rotation), sub.mirror)
+            && let Some(next) = sub_tf.checked_then(&composed)
+        {
+            composed = next;
+        }
+        break;
+    }
+    composed
+}
+
+/// Library-backed equivalent of [`originating_cell_transform`] for callers
+/// holding a [`Library`] before a [`Tree`] has been materialized.
+pub fn originating_cell_transform_in_library(library: &Library, scope: &str) -> Transform {
+    let mut cell_name = library.top.as_str();
+    let mut composed = IDENTITY_TRANSFORM;
+    let mut rem = scope;
+    while !rem.is_empty() {
+        let (segment, rest) = rem.split_once('/').unwrap_or((rem, ""));
+        if segment.is_empty() {
+            break;
+        }
+        let Some(geom) = library
+            .cells
+            .iter()
+            .rev()
+            .find(|c| c.name == cell_name)
+            .and_then(|c| match &c.body {
+                Some(cell::Body::Geometry(g)) => Some(g),
+                _ => None,
+            })
+        else {
+            break;
+        };
+        if let Some(p) = geom.placements.iter().find(|p| p.name == segment) {
+            let Ok(step) = Transform::checked(p.x, p.y, i64::from(p.rotation), p.mirror) else {
+                break;
+            };
+            let Some(next) = step.checked_then(&composed) else {
+                break;
+            };
+            composed = next;
+            cell_name = p.cell.as_str();
+            rem = rest;
+            continue;
+        }
+        if let Some(sub) = geom.subcells.iter().find(|s| s.path == rem)
+            && let Ok(sub_tf) =
+                Transform::checked(sub.x, sub.y, i64::from(sub.rotation), sub.mirror)
+            && let Some(next) = sub_tf.checked_then(&composed)
+        {
+            composed = next;
+        }
+        break;
+    }
+    composed
+}
+
+/// Selects a cell-local extraction point for `site_region` carved from
+/// `pin_rect` that remains invariant across arbitrary chains of checked and
+/// unchecked wrappers (including mirrored symmetric U-shapes, odd-width
+/// narrow L-shapes, and 180-degree rotated odd-height pins), without reading
+/// any child's private `DrawingBindings`.
+///
+/// Pulls `site_region` and `pin_rect` back into the originating descendant
+/// cell's frame via `origin_to_cell.checked_inverse()`, selects the point via
+/// [`site_extraction_point_for_pin`] in that originating frame, and transforms
+/// it back through `origin_to_cell`.
+pub fn originating_site_extraction_point(
+    origin_to_cell: &Transform,
+    layer: &str,
+    site_region: &Region,
+    pin_rect: &Rect,
+) -> Option<ExtractionPoint> {
+    if *origin_to_cell != IDENTITY_TRANSFORM
+        && let Some(inv) = origin_to_cell.checked_inverse()
+        && let Some(orig_pin) = inv.checked_rect(pin_rect)
+        && let Ok(orig_region) = site_region.transform(&inv)
+        && !orig_region.is_empty()
+        && let Some(orig_ep) = site_extraction_point_for_pin(layer, &orig_region, &orig_pin)
+        && let Some(moved_ep) = transform_extraction_point(origin_to_cell, &orig_ep)
+    {
+        return Some(moved_ep);
+    }
+    site_extraction_point_for_pin(layer, site_region, pin_rect)
 }
 
 /// Transforms an [`ExtractionPoint`] by `tf`, returning `None` on 64-bit
@@ -1166,22 +1291,37 @@ pub fn bind_authored_sites_to_drawing_bindings(
                 }
             }
 
-            let mut seen_eps: HashSet<(String, i64, i64, u64)> = HashSet::new();
             let mut extraction_points: Vec<ExtractionPoint> = Vec::new();
-            for raw_sb in raw_port_backings {
-                for ep in &raw_sb.extraction_points {
-                    if ep.layer == site_layer && site_region.contains_point(ep.x_nm, ep.y_nm) {
-                        let key = (ep.layer.clone(), ep.x_nm, ep.y_nm, ep.weight.to_bits());
-                        if seen_eps.insert(key) {
-                            extraction_points.push(ep.clone());
+            if pin_indices.len() == 1
+                && let Some(pin) = geom.pins.get(pin_indices[0] as usize)
+            {
+                let origin_to_self = originating_cell_transform(tree, &pin.scope);
+                let pin_rect = cell_tree::rect(pin.rect.as_option());
+                if let Some(ep) = originating_site_extraction_point(
+                    &origin_to_self,
+                    site_layer,
+                    site_region,
+                    &pin_rect,
+                ) {
+                    extraction_points.push(ep);
+                }
+            } else {
+                let mut seen_eps: HashSet<(String, i64, i64, u64)> = HashSet::new();
+                for raw_sb in raw_port_backings {
+                    for ep in &raw_sb.extraction_points {
+                        if ep.layer == site_layer && site_region.contains_point(ep.x_nm, ep.y_nm) {
+                            let key = (ep.layer.clone(), ep.x_nm, ep.y_nm, ep.weight.to_bits());
+                            if seen_eps.insert(key) {
+                                extraction_points.push(ep.clone());
+                            }
                         }
                     }
                 }
-            }
-            if extraction_points.is_empty()
-                && let Some(ep) = region_extraction_point(site_layer, site_region)
-            {
-                extraction_points.push(ep);
+                if extraction_points.is_empty()
+                    && let Some(ep) = region_extraction_point(site_layer, site_region)
+                {
+                    extraction_points.push(ep);
+                }
             }
 
             bound_backings.push(SiteBacking {

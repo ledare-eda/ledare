@@ -24,8 +24,9 @@ use physical_interface_rust_proto::ledare::{
 };
 
 pub use physical_interface::drawing_bindings::{
-    ForwardedOriginKey, midpoint_extraction_point, region_extraction_point,
-    site_extraction_point_for_pin, transform_extraction_point,
+    ForwardedOriginKey, midpoint_extraction_point, originating_cell_transform,
+    originating_cell_transform_in_library, originating_site_extraction_point,
+    region_extraction_point, site_extraction_point_for_pin, transform_extraction_point,
 };
 
 /// Byte-offset to 1-based `(line, column)` lookup table for source files.
