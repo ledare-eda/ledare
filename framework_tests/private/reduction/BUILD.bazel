@@ -17,6 +17,24 @@ package(
     default_visibility = ["//visibility:private"],
 )
 
+# Only the manual comparisons build this stage adapter.
+rust_library(
+    name = "experiment_rust",
+    srcs = ["experiment.rs"],
+    crate_name = "reduction_experiment",
+    crate_root = "experiment.rs",
+    edition = RUST_EDITION,
+    tags = ["manual"],
+    visibility = ["//framework_tests/private/reduction:__subpackages__"],
+    deps = [
+        "//ledare/circuit:cards_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit/reduction:reduction_rust",
+        "//ledare/sim:simulations_rust_proto",
+        "//ledare/sim/compile:compile_rust_proto",
+    ],
+)
+
 # The counts and invariants, which census_test holds on a fixture of its
 # own, with no block.
 rust_library(
