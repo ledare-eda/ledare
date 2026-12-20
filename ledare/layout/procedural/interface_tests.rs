@@ -1175,3 +1175,65 @@ fn keyword_identifier_keys_accepted_across_procedural_interface_and_filters() {
     assert_eq!(iface.landmarks[0].name, "in");
     assert_eq!(iface.line_positions[0].guaranteed_landmark, "in");
 }
+
+#[test]
+fn procedural_correspondence_and_image_reject_unequal_checked_site_dimensions() {
+    // `XP` and `XN` are identical mirrored DAC halves, while `XC` (comparator)
+    // has distinct checked site geometry on the same layer: pairing `XC.vss`
+    // with `XP.vss` under `half_turn` must be rejected by BOTH `correspondence`
+    // and `image`, while pairing `XP.vss` with `XN.vss` succeeds.
+    let bad_corr = program(
+        "comp = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         a = terminal(\"ta\", source = placed.instance(\"XC\").port(\"vss\").site())\n\
+         b = terminal(\"tb\", source = placed.instance(\"XP\").port(\"vss\").site())\n\
+         correspondence(\"rot\", [(a, b)], kind = \"half_turn\", about = (a, b))\n",
+    );
+    let err = err_text(&bad_corr, &checked_dac_inputs(&bad_corr, false));
+    assert!(
+        err.contains("aren't each other's images"),
+        "correspondence(half_turn) must reject unequal checked site dimensions:\n{err}"
+    );
+
+    let ok_corr = program(
+        "comp = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         a = terminal(\"ta\", source = placed.instance(\"XP\").port(\"vss\").site())\n\
+         b = terminal(\"tb\", source = placed.instance(\"XN\").port(\"vss\").site())\n\
+         va = via(\"va\", bottom = \"m1\", top = \"m2\", at = a)\n\
+         vb = via(\"vb\", bottom = \"m1\", top = \"m2\", at = b)\n\
+         correspondence(\"rot\", [(a, b), (va, vb)], kind = \"half_turn\", about = (a, b))\n",
+    );
+    run(&checked_dac_inputs(&ok_corr, false)).unwrap_or_else(|e| {
+        panic!("equal checked site dimensions must pass correspondence: {e:?}")
+    });
+
+    let bad_img = program(
+        "comp = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         a = terminal(\"ta\", source = placed.instance(\"XC\").port(\"vss\").site())\n\
+         b = terminal(\"tb\", source = placed.instance(\"XP\").port(\"vss\").site())\n\
+         va = via(\"va\", bottom = \"m1\", top = \"m2\", at = a)\n\
+         image(\"rot\", [a, va], kind = \"half_turn\", attach = {a: b}, about = (a, b))\n",
+    );
+    let err = err_text(&bad_img, &checked_dac_inputs(&bad_img, false));
+    assert!(
+        err.contains("aren't each other's images"),
+        "image(half_turn) must reject unequal checked site dimensions:\n{err}"
+    );
+
+    let ok_img = program(
+        "comp = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         a = terminal(\"ta\", source = placed.instance(\"XP\").port(\"vss\").site())\n\
+         b = terminal(\"tb\", source = placed.instance(\"XN\").port(\"vss\").site())\n\
+         va = via(\"va\", bottom = \"m1\", top = \"m2\", at = a)\n\
+         image(\"rot\", [a, va], kind = \"half_turn\", attach = {a: b}, about = (a, b))\n",
+    );
+    run(&checked_dac_inputs(&ok_img, false))
+        .unwrap_or_else(|e| panic!("equal checked site dimensions must pass image: {e:?}"));
+}

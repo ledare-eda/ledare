@@ -387,6 +387,39 @@ fn check_rectangular_contact(
     Ok(())
 }
 
+/// Extract the exact canonical region of a checked placed contact (or `None`
+/// for legacy/device contacts).
+fn checked_site_region_of(
+    contact: &placed_rust_proto::ledare::rows::Contact,
+) -> Option<physical_interface::Region> {
+    if !contact.checked_site {
+        return None;
+    }
+    if let Some(proto_region) = contact.site_region.as_option()
+        && let Ok(region) = physical_interface::Region::from_proto_normalized(proto_region)
+    {
+        return Some(region);
+    }
+    let rect = contact.shape.as_option()?.rect.as_option()?;
+    if rect.x0 >= rect.x1 || rect.y0 >= rect.y1 {
+        return None;
+    }
+    let proto = physical_interface_rust_proto::ledare::CanonicalRegion {
+        slabs: vec![physical_interface_rust_proto::ledare::RegionSlab {
+            x0: rect.x0,
+            x1: rect.x1,
+            y_intervals: vec![physical_interface_rust_proto::ledare::YInterval {
+                y0: rect.y0,
+                y1: rect.y1,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    physical_interface::Region::from_proto_normalized(&proto).ok()
+}
+
 /// Parses optional `only`, `without`, `only_sites`, or `without_sites`
 /// keywords on `contacts(...)`.
 fn parse_contacts_filter(
@@ -584,14 +617,21 @@ fn contact_terminals<'v>(
         for c in &found {
             check_rectangular_contact(&call, c)?;
         }
-        let entries: Vec<(String, String, bool)> = found
+        let entries: Vec<(String, String, bool, Option<physical_interface::Region>)> = found
             .iter()
-            .map(|c| (c.name.clone(), c.site_key.clone(), c.optional_site))
+            .map(|c| {
+                (
+                    c.name.clone(),
+                    c.site_key.clone(),
+                    c.optional_site,
+                    checked_site_region_of(c),
+                )
+            })
             .collect();
         let set = format!("the {what} of `{}` on {net:?}", placed.name);
         let mut made = Vec::new();
         let routing = &mut recorder.routing;
-        for (source, site_key, optional_site) in entries {
+        for (source, site_key, optional_site, site_region) in entries {
             if let Some(thing) = routing.contacts.get(&source) {
                 made.push(thing.clone());
                 continue;
@@ -636,6 +676,7 @@ fn contact_terminals<'v>(
                 cell: cells,
                 site_key,
                 optional_site,
+                site_region,
             };
             let thing = routing.make(
                 source.clone(),
@@ -943,7 +984,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
             let rows = rows_placed(&call, &recorder.placed, "terminal")?;
             let name = new_name(&call, &recorder.routing, name, "terminal")?;
             let source_val = required(&call, "terminal", &keywords, "source")?;
-            let (source_name, site_key, optional_site) =
+            let (source_name, site_key, optional_site, site_region) =
                 if let Some(site) = PlacedSiteValue::from_value(source_val) {
                     if !site.is_rectangle {
                         return Err(call.fail(format!(
@@ -951,7 +992,18 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                              currently require rectangular sites"
                         )));
                     }
-                    (site.contact.clone(), site.site_key.clone(), site.optional)
+                    let matched = rows
+                        .rows
+                        .rows
+                        .iter()
+                        .flat_map(|r| &r.contacts)
+                        .find(|c| c.name == site.contact);
+                    (
+                        site.contact.clone(),
+                        site.site_key.clone(),
+                        site.optional,
+                        matched.and_then(checked_site_region_of),
+                    )
                 } else {
                     let s = str_of(
                         &call,
@@ -967,9 +1019,14 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                         .find(|c| c.name == s);
                     if let Some(c) = matched {
                         check_rectangular_contact(&call, c)?;
-                        (s.to_string(), c.site_key.clone(), c.optional_site)
+                        (
+                            s.to_string(),
+                            c.site_key.clone(),
+                            c.optional_site,
+                            checked_site_region_of(c),
+                        )
                     } else {
-                        (s.to_string(), String::new(), false)
+                        (s.to_string(), String::new(), false, None)
                     }
                 };
             let source = source_name.as_str();
@@ -1001,6 +1058,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                     cell,
                     site_key,
                     optional_site,
+                    site_region,
                 }),
             );
             // A cell's pin enters the graph with what meets it, so that one

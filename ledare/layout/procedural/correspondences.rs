@@ -31,7 +31,7 @@ use statements::Stated;
 use crate::host::Layout;
 use crate::recorder::Recorder;
 use crate::routing::{new_name, required, terminal_of, thing_among, two};
-use crate::things::{Axis, Kind, Thing, Transform, origin};
+use crate::things::{Axis, Kind, Terminal, Thing, Transform, origin};
 use crate::words::layout_call;
 
 /// What a pair's things are, as a refusal says it.
@@ -172,12 +172,151 @@ fn images(
     x == y && across && level
 }
 
-/// A terminal's window and its layer, as the rows place it.
-fn window(thing: &Thing) -> Option<(&Rect, &str)> {
+/// Exact canonical-region symmetry check for checked access sites, matching
+/// Stick's `symmetry::regions_mirrored`:
+/// - `MirrorX`: equal width, exact reflection about `four_x` (when fixed),
+///   identical y-intervals.
+/// - `MirrorY`: identical x-spans, equal height, reflected y-intervals about a
+///   shared horizontal axis `y_sum = ay0 + by1`.
+/// - `HalfTurn`: equal width, exact x-reflection about `four_x` (when fixed),
+///   equal height, reflected y-intervals about `y_sum = ay0 + by1`.
+fn checked_regions_mirrored(
+    a: &physical_interface::Region,
+    b: &physical_interface::Region,
+    transform: Transform,
+    four_x: Option<i128>,
+) -> bool {
+    let a_slabs = a.slabs();
+    let b_slabs = b.slabs();
+    if a_slabs.is_empty() || a_slabs.len() != b_slabs.len() {
+        return false;
+    }
+    let bounds = |slabs: &[physical_interface::Slab]| -> (i128, i128, i128, i128) {
+        let x0 = i128::from(slabs.first().expect("nonempty").x0);
+        let x1 = i128::from(slabs.last().expect("nonempty").x1);
+        let y0 = slabs
+            .iter()
+            .flat_map(|s| s.y_intervals.iter().map(|i| i128::from(i.y0)))
+            .min()
+            .expect("nonempty");
+        let y1 = slabs
+            .iter()
+            .flat_map(|s| s.y_intervals.iter().map(|i| i128::from(i.y1)))
+            .max()
+            .expect("nonempty");
+        (x0, y0, x1, y1)
+    };
+    let (ax0, ay0, ax1, ay1) = bounds(a_slabs);
+    let (bx0, by0, bx1, by1) = bounds(b_slabs);
+    match transform {
+        Transform::MirrorX => {
+            let four_x = four_x.unwrap_or(2 * (ax0 + bx1));
+            if 2 * (ax0 + bx1) != four_x || 2 * (ax1 + bx0) != four_x || ay0 != by0 || ay1 != by1 {
+                return false;
+            }
+            a_slabs.iter().zip(b_slabs.iter().rev()).all(|(sa, sb)| {
+                2 * (i128::from(sa.x0) + i128::from(sb.x1)) == four_x
+                    && 2 * (i128::from(sa.x1) + i128::from(sb.x0)) == four_x
+                    && sa.y_intervals == sb.y_intervals
+            })
+        }
+        Transform::MirrorY => {
+            if ax0 != bx0 || ax1 != bx1 || (ay1 - ay0) != (by1 - by0) {
+                return false;
+            }
+            let y_sum = ay0 + by1;
+            a_slabs.iter().zip(b_slabs.iter()).all(|(sa, sb)| {
+                sa.x0 == sb.x0
+                    && sa.x1 == sb.x1
+                    && sa.y_intervals.len() == sb.y_intervals.len()
+                    && sa
+                        .y_intervals
+                        .iter()
+                        .zip(sb.y_intervals.iter().rev())
+                        .all(|(ya, yb)| {
+                            i128::from(ya.y0) + i128::from(yb.y1) == y_sum
+                                && i128::from(ya.y1) + i128::from(yb.y0) == y_sum
+                        })
+            })
+        }
+        Transform::HalfTurn => {
+            let four_x = four_x.unwrap_or(2 * (ax0 + bx1));
+            if 2 * (ax0 + bx1) != four_x || 2 * (ax1 + bx0) != four_x || (ay1 - ay0) != (by1 - by0)
+            {
+                return false;
+            }
+            let y_sum = ay0 + by1;
+            a_slabs.iter().zip(b_slabs.iter().rev()).all(|(sa, sb)| {
+                2 * (i128::from(sa.x0) + i128::from(sb.x1)) == four_x
+                    && 2 * (i128::from(sa.x1) + i128::from(sb.x0)) == four_x
+                    && sa.y_intervals.len() == sb.y_intervals.len()
+                    && sa
+                        .y_intervals
+                        .iter()
+                        .zip(sb.y_intervals.iter().rev())
+                        .all(|(ya, yb)| {
+                            i128::from(ya.y0) + i128::from(yb.y1) == y_sum
+                                && i128::from(ya.y1) + i128::from(yb.y0) == y_sum
+                        })
+            })
+        }
+    }
+}
+
+fn terminal_of_thing(thing: &Thing) -> Option<&Terminal> {
     match &thing.kind {
-        Kind::Terminal(t) => Some((&t.rect, t.layer.as_str())),
+        Kind::Terminal(t) => Some(t),
         _ => None,
     }
+}
+
+fn terminal_region(t: &Terminal) -> Option<physical_interface::Region> {
+    if let Some(region) = &t.site_region {
+        return Some(region.clone());
+    }
+    if t.rect.x0 >= t.rect.x1 || t.rect.y0 >= t.rect.y1 {
+        return None;
+    }
+    let proto = physical_interface_rust_proto::ledare::CanonicalRegion {
+        slabs: vec![physical_interface_rust_proto::ledare::RegionSlab {
+            x0: t.rect.x0,
+            x1: t.rect.x1,
+            y_intervals: vec![physical_interface_rust_proto::ledare::YInterval {
+                y0: t.rect.y0,
+                y1: t.rect.y1,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    physical_interface::Region::from_proto_normalized(&proto).ok()
+}
+
+fn terminals_match(
+    a: &Terminal,
+    b: &Terminal,
+    transform: Transform,
+    four: i128,
+    free: &[Axis],
+) -> bool {
+    if a.site_region.is_some() || b.site_region.is_some() {
+        if a.layer != b.layer {
+            return false;
+        }
+        let (Some(ra), Some(rb)) = (terminal_region(a), terminal_region(b)) else {
+            return false;
+        };
+        let centre = (!free.contains(&Axis::X)).then_some(four);
+        return checked_regions_mirrored(&ra, &rb, transform, centre);
+    }
+    images(
+        (&a.rect, a.layer.as_str()),
+        (&b.rect, b.layer.as_str()),
+        transform,
+        four as i64,
+        free,
+    )
 }
 
 /// A window in a refusal's words.
@@ -196,39 +335,104 @@ fn check_images(
     about: (&Thing, &Thing),
     pairs: &[(Arc<Thing>, Arc<Thing>)],
 ) -> starlark::Result<()> {
-    let (Some(a), Some(b)) = (window(about.0), window(about.1)) else {
+    let (Some(a), Some(b)) = (terminal_of_thing(about.0), terminal_of_thing(about.1)) else {
         return Ok(());
     };
-    let four = a.0.x0 + a.0.x1 + b.0.x0 + b.0.x1;
+    let four = i128::from(a.rect.x0)
+        + i128::from(a.rect.x1)
+        + i128::from(b.rect.x0)
+        + i128::from(b.rect.x1);
     let kind = transform.word();
-    if !images(a, b, transform, four, free) {
+    if !terminals_match(a, b, transform, four, free) {
         return Err(call.fail(format!(
-            "`about` is `{}`, at {}, and `{}`, at {}, which aren't each other's images under              {kind}: the centre is that of two terminals at each other's mirror places, alike              and on one layer",
+            "`about` is `{}`, at {}, and `{}`, at {}, which aren't each other's images under \
+             {kind}: the centre is that of two terminals at each other's mirror places, alike \
+             and on one layer",
             about.0.name,
-            window_words(a),
+            window_words((&a.rect, a.layer.as_str())),
             about.1.name,
-            window_words(b)
+            window_words((&b.rect, b.layer.as_str()))
         )));
     }
     for (p, q) in pairs {
-        let (Some(x), Some(y)) = (window(p), window(q)) else {
+        let (Some(x), Some(y)) = (terminal_of_thing(p), terminal_of_thing(q)) else {
             continue;
         };
-        if !images(x, y, transform, four, free) {
+        if !terminals_match(x, y, transform, four, free) {
             let image = if p.index == q.index {
-                format!("`{}`, at {}, as its own image", p.name, window_words(x))
+                format!(
+                    "`{}`, at {}, as its own image",
+                    p.name,
+                    window_words((&x.rect, x.layer.as_str()))
+                )
             } else {
                 format!(
                     "`{}`, at {}, and `{}`, at {}",
                     p.name,
-                    window_words(x),
+                    window_words((&x.rect, x.layer.as_str())),
                     q.name,
-                    window_words(y)
+                    window_words((&y.rect, y.layer.as_str()))
                 )
             };
             return Err(call.fail(format!(
-                "`pairs` pairs the terminals {image}, which the rows place at no mirror places                  under {kind} about `{}` and `{}`: a terminal stands where the rows place it, so                  its image is the terminal at its mirror place on its layer, as Stick's expansion                  pairs a contact with its image as placed",
+                "`pairs` pairs the terminals {image}, which the rows place at no mirror places \
+                 under {kind} about `{}` and `{}`: a terminal stands where the rows place it, so \
+                 its image is the terminal at its mirror place on its layer, as Stick's expansion \
+                 pairs a contact with its image as placed",
                 about.0.name, about.1.name
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Validates checked child access-site geometry for `image(..., about = ..., attach = ...)`
+/// so paired checked sites satisfy exact transformed-region symmetry just like
+/// `correspondence` and Stick symmetry.
+pub(crate) fn check_checked_images(
+    call: &Call,
+    transform: Transform,
+    free: &[Axis],
+    about: (&Thing, &Thing),
+    attach: &[(Arc<Thing>, Arc<Thing>)],
+) -> starlark::Result<()> {
+    let (Some(a), Some(b)) = (terminal_of_thing(about.0), terminal_of_thing(about.1)) else {
+        return Ok(());
+    };
+    let four = i128::from(a.rect.x0)
+        + i128::from(a.rect.x1)
+        + i128::from(b.rect.x0)
+        + i128::from(b.rect.x1);
+    let kind = transform.word();
+    if (a.site_region.is_some() || b.site_region.is_some())
+        && !terminals_match(a, b, transform, four, free)
+    {
+        return Err(call.fail(format!(
+            "`about` is `{}`, at {}, and `{}`, at {}, which aren't each other's images under \
+             {kind}: paired checked access sites must have equal transformed geometry on one layer",
+            about.0.name,
+            window_words((&a.rect, a.layer.as_str())),
+            about.1.name,
+            window_words((&b.rect, b.layer.as_str()))
+        )));
+    }
+    for (p, q) in attach {
+        let (Some(x), Some(y)) = (terminal_of_thing(p), terminal_of_thing(q)) else {
+            continue;
+        };
+        if (x.site_region.is_some() || y.site_region.is_some())
+            && !terminals_match(x, y, transform, four, free)
+        {
+            return Err(call.fail(format!(
+                "`attach` pairs `{}` at {} with `{}` at {}, which aren't each other's images \
+                 under {kind} about `{}` and `{}`: paired checked access sites must have equal \
+                 transformed geometry on one layer",
+                p.name,
+                window_words((&x.rect, x.layer.as_str())),
+                q.name,
+                window_words((&y.rect, y.layer.as_str())),
+                about.0.name,
+                about.1.name
             )));
         }
     }

@@ -23,7 +23,9 @@ use starlark::starlark_module;
 use starlark::values::Value;
 use starlark::values::dict::DictRef;
 
-use crate::correspondences::{heads_unalike, recorded_cell_pins, recorded_heads};
+use crate::correspondences::{
+    check_checked_images, heads_unalike, recorded_cell_pins, recorded_heads,
+};
 use crate::handles::handle;
 use crate::host::Layout;
 use crate::routing::{fault, free, new_name, required, terminal_of, things_in, two};
@@ -338,6 +340,7 @@ pub(crate) fn image_words(builder: &mut GlobalsBuilder) {
                     )));
                 }
             }
+            check_checked_images(&call, transform, &free_axes, (&about.0, &about.1), &attach)?;
             // The copies, each after its parts' (a part's index is below
             // its whole's), named after the image.
             let mut copies: BTreeMap<usize, Arc<Thing>> =

@@ -250,6 +250,8 @@ pub(crate) struct Terminal {
     pub site_key: String,
     /// Whether this contact comes from an `optional_sites` entry on a checked child.
     pub optional_site: bool,
+    /// Exact canonical region when this terminal stands at a checked child site.
+    pub site_region: Option<physical_interface::Region>,
 }
 
 /// A via between two metals.

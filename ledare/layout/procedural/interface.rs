@@ -2472,6 +2472,7 @@ fn resolve_access_leaf(
                         cell: false,
                         site_key: String::new(),
                         optional_site: false,
+                        site_region: None,
                     }),
                 );
                 recorder.routing.write(std::slice::from_ref(&t));
