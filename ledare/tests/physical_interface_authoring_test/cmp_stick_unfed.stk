@@ -1,0 +1,102 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Deliberately connects only one of the two required `vdd` sites on each child (`XL.vdd:left` and
+    `XR.vdd:right`) while flat connectivity holds through `buf_stick`'s internal M4 strap.
+"""
+
+layout(
+    interface = interface(
+        ports = [
+            port("al", site("XL.a")),
+            port("ar", site("XR.a")),
+            port("yl", site("XL.y")),
+            port("yr", site("XR.y")),
+            port(
+                "vdd",
+                union(
+                    edge_part(vdd_col, "top"),
+                    between_joins(vdd_col, v_vdd_l, v_vdd_r),
+                    edge_part(vdd_col, "bottom"),
+                ),
+            ),
+            port("vss", run_at_end(vss_col, "top")),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(left_buf),
+                right_end(left_buf),
+                vdd_col := column("vdd", to = ["top", "bottom"]),
+                vss_col := column("vss", to = ["top", "bottom"]),
+            ],
+            rows = [
+                left_buf := cells(
+                    "XL",
+                    above = [
+                        t_vdd_l := track(
+                            wire(
+                                "vdd",
+                                contacts(left_buf, "vdd", only_sites = ["left"]),
+                                v_vdd_l := via(vdd_col),
+                                layer = "m4",
+                                to = "left",
+                            ),
+                        ),
+                    ],
+                    below = [
+                        t_vss_l := track(
+                            wire(
+                                "vss",
+                                contacts(left_buf, "vss", only = [site("XL.vss", "left")]),
+                                v_vss_l := via(vss_col),
+                                layer = "m4",
+                                to = "left",
+                            ),
+                        ),
+                    ],
+                ),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(right_buf),
+                right_end(right_buf),
+            ],
+            rows = [
+                right_buf := cells(
+                    "XR",
+                    above = [
+                        t_vdd_r := track(
+                            wire(
+                                "vdd",
+                                v_vdd_r := via(vdd_col),
+                                contacts(right_buf, "vdd", without_sites = ["left"]),
+                                layer = "m4",
+                                to = "right",
+                            ),
+                        ),
+                    ],
+                    below = [
+                        t_vss_r := track(
+                            wire(
+                                "vss",
+                                v_vss_r := via(vss_col),
+                                contacts(right_buf, "vss", only = [site("XR.vss", "right")]),
+                                layer = "m4",
+                                to = "right",
+                            ),
+                        ),
+                    ],
+                ),
+            ],
+        ),
+    ],
+    statements = [
+        align_lines(landmark_of("XL", "rails_mid"), landmark_of("XR", "rails_mid")),
+        above(v_vdd_l, v_vdd_r),
+        above(v_vss_l, v_vss_r),
+    ],
+)

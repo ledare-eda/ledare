@@ -22,14 +22,21 @@ def layout():
     xl = placed.instance("XL")
     xr = placed.instance("XR")
 
-    # Select vdd sites via `only_sites` and `without_sites` (skipping optional `bus` by default).
-    [vdd_l_c] = contacts("left_buf", "vdd", only_sites = ["left"])
-    [vdd_r_c] = contacts("right_buf", "vdd", without_sites = ["left"])
-    a_vdd_l = access("a_vdd_l", vdd_l_c, layer = "m4", side = "up")
-    a_vdd_r = access("a_vdd_r", vdd_r_c, layer = "m4", side = "up")
-    vdd_left = segment("s_vdd_l", boundary("b_vdd_l", layer = "m4", side = "left"), a_vdd_l.landing, layer = "m4", direction = "right")
-    vdd_mid = segment("s_vdd_m", a_vdd_l.landing, a_vdd_r.landing, layer = "m4", direction = "right")
-    vdd_right = segment("s_vdd_r", a_vdd_r.landing, boundary("b_vdd_r", layer = "m4", side = "right"), layer = "m4", direction = "right")
+    # Feed both required `vdd` sites on each child via `only_sites` and
+    # `without_sites` (skipping optional `bus` by default).
+    [vdd_ll_c] = contacts("left_buf", "vdd", only_sites = ["left"])
+    [vdd_lr_c] = contacts("left_buf", "vdd", without_sites = ["left"])
+    [vdd_rl_c] = contacts("right_buf", "vdd", only_sites = ["left"])
+    [vdd_rr_c] = contacts("right_buf", "vdd", without_sites = ["left"])
+    a_vdd_ll = access("a_vdd_ll", vdd_ll_c, layer = "m4", side = "up")
+    a_vdd_lr = access("a_vdd_lr", vdd_lr_c, layer = "m4", side = "up")
+    a_vdd_rl = access("a_vdd_rl", vdd_rl_c, layer = "m4", side = "up")
+    a_vdd_rr = access("a_vdd_rr", vdd_rr_c, layer = "m4", side = "up")
+    vdd_left = segment("s_vdd_l", boundary("b_vdd_l", layer = "m4", side = "left"), a_vdd_ll.landing, layer = "m4", direction = "right")
+    vdd_l_span = segment("s_vdd_ls", a_vdd_ll.landing, a_vdd_lr.landing, layer = "m4", direction = "right")
+    vdd_mid = segment("s_vdd_m", a_vdd_lr.landing, a_vdd_rl.landing, layer = "m4", direction = "right")
+    vdd_r_span = segment("s_vdd_rs", a_vdd_rl.landing, a_vdd_rr.landing, layer = "m4", direction = "right")
+    vdd_right = segment("s_vdd_r", a_vdd_rr.landing, boundary("b_vdd_r", layer = "m4", side = "right"), layer = "m4", direction = "right")
 
     # Select vss sites explicitly via `site(...)` in `only`.
     [vss_l_c] = contacts("left_buf", "vss", only = [site("XL.vss", "left")])
@@ -48,7 +55,7 @@ def layout():
             port("ar", xr.port("a").site()),
             port("yl", xl.port("y").site()),
             port("yr", xr.port("y").site()),
-            port("vdd", union(vdd_left, vdd_mid, vdd_right)),
+            port("vdd", union(vdd_left, vdd_l_span, vdd_mid, vdd_r_span, vdd_right)),
             port("vss", run(vss_mid)),
         ],
         landmarks = {

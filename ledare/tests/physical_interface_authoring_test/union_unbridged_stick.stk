@@ -1,0 +1,29 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Deliberately exports `union(site("X1.vdd", "left"), site("X1.vdd", "right"))` on two adjacent M1
+    sites of one child instance without any external parent join.
+"""
+
+layout(
+    interface = interface(
+        ports = [
+            port("a", site("X1.a")),
+            port("y", site("X1.y")),
+            port("vdd", union(site("X1.vdd", "left"), site("X1.vdd", "right"))),
+            port("vss", site("X1.vss")),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(stage),
+                right_end(stage),
+            ],
+            rows = [
+                stage := cells("X1"),
+            ],
+        ),
+    ],
+)
