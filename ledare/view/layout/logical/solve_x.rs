@@ -15,8 +15,9 @@ use super::order;
 use super::solve_y::YPlacement;
 use super::tracks::TracksData;
 use super::{
-    CAP_UNIT_PITCH, CELL_CONTACT_PITCH, COL_PITCH, CONTACT_PITCH, FRAME_SEP, LogicalLayout,
-    PlaceInput, RowKind,
+    CAP_UNIT_PITCH, CELL_CONTACT_PITCH, CHILD_EDGE_PAD, CHILD_FEATURE_GAP, CHILD_SIBLING_GAP,
+    COL_PITCH, CONTACT_PITCH, FRAME_SEP, LogicalChildLayout, LogicalLayout, PlaceInput, RowKind,
+    UnpreservedRelation,
 };
 
 pub(super) struct XPlacement {
@@ -25,6 +26,10 @@ pub(super) struct XPlacement {
     pub(super) log_x: BTreeMap<String, f64>,
     pub(super) cell_box: [f64; 4],
     pub(super) conflicts: Vec<String>,
+    pub(super) child_feature_keys: BTreeMap<(String, String), Vec<String>>,
+    pub(super) child_promised_landmarks: BTreeMap<String, BTreeSet<String>>,
+    pub(super) child_promised_pairs: Vec<(String, String, String)>,
+    pub(super) promised_x_key_map: BTreeMap<String, String>,
 }
 
 impl XPlacement {
@@ -48,6 +53,7 @@ pub(super) fn solve(
         contacts_i,
         obj_rect,
         node_by_name,
+        children,
         ..
     } = input;
     let multi_frame = *multi_frame;
@@ -169,7 +175,14 @@ pub(super) fn solve(
         order::logical_gap_flat
     };
     let mut hard: Vec<order::Constraint> = Vec::new();
-    let mut push = |a: &str, b: &str, gap: f64, what: String| {
+    fn push_hard(
+        hard: &mut Vec<order::Constraint>,
+        at_nm: &BTreeMap<String, f64>,
+        a: &str,
+        b: &str,
+        gap: f64,
+        what: String,
+    ) {
         if a != b && at_nm.contains_key(a) && at_nm.contains_key(b) {
             hard.push(order::Constraint {
                 a: a.to_owned(),
@@ -178,10 +191,12 @@ pub(super) fn solve(
                 what,
             });
         }
-    };
+    }
     // The routing's orders.
     for e in edges_x {
-        push(
+        push_hard(
+            &mut hard,
+            at_nm,
             &e.a,
             &e.b,
             gap_of(e.kind),
@@ -216,7 +231,9 @@ pub(super) fn solve(
         for w in cs.windows(2) {
             let ((xa, ka, na), (xb, kb, nb)) = (w[0], w[1]);
             if xb - xa > 2.0 {
-                push(
+                push_hard(
+                    &mut hard,
+                    at_nm,
                     ka,
                     kb,
                     pitch,
@@ -229,8 +246,8 @@ pub(super) fn solve(
                 // A transistor row's contacts at one place are one; a
                 // passive's terminals may stand one above the other.
                 let what = format!("row `{}`'s contacts `{na}` and `{nb}` at one place", r.name);
-                push(ka, kb, 0.0, what.clone());
-                push(kb, ka, 0.0, what);
+                push_hard(&mut hard, at_nm, ka, kb, 0.0, what.clone());
+                push_hard(&mut hard, at_nm, kb, ka, 0.0, what);
             }
         }
         let lk = format!("row.{}:L", r.name);
@@ -248,7 +265,9 @@ pub(super) fn solve(
         if let Some(first) = first
             && left_end
         {
-            push(
+            push_hard(
+                &mut hard,
+                at_nm,
                 &lk,
                 first,
                 pad,
@@ -258,7 +277,9 @@ pub(super) fn solve(
         if let Some(last) = last
             && right_end
         {
-            push(
+            push_hard(
+                &mut hard,
+                at_nm,
                 last,
                 &rk,
                 pad,
@@ -272,13 +293,22 @@ pub(super) fn solve(
                 _ => 0.0,
             };
             if width > 0.0 {
-                push(&lk, &rk, width, format!("row `{}`'s width", r.name));
+                push_hard(
+                    &mut hard,
+                    at_nm,
+                    &lk,
+                    &rk,
+                    width,
+                    format!("row `{}`'s width", r.name),
+                );
             }
         }
     }
     if symmetric {
         for (ka, kb) in &frame_sep_pairs {
-            push(
+            push_hard(
+                &mut hard,
+                at_nm,
                 ka,
                 kb,
                 FRAME_SEP,
@@ -286,11 +316,308 @@ pub(super) fn solve(
             );
         }
     }
+
+    // Placed child interface boundaries participating directly in parent X
+    // coordinates: shared attachments reuse the parent's `across` place keys,
+    // edge features stay ordered with readable spacing, disjoint supports stay
+    // distinct, parent-promised axis coincidences are hard equalities, and
+    // incidental equal coordinates remain free to separate.
+    let mut child_fixed_keys: BTreeSet<String> = BTreeSet::new();
+    let mut child_feature_keys: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+    let mut child_promised_landmarks: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut promised_x_key_map: BTreeMap<String, String> = BTreeMap::new();
+    let mut child_promised_pairs: Vec<(String, String, String)> = Vec::new();
+    let mut promised_equal_set: BTreeSet<(String, String)> = BTreeSet::new();
+
+    if !children.is_empty() {
+        let mut by_row: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+        for (ci_idx, ch) in children.iter().enumerate() {
+            by_row.entry(ch.row.as_str()).or_default().push(ci_idx);
+            let cl = format!("child.{}:L", ch.instance);
+            let cr = format!("child.{}:R", ch.instance);
+            at_nm.insert(cl.clone(), ch.outline_nm[0] as f64);
+            at_nm.insert(cr.clone(), ch.outline_nm[2] as f64);
+            child_fixed_keys.insert(cl.clone());
+            child_fixed_keys.insert(cr.clone());
+            if symmetric
+                && (((ch.outline_nm[0] + ch.outline_nm[2]) as f64 * 0.5) - axis_val).abs() < 10.0
+            {
+                sym_key.insert(cl.clone(), cr.clone());
+                sym_key.insert(cr.clone(), cl.clone());
+            }
+            for f in &ch.features {
+                if f.is_horizontal_landmark {
+                    continue;
+                }
+                if f.is_vertical_landmark {
+                    let key = format!("child.{}:lm:{}", ch.instance, f.landmark);
+                    let est = f.landmark_qnm.unwrap_or(0) as f64 / 4.0;
+                    at_nm.insert(key.clone(), est);
+                    promised_x_key_map.insert(key.clone(), key.clone());
+                    child_feature_keys.insert((ch.instance.clone(), f.id.clone()), vec![key]);
+                } else {
+                    let mut pks: Vec<String> = Vec::new();
+                    for cname in &f.attached_contacts {
+                        if let Some(pk) = contact_place_key.get(cname)
+                            && at_nm.contains_key(pk)
+                            && !pks.contains(pk)
+                        {
+                            pks.push(pk.clone());
+                        }
+                    }
+                    if !pks.is_empty() {
+                        if pks.len() == 1 {
+                            promised_x_key_map.insert(
+                                format!("child.{}:site:{}:{}", ch.instance, f.port, f.site_key),
+                                pks[0].clone(),
+                            );
+                        }
+                        child_feature_keys.insert((ch.instance.clone(), f.id.clone()), pks);
+                    } else if !f.spans_x {
+                        let key = format!("child.{}:{}", ch.instance, f.id);
+                        let est = (f.rect_nm[0] + f.rect_nm[2]) as f64 * 0.5;
+                        at_nm.insert(key.clone(), est);
+                        promised_x_key_map.insert(
+                            format!("child.{}:site:{}:{}", ch.instance, f.port, f.site_key),
+                            key.clone(),
+                        );
+                        child_feature_keys.insert((ch.instance.clone(), f.id.clone()), vec![key]);
+                    }
+                }
+            }
+        }
+
+        // Mirror pairs between distinct sibling children in the same row.
+        if symmetric {
+            for indices in by_row.values() {
+                for &ia in indices {
+                    for &ib in indices {
+                        if ib <= ia {
+                            continue;
+                        }
+                        let ca = &children[ia];
+                        let cb = &children[ib];
+                        if (((ca.outline_nm[0] + cb.outline_nm[2]) as f64 * 0.5) - axis_val).abs()
+                            < 10.0
+                            && (((ca.outline_nm[2] + cb.outline_nm[0]) as f64 * 0.5) - axis_val)
+                                .abs()
+                                < 10.0
+                        {
+                            let al = format!("child.{}:L", ca.instance);
+                            let ar = format!("child.{}:R", ca.instance);
+                            let bl = format!("child.{}:L", cb.instance);
+                            let br = format!("child.{}:R", cb.instance);
+                            sym_key.insert(al.clone(), br.clone());
+                            sym_key.insert(br, al);
+                            sym_key.insert(ar.clone(), bl.clone());
+                            sym_key.insert(bl, ar);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Collect hard parent-promised vertical axis coincidences first.
+        let mut promised_on_axis: BTreeSet<String> = BTreeSet::new();
+        for ch in *children {
+            for p in &ch.promised_axes {
+                if p.axis != "vertical" {
+                    continue;
+                }
+                record_promised_landmark(&p.first, &mut child_promised_landmarks);
+                record_promised_landmark(&p.second, &mut child_promised_landmarks);
+                if p.first == "parent:axis" || p.second == "parent:axis" {
+                    let other = if p.first == "parent:axis" {
+                        &p.second
+                    } else {
+                        &p.first
+                    };
+                    if let Some(k) = promised_x_key_map.get(other) {
+                        promised_on_axis.insert(k.clone());
+                        if symmetric {
+                            sym_key.insert(k.clone(), k.clone());
+                        }
+                        child_promised_pairs.push((
+                            "parent:axis".to_owned(),
+                            other.clone(),
+                            p.reason.clone(),
+                        ));
+                    }
+                } else if let (Some(ka), Some(kb)) = (
+                    promised_x_key_map.get(&p.first),
+                    promised_x_key_map.get(&p.second),
+                ) {
+                    if ka != kb {
+                        push_hard(&mut hard, at_nm, ka, kb, 0.0, p.reason.clone());
+                        push_hard(&mut hard, at_nm, kb, ka, 0.0, p.reason.clone());
+                        promised_equal_set.insert((ka.clone(), kb.clone()));
+                        promised_equal_set.insert((kb.clone(), ka.clone()));
+                    }
+                    child_promised_pairs.push((
+                        p.first.clone(),
+                        p.second.clone(),
+                        p.reason.clone(),
+                    ));
+                }
+            }
+        }
+        for k in promised_on_axis {
+            child_fixed_keys.insert(k);
+        }
+
+        // Row containment and sibling child separation.
+        for (rname, mut indices) in by_row {
+            indices.sort_by(|&a, &b| {
+                children[a].outline_nm[0]
+                    .cmp(&children[b].outline_nm[0])
+                    .then_with(|| children[a].instance.cmp(&children[b].instance))
+            });
+            let row_l = format!("row.{rname}:L");
+            let row_r = format!("row.{rname}:R");
+            for &idx in &indices {
+                let ch = &children[idx];
+                let cl = format!("child.{}:L", ch.instance);
+                let cr = format!("child.{}:R", ch.instance);
+                push_hard(
+                    &mut hard,
+                    at_nm,
+                    &row_l,
+                    &cl,
+                    0.0,
+                    format!("child `{}` inside row `{rname}` left end", ch.instance),
+                );
+                push_hard(
+                    &mut hard,
+                    at_nm,
+                    &cr,
+                    &row_r,
+                    0.0,
+                    format!("child `{}` inside row `{rname}` right end", ch.instance),
+                );
+                push_hard(
+                    &mut hard,
+                    at_nm,
+                    &cl,
+                    &cr,
+                    24.0,
+                    format!("child `{}` minimum readable width", ch.instance),
+                );
+            }
+            for pair in indices.windows(2) {
+                let prev = &children[pair[0]];
+                let next = &children[pair[1]];
+                let prev_r = format!("child.{}:R", prev.instance);
+                let next_l = format!("child.{}:L", next.instance);
+                let gap = if next.outline_nm[0] <= prev.outline_nm[2] {
+                    0.0
+                } else {
+                    CHILD_SIBLING_GAP
+                };
+                push_hard(
+                    &mut hard,
+                    at_nm,
+                    &prev_r,
+                    &next_l,
+                    gap,
+                    format!(
+                        "child `{}` left of sibling `{}` in row `{rname}`",
+                        prev.instance, next.instance
+                    ),
+                );
+            }
+        }
+
+        // Per-child feature containment, edge feature order, and disjoint
+        // support separation (while letting incidental equal coordinates stay
+        // unconstrained so they may separate cleanly).
+        for ch in *children {
+            let cl = format!("child.{}:L", ch.instance);
+            let cr = format!("child.{}:R", ch.instance);
+            let mut ordered: Vec<(f64, [i64; 4], String, String, bool)> = Vec::new();
+            for f in &ch.features {
+                let Some(pks) = child_feature_keys.get(&(ch.instance.clone(), f.id.clone())) else {
+                    continue;
+                };
+                for pk in pks {
+                    let pad_l = if f.on_left && !f.on_right {
+                        0.0
+                    } else {
+                        CHILD_EDGE_PAD
+                    };
+                    let pad_r = if f.on_right && !f.on_left {
+                        0.0
+                    } else {
+                        CHILD_EDGE_PAD
+                    };
+                    push_hard(
+                        &mut hard,
+                        at_nm,
+                        &cl,
+                        pk,
+                        pad_l,
+                        format!(
+                            "child `{}` feature `{}` inside left edge",
+                            ch.instance, f.id
+                        ),
+                    );
+                    push_hard(
+                        &mut hard,
+                        at_nm,
+                        pk,
+                        &cr,
+                        pad_r,
+                        format!(
+                            "child `{}` feature `{}` inside right edge",
+                            ch.instance, f.id
+                        ),
+                    );
+                }
+                if pks.len() == 1 {
+                    let est = if f.is_vertical_landmark {
+                        f.landmark_qnm.unwrap_or(0) as f64 / 4.0
+                    } else {
+                        (f.rect_nm[0] + f.rect_nm[2]) as f64 * 0.5
+                    };
+                    ordered.push((
+                        est,
+                        f.rect_nm,
+                        pks[0].clone(),
+                        f.id.clone(),
+                        f.is_vertical_landmark,
+                    ));
+                }
+            }
+            ordered.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.3.cmp(&b.3)));
+            for pair in ordered.windows(2) {
+                let (xa, ra, ref ka, ref ida, lm_a) = pair[0];
+                let (xb, rb, ref kb, ref idb, lm_b) = pair[1];
+                if ka == kb {
+                    continue;
+                }
+                if xb - xa > 2.0 {
+                    let disjoint_x = lm_a || lm_b || ra[2] <= rb[0];
+                    let gap = if disjoint_x { CHILD_FEATURE_GAP } else { 0.0 };
+                    push_hard(
+                        &mut hard,
+                        at_nm,
+                        ka,
+                        kb,
+                        gap,
+                        format!("child `{}` feature `{ida}` left of `{idb}`", ch.instance),
+                    );
+                } else if !promised_equal_set.contains(&(ka.clone(), kb.clone())) {
+                    // Incidental equal X without a parent promise: do NOT equate
+                    // `ka` and `kb`, allowing them to separate freely.
+                }
+            }
+        }
+    }
     // Every place that the layout fixes, which `order::place` keeps in the
     // order in which it stands.
     let fixed: BTreeSet<String> = fixed_x
         .keys()
         .chain(ends_nm.keys())
+        .chain(child_fixed_keys.iter())
         .map(String::as_str)
         .chain(contact_key_set.iter().copied())
         .filter(|k| at_nm.contains_key(*k))
@@ -373,6 +700,20 @@ pub(super) fn solve(
         log_x,
         cell_box,
         conflicts,
+        child_feature_keys,
+        child_promised_landmarks,
+        child_promised_pairs,
+        promised_x_key_map,
+    }
+}
+
+fn record_promised_landmark(key: &str, out: &mut BTreeMap<String, BTreeSet<String>>) {
+    if let Some(rest) = key.strip_prefix("child.")
+        && let Some((inst, lm)) = rest.split_once(":lm:")
+    {
+        out.entry(inst.to_owned())
+            .or_default()
+            .insert(lm.to_owned());
     }
 }
 
@@ -610,5 +951,237 @@ pub(super) fn assign_nodes_and_contacts(
             .unwrap_or(fallback_y);
         out.nodes.insert(name.to_owned(), (x, y));
     }
+
+    // Assemble solved LogicalChildLayout for each placed child interface
+    // boundary, guaranteeing attached wires land directly inside their site's
+    // logical geometry and recording any unpreserved geometric relation.
+    for ch in input.children {
+        let cl = x_of(&format!("child.{}:L", ch.instance));
+        let cr = x_of(&format!("child.{}:R", ch.instance));
+        let ly0 = y_in_row(&ch.row, ch.outline_nm[1] as f64);
+        let ly1 = y_in_row(&ch.row, ch.outline_nm[3] as f64);
+        let l_outline = [cl.min(cr), ly0.min(ly1), cl.max(cr), ly0.max(ly1)];
+
+        let mut feature_l_box: BTreeMap<String, [f64; 4]> = BTreeMap::new();
+        let mut v_landmark_lx: BTreeMap<String, f64> = BTreeMap::new();
+        let mut h_landmark_ly: BTreeMap<String, f64> = BTreeMap::new();
+        let mut site_features: Vec<(&super::ChildFeatureInput, [f64; 4])> = Vec::new();
+
+        for f in &ch.features {
+            if f.is_vertical_landmark {
+                let key = format!("child.{}:lm:{}", ch.instance, f.landmark);
+                let lx = x_of(&key);
+                v_landmark_lx.insert(f.landmark.clone(), lx);
+                feature_l_box.insert(f.id.clone(), [lx, l_outline[1], lx, l_outline[3]]);
+                continue;
+            }
+            if f.is_horizontal_landmark {
+                let py = f.landmark_qnm.unwrap_or(0) as f64 / 4.0;
+                let ly = y_in_row(&ch.row, py);
+                h_landmark_ly.insert(f.landmark.clone(), ly);
+                feature_l_box.insert(f.id.clone(), [l_outline[0], ly, l_outline[2], ly]);
+                continue;
+            }
+
+            // Site feature: compute Y from row Y anchors (or attached parent
+            // horizontal route Y) and X from attached parent route keys so a
+            // pin is never independently rescaled away from its attached wire.
+            let mut fy0 = y_in_row(&ch.row, f.rect_nm[1] as f64);
+            let mut fy1 = y_in_row(&ch.row, f.rect_nm[3] as f64);
+            let mut attached_node_ys: Vec<f64> = Vec::new();
+            let mut attached_node_xs: Vec<f64> = Vec::new();
+            for cname in &f.attached_contacts {
+                for (&nname, kind) in node_by_name {
+                    if let node::Kind::Pin(pin) = kind
+                        && pin.source == *cname
+                        && let Some(&(nx, ny)) = out.nodes.get(nname)
+                    {
+                        attached_node_xs.push(nx);
+                        attached_node_ys.push(ny);
+                    }
+                }
+            }
+            if !attached_node_ys.is_empty() {
+                let min_ny = attached_node_ys
+                    .iter()
+                    .copied()
+                    .fold(f64::INFINITY, f64::min);
+                let max_ny = attached_node_ys
+                    .iter()
+                    .copied()
+                    .fold(f64::NEG_INFINITY, f64::max);
+                fy0 = fy0.min(min_ny - 3.0);
+                fy1 = fy1.max(max_ny + 3.0);
+            }
+            if fy1 - fy0 < 5.0 {
+                let mid = (fy0 + fy1) * 0.5;
+                fy0 = mid - 2.5;
+                fy1 = mid + 2.5;
+            }
+            if f.spans_y {
+                fy0 = l_outline[1];
+                fy1 = l_outline[3];
+            }
+
+            let (fx0, fx1) = if f.spans_x {
+                (l_outline[0], l_outline[2])
+            } else if !attached_node_xs.is_empty() {
+                let min_nx = attached_node_xs
+                    .iter()
+                    .copied()
+                    .fold(f64::INFINITY, f64::min);
+                let max_nx = attached_node_xs
+                    .iter()
+                    .copied()
+                    .fold(f64::NEG_INFINITY, f64::max);
+                (min_nx - 3.5, max_nx + 3.5)
+            } else if let Some(pks) = x
+                .child_feature_keys
+                .get(&(ch.instance.clone(), f.id.clone()))
+                && !pks.is_empty()
+            {
+                let min_x = pks.iter().map(|k| x_of(k)).fold(f64::INFINITY, f64::min);
+                let max_x = pks
+                    .iter()
+                    .map(|k| x_of(k))
+                    .fold(f64::NEG_INFINITY, f64::max);
+                if f.on_left && !f.on_right {
+                    (l_outline[0], (max_x + 4.0).max(l_outline[0] + 6.0))
+                } else if f.on_right && !f.on_left {
+                    ((min_x - 4.0).min(l_outline[2] - 6.0), l_outline[2])
+                } else {
+                    (min_x - 3.5, max_x + 3.5)
+                }
+            } else {
+                let lx0 = map_x_in_row(&ch.row, f.rect_nm[0] as f64);
+                let lx1 = map_x_in_row(&ch.row, f.rect_nm[2] as f64);
+                if lx1 - lx0 >= 5.0 {
+                    (lx0, lx1)
+                } else {
+                    let mid = (lx0 + lx1) * 0.5;
+                    (mid - 3.0, mid + 3.0)
+                }
+            };
+            let lbox = [fx0.min(fx1), fy0.min(fy1), fx0.max(fx1), fy0.max(fy1)];
+            feature_l_box.insert(f.id.clone(), lbox);
+            site_features.push((f, lbox));
+        }
+
+        // Check whether Logical projection preserved all geometric relations:
+        // 1. Disjoint physical supports must never overlap into a false join.
+        // 2. Promised vertical axis coincidences must hold in solved X.
+        // 3. Any solver order conflict mentioning this instance triggers a
+        //    physical-scale detail indicator.
+        let mut unpreserved_relations: Vec<UnpreservedRelation> = Vec::new();
+        for i in 0..site_features.len() {
+            for j in (i + 1)..site_features.len() {
+                let (fa, la) = site_features[i];
+                let (fb, lb) = site_features[j];
+                if fa.port == fb.port && fa.site_key == fb.site_key {
+                    continue;
+                }
+                let phys_disjoint = fa.rect_nm[2] <= fb.rect_nm[0]
+                    || fb.rect_nm[2] <= fa.rect_nm[0]
+                    || fa.rect_nm[3] <= fb.rect_nm[1]
+                    || fb.rect_nm[3] <= fa.rect_nm[1];
+                let log_overlap = la[0] < lb[2] && la[2] > lb[0] && la[1] < lb[3] && la[3] > lb[1];
+                if phys_disjoint && log_overlap {
+                    let p_box = [
+                        fa.rect_nm[0].min(fb.rect_nm[0]) as f64,
+                        fa.rect_nm[1].min(fb.rect_nm[1]) as f64,
+                        fa.rect_nm[2].max(fb.rect_nm[2]) as f64,
+                        fa.rect_nm[3].max(fb.rect_nm[3]) as f64,
+                    ];
+                    let l_anchor = [
+                        (la[0] + la[2] + lb[0] + lb[2]) * 0.25,
+                        (la[1] + la[3] + lb[1] + lb[3]) * 0.25,
+                    ];
+                    unpreserved_relations.push(UnpreservedRelation {
+                        kind: "false_join_avoided".to_owned(),
+                        label: format!(
+                            "Disjoint supports `{}` and `{}` overlap in Logical projection; inspect at physical scale.",
+                            fa.id, fb.id
+                        ),
+                        p_box,
+                        l_anchor,
+                        feature_ids: vec![fa.id.clone(), fb.id.clone()],
+                    });
+                }
+            }
+        }
+        let child_prefix = format!("child.{}:", ch.instance);
+        for (a, b, reason) in &x.child_promised_pairs {
+            if !a.starts_with(&child_prefix) && !b.starts_with(&child_prefix) {
+                continue;
+            }
+            let xa = if a == "parent:axis" {
+                Some(0.0)
+            } else {
+                x.promised_x_key_map.get(a).map(|k| x_of(k))
+            };
+            let xb = if b == "parent:axis" {
+                Some(0.0)
+            } else {
+                x.promised_x_key_map.get(b).map(|k| x_of(k))
+            };
+            if let (Some(va), Some(vb)) = (xa, xb)
+                && (va - vb).abs() > 0.5
+            {
+                unpreserved_relations.push(UnpreservedRelation {
+                    kind: "collinearity_not_preserved".to_owned(),
+                    label: format!(
+                        "Promised alignment ({reason}) could not be kept collinear in Logical projection; inspect at physical scale."
+                    ),
+                    p_box: [
+                        ch.outline_nm[0] as f64,
+                        ch.outline_nm[1] as f64,
+                        ch.outline_nm[2] as f64,
+                        ch.outline_nm[3] as f64,
+                    ],
+                    l_anchor: [(va + vb) * 0.5, (l_outline[1] + l_outline[3]) * 0.5],
+                    feature_ids: vec![a.clone(), b.clone()],
+                });
+            }
+        }
+        if x.conflicts.iter().any(|c| c.contains(&ch.instance)) {
+            unpreserved_relations.push(UnpreservedRelation {
+                kind: "order_conflict".to_owned(),
+                label: format!(
+                    "Logical X order conflict involving `{}`; inspect boundary at physical scale.",
+                    ch.instance
+                ),
+                p_box: [
+                    ch.outline_nm[0] as f64,
+                    ch.outline_nm[1] as f64,
+                    ch.outline_nm[2] as f64,
+                    ch.outline_nm[3] as f64,
+                ],
+                l_anchor: [
+                    (l_outline[0] + l_outline[2]) * 0.5,
+                    (l_outline[1] + l_outline[3]) * 0.5,
+                ],
+                feature_ids: Vec::new(),
+            });
+        }
+
+        out.children.insert(
+            ch.instance.clone(),
+            LogicalChildLayout {
+                instance: ch.instance.clone(),
+                row: ch.row.clone(),
+                l_outline,
+                feature_l_box,
+                v_landmark_lx,
+                h_landmark_ly,
+                promised_coincident_landmarks: x
+                    .child_promised_landmarks
+                    .get(&ch.instance)
+                    .cloned()
+                    .unwrap_or_default(),
+                unpreserved_relations,
+            },
+        );
+    }
+
     (out, row_anchors)
 }

@@ -37,23 +37,33 @@ pub struct MaskInputs<'a> {
 /// Exact integer-nm cell transform (`cell.proto`, `Placement` / `SubcellScope`):
 /// mirror about the x axis if `mirror`, then rotate counterclockwise by
 /// `rotation` (0, 90, 180, or 270 degrees), then translate by `(x, y)`.
-#[derive(Debug, Clone, Copy)]
-pub(super) struct CellTransform {
-    x: i64,
-    y: i64,
-    rotation: i32,
-    mirror: bool,
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct CellTransform {
+    pub(crate) x: i64,
+    pub(crate) y: i64,
+    pub(crate) rotation: i32,
+    pub(crate) mirror: bool,
 }
 
 impl CellTransform {
-    pub(super) const IDENTITY: Self = Self {
+    pub(crate) const IDENTITY: Self = Self {
         x: 0,
         y: 0,
         rotation: 0,
         mirror: false,
     };
 
-    pub(super) fn linear(self, x: i64, y: i64) -> (i64, i64) {
+    #[must_use]
+    pub(crate) const fn new(x: i64, y: i64, rotation: i32, mirror: bool) -> Self {
+        Self {
+            x,
+            y,
+            rotation,
+            mirror,
+        }
+    }
+
+    pub(crate) fn linear(self, x: i64, y: i64) -> (i64, i64) {
         let y = if self.mirror { -y } else { y };
         match self.rotation.rem_euclid(360) {
             90 => (-y, x),
@@ -63,23 +73,23 @@ impl CellTransform {
         }
     }
 
-    pub(super) fn point(self, x: i64, y: i64) -> (i64, i64) {
+    pub(crate) fn point(self, x: i64, y: i64) -> (i64, i64) {
         let (rx, ry) = self.linear(x, y);
         (rx + self.x, ry + self.y)
     }
 
-    pub(super) fn rect(self, r: &cell_rust_proto::ledare::Rect) -> [f64; 4] {
-        let (ax, ay) = self.point(r.x0, r.y0);
-        let (bx, by) = self.point(r.x1, r.y1);
-        [
-            ax.min(bx) as f64,
-            ay.min(by) as f64,
-            ax.max(bx) as f64,
-            ay.max(by) as f64,
-        ]
+    pub(crate) fn rect_i64(self, r: [i64; 4]) -> [i64; 4] {
+        let (ax, ay) = self.point(r[0], r[1]);
+        let (bx, by) = self.point(r[2], r[3]);
+        [ax.min(bx), ay.min(by), ax.max(bx), ay.max(by)]
     }
 
-    pub(super) fn then(self, outer: Self) -> Self {
+    pub(crate) fn rect(self, r: &cell_rust_proto::ledare::Rect) -> [f64; 4] {
+        let [x0, y0, x1, y1] = self.rect_i64([r.x0, r.y0, r.x1, r.y1]);
+        [x0 as f64, y0 as f64, x1 as f64, y1 as f64]
+    }
+
+    pub(crate) fn then(self, outer: Self) -> Self {
         let image = |x: i64, y: i64| {
             let (ix, iy) = self.linear(x, y);
             outer.linear(ix, iy)
@@ -552,6 +562,7 @@ pub fn build_mask_scene(inputs: &MaskInputs<'_>) -> Result<Scene, String> {
         title: inputs.title.to_owned(),
         pdk: inputs.pdk_name.to_owned(),
         top_cell,
+        has_interface: false,
         has_logical: false,
         has_proportional: false,
         has_finished_mask: top_geom.is_some(),
@@ -561,6 +572,8 @@ pub fn build_mask_scene(inputs: &MaskInputs<'_>) -> Result<Scene, String> {
         cell_l: inputs.gds_extent_nm,
         cell_p: inputs.gds_extent_nm,
         palette,
+        interface: None,
+        child_boundaries: Vec::new(),
         frames: Vec::new(),
         row_groups: Vec::new(),
         axes: Vec::new(),

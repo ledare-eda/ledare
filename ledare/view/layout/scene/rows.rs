@@ -10,6 +10,7 @@ use placed_rust_proto::ledare::rows::contact;
 use placement_rust_proto::ledare::rows::declared_row;
 
 use super::SceneInput;
+use super::interface::{rect_i64_to_f64, transform_region_rects};
 use super::mask::passives::{passive_contact_rects, rects_enclose_f64};
 use super::mask::{rects_overlap_f64, rects_touch_f64};
 use super::netlist::NetlistData;
@@ -1279,34 +1280,105 @@ pub(super) fn build(ctx: &SceneInput<'_>, netlist: &mut NetlistData) -> SceneGeo
                         ]
                     };
                     let di = device_index.get(&inst_name).copied();
-                    let g = next_group;
-                    next_group += 1;
-                    morph_rects.push(MorphRect {
-                        layer: cell_l_layer,
-                        l: l_cbox,
-                        p: p_cbox,
-                        net: None,
-                        device: di,
-                        entity: Some(ent_idx),
-                        group: g,
-                        gds_key: None,
-                    });
-                    if let Some(di) = di {
-                        union_box(&mut dev_l_bounds, di, l_cbox);
-                        union_box(&mut dev_p_bounds, di, p_cbox);
+                    if let Some(rc_iface) = ctx.resolved_children_by_inst.get(inst_name.as_str()) {
+                        // Child interface boundary replaces the opaque `cell`
+                        // box: emit each transformed site's exact metal slabs
+                        // morphed from its solved Logical box to its placed
+                        // Proportional coordinates.
+                        let l_child = logical.children.get(&inst_name);
+                        let l_out = l_child.map(|c| c.l_outline).unwrap_or(l_cbox);
+                        let p_out = rect_i64_to_f64(rc_iface.prop_outline_nm);
+                        for cport in &rc_iface.interface.ports {
+                            let pnet = rc_iface
+                                .parent_net_by_port
+                                .get(&cport.name)
+                                .and_then(|n| net_index.get(n).copied());
+                            for site in &cport.sites {
+                                let Some(reg) = site.region.as_option() else {
+                                    continue;
+                                };
+                                let t_rects = transform_region_rects(reg, rc_iface.prop_xf);
+                                if t_rects.is_empty() {
+                                    continue;
+                                }
+                                let fid = rc_iface
+                                    .feature_ids_by_site
+                                    .get(&(cport.name.clone(), site.key.clone()))
+                                    .and_then(|v| v.first())
+                                    .cloned()
+                                    .unwrap_or_else(|| format!("site:{}:{}", cport.name, site.key));
+                                let l_site = l_child
+                                    .and_then(|c| c.feature_l_box.get(&fid).copied())
+                                    .unwrap_or(l_out);
+                                let li = layer_idx(&site.layer);
+                                let grp = pnet.map_or_else(
+                                    || {
+                                        let g = next_group;
+                                        next_group += 1;
+                                        g
+                                    },
+                                    |n| 10_000 + n,
+                                );
+                                for sr in t_rects {
+                                    morph_rects.push(MorphRect {
+                                        layer: li,
+                                        l: l_site,
+                                        p: rect_i64_to_f64(sr),
+                                        net: pnet,
+                                        device: di,
+                                        entity: Some(ent_idx),
+                                        group: grp,
+                                        gds_key: gds_key(&site.layer),
+                                    });
+                                }
+                            }
+                        }
+                        if let Some(di) = di {
+                            union_box(&mut dev_l_bounds, di, l_out);
+                            union_box(&mut dev_p_bounds, di, p_out);
+                        }
+                        labels.push(LabelItem {
+                            text: inst_name,
+                            kind: "device".to_owned(),
+                            l: [(l_out[0] + l_out[2]) * 0.5, (l_out[1] + l_out[3]) * 0.5],
+                            p: [(p_out[0] + p_out[2]) * 0.5, (p_out[1] + p_out[3]) * 0.5],
+                            color: "#e0e7ff".to_owned(),
+                            layer: Some(cell_l_layer),
+                            net: None,
+                            device: di,
+                            entity: Some(ent_idx),
+                            priority: 9,
+                        });
+                    } else {
+                        let g = next_group;
+                        next_group += 1;
+                        morph_rects.push(MorphRect {
+                            layer: cell_l_layer,
+                            l: l_cbox,
+                            p: p_cbox,
+                            net: None,
+                            device: di,
+                            entity: Some(ent_idx),
+                            group: g,
+                            gds_key: None,
+                        });
+                        if let Some(di) = di {
+                            union_box(&mut dev_l_bounds, di, l_cbox);
+                            union_box(&mut dev_p_bounds, di, p_cbox);
+                        }
+                        labels.push(LabelItem {
+                            text: inst_name,
+                            kind: "device".to_owned(),
+                            l: [(l_cbox[0] + l_cbox[2]) * 0.5, (l_cbox[1] + l_cbox[3]) * 0.5],
+                            p: [(p_cbox[0] + p_cbox[2]) * 0.5, (p_cbox[1] + p_cbox[3]) * 0.5],
+                            color: "#e0e7ff".to_owned(),
+                            layer: Some(cell_l_layer),
+                            net: None,
+                            device: di,
+                            entity: Some(ent_idx),
+                            priority: 9,
+                        });
                     }
-                    labels.push(LabelItem {
-                        text: inst_name,
-                        kind: "device".to_owned(),
-                        l: [(l_cbox[0] + l_cbox[2]) * 0.5, (l_cbox[1] + l_cbox[3]) * 0.5],
-                        p: [(p_cbox[0] + p_cbox[2]) * 0.5, (p_cbox[1] + p_cbox[3]) * 0.5],
-                        color: "#e0e7ff".to_owned(),
-                        layer: Some(cell_l_layer),
-                        net: None,
-                        device: di,
-                        entity: Some(ent_idx),
-                        priority: 9,
-                    });
                 }
             }
             RowKind::Unknown => {

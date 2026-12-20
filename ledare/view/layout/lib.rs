@@ -25,6 +25,7 @@ use expansion_rust_proto::ledare::stick::Expanded;
 use gds_view::PdkLayers;
 use gds_view::lyp;
 use lowering_rust_proto::ledare::lowering::Drawn;
+use physical_interface_rust_proto::ledare::{DrawingBindings, InterfaceReport, PhysicalInterface};
 use placed_rust_proto::ledare::rows::Rows;
 use placement_rust_proto::ledare::rows::Declarations;
 use statements_rust_proto::ledare::Statements;
@@ -47,6 +48,12 @@ pub struct Arguments {
     pub source: Option<PathBuf>,
     pub pdk_descriptor: Option<PathBuf>,
     pub layer_properties: Option<PathBuf>,
+    pub physical_interface: Option<PathBuf>,
+    pub drawing_bindings: Option<PathBuf>,
+    pub interface_report: Option<PathBuf>,
+    pub child_interfaces: Vec<(String, PathBuf)>,
+    pub private_subcell: Option<String>,
+    pub enclosing_wiring_check: Option<String>,
     pub title: Option<String>,
     pub pdk_name: Option<String>,
     pub probe_group: Option<String>,
@@ -65,6 +72,9 @@ pub const USAGE: &str = "usage: layout_view [--expanded=<expanded.binpb> --rows=
     [--svg-mode=logical|prop] [--lowered-rows=<rows.binpb>] [--drawn=<drawn.binpb>] \
     [--declarations=<declarations.binpb>] [--rows-statements=<statements.binpb>] \
     [--circuit=<circuit.binpb>] [--cells=<cells.binpb>] [--gds=<filled.gds>] \
+    [--physical-interface=<interface.binpb>] [--drawing-bindings=<bindings.binpb>] \
+    [--interface-report=<report.binpb>] [--child-interface=<name>|<interface.binpb>] \
+    [--private-subcell=<call>] [--enclosing-wiring-check=<ref>] \
     [--source=<diagram.stk>] [--pdk-descriptor=<pdk.binpb>] \
     [--layer-properties=<file.lyp>] [--title=<name>] [--pdk=<name>] \
     [--probe-group=<group>] [--fragment] [--id=<id>] [--height=<px>]";
@@ -88,6 +98,13 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Arguments, S
     let mut source = None;
     let mut pdk_descriptor = None;
     let mut layer_properties = None;
+    let mut physical_interface = None;
+    let mut drawing_bindings = None;
+    let mut interface_report = None;
+    let mut child_interfaces: Vec<(String, PathBuf)> = Vec::new();
+    let mut seen_children = std::collections::BTreeSet::new();
+    let mut private_subcell = None;
+    let mut enclosing_wiring_check = None;
     let mut title = None;
     let mut pdk_name = None;
     let mut probe_group = None;
@@ -125,6 +142,35 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Arguments, S
             pdk_descriptor = Some(PathBuf::from(v));
         } else if let Some(v) = arg.strip_prefix("--layer-properties=") {
             layer_properties = Some(PathBuf::from(v));
+        } else if let Some(v) = arg.strip_prefix("--physical-interface=") {
+            physical_interface = Some(PathBuf::from(v));
+        } else if let Some(v) = arg.strip_prefix("--drawing-bindings=") {
+            drawing_bindings = Some(PathBuf::from(v));
+        } else if let Some(v) = arg.strip_prefix("--interface-report=") {
+            interface_report = Some(PathBuf::from(v));
+        } else if let Some(v) = arg.strip_prefix("--child-interface=") {
+            let Some((name, path)) = v.split_once('|') else {
+                return Err(format!("--child-interface={v}: expected <name>|<path>"));
+            };
+            if name.is_empty() || path.is_empty() {
+                return Err(format!(
+                    "--child-interface={v}: both child name and path must be non-empty"
+                ));
+            }
+            if !seen_children.insert(name.to_owned()) {
+                return Err(format!("--child-interface={v}: duplicate child `{name}`"));
+            }
+            child_interfaces.push((name.to_owned(), PathBuf::from(path)));
+        } else if let Some(v) = arg.strip_prefix("--private-subcell=") {
+            if v.is_empty() {
+                return Err("--private-subcell=: call path must be non-empty".to_owned());
+            }
+            private_subcell = Some(v.to_owned());
+        } else if let Some(v) = arg.strip_prefix("--enclosing-wiring-check=") {
+            if v.is_empty() {
+                return Err("--enclosing-wiring-check=: reference must be non-empty".to_owned());
+            }
+            enclosing_wiring_check = Some(v.to_owned());
         } else if let Some(v) = arg.strip_prefix("--title=") {
             title = Some(v.to_owned());
         } else if let Some(v) = arg.strip_prefix("--pdk=") {
@@ -175,8 +221,15 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Arguments, S
         }
     } else if expanded.is_some() != rows.is_some() {
         return Err("--expanded and --rows must be given together".to_owned());
-    } else if expanded.is_none() && gds.is_none() {
-        return Err("missing --expanded/--rows or --gds".to_owned());
+    } else if expanded.is_none()
+        && gds.is_none()
+        && physical_interface.is_none()
+        && interface_report.is_none()
+    {
+        return Err(
+            "missing --expanded/--rows, --gds, --physical-interface, or --interface-report"
+                .to_owned(),
+        );
     }
 
     Ok(Arguments {
@@ -192,6 +245,12 @@ pub fn parse(arguments: impl IntoIterator<Item = String>) -> Result<Arguments, S
         source,
         pdk_descriptor,
         layer_properties,
+        physical_interface,
+        drawing_bindings,
+        interface_report,
+        child_interfaces,
+        private_subcell,
+        enclosing_wiring_check,
         title,
         pdk_name,
         probe_group,
@@ -231,6 +290,12 @@ pub struct RawInputs<'a> {
     pub source_text: Option<&'a str>,
     pub pdk_descriptor: Option<&'a [u8]>,
     pub layer_properties: Option<&'a str>,
+    pub physical_interface: Option<&'a [u8]>,
+    pub drawing_bindings: Option<&'a [u8]>,
+    pub interface_report: Option<&'a [u8]>,
+    pub child_interfaces: &'a [(&'a str, &'a [u8])],
+    pub private_subcell: Option<&'a str>,
+    pub enclosing_wiring_check: Option<&'a str>,
 }
 
 /// All rendered artifacts produced from one [`RawInputs`] invocation.
@@ -266,6 +331,39 @@ pub fn render_all(
         .map(lyp::read)
         .transpose()
         .map_err(|e| format!("layer properties: {e}"))?;
+    let physical_interface = raw
+        .physical_interface
+        .map(|b| {
+            build_decode::decode::<PhysicalInterface>(b)
+                .map_err(|e| format!("physical interface proto: {e:?}"))
+        })
+        .transpose()?;
+    let drawing_bindings = raw
+        .drawing_bindings
+        .map(|b| {
+            build_decode::decode::<DrawingBindings>(b)
+                .map_err(|e| format!("drawing bindings proto: {e:?}"))
+        })
+        .transpose()?;
+    let interface_report = raw
+        .interface_report
+        .map(|b| {
+            build_decode::decode::<InterfaceReport>(b)
+                .map_err(|e| format!("interface report proto: {e:?}"))
+        })
+        .transpose()?;
+    let mut child_interfaces: BTreeMap<String, PhysicalInterface> = BTreeMap::new();
+    for &(name, bytes) in raw.child_interfaces {
+        if name.is_empty() {
+            return Err("child interface name must be non-empty".to_owned());
+        }
+        if child_interfaces.contains_key(name) {
+            return Err(format!("duplicate child interface `{name}`"));
+        }
+        let decoded = build_decode::decode::<PhysicalInterface>(bytes)
+            .map_err(|e| format!("child interface `{name}` proto: {e:?}"))?;
+        child_interfaces.insert(name.to_owned(), decoded);
+    }
 
     // Optional filled GDS for Mask mode (or required for Mask-only mode),
     // reusing `gds_view`'s exact data and JSON representation.
@@ -360,11 +458,32 @@ pub fn render_all(
             source_text: raw.source_text,
             pdk_layers: pdk_layers.as_ref(),
             layer_properties: properties.as_ref(),
+            physical_interface: physical_interface.as_ref(),
+            drawing_bindings: drawing_bindings.as_ref(),
+            interface_report: interface_report.as_ref(),
+            child_interfaces: (!child_interfaces.is_empty()).then_some(&child_interfaces),
+            private_subcell: raw.private_subcell,
+            enclosing_wiring_check: raw.enclosing_wiring_check,
+        })?
+    } else if !raw.mask_only
+        && mask_extent_nm.is_none()
+        && (physical_interface.is_some() || interface_report.is_some())
+    {
+        scene::build_interface_only_scene(&scene::InterfaceOnlyInputs {
+            title: raw.title,
+            pdk_name: raw.pdk_name,
+            physical_interface: physical_interface.as_ref(),
+            drawing_bindings: drawing_bindings.as_ref(),
+            interface_report: interface_report.as_ref(),
+            private_subcell: raw.private_subcell,
+            enclosing_wiring_check: raw.enclosing_wiring_check,
+            pdk_layers: pdk_layers.as_ref(),
+            layer_properties: properties.as_ref(),
         })?
     } else {
         let gds_extent_nm =
             mask_extent_nm.ok_or_else(|| "missing --gds for mask-only view".to_owned())?;
-        scene::build_mask_scene(&scene::MaskInputs {
+        let mut mask_scene = scene::build_mask_scene(&scene::MaskInputs {
             title: raw.title,
             pdk_name: raw.pdk_name,
             gds_extent_nm,
@@ -372,7 +491,23 @@ pub fn render_all(
             cells: cells.as_ref(),
             pdk_layers: pdk_layers.as_ref(),
             layer_properties: properties.as_ref(),
-        })?
+        })?;
+        if !raw.mask_only && (physical_interface.is_some() || interface_report.is_some()) {
+            mask_scene.interface = Some(scene::build_interface_scene(
+                &scene::InterfaceBuildOptions {
+                    interface: physical_interface.as_ref(),
+                    drawing_bindings: drawing_bindings.as_ref(),
+                    report: interface_report.as_ref(),
+                    occurrence_path: raw.private_subcell.unwrap_or(""),
+                    is_private_subcell: raw.private_subcell.is_some(),
+                    enclosing_wiring_check: raw.enclosing_wiring_check,
+                    title_fallback: raw.title,
+                    pdk_fallback: raw.pdk_name,
+                },
+            ));
+            mask_scene.has_interface = true;
+        }
+        mask_scene
     };
 
     if built.top_cell.is_empty()
@@ -390,7 +525,7 @@ pub fn render_all(
             parts.push(group.as_bytes());
         }
         let digest = gds_view::html::digest(&parts);
-        if built.has_logical {
+        if built.has_logical || (built.has_interface && mask_json.is_none()) {
             html::default_id(path_hint, &digest)
         } else {
             gds_view::html::default_id(path_hint, &digest)
@@ -398,7 +533,11 @@ pub fn render_all(
     });
     let probe_group = if let Some(explicit) = raw.probe_group {
         explicit.to_owned()
-    } else if built.has_logical || !built.devices.is_empty() || !built.nets.is_empty() {
+    } else if built.has_logical
+        || built.has_interface
+        || !built.devices.is_empty()
+        || !built.nets.is_empty()
+    {
         view_common::html::probe_group(&built.title, &built.pdk)
     } else {
         String::new()
@@ -414,7 +553,7 @@ pub fn render_all(
         frag
     } else {
         let page_title = if raw.title.is_empty() {
-            if built.has_logical {
+            if built.has_logical || built.has_interface {
                 "Layout view"
             } else {
                 "GDS view"
@@ -507,6 +646,92 @@ mod tests {
             parse([
                 "--expanded=a.binpb".to_owned(),
                 "--output=out.html".to_owned()
+            ])
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn parse_supports_physical_interface_child_interfaces_and_declaration_only() {
+        let full = parse([
+            "--expanded=a.binpb".to_owned(),
+            "--rows=b.binpb".to_owned(),
+            "--physical-interface=iface.binpb".to_owned(),
+            "--drawing-bindings=bind.binpb".to_owned(),
+            "--interface-report=rep.binpb".to_owned(),
+            "--child-interface=X1|x1_iface.binpb".to_owned(),
+            "--child-interface=X2|x2_iface.binpb".to_owned(),
+            "--private-subcell=sub_call".to_owned(),
+            "--enclosing-wiring-check=//top:check".to_owned(),
+            "--output=out.html".to_owned(),
+        ])
+        .expect("interface flags parse");
+        assert_eq!(
+            full.physical_interface.as_deref(),
+            Some(Path::new("iface.binpb"))
+        );
+        assert_eq!(
+            full.drawing_bindings.as_deref(),
+            Some(Path::new("bind.binpb"))
+        );
+        assert_eq!(
+            full.interface_report.as_deref(),
+            Some(Path::new("rep.binpb"))
+        );
+        assert_eq!(
+            full.child_interfaces,
+            vec![
+                ("X1".to_owned(), Path::new("x1_iface.binpb").to_path_buf()),
+                ("X2".to_owned(), Path::new("x2_iface.binpb").to_path_buf()),
+            ]
+        );
+        assert_eq!(full.private_subcell.as_deref(), Some("sub_call"));
+        assert_eq!(full.enclosing_wiring_check.as_deref(), Some("//top:check"));
+
+        // Standalone Interface-only (no expanded/rows/gds).
+        let iface_only = parse([
+            "--physical-interface=iface.binpb".to_owned(),
+            "--output=out.html".to_owned(),
+        ])
+        .expect("standalone interface-only parses");
+        assert!(iface_only.expanded.is_none());
+        assert!(iface_only.gds.is_none());
+
+        // Failed-drawing declaration-only fallback (report alone).
+        let report_only = parse([
+            "--interface-report=rep.binpb".to_owned(),
+            "--output=out.html".to_owned(),
+        ])
+        .expect("report-only declaration fallback parses");
+        assert!(report_only.physical_interface.is_none());
+        assert_eq!(
+            report_only.interface_report.as_deref(),
+            Some(Path::new("rep.binpb"))
+        );
+
+        // Reject malformed or duplicate `--child-interface`.
+        assert!(
+            parse([
+                "--physical-interface=iface.binpb".to_owned(),
+                "--child-interface=missing_pipe".to_owned(),
+                "--output=out.html".to_owned(),
+            ])
+            .is_err()
+        );
+        assert!(
+            parse([
+                "--physical-interface=iface.binpb".to_owned(),
+                "--child-interface=|empty_name.binpb".to_owned(),
+                "--output=out.html".to_owned(),
+            ])
+            .is_err()
+        );
+        assert!(
+            parse([
+                "--physical-interface=iface.binpb".to_owned(),
+                "--child-interface=X1|a.binpb".to_owned(),
+                "--child-interface=X1|b.binpb".to_owned(),
+                "--output=out.html".to_owned(),
             ])
             .is_err()
         );

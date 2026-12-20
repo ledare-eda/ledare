@@ -8,20 +8,46 @@ use std::collections::BTreeMap;
 
 use super::tracks::TracksData;
 use super::{
-    CHANNEL_GAP, CHANNEL_GAP_DENSE, GROUP_PAD, GROUP_TOP_PAD, PlaceInput, ROW_H_CAP_SINGLE,
-    ROW_H_CAP_UNIT, ROW_H_CELL_BOT, ROW_H_CELL_TOP, ROW_H_DIODE, ROW_H_MOS, ROW_H_MOS_DENSE,
-    ROW_H_RES, ROW_H_TAP, RowKind, SOLO_H, TRACK_H, TRACK_H_DENSE, TRACK_OWNED_H,
-    TRACK_OWNED_H_DENSE,
+    CHANNEL_GAP, CHANNEL_GAP_DENSE, CHILD_EDGE_PAD, CHILD_FEATURE_GAP_Y, GROUP_PAD, GROUP_TOP_PAD,
+    PlaceInput, ROW_H_CAP_SINGLE, ROW_H_CAP_UNIT, ROW_H_CELL_BOT, ROW_H_CELL_TOP, ROW_H_DIODE,
+    ROW_H_MOS, ROW_H_MOS_DENSE, ROW_H_RES, ROW_H_TAP, RowKind, SOLO_H, TRACK_H, TRACK_H_DENSE,
+    TRACK_OWNED_H, TRACK_OWNED_H_DENSE,
 };
 
 pub(super) struct YPlacement {
     pub(super) band_y: BTreeMap<String, (f64, f64)>,
     pub(super) row_group_y: BTreeMap<String, (f64, f64)>,
     pub(super) frame_y_bounds: BTreeMap<String, (f64, f64)>,
+    /// Ordered monotone `(phys_y_nm, logical_y)` anchors for instance rows with
+    /// child interface boundaries, preserving edge feature order and minimum
+    /// vertical label spacing while equating shared horizontal attachments.
+    pub(super) row_y_anchors: BTreeMap<String, Vec<(f64, f64)>>,
 }
 
 impl YPlacement {
     pub(super) fn y_in_row(&self, input: &PlaceInput<'_>, rname: &str, y_nm: f64) -> f64 {
+        if let Some(anc) = self.row_y_anchors.get(rname)
+            && !anc.is_empty()
+        {
+            if y_nm <= anc[0].0 {
+                return anc[0].1;
+            }
+            let last = anc.len() - 1;
+            if y_nm >= anc[last].0 {
+                return anc[last].1;
+            }
+            for pair in anc.windows(2) {
+                if pair[0].0 <= y_nm && y_nm <= pair[1].0 {
+                    let u = if pair[1].0 > pair[0].0 {
+                        (y_nm - pair[0].0) / (pair[1].0 - pair[0].0)
+                    } else {
+                        0.5
+                    };
+                    return pair[0].1 + u * (pair[1].1 - pair[0].1);
+                }
+            }
+            return anc[last].1;
+        }
         let (y0, y1) = self.band_y.get(rname).copied().unwrap_or((0.0, 40.0));
         let env = input
             .row_env_nm
@@ -42,8 +68,55 @@ pub(super) fn solve(input: &PlaceInput<'_>, tracks: &TracksData) -> YPlacement {
         multi_frame,
         frame_order,
         row_env_nm,
+        children,
         ..
     } = input;
+
+    // Collect distinct physical Y levels per instance row that carries child
+    // interface boundaries so row heights expand cleanly when needed and every
+    // edge feature / horizontal landmark / pin-anchored track keeps monotone
+    // order with readable vertical spacing.
+    let mut row_child_y_levels: BTreeMap<String, Vec<f64>> = BTreeMap::new();
+    for ch in *children {
+        let levels = row_child_y_levels.entry(ch.row.clone()).or_default();
+        levels.push(ch.outline_nm[1] as f64);
+        levels.push(ch.outline_nm[3] as f64);
+        for f in &ch.features {
+            if f.is_vertical_landmark {
+                continue;
+            }
+            if f.is_horizontal_landmark
+                && let Some(qnm) = f.landmark_qnm
+            {
+                levels.push(qnm as f64 / 4.0);
+            } else {
+                levels.push((f.rect_nm[1] + f.rect_nm[3]) as f64 * 0.5);
+            }
+        }
+    }
+    for (rname, y_nm) in tracks.pin_anchored_track.values() {
+        if let Some(levels) = row_child_y_levels.get_mut(rname) {
+            levels.push(*y_nm);
+        }
+    }
+    let mut row_min_child_h: BTreeMap<String, f64> = BTreeMap::new();
+    for (rname, levels) in &mut row_child_y_levels {
+        if let Some(env) = row_env_nm.get(rname) {
+            levels.push(env[1] as f64);
+            levels.push(env[3] as f64);
+        }
+        levels.sort_by(f64::total_cmp);
+        let mut dedup: Vec<f64> = Vec::with_capacity(levels.len());
+        for &y in levels.iter() {
+            if dedup.last().is_none_or(|&prev| y - prev > 2.0) {
+                dedup.push(y);
+            }
+        }
+        let interior = dedup.len().saturating_sub(2);
+        let needed = (interior as f64) * CHILD_FEATURE_GAP_Y + 2.0 * CHILD_EDGE_PAD + 16.0;
+        row_min_child_h.insert(rname.clone(), needed);
+        *levels = dedup;
+    }
     let multi_frame = *multi_frame;
     let TracksData {
         owned_by,
@@ -134,11 +207,15 @@ pub(super) fn solve(input: &PlaceInput<'_>, tracks: &TracksData) -> YPlacement {
                     RowKind::Resistors => ROW_H_RES,
                     RowKind::Diodes => ROW_H_DIODE,
                     RowKind::Instances => {
-                        if idx == 0 {
+                        let base = if idx == 0 {
                             ROW_H_CELL_TOP
                         } else {
                             ROW_H_CELL_BOT
-                        }
+                        };
+                        row_min_child_h
+                            .get(name)
+                            .copied()
+                            .map_or(base, |need| base.max(need))
                     }
                     RowKind::Transistors => {
                         if multi_frame && dense_y {
@@ -221,20 +298,53 @@ pub(super) fn solve(input: &PlaceInput<'_>, tracks: &TracksData) -> YPlacement {
         }
     }
 
-    for (tname, (rname, y_nm)) in pin_anchored_track {
-        let (y0, y1) = band_y.get(rname).copied().unwrap_or((0.0, 40.0));
-        let env = row_env_nm.get(rname).copied().unwrap_or([0, 0, 1000, 1000]);
-        let cy = if env[3] > env[1] {
-            y0 + ((*y_nm - env[1] as f64) / (env[3] - env[1]) as f64) * (y1 - y0)
-        } else {
-            (y0 + y1) * 0.5
+    // Build monotone piecewise-linear Y anchors for instance rows with child
+    // boundaries so every distinct Y feature level keeps at least
+    // `CHILD_FEATURE_GAP_Y` spacing and shares exact Y with `pin_anchored_track`.
+    let mut row_y_anchors: BTreeMap<String, Vec<(f64, f64)>> = BTreeMap::new();
+    for (rname, levels) in &row_child_y_levels {
+        let Some(&(ry0, ry1)) = band_y.get(rname) else {
+            continue;
         };
-        band_y.insert(tname.clone(), (cy - 4.0, cy + 4.0));
+        if levels.len() < 2 {
+            continue;
+        }
+        let n = levels.len();
+        let min_y = levels[0];
+        let max_y = levels[n - 1];
+        let phys_span = (max_y - min_y).max(1.0);
+        let log_span = (ry1 - ry0).max(1.0);
+        // Blend proportional position with uniform minimum spacing so distinct
+        // levels never collapse while preserving visual proportions.
+        let mut ys: Vec<f64> = Vec::with_capacity(n);
+        let step_floor = (log_span / (n - 1) as f64).clamp(1.0, CHILD_FEATURE_GAP_Y);
+        for (i, &py) in levels.iter().enumerate() {
+            let prop_y = ry0 + ((py - min_y) / phys_span) * log_span;
+            let ly = if i == 0 {
+                ry0
+            } else if i + 1 == n {
+                ry1
+            } else {
+                let lo_cap = ys[i - 1] + step_floor;
+                let hi_cap = ry1 - ((n - 1 - i) as f64) * step_floor;
+                prop_y.clamp(lo_cap, hi_cap.max(lo_cap))
+            };
+            ys.push(ly);
+        }
+        row_y_anchors.insert(rname.clone(), levels.iter().copied().zip(ys).collect());
     }
 
-    YPlacement {
+    let mut placement = YPlacement {
         band_y,
         row_group_y,
         frame_y_bounds,
+        row_y_anchors,
+    };
+
+    for (tname, (rname, y_nm)) in pin_anchored_track {
+        let cy = placement.y_in_row(input, rname, *y_nm);
+        placement.band_y.insert(tname.clone(), (cy - 4.0, cy + 4.0));
     }
+
+    placement
 }

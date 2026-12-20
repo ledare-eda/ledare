@@ -264,6 +264,7 @@ export function decode(raw) {
     layer.empty = !usedLayers.has(idx);
     if (layer.empty) layer.visible = false;
   });
+  const hasInterface = Boolean(raw.hasInterface);
   const hasLogical = raw.hasLogical !== false;
   const hasProp = Boolean(raw.hasProp);
   const hasMaskGeometry =
@@ -284,6 +285,7 @@ export function decode(raw) {
     title: raw.title || "",
     pdk: raw.pdk || "",
     topCell,
+    hasInterface,
     hasLogical,
     hasProp,
     hasMaskGeometry,
@@ -297,6 +299,8 @@ export function decode(raw) {
     layerIndices,
     stipples: raw.stipples || [],
     groups: raw.groups || [],
+    interface: raw.interface || null,
+    childBoundaries: raw.childBoundaries || [],
     frames: raw.frames || [],
     rowGroups: raw.rowGroups || [],
     axes: raw.axes || [],
