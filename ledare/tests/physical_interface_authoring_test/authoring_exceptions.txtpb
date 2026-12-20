@@ -64,6 +64,10 @@ target: "buf_adj_stick"
 target: "buf_adj_script"
 target: "union_unbridged_stick"
 target: "union_unbridged_script"
+target: "nonrect_child"
+target: "nonrect_parent_stick"
+target: "nonrect_parent_script"
+target: "nonrect_mirror_stick"
 
 unchecked {
   check: "electromigration"
@@ -294,6 +298,15 @@ guideline_decline {
   pdk: "gf180mcuD"
   target: "inv_rail_script"
   why: "dedicated top and bottom supply tap rails keep the rail-abutment fixture abuttable left and right"
+  item { name: "MN" }
+  item { name: "MP" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "nonrect_child"
+  why: "dedicated top and bottom supply tap rails keep the nonrectangular cell abuttable left and right"
   item { name: "MN" }
   item { name: "MP" }
 }

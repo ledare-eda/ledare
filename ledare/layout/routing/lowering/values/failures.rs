@@ -291,6 +291,7 @@ pub struct OpenChoices {
     pub frame_sides: i64,
     pub same_metal: i64,
     pub latch_up_steps: i64,
+    pub site_rects: i64,
 }
 
 /// The pairs of `pairs`, each the kinds of its two items with how many

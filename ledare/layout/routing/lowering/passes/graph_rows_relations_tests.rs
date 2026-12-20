@@ -333,6 +333,7 @@ fn the_correspondences_reflect_their_pairs_and_refuse_what_cant() {
                 &r.graph,
                 &nodes_of(&r),
                 &terminals_of(&r),
+                &Ordered::new(),
                 &ordered(vec![("pa".to_string(), "$row.upper".to_string())]),
                 &ordered(vec![("pb".to_string(), "$frame.left".to_string())]),
                 &ordered(vec![
@@ -5390,6 +5391,7 @@ fn overhung_images(
         &Ordered::new(),
         &Ordered::new(),
         &Ordered::new(),
+        &Ordered::new(),
         &overhangs,
     )
     .map_err(|e| failure(&e))?;
@@ -5596,6 +5598,151 @@ fn a_landing_on_its_via_s_top_stands_on_a_track_of_that_layer() {
         .collect();
     let of = |a: &str, b: &str| ((a.to_string(), b.to_string()), vec!["m2".to_string()]);
     assert_eq!(joined, [of("L", "va"), of("M", "va"), of("L", "M")]);
+}
+
+#[test]
+fn correspondences_compare_exact_nonrectangular_site_regions() {
+    use graph::correspondence::Transform;
+
+    let mut m = first("gf180mcuD");
+    let g = graph_of(&mut m);
+    g.nodes.clear();
+    g.segments.clear();
+    g.correspondences.clear();
+    let pin_node = |name: &str, source: &str| Node {
+        kind: Some(Kind::Pin(Box::new(graph::Pin {
+            name: name.into(),
+            source: source.into(),
+            native_area: buffa::EnumValue::from(graph::pin::NativeArea::OFF),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    g.nodes.push(pin_node("pl", "pl"));
+    g.nodes.push(pin_node("pr", "pr"));
+    g.nodes.push(Node {
+        kind: Some(Kind::Via(Box::new(graph::Via {
+            name: "vl".into(),
+            bottom: "m3".into(),
+            top: "m4".into(),
+            at: Some("pl".into()),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    g.nodes.push(Node {
+        kind: Some(Kind::Via(Box::new(graph::Via {
+            name: "vr".into(),
+            bottom: "m3".into(),
+            top: "m4".into(),
+            at: Some("pr".into()),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    g.correspondences.push(graph::Correspondence {
+        name: "u_mirror".into(),
+        transform: buffa::EnumValue::from(Transform::MIRROR_X),
+        about: buffa::MessageField::some(graph::Pair {
+            first: "pl".into(),
+            second: "pr".into(),
+            ..Default::default()
+        }),
+        pairs: vec![graph::Pair {
+            first: "vl".into(),
+            second: "vr".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    let r = request(&m);
+    let nodes = nodes_of(&r);
+    let mut terminals = Ordered::new();
+    terminals.insert(
+        "pl".into(),
+        shapes::Shape::new("m3", geometry::Rect::new(-1500, 0, -500, 500), "a"),
+    );
+    terminals.insert(
+        "pr".into(),
+        shapes::Shape::new("m3", geometry::Rect::new(500, 0, 1500, 500), "b"),
+    );
+
+    // Left: inverted U on [-1500, -500] × [0, 500].
+    let u_left = physical_interface::Region::from_rects([
+        geometry::Rect::new(-1500, 0, -1400, 500),
+        geometry::Rect::new(-600, 0, -500, 500),
+        geometry::Rect::new(-1500, 400, -500, 500),
+    ])
+    .expect("u_left");
+    // Right equivalent U built with a split crossbar.
+    let u_right_split = physical_interface::Region::from_rects([
+        geometry::Rect::new(500, 0, 600, 500),
+        geometry::Rect::new(1400, 0, 1500, 500),
+        geometry::Rect::new(500, 400, 950, 500),
+        geometry::Rect::new(950, 400, 1500, 500),
+    ])
+    .expect("u_right_split");
+    // Right missing-leg L-shape with the exact same bounding box [500, 1500] × [0, 500].
+    let l_right_missing = physical_interface::Region::from_rects([
+        geometry::Rect::new(500, 0, 600, 500),
+        geometry::Rect::new(500, 400, 1500, 500),
+    ])
+    .expect("l_right_missing");
+
+    let make_sites = |right: physical_interface::Region| {
+        let mut sites = Ordered::new();
+        sites.insert(
+            "pl".into(),
+            lowered_rows::SiteInfo {
+                instance: "XL".into(),
+                port: "a".into(),
+                site_key: "u".into(),
+                region: u_left.clone(),
+            },
+        );
+        sites.insert(
+            "pr".into(),
+            lowered_rows::SiteInfo {
+                instance: "XR".into(),
+                port: "b".into(),
+                site_key: "u".into(),
+                region: right,
+            },
+        );
+        sites
+    };
+
+    let mut cs_ok = constraints(&[]);
+    correspondences(
+        &mut cs_ok,
+        &r.graph,
+        &nodes,
+        &terminals,
+        &make_sites(u_right_split),
+        &Ordered::new(),
+        &Ordered::new(),
+        &Ordered::new(),
+        &[],
+    )
+    .expect("split-crossbar U mirror must pass");
+
+    let mut cs_bad = constraints(&[]);
+    let err = correspondences(
+        &mut cs_bad,
+        &r.graph,
+        &nodes,
+        &terminals,
+        &make_sites(l_right_missing),
+        &Ordered::new(),
+        &Ordered::new(),
+        &Ordered::new(),
+        &[],
+    )
+    .expect_err("missing-leg L with identical bbox must be refused");
+    assert!(
+        matches!(err, Error::Layout(ref msg) if msg.contains("exact site regions")),
+        "unexpected error: {err:?}"
+    );
 }
 
 type Pair_ = (String, String);

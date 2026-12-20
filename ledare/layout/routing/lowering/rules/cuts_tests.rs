@@ -393,6 +393,7 @@ fn contact_input(lines: &[Vec<String>]) -> ContactInput {
         spaced,
         shields,
         windows: Ordered::new(),
+        pin_regions: Ordered::new(),
     }
 }
 
@@ -408,6 +409,7 @@ struct ContactInput {
     spaced: Option<Asked>,
     shields: Vec<Shielded>,
     windows: Ordered<String, Shape>,
+    pin_regions: Ordered<String, physical_interface::Region>,
 }
 
 impl ContactInput {
@@ -423,6 +425,7 @@ impl ContactInput {
             self.spaced.as_ref(),
             &self.shields,
             &self.windows,
+            &self.pin_regions,
         )
     }
 
@@ -886,7 +889,7 @@ fn matched_head_and_row_contacts_enclose_the_cut_and_refuse_a_short_head() {
                 no_cuts: Vec::new(),
                 kind: lowered_rows::Kind::Terminal,
                 up: None,
-                checked_site: false,
+                checked_site: None,
                 continuable: None,
             });
             native.pins.insert("head".into(), head.clone());
@@ -970,7 +973,7 @@ fn strap_branches_and_a_joined_rail_receive_matched_pads_on_their_lowest_metal()
                     no_cuts: Vec::new(),
                     kind: lowered_rows::Kind::Terminal,
                     up: None,
-                    checked_site: false,
+                    checked_site: None,
                     continuable: None,
                 });
                 native.pins.insert(name.into(), shape);
@@ -1468,4 +1471,208 @@ fn matched_vias_walks_same_layer_through_a_top_landing_and_copper_group() {
         !around.contains_key("v_top") && !around.contains_key("v_m1"),
         "must not leak matched enclosure across cuts to m1: {around:?}"
     );
+}
+
+#[test]
+fn nonrectangular_l_and_u_sites_clip_cuts_to_exact_region_both_pdks() {
+    for (pdk, layer, cut_layer, top_layer) in [
+        ("gf180mcuD", "m3", "via3", "m4"),
+        ("sky130A", "m3", "via3", "m4"),
+    ] {
+        let mut c = input(&format!("pdk {pdk}\nvia v {layer} {top_layer} g"));
+        let cut = c
+            .tech
+            .pdk()
+            .layout
+            .cuts
+            .iter()
+            .find(|k| k.name == cut_layer)
+            .expect("via3 rule");
+        let size = cut.size_nm;
+        let enc = sides_and_ends(&c.tech, layer, cut_layer).expect("enclosure");
+        let e_max = enc.0.max(enc.1);
+        let grid = c.tech.grid();
+        let snap = |v: i64| ((v + grid - 1) / grid) * grid;
+        let arm = snap(size + 2 * e_max + 200);
+        let long_span = snap(arm + 2 * (size + cut.space_nm) + 400);
+
+        // L-shaped site on `layer`: horizontal bottom arm [0, long_span] × [0, arm]
+        // plus vertical left arm [0, arm] × [0, long_span]. Empty corner: (arm, long_span] × (arm, long_span].
+        let l_region = physical_interface::Region::from_rects([
+            Rect::new(0, 0, long_span, arm),
+            Rect::new(0, 0, arm, long_span),
+        ])
+        .expect("valid L-shape");
+        assert!(!l_region.is_rectangle());
+        let l_bounds = l_region.bounds().expect("bounds");
+
+        // Place initial single cut inside the horizontal arm (near left corner)
+        // with wide parent top metal covering the ENTIRE bounding box (including
+        // the empty upper-right corner!), and child metal covering the whole bbox
+        // to prove clipping uses exact `site_region`, NOT just `base` or `window.rect`.
+        let cx = snap(e_max + 50);
+        let cy = snap(e_max + 50);
+        let one_cut = Rect::new(cx, cy, cx + size, cy + size);
+        c.footprints = vec![
+            fixed("v", cut_layer, "g", one_cut),
+            fixed(
+                "v",
+                layer,
+                "g",
+                one_cut.grown(e_max, e_max).expect("low pad"),
+            ),
+            fixed("v", top_layer, "g", l_bounds),
+        ];
+        // Child base metal covers the whole bounding box, while the exported site
+        // is strictly the L-shape.
+        c.base = vec![Shape::new(layer, l_bounds, "g")];
+        c.windows
+            .insert("v".to_string(), Shape::new(layer, l_bounds, "g"));
+        c.pin_regions.insert("v".to_string(), l_region.clone());
+
+        let out = c.draw().expect("clipped L-shape cuts");
+        let cuts = c.cuts(&out, "v", cut_layer);
+        assert!(
+            cuts.len() >= 2,
+            "{pdk}: L-shape arms should hold at least 2 cuts, got {cuts:?}"
+        );
+        for placed in &cuts {
+            assert!(
+                l_region.contains_rect(placed),
+                "{pdk}: cut {placed:?} exited exact L-shape region"
+            );
+            let enclosed_ok = [(enc.0, enc.1), (enc.1, enc.0)]
+                .into_iter()
+                .any(|(ex, ey)| {
+                    placed
+                        .grown(ex, ey)
+                        .is_ok_and(|r| l_region.contains_rect(&r))
+                });
+            assert!(
+                enclosed_ok,
+                "{pdk}: cut {placed:?} lacks valid enclosure inside exact L-shape"
+            );
+        }
+
+        // Inverted-U site with an empty bottom cavity: verify no filled cut or its
+        // enclosure ever enters the cavity.
+        let u_w = snap(2 * arm + 800);
+        let u_h = snap(arm + 800);
+        let u_region = physical_interface::Region::from_rects([
+            Rect::new(0, 0, arm, u_h),
+            Rect::new(u_w - arm, 0, u_w, u_h),
+            Rect::new(0, u_h - arm, u_w, u_h),
+        ])
+        .expect("valid inverted-U");
+        let u_bounds = u_region.bounds().expect("u bounds");
+        let cavity = Rect::new(arm, 0, u_w - arm, u_h - arm);
+        let u_cx = snap(e_max + 50);
+        let u_cy = snap(u_h - arm + e_max + 50);
+        let u_one = Rect::new(u_cx, u_cy, u_cx + size, u_cy + size);
+        c.footprints = vec![
+            fixed("v", cut_layer, "g", u_one),
+            fixed("v", layer, "g", u_one.grown(e_max, e_max).expect("u pad")),
+            fixed("v", top_layer, "g", u_bounds),
+        ];
+        c.base = vec![Shape::new(layer, u_bounds, "g")];
+        c.windows
+            .insert("v".to_string(), Shape::new(layer, u_bounds, "g"));
+        c.pin_regions.insert("v".to_string(), u_region.clone());
+
+        let u_out = c.draw().expect("clipped inverted-U cuts");
+        let u_cuts = c.cuts(&u_out, "v", cut_layer);
+        assert!(
+            u_cuts.len() >= 2,
+            "{pdk}: inverted-U crossbar should hold at least 2 cuts, got {u_cuts:?}"
+        );
+        for placed in &u_cuts {
+            assert!(
+                u_region.contains_rect(placed) && !placed.overlaps(&cavity),
+                "{pdk}: cut {placed:?} entered inverted-U cavity"
+            );
+            let enclosed_ok = [(enc.0, enc.1), (enc.1, enc.0)]
+                .into_iter()
+                .any(|(ex, ey)| {
+                    placed
+                        .grown(ex, ey)
+                        .is_ok_and(|r| u_region.contains_rect(&r))
+                });
+            assert!(
+                enclosed_ok,
+                "{pdk}: cut {placed:?} lacks valid enclosure inside exact inverted-U"
+            );
+        }
+    }
+}
+
+#[test]
+fn existing_child_cut_in_nonrectangular_site_kept_clear_and_never_counted_twice() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let mut c = input(&format!("pdk {pdk}\nvia v m3 m4 g"));
+        let cut = c
+            .tech
+            .pdk()
+            .layout
+            .cuts
+            .iter()
+            .find(|k| k.name == "via3")
+            .expect("via3 rule");
+        let size = cut.size_nm;
+        let space = cut.space_nm;
+        let enc = sides_and_ends(&c.tech, "m3", "via3").expect("enclosure");
+        let e_max = enc.0.max(enc.1);
+        let grid = c.tech.grid();
+        let snap = |v: i64| ((v + grid - 1) / grid) * grid;
+        let arm = snap(size + 2 * e_max + 40);
+        // Horizontal arm fits exactly 2 cuts side by side: one existing child cut
+        // on the right half and the parent's initial cut on the left half.
+        let horiz_w = snap(2 * size + space + 2 * e_max + 20);
+        let vert_h = snap(arm + 400);
+        let l_region = physical_interface::Region::from_rects([
+            Rect::new(0, 0, horiz_w, arm),
+            Rect::new(0, 0, arm, vert_h),
+        ])
+        .expect("L-shape");
+        let bounds = l_region.bounds().expect("bounds");
+        let parent_x = snap(e_max + 10);
+        let parent_y = snap(e_max + 10);
+        let parent_cut = Rect::new(parent_x, parent_y, parent_x + size, parent_y + size);
+        let child_x = snap(parent_x + size + space);
+        let child_cut = Rect::new(child_x, parent_y, child_x + size, parent_y + size);
+        assert!(l_region.contains_rect(&child_cut));
+
+        // Parent top metal only covers the horizontal arm; an existing child cut
+        // already occupies the right slot in `base`.
+        let horiz_rect = Rect::new(0, 0, horiz_w, arm);
+        c.footprints = vec![
+            fixed("v", "via3", "g", parent_cut),
+            fixed("v", "m3", "g", parent_cut.grown(e_max, e_max).expect("pad")),
+            fixed("v", "m4", "g", horiz_rect),
+        ];
+        c.base = vec![
+            Shape::new("m3", horiz_rect, "g"),
+            Shape::new("m3", Rect::new(0, 0, arm, vert_h), "g"),
+            Shape::new("via3", child_cut, "g"),
+        ];
+        c.windows
+            .insert("v".to_string(), Shape::new("m3", bounds, "g"));
+        c.pin_regions.insert("v".to_string(), l_region.clone());
+
+        let out = c.draw().expect("cuts with existing child cut");
+        let parent_cuts = c.cuts(&out, "v", "via3");
+        // Existing child cut occupies the second slot, so parent must keep only its
+        // own 1 cut (never overlapping/duplicating the child cut and never counting
+        // the child cut toward parent's count).
+        assert_eq!(
+            parent_cuts,
+            vec![parent_cut],
+            "{pdk}: existing child cut must neither be overlapped nor counted twice"
+        );
+        assert!(
+            parent_cuts
+                .iter()
+                .all(|p| !p.overlaps(&child_cut) && gap(p, &child_cut) >= i128::from(space)),
+            "{pdk}: parent cuts must keep spacing from existing child cut"
+        );
+    }
 }

@@ -57,8 +57,34 @@ pub const STATED_FILL: &str = "no_notch_fill";
 pub const IMAGE_FILL: &str = "its mirror image's pad isn't filled alike";
 pub const MATCHED_FILL: &str = "its matched group's pads aren't filled alike";
 pub const MATCHED_PAD: &str = "its matched group's pads aren't drawn alike";
+pub const CHECKED_SITE: &str = "checked child access site boundary";
 const CORNER_NECK: &str = "same-net corner neck";
 const SPACING: &str = "metal or cut spacing, or abutment";
+
+/// Whether `shape` (a candidate pad or notch fill) at `cut` exits the exact
+/// rectilinear region of the checked child access site(s) that `cut` lands on.
+///
+/// Only sites matching `(shape.layer, shape.net)` whose exact region contains
+/// `cut.rect` constrain `shape`. If at least one such site exists, `shape` is
+/// allowed only when some matching site's exact region contains `shape.rect`.
+pub fn checked_site_blocks(room: &Room, cut: &Kept, shape: &Kept) -> bool {
+    if room.checked_sites.is_empty() {
+        return false;
+    }
+    let mut landed = false;
+    for site in &room.checked_sites {
+        if site.layer == shape.layer
+            && site.net == shape.net
+            && site.region.contains_rect(&cut.rect)
+        {
+            landed = true;
+            if site.region.contains_rect(&shape.rect) {
+                return false;
+            }
+        }
+    }
+    landed
+}
 
 /// A shape as given, with the path of the drawing that drew it, "" for
 /// the cell's own (Python's `Shape.scope`), its source (`Shape.source`),
@@ -1081,12 +1107,23 @@ fn contested_pads(
             .into_iter()
             .chain(proposals[other].drawn())
             .collect();
-        let (_, why) = notch_fill(tech, room, &pads, near, joined)?;
-        if !why.is_empty() {
+        let (pair_fills, why) = notch_fill(tech, room, &pads, near, joined)?;
+        let site_blocked = why.is_empty()
+            && pair_fills.iter().any(|f| {
+                proposals[one]
+                    .members
+                    .iter()
+                    .chain(&proposals[other].members)
+                    .any(|(_, cut, _, _, _)| checked_site_blocks(room, &cut.shape, f))
+            });
+        if !why.is_empty() || site_blocked {
+            let reason = if site_blocked {
+                CHECKED_SITE.to_string()
+            } else {
+                format!("{NOTCH}{WITH_PAD}{why}")
+            };
             for number in [one, other] {
-                contested
-                    .entry(number)
-                    .or_insert_with(|| format!("{NOTCH}{WITH_PAD}{why}"));
+                contested.entry(number).or_insert_with(|| reason.clone());
             }
         }
     }
@@ -1122,6 +1159,18 @@ fn contested_pads(
         } else {
             format!("{NOTCH}{WITH_PAD}{why}")
         };
+        if why.is_empty()
+            && fills.iter().any(|f| {
+                members.iter().any(|&number| {
+                    proposals[number]
+                        .members
+                        .iter()
+                        .any(|(_, cut, _, _, _)| checked_site_blocks(room, &cut.shape, f))
+                })
+            })
+        {
+            why = CHECKED_SITE.into();
+        }
         let kept = members.iter().any(|&number| {
             proposals[number]
                 .members
@@ -1720,14 +1769,18 @@ fn run_rounds<E>(
             // A pad that the metal there already covers needs no drawing, and
             // leaves its mirror image's to its own room.
             let mut whys: Vec<String> = Vec::new();
-            for (_, _, l, p) in &group {
-                whys.push(relaxed_fill::pad_blocker_with_origin(
+            for (_, c, l, p) in &group {
+                let mut w = relaxed_fill::pad_blocker_with_origin(
                     room_tech,
                     room,
                     l.shape.rect,
                     p.shape.metal(),
                     &state.near,
-                )?);
+                )?;
+                if w.is_empty() && checked_site_blocks(room, &c.shape, &p.shape) {
+                    w = CHECKED_SITE.into();
+                }
+                whys.push(w);
             }
             let blocked = |whys: &[String]| whys.iter().any(|w| !w.is_empty() && w != COVERED);
             if !blocked(&whys) {
@@ -1784,6 +1837,15 @@ fn run_rounds<E>(
             } else {
                 format!("{NOTCH}{why}")
             };
+            if why.is_empty()
+                && fills.iter().any(|f| {
+                    group
+                        .iter()
+                        .any(|(_, c, _, _)| checked_site_blocks(room, &c.shape, f))
+                })
+            {
+                why = CHECKED_SITE.into();
+            }
             if why.is_empty() && options.keep_pins {
                 let metals: Vec<Metal<'_>> = drawn.iter().chain(&fills).map(Kept::metal).collect();
                 if on_pin(room, &metals) {
@@ -2334,6 +2396,8 @@ fn reconcile_surviving<E>(
                     )?;
                     let still_blocked = if !current_why.is_empty() {
                         current_why == outcome.why
+                    } else if outcome.why == CHECKED_SITE {
+                        checked_site_blocks(room, &cuts[outcome.cut].shape, surviving)
                     } else if outcome.why == PLATE_SPACE {
                         near_plate(room_tech, room, &surviving.layer, &[surviving.rect], near)?
                     } else if outcome.why == WIDE_STUB_SPACE {
@@ -2670,19 +2734,25 @@ pub fn enclosure_findings<E>(
                 &near,
             )?
             .is_empty()
+                || checked_site_blocks(room, &cut.shape, &pad)
                 || near_plate(room_tech, room, &pad.layer, &[pad.rect], &near)?
                 || near_wide_stub(room_tech, room, pad.metal(), &[pad.rect], &near)?
             {
                 continue;
             }
-            let (_, refused) = notch_fill(
+            let (fills, refused) = notch_fill(
                 room_tech,
                 room,
                 std::slice::from_ref(&pad),
                 &near,
                 &mut joined,
             )?;
-            if !refused.is_empty() || on_pin(room, &[pad.metal()]) {
+            if !refused.is_empty()
+                || fills
+                    .iter()
+                    .any(|f| checked_site_blocks(room, &cut.shape, f))
+                || on_pin(room, &[pad.metal()])
+            {
                 continue;
             }
             let Some(relaxed) = cut_tech

@@ -398,3 +398,62 @@ fn a_requests_rows_carry_the_placed_blocks_records_whole() {
     assert_eq!(back.matched_groups, groups);
     assert_eq!(back.placed_channels, channels);
 }
+
+#[test]
+fn checked_site_contact_preserves_exact_site_region_and_metadata() {
+    use physical_interface_rust_proto::ledare::{CanonicalRegion, RegionSlab, YInterval};
+
+    let l_region = CanonicalRegion {
+        slabs: vec![
+            RegionSlab {
+                x0: 0,
+                x1: 100,
+                y_intervals: vec![YInterval {
+                    y0: 0,
+                    y1: 300,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            RegionSlab {
+                x0: 100,
+                x1: 400,
+                y_intervals: vec![YInterval {
+                    y0: 0,
+                    y1: 100,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let rows = Rows {
+        rows: vec![Row {
+            name: "cells".to_string(),
+            contacts: vec![Contact {
+                name: "cells.X1.in.left".to_string(),
+                device: "X1".to_string(),
+                terminal: "in".to_string(),
+                site_key: "left".to_string(),
+                checked_site: true,
+                site_region: MessageField::some(l_region.clone()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        pins: vec![Pin {
+            name: "cells.X1.in.left".to_string(),
+            shape: MessageField::some(shape("m1", "in", 0, 400, Source::BLOCK)),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let found = request_rows(&placed(rows), &[]);
+    let c = &found.rows[0].contacts[0];
+    assert!(c.checked_site);
+    assert_eq!(c.device, "X1");
+    assert_eq!(c.terminal, "in");
+    assert_eq!(c.site_key, "left");
+    assert_eq!(c.site_region.as_option(), Some(&l_region));
+}

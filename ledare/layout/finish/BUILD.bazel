@@ -407,6 +407,7 @@ rust_library(
     deps = [
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:margins_rust",
+        "//ledare/layout/model:physical_interface_rust",
         "//ledare/layout/model:spacing_rust",
         "//ledare/layout/model:tech_rust",
         "//ledare/layout/statements:statements_rust",
@@ -483,6 +484,7 @@ rust_test(
         "SKY130A": "$(rlocationpath //pdks/sky130A:sky130A_descriptor_binpb)",
     },
     deps = [
+        "//ledare/layout/model:physical_interface_rust",
         "//ledare/layout/model:spacing_rust",
         "//ledare/pdk:pdk_rust_proto",
         "@crates//:buffa",
@@ -664,6 +666,7 @@ rust_library(
         ":relaxed_widths_rust",
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:meeting_rust",
+        "//ledare/layout/model:physical_interface_rust",
         "//ledare/layout/model:spacing_rust",
         "//ledare/layout/model:tech_rust",
         "//ledare/layout/statements:statements_rust",

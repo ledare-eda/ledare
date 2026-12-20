@@ -345,6 +345,9 @@ fn merge_live_local_choices<S: Solver + Clone>(
             .iter()
             .any(|(name, _)| combos.always_dropped_choices.contains(name))
     });
+    option_rows
+        .site_choices
+        .retain(|sc| !combos.always_dropped_choices.contains(&sc.choice));
     for (g, pick, diffs) in &reconciled.guarded_joint {
         if let [(bc_name, k)] = pick.as_slice()
             && combos.always_dropped_choices.contains(bc_name)
@@ -443,6 +446,13 @@ fn merge_live_local_choices<S: Solver + Clone>(
                         .iter()
                         .any(|(name, _)| combos.always_dropped_priv_choices.contains(name))
                 })
+                .cloned(),
+        );
+        option_rows.site_choices.extend(
+            l.option_rows
+                .site_choices
+                .iter()
+                .filter(|sc| !combos.always_dropped_priv_choices.contains(&sc.choice))
                 .cloned(),
         );
         guarded_barred.extend(

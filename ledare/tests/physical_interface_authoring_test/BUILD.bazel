@@ -92,6 +92,10 @@ ledare_exceptions(
         ":buf_adj_script",
         ":union_unbridged_stick",
         ":union_unbridged_script",
+        ":nonrect_child",
+        ":nonrect_parent_stick",
+        ":nonrect_parent_script",
+        ":nonrect_mirror_stick",
     ],
 )
 
@@ -1105,6 +1109,71 @@ _FAILING_BASE_BLOCKS = [
 
 _FAILING_CHECKED_BLOCKS = [b + "_checked" for b in _FAILING_BASE_BLOCKS]
 
+# Nonrectangular checked child (inverted-U `a`, L-shaped `y`) and Stick/Procedural/Mirrored parents.
+ledare_block(
+    name = "nonrect_child",
+    checked_interface = True,
+    exceptions = ":authoring_exceptions",
+    layout = "nonrect_child.stk.star",
+    parameters_files = _INV_PARAMETERS,
+    parameters_message = "ledare.tests.physical_interface_authoring_test.InvParameters",
+    pdks = PDKS,
+    schematic = "inv.schi.star",
+    verification = ":inv_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "nonrect_parent_stick",
+    checked_interface = True,
+    children = {"inv": ":nonrect_child"},
+    exceptions = ":authoring_exceptions",
+    layout = "nonrect_parent_stick.stk",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.BufParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "buf.schi.star",
+    verification = ":buf_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "nonrect_parent_script",
+    checked_interface = True,
+    children = {"inv": ":nonrect_child"},
+    exceptions = ":authoring_exceptions",
+    layout = "nonrect_parent_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.BufParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "buf.schi.star",
+    verification = ":buf_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "nonrect_mirror_stick",
+    checked_interface = True,
+    children = {"inv": ":nonrect_child"},
+    exceptions = ":authoring_exceptions",
+    layout = "nonrect_mirror_stick.stk",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.BufParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "dual_inv.schi.star",
+    verification = ":buf_verification",
+    deps = [":authoring_py_pb2"],
+)
+
 _BLOCKS = [
     "inv_stick",
     "buf_stick",
@@ -1154,6 +1223,10 @@ _BLOCKS = [
     "inv_rail_script",
     "buf_adj_stick",
     "buf_adj_script",
+    "nonrect_child",
+    "nonrect_parent_stick",
+    "nonrect_parent_script",
+    "nonrect_mirror_stick",
 ]
 
 _CELLS_INSPECT_BLOCKS = [
@@ -1170,6 +1243,9 @@ _CELLS_INSPECT_BLOCKS = [
     "mating_partial_leaf_stick",
     "mating_partial_wrapper_stick",
     "mating_partial_subcell_stick",
+    "nonrect_parent_stick",
+    "nonrect_parent_script",
+    "nonrect_mirror_stick",
 ]
 
 _THREE_STOP_BLOCKS = [
@@ -1362,6 +1438,7 @@ rust_test(
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:physical_interface_rust_proto",
         "//ledare/layout/gds",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:physical_interface_rust",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",

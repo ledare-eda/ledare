@@ -1391,6 +1391,11 @@ pub(crate) fn local<S: Solver + Clone>(
             guarded_barred.push((guard.clone(), pick.clone(), why.clone()));
         }
     }
+    for sc in &asm.option_rows.site_choices {
+        if names.contains(sc.choice.as_str()) {
+            option_rows.site_choices.push(sc.clone());
+        }
+    }
     let mut edge_vars = Ordered::new();
     for (via, vars) in asm.pad_sets.edge_vars.iter() {
         if private.contains(via) {

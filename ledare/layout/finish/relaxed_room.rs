@@ -747,6 +747,15 @@ impl CheckedAbutment {
     }
 }
 
+/// A placed checked child access site whose exact rectilinear region bounds
+/// any finished pad or notch fill added at a cut landing on that site.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CheckedSite {
+    pub layer: String,
+    pub net: String,
+    pub region: physical_interface::Region,
+}
+
 /// What G13's added metal keeps clear of besides the shapes near it
 /// (the old relaxed_rules.py's `Room`): the cell's box, the layout's own option of
 /// the rows' figures kept at the least (`least`, the rules' `least_rows` as
@@ -774,6 +783,7 @@ pub struct Room {
     pub deck_plates: DeckPlates,
     pub plate_metal: PlateMetal,
     pub wide_metal: WideMetal,
+    pub checked_sites: Vec<CheckedSite>,
 }
 
 thread_local! {
@@ -1677,6 +1687,25 @@ fn blocker_in(
         .min();
     if let Some(net) = pin {
         return Ok(format!("{net}'s pin"));
+    }
+    if !room.checked_sites.is_empty() {
+        let mut inside_site = false;
+        let mut kept_in_site = false;
+        for site in &room.checked_sites {
+            if site.layer == line.layer
+                && site.net == line.net
+                && site.region.contains_rect(&line.rect)
+            {
+                inside_site = true;
+                if strips.iter().all(|s| site.region.contains_rect(s)) {
+                    kept_in_site = true;
+                    break;
+                }
+            }
+        }
+        if inside_site && !kept_in_site {
+            return Ok("checked child access site boundary".into());
+        }
     }
     let (width, height) = enlarged.spans();
     let required = clearance.max(

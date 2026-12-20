@@ -1649,7 +1649,7 @@ fn continuing(
             continue;
         };
         let offer = if let Some(&contact) = contacts_by_name.get(pin.source.as_str()) {
-            if contact.checked_site {
+            if contact.checked_site.is_some() {
                 let Some(offer) = contact.continuable.as_ref() else {
                     let label = if contact.name.is_empty() {
                         pin.source.clone()

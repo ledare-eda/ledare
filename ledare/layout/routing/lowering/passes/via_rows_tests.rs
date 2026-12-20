@@ -158,6 +158,7 @@ fn failure(e: &Error) -> String {
     match e {
         Error::Layout(text) => format!("LayoutError: {text}"),
         Error::Geometry(text) => format!("UnspecifiedGeometry: {text}"),
+        Error::Budget(text) => format!("BudgetExhausted: {text}"),
         Error::Constraint(e) => format!("ConstraintError {e:?}"),
         Error::Rules(e) => format!("TechError: {e:?}"),
     }
