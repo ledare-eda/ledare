@@ -92,6 +92,8 @@ message ModuleIntents {
   // no Python reads since the rows' request moved to Rust.
   reserved 10;
   reserved "asking";
+  // `differential_pairs`, sorted.
+  repeated ledare.DifferentialPair differential_pairs = 11;
 }
 
 message Carried {

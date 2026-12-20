@@ -60,7 +60,9 @@ fn preset(preset: &proto::Preset) -> String {
 fn fields(intent: &Intent) -> String {
     match intent {
         Intent::PreciseMatch(p) | Intent::ModerateMatch(p) | Intent::MinimalMatch(p) => preset(p),
-        Intent::Symmetric(pair) | Intent::Mirrored(pair) => format!("a={} b={}", pair.a, pair.b),
+        Intent::Symmetric(pair) | Intent::Mirrored(pair) | Intent::DifferentialPair(pair) => {
+            format!("a={} b={}", pair.a, pair.b)
+        }
         Intent::ParasiticSymmetry(symmetry) => {
             let excluded: Vec<String> = symmetry
                 .exclude_capacitances

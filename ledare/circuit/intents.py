@@ -169,6 +169,16 @@ def aging_critical(module: circuit_pb2.Module) -> frozenset[str]:
     )
 
 
+def differential_pairs(module: circuit_pb2.Module) -> frozenset[tuple[str, str]]:
+    """The MOSFET pairs that `module` states as differential pairs
+    (`DifferentialPair` in ledare/schematic/intents.py)."""
+    return frozenset(
+        (c.differential_pair.a, c.differential_pair.b)
+        for c in module.netlist.intents
+        if c.HasField("differential_pair")
+    )
+
+
 def complements(module: circuit_pb2.Module) -> dict[str, str]:
     """Each clock port of `module` that states its complement
     (`Port.complement`), with that complement. Both ports of a pair state

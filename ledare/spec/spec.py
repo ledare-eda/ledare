@@ -286,10 +286,10 @@ def operating_point(
             return self._bench(condition).testbench(held=large)
 
     A block whose schematic has a differential pair at its inputs, two
-    input ports that its symmetric or mirrored pairs map to each other, on
-    the gates of a source-coupled pair, holds each of them above the other
-    in a state or an activity that its spec marks so, or its spec says why
-    its use holds neither, in its class statement, `no_steering="why"`, as
+    input ports on the gates of a source-coupled pair that its symmetric,
+    mirrored or differential_pair intents pair with each other, holds each
+    of them above the other in a state or an activity that its spec marks
+    so, or its spec says why its use holds neither, in its class statement, `no_steering="why"`, as
     a follower of a DC level's does; the electromigration test checks it,
     and fails otherwise (decisions/specs.md, "A block with a differential
     pair at its inputs declares its steered states, ..."). A spec can't

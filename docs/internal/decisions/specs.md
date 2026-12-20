@@ -11675,10 +11675,19 @@ and isn't the typical state, and `@activity(steered="inn")` or
 `@activity(steered=("inp", "inn"))` on an activity, which may hold each in turn;
 or it says why its use holds neither, `no_steering="why"` in its class
 statement, as `no_activity` says why a block doesn't switch. The pair is the
-schematic's: two input ports, mirror images of each other (`symmetry.partial`),
-whose nets reach the gates of a source-coupled pair, two MOSFETs that its pairs
-make mirror images, sharing a source that isn't a rail, their drains apart, in
-the block or in a block on its axis. The electromigration test, before it
+schematic's: two input ports on the gates of a source-coupled pair (two MOSFETs
+of one polarity sharing one non-rail, non-gate source/drain net, with distinct
+drains), paired either as mirror images of each other (`symmetry.partial` from
+`symmetric` or `mirrored`, in the block or in a block on its axis) or by an
+explicit `differential_pair` intent (directly in the block, or lifted from a
+placed child whose explicit differential pair connects directly to two distinct
+ports of the parent, never through intermediate nets or switches). Explicit and
+symmetry-inferred pairs merge by input pair and deduplicate devices so declaring
+`differential_pair` alongside `symmetric` never double-counts currents, while
+multiple device pairs on the same two inputs (such as complementary NMOS and
+PMOS pairs) combine into one pair. Pairing one input with more than one distinct
+counterpart is refused as a symmetry error (`Class::SymmetryError`), keeping
+every input's counterpart unambiguous. The electromigration test, before it
 measures, as it checks the opt-out, fails where a pair's input is held high by
 no marked hook and the spec doesn't refuse, where a mark names no pair's input,
 and where the spec refuses but the schematic has no pair; a target that opts out

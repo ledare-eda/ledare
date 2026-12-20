@@ -85,6 +85,7 @@ fn described(intent: &Intent) -> String {
         ),
         intent::Kind::Symmetry(pair) => format!("symmetry {} {}", pair.a, pair.b),
         intent::Kind::Mirrored(pair) => format!("mirrored {} {}", pair.a, pair.b),
+        intent::Kind::DifferentialPair(pair) => format!("differential_pair {} {}", pair.a, pair.b),
         intent::Kind::MirrorParasitics(value) => format!(
             "mirror_parasitics {} capacitance {} resistance {} exclude {}",
             listed(&value.nets),

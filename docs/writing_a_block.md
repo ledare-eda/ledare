@@ -383,9 +383,13 @@ description
   `symmetric("M1", "M2")` names two parts related by a symmetry of the circuit.
   `mirrored("M1", "M2")` names alike parts the layout mirrors even in an
   asymmetric circuit, as an OTA's load is. Rows must mirror declared pairs, and
-  every pair the rows mirror must be declared. Add `parasitic_symmetry()` to
-  require their mirror-related wiring capacitances and resistances to agree;
-  structural declarations alone do not impose electrical equality.
+  every pair the rows mirror must be declared. `differential_pair("M1", "M2")`
+  names two same-polarity source-coupled MOSFETs independently of symmetry —
+  useful for an intentionally mismatched input pair — without requiring layout
+  mirroring, and may overlap with `symmetric` or `mirrored`. Add
+  `parasitic_symmetry()` to require their mirror-related wiring capacitances and
+  resistances to agree; structural declarations alone do not impose electrical
+  equality.
 - Use `precise_match(["M1", "M2"])`, `moderate_match(...)` or
   `minimal_match(...)` in `intents` for the standard matching combinations, each
   of which expands into explicit requirements. Moderate includes
@@ -799,12 +803,14 @@ The notes below say what each part of a spec states
   ideal edges, from which their limits are stated.
 
 - A block whose schematic has a differential pair at its inputs, two input ports
-  that its symmetric or mirrored pairs map to each other, on the gates of a
-  source-coupled pair (in a block on its axis too), says which of its states and
-  activities hold each input above the other, which puts the pair's whole tail
-  through one side, or why its use holds neither: `steered = "inp"` in the
-  hook's declaration, `dc_state(...)` or `activity(...)`, with the input that it
-  holds high, or `no_steering = "why"` in `spec(...)`
+  on the gates of a source-coupled pair that its `symmetric`, `mirrored` or
+  `differential_pair` intents pair with each other (directly, in a block on its
+  axis, or through a placed child whose explicit `differential_pair` connects
+  directly to two inputs), says which of its states and activities hold each
+  input above the other, which puts the pair's whole tail through one side, or
+  why its use holds neither: `steered = "inp"` in the hook's declaration,
+  `dc_state(...)` or `activity(...)`, with the input that it holds high, or
+  `no_steering = "why"` in `spec(...)`
   ([bench_format.md](bench_format.md#a-spec)). The preamplifiers' DC states hold
   their inputs half the supply apart, as a SAR holds them while its residue is
   large; the comparators' activities run a large input of each sign; the

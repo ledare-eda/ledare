@@ -163,7 +163,7 @@ group properties' words.
 | `intents` | a list of intents, once at most |  |
 | `precise_match`, `moderate_match`, `minimal_match` | a list of parts' names | `electrical = None`, `without = []` |
 | `unit_devices`, `common_centroid` and each other group property | a list of parts' names |  |
-| `symmetric`, `mirrored` | two parts' names |  |
+| `symmetric`, `mirrored`, `differential_pair` | two parts' names |  |
 | `parasitic_symmetry` |  | `nets = []`, `capacitance = True`, `resistance = True`, `exclude_capacitances = []` |
 | `sensitive`, `aggressor`, `speed_critical`, `resistance_critical` | a net's name |  |
 | `aging_critical` | a MOSFET's name |  |

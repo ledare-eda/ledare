@@ -23,6 +23,7 @@ from ledare.schematic.intents import (
     Aggressor,
     AgingCritical,
     CommonCentroid,
+    DifferentialPair,
     EndDummies,
     EqualCouplingPerUnit,
     ForwardBiased,
@@ -1794,6 +1795,84 @@ class PortGroupsTest(unittest.TestCase):
                 ],
             )
         self.assertIsInstance(port_group("one", [inp("a")]), PortGroup)
+
+
+class DifferentialPairTest(unittest.TestCase):
+    pdk: Pdk
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.pdk = pdk_testing.load("gf180mcuD")
+
+    def test_mismatched_pair_builds_canonicalizes_and_describes(self) -> None:
+        core = self.pdk.device_class("core")
+        m1_device = core.nmos(w=units.um(1.17), l=units.um(0.5))
+        m2_device = core.nmos(w=units.um(1.0), l=units.um(0.5))
+        tail_device = core.nmos(w=units.um(2.0), l=units.um(0.5))
+
+        def build_pair(*extra_intents: Intent) -> Block:
+            netlist = Netlist()
+            netlist.add("M0", tail_device, d="t", g="bias", s="vss", b="vss")
+            netlist.add("M1", m1_device, d="o1", g="i1", s="t", b="vss")
+            netlist.add("M2", m2_device, d="o2", g="i2", s="t", b="vss")
+            netlist.add_intents(*extra_intents)
+            return netlist.build("mismatched_pair", _PAIR_PORTS)
+
+        plain = build_pair()
+        forward = build_pair(DifferentialPair(("M1", "M2")))
+        reversed_dup = build_pair(
+            DifferentialPair(("M2", "M1")), DifferentialPair(("M1", "M2"))
+        )
+        self.assertEqual(forward.differential_pairs, frozenset({("M1", "M2")}))
+        self.assertEqual(forward.name, reversed_dup.name)
+        self.assertNotEqual(forward.name, plain.name)
+        self.assertIn(
+            "structural: M1+M2: differential pair (from DifferentialPair)",
+            forward.describe_intents(),
+        )
+
+    def test_overlaps_with_symmetric_and_mirrored(self) -> None:
+        symmetric_pair = _diff_pair(self.pdk, ("M1", "M2"))
+        symmetric_pair.add_intents(DifferentialPair(("M1", "M2")))
+        block = symmetric_pair.build("pair", _PAIR_PORTS)
+        self.assertEqual(block.differential_pairs, frozenset({("M1", "M2")}))
+
+        ota = _ota(self.pdk)
+        ota.add_intents(
+            Mirrored(("M1", "M2")),
+            Mirrored(("M3", "M4")),
+            DifferentialPair(("M1", "M2")),
+            ParasiticSymmetry(),
+        )
+        ota_block = ota.build("ota", _OTA_PORTS)
+        self.assertEqual(ota_block.differential_pairs, frozenset({("M1", "M2")}))
+
+    def test_refuses_invalid_differential_pairs(self) -> None:
+        ota = _ota(self.pdk)
+        ota.add_intents(DifferentialPair(("M1", "M3")))
+        with self.assertRaisesRegex(CircuitError, "have different polarities"):
+            ota.build("ota", _OTA_PORTS)
+
+        core = self.pdk.device_class("core")
+        nmos = core.nmos(w=units.um(1.0), l=units.um(0.5))
+        rail_source = Netlist()
+        rail_source.add("M1", nmos, d="o1", g="i1", s="vss", b="vss")
+        rail_source.add("M2", nmos, d="o2", g="i2", s="vss", b="vss")
+        rail_source.add_intents(DifferentialPair(("M1", "M2")))
+        with self.assertRaisesRegex(CircuitError, "is a supply or ground"):
+            rail_source.build(
+                "rail_source",
+                [inp("i1"), inp("i2"), out("o1"), out("o2"), ground("vss")],
+            )
+
+        same_gate = Netlist()
+        same_gate.add("M0", nmos, d="t", g="bias", s="vss", b="vss")
+        same_gate.add("M1", nmos, d="o1", g="i1", s="t", b="vss")
+        same_gate.add("M2", nmos, d="o2", g="i1", s="t", b="vss")
+        same_gate.add("M3", nmos, d="o2", g="i2", s="t", b="vss")
+        same_gate.add_intents(DifferentialPair(("M1", "M2")))
+        with self.assertRaisesRegex(CircuitError, "both gates are on 'i1'"):
+            same_gate.build("same_gate", _PAIR_PORTS)
 
 
 if __name__ == "__main__":

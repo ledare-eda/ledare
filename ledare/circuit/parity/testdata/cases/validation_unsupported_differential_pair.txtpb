@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+#
+# A differential pair whose second device has no kind, whose kind validation
+# names, raising a ValueError, so that its problems end UNSUPPORTED. Not valid.
+
+top: "cell"
+modules {
+  name: "cell"
+  kind: MANUFACTURABLE
+  ports { name: "inp" direction: INPUT role: SIGNAL }
+  ports { name: "outn" direction: OUTPUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "inp"
+    nets: "outn"
+    nets: "tail"
+    nets: "vss"
+    devices {
+      name: "M1"
+      mosfet {
+        d: "outn"
+        g: "inp"
+        s: "tail"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices { name: "Q1" }
+    intents { differential_pair { a: "M1" b: "Q1" } }
+  }
+}

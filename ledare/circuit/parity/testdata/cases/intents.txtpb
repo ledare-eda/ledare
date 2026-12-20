@@ -149,6 +149,7 @@ modules {
     intents { aging_critical { device: "M1" } }
     intents { symmetry { a: "M1" b: "M2" } }
     intents { mirrored { a: "R1" b: "C1" } }
+    intents { differential_pair { a: "M1" b: "M2" } }
     intents {
       match {
         members: "M1"

@@ -20,8 +20,8 @@
 use std::fmt;
 
 use circuit_rust_proto::ledare::{
-    self as circuit, Intent, MatchGroup, MirrorParasitics, MirroredPair, NetPair, SymmetryPair,
-    intent, match_group::Electrical,
+    self as circuit, DifferentialPair, Intent, MatchGroup, MirrorParasitics, MirroredPair, NetPair,
+    SymmetryPair, intent, match_group::Electrical,
 };
 use declarations_rust_proto::ledare::procedural::{
     self as declarations, DeclaredIntent, Preset, declared_intent,
@@ -131,6 +131,15 @@ pub fn expand(intent: &DeclaredIntent) -> Result<Vec<Sourced>, Refused> {
         Stated::Mirrored(pair) => Ok(one(
             "Mirrored",
             MirroredPair {
+                a: pair.a.clone(),
+                b: pair.b.clone(),
+                ..Default::default()
+            }
+            .into(),
+        )),
+        Stated::DifferentialPair(pair) => Ok(one(
+            "DifferentialPair",
+            DifferentialPair {
                 a: pair.a.clone(),
                 b: pair.b.clone(),
                 ..Default::default()

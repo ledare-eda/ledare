@@ -724,6 +724,9 @@ pub(crate) fn resolve_geometry_scene(
             let kind = match word {
                 PairWord::Mirrored => sg::PairKind::Mirrored,
                 PairWord::Symmetric => sg::PairKind::Symmetric,
+                // A differential pair may be intentionally asymmetric and has no
+                // visual mirroring requirement in the drawing.
+                PairWord::DifferentialPair => continue,
             };
             pairs.push(sg::PairInput {
                 a: a.value.clone(),

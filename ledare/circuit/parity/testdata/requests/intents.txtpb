@@ -21,6 +21,8 @@ intents { symmetric { a: "M1" b: "M1" } }
 intents { symmetric {} }
 intents { mirrored { a: "MA" b: "MB" } }
 intents { mirrored { a: "Mé" } }
+intents { differential_pair { a: "M1" b: "M2" } }
+intents { differential_pair { a: "Mé" } }
 intents { sensitive { net: "inp" } }
 intents { sensitive {} }
 intents { aggressor { net: "clk" } }

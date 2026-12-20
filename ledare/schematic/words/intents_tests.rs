@@ -173,6 +173,7 @@ fn each_word_takes_what_its_table_says() {
             "forward_biased(device, terminal; why)",
             "mirrored(a, b)",
             "dummy_switch(dummy; switch, node, ratio)",
+            "differential_pair(a, b)",
         ]
     );
 }

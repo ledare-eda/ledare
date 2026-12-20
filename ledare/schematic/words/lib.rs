@@ -73,10 +73,11 @@ pub use dummy_switch_size::{
 };
 pub use groups::{GEOMETRIC, GROUP_WORDS, GroupWord, Property};
 pub use intents::{
-    AGGRESSOR, AGING_CRITICAL, DUMMY_SWITCH, DenominatorNotPositive, FORWARD_BIASED, INTENT_WORDS,
-    IntentWord, MINIMAL_MATCH, MIRRORED, MODERATE_MATCH, NetWord, PARASITIC_SYMMETRY,
-    PRECISE_MATCH, PairWord, PresetWord, RESISTANCE_CRITICAL, Ratio, SENSITIVE, SPEED_CRITICAL,
-    SYMMETRIC, aging_critical, dummy_switch, forward_biased, parasitic_symmetry, word_of,
+    AGGRESSOR, AGING_CRITICAL, DIFFERENTIAL_PAIR, DUMMY_SWITCH, DenominatorNotPositive,
+    FORWARD_BIASED, INTENT_WORDS, IntentWord, MINIMAL_MATCH, MIRRORED, MODERATE_MATCH, NetWord,
+    PARASITIC_SYMMETRY, PRECISE_MATCH, PairWord, PresetWord, RESISTANCE_CRITICAL, Ratio, SENSITIVE,
+    SPEED_CRITICAL, SYMMETRIC, aging_critical, dummy_switch, forward_biased, parasitic_symmetry,
+    word_of,
 };
 pub use keywords::{DefaultValue, Keyword};
 pub use names::{NAME_FORM, NET_FORM, Name, Net, NotOfItsForm, extracted_device_name};

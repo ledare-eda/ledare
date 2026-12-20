@@ -126,6 +126,7 @@ pub fn canonicalize(package: &Package) -> Result<Package, Unsupported> {
                 }
                 Some(intent::Kind::Symmetry(pair)) => sort_pair(&mut pair.a, &mut pair.b),
                 Some(intent::Kind::Mirrored(pair)) => sort_pair(&mut pair.a, &mut pair.b),
+                Some(intent::Kind::DifferentialPair(pair)) => sort_pair(&mut pair.a, &mut pair.b),
                 // A matched group of no property is kept as stated.
                 Some(
                     intent::Kind::Match(_)

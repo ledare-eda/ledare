@@ -129,6 +129,7 @@ message DeclaredIntent {
     // One property of a matched group, each of the twenty a word of its
     // own, `common_centroid(members)`.
     Group group = 15;
+    Pair differential_pair = 16;
   }
 }
 

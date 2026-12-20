@@ -405,9 +405,9 @@ both.
 
 `intents` is a list of the scripts' intent words with the scripts' arguments
 ([schematic_scripts.md, The words](schematic_scripts.md#the-words);
-[intents.md](intents.md)): `symmetric` and `mirrored` of two parts,
-`parasitic_symmetry`, the presets `precise_match`, `moderate_match` and
-`minimal_match`, each group property alone, as `common_centroid([...])`,
+[intents.md](intents.md)): `symmetric`, `mirrored` and `differential_pair` of
+two parts, `parasitic_symmetry`, the presets `precise_match`, `moderate_match`
+and `minimal_match`, each group property alone, as `common_centroid([...])`,
 `sensitive`, `aggressor`, `speed_critical` and `resistance_critical` of a net,
 `aging_critical` of a MOSFET, `forward_biased` and `dummy_switch`. The list is
 the author's order of the declarations, which the declarations keep, and in
@@ -800,18 +800,18 @@ that holds everything that it shows, Alpine included, and loads nothing. With
   preset that the variant's level chose. Pointing at an intent, or clicking it
   to pin it, colours its parts and nets, draws a dashed box around each part
   with its name and size, inside which the wires take the intent's colour too,
-  and a pair's axis, and shows its declaration as the file writes it, without
-  its `doc`, and its reason, the `doc` (and a `forward_biased`'s `why`). An
-  intent whose `when` fails in the variant is listed last, under "Not in this
-  variant", and marks nothing. **Ports** lists declared port groups
-  (collapsible, with member count) and ungrouped ports in declaration order;
-  pointing at or clicking a port group highlights every member's port flags,
-  wires and pins without moving flags or changing any custom symbol, and
-  clicking a member selects its net and shows its group and file location. In a
-  frame too narrow for the list beside the drawing, the list stands under it and
-  shows some of its rows: an intent that is pinned by a link or a script has its
-  row scrolled into view there, the list alone and never the page that holds the
-  view.
+  and a symmetric or mirrored pair's axis, and shows its declaration as the file
+  writes it, without its `doc`, and its reason, the `doc` (and a
+  `forward_biased`'s `why`). An intent whose `when` fails in the variant is
+  listed last, under "Not in this variant", and marks nothing. **Ports** lists
+  declared port groups (collapsible, with member count) and ungrouped ports in
+  declaration order; pointing at or clicking a port group highlights every
+  member's port flags, wires and pins without moving flags or changing any
+  custom symbol, and clicking a member selects its net and shows its group and
+  file location. In a frame too narrow for the list beside the drawing, the list
+  stands under it and shows some of its rows: an intent that is pinned by a link
+  or a script has its row scrolled into view there, the list alone and never the
+  page that holds the view.
 - **Zoom** as in the layout view: pinch on a trackpad or a touch screen, a wheel
   with `Ctrl` or `⌘`, the `−`, `Fit` and `+` buttons, or the keys `+`, `-` and
   `0`. Scroll or drag to pan. At its fit the drawing doesn't scroll, so a wheel

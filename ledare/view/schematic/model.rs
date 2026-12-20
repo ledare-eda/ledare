@@ -739,6 +739,7 @@ fn kind(word: &str) -> (String, String) {
     let (one, several) = match word {
         "symmetric" => ("Symmetric pair", "Symmetric pairs"),
         "mirrored" => ("Mirrored pair", "Mirrored pairs"),
+        "differential_pair" => ("Differential pair", "Differential pairs"),
         "precise_match" => ("Matched group, precise", "Matched, precise"),
         "moderate_match" => ("Matched group, moderate", "Matched, moderate"),
         "minimal_match" => ("Matched group, minimal", "Matched, minimal"),
@@ -907,7 +908,13 @@ fn intent(
         })
         .collect();
     let axis = match (&entry.kind, frames.as_slice()) {
-        (IntentKind::Pair { .. }, [a, b]) => Some(pair_axis(*a, *b)),
+        (
+            IntentKind::Pair {
+                word: schematic_words::PairWord::Symmetric | schematic_words::PairWord::Mirrored,
+                ..
+            },
+            [a, b],
+        ) => Some(pair_axis(*a, *b)),
         _ => None,
     };
     // The declaration without its doc, which `reason` gives beside it, and

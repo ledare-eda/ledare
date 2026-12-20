@@ -137,11 +137,19 @@ pub const DUMMY_SWITCH: IntentWord = IntentWord {
     ],
 };
 
+/// Two source-coupled MOSFETs that form a differential pair, without
+/// requiring identical sizes or mirror symmetry.
+pub const DIFFERENTIAL_PAIR: IntentWord = IntentWord {
+    word: "differential_pair",
+    positional: &["a", "b"],
+    keywords: &[],
+};
+
 /// The intents' words but the group properties' ([`GROUP_WORDS`]), in the
 /// order of declarations.proto's cases.
 ///
 /// [`GROUP_WORDS`]: crate::GROUP_WORDS
-pub const INTENT_WORDS: [IntentWord; 13] = [
+pub const INTENT_WORDS: [IntentWord; 14] = [
     PRECISE_MATCH,
     MODERATE_MATCH,
     MINIMAL_MATCH,
@@ -155,6 +163,7 @@ pub const INTENT_WORDS: [IntentWord; 13] = [
     FORWARD_BIASED,
     MIRRORED,
     DUMMY_SWITCH,
+    DIFFERENTIAL_PAIR,
 ];
 
 impl IntentWord {
@@ -230,17 +239,24 @@ pub enum PairWord {
     Symmetric,
     /// `mirrored`.
     Mirrored,
+    /// `differential_pair`.
+    DifferentialPair,
 }
 
 impl PairWord {
-    /// The two, in their table's order.
-    pub const ALL: [PairWord; 2] = [PairWord::Symmetric, PairWord::Mirrored];
+    /// The three, in their table's order.
+    pub const ALL: [PairWord; 3] = [
+        PairWord::Symmetric,
+        PairWord::Mirrored,
+        PairWord::DifferentialPair,
+    ];
 
     /// Its word.
     pub fn word(self) -> &'static IntentWord {
         match self {
             PairWord::Symmetric => &SYMMETRIC,
             PairWord::Mirrored => &MIRRORED,
+            PairWord::DifferentialPair => &DIFFERENTIAL_PAIR,
         }
     }
 
@@ -254,6 +270,7 @@ impl PairWord {
         match self {
             PairWord::Symmetric => Intent::Symmetric(pair),
             PairWord::Mirrored => Intent::Mirrored(pair),
+            PairWord::DifferentialPair => Intent::DifferentialPair(pair),
         }
     }
 }
@@ -458,6 +475,7 @@ pub fn word_of(intent: &Intent) -> &str {
         Intent::ForwardBiased(_) => FORWARD_BIASED.word,
         Intent::Mirrored(_) => MIRRORED.word,
         Intent::DummySwitch(_) => DUMMY_SWITCH.word,
+        Intent::DifferentialPair(_) => DIFFERENTIAL_PAIR.word,
         Intent::Group(group) => &group.kind,
     }
 }

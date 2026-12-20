@@ -437,6 +437,7 @@ message Intent {
     ForwardBiased forward_biased = 9;
     AgingCritical aging_critical = 10;
     ResistanceCritical resistance_critical = 11;
+    DifferentialPair differential_pair = 12;
   }
 }
 
@@ -593,6 +594,15 @@ message SymmetryPair {
 // current-mirror load of a five-transistor OTA, whose diode is on one side
 // (see ledare/circuit/symmetry.py). Electrical intents are separate.
 message MirroredPair {
+  string a = 1;
+  string b = 2;
+}
+
+// Two source-coupled MOSFETs that form a differential pair, without
+// requiring identical sizes or mirror symmetry (such as an intentionally
+// mismatched or skewed input pair; see "A block may state a differential
+// pair as an intent, ..." in docs/internal/decisions/schematics.md).
+message DifferentialPair {
   string a = 1;
   string b = 2;
 }

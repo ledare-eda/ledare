@@ -884,6 +884,7 @@ fn each_intent_word_declares_the_intent_of_its_word() {
             "dummy_switch",
             "dummy_switch(\"R1\", switch = \"R2\", node = \"a\", ratio = 1)",
         ),
+        ("differential_pair", "differential_pair(\"R1\", \"R2\")"),
     ];
     let words: Vec<&str> = calls.iter().map(|(word, _)| *word).collect();
     assert_eq!(words, INTENT_WORDS.map(|word| word.word));
@@ -911,7 +912,7 @@ fn each_intent_word_declares_the_intent_of_its_word() {
         .collect();
     let expected: Vec<&str> = every.iter().map(|(word, _)| *word).collect();
     assert_eq!(declared, expected);
-    assert_eq!(declared.len(), 33);
+    assert_eq!(declared.len(), 34);
 }
 
 #[test]

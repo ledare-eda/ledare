@@ -1,0 +1,366 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/circuit/circuit.proto
+# proto-message: ledare.Package
+#
+# Validation's rules of differential pairs: valid mismatched and swapped-d/s
+# pairs (and overlap with symmetric/mirrored), and every refusal — self-pair,
+# unknown device, non-MOSFET device kind, instance, different polarities, same
+# gate, no shared S/D, both S/D shared, shorted d/s on the first or second
+# device, shared source on a supply or ground, shared source on a gate of the
+# pair, and a MOSFET belonging to more than one differential pair. Not valid.
+
+top: "bad"
+modules {
+  name: "child"
+  kind: MANUFACTURABLE
+  ports { name: "p" direction: INPUT role: SIGNAL }
+  netlist {
+    nets: "p"
+    nets: "vss"
+    devices {
+      name: "R"
+      pdk_resistor {
+        a: "p"
+        b: "p"
+        body: "vss"
+        cell: "ppolyf_u"
+        device_class: "poly"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+  }
+}
+modules {
+  name: "valid_mismatched"
+  kind: MANUFACTURABLE
+  ports { name: "inp" direction: INPUT role: SIGNAL }
+  ports { name: "inn" direction: INPUT role: SIGNAL }
+  ports { name: "outp" direction: OUTPUT role: SIGNAL }
+  ports { name: "outn" direction: OUTPUT role: SIGNAL }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "inp"
+    nets: "inn"
+    nets: "outp"
+    nets: "outn"
+    nets: "tail"
+    nets: "vss"
+    devices {
+      name: "M1"
+      mosfet {
+        d: "tail"
+        g: "inp"
+        s: "outn"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1170
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "outp"
+        g: "inn"
+        s: "tail"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    intents { differential_pair { a: "M1" b: "M2" } }
+  }
+}
+modules {
+  name: "bad"
+  kind: MANUFACTURABLE
+  ports { name: "inp" direction: INPUT role: SIGNAL }
+  ports { name: "inn" direction: INPUT role: SIGNAL }
+  ports { name: "outp" direction: OUTPUT role: SIGNAL }
+  ports { name: "outn" direction: OUTPUT role: SIGNAL }
+  ports { name: "vdd" direction: INOUT role: SUPPLY }
+  ports { name: "vss" direction: INOUT role: GROUND }
+  netlist {
+    nets: "inp"
+    nets: "inn"
+    nets: "outp"
+    nets: "outn"
+    nets: "vdd"
+    nets: "vss"
+    nets: "t"
+    nets: "t2"
+    nets: "n1"
+    nets: "n2"
+    devices {
+      name: "M1"
+      mosfet {
+        d: "outn"
+        g: "inp"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "M2"
+      mosfet {
+        d: "outp"
+        g: "inn"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "MP1"
+      mosfet {
+        d: "outp"
+        g: "inn"
+        s: "t"
+        b: "vdd"
+        cell: "pfet_03v3"
+        device_class: "core"
+        polarity: PMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "MSameGate"
+      mosfet {
+        d: "outp"
+        g: "inp"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "MNoShare"
+      mosfet {
+        d: "n1"
+        g: "inn"
+        s: "n2"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "MBothShare"
+      mosfet {
+        d: "outn"
+        g: "inn"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "MShort"
+      mosfet {
+        d: "t"
+        g: "inn"
+        s: "t"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "MRail1"
+      mosfet {
+        d: "outn"
+        g: "inp"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "MRail2"
+      mosfet {
+        d: "outp"
+        g: "inn"
+        s: "vss"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "MGateTail1"
+      mosfet {
+        d: "outn"
+        g: "inp"
+        s: "inn"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "MGateTail2"
+      mosfet {
+        d: "outp"
+        g: "inn"
+        s: "inn"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "MDup1"
+      mosfet {
+        d: "outn"
+        g: "inp"
+        s: "t2"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "MDup2"
+      mosfet {
+        d: "outp"
+        g: "inn"
+        s: "t2"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "MDup3"
+      mosfet {
+        d: "n1"
+        g: "n2"
+        s: "t2"
+        b: "vss"
+        cell: "nfet_03v3"
+        device_class: "core"
+        polarity: NMOS
+        finger_width_nm: 1000
+        length_nm: 500
+        fingers: 1
+        multiplier: 1
+      }
+    }
+    devices {
+      name: "R1"
+      pdk_resistor {
+        a: "outn"
+        b: "t"
+        body: "vss"
+        cell: "ppolyf_u"
+        device_class: "poly"
+        width_nm: 1000
+        length_nm: 5000
+        multiplier: 1
+      }
+    }
+    instances {
+      name: "X1"
+      module: "child"
+      connections { port: "p" net: "inp" }
+    }
+    # Self-pair, unknown member, resistor and instance.
+    intents { differential_pair { a: "M1" b: "M1" } }
+    intents { differential_pair { a: "M1" b: "MGhost" } }
+    intents { differential_pair { a: "R1" b: "X1" } }
+    # Polarity, gate, shared source/drain, shorted ends, rail tail, gate tail.
+    intents { differential_pair { a: "M1" b: "MP1" } }
+    intents { differential_pair { a: "M1" b: "MSameGate" } }
+    intents { differential_pair { a: "M1" b: "MNoShare" } }
+    intents { differential_pair { a: "M1" b: "MBothShare" } }
+    intents { differential_pair { a: "M1" b: "MShort" } }
+    intents { differential_pair { a: "MShort" b: "M1" } }
+    intents { differential_pair { a: "MRail1" b: "MRail2" } }
+    intents { differential_pair { a: "MGateTail1" b: "MGateTail2" } }
+    # A MOSFET in two differential pairs.
+    intents { differential_pair { a: "MDup1" b: "MDup2" } }
+    intents { differential_pair { a: "MDup1" b: "MDup3" } }
+  }
+}
