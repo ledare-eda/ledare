@@ -19,6 +19,8 @@ rust_library(
     name = "reduction_rust",
     srcs = [
         "clusters.rs",
+        "ports.rs",
+        "ports_tests.rs",
         "reduction.rs",
         "reduction_tests.rs",
     ],
@@ -29,6 +31,7 @@ rust_library(
         "//ledare:literals_rust",
         "//ledare/circuit:cards_rust",
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:magic_netlist_rust",
     ],
 )
 

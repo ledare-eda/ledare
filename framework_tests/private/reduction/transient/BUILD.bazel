@@ -1,103 +1,21 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-load("@rules_rust//rust:defs.bzl", "rust_test")
-load("//ledare:language_versions.bzl", "RUST_EDITION")
-load("//ledare/tests:pdks.bzl", "pdk_estimate", "pdk_target")
+load("//framework_tests/private/reduction:comparison.bzl", "comparison_test")
 load("//LICENSES:lint.bzl", "license_check")
-load(":stage.bzl", "first_stage")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
     default_testonly = True,
 )
 
-_PDKS = [
-    "gf180mcuD",
-    "sky130A",
-]
-
-[
-    first_stage(
-        name = "strongarm_" + pdk,
-        pool = "//blocks/strongarm:strongarm_%s_postlayout_simulations" % pdk,
-        tags = ["manual"],
-    )
-    for pdk in _PDKS
-]
-
-# The PDK inputs to //ledare/spec/runner:solved_testing.
-_FILES = {
-    "cell-devices": "cell_devices_binpb",
-    "descriptor": "descriptor_binpb",
-    "facts": "simulator_facts",
-    "models": "models",
-    "simulation": "simulation_binpb",
-    "spice-card-format": "spice_card_format_binpb",
-}
-
-_ESTIMATES = {
-    "gf180mcuD": [
-        pdk_estimate("gf180mcuD", "estimated_diffusion_stress", "coefficients_binpb"),
-        pdk_estimate("gf180mcuD", "estimated_resistor_mismatch", "read_binpb"),
-    ],
-    "sky130A": [],
-}
-
 # One planned StrongARM transient per PDK, solved with three versions of
 # the extracted wiring at two maximum steps. No accuracy or speed limit.
 # Small, 10.0–13.4 s for twelve compile and solve runs on 2026-12-20.
-rust_test(
+comparison_test(
     name = "transient_test",
     size = "small",
-    srcs = ["transient_test.rs"],
-    args = [
-        "--compile=$(rlocationpath //ledare/toolbox/ngspice/compile:ngspice_compile)",
-        "--kernel=$(rlocationpath //ledare/toolbox/ngspice/solver:kernel)",
-    ] + [
-        "--pdk=" + pdk
-        for pdk in _PDKS
-    ] + [
-        "--stage=%s=$(rlocationpath :strongarm_%s)" % (pdk, pdk)
-        for pdk in _PDKS
-    ] + [
-        "--%s=%s=$(rlocationpath %s)" % (
-            key,
-            pdk,
-            pdk_target(pdk, kind),
-        )
-        for pdk in _PDKS
-        for key, kind in _FILES.items()
-    ] + [
-        "--estimate=%s=$(rlocationpath %s)" % (pdk, estimate)
-        for pdk in _PDKS
-        for estimate in _ESTIMATES[pdk]
-    ],
-    data = [
-        "//ledare/toolbox/ngspice/compile:ngspice_compile",
-        "//ledare/toolbox/ngspice/solver:kernel",
-        "//third_party/ngspice",
-    ] + [":strongarm_" + pdk for pdk in _PDKS] + [
-        pdk_target(pdk, kind)
-        for pdk in _PDKS
-        for kind in _FILES.values()
-    ] + [
-        estimate
-        for pdk in _PDKS
-        for estimate in _ESTIMATES[pdk]
-    ],
-    edition = RUST_EDITION,
-    tags = ["manual"],
-    use_libtest_harness = False,
-    deps = [
-        "//ledare:build_decode_rust",
-        "//ledare/circuit:circuit_rust_proto",
-        "//ledare/circuit/reduction:reduction_rust",
-        "//ledare/sim:simulations_rust_proto",
-        "//ledare/sim/compile:compile_rust_proto",
-        "//ledare/sim/waveforms:reader",
-        "//ledare/spec/runner:solved_testing",
-    ],
+    block = "strongarm",
 )
 
 license_check(name = "license_query")

@@ -132,3 +132,70 @@ substantially. These short runs do not establish a speedup.
 - Include longer transients, reduction time and multiple sizes of the same
   design before choosing a rule. Track changes in pass or fail, including points
   near a spec limit.
+
+## 2026-12-20 — Fitting an array at its ports
+
+On a CDAC most of the charge sits on physical devices. Even a perfect reduction
+of just the wiring would keep every MIM device. For the special case of a linear
+array, try replacing the **entire** array with a passive
+[port model](../../ledare/circuit/reduction/ports.rs). Each external port drives
+one internal plate through a resistor. Capacitors join pairs of plates and
+connect each plate to a common reference.
+
+The [AC experiment](../../framework_tests/private/reduction/array/array_test.rs)
+uses the CDAC's weighing fixture. It drives each non-reference port with 1 V in
+turn, holding the others at AC ground. The currents into the DUT give one column
+of its admittance matrix Y per drive.
+
+```sh
+timeout -k 60 -s INT 1200 bazel test --test_output=all \
+    //framework_tests/private/reduction/array:array_test
+```
+
+### Fitting the resistors
+
+At 1 MHz, take the capacitance matrix K from the extraction with the wire
+resistances shorted, dividing the imaginary part of Y by angular frequency. The
+negative of each off-diagonal entry gives a mutual capacitance. Each row sum
+gives the shunt to the reference.
+
+On the full extraction, measure the real part of `1 / Yii` at each driven port
+i. It would be a mistake to put this resistance directly in series with i. Some
+of the current flows through the series resistors of the other plates.
+
+For a diagonal matrix R of series resistors and complex frequency s, the port
+currents satisfy `I = s K (V − R I)`. Expanding at low frequency gives
+`Y = s K − s² K R K + O(s³)`. The leading real term of `1 / Yii` is therefore
+the sum over j of `(Kij / Kii)² Rjj`. This is a small linear system for the
+series resistors. A single capacitor between two ports with no shunts determines
+only the sum of their resistances. The fitter refuses an undetermined split or a
+negative resistor.
+
+### What the fit preserves
+
+The two five-bit arrays each go from 264 cards to 35 (seven resistors, seven
+shunts and 21 mutual capacitors). Compare all entries of Y at the fitting
+frequency and at 1 GHz, which was left out of the fit. For a drive at j,
+normalize each absolute complex current error by the magnitude of the full
+extraction's input current at j. The table gives the maximum over all ports and
+drives. Resistance error is the largest absolute change in the real part of the
+driving-point impedance.
+
+| PDK | Frequency | Max current error | Max resistance error |
+| -- | -: | -: | -: |
+| gf180mcuD | 1 MHz | 0.00104% | 0.000071 Ω |
+| gf180mcuD | 1 GHz | 1.04% | 0.0081 Ω |
+| sky130A | 1 MHz | 0.000094% | 0.00030 Ω |
+| sky130A | 1 GHz | 0.094% | 0.054 Ω |
+
+Even at 1 GHz the change in gain is under one part per million in absolute terms
+on both arrays. Gain alone would miss the larger errors in individual currents.
+The fit targets driving-point losses and leaves the off-diagonal losses and
+higher moments unconstrained.
+
+This experiment assumes no DC path between ports and uses a single operating
+point. The model loses voltage dependence, device identity, mismatch and access
+to internal nodes. The test removes the physical device annotations from its
+private copy. Neither the fit nor the comparison establishes that the model
+works for another array, corner or input bandwidth. For runtime, count the AC
+solves needed to fit the array once as well as the transients that reuse it.

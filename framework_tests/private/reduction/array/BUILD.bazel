@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("//framework_tests/private/reduction:comparison.bzl", "comparison_test")
+load("//LICENSES:lint.bzl", "license_check")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+)
+
+# Three networks per PDK, seven drives per network, each at two frequencies.
+# Medium, 37 s on 2026-12-20. The array runs in the test's own solver sessions.
+comparison_test(
+    name = "array_test",
+    size = "medium",
+    block = "cdac",
+)
+
+license_check(name = "license_query")
