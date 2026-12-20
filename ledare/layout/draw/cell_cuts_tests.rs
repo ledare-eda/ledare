@@ -106,6 +106,7 @@ fn loaded_subcell(name: &str, geometry: Geometry) -> LoadedCell<'static> {
     LoadedCell {
         held: HeldTree::Owned(tree),
         block_module: None,
+        interface: None,
         has_single_cuts,
     }
 }
@@ -116,6 +117,7 @@ fn loaded_block(name: &str, cells: Vec<Cell>) -> LoadedCell<'static> {
     LoadedCell {
         held: HeldTree::Owned(tree),
         block_module: Some(name.into()),
+        interface: None,
         has_single_cuts,
     }
 }
@@ -129,6 +131,7 @@ fn subcell_pin(row: &str, instance: &str, port: &str, pin_index: usize) -> Place
         port: port.into(),
         outer_net: port.into(),
         pin_index,
+        site_key: None,
     }
 }
 
@@ -148,6 +151,7 @@ fn block_pin(
         port: port.into(),
         outer_net: outer_net.into(),
         pin_index,
+        site_key: None,
     }
 }
 
@@ -885,6 +889,7 @@ fn nested_child_block_inside_subcell_quotes_blocks_own_parameters() {
         LoadedCell {
             held: HeldTree::Owned(tree_a),
             block_module: None,
+            interface: None,
             has_single_cuts: has_a,
         },
     );
@@ -1494,6 +1499,7 @@ fn sized_cuts_excluded_from_coverage_while_preserving_connectivity() {
         LoadedCell {
             held: HeldTree::Owned(tree_a),
             block_module: None,
+            interface: None,
             has_single_cuts: has_a,
         },
     );
@@ -1607,4 +1613,144 @@ fn sized_cuts_excluded_from_coverage_while_preserving_connectivity() {
         true,
     )
     .expect("sized-only nested scope carrying whole-net counts as cut-free and must pass");
+}
+
+#[test]
+fn checked_named_sites_are_compared_by_site_key_for_single_cuts() {
+    use physical_interface_rust_proto::ledare::{
+        CanonicalRegion, InterfacePort, PhysicalInterface, RegionSlab, Site, YInterval,
+    };
+
+    let tech = sky130_tech();
+    // Build two checked child blocks whose `vss` port exposes two named sites:
+    // `"left"` (x = 0..400) and `"right"` (x = 1000..1400). `blk_a` states
+    // `single_cuts(["vss"])`, while `blk_b` does not.
+    let make_checked_geo = |stated: bool| {
+        let mut geo = Geometry {
+            pins: vec![
+                proto_pin("m1", "vss", (0, 0, 400, 400), ""),
+                proto_pin("m1", "vss", (1000, 0, 1400, 400), ""),
+            ],
+            shapes: vec![
+                shape("m1", "vss", (0, 0, 400, 400), ""),
+                shape("mcon", "vss", (100, 100, 270, 270), ""),
+                shape("li1", "vss", (0, 0, 400, 400), ""),
+                shape("m1", "vss", (1000, 0, 1400, 400), ""),
+                shape("mcon", "vss", (1100, 100, 1270, 270), ""),
+                shape("li1", "vss", (1000, 0, 1400, 400), ""),
+            ],
+            ..Default::default()
+        };
+        if stated {
+            geo.single_cuts.push(single_cuts(&["vss"], &[]));
+        }
+        geo
+    };
+    let make_site = |key: &str, x0: i64, x1: i64| Site {
+        key: key.into(),
+        layer: "m1".into(),
+        region: MessageField::some(CanonicalRegion {
+            slabs: vec![RegionSlab {
+                x0,
+                x1,
+                y_intervals: vec![YInterval {
+                    y0: 0,
+                    y1: 400,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let iface = PhysicalInterface {
+        ports: vec![InterfacePort {
+            name: "vss".into(),
+            sites: vec![make_site("left", 0, 400), make_site("right", 1000, 1400)],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let tree_a = tree_of(vec![cell_of("blk_a", make_checked_geo(true))]);
+    let tree_b = tree_of(vec![cell_of("blk_b", make_checked_geo(false))]);
+    let mut cells = BTreeMap::new();
+    cells.insert(
+        CellKey::Child(0),
+        loaded_cell_with_interface(HeldTree::Owned(tree_a), Some("blk_a".into()), Some(&iface)),
+    );
+    cells.insert(
+        CellKey::Child(1),
+        loaded_cell_with_interface(HeldTree::Owned(tree_b), Some("blk_b".into()), Some(&iface)),
+    );
+    let mut pins = BTreeMap::new();
+    pins.insert(
+        "r_top.XL.vss.left".into(),
+        PlacedPin {
+            row: "r_top".into(),
+            instance: "XL".into(),
+            cell: CellKey::Child(0),
+            is_subcell: false,
+            port: "vss".into(),
+            outer_net: "vss".into(),
+            pin_index: 0,
+            site_key: Some("left".into()),
+        },
+    );
+    pins.insert(
+        "r_bot.XR.vss.left".into(),
+        PlacedPin {
+            row: "r_bot".into(),
+            instance: "XR".into(),
+            cell: CellKey::Child(1),
+            is_subcell: false,
+            port: "vss".into(),
+            outer_net: "vss".into(),
+            pin_index: 0,
+            site_key: Some("left".into()),
+        },
+    );
+    let top = Module {
+        name: "top".into(),
+        ..Default::default()
+    };
+    let package = Package {
+        top: "top".into(),
+        modules: vec![
+            top.clone(),
+            Module {
+                name: "blk_a".into(),
+                ..Default::default()
+            },
+            Module {
+                name: "blk_b".into(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let pairings = pairing("mirror_y", &[("r_top.XL.vss.left", "r_bot.XR.vss.left")]);
+    let Failure::Refused(msg) =
+        check_loaded("top", "", &pairings, &cells, &pins, &tech, &package, &top)
+            .expect_err("unequal single_cuts across named checked sites must be refused")
+    else {
+        panic!("expected Failure::Refused");
+    };
+    assert!(msg.contains("r_top.XL.vss.left"), "got: {msg}");
+    assert!(msg.contains("r_bot.XR.vss.left"), "got: {msg}");
+    assert!(msg.contains("single_cuts"), "got: {msg}");
+
+    // Matching single_cuts on both checked named sites passes.
+    let tree_b_stated = tree_of(vec![cell_of("blk_b", make_checked_geo(true))]);
+    cells.insert(
+        CellKey::Child(1),
+        loaded_cell_with_interface(
+            HeldTree::Owned(tree_b_stated),
+            Some("blk_b".into()),
+            Some(&iface),
+        ),
+    );
+    check_loaded("top", "", &pairings, &cells, &pins, &tech, &package, &top)
+        .expect("matching single_cuts across named checked sites must pass");
 }

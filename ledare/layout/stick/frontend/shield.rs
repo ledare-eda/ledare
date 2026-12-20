@@ -32,6 +32,95 @@ struct Metal {
     thing: Id,
 }
 
+/// A shielding conductor on `by` that stands nearest beside a column of a
+/// shielded net on m3 or above at one height and side, and therefore must be
+/// grounded (join a rail of `by` or be its pin).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShieldGuard {
+    /// The shielded column on m3 or above.
+    pub column: Id,
+    /// Which side of `column` (`"left"` or `"right"`).
+    pub side: &'static str,
+    /// Display name of the horizontal line where the guard stands.
+    pub line: String,
+    /// The shielding column or wire on `by`.
+    pub thing: Id,
+    /// Human-readable description of `thing` for diagnostics.
+    pub what: String,
+}
+
+/// Returns every nearest shielding conductor of `by` beside every m3+ column
+/// of `net` in `v`, for post-placement grounding verification in expansion.
+pub fn shield_guards(v: &Variant, facts: &Facts, net: &str, by: &str) -> Vec<ShieldGuard> {
+    let ix = Index::new(v, facts);
+    let level = |layer: &str| Index::level(facts, layer);
+    let columns: Vec<Id> = ix
+        .column
+        .keys()
+        .copied()
+        .filter(|&c| {
+            let column = v.column(c);
+            column.net == net && level(&column.layer).is_some_and(|l| l >= 2)
+        })
+        .collect();
+    let mut guards = Vec::new();
+    for column in columns {
+        let (decl_f, _) = ix.column[&column];
+        let at = ix.column[&column];
+        let layer = v.column(column).layer.clone();
+        let (eval_f, span, filter_vertical) = match ix.foreign_only_frame(column) {
+            Some(Some(lf)) => (lf, ix.span_in_frame(column, lf), false),
+            Some(None) => (decl_f, ix.span.get(&column).copied(), true),
+            None if ix.has_foreign_landing(column) => (decl_f, ix.effective_span(column), true),
+            None => (decl_f, ix.span.get(&column).copied(), false),
+        };
+        let Some((top, bottom)) = span else {
+            continue;
+        };
+        let lines = &ix.lines[eval_f];
+        if lines.is_empty() {
+            continue;
+        }
+        let top = top.max(0) as usize;
+        let bottom = (bottom.max(0) as usize).min(lines.len().saturating_sub(1));
+        for (h, &line) in lines.iter().enumerate().take(bottom + 1).skip(top) {
+            if filter_vertical && !ix.reaches_line(column, line) {
+                continue;
+            }
+            let metal = beside(&ix, decl_f, eval_f, h, &layer, column, by);
+            for left in [true, false] {
+                let side_metal: Vec<&Metal> = metal
+                    .iter()
+                    .filter(|m| m.net != net && if left { m.at < at } else { m.at > at })
+                    .collect();
+                let Some(place) = (if left {
+                    side_metal.iter().map(|m| m.at).max()
+                } else {
+                    side_metal.iter().map(|m| m.at).min()
+                }) else {
+                    continue;
+                };
+                let nearest: Vec<&&Metal> = side_metal.iter().filter(|m| m.at == place).collect();
+                if nearest.iter().any(|m| m.net != by) {
+                    continue;
+                }
+                let word = if left { "left" } else { "right" };
+                let line_name = v.name(line);
+                for m in nearest {
+                    guards.push(ShieldGuard {
+                        column,
+                        side: word,
+                        line: line_name.clone(),
+                        thing: m.thing,
+                        what: m.what.clone(),
+                    });
+                }
+            }
+        }
+    }
+    guards
+}
+
 pub(crate) fn check(
     ix: &Index,
     facts: &Facts,

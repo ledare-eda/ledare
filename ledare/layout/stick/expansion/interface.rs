@@ -12,7 +12,8 @@ use expansion_rust_proto::ledare::stick::{
     AuthoredAccessLeaf, AuthoredChildLandmark, AuthoredChildSite, AuthoredConnect,
     AuthoredInterface, AuthoredLandmark, AuthoredLine, AuthoredLineAt, AuthoredLineMidpoint,
     AuthoredLineSource, AuthoredPort, AuthoredRail, AuthoredSegments, AuthoredSite,
-    AuthoredSiteKeys, authored_access_leaf, authored_connect, authored_line, authored_line_source,
+    AuthoredSiteKeys, PassedPin, authored_access_leaf, authored_connect, authored_line,
+    authored_line_source,
 };
 use graph_rust_proto::ledare::routing::segment;
 use lowering_rust_proto::ledare::lowering::{
@@ -21,12 +22,12 @@ use lowering_rust_proto::ledare::lowering::{
 };
 use physical_interface_rust_proto::ledare::Axis;
 use placed_rust_proto::ledare::rows::{Contact, Row, Rows};
-use stick_frontend::Span;
 use stick_frontend::variant::{
-    AccessExpr, ConnectDecl, ConnectKind, Def, Edge, GuaranteeKind, Id, Item, JoinEndpoint,
-    LandmarkDecl, LandmarkTarget, LineAtSpec, LineCoord, LineExpr, MidlineSource, PinEntry,
-    PortBody, PortDecl, StatementKind, StrapJoin, SymmetryKind,
+    AccessExpr, ConnectDecl, ConnectKind, ContactSet, Def, Edge, GuaranteeKind, Id, Item, Join,
+    JoinEndpoint, LandmarkDecl, LandmarkTarget, LineAtSpec, LineCoord, LineExpr, MidlineSource,
+    PinEntry, PortBody, PortDecl, RailJoin, StatementKind, StrapJoin, SymmetryKind,
 };
+use stick_frontend::{Facts, Span};
 
 use super::{Expander, StrapExpanded};
 
@@ -3003,4 +3004,222 @@ fn rows_strap_chains<'b>(
         }
     }
     chains
+}
+
+impl Expander<'_> {
+    /// Verifies shield grounding using exact post-placement contacts so
+    /// position-dependent `inner`/`outer` part selectors and pin/site filters
+    /// cannot falsely ground an unconnected shield conductor.
+    pub(super) fn check_shield_grounding(&mut self, facts: &Facts, passed: &[PassedPin]) {
+        #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+        enum GroundNode {
+            Thing(Id),
+            Contact(String),
+        }
+
+        let shields: Vec<(String, String, Span)> = self
+            .variant
+            .statements
+            .iter()
+            .filter_map(|st| match &st.kind {
+                StatementKind::Shield { net, by } => Some((net.clone(), by.clone(), st.range)),
+                _ => None,
+            })
+            .collect();
+        if shields.is_empty() {
+            return;
+        }
+        let v = self.variant;
+        for (net, by, range) in shields {
+            let guards = stick_frontend::shield_guards(v, facts, &net, &by);
+            if guards.is_empty() {
+                continue;
+            }
+            let mut edges: BTreeMap<GroundNode, BTreeSet<GroundNode>> = BTreeMap::new();
+            let mut link = |a: GroundNode, b: GroundNode| {
+                edges.entry(a.clone()).or_default().insert(b.clone());
+                edges.entry(b).or_default().insert(a);
+            };
+            let mut roots: BTreeSet<GroundNode> = BTreeSet::new();
+
+            for (index, thing) in v.things.iter().enumerate() {
+                let id = Id(index as u32);
+                let node = GroundNode::Thing(id);
+                match &thing.def {
+                    Def::Wire(wire) if wire.net == by => {
+                        if wire.pin.is_some() || v.is_interface_exported(id) {
+                            roots.insert(node.clone());
+                        }
+                        for join in wire.joins.iter().flat_map(Item::joins) {
+                            match join {
+                                Join::Via(via) => {
+                                    link(node.clone(), GroundNode::Thing(v.via(*via).column));
+                                }
+                                Join::Contacts(c) => {
+                                    let cs = ContactSet {
+                                        of: c.of,
+                                        net: c.net.clone(),
+                                        parts: c.parts.clone(),
+                                        pins: c.pins.clone(),
+                                        range: c.range,
+                                    };
+                                    for contact in self.resolve_contact_set_readonly(&cs) {
+                                        link(
+                                            node.clone(),
+                                            GroundNode::Contact(contact.name.clone()),
+                                        );
+                                    }
+                                }
+                                Join::Gate(g) => {
+                                    for contact in
+                                        self.resolve_gate_readonly(g.of, &g.net, &g.parts)
+                                    {
+                                        link(
+                                            node.clone(),
+                                            GroundNode::Contact(contact.name.clone()),
+                                        );
+                                    }
+                                }
+                                Join::End(_) => {}
+                            }
+                        }
+                    }
+                    Def::Rail(rail) if rail.net == by => {
+                        roots.insert(node.clone());
+                        for join in &rail.joins {
+                            match join {
+                                RailJoin::Via(via) => {
+                                    link(node.clone(), GroundNode::Thing(v.via(*via).column));
+                                }
+                                RailJoin::Contacts(c) => {
+                                    let cs = ContactSet {
+                                        of: c.of,
+                                        net: c.net.clone(),
+                                        parts: c.parts.clone(),
+                                        pins: c.pins.clone(),
+                                        range: c.range,
+                                    };
+                                    for contact in self.resolve_contact_set_readonly(&cs) {
+                                        link(
+                                            node.clone(),
+                                            GroundNode::Contact(contact.name.clone()),
+                                        );
+                                    }
+                                }
+                                RailJoin::Gate(g) => {
+                                    for contact in
+                                        self.resolve_gate_readonly(g.of, &g.net, &g.parts)
+                                    {
+                                        link(
+                                            node.clone(),
+                                            GroundNode::Contact(contact.name.clone()),
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Def::Column(column)
+                        if column.net == by
+                            && (column.pin.is_some() || v.is_interface_exported(id)) =>
+                    {
+                        roots.insert(node);
+                    }
+                    _ => {}
+                }
+            }
+
+            for strap in v
+                .frames
+                .iter()
+                .flat_map(|&f| v.frame(f).straps.iter())
+                .chain(&v.straps)
+            {
+                if strap.net != by {
+                    continue;
+                }
+                let mut nodes: Vec<GroundNode> = Vec::new();
+                for join in strap.joins.iter().flat_map(Item::joins) {
+                    match join {
+                        StrapJoin::Rail(l) => nodes.push(GroundNode::Thing(l.rail)),
+                        StrapJoin::Via(via) => nodes.push(GroundNode::Thing(v.via(*via).column)),
+                        StrapJoin::Contacts(c) => {
+                            let cs = ContactSet {
+                                of: c.of,
+                                net: c.net.clone(),
+                                parts: c.parts.clone(),
+                                pins: c.pins.clone(),
+                                range: c.range,
+                            };
+                            for contact in self.resolve_contact_set_readonly(&cs) {
+                                nodes.push(GroundNode::Contact(contact.name.clone()));
+                            }
+                        }
+                        StrapJoin::Gate(g) => {
+                            for contact in self.resolve_gate_readonly(g.of, &g.net, &g.parts) {
+                                nodes.push(GroundNode::Contact(contact.name.clone()));
+                            }
+                        }
+                    }
+                }
+                for pair in nodes.windows(2) {
+                    link(pair[0].clone(), pair[1].clone());
+                }
+                if strap.pin.is_some() || v.is_interface_strap_exported(strap) {
+                    roots.extend(nodes);
+                }
+            }
+
+            for pin in passed.iter().filter(|p| p.port == by) {
+                for contact in &pin.contacts {
+                    roots.insert(GroundNode::Contact(contact.clone()));
+                }
+            }
+            if let Some(authored) = self.authored_interface.as_ref() {
+                for port in authored.ports.iter().filter(|p| p.name == by) {
+                    for site in &port.sites {
+                        for leaf in &site.leaves {
+                            if let Some(authored_access_leaf::Kind::ChildSite(cs)) = &leaf.kind {
+                                roots.insert(GroundNode::Contact(cs.contact.clone()));
+                            }
+                        }
+                    }
+                }
+            }
+
+            let mut reached = roots.clone();
+            let mut stack: Vec<GroundNode> = roots.into_iter().collect();
+            while let Some(node) = stack.pop() {
+                for next in edges.get(&node).into_iter().flatten() {
+                    if reached.insert(next.clone()) {
+                        stack.push(next.clone());
+                    }
+                }
+            }
+            let grounded: BTreeSet<Id> = reached
+                .into_iter()
+                .filter_map(|n| match n {
+                    GroundNode::Thing(id) => Some(id),
+                    GroundNode::Contact(_) => None,
+                })
+                .collect();
+
+            let mut reported: BTreeSet<(Id, &'static str)> = BTreeSet::new();
+            for guard in guards {
+                if !grounded.contains(&guard.thing) && reported.insert((guard.column, guard.side)) {
+                    self.fail(
+                        range,
+                        format!(
+                            "{by:?} doesn't shield {}: {} at its {} at {} joins no rail of \
+                             {by:?} and isn't its pin",
+                            v.name(guard.column),
+                            guard.what,
+                            guard.side,
+                            guard.line
+                        ),
+                    );
+                }
+            }
+        }
+    }
 }

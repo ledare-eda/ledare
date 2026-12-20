@@ -29,6 +29,8 @@ use draw_inputs::{Failure, Inputs};
 use expansion_rust_proto::ledare::stick::{CellPinPairs, Expanded};
 use geometry::{Rect, Transform};
 use parameters_rust_proto::ledare::SingleCuts;
+use physical_interface::Region;
+use physical_interface_rust_proto::ledare::PhysicalInterface;
 use placement_rust_proto::ledare::rows::Placed;
 use spacing::Shape as SpacingShape;
 use tech::Tech;
@@ -40,7 +42,11 @@ use tech::Tech;
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum CellKey {
     Subcell(String),
+    #[cfg(test)]
     Block(String),
+    /// A specific resolved child layout entry from `Inputs.children`, keeping
+    /// distinct variants of the same child module separate.
+    Child(usize),
 }
 
 /// Identifies one drawing scope and net inside a placed cell: `(scope_path,
@@ -70,6 +76,8 @@ struct LoadedCell<'a> {
     /// Module name for a placed child block; `None` for a subcell (whose own
     /// child-block instances live in the placing layout's top module).
     block_module: Option<String>,
+    /// Published checked physical interface for this cell, when present.
+    interface: Option<&'a PhysicalInterface>,
     /// Whether any `Geometry` or `SubcellScope` in this cell's tree records
     /// any `single_cuts` statement at all.
     has_single_cuts: bool,
@@ -81,13 +89,18 @@ struct PlacedPin {
     instance: String,
     cell: CellKey,
     is_subcell: bool,
-    /// Net name inside the cell (`Geometry.pins[pin_index].net`).
+    /// Net name inside the cell (`Geometry.pins[pin_index].net` or checked
+    /// interface port name).
     port: String,
     /// Net name in the placing layout (same as `port` for a subcell, or the
     /// instance's connected outer net for a child block).
     outer_net: String,
-    /// Index of this pin in `Geometry.pins`.
+    /// Index of this pin in `Geometry.pins` when `site_key` is `None`.
     pin_index: usize,
+    /// Checked physical-interface site key (`Some("")` for a single unnamed
+    /// checked site, `Some(key)` for a named site, `None` for legacy
+    /// `Geometry.pins` contacts).
+    site_key: Option<String>,
 }
 
 /// One drawing scope collected while walking a cell's tree for a net.
@@ -207,12 +220,23 @@ fn layer_multiset(items: &[NamedChoice]) -> Vec<&BTreeSet<String>> {
 struct NetProfiles {
     procedural: bool,
     by_pin: HashMap<usize, PinProfile>,
+    by_site: HashMap<String, PinProfile>,
 }
 
 impl NetProfiles {
     fn get(&self, pin_index: usize) -> PinProfile {
         self.by_pin
             .get(&pin_index)
+            .cloned()
+            .unwrap_or_else(|| PinProfile {
+                procedural: self.procedural,
+                ..Default::default()
+            })
+    }
+
+    fn get_site(&self, site_key: &str) -> PinProfile {
+        self.by_site
+            .get(site_key)
             .cloned()
             .unwrap_or_else(|| PinProfile {
                 procedural: self.procedural,
@@ -283,10 +307,19 @@ type LoadedPlaced<'a> = (
 );
 
 fn loaded_cell<'a>(held: HeldTree<'a>, block_module: Option<String>) -> LoadedCell<'a> {
+    loaded_cell_with_interface(held, block_module, None)
+}
+
+fn loaded_cell_with_interface<'a>(
+    held: HeldTree<'a>,
+    block_module: Option<String>,
+    interface: Option<&'a PhysicalInterface>,
+) -> LoadedCell<'a> {
     let has_single_cuts = tree_has_single_cuts(held.tree());
     LoadedCell {
         held,
         block_module,
+        interface,
         has_single_cuts,
     }
 }
@@ -329,20 +362,21 @@ fn load_placed_pins<'a>(
                     let Some(&inst) = instances_by_name.get(at.name.as_str()) else {
                         continue;
                     };
-                    let key = CellKey::Block(inst.module.clone());
+                    let Ok(idx) = draw_rows::row_cells::resolve_child_instance_readonly(
+                        &at.name,
+                        &inst.module,
+                        inputs.tech.name(),
+                        inputs.bindings.as_ref(),
+                        &inputs.children,
+                    ) else {
+                        continue;
+                    };
+                    let key = CellKey::Child(idx);
                     if !cells.contains_key(&key) {
-                        let Ok(idx) = draw_rows::row_cells::resolve_child_instance_readonly(
-                            &at.name,
-                            &inst.module,
-                            inputs.tech.name(),
-                            inputs.bindings.as_ref(),
-                            &inputs.children,
-                        ) else {
-                            continue;
-                        };
+                        let child = inputs.children.child(idx);
                         let held = if let Some(tree) = inputs.children.made(idx) {
                             HeldTree::Borrowed(tree)
-                        } else if let Some(library) = inputs.children.child(idx).library() {
+                        } else if let Some(library) = child.library() {
                             let tree = Tree::read(library.encode_to_vec()).map_err(|e| {
                                 Failure::Unread(format!("block `{}`'s cells: {e}", inst.module))
                             })?;
@@ -350,7 +384,14 @@ fn load_placed_pins<'a>(
                         } else {
                             continue;
                         };
-                        cells.insert(key.clone(), loaded_cell(held, Some(inst.module.clone())));
+                        cells.insert(
+                            key.clone(),
+                            loaded_cell_with_interface(
+                                held,
+                                Some(inst.module.clone()),
+                                child.interface(),
+                            ),
+                        );
                     }
                     let conns = inst
                         .connections
@@ -359,6 +400,36 @@ fn load_placed_pins<'a>(
                         .collect();
                     (key, false, conns)
                 };
+            if let Some(iface) = cells[&cell_key].interface {
+                for port in &iface.ports {
+                    let base = format!("{}.{}.{}", row.name, at.name, port.name);
+                    let outer_net = connections
+                        .get(port.name.as_str())
+                        .map(|n| (*n).to_string())
+                        .unwrap_or_else(|| port.name.clone());
+                    for site in &port.sites {
+                        let contact_name = if site.key.is_empty() {
+                            base.clone()
+                        } else {
+                            format!("{base}.{}", site.key)
+                        };
+                        pin_map.insert(
+                            contact_name,
+                            PlacedPin {
+                                row: row.name.clone(),
+                                instance: at.name.clone(),
+                                cell: cell_key.clone(),
+                                is_subcell,
+                                port: port.name.clone(),
+                                outer_net: outer_net.clone(),
+                                pin_index: 0,
+                                site_key: Some(site.key.clone()),
+                            },
+                        );
+                    }
+                }
+                continue;
+            }
             let pins = &cells[&cell_key].held.tree().geometry(0).pins;
             let mut totals: HashMap<&str, usize> = HashMap::new();
             for pin in pins {
@@ -388,6 +459,7 @@ fn load_placed_pins<'a>(
                         port: pin.net.clone(),
                         outer_net,
                         pin_index: k,
+                        site_key: None,
                     },
                 );
             }
@@ -426,7 +498,11 @@ fn check_loaded(
             // Fast path 1: two instances of the same cell at the same port and
             // pin index (e.g. dac_comparator's `XP | XN`, both `cdac`) are
             // guaranteed identical—skip connectivity analysis.
-            if a.cell == b.cell && a.port == b.port && a.pin_index == b.pin_index {
+            if a.cell == b.cell
+                && a.port == b.port
+                && a.pin_index == b.pin_index
+                && a.site_key == b.site_key
+            {
                 continue;
             }
             // Fast path 2: neither cell tree has any `single_cuts` statement.
@@ -463,7 +539,10 @@ fn cached_profile(
         let profiles = analyze_net(&cells[&pin.cell], &pin.port, tech, blocks, top_module)?;
         cache.insert(key.clone(), profiles);
     }
-    Ok(cache[&key].get(pin.pin_index))
+    Ok(match &pin.site_key {
+        Some(site_key) => cache[&key].get_site(site_key),
+        None => cache[&key].get(pin.pin_index),
+    })
 }
 
 /// Walks one cell tree to collect all drawing scopes and conductor/cut shapes
@@ -669,6 +748,7 @@ fn analyze_net(
         return Ok(NetProfiles {
             procedural,
             by_pin: HashMap::new(),
+            by_site: HashMap::new(),
         });
     }
     let (cut_shapes, cond_shapes): (Vec<&NetShape>, Vec<&NetShape>) =
@@ -751,7 +831,72 @@ fn analyze_net(
         )?;
         by_pin.insert(pin_idx, profile);
     }
-    Ok(NetProfiles { procedural, by_pin })
+    let mut by_site: HashMap<String, PinProfile> = HashMap::new();
+    if let Some(iface) = cell.interface
+        && let Some(iface_port) = iface.ports.iter().find(|p| p.name == port)
+    {
+        for site in &iface_port.sites {
+            let rects: Vec<Rect> = site
+                .region
+                .as_option()
+                .and_then(|r| Region::from_proto_strict(r).ok())
+                .map(|r| r.rects())
+                .unwrap_or_default();
+            let mut roots: BTreeSet<usize> = BTreeSet::new();
+            for rect in &rects {
+                roots.extend(comps.roots_overlapping(&site.layer, rect));
+            }
+            let mut touched_scopes: BTreeSet<ScopeKey> = BTreeSet::new();
+            for pin in &root_geo.pins {
+                if pin.net == port && pin.layer == site.layer {
+                    let pin_rect = cell_tree::rect(pin.rect.as_option());
+                    let touches = rects.iter().any(|r| {
+                        r.x0 <= pin_rect.x1
+                            && pin_rect.x0 <= r.x1
+                            && r.y0 <= pin_rect.y1
+                            && pin_rect.y0 <= r.y1
+                    });
+                    if touches {
+                        touched_scopes.insert((pin.scope.clone(), port.to_string()));
+                    }
+                }
+            }
+            if touched_scopes.is_empty() {
+                touched_scopes.insert((String::new(), port.to_string()));
+            }
+            let mut cut_layers_by_scope: BTreeMap<ScopeKey, BTreeSet<String>> = BTreeMap::new();
+            let mut comp_cuts: BTreeSet<(ScopeKey, String, Rect)> = BTreeSet::new();
+            for root in roots {
+                for s in root_shapes.get(&root).into_iter().flatten() {
+                    touched_scopes.insert(s.scope.clone());
+                    if s.is_cut {
+                        let cut_key = (s.scope.clone(), s.layer.clone(), s.rect);
+                        if sized_cut_set.contains(&cut_key) {
+                            continue;
+                        }
+                        cut_layers_by_scope
+                            .entry(s.scope.clone())
+                            .or_default()
+                            .insert(s.layer.clone());
+                        comp_cuts.insert(cut_key);
+                    }
+                }
+            }
+            let profile = build_profile(
+                &scopes,
+                &touched_scopes,
+                &cut_layers_by_scope,
+                &comp_cuts,
+                procedural,
+            )?;
+            by_site.insert(site.key.clone(), profile);
+        }
+    }
+    Ok(NetProfiles {
+        procedural,
+        by_pin,
+        by_site,
+    })
 }
 
 /// Extracts stated single-cut choices (whole-net, named heads, named vias)

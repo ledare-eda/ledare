@@ -382,6 +382,7 @@ fn expand_pass(
     let refused = !expander.diagnostics.is_empty();
     let mut written = expander.written();
     expander.expand_authored_interface(rows, &mut written.abut);
+    expander.check_shield_grounding(facts, &written.passed);
     if !refused && !expander.diagnostics.is_empty() {
         return Pass::Done(Box::new(Err(expander.diagnostics)));
     }
@@ -1394,6 +1395,54 @@ impl<'a> Expander<'a> {
         };
         contacts::part(&members, half, &set.parts)
             .map_err(|(part, given)| Untaken::Part(part, given, words))
+    }
+
+    /// Resolves `set`'s placed contacts (respecting half, `only`/`without` and
+    /// `only_sites`/`without_sites` filters, and `inner`/`outer` parts) without
+    /// emitting diagnostics.
+    pub(super) fn resolve_contact_set_readonly(&self, set: &ContactSet) -> Vec<&'a Contact> {
+        let band = self.lines.band(set.of.band);
+        let (kinds, _) = kinds(&self.variant.thing(band).def, &set.net, false);
+        let name = self.variant.thing(band).label.clone().unwrap_or_default();
+        let Some(row) = self.placed.row(&name) else {
+            return Vec::new();
+        };
+        let is_device_row = !matches!(self.variant.thing(band).def, Def::Cells(_));
+        let Ok(members) = self.placed.select_checked(
+            row,
+            kinds,
+            &set.net,
+            set.of.half,
+            set.pins.as_ref(),
+            is_device_row,
+        ) else {
+            return Vec::new();
+        };
+        match set.of.half.filter(|_| !set.parts.is_empty()) {
+            Some(half) => contacts::part(&members, half, &set.parts).unwrap_or_default(),
+            None => members,
+        }
+    }
+
+    /// Resolves a `gate(of, net)` join's placed contacts (respecting half and
+    /// `inner`/`outer` parts) without emitting diagnostics.
+    pub(super) fn resolve_gate_readonly(
+        &self,
+        of: Of,
+        net: &str,
+        parts: &[Part],
+    ) -> Vec<&'a Contact> {
+        let band = self.lines.band(of.band);
+        let (kinds, _) = kinds(&self.variant.thing(band).def, net, true);
+        let name = self.variant.thing(band).label.clone().unwrap_or_default();
+        let Some(row) = self.placed.row(&name) else {
+            return Vec::new();
+        };
+        let members = self.placed.select(row, kinds, net, of.half, None);
+        match of.half.filter(|_| !parts.is_empty()) {
+            Some(half) => contacts::part(&members, half, parts).unwrap_or_default(),
+            None => members,
+        }
     }
 
     /// Why a join of `net` on the row named `row`, `set` in the diagram's

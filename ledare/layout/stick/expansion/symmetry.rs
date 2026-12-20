@@ -74,8 +74,8 @@ use placed_rust_proto::ledare::rows::{Contact, Rows, gap};
 use statements_rust_proto::ledare::{Alike, AlikeGap, Statement, statement};
 use stick_frontend::Span;
 use stick_frontend::variant::{
-    AccessExpr, Def, Edge, Id, Line, Part, PinFilter, PinFilterKind, Place, Point, PortBody, Set,
-    StatementKind, Symmetry, SymmetryKind, Variant,
+    AccessExpr, Def, Edge, Half, Id, Line, Part, Place, Point, PortBody, Set, StatementKind,
+    Symmetry, SymmetryKind, Variant,
 };
 use stick_frontend::{DeviceKind, Facts};
 
@@ -1184,8 +1184,8 @@ impl Expander<'_> {
                             && !self.points.get(a).is_some_and(|m| m.filtered)
                             && !self.points.get(b).is_some_and(|m| m.filtered)
                         {
-                            let ours = self.contacts_of(set);
-                            let theirs = self.contacts_of(other);
+                            let ours = self.contacts_for_cell_pin_match(set);
+                            let theirs = self.contacts_for_cell_pin_match(other);
                             let a_cands: Vec<CellPinCandidate<'_>> = ours
                                 .iter()
                                 .map(|p| CellPinCandidate {
@@ -1227,7 +1227,7 @@ impl Expander<'_> {
                             }
                         } else if let (Some(x), Some(y)) = (self.points.get(a), self.points.get(b))
                         {
-                            let a_cands: Vec<CellPinCandidate<'_>> = x
+                            let mut a_cands: Vec<CellPinCandidate<'_>> = x
                                 .nodes
                                 .iter()
                                 .map(|p| CellPinCandidate {
@@ -1237,7 +1237,7 @@ impl Expander<'_> {
                                     layer: p.layer.as_str(),
                                 })
                                 .collect();
-                            let b_cands: Vec<CellPinCandidate<'_>> = y
+                            let mut b_cands: Vec<CellPinCandidate<'_>> = y
                                 .nodes
                                 .iter()
                                 .map(|q| CellPinCandidate {
@@ -1247,16 +1247,66 @@ impl Expander<'_> {
                                     layer: q.layer.as_str(),
                                 })
                                 .collect();
+                            let mut extra_a: Vec<&Contact> = Vec::new();
+                            let mut extra_b: Vec<&Contact> = Vec::new();
+                            if a.line == Line::Line(set.of.band)
+                                && b.line == Line::Line(other.of.band)
+                            {
+                                let seen_a: BTreeSet<&str> =
+                                    x.nodes.iter().map(|n| n.contact.as_str()).collect();
+                                for c in
+                                    self.authored_exported_contacts(band_a, &set.net, set.of.half)
+                                {
+                                    if !seen_a.contains(c.name.as_str()) {
+                                        extra_a.push(c);
+                                        a_cands.push(CellPinCandidate {
+                                            name: c.name.as_str(),
+                                            window: window(c),
+                                            site_region: contact_region(c),
+                                            layer: contacts::layer_of(c),
+                                        });
+                                    }
+                                }
+                                let seen_b: BTreeSet<&str> =
+                                    y.nodes.iter().map(|n| n.contact.as_str()).collect();
+                                for c in self.authored_exported_contacts(
+                                    band_b,
+                                    &other.net,
+                                    other.of.half,
+                                ) {
+                                    if !seen_b.contains(c.name.as_str()) {
+                                        extra_b.push(c);
+                                        b_cands.push(CellPinCandidate {
+                                            name: c.name.as_str(),
+                                            window: window(c),
+                                            site_region: contact_region(c),
+                                            layer: contacts::layer_of(c),
+                                        });
+                                    }
+                                }
+                            }
                             let found =
                                 match_cell_pins(&a_cands, &b_cands, mirror, centre_y, s.kind);
                             for (p, q) in found.paired {
                                 push_cell_pin(p, q);
                             }
                             for (p, reason) in found.unpaired_a {
-                                unpaired.push((p.to_string(), set.net.clone(), x.range, reason));
+                                let range = extra_a
+                                    .iter()
+                                    .find(|c| c.name == p)
+                                    .and_then(|c| self.pass_through_span(band_a, &set.net, Some(c)))
+                                    .unwrap_or(x.range);
+                                unpaired.push((p.to_string(), set.net.clone(), range, reason));
                             }
                             for (q, reason) in found.unpaired_b {
-                                unpaired.push((q.to_string(), other.net.clone(), y.range, reason));
+                                let range = extra_b
+                                    .iter()
+                                    .find(|c| c.name == q)
+                                    .and_then(|c| {
+                                        self.pass_through_span(band_b, &other.net, Some(c))
+                                    })
+                                    .unwrap_or(y.range);
+                                unpaired.push((q.to_string(), other.net.clone(), range, reason));
                             }
                         }
                     }
@@ -1415,29 +1465,12 @@ impl Expander<'_> {
             return Some(range);
         }
         let iface = self.variant.interface.as_ref()?;
-        let filter_matches = |c: &Contact, filter: &PinFilter| -> bool {
-            match filter.kind {
-                PinFilterKind::Only => filter.pins.iter().any(|p| {
-                    p.device == c.device
-                        && p.terminal == c.terminal
-                        && p.site.as_ref().is_none_or(|s| s.value == c.site_key)
-                }),
-                PinFilterKind::Without => !filter.pins.iter().any(|p| {
-                    p.device == c.device
-                        && p.terminal == c.terminal
-                        && p.site.as_ref().is_none_or(|s| s.value == c.site_key)
-                }),
-                PinFilterKind::OnlySites => filter.sites.iter().any(|s| s.value == c.site_key),
-                PinFilterKind::WithoutSites => !filter.sites.iter().any(|s| s.value == c.site_key),
-            }
-        };
         let match_expr = |expr: &AccessExpr| -> Option<Span> {
             fn walk(
                 this: &Expander<'_>,
                 band: Id,
                 net: &str,
                 contact: Option<&Contact>,
-                filter_matches: &impl Fn(&Contact, &PinFilter) -> bool,
                 expr: &AccessExpr,
             ) -> Option<Span> {
                 match expr {
@@ -1465,20 +1498,8 @@ impl Expander<'_> {
                             return None;
                         }
                         if let Some(c) = contact {
-                            if let Def::Cells(cells) = &this.variant.thing(band).def
-                                && !c.device.is_empty()
-                                && !cells.pattern.left.is_empty()
-                                && !cells
-                                    .pattern
-                                    .half(cs.of.half)
-                                    .iter()
-                                    .any(|d| d.as_str() == c.device.as_str())
-                            {
-                                return None;
-                            }
-                            if let Some(filter) = &cs.pins
-                                && !filter_matches(c, filter)
-                            {
+                            let selected = this.resolve_contact_set_readonly(cs);
+                            if !selected.iter().any(|m| m.name == c.name) {
                                 return None;
                             }
                         }
@@ -1486,11 +1507,11 @@ impl Expander<'_> {
                     }
                     AccessExpr::Union { items, .. } => items
                         .iter()
-                        .find_map(|item| walk(this, band, net, contact, filter_matches, item)),
+                        .find_map(|item| walk(this, band, net, contact, item)),
                     _ => None,
                 }
             }
-            walk(self, band, net, contact, &filter_matches, expr)
+            walk(self, band, net, contact, expr)
         };
         for port in &iface.ports {
             if port.name != net {
@@ -1512,6 +1533,124 @@ impl Expander<'_> {
             }
         }
         None
+    }
+
+    /// Contacts on `band` (restricted to `half` when given) explicitly exported
+    /// for `net` by `self.variant.interface` (`site(...)` or `contact_set(...)`,
+    /// including optional sites).
+    fn authored_exported_contacts(&self, band: Id, net: &str, half: Option<Half>) -> Vec<&Contact> {
+        let Some(iface) = self.variant.interface.as_ref() else {
+            return Vec::new();
+        };
+        let label = self.variant.thing(band).label.clone().unwrap_or_default();
+        let Some(row) = self.placed.row(&label) else {
+            return Vec::new();
+        };
+        struct WalkCtx<'a, 'b> {
+            this: &'b Expander<'a>,
+            row: &'a placed_rust_proto::ledare::rows::Row,
+            band: Id,
+            net: &'b str,
+            half: Option<Half>,
+        }
+        impl<'a> WalkCtx<'a, '_> {
+            fn in_half(&self, device: &str) -> bool {
+                let Some(h) = self.half else {
+                    return true;
+                };
+                let Def::Cells(cells) = &self.this.variant.thing(self.band).def else {
+                    return true;
+                };
+                device.is_empty()
+                    || cells.pattern.left.is_empty()
+                    || cells
+                        .pattern
+                        .half(Some(h))
+                        .iter()
+                        .any(|d| d.as_str() == device)
+            }
+
+            fn walk(
+                &self,
+                expr: &AccessExpr,
+                seen: &mut BTreeSet<&'a str>,
+                out: &mut Vec<&'a Contact>,
+            ) {
+                match expr {
+                    AccessExpr::Site { pin, .. } => {
+                        if !self.in_half(&pin.device) {
+                            return;
+                        }
+                        if let Ok(c) = self.this.placed.select_child_site(
+                            self.row,
+                            &pin.device,
+                            &pin.terminal,
+                            pin.site.as_ref().map(|s| s.value.as_str()),
+                            "symmetry",
+                        ) && seen.insert(c.name.as_str())
+                        {
+                            out.push(c);
+                        }
+                    }
+                    AccessExpr::ContactSet(cs) => {
+                        if self.this.lines.band(cs.of.band) != self.band || cs.net != self.net {
+                            return;
+                        }
+                        for c in self.this.resolve_contact_set_readonly(cs) {
+                            if self.in_half(&c.device) && seen.insert(c.name.as_str()) {
+                                out.push(c);
+                            }
+                        }
+                    }
+                    AccessExpr::Union { items, .. } => {
+                        for item in items {
+                            self.walk(item, seen, out);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let ctx = WalkCtx {
+            this: self,
+            row,
+            band,
+            net,
+            half,
+        };
+        let mut out: Vec<&Contact> = Vec::new();
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        for port in &iface.ports {
+            if port.name != net {
+                continue;
+            }
+            match &port.body {
+                PortBody::Single(expr) => {
+                    ctx.walk(expr, &mut seen, &mut out);
+                }
+                PortBody::Sites { sites, .. } => {
+                    for site in sites {
+                        ctx.walk(&site.access, &mut seen, &mut out);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Contacts participating in cell-pin symmetry matching for `set`: all
+    /// default contacts of `set` plus any optional sites explicitly exported by
+    /// `self.variant.interface` on `set`'s band, half, and net.
+    fn contacts_for_cell_pin_match(&self, set: &Set) -> Vec<&Contact> {
+        let mut out = self.contacts_of(set);
+        let band = self.lines.band(set.of.band);
+        let mut seen: BTreeSet<&str> = out.iter().map(|c| c.name.as_str()).collect();
+        for c in self.authored_exported_contacts(band, &set.net, set.of.half) {
+            if c.optional_site && seen.insert(c.name.as_str()) {
+                out.push(c);
+            }
+        }
+        out
     }
 
     /// Four times the statement's vertical reflection centre
@@ -1647,6 +1786,20 @@ impl Expander<'_> {
                 }
             }
         }
+        // Optional sites participate in symmetry pairing only when actively
+        // exported or joined by the layout.
+        let mut active_optional: BTreeSet<String> = found
+            .iter()
+            .filter(|(c, ..)| c.optional_site)
+            .map(|(c, ..)| c.name.clone())
+            .collect();
+        for made in self.points.values() {
+            for landed in &made.nodes {
+                if !landed.contact.is_empty() {
+                    active_optional.insert(landed.contact.clone());
+                }
+            }
+        }
         for &frame in &variant.frames {
             for s in &variant.frame(frame).symmetry {
                 let name = if several {
@@ -1690,6 +1843,7 @@ impl Expander<'_> {
                     let imaged = row.contacts.iter().any(|c| {
                         let c_reg = contact_region(c);
                         c.name != contact.name
+                            && (!c.optional_site || active_optional.contains(&c.name))
                             && contacts::net_of(c) == partner
                             && images(
                                 &window(contact),
