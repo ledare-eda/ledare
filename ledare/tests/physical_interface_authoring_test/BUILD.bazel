@@ -39,6 +39,10 @@ ledare_exceptions(
         ":inv_three_stop_authored",
         ":inv_three_stop_whole_legacy",
         ":inv_three_stop_whole_authored",
+        ":inv_stick_selectors",
+        ":inv_script_rail_collision",
+        ":diode_strap",
+        ":subcell_axis",
     ],
 )
 
@@ -232,6 +236,62 @@ ledare_block(
     deps = [":authoring_py_pb2"],
 )
 
+# Multi-piece tap-rail `run_at_end` and shared-via `between_joins` end-to-end fixture.
+ledare_block(
+    name = "inv_stick_selectors",
+    checked_interface = True,
+    exceptions = ":authoring_exceptions",
+    layout = "inv_stick_selectors.stk",
+    parameters_files = _INV_PARAMETERS,
+    parameters_message = "ledare.tests.physical_interface_authoring_test.InvParameters",
+    pdks = PDKS,
+    schematic = "inv.schi.star",
+    verification = ":inv_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+# Procedural rail export fixture with a deliberately colliding M3 segment named `vdd.rail.pin`.
+ledare_block(
+    name = "inv_script_rail_collision",
+    checked_interface = True,
+    exceptions = ":authoring_exceptions",
+    layout = "inv_script_rail_collision.stk.star",
+    parameters_files = _INV_PARAMETERS,
+    parameters_message = "ledare.tests.physical_interface_authoring_test.InvParameters",
+    pdks = PDKS,
+    schematic = "inv.schi.star",
+    verification = ":inv_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+# Straight single-piece diode strap orientation and `midline(...)` end-to-end fixture.
+ledare_block(
+    name = "diode_strap",
+    checked_interface = True,
+    exceptions = ":authoring_exceptions",
+    layout = "diode_strap.stk",
+    parameters_files = _INV_PARAMETERS,
+    parameters_message = "ledare.tests.physical_interface_authoring_test.InvParameters",
+    pdks = PDKS,
+    schematic = "diode_strap.schi.star",
+    verification = ":inv_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+# Private subcell `mirror_y(axis = stage)` height resolved via `Row.subcell_twice_axis_y`.
+ledare_block(
+    name = "subcell_axis",
+    checked_interface = True,
+    exceptions = ":authoring_exceptions",
+    layout = "subcell_axis.stk",
+    parameters_files = _INV_PARAMETERS,
+    parameters_message = "ledare.tests.physical_interface_authoring_test.InvParameters",
+    pdks = PDKS,
+    schematic = "subcell_axis.schi.star",
+    verification = ":inv_verification",
+    deps = [":authoring_py_pb2"],
+)
+
 _BLOCKS = [
     "inv_stick",
     "buf_stick",
@@ -241,6 +301,19 @@ _BLOCKS = [
     "cmp_script",
     "inv_three_stop_authored",
     "inv_three_stop_whole_authored",
+    "inv_stick_selectors",
+    "inv_script_rail_collision",
+    "diode_strap",
+    "subcell_axis",
+]
+
+_CELLS_INSPECT_BLOCKS = [
+    "inv_three_stop_legacy",
+    "inv_three_stop_authored",
+    "inv_three_stop_whole_legacy",
+    "inv_three_stop_whole_authored",
+    "inv_stick_selectors",
+    "inv_script_rail_collision",
 ]
 
 _THREE_STOP_BLOCKS = [
@@ -310,7 +383,7 @@ rust_test(
         for kind in ("interface", "identity", "report")
     ] + [
         ":%s_%s_cells.binpb" % (block, pdk)
-        for block in _THREE_STOP_BLOCKS
+        for block in _CELLS_INSPECT_BLOCKS
         for pdk in _TEST_PDKS
     ] + [
         ":%s_%s.gds" % (block, pdk)
@@ -346,7 +419,7 @@ rust_test(
                 ),
                 "$(rlocationpath :%s_%s_cells.binpb)" % (block, pdk),
             )
-            for block in _THREE_STOP_BLOCKS
+            for block in _CELLS_INSPECT_BLOCKS
             for pdk in _TEST_PDKS
         ] + [
             (

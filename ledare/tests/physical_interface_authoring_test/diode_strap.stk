@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    interface = interface(
+        ports = [
+            port("ibias", bias_link),
+            port("vss", vss),
+        ],
+        landmarks = {"bias_x": midline(bias_link)},
+        guarantees = [
+            line_at(landmark("bias_x"), x = 0),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(bias, vss),
+                right_end(bias, vss),
+            ],
+            rows = [
+                bias := row("M1", sd = "down"),
+                vss := rail("vss", contacts(bias, "vss")),
+            ],
+            straps = [
+                bias_link := strap("ibias", contacts(bias, "ibias"), gate(bias, "ibias")),
+            ],
+        ),
+    ],
+)

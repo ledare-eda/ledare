@@ -365,6 +365,7 @@ pub struct Placed {
     pub matched: Vec<MatchedGroup>,
     pub channels: Vec<PlacedChannels>,
     pub interface_info: Option<PlacedInstanceInfo>,
+    pub subcell_twice_axis_y: Option<i64>,
 }
 
 impl Placed {
@@ -404,6 +405,7 @@ impl Placed {
             matched: matched_moved(&self.matched, &|r: &Rect| r.moved(dx, dy)),
             channels: channels_moved(&self.channels, &|r: &Rect| r.moved(dx, dy)),
             interface_info: self.interface_info.as_ref().map(|info| info.moved(dx, dy)),
+            subcell_twice_axis_y: self.subcell_twice_axis_y.map(|t| t + 2 * dy),
             ..self.clone()
         }
     }
@@ -966,6 +968,7 @@ struct Own {
     has_checked_interface: bool,
     own_landmarks: Vec<PlacedLandmark>,
     own_ports: Vec<PlacedPort>,
+    subcell_twice_axis_y: Option<i64>,
 }
 
 /// A rectangle of a cell's message, or what is wrong with it: unset or
@@ -1470,6 +1473,11 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
     if subcell.is_some() {
         drawn_blocks(children, library, module, geometry)?;
     }
+    let subcell_twice_axis_y = if subcell.is_some() {
+        geometry.twice_axis_y
+    } else {
+        None
+    };
     let records = found.records.unwrap_or_default();
     Ok(Own {
         cell: module.clone(),
@@ -1482,6 +1490,7 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
         has_checked_interface,
         own_landmarks,
         own_ports,
+        subcell_twice_axis_y,
     })
 }
 
@@ -1675,6 +1684,20 @@ impl Standing {
                 ports: own.own_ports.clone(),
             }
         });
+        let subcell_twice_axis_y = if transform.rotation.rem_euclid(180) == 0 {
+            own.subcell_twice_axis_y.map(|own_twice| {
+                let (_, low) = transform
+                    .wide_point(0, 0)
+                    .expect("placed subcell transform within 128-bit nm");
+                let (_, high) = transform
+                    .wide_point(0, 1)
+                    .expect("placed subcell transform within 128-bit nm");
+                let twice_y = (high - low) * i128::from(own_twice) + 2 * low;
+                i64::try_from(twice_y).expect("placed subcell twice_axis_y within 64-bit nm")
+            })
+        } else {
+            None
+        };
         Placed {
             instance: self.name.clone(),
             cell: own.cell.clone(),
@@ -1688,6 +1711,7 @@ impl Standing {
             matched: matched_moved(&own.matched, &|r: &Rect| transform.rect(r)),
             channels: channels_moved(&own.channels, &|r: &Rect| transform.rect(r)),
             interface_info,
+            subcell_twice_axis_y,
         }
     }
 

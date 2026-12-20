@@ -14,6 +14,10 @@ target: "inv_three_stop_legacy"
 target: "inv_three_stop_authored"
 target: "inv_three_stop_whole_legacy"
 target: "inv_three_stop_whole_authored"
+target: "inv_stick_selectors"
+target: "inv_script_rail_collision"
+target: "diode_strap"
+target: "subcell_axis"
 
 unchecked {
   check: "electromigration"
@@ -76,4 +80,30 @@ guideline_decline {
   item { name: "MN" }
   item { name: "MP1" }
   item { name: "MP2" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "inv_stick_selectors"
+  why: "dedicated top and bottom supply tap rails keep the cell abuttable left and right"
+  item { name: "MN" }
+  item { name: "MP" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "inv_script_rail_collision"
+  why: "dedicated top and bottom supply tap rails keep the cell abuttable left and right"
+  item { name: "MN" }
+  item { name: "MP" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "diode_strap"
+  why: "dedicated supply tap rail exercises the single-piece diode strap fixture"
+  item { name: "M1" }
 }

@@ -14,6 +14,7 @@ use expansion_rust_proto::ledare::stick::{
     AuthoredLineSource, AuthoredPort, AuthoredRail, AuthoredSegments, AuthoredSite,
     AuthoredSiteKeys, authored_access_leaf, authored_connect, authored_line, authored_line_source,
 };
+use graph_rust_proto::ledare::routing::segment;
 use lowering_rust_proto::ledare::lowering::{
     BoundLine, LineAxis, LineMidpoint, LineTerm, MirrorAxis, MirrorSource, PassiveRowPair,
     PlacedLine, bound_line, line_term, mirror_source,
@@ -516,6 +517,7 @@ impl<'a> Expander<'a> {
                         for p in &pieces {
                             self.export(port_name, p, false);
                         }
+                        let orientation = self.single_segment_axis(&pieces);
                         out.push(AuthoredAccessLeaf {
                             label: who,
                             start: range.start,
@@ -524,7 +526,7 @@ impl<'a> Expander<'a> {
                                 AuthoredSegments {
                                     segments: pieces,
                                     expand_whole_run: false,
-                                    straight_orientation: EnumValue::from(Axis::AXIS_UNSPECIFIED),
+                                    straight_orientation: EnumValue::from(orientation),
                                     ..Default::default()
                                 },
                             ))),
@@ -755,15 +757,16 @@ impl<'a> Expander<'a> {
                     return;
                 }
                 let last = segs.last().expect("non-empty").clone();
-                self.export(port_name, &last, segs.len() > 1);
+                let expand_whole_run = segs.len() > 1;
+                self.export(port_name, &last, expand_whole_run);
                 out.push(AuthoredAccessLeaf {
                     label: format!("run_at_end({who}, {edge:?})"),
                     start: range.start,
                     end: range.end,
                     kind: Some(authored_access_leaf::Kind::Segments(Box::new(
                         AuthoredSegments {
-                            segments: segs,
-                            expand_whole_run: false,
+                            segments: vec![last],
+                            expand_whole_run,
                             straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
                             ..Default::default()
                         },
@@ -921,7 +924,7 @@ impl<'a> Expander<'a> {
                         .stop_keys
                         .iter()
                         .enumerate()
-                        .filter(|(_, k)| k.starts_with(&row_prefix))
+                        .filter(|(_, ks)| ks.iter().any(|k| k.starts_with(&row_prefix)))
                         .map(|(i, _)| (i, i))
                         .collect())
                 }
@@ -947,7 +950,7 @@ impl<'a> Expander<'a> {
                     .stop_ranges
                     .iter()
                     .enumerate()
-                    .filter(|(_, sr)| **sr == *def_range)
+                    .filter(|(_, srs)| srs.contains(def_range))
                     .map(|(i, _)| (i, i))
                     .collect())
             }
@@ -960,11 +963,13 @@ impl<'a> Expander<'a> {
                     .stop_keys
                     .iter()
                     .enumerate()
-                    .filter(|(_, k)| {
-                        set.contains(k.as_str())
-                            || k.strip_suffix(".left_end")
-                                .or_else(|| k.strip_suffix(".right_end"))
-                                .is_some_and(|base| set.contains(base))
+                    .filter(|(_, ks)| {
+                        ks.iter().any(|k| {
+                            set.contains(k.as_str())
+                                || k.strip_suffix(".left_end")
+                                    .or_else(|| k.strip_suffix(".right_end"))
+                                    .is_some_and(|base| set.contains(base))
+                        })
                     })
                     .map(|(i, _)| (i, i))
                     .collect())
@@ -1795,13 +1800,21 @@ impl<'a> Expander<'a> {
                         }
                         for cell_row in &ah.cells {
                             if let Some(row) = self.placed.row(cell_row)
-                                && let Some(inst) = row.placed_instances.first()
-                                && let Some(lm) = inst
-                                    .landmarks
-                                    .iter()
-                                    .find(|l| l.axis.as_known() == Some(Axis::AXIS_HORIZONTAL))
+                                && let Some(twice_y) = row.subcell_twice_axis_y
                             {
-                                let local_qnm = lm.coordinate_quarter_nm - 4 * row.offset;
+                                let Ok(local_qnm) = i64::try_from(
+                                    2 * i128::from(twice_y) - 4 * i128::from(row.offset),
+                                ) else {
+                                    self.fail(
+                                        *range,
+                                        format!(
+                                            "`axis({})`: subcell axis in row `{cell_row}` \
+                                             overflows quarter-nm coordinates",
+                                            self.variant.name(*mirror)
+                                        ),
+                                    );
+                                    return None;
+                                };
                                 sources.push(MirrorSource {
                                     kind: Some(mirror_source::Kind::Placed(Box::new(PlacedLine {
                                         row: row.name.clone(),
@@ -2211,6 +2224,40 @@ impl<'a> Expander<'a> {
                                     Some(term),
                                 ))
                             }
+                            StrapExpanded::Diode { pieces } if pieces.len() == 1 => {
+                                let axis = self.single_segment_axis(pieces);
+                                if axis == Axis::AXIS_UNSPECIFIED {
+                                    self.fail(
+                                        *range,
+                                        format!(
+                                            "`midline({who})` requires a straight conductor with \
+                                             a known orientation"
+                                        ),
+                                    );
+                                    return None;
+                                }
+                                let seg = pieces[0].clone();
+                                let term = LineTerm {
+                                    kind: Some(line_term::Kind::Segment(seg.clone())),
+                                    ..Default::default()
+                                };
+                                Some((
+                                    AuthoredLineSource {
+                                        label: who,
+                                        kind: Some(authored_line_source::Kind::Segments(Box::new(
+                                            AuthoredSegments {
+                                                segments: vec![seg],
+                                                expand_whole_run: false,
+                                                straight_orientation: EnumValue::from(axis),
+                                                ..Default::default()
+                                            },
+                                        ))),
+                                        ..Default::default()
+                                    },
+                                    axis,
+                                    Some(term),
+                                ))
+                            }
                             _ => {
                                 self.fail(
                                     *range,
@@ -2329,6 +2376,22 @@ impl<'a> Expander<'a> {
             axis,
             Some(term),
         ))
+    }
+
+    /// Orientation of a single-piece strap (`AXIS_HORIZONTAL` or `AXIS_VERTICAL`),
+    /// or `AXIS_UNSPECIFIED` when empty, multi-piece, or without a known direction.
+    fn single_segment_axis(&self, pieces: &[String]) -> Axis {
+        let [only] = pieces else {
+            return Axis::AXIS_UNSPECIFIED;
+        };
+        let Some(seg) = self.graph.segments.iter().find(|s| s.name == *only) else {
+            return Axis::AXIS_UNSPECIFIED;
+        };
+        match seg.direction.as_known() {
+            Some(segment::Direction::LEFT | segment::Direction::RIGHT) => Axis::AXIS_HORIZONTAL,
+            Some(segment::Direction::UP | segment::Direction::DOWN) => Axis::AXIS_VERTICAL,
+            _ => Axis::AXIS_UNSPECIFIED,
+        }
     }
 }
 

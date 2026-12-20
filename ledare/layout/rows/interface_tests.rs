@@ -1238,3 +1238,113 @@ fn designated_conductor_strip_transforms_across_all_orientations_and_preserves_m
         }
     }
 }
+
+#[test]
+fn subcell_twice_axis_y_propagated_and_transformed_across_orientations() {
+    let t = tech("sky130A");
+    let make_lib = |twice_axis_y: Option<i64>| Library {
+        pdk: "sky130A".into(),
+        top: "sub_unit".into(),
+        cells: vec![Cell {
+            name: "sub_unit".into(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes: vec![ProtoShape {
+                    layer: "m1".into(),
+                    net: "vss".into(),
+                    rect: MessageField::some(rect_msg(0, 0, 2000, 2400)),
+                    ..Default::default()
+                }],
+                pins: vec![ProtoPin {
+                    layer: "m1".into(),
+                    net: "vss".into(),
+                    rect: MessageField::some(rect_msg(0, 0, 2000, 200)),
+                    ..Default::default()
+                }],
+                twice_axis_y,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let mut modules = BTreeMap::new();
+    modules.insert(
+        "sub_unit".into(),
+        Module {
+            name: "sub_unit".into(),
+            ports: vec![Port {
+                name: "vss".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let mut instances_map = BTreeMap::new();
+    instances_map.insert(
+        "S1".into(),
+        Instance {
+            name: "S1".into(),
+            module: "sub_unit".into(),
+            connections: vec![Connection {
+                port: "vss".into(),
+                net: "vss".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let mut subcells_map = BTreeMap::new();
+    subcells_map.insert(
+        "S1".into(),
+        instances::Subcell {
+            ports: ["vss".into()].into_iter().collect(),
+            axis: false,
+            paired: false,
+            member: false,
+        },
+    );
+    let empty_subcells = BTreeMap::new();
+
+    let run_case = |twice_axis_y: Option<i64>, turn: i64, is_subcell: bool| -> Option<i64> {
+        let mut cells_map = BTreeMap::new();
+        cells_map.insert("sub_unit".into(), make_lib(twice_axis_y));
+        let row = Instances {
+            left: vec!["S1".into()],
+            right: None,
+            name: "stage".into(),
+            mirrored: Default::default(),
+            turned: if turn != 0 {
+                [("S1".into(), turn)].into_iter().collect()
+            } else {
+                Default::default()
+            },
+            source: None,
+        };
+        let children = Children {
+            instances: &instances_map,
+            cells: &cells_map,
+            differing: &BTreeSet::new(),
+            modules: &modules,
+            subcells: if is_subcell {
+                &subcells_map
+            } else {
+                &empty_subcells
+            },
+            child_interfaces: None,
+        };
+        let drawn = instances::drawn(&t, LeastRows::default(), &children, &row).expect("drawn");
+        drawn.cells[0].subcell_twice_axis_y
+    };
+
+    // Upright subcell (height 2400 nm, own twice_axis_y = 2800 -> local y = 1400 nm):
+    assert_eq!(run_case(Some(2800), 0, true), Some(2800));
+    // Turned 180 deg (height 2400 nm -> placed y = 2400 - 1400 = 1000 nm -> twice = 2000):
+    assert_eq!(run_case(Some(2800), 180, true), Some(2000));
+    // Turned 90 deg lays axis across -> None:
+    assert_eq!(run_case(Some(2800), 90, true), None);
+    // Subcell with no recorded twice_axis_y -> None:
+    assert_eq!(run_case(None, 0, true), None);
+    // Regular schematic instance (not a private subcell) -> None:
+    assert_eq!(run_case(Some(2800), 0, false), None);
+}

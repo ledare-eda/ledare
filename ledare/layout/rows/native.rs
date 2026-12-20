@@ -527,6 +527,10 @@ pub struct Row {
     /// Checked child interface metadata (transformed landmarks and authored
     /// port order) for direct checked child instances placed in this row.
     pub placed_instances: Vec<PlacedInstanceInfo>,
+    /// Twice the horizontal symmetry axis height (`2 * y`, in placed cell nm)
+    /// for a single-subcell row of cells whose subcell recorded
+    /// `Geometry.twice_axis_y` and is not rotated by 90 or 270 degrees.
+    pub subcell_twice_axis_y: Option<i64>,
 }
 
 /// A frame as placed beside the others (native.py's `NativeFrame`).
@@ -2737,6 +2741,7 @@ fn passive_row(
         placements: Vec::new(),
         markers: Vec::new(),
         placed_instances: Vec::new(),
+        subcell_twice_axis_y: None,
     })
 }
 
@@ -2935,6 +2940,10 @@ fn instance_row(
             .iter()
             .filter_map(|c| c.interface_info.clone())
             .collect(),
+        subcell_twice_axis_y: match drawn.cells.as_slice() {
+            [cell] => cell.subcell_twice_axis_y,
+            _ => None,
+        },
     })
 }
 
@@ -5372,6 +5381,7 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
                 None => Vec::new(),
             },
             placed_instances: Vec::new(),
+            subcell_twice_axis_y: None,
         });
     }
     let mut ring_tops = Vec::new();
@@ -8118,6 +8128,7 @@ fn shifted(native: &Placement, dx: i64, dy: i64) -> Placement {
                 .iter()
                 .map(|inst| inst.moved(dx, dy))
                 .collect(),
+            subcell_twice_axis_y: r.subcell_twice_axis_y.map(|t| t + 2 * dy),
             ..r.clone()
         })
         .collect();
