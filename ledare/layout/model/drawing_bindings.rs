@@ -801,6 +801,16 @@ pub fn merge_flattened_subcell(
                 if sb.port != fwd.child_port || !sb.pin_indices.contains(&target_pin_idx) {
                     continue;
                 }
+                if !sb.layer.is_empty() && sb.layer != fwd.layer {
+                    continue;
+                }
+                if let Some(sb_proto) = sb.region.as_option()
+                    && let Ok(sb_region) = Region::from_proto_normalized(sb_proto)
+                    && !sb_region.is_empty()
+                    && !sb_region.overlaps_interior(&local_region)
+                {
+                    continue;
+                }
                 for ep in &sb.extraction_points {
                     if ep.layer == fwd.layer && local_region.contains_point(ep.x_nm, ep.y_nm) {
                         let moved_ep = transform_extraction_point(&tf, ep).ok_or_else(|| {
@@ -869,6 +879,16 @@ pub fn merge_flattened_subcell(
             let mut moved_eps: Vec<ExtractionPoint> = Vec::new();
             for sb in &sub_bindings.site_backings {
                 if sb.port != sub_fwd.parent_port || !sb.pin_indices.contains(&sub_fwd.pin_index) {
+                    continue;
+                }
+                if !sb.layer.is_empty() && sb.layer != fwd.layer {
+                    continue;
+                }
+                if let Some(sb_proto) = sb.region.as_option()
+                    && let Ok(sb_region) = Region::from_proto_normalized(sb_proto)
+                    && !sb_region.is_empty()
+                    && !sb_region.overlaps_interior(&local_clipped)
+                {
                     continue;
                 }
                 for ep in &sb.extraction_points {
@@ -1401,6 +1421,16 @@ pub fn bind_authored_sites_to_drawing_bindings(
             }
             if extraction_points.is_empty() {
                 for raw_sb in raw_port_backings {
+                    if !raw_sb.layer.is_empty() && raw_sb.layer != site_layer {
+                        continue;
+                    }
+                    if let Some(sb_proto) = raw_sb.region.as_option()
+                        && let Ok(sb_region) = Region::from_proto_normalized(sb_proto)
+                        && !sb_region.is_empty()
+                        && !sb_region.overlaps_interior(site_region)
+                    {
+                        continue;
+                    }
                     for ep in &raw_sb.extraction_points {
                         if ep.layer == site_layer && site_region.contains_point(ep.x_nm, ep.y_nm) {
                             let key = (ep.layer.clone(), ep.x_nm, ep.y_nm, ep.weight.to_bits());
