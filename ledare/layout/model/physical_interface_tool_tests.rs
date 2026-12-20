@@ -8051,3 +8051,662 @@ fn emit_and_validate_enforce_derived_can_leave_open_and_no_connect_gate() {
     .expect_err("validate must independently reject no_connect() on can_leave_open=false");
     assert!(err.contains("can_leave_open=false"), "{err}");
 }
+
+#[test]
+fn cli_whole_forward_preserves_any_of_into_grandparent_and_rejects_tampered_resolved_connects() {
+    use cell_rust_proto::ledare::{
+        Cell as CellMsg, Geometry as CellGeom, Library, Placement, Shape,
+    };
+    use circuit_rust_proto::ledare::{Connection, Instance, Module, Netlist, Package, Port};
+    use declarations_rust_proto::ledare::procedural::{
+        InstanceBinding, PortBinding, SchematicBindings,
+    };
+    use physical_interface_rust_proto::ledare::{
+        ChildRequirementOrigin, ContributionKind, DrawingBindings, LayerOwnership,
+        PlacedInstanceBinding, RunContribution, SiteOrigin, TerminalPiece,
+    };
+
+    let dir = TempDir::new("whole_forward_any_of_cli");
+    let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("gf180mcuD", 10));
+
+    let rect_msg = |x0: i64, y0: i64, x1: i64, y1: i64| cell_rust_proto::ledare::Rect {
+        x0,
+        y0,
+        x1,
+        y1,
+        ..Default::default()
+    };
+    let slab = |x0: i64, y0: i64, x1: i64, y1: i64| {
+        MessageField::some(
+            Region::from_rects([Rect::new(x0, y0, x1, y1)])
+                .unwrap()
+                .to_proto(),
+        )
+    };
+
+    // 1. Leaf with `y` exposing `left` and `right` under `any_of = ["left", "right"]`.
+    let leaf_lib = Library {
+        top: "leaf".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![CellMsg {
+            name: "leaf".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(CellGeom {
+                shapes: vec![Shape {
+                    layer: "m1".to_string(),
+                    net: "y".to_string(),
+                    rect: MessageField::some(rect_msg(0, 0, 800, 300)),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let leaf_cells = dir.write("leaf_cells.binpb", &leaf_lib.encode_to_vec());
+    let leaf_ckt = dir.write("leaf_ckt.binpb", &simple_package("leaf", &[("y", "")]));
+    let leaf_bind = dir.write(
+        "leaf_bind.binpb",
+        &simple_bindings("leaf", &[("y", false, "")], &[]),
+    );
+    let leaf_db = DrawingBindings {
+        format_version: FORMAT_VERSION,
+        identity: MessageField::some(InterfaceIdentity {
+            top_cell: "leaf".to_string(),
+            pdk: "gf180mcuD".to_string(),
+            ..Default::default()
+        }),
+        run_contributions: vec![RunContribution {
+            contribution_id: "c0".to_string(),
+            run_id: "y_wire".to_string(),
+            layer: "m1".to_string(),
+            net: "y".to_string(),
+            rect: MessageField::some(rect_msg(0, 0, 800, 300)),
+            shape_index: 0,
+            kind: EnumValue::from(ContributionKind::CONTRIBUTION_WIRE),
+            ..Default::default()
+        }],
+        layer_ownership: vec![LayerOwnership {
+            layer: "m1".to_string(),
+            net: "y".to_string(),
+            owner_id: "y_wire".to_string(),
+            rect: MessageField::some(rect_msg(0, 0, 800, 300)),
+            shape_index: 0,
+            ..Default::default()
+        }],
+        terminal_pieces: vec![TerminalPiece {
+            piece_id: "t0".to_string(),
+            owner: "M1".to_string(),
+            terminal: "d".to_string(),
+            layer: "m1".to_string(),
+            net: "y".to_string(),
+            rect: MessageField::some(rect_msg(0, 0, 800, 300)),
+            shape_index: 0,
+            endpoints: vec!["M1.d".to_string()],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let leaf_db_path = dir.write("leaf_db.binpb", &leaf_db.encode_to_vec());
+    let leaf_auth = PhysicalInterface {
+        format_version: FORMAT_VERSION,
+        semantics_version: SEMANTICS_VERSION,
+        ports: vec![InterfacePort {
+            name: "y".to_string(),
+            sites: vec![
+                Site {
+                    key: "left".to_string(),
+                    layer: "m1".to_string(),
+                    region: slab(0, 0, 200, 300),
+                    ..Default::default()
+                },
+                Site {
+                    key: "right".to_string(),
+                    layer: "m1".to_string(),
+                    region: slab(600, 0, 800, 300),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        requirements: vec![Requirement {
+            port: "y".to_string(),
+            origin: MessageField::some(RequirementOrigin {
+                source: Some(requirement_origin::Source::Own(Box::default())),
+                ..Default::default()
+            }),
+            kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
+                form: EnumValue::from(ConnectForm::CONNECT_FORM_ANY_OF),
+                site_keys: vec!["left".to_string(), "right".to_string()],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let leaf_auth_path = dir.write("leaf_auth.binpb", &leaf_auth.encode_to_vec());
+    let l_cand = dir.path_of("l_cand.binpb");
+    let l_rep = dir.path_of("l_rep.binpb");
+    let l_pub = dir.path_of("l_pub.binpb");
+    let l_id = dir.path_of("l_id.binpb");
+    run(&[
+        s("emit"),
+        format!("--cells={leaf_cells}"),
+        format!("--circuit={leaf_ckt}"),
+        format!("--bindings={leaf_bind}"),
+        format!("--drawing-bindings={leaf_db_path}"),
+        format!("--authored-interface={leaf_auth_path}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--candidate={l_cand}"),
+        format!("--report={l_rep}"),
+    ])
+    .unwrap();
+    run(&[
+        s("validate"),
+        format!("--candidate={l_cand}"),
+        format!("--report={l_rep}"),
+        format!("--cells={leaf_cells}"),
+        format!("--circuit={leaf_ckt}"),
+        format!("--bindings={leaf_bind}"),
+        format!("--authored-interface={leaf_auth_path}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        format!("--output={l_pub}"),
+        format!("--output-identity={l_id}"),
+    ])
+    .unwrap();
+    let leaf_pub_msg: PhysicalInterface =
+        build_decode::decode(&std::fs::read(&l_pub).unwrap()).unwrap();
+    let leaf_child_arg = format!("--child=stage|{leaf_cells}|{l_pub}|{l_id}|@@//blocks/leaf:leaf");
+
+    // 2. Transparent wrapper using `WholeForward` over `X1.y` (authored with empty
+    //    `resolved_connects`; emission resolves and publication preserves `any_of`).
+    let wrap_lib = Library {
+        top: "wrap".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![
+            CellMsg {
+                name: "wrap".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(CellGeom {
+                    placements: vec![Placement {
+                        name: "X1".to_string(),
+                        cell: "leaf".to_string(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            leaf_lib.cells[0].clone(),
+        ],
+        ..Default::default()
+    };
+    let wrap_cells = dir.write("wrap_cells.binpb", &wrap_lib.encode_to_vec());
+    let wrap_ckt = Package {
+        top: "wrap".to_string(),
+        modules: vec![Module {
+            name: "wrap".to_string(),
+            ports: vec![Port {
+                name: "y".to_string(),
+                ..Default::default()
+            }],
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                instances: vec![Instance {
+                    name: "X1".to_string(),
+                    module: "leaf".to_string(),
+                    connections: vec![Connection {
+                        port: "y".to_string(),
+                        net: "y".to_string(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let wrap_ckt_path = dir.write("wrap_ckt.binpb", &wrap_ckt.encode_to_vec());
+    let wrap_bind = SchematicBindings {
+        module: "wrap".to_string(),
+        ports: vec![PortBinding {
+            name: "y".to_string(),
+            ..Default::default()
+        }],
+        instances: vec![InstanceBinding {
+            name: "X1".to_string(),
+            child_field: "stage".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let wrap_bind_path = dir.write("wrap_bind.binpb", &wrap_bind.encode_to_vec());
+    let wrap_db = DrawingBindings {
+        format_version: FORMAT_VERSION,
+        identity: MessageField::some(InterfaceIdentity {
+            top_cell: "wrap".to_string(),
+            pdk: "gf180mcuD".to_string(),
+            ..Default::default()
+        }),
+        instances: vec![PlacedInstanceBinding {
+            instance: "X1".to_string(),
+            child_field: "stage".to_string(),
+            child_target_label: "@@//blocks/leaf:leaf".to_string(),
+            child_top_cell: "leaf".to_string(),
+            child_interface_digest: interface_digest(&leaf_pub_msg),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let wrap_db_path = dir.write("wrap_db.binpb", &wrap_db.encode_to_vec());
+    let wrap_auth = PhysicalInterface {
+        format_version: FORMAT_VERSION,
+        semantics_version: SEMANTICS_VERSION,
+        ports: vec![InterfacePort {
+            name: "y".to_string(),
+            sites: vec![
+                Site {
+                    key: "left".to_string(),
+                    layer: "m1".to_string(),
+                    region: slab(0, 0, 200, 300),
+                    origins: vec![SiteOrigin {
+                        instance: "X1".to_string(),
+                        port: "y".to_string(),
+                        site_key: "left".to_string(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                Site {
+                    key: "right".to_string(),
+                    layer: "m1".to_string(),
+                    region: slab(600, 0, 800, 300),
+                    origins: vec![SiteOrigin {
+                        instance: "X1".to_string(),
+                        port: "y".to_string(),
+                        site_key: "right".to_string(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        requirements: vec![Requirement {
+            port: "y".to_string(),
+            origin: MessageField::some(RequirementOrigin {
+                source: Some(requirement_origin::Source::Child(Box::new(
+                    ChildRequirementOrigin {
+                        instance: "X1".to_string(),
+                        child_port: "y".to_string(),
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            }),
+            kind: Some(requirement::Kind::WholeForward(Box::new(
+                WholeForwardRequirement {
+                    instance: "X1".to_string(),
+                    child_port: "y".to_string(),
+                    site_keys: vec!["left".to_string(), "right".to_string()],
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let wrap_auth_path = dir.write("wrap_auth.binpb", &wrap_auth.encode_to_vec());
+    let w_cand = dir.path_of("w_cand.binpb");
+    let w_rep = dir.path_of("w_rep.binpb");
+    let w_pub = dir.path_of("w_pub.binpb");
+    let w_id = dir.path_of("w_id.binpb");
+    run(&[
+        s("emit"),
+        format!("--cells={wrap_cells}"),
+        format!("--circuit={wrap_ckt_path}"),
+        format!("--bindings={wrap_bind_path}"),
+        format!("--drawing-bindings={wrap_db_path}"),
+        format!("--authored-interface={wrap_auth_path}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/wrap:wrap"),
+        s("--pdk=gf180mcuD"),
+        leaf_child_arg.clone(),
+        format!("--candidate={w_cand}"),
+        format!("--report={w_rep}"),
+    ])
+    .unwrap();
+    let w_rep_msg: InterfaceReport = build_decode::decode(&std::fs::read(&w_rep).unwrap()).unwrap();
+    assert!(
+        w_rep_msg.checked && w_rep_msg.passed,
+        "wrapper emit must pass: {:?}",
+        w_rep_msg.entries
+    );
+    run(&[
+        s("validate"),
+        format!("--candidate={w_cand}"),
+        format!("--report={w_rep}"),
+        format!("--cells={wrap_cells}"),
+        format!("--circuit={wrap_ckt_path}"),
+        format!("--bindings={wrap_bind_path}"),
+        format!("--authored-interface={wrap_auth_path}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        leaf_child_arg.clone(),
+        format!("--output={w_pub}"),
+        format!("--output-identity={w_id}"),
+    ])
+    .unwrap();
+    let wrap_pub_msg: PhysicalInterface =
+        build_decode::decode(&std::fs::read(&w_pub).unwrap()).unwrap();
+    match &wrap_pub_msg.requirements[0].kind {
+        Some(requirement::Kind::WholeForward(fwd)) => {
+            assert_eq!(
+                fwd.resolved_connects,
+                vec![ConnectRequirement {
+                    form: EnumValue::from(ConnectForm::CONNECT_FORM_ANY_OF),
+                    site_keys: vec!["left".to_string(), "right".to_string()],
+                    ..Default::default()
+                }]
+            );
+        }
+        other => panic!("expected WholeForward requirement, got {other:?}"),
+    }
+
+    // Tampering with `resolved_connects` on candidate (flipping `any_of` -> `all_of`
+    // even with a matching candidate_digest in report) MUST be rejected by `validate`.
+    let mut tampered_cand = wrap_pub_msg.clone();
+    if let Some(requirement::Kind::WholeForward(fwd)) = &mut tampered_cand.requirements[0].kind {
+        fwd.resolved_connects[0].form = EnumValue::from(ConnectForm::CONNECT_FORM_ALL_OF);
+    }
+    let mut tampered_rep = w_rep_msg;
+    tampered_rep.candidate_digest = interface_digest(&tampered_cand);
+    let tampered_cand_path = dir.write("w_tamp_cand.binpb", &tampered_cand.encode_to_vec());
+    let tampered_rep_path = dir.write("w_tamp_rep.binpb", &tampered_rep.encode_to_vec());
+    assert!(
+        run(&[
+            s("validate"),
+            format!("--candidate={tampered_cand_path}"),
+            format!("--report={tampered_rep_path}"),
+            format!("--cells={wrap_cells}"),
+            format!("--circuit={wrap_ckt_path}"),
+            format!("--bindings={wrap_bind_path}"),
+            format!("--authored-interface={wrap_auth_path}"),
+            format!("--pdk-descriptor={pdk_desc}"),
+            leaf_child_arg,
+            format!("--output={}", dir.path_of("w_tamp_pub.binpb")),
+        ])
+        .is_err(),
+        "validate must reject tampered WholeForward resolved_connects"
+    );
+
+    // 3. Grandparent placing ONLY the published wrapper (no access to leaf!) and
+    //    exporting ONLY `left` -> PASSES!
+    let gp_lib = Library {
+        top: "gp".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![
+            CellMsg {
+                name: "gp".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(CellGeom {
+                    placements: vec![Placement {
+                        name: "W1".to_string(),
+                        cell: "wrap".to_string(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            wrap_lib.cells[0].clone(),
+            leaf_lib.cells[0].clone(),
+        ],
+        ..Default::default()
+    };
+    let gp_cells = dir.write("gp_cells.binpb", &gp_lib.encode_to_vec());
+    let gp_ckt = Package {
+        top: "gp".to_string(),
+        modules: vec![Module {
+            name: "gp".to_string(),
+            ports: vec![Port {
+                name: "y".to_string(),
+                ..Default::default()
+            }],
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                instances: vec![Instance {
+                    name: "W1".to_string(),
+                    module: "wrap".to_string(),
+                    connections: vec![Connection {
+                        port: "y".to_string(),
+                        net: "y".to_string(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let gp_ckt_path = dir.write("gp_ckt.binpb", &gp_ckt.encode_to_vec());
+    let gp_bind = SchematicBindings {
+        module: "gp".to_string(),
+        ports: vec![PortBinding {
+            name: "y".to_string(),
+            ..Default::default()
+        }],
+        instances: vec![InstanceBinding {
+            name: "W1".to_string(),
+            child_field: "wrap".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let gp_bind_path = dir.write("gp_bind.binpb", &gp_bind.encode_to_vec());
+    let gp_db = DrawingBindings {
+        format_version: FORMAT_VERSION,
+        identity: MessageField::some(InterfaceIdentity {
+            top_cell: "gp".to_string(),
+            pdk: "gf180mcuD".to_string(),
+            ..Default::default()
+        }),
+        instances: vec![PlacedInstanceBinding {
+            instance: "W1".to_string(),
+            child_field: "wrap".to_string(),
+            child_target_label: "@@//blocks/wrap:wrap".to_string(),
+            child_top_cell: "wrap".to_string(),
+            child_interface_digest: interface_digest(&wrap_pub_msg),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let gp_db_path = dir.write("gp_db.binpb", &gp_db.encode_to_vec());
+    let gp_auth = PhysicalInterface {
+        format_version: FORMAT_VERSION,
+        semantics_version: SEMANTICS_VERSION,
+        ports: vec![InterfacePort {
+            name: "y".to_string(),
+            single_unnamed_site: true,
+            sites: vec![Site {
+                key: String::new(),
+                layer: "m1".to_string(),
+                region: slab(0, 0, 200, 300),
+                origins: vec![SiteOrigin {
+                    instance: "W1".to_string(),
+                    port: "y".to_string(),
+                    site_key: "left".to_string(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let gp_auth_path = dir.write("gp_auth.binpb", &gp_auth.encode_to_vec());
+    let wrap_child_arg = format!("--child=wrap|{wrap_cells}|{w_pub}|{w_id}|@@//blocks/wrap:wrap");
+    let gp_cand = dir.path_of("gp_cand.binpb");
+    let gp_rep = dir.path_of("gp_rep.binpb");
+    let gp_pub = dir.path_of("gp_pub.binpb");
+    run(&[
+        s("emit"),
+        format!("--cells={gp_cells}"),
+        format!("--circuit={gp_ckt_path}"),
+        format!("--bindings={gp_bind_path}"),
+        format!("--drawing-bindings={gp_db_path}"),
+        format!("--authored-interface={gp_auth_path}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/gp:gp"),
+        s("--pdk=gf180mcuD"),
+        wrap_child_arg.clone(),
+        format!("--candidate={gp_cand}"),
+        format!("--report={gp_rep}"),
+    ])
+    .unwrap();
+    let gp_rep_msg: InterfaceReport =
+        build_decode::decode(&std::fs::read(&gp_rep).unwrap()).unwrap();
+    assert!(
+        gp_rep_msg.checked && gp_rep_msg.passed,
+        "grandparent exporting only left of whole-forwarded any_of must pass: {:?}",
+        gp_rep_msg.entries
+    );
+    run(&[
+        s("validate"),
+        format!("--candidate={gp_cand}"),
+        format!("--report={gp_rep}"),
+        format!("--cells={gp_cells}"),
+        format!("--circuit={gp_ckt_path}"),
+        format!("--bindings={gp_bind_path}"),
+        format!("--authored-interface={gp_auth_path}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        wrap_child_arg.clone(),
+        format!("--output={gp_pub}"),
+    ])
+    .unwrap();
+    assert!(Path::new(&gp_pub).exists());
+
+    // 4. Grandparent placing the same published wrapper but feeding NEITHER `left`
+    //    nor `right` (exporting an unrelated parent wire) -> FAILS emit & validate!
+    let gp_bad_lib = Library {
+        top: "gp_bad".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![
+            CellMsg {
+                name: "gp_bad".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(CellGeom {
+                    shapes: vec![Shape {
+                        layer: "m1".to_string(),
+                        net: "y".to_string(),
+                        rect: MessageField::some(rect_msg(1000, 0, 1200, 300)),
+                        ..Default::default()
+                    }],
+                    placements: vec![Placement {
+                        name: "W1".to_string(),
+                        cell: "wrap".to_string(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            wrap_lib.cells[0].clone(),
+            leaf_lib.cells[0].clone(),
+        ],
+        ..Default::default()
+    };
+    let gp_bad_cells = dir.write("gp_bad_cells.binpb", &gp_bad_lib.encode_to_vec());
+    let mut gp_bad_ckt = gp_ckt;
+    gp_bad_ckt.top = "gp_bad".to_string();
+    gp_bad_ckt.modules[0].name = "gp_bad".to_string();
+    let gp_bad_ckt_path = dir.write("gp_bad_ckt.binpb", &gp_bad_ckt.encode_to_vec());
+    let mut gp_bad_bind = gp_bind;
+    gp_bad_bind.module = "gp_bad".to_string();
+    let gp_bad_bind_path = dir.write("gp_bad_bind.binpb", &gp_bad_bind.encode_to_vec());
+    let gp_bad_db = DrawingBindings {
+        format_version: FORMAT_VERSION,
+        identity: MessageField::some(InterfaceIdentity {
+            top_cell: "gp_bad".to_string(),
+            pdk: "gf180mcuD".to_string(),
+            ..Default::default()
+        }),
+        run_contributions: vec![RunContribution {
+            contribution_id: "c0".to_string(),
+            run_id: "y_unconnected".to_string(),
+            layer: "m1".to_string(),
+            net: "y".to_string(),
+            rect: MessageField::some(rect_msg(1000, 0, 1200, 300)),
+            shape_index: 0,
+            kind: EnumValue::from(ContributionKind::CONTRIBUTION_WIRE),
+            ..Default::default()
+        }],
+        layer_ownership: vec![LayerOwnership {
+            layer: "m1".to_string(),
+            net: "y".to_string(),
+            owner_id: "y_unconnected".to_string(),
+            rect: MessageField::some(rect_msg(1000, 0, 1200, 300)),
+            shape_index: 0,
+            ..Default::default()
+        }],
+        instances: gp_db.instances,
+        ..Default::default()
+    };
+    let gp_bad_db_path = dir.write("gp_bad_db.binpb", &gp_bad_db.encode_to_vec());
+    let gp_bad_auth = PhysicalInterface {
+        format_version: FORMAT_VERSION,
+        semantics_version: SEMANTICS_VERSION,
+        ports: vec![InterfacePort {
+            name: "y".to_string(),
+            single_unnamed_site: true,
+            sites: vec![Site {
+                key: String::new(),
+                layer: "m1".to_string(),
+                region: slab(1000, 0, 1200, 300),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let gp_bad_auth_path = dir.write("gp_bad_auth.binpb", &gp_bad_auth.encode_to_vec());
+    let gp_bad_cand = dir.path_of("gp_bad_cand.binpb");
+    let gp_bad_rep = dir.path_of("gp_bad_rep.binpb");
+    run(&[
+        s("emit"),
+        format!("--cells={gp_bad_cells}"),
+        format!("--circuit={gp_bad_ckt_path}"),
+        format!("--bindings={gp_bad_bind_path}"),
+        format!("--drawing-bindings={gp_bad_db_path}"),
+        format!("--authored-interface={gp_bad_auth_path}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/gp_bad:gp_bad"),
+        s("--pdk=gf180mcuD"),
+        wrap_child_arg.clone(),
+        format!("--candidate={gp_bad_cand}"),
+        format!("--report={gp_bad_rep}"),
+    ])
+    .unwrap();
+    let gp_bad_rep_msg: InterfaceReport =
+        build_decode::decode(&std::fs::read(&gp_bad_rep).unwrap()).unwrap();
+    assert!(
+        gp_bad_rep_msg.checked && !gp_bad_rep_msg.passed,
+        "grandparent feeding neither site of whole-forwarded any_of must fail"
+    );
+    assert!(
+        run(&[
+            s("validate"),
+            format!("--candidate={gp_bad_cand}"),
+            format!("--report={gp_bad_rep}"),
+            format!("--cells={gp_bad_cells}"),
+            format!("--circuit={gp_bad_ckt_path}"),
+            format!("--bindings={gp_bad_bind_path}"),
+            format!("--authored-interface={gp_bad_auth_path}"),
+            format!("--pdk-descriptor={pdk_desc}"),
+            wrap_child_arg,
+            format!("--output={}", dir.path_of("gp_bad_pub.binpb")),
+        ])
+        .is_err(),
+        "validate must reject grandparent feeding neither site"
+    );
+}

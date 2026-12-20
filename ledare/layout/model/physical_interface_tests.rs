@@ -3099,3 +3099,173 @@ fn validate_for_publication_accepts_passing_check_statuses_and_rejects_non_passi
             .expect_err(&format!("non-passing status {status:?} must be rejected"));
     }
 }
+
+#[test]
+fn whole_forward_resolved_connects_validation_and_publication_gate() {
+    use physical_interface_rust_proto::ledare::{
+        ConnectRequirement, SiteOrigin, WholeForwardRequirement,
+    };
+
+    let tree = make_drawn_tree("wrap", "gf180mcuD", 1000);
+    let mut base = make_checked_interface(&tree, "@@//blocks/wrap:wrap");
+    let pdk_digest = base.identity.as_option().unwrap().pdk_rules_digest.clone();
+    let make_origin_site = |key: &str, x0: i64, x1: i64, optional_site: bool| Site {
+        key: key.to_string(),
+        layer: "m1".to_string(),
+        region: MessageField::some(
+            Region::from_rects([Rect::new(x0, 0, x1, 200)])
+                .unwrap()
+                .to_proto(),
+        ),
+        optional_site,
+        origins: vec![SiteOrigin {
+            instance: "X1".to_string(),
+            port: "y".to_string(),
+            site_key: key.to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    base.port_groups.clear();
+    base.guarantees.clear();
+    base.ports = vec![InterfacePort {
+        name: "y".to_string(),
+        sites: vec![
+            make_origin_site("left", 0, 200, false),
+            make_origin_site("right", 400, 600, false),
+            make_origin_site("opt", 700, 900, true),
+        ],
+        ..Default::default()
+    }];
+
+    // Valid resolved `any_of` passes structure, publication, and child validation.
+    let mut valid_any = base.clone();
+    valid_any.requirements = vec![Requirement {
+        port: "y".to_string(),
+        kind: Some(requirement::Kind::WholeForward(Box::new(
+            WholeForwardRequirement {
+                instance: "X1".to_string(),
+                child_port: "y".to_string(),
+                site_keys: vec!["left".to_string(), "right".to_string(), "opt".to_string()],
+                resolved_connects: vec![ConnectRequirement {
+                    form: EnumValue::from(ConnectForm::CONNECT_FORM_ANY_OF),
+                    site_keys: vec!["left".to_string(), "right".to_string()],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    }];
+    validate_structure(&valid_any).expect("valid resolved any_of whole_forward");
+    let rep_valid = InterfaceReport {
+        format_version: FORMAT_VERSION,
+        semantics_version: SEMANTICS_VERSION,
+        identity: valid_any.identity.clone(),
+        passed: true,
+        checked: true,
+        candidate_digest: interface_digest(&valid_any),
+        summary: "ok".to_string(),
+        ..Default::default()
+    };
+    validate_for_publication(&valid_any, &rep_valid, &tree, &pdk_digest, None)
+        .expect("resolved whole_forward passes publication gate");
+    let exp_valid = expected_identity_of(&valid_any).unwrap();
+    validate_child_interface(&valid_any, &tree, &exp_valid, Some(&pdk_digest))
+        .expect("resolved whole_forward passes child validation");
+
+    // Empty `resolved_connects` passes `validate_structure` (authored pre-emission)
+    // but is rejected by both `validate_for_publication` and `validate_child_interface`.
+    let mut unresolved = base.clone();
+    unresolved.requirements = vec![Requirement {
+        port: "y".to_string(),
+        kind: Some(requirement::Kind::WholeForward(Box::new(
+            WholeForwardRequirement {
+                instance: "X1".to_string(),
+                child_port: "y".to_string(),
+                site_keys: vec!["left".to_string(), "right".to_string(), "opt".to_string()],
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    }];
+    validate_structure(&unresolved).expect("authored pre-emission whole_forward");
+    let rep_unres = InterfaceReport {
+        format_version: FORMAT_VERSION,
+        semantics_version: SEMANTICS_VERSION,
+        identity: unresolved.identity.clone(),
+        passed: true,
+        checked: true,
+        candidate_digest: interface_digest(&unresolved),
+        summary: "ok".to_string(),
+        ..Default::default()
+    };
+    let pub_err =
+        validate_for_publication(&unresolved, &rep_unres, &tree, &pdk_digest, None).unwrap_err();
+    assert!(
+        pub_err.to_string().contains("resolved_connects"),
+        "{pub_err}"
+    );
+    let exp_unres = expected_identity_of(&unresolved).unwrap();
+    let child_err =
+        validate_child_interface(&unresolved, &tree, &exp_unres, Some(&pdk_digest)).unwrap_err();
+    assert!(
+        child_err.to_string().contains("resolved_connects"),
+        "{child_err}"
+    );
+
+    // Invalid resolved_connects: referencing optional site, leaving an active site
+    // uncovered, or listing redundant choices are all rejected by `validate_structure`.
+    for (label, bad_connects) in [
+        (
+            "optional_site",
+            vec![ConnectRequirement {
+                form: EnumValue::from(ConnectForm::CONNECT_FORM_ANY_OF),
+                site_keys: vec!["left".to_string(), "opt".to_string()],
+                ..Default::default()
+            }],
+        ),
+        (
+            "uncovered_active",
+            vec![ConnectRequirement {
+                form: EnumValue::from(ConnectForm::CONNECT_FORM_ALL_OF),
+                site_keys: vec!["left".to_string()],
+                ..Default::default()
+            }],
+        ),
+        (
+            "redundant_choices",
+            vec![
+                ConnectRequirement {
+                    form: EnumValue::from(ConnectForm::CONNECT_FORM_ALL_OF),
+                    site_keys: vec!["left".to_string()],
+                    ..Default::default()
+                },
+                ConnectRequirement {
+                    form: EnumValue::from(ConnectForm::CONNECT_FORM_ANY_OF),
+                    site_keys: vec!["left".to_string(), "right".to_string()],
+                    ..Default::default()
+                },
+            ],
+        ),
+    ] {
+        let mut bad = base.clone();
+        bad.requirements = vec![Requirement {
+            port: "y".to_string(),
+            kind: Some(requirement::Kind::WholeForward(Box::new(
+                WholeForwardRequirement {
+                    instance: "X1".to_string(),
+                    child_port: "y".to_string(),
+                    site_keys: vec!["left".to_string(), "right".to_string(), "opt".to_string()],
+                    resolved_connects: bad_connects,
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        }];
+        assert!(
+            validate_structure(&bad).is_err(),
+            "{label}: invalid resolved_connects must be rejected"
+        );
+    }
+}

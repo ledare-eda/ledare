@@ -21,10 +21,10 @@ use circuit_rust_proto::ledare::port;
 use geometry::{Rect, Transform};
 use pdk_rust_proto::ledare::Pdk;
 use physical_interface_rust_proto::ledare::{
-    Axis, ConnectForm, ContributionKind, DesignatedConductor, DrawingBindings,
+    Axis, ConnectForm, ConnectRequirement, ContributionKind, DesignatedConductor, DrawingBindings,
     ExpectedInterfaceIdentity, ExternalGdsIdentity, FinishingKind, InterfaceCheckEntry,
     InterfaceCheckEntryKind, InterfaceCheckStatus, InterfaceIdentity, InterfacePort,
-    InterfaceReport, MeasuredWitness, PhysicalInterface, Site, guarantee, requirement,
+    InterfaceReport, MeasuredWitness, PhysicalInterface, Requirement, Site, guarantee, requirement,
     requirement_origin,
 };
 use sha2::{Digest, Sha256};
@@ -309,6 +309,64 @@ pub fn expected_identity_of(
         cell_fingerprint: identity.cell_fingerprint.clone(),
         ..Default::default()
     })
+}
+
+/// Resolves a port's published requirements into concrete
+/// [`ConnectRequirement`] choices (`any_of` / `all_of`) in declaration order,
+/// preserving `WholeForwardRequirement.resolved_connects` across multi-level
+/// forwarding chains.
+pub fn resolve_port_connect_requirements(
+    port: &InterfacePort,
+    reqs: &[&Requirement],
+) -> Vec<ConnectRequirement> {
+    let mut out: Vec<ConnectRequirement> = Vec::new();
+    let mut has_explicit = false;
+    let active_keys: Vec<String> = port
+        .sites
+        .iter()
+        .filter(|s| !s.optional_site)
+        .map(|s| s.key.clone())
+        .collect();
+    let active_set: HashSet<&str> = active_keys.iter().map(String::as_str).collect();
+
+    for req in reqs {
+        match &req.kind {
+            Some(requirement::Kind::Connect(c)) => {
+                has_explicit = true;
+                out.push((**c).clone());
+            }
+            Some(requirement::Kind::WholeForward(fwd)) => {
+                has_explicit = true;
+                if !fwd.resolved_connects.is_empty() {
+                    out.extend(fwd.resolved_connects.iter().cloned());
+                } else {
+                    let forwarded_active: Vec<String> = fwd
+                        .site_keys
+                        .iter()
+                        .filter(|k| active_set.contains(k.as_str()))
+                        .cloned()
+                        .collect();
+                    if !forwarded_active.is_empty() {
+                        out.push(ConnectRequirement {
+                            form: EnumValue::from(ConnectForm::CONNECT_FORM_ALL_OF),
+                            site_keys: forwarded_active,
+                            ..Default::default()
+                        });
+                    }
+                }
+            }
+            None => {}
+        }
+    }
+
+    if !has_explicit && !active_keys.is_empty() {
+        out.push(ConnectRequirement {
+            form: EnumValue::from(ConnectForm::CONNECT_FORM_ALL_OF),
+            site_keys: active_keys,
+            ..Default::default()
+        });
+    }
+    out
 }
 
 /// Validates the structural invariants of a [`PhysicalInterface`].
@@ -627,6 +685,7 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
     #[derive(Default)]
     struct PortPolicy<'a> {
         has_whole_forward: bool,
+        has_resolved_whole_forward: bool,
         has_connect: bool,
         covered_sites: HashSet<&'a str>,
         choices: Vec<BTreeSet<&'a str>>,
@@ -845,6 +904,73 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
                         }
                     }
                 }
+                if !fwd.resolved_connects.is_empty() {
+                    policy.has_resolved_whole_forward = true;
+                    for connect in &fwd.resolved_connects {
+                        let form = match connect.form.as_known() {
+                            Some(
+                                f @ (ConnectForm::CONNECT_FORM_ANY_OF
+                                | ConnectForm::CONNECT_FORM_ALL_OF),
+                            ) => f,
+                            _ => {
+                                return Err(InterfaceError::Malformed(format!(
+                                    "whole_forward requirement on port `{}` has resolved connect \
+                                     with invalid form",
+                                    req.port
+                                )));
+                            }
+                        };
+                        if connect.site_keys.is_empty() {
+                            return Err(InterfaceError::Malformed(format!(
+                                "whole_forward requirement on port `{}` has resolved connect with \
+                                 no site_keys",
+                                req.port
+                            )));
+                        }
+                        let mut seen_resolved = HashSet::new();
+                        for key in &connect.site_keys {
+                            if !sites.all.contains(key.as_str()) {
+                                return Err(InterfaceError::Malformed(format!(
+                                    "whole_forward requirement on port `{}` resolved connect \
+                                     references unknown site `{key}`",
+                                    req.port
+                                )));
+                            }
+                            if !seen_resolved.insert(key.as_str()) {
+                                return Err(InterfaceError::Malformed(format!(
+                                    "whole_forward requirement on port `{}` resolved connect \
+                                     lists duplicate site `{key}`",
+                                    req.port
+                                )));
+                            }
+                            if sites.optional.contains(key.as_str()) {
+                                return Err(InterfaceError::Malformed(format!(
+                                    "whole_forward requirement on port `{}` resolved connect \
+                                     references optional site `{key}`",
+                                    req.port
+                                )));
+                            }
+                            policy.covered_sites.insert(key.as_str());
+                        }
+                        match form {
+                            ConnectForm::CONNECT_FORM_ALL_OF => {
+                                for key in &connect.site_keys {
+                                    policy.choices.push(BTreeSet::from([key.as_str()]));
+                                }
+                            }
+                            ConnectForm::CONNECT_FORM_ANY_OF => {
+                                policy.choices.push(
+                                    connect
+                                        .site_keys
+                                        .iter()
+                                        .map(String::as_str)
+                                        .collect::<BTreeSet<&str>>(),
+                                );
+                            }
+                            ConnectForm::CONNECT_FORM_UNSPECIFIED => unreachable!(),
+                        }
+                    }
+                }
             }
             None => {
                 return Err(InterfaceError::Malformed(format!(
@@ -885,8 +1011,10 @@ pub fn validate_structure(iface: &PhysicalInterface) -> Result<(), InterfaceErro
         }
         if !identity.unchecked && sites.site_count > 1 {
             let has_whole_forward = policy.is_some_and(|p| p.has_whole_forward);
-            if !has_whole_forward {
-                let Some(policy) = policy.filter(|p| p.has_connect) else {
+            let has_resolved_wf = policy.is_some_and(|p| p.has_resolved_whole_forward);
+            if !has_whole_forward || has_resolved_wf {
+                let Some(policy) = policy.filter(|p| p.has_connect || p.has_resolved_whole_forward)
+                else {
                     return Err(InterfaceError::Malformed(format!(
                         "multi-site port `{}` requires at least one connect requirement",
                         port.name
@@ -1181,6 +1309,7 @@ pub fn validate_child_interface(
     }
 
     validate_structure(iface)?;
+    require_resolved_whole_forwards(iface)?;
 
     if expected.target_label.is_empty()
         || expected.pdk.is_empty()
@@ -1383,6 +1512,7 @@ pub fn validate_for_publication(
     }
 
     validate_structure(&normalized)?;
+    require_resolved_whole_forwards(&normalized)?;
     if !report.passed {
         return Err(InterfaceError::ReportRejected(format!(
             "interface checks failed for {}: {}",
@@ -1833,10 +1963,29 @@ pub fn clear_unknown_fields_interface(iface: &mut PhysicalInterface) {
         }
         match &mut r.kind {
             Some(requirement::Kind::Connect(c)) => c.__buffa_unknown_fields.clear(),
-            Some(requirement::Kind::WholeForward(w)) => w.__buffa_unknown_fields.clear(),
+            Some(requirement::Kind::WholeForward(w)) => {
+                w.__buffa_unknown_fields.clear();
+                for c in &mut w.resolved_connects {
+                    c.__buffa_unknown_fields.clear();
+                }
+            }
             None => {}
         }
     }
+}
+
+fn require_resolved_whole_forwards(iface: &PhysicalInterface) -> Result<(), InterfaceError> {
+    for req in &iface.requirements {
+        if let Some(requirement::Kind::WholeForward(fwd)) = &req.kind
+            && fwd.resolved_connects.is_empty()
+        {
+            return Err(InterfaceError::Malformed(format!(
+                "whole_forward requirement on port `{}` is missing resolved_connects",
+                req.port
+            )));
+        }
+    }
+    Ok(())
 }
 
 fn check_proto_rect(rect: Option<&ProtoRect>, ctx: &str) -> Result<Rect, InterfaceError> {
