@@ -77,7 +77,6 @@ _FILES = frozenset(
         "--expanded",
         "--subcells",
         "--subcell-cells",
-        "--subcell-bindings",
         "--gds",
         "--cells",
         "--drawing",
@@ -123,8 +122,6 @@ def normal(line: list[str]) -> list[str]:
                 found.append(word)
         elif flag == "--callee" and equals:
             found.append(f"{flag}={Path(value.partition('|')[0]).parent.name}")
-        elif flag == "--callee-bindings" and equals:
-            found.append(f"{flag}={value.partition('|')[0]}")
         elif equals and flag in _FILES:
             found.append(flag)
         else:

@@ -125,30 +125,21 @@ class ChildrenGivenTest(unittest.TestCase):
             ],
         )
 
-    def test_normal_normalizes_drawing_and_subcell_bindings_flags(self) -> None:
+    def test_normal_normalizes_drawing_bindings_flag(self) -> None:
         built = [
             "draw",
-            "--subcell-bindings=bazel-out/bin/pkg/level_1_bindings",
-            "--drawing-bindings=bazel-out/bin/pkg/block_drawing_bindings.binpb",
-            "--callee-bindings=inner|bazel-out/bin/pkg/level_2_bindings/inner/drawing_bindings.binpb",
-            "--callee-bindings=pair(side=left)|bazel-out/bin/pkg/level_2_bindings/pair(side=left)/drawing_bindings.binpb",
+            "--drawing-bindings=bazel-out/bin/pkg/block_stick_local_drawing_bindings.binpb",
         ]
         in_process = [
             "draw",
-            "--subcell-bindings=/tmp/work/level_1_bindings",
             "--drawing-bindings=/tmp/work/drawn/drawing_bindings.binpb",
-            "--callee-bindings=inner|/tmp/work/level_2_bindings/inner/drawing_bindings.binpb",
-            "--callee-bindings=pair(side=left)|/tmp/work/level_2_bindings/pair(side=left)/drawing_bindings.binpb",
         ]
         self.assertEqual(normal(built), normal(in_process))
         self.assertEqual(
             normal(built),
             [
                 "draw",
-                "--subcell-bindings",
                 "--drawing-bindings",
-                "--callee-bindings=inner",
-                "--callee-bindings=pair(side=left)",
             ],
         )
 

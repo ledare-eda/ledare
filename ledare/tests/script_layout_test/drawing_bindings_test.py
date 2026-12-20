@@ -26,6 +26,27 @@ def _read_rlocation(env_var: str) -> bytes:
     return Path(path).read_bytes()
 
 
+def _region_contains_point(
+    region: physical_interface_pb2.CanonicalRegion, x: int, y: int
+) -> bool:
+    for slab in region.slabs:
+        if slab.x0 <= x <= slab.x1:
+            for yiv in slab.y_intervals:
+                if yiv.y0 <= y <= yiv.y1:
+                    return True
+    return False
+
+
+def _region_bounds(
+    region: physical_interface_pb2.CanonicalRegion,
+) -> tuple[int, int, int, int]:
+    xs = [x for slab in region.slabs for x in (slab.x0, slab.x1)]
+    ys = [
+        y for slab in region.slabs for yiv in slab.y_intervals for y in (yiv.y0, yiv.y1)
+    ]
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
 class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
     def test_procedural_leaf_emits_valid_drawing_bindings(self) -> None:
         db_bytes = _read_rlocation("DRAWN_BINDINGS")
@@ -147,6 +168,192 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
         self.assertTrue(
             any(h.scope == expected_scope for h in db.source_handles),
             f"expected source handles in {expected_scope!r}",
+        )
+        self.assertFalse(db.flattened_subcells)
+
+        # `drawn_nested_kw` has checked interface declarations, verifying the
+        # full draw -> merge-bindings -> emit -> validate pipeline end to end.
+        iface = physical_interface_pb2.PhysicalInterface.FromString(
+            _read_rlocation("NESTED_KW_INTERFACE")
+        )
+        identity = physical_interface_pb2.ExpectedInterfaceIdentity.FromString(
+            _read_rlocation("NESTED_KW_IDENTITY")
+        )
+        self.assertEqual(
+            sorted(p.name for p in iface.ports),
+            ["inn", "inp", "outn", "outp", "vss"],
+        )
+        self.assertEqual(identity.pdk, "gf180mcuD")
+        self.assertTrue(identity.interface_digest)
+
+        # Verify every expanded subcell level `draw` command line (level 1
+        # `outer`, level 2 `pair(side=left)`) and the top block `draw` line
+        # never take `--subcell-bindings` / `--callee-bindings` or read any
+        # subcell `*_bindings` directory.
+        found = runfiles.Create()
+        assert found is not None
+        manifest_path = found.Rlocation(os.environ["NESTED_KW_DRAWING_LINES"])
+        assert manifest_path is not None
+        recorded: dict[str, list[str]] = {}
+        for entry in Path(manifest_path).read_text().splitlines():
+            kind, _, rest = entry.partition(" ")
+            if kind == "line":
+                p = found.Rlocation(rest)
+                assert p is not None
+                recorded["block"] = Path(p).read_text().splitlines()
+            elif kind == "level":
+                level_num, _, place = rest.partition(" ")
+                p = found.Rlocation(place)
+                assert p is not None
+                for draw_line in sorted(Path(p).glob("*/draw_line.txt")):
+                    recorded[f"level_{level_num}/{draw_line.parent.name}"] = (
+                        draw_line.read_text().splitlines()
+                    )
+        self.assertEqual(
+            sorted(recorded.keys()),
+            ["block", "level_1/outer", "level_2/pair(side=left)"],
+        )
+        for label, argv in recorded.items():
+            for word in argv:
+                self.assertFalse(
+                    word.startswith("--subcell-bindings=")
+                    or word.startswith("--callee-bindings="),
+                    f"{label} draw line must not take {word}",
+                )
+                if not word.startswith("--drawing-bindings="):
+                    self.assertNotIn(
+                        "_bindings/",
+                        word,
+                        f"{label} draw line must not read subcell bindings: {word}",
+                    )
+                    self.assertFalse(
+                        word.endswith("_bindings"),
+                        f"{label} draw line must not read subcell bindings dir: {word}",
+                    )
+
+    def test_l_shaped_forwarded_site_preserves_exact_region_and_interior_point(
+        self,
+    ) -> None:
+        db_bytes = _read_rlocation("PAIRED_L_BINDINGS")
+        cells_bytes = _read_rlocation("PAIRED_L_CELLS")
+        _physical_interface.validate_drawing_bindings(db_bytes, cells_bytes)
+
+        db = physical_interface_pb2.DrawingBindings.FromString(db_bytes)
+        vss_fwds = [fc for fc in db.forwarded_copies if fc.parent_port == "vss"]
+        self.assertEqual(len(vss_fwds), 2)
+        for fc in vss_fwds:
+            self.assertEqual(len(fc.region.slabs), 2)
+            bx0, by0, bx1, by1 = _region_bounds(fc.region)
+            self.assertEqual(
+                (fc.rect.x0, fc.rect.y0, fc.rect.x1, fc.rect.y1),
+                (bx0, by0, bx1, by1),
+            )
+
+        vss_backings = [sb for sb in db.site_backings if sb.port == "vss"]
+        self.assertEqual(len(vss_backings), 2)
+        for sb in vss_backings:
+            self.assertEqual(sb.layer, "m3")
+            self.assertEqual(len(sb.region.slabs), 2)
+            self.assertEqual(len(sb.extraction_points), 1)
+            ep = sb.extraction_points[0]
+            self.assertTrue(
+                _region_contains_point(sb.region, ep.x_nm, ep.y_nm),
+                f"extraction point {(ep.x_nm, ep.y_nm)} outside L-shaped region {sb.region}",
+            )
+            bx0, by0, bx1, by1 = _region_bounds(sb.region)
+            notch_x = bx0 + (bx1 - bx0) // 2
+            notch_y = by0 + (by1 - by0) // 2
+            self.assertFalse(
+                _region_contains_point(sb.region, notch_x, notch_y),
+                "expected bounding-box midpoint to lie in empty L-shape notch",
+            )
+            self.assertNotEqual((ep.x_nm, ep.y_nm), (notch_x, notch_y))
+
+        # Mutating an extraction point into the empty notch of the L-shaped
+        # backing must be rejected by `validate_drawing_bindings`.
+        bad = physical_interface_pb2.DrawingBindings()
+        bad.CopyFrom(db)
+        target_sb = next(sb for sb in bad.site_backings if sb.port == "vss")
+        bx0, by0, bx1, by1 = _region_bounds(target_sb.region)
+        target_sb.extraction_points[0].x_nm = bx0 + (bx1 - bx0) // 2
+        target_sb.extraction_points[0].y_nm = by0 + (by1 - by0) // 2
+        with self.assertRaisesRegex(ValueError, "outside site backing region"):
+            _physical_interface.validate_drawing_bindings(
+                bad.SerializeToString(), cells_bytes
+            )
+
+    def test_private_subcell_preserves_named_forwarded_sites_and_regions(
+        self,
+    ) -> None:
+        db_bytes = _read_rlocation("PAIRED_WRAPPED_BINDINGS")
+        cells_bytes = _read_rlocation("PAIRED_WRAPPED_CELLS")
+        _physical_interface.validate_drawing_bindings(db_bytes, cells_bytes)
+
+        db = physical_interface_pb2.DrawingBindings.FromString(db_bytes)
+        self.assertFalse(db.flattened_subcells)
+
+        vss_backings = [sb for sb in db.site_backings if sb.port == "vss"]
+        self.assertEqual(
+            [sb.site_key for sb in vss_backings],
+            ["X1:north", "X1:south", "X2:north", "X2:south"],
+        )
+        by_key = {sb.site_key: sb for sb in vss_backings}
+        for key, sb in by_key.items():
+            self.assertEqual(sb.layer, "m3")
+            self.assertEqual(len(sb.region.slabs), 1)
+            bx0, by0, bx1, by1 = _region_bounds(sb.region)
+            expected_height = 1645 if key.endswith(":north") else 960
+            self.assertEqual(by1 - by0, expected_height)
+            self.assertEqual(bx1 - bx0, 280)
+            self.assertEqual(len(sb.extraction_points), 1)
+            ep = sb.extraction_points[0]
+            self.assertEqual(ep.layer, "m3")
+            self.assertTrue(_region_contains_point(sb.region, ep.x_nm, ep.y_nm))
+
+        # Verify mirrored pairs have distinct transformed coordinates.
+        self.assertNotEqual(
+            by_key["X1:north"].extraction_points[0].x_nm,
+            by_key["X2:north"].extraction_points[0].x_nm,
+        )
+        self.assertEqual(
+            by_key["X1:north"].extraction_points[0].y_nm,
+            by_key["X2:north"].extraction_points[0].y_nm,
+        )
+        self.assertEqual(
+            by_key["X1:south"].extraction_points[0].y_nm,
+            by_key["X2:south"].extraction_points[0].y_nm,
+        )
+
+    def test_authored_pin_1_site_key_never_collides_with_unnamed_pin(self) -> None:
+        db_bytes = _read_rlocation("STACKED_PIN1_BINDINGS")
+        cells_bytes = _read_rlocation("STACKED_PIN1_CELLS")
+        _physical_interface.validate_drawing_bindings(db_bytes, cells_bytes)
+
+        db = physical_interface_pb2.DrawingBindings.FromString(db_bytes)
+        q_backings = [sb for sb in db.site_backings if sb.port == "q"]
+        self.assertEqual(len(q_backings), 2)
+        by_key = {sb.site_key: sb for sb in q_backings}
+        self.assertIn("pin_1", by_key)
+        self.assertEqual(list(by_key["pin_1"].pin_indices), [4])
+
+        other_keys = [k for k in by_key if k != "pin_1"]
+        self.assertEqual(len(other_keys), 1)
+        other = by_key[other_keys[0]]
+        self.assertEqual(list(other.pin_indices), [5])
+        self.assertTrue(
+            set(by_key["pin_1"].shape_indices).isdisjoint(set(other.shape_indices))
+        )
+        self.assertEqual(len(by_key["pin_1"].extraction_points), 1)
+        self.assertEqual(len(other.extraction_points), 1)
+        self.assertNotEqual(
+            (
+                by_key["pin_1"].extraction_points[0].x_nm,
+                by_key["pin_1"].extraction_points[0].y_nm,
+            ),
+            (
+                other.extraction_points[0].x_nm,
+                other.extraction_points[0].y_nm,
+            ),
         )
 
     def test_turned_subcell_preserves_transformed_extraction_point_parity(self) -> None:

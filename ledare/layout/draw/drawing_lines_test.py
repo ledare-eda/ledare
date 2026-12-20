@@ -106,16 +106,11 @@ class ManifestTest(unittest.TestCase):
         self.assertEqual(
             drawing_lines.mapped(
                 [
-                    "--callee-bindings=inner|bazel-out/k8-fastbuild/bin/ledare/x/rows.binpb",
-                    "--callee-bindings=pair(side=left)|bazel-out/k8-fastbuild/bin/ledare/x/rows.binpb",
                     "--drawing-bindings=bazel-out/k8-fastbuild/bin/ledare/x/out_bindings.binpb",
                 ],
                 self.found,
             ),
             [
-                "--callee-bindings=inner|" + self.at("_main/ledare/x/rows.binpb"),
-                "--callee-bindings=pair(side=left)|"
-                + self.at("_main/ledare/x/rows.binpb"),
                 "--drawing-bindings=bazel-out/k8-fastbuild/bin/ledare/x/out_bindings.binpb",
             ],
         )

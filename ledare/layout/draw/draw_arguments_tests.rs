@@ -203,45 +203,32 @@ fn a_limit_given_twice_is_refused_in_the_programs_words() {
 }
 
 #[test]
-fn drawing_bindings_and_subcell_bindings_flags_are_parsed_and_checked() {
-    let block_args = parse(&line(&[
-        "--drawing-bindings=out.binpb",
-        "--subcell-bindings=level_1_bindings",
-    ]))
-    .expect("block drawing bindings flags");
+fn drawing_bindings_flag_is_parsed_and_subcell_binding_flags_are_refused() {
+    let block_args =
+        parse(&line(&["--drawing-bindings=out.binpb"])).expect("block drawing bindings flag");
     assert_eq!(
         block_args.get("--drawing-bindings"),
         Some(OsStr::new("out.binpb"))
-    );
-    assert_eq!(
-        block_args.get("--subcell-bindings"),
-        Some(OsStr::new("level_1_bindings"))
     );
 
     let subcell_args = parse(&line(&[
         "--part=outer.binpb",
         "--drawing-bindings=outer_bindings.binpb",
         "--callee=inner.binpb|inner_cells.binpb",
-        "--callee-bindings=pair(side=left)|pair(side=left)/drawing_bindings.binpb",
     ]))
-    .expect("subcell drawing bindings flags");
+    .expect("subcell drawing bindings flag");
     assert_eq!(
         subcell_args.get("--drawing-bindings"),
         Some(OsStr::new("outer_bindings.binpb"))
     );
-    assert_eq!(
-        subcell_args.all("--callee-bindings"),
-        &[OsString::from(
-            "pair(side=left)|pair(side=left)/drawing_bindings.binpb"
-        )]
-    );
 
+    // Ancestor draw actions must never accept subcell/callee drawing bindings.
+    assert!(parse(&line(&["--subcell-bindings=level_1_bindings"])).is_err());
     assert!(
-        exit(line(&["--part=p.binpb", "--subcell-bindings=dir"]))
-            .contains("--part and --subcell-bindings")
-    );
-    assert!(
-        exit(line(&["--callee-bindings=inner|b.binpb"]))
-            .contains("--callee-bindings without --part")
+        parse(&line(&[
+            "--part=outer.binpb",
+            "--callee-bindings=inner|b.binpb",
+        ]))
+        .is_err()
     );
 }

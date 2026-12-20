@@ -4,7 +4,7 @@
 """Ledare's fixture block drawn from a script with nested subcells two levels
 deep where the inner subcell takes a keyword argument (`subcell(pair,
 side = "left")`), so its cut name (`pair(side=left)`) contains `=` and
-exercises pipe-delimited `--callee-bindings` handling end to end."""
+exercises keyword-argument subcell provenance merging end to end."""
 
 _NETS = ["inp", "inn", "outn", "outp", "vss"]
 

@@ -29,6 +29,9 @@ use physical_interface_rust_proto::ledare::{
 };
 use sha2::{Digest, Sha256};
 
+#[path = "drawing_bindings.rs"]
+pub mod drawing_bindings;
+
 #[path = "physical_interface_region.rs"]
 pub mod region;
 
@@ -1859,6 +1862,13 @@ pub fn validate_drawing_bindings(
             "drawn cell library has no top cell".to_string(),
         ));
     }
+    if !bindings.flattened_subcells.is_empty() {
+        return Err(InterfaceError::Malformed(format!(
+            "DrawingBindings contains {} unmerged flattened_subcells entry(ies); merge subcell \
+             bindings before validation or emission",
+            bindings.flattened_subcells.len()
+        )));
+    }
     let Some(cell::Body::Geometry(geom)) = &tree.message(0).body else {
         return Err(InterfaceError::Malformed(format!(
             "top cell {:?} does not have a Geometry body",
@@ -2062,6 +2072,28 @@ pub fn validate_drawing_bindings(
                 fwd.pin_index
             )));
         }
+        if let Some(proto_reg) = fwd.region.as_option() {
+            let fwd_region = Region::from_proto_strict(proto_reg)
+                .map_err(|e| InterfaceError::Malformed(format!("{ctx}: invalid region: {e}")))?;
+            if fwd_region.is_empty() {
+                return Err(InterfaceError::Malformed(format!(
+                    "{ctx}: region must be non-empty"
+                )));
+            }
+            if fwd_region.bounds() != Some(expected_rect) {
+                return Err(InterfaceError::Malformed(format!(
+                    "{ctx}: region bounds {:?} do not match rect {expected_rect}",
+                    fwd_region.bounds()
+                )));
+            }
+            if !fwd_region.rects().iter().all(|r| actual_rect.contains(r)) {
+                return Err(InterfaceError::Malformed(format!(
+                    "{ctx}: pin_index {} region is not contained within cell pin rect \
+                     {actual_rect}",
+                    fwd.pin_index
+                )));
+            }
+        }
         if pin.scope != fwd.scope {
             return Err(InterfaceError::Malformed(format!(
                 "{ctx}: pin_index {} scope {:?} does not match cell pin scope {:?}",
@@ -2140,16 +2172,43 @@ pub fn validate_drawing_bindings(
                 )));
             }
         }
+        let backing_region = if let Some(proto_reg) = backing.region.as_option() {
+            let region = Region::from_proto_strict(proto_reg)
+                .map_err(|e| InterfaceError::Malformed(format!("{ctx}: invalid region: {e}")))?;
+            if region.is_empty() {
+                return Err(InterfaceError::Malformed(format!(
+                    "{ctx}: region must be non-empty"
+                )));
+            }
+            Some(region)
+        } else {
+            None
+        };
         for (j, ep) in backing.extraction_points.iter().enumerate() {
             if ep.layer.is_empty() {
                 return Err(InterfaceError::Malformed(format!(
                     "{ctx}: extraction_points[{j}] layer must be non-empty"
                 )));
             }
+            if !backing.layer.is_empty() && ep.layer != backing.layer {
+                return Err(InterfaceError::Malformed(format!(
+                    "{ctx}: extraction_points[{j}] layer {:?} does not match site backing layer \
+                     {:?}",
+                    ep.layer, backing.layer
+                )));
+            }
             if !ep.weight.is_finite() || ep.weight <= 0.0 {
                 return Err(InterfaceError::Malformed(format!(
                     "{ctx}: extraction_points[{j}] weight {} must be finite and positive",
                     ep.weight
+                )));
+            }
+            if let Some(region) = &backing_region
+                && !region.contains_point(ep.x_nm, ep.y_nm)
+            {
+                return Err(InterfaceError::Malformed(format!(
+                    "{ctx}: extraction_points[{j}] ({}, {}) lies outside site backing region",
+                    ep.x_nm, ep.y_nm
                 )));
             }
         }

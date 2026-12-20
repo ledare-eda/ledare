@@ -35,6 +35,7 @@ use lowering_rust_proto::ledare::lowering::{
 };
 use part_rust_proto::ledare::stick::Part;
 use pdk_rust_proto::ledare::Pdk;
+use physical_interface::drawing_bindings::merge_drawing_bindings;
 use physical_interface::{
     FORMAT_VERSION, Region, SEMANTICS_VERSION, expected_identity_of, interface_digest,
     validate_drawing_bindings,
@@ -145,7 +146,7 @@ fn make_inputs(
     }
 }
 
-fn extract_written_cells_and_bindings(
+fn extract_written_raw_cells_and_bindings(
     checked: &draw_finishing::Checked,
 ) -> (Tree, DrawingBindings) {
     let written = checked.written.as_ref().expect("finish must write files");
@@ -163,6 +164,13 @@ fn extract_written_cells_and_bindings(
         .expect("--drawing-bindings written");
     let tree = Tree::read(cells_bytes).expect("decode tree");
     let bindings: DrawingBindings = build_decode::decode(bindings_bytes).expect("decode bindings");
+    (tree, bindings)
+}
+
+fn extract_written_cells_and_bindings(
+    checked: &draw_finishing::Checked,
+) -> (Tree, DrawingBindings) {
+    let (tree, bindings) = extract_written_raw_cells_and_bindings(checked);
     validate_drawing_bindings(&bindings, &tree)
         .expect("emitted DrawingBindings must pass validate_drawing_bindings");
     (tree, bindings)
@@ -847,10 +855,8 @@ fn multi_level_subcell_flattening_transforms_rects_scopes_ids_and_placements() {
         },
         ..Default::default()
     };
-    outer_drawing
-        .provenance
-        .subcell_bindings
-        .insert("inner".to_string(), inner_bindings);
+    // Outer draws completely without reading inner_bindings; it records pure
+    // geometry-only FlattenedSubcell metadata to be merged post-draw.
     let (outer_checked, outer_fail) =
         draw_finishing::checked(&mut outer_drawing, &mut outer_inputs);
     assert!(outer_fail.is_none(), "{outer_fail:?}");
@@ -859,7 +865,13 @@ fn multi_level_subcell_flattening_transforms_rects_scopes_ids_and_placements() {
         "{:?}",
         outer_checked.refusal
     );
-    let (_outer_tree, outer_bindings) = extract_written_cells_and_bindings(&outer_checked);
+    let (outer_tree, outer_local_bindings) = extract_written_raw_cells_and_bindings(&outer_checked);
+    assert_eq!(outer_local_bindings.flattened_subcells.len(), 1);
+    assert_eq!(outer_local_bindings.flattened_subcells[0].instance, "inner");
+    assert!(
+        validate_drawing_bindings(&outer_local_bindings, &outer_tree).is_err(),
+        "unmerged local DrawingBindings with flattened_subcells must be rejected"
+    );
     let outer_lib: Library = build_decode::decode(
         &outer_checked
             .written
@@ -931,15 +943,30 @@ fn multi_level_subcell_flattening_transforms_rects_scopes_ids_and_placements() {
         },
         ..Default::default()
     };
-    top_drawing
-        .provenance
-        .subcell_bindings
-        .insert("outer".to_string(), outer_bindings);
+    // Top also draws completely without reading outer_bindings.
     let (top_checked, top_fail) = draw_finishing::checked(&mut top_drawing, &mut top_inputs);
     assert!(top_fail.is_none(), "{top_fail:?}");
     assert!(top_checked.refusal.is_none(), "{:?}", top_checked.refusal);
-    let (top_tree, top_bindings) = extract_written_cells_and_bindings(&top_checked);
-    let _ = top_tree;
+    let (top_tree, top_local_bindings) = extract_written_raw_cells_and_bindings(&top_checked);
+    assert_eq!(top_local_bindings.flattened_subcells.len(), 1);
+    assert_eq!(top_local_bindings.flattened_subcells[0].instance, "outer");
+    assert!(
+        validate_drawing_bindings(&top_local_bindings, &top_tree).is_err(),
+        "unmerged top DrawingBindings with flattened_subcells must be rejected"
+    );
+
+    let top_bindings = merge_drawing_bindings(
+        &top_local_bindings,
+        top_tree.geometry(0),
+        &|depth, subcell_name| match (depth, subcell_name) {
+            (0, "outer") => Ok(outer_local_bindings.clone()),
+            (1, "inner") => Ok(inner_bindings.clone()),
+            other => Err(format!("unexpected lookup {other:?}")),
+        },
+    )
+    .expect("merge nested subcell bindings");
+    validate_drawing_bindings(&top_bindings, &top_tree)
+        .expect("merged nested DrawingBindings must pass validate_drawing_bindings");
 
     // Composed placement transform for X1 across 2 nested subcells.
     let expected_x1_tf = x1_tf.then(&inner_tf).then(&outer_tf);
@@ -1684,19 +1711,482 @@ fn flattened_subcell_transforms_odd_height_extraction_point_without_midpoint_rec
         },
         ..Default::default()
     };
-    top_drawing
-        .provenance
-        .subcell_bindings
-        .insert("pair".to_string(), sub_bindings);
-
     let (top_checked, top_fail) = draw_finishing::checked(&mut top_drawing, &mut top_inputs);
     assert!(top_fail.is_none(), "{top_fail:?}");
     assert!(top_checked.refusal.is_none(), "{:?}", top_checked.refusal);
-    let (_top_tree, top_bindings) = extract_written_cells_and_bindings(&top_checked);
+    let (top_tree, top_local_bindings) = extract_written_raw_cells_and_bindings(&top_checked);
+    let top_bindings = merge_drawing_bindings(
+        &top_local_bindings,
+        top_tree.geometry(0),
+        &|depth, subcell_name| match (depth, subcell_name) {
+            (0, "pair") => Ok(sub_bindings.clone()),
+            other => Err(format!("unexpected lookup {other:?}")),
+        },
+    )
+    .expect("merge odd-height subcell bindings");
+    validate_drawing_bindings(&top_bindings, &top_tree)
+        .expect("merged odd-height DrawingBindings must pass validate_drawing_bindings");
     assert_eq!(top_bindings.site_backings.len(), 1);
     let ep = &top_bindings.site_backings[0].extraction_points[0];
     assert_eq!(ep.layer, "m3");
     assert_eq!((ep.x_nm, ep.y_nm), (2400, 3058));
+}
+
+#[test]
+fn l_shaped_site_forwarding_preserves_exact_region_and_excludes_notch_shapes_and_points() {
+    let (tech, pdk_digest) = load_tech("GF180MCUD");
+    let full_pin = Rect::new(3915, 40, 4195, 3645);
+    let l_region = Region::from_rects([
+        Rect::new(3915, 40, 4000, 3645),
+        Rect::new(4000, 40, 4195, 500),
+    ])
+    .unwrap();
+    let child_lib = Library {
+        top: "l_child".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![Cell {
+            name: "l_child".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes: vec![make_shape("m3", "vss", 3915, 40, 4195, 3645, "")],
+                pins: vec![make_pin("m3", "vss", 3915, 40, 4195, 3645, "")],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let child_bytes = child_lib.encode_to_vec();
+    let child_tree = Tree::read(child_bytes.clone()).unwrap();
+    let cell_fp = physical_interface::top_cell_fingerprint(&child_tree).unwrap();
+    let iface = PhysicalInterface {
+        format_version: FORMAT_VERSION,
+        semantics_version: SEMANTICS_VERSION,
+        identity: MessageField::some(InterfaceIdentity {
+            target_label: "@@//pkg:l_child".to_string(),
+            pdk: "gf180mcuD".to_string(),
+            pdk_rules_digest: pdk_digest.clone(),
+            top_cell: "l_child".to_string(),
+            cell_fingerprint: cell_fp,
+            ..Default::default()
+        }),
+        outline: MessageField::some(physical_interface::proto_rect(full_pin)),
+        ports: vec![InterfacePort {
+            name: "vss".to_string(),
+            single_unnamed_site: true,
+            sites: vec![Site {
+                key: String::new(),
+                layer: "m3".to_string(),
+                region: MessageField::some(l_region.to_proto()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let expected = expected_identity_of(&iface).unwrap();
+    let child = Child::with_binding(
+        child_lib,
+        child_bytes,
+        "@@//pkg:l_child's layout".to_string(),
+        ChildBinding {
+            field: "sub".to_string(),
+            target_label: "@@//pkg:l_child".to_string(),
+            interface: Some(iface),
+            expected: Some(expected),
+        },
+    );
+    let parent_mod = Module {
+        name: "top_l".to_string(),
+        ports: vec![Port {
+            name: "vss".to_string(),
+            ..Default::default()
+        }],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["vss".to_string()],
+            instances: vec![Instance {
+                name: "X1".to_string(),
+                module: "l_child".to_string(),
+                connections: vec![Connection {
+                    port: "vss".to_string(),
+                    net: "vss".to_string(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let child_mod = Module {
+        name: "l_child".to_string(),
+        ports: vec![Port {
+            name: "vss".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let package = Package {
+        top: "top_l".to_string(),
+        modules: vec![parent_mod, child_mod],
+        ..Default::default()
+    };
+    let sb = SchematicBindings {
+        module: "top_l".to_string(),
+        instances: vec![InstanceBinding {
+            name: "X1".to_string(),
+            child_field: "sub".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut children = Children::new([child]);
+    children.set_pdk_rules_digest(pdk_digest);
+    let mut inputs = make_inputs(tech, package, Some(sb), children, vec![], None);
+
+    let placed_rows = Placed {
+        rows: MessageField::some(Rows {
+            rows: vec![Row {
+                name: "cells".to_string(),
+                contacts: vec![Contact {
+                    name: "cells.X1.vss".to_string(),
+                    shape: MessageField::some(make_shape("m3", "vss", 3915, 40, 4195, 3645, "")),
+                    kind: EnumValue::from(contact::Kind::TERMINAL),
+                    device: "X1".to_string(),
+                    terminal: "vss".to_string(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            pins: vec![RowPin {
+                name: "cells.X1.vss".to_string(),
+                shape: MessageField::some(make_shape("m3", "vss", 3915, 40, 4195, 3645, "")),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        placed_rows: vec![PlacedRow {
+            placements: vec![Placement {
+                name: "X1".to_string(),
+                cell: "l_child".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut drawing = Drawing {
+        cell: Geometry {
+            shapes: vec![
+                // Shape 0 sits strictly inside the empty notch (4000, 500)-(4195, 3645):
+                // must NOT be attributed to the L-shaped site backing!
+                make_shape("m3", "vss", 4020, 1000, 4180, 2000, ""),
+                // Shape 1 overlaps the vertical leg (3915, 40)-(4000, 3645): MUST be attributed.
+                make_shape("m3", "vss", 3800, 1000, 3960, 2000, ""),
+            ],
+            placements: vec![Placement {
+                name: "X1".to_string(),
+                cell: "l_child".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    drawing.rows.native = Some(draw_state::Native {
+        rows: draw_rows::Object::Rows(Box::default()),
+        placed: Some(placed_rows.encode_to_vec().into()),
+    });
+    let expanded = Expanded {
+        passed: vec![PassedPin {
+            port: "vss".to_string(),
+            contacts: vec!["cells.X1.vss".to_string()],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let said_ctx = draw_lowering::Said {
+        block: "//pkg:top_l",
+        name: "test.stk",
+        path: std::ffi::OsStr::new("test.stk"),
+        script: false,
+    };
+    assert!(draw_lowering::applied::said(&mut drawing, &inputs, &expanded, &said_ctx).is_ok());
+    let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+    assert!(failure.is_none(), "{failure:?}");
+    assert!(checked.refusal.is_none(), "{:?}", checked.refusal);
+    let (tree, bindings) = extract_written_cells_and_bindings(&checked);
+
+    assert_eq!(bindings.forwarded_copies.len(), 1);
+    let fwd_reg =
+        Region::from_proto_strict(bindings.forwarded_copies[0].region.as_option().unwrap())
+            .unwrap();
+    assert_eq!(fwd_reg, l_region);
+    assert_eq!(fwd_reg.slabs().len(), 2);
+
+    assert_eq!(bindings.site_backings.len(), 1);
+    let sb_out = &bindings.site_backings[0];
+    let sb_reg = Region::from_proto_strict(sb_out.region.as_option().unwrap()).unwrap();
+    assert_eq!(sb_reg, l_region);
+    assert!(
+        !sb_out.shape_indices.contains(&0),
+        "notch shape 0 must not be attributed"
+    );
+    assert!(
+        sb_out.shape_indices.contains(&1),
+        "leg shape 1 must be attributed"
+    );
+    let ep = &sb_out.extraction_points[0];
+    assert!(sb_reg.contains_point(ep.x_nm, ep.y_nm));
+    assert_ne!((ep.x_nm, ep.y_nm), (4055, 1842));
+
+    // Corrupting extraction point into the empty notch is rejected by validate_drawing_bindings.
+    let mut bad = bindings;
+    bad.site_backings[0].extraction_points[0].x_nm = 4055;
+    bad.site_backings[0].extraction_points[0].y_nm = 1842;
+    assert!(validate_drawing_bindings(&bad, &tree).is_err());
+}
+
+#[test]
+fn authored_pin_1_site_key_never_collides_with_unnamed_second_pin_on_same_port() {
+    let (tech, pdk_digest) = load_tech("GF180MCUD");
+    let outn_rect = Rect::new(-2540, -360, -2260, 1335);
+    let outp_rect = Rect::new(2260, -360, 2540, 1335);
+    let child_lib = Library {
+        top: "abut_child".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![Cell {
+            name: "abut_child".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes: vec![
+                    make_shape("m3", "outn", -2540, -360, -2260, 1335, ""),
+                    make_shape("m3", "outp", 2260, -360, 2540, 1335, ""),
+                ],
+                pins: vec![
+                    make_pin("m3", "outn", -2540, -360, -2260, 1335, ""),
+                    make_pin("m3", "outp", 2260, -360, 2540, 1335, ""),
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let child_bytes = child_lib.encode_to_vec();
+    let child_tree = Tree::read(child_bytes.clone()).unwrap();
+    let cell_fp = physical_interface::top_cell_fingerprint(&child_tree).unwrap();
+    let iface = PhysicalInterface {
+        format_version: FORMAT_VERSION,
+        semantics_version: SEMANTICS_VERSION,
+        identity: MessageField::some(InterfaceIdentity {
+            target_label: "@@//pkg:abut_child".to_string(),
+            pdk: "gf180mcuD".to_string(),
+            pdk_rules_digest: pdk_digest.clone(),
+            top_cell: "abut_child".to_string(),
+            cell_fingerprint: cell_fp,
+            ..Default::default()
+        }),
+        outline: MessageField::some(physical_interface::proto_rect(Rect::new(
+            -2540, -360, 2540, 1335,
+        ))),
+        ports: vec![
+            InterfacePort {
+                name: "outn".to_string(),
+                single_unnamed_site: false,
+                sites: vec![Site {
+                    key: "pin_1".to_string(),
+                    layer: "m3".to_string(),
+                    region: MessageField::some(Region::from_rects([outn_rect]).unwrap().to_proto()),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            InterfacePort {
+                name: "outp".to_string(),
+                single_unnamed_site: true,
+                sites: vec![Site {
+                    key: String::new(),
+                    layer: "m3".to_string(),
+                    region: MessageField::some(Region::from_rects([outp_rect]).unwrap().to_proto()),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let expected = expected_identity_of(&iface).unwrap();
+    let child = Child::with_binding(
+        child_lib,
+        child_bytes,
+        "@@//pkg:abut_child's layout".to_string(),
+        ChildBinding {
+            field: "sub".to_string(),
+            target_label: "@@//pkg:abut_child".to_string(),
+            interface: Some(iface),
+            expected: Some(expected),
+        },
+    );
+    let parent_mod = Module {
+        name: "top_collision".to_string(),
+        ports: vec![Port {
+            name: "q".to_string(),
+            ..Default::default()
+        }],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["q".to_string()],
+            instances: vec![Instance {
+                name: "X1".to_string(),
+                module: "abut_child".to_string(),
+                connections: vec![
+                    Connection {
+                        port: "outn".to_string(),
+                        net: "q".to_string(),
+                        ..Default::default()
+                    },
+                    Connection {
+                        port: "outp".to_string(),
+                        net: "q".to_string(),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let child_mod = Module {
+        name: "abut_child".to_string(),
+        ports: vec![
+            Port {
+                name: "outn".to_string(),
+                ..Default::default()
+            },
+            Port {
+                name: "outp".to_string(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let package = Package {
+        top: "top_collision".to_string(),
+        modules: vec![parent_mod, child_mod],
+        ..Default::default()
+    };
+    let sb = SchematicBindings {
+        module: "top_collision".to_string(),
+        instances: vec![InstanceBinding {
+            name: "X1".to_string(),
+            child_field: "sub".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut children = Children::new([child]);
+    children.set_pdk_rules_digest(pdk_digest);
+    let mut inputs = make_inputs(tech, package, Some(sb), children, vec![], None);
+
+    let placed_rows = Placed {
+        rows: MessageField::some(Rows {
+            rows: vec![Row {
+                name: "cells".to_string(),
+                contacts: vec![
+                    Contact {
+                        name: "cells.X1.outn".to_string(),
+                        shape: MessageField::some(make_shape(
+                            "m3", "q", -2540, -360, -2260, 1335, "",
+                        )),
+                        kind: EnumValue::from(contact::Kind::TERMINAL),
+                        device: "X1".to_string(),
+                        terminal: "outn".to_string(),
+                        ..Default::default()
+                    },
+                    Contact {
+                        name: "cells.X1.outp".to_string(),
+                        shape: MessageField::some(make_shape(
+                            "m3", "q", 2260, -360, 2540, 1335, "",
+                        )),
+                        kind: EnumValue::from(contact::Kind::TERMINAL),
+                        device: "X1".to_string(),
+                        terminal: "outp".to_string(),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            pins: vec![
+                RowPin {
+                    name: "cells.X1.outn".to_string(),
+                    shape: MessageField::some(make_shape("m3", "q", -2540, -360, -2260, 1335, "")),
+                    ..Default::default()
+                },
+                RowPin {
+                    name: "cells.X1.outp".to_string(),
+                    shape: MessageField::some(make_shape("m3", "q", 2260, -360, 2540, 1335, "")),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        placed_rows: vec![PlacedRow {
+            placements: vec![Placement {
+                name: "X1".to_string(),
+                cell: "abut_child".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut drawing = Drawing {
+        cell: Geometry {
+            shapes: vec![
+                // Bridge the two forwarded m3 pins on m4 so net `q` is
+                // electrically connected in finish while keeping both m3 pins
+                // distinct.
+                make_shape("via3", "q", -2530, 200, -2270, 460, ""),
+                make_shape("via3", "q", 2270, 200, 2530, 460, ""),
+                make_shape("m4", "q", -2540, 150, 2540, 510, ""),
+            ],
+            placements: vec![Placement {
+                name: "X1".to_string(),
+                cell: "abut_child".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    drawing.rows.native = Some(draw_state::Native {
+        rows: draw_rows::Object::Rows(Box::default()),
+        placed: Some(placed_rows.encode_to_vec().into()),
+    });
+    let expanded = Expanded {
+        passed: vec![PassedPin {
+            port: "q".to_string(),
+            contacts: vec!["cells.X1.outn".to_string(), "cells.X1.outp".to_string()],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let said_ctx = draw_lowering::Said {
+        block: "//pkg:top_collision",
+        name: "test.stk",
+        path: std::ffi::OsStr::new("test.stk"),
+        script: false,
+    };
+    assert!(draw_lowering::applied::said(&mut drawing, &inputs, &expanded, &said_ctx).is_ok());
+    let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+    assert!(failure.is_none(), "{failure:?}");
+    assert!(checked.refusal.is_none(), "{:?}", checked.refusal);
+    let (_tree, bindings) = extract_written_cells_and_bindings(&checked);
+
+    assert_eq!(bindings.site_backings.len(), 2);
+    assert_eq!(bindings.site_backings[0].site_key, "pin_1");
+    assert_eq!(bindings.site_backings[0].pin_indices, vec![0]);
+    assert_eq!(bindings.site_backings[1].site_key, "pin_1_0");
+    assert_eq!(bindings.site_backings[1].pin_indices, vec![1]);
 }
 
 #[test]

@@ -136,6 +136,141 @@ impl Region {
         build_canonical(&rects)
     }
 
+    /// Returns the exact canonical intersection of `self` with axis-aligned
+    /// rectangle `rect`. Returns [`Region::empty`] if `rect` is empty or
+    /// shares no positive-area interior with `self`.
+    pub fn intersect_rect(&self, rect: &Rect) -> Self {
+        if self.is_empty() || rect.x0 >= rect.x1 || rect.y0 >= rect.y1 {
+            return Self::empty();
+        }
+        let start = self.slabs.partition_point(|slab| slab.x1 <= rect.x0);
+        let mut slabs: Vec<Slab> = Vec::new();
+        for slab in &self.slabs[start..] {
+            if slab.x0 >= rect.x1 {
+                break;
+            }
+            let x0 = slab.x0.max(rect.x0);
+            let x1 = slab.x1.min(rect.x1);
+            if x0 >= x1 {
+                continue;
+            }
+            let y_start = slab.y_intervals.partition_point(|iv| iv.y1 <= rect.y0);
+            let mut y_intervals: Vec<YInterval> = Vec::new();
+            for iv in &slab.y_intervals[y_start..] {
+                if iv.y0 >= rect.y1 {
+                    break;
+                }
+                let y0 = iv.y0.max(rect.y0);
+                let y1 = iv.y1.min(rect.y1);
+                if y0 < y1 {
+                    y_intervals.push(YInterval { y0, y1 });
+                }
+            }
+            if y_intervals.is_empty() {
+                continue;
+            }
+            push_coalesced_slab(&mut slabs, x0, x1, y_intervals);
+        }
+        Self { slabs }
+    }
+
+    /// Returns the exact canonical intersection of `self` and `other`.
+    pub fn intersect(&self, other: &Self) -> Self {
+        if self.is_empty() || other.is_empty() {
+            return Self::empty();
+        }
+        let mut slabs: Vec<Slab> = Vec::new();
+        let mut i = 0usize;
+        let mut j = 0usize;
+        while i < self.slabs.len() && j < other.slabs.len() {
+            let a = &self.slabs[i];
+            let b = &other.slabs[j];
+            let x0 = a.x0.max(b.x0);
+            let x1 = a.x1.min(b.x1);
+            if x0 < x1 {
+                let mut y_intervals: Vec<YInterval> = Vec::new();
+                let mut ia = 0usize;
+                let mut ib = 0usize;
+                while ia < a.y_intervals.len() && ib < b.y_intervals.len() {
+                    let ya = a.y_intervals[ia];
+                    let yb = b.y_intervals[ib];
+                    let y0 = ya.y0.max(yb.y0);
+                    let y1 = ya.y1.min(yb.y1);
+                    if y0 < y1 {
+                        y_intervals.push(YInterval { y0, y1 });
+                    }
+                    if ya.y1 < yb.y1 {
+                        ia += 1;
+                    } else {
+                        ib += 1;
+                    }
+                }
+                if !y_intervals.is_empty() {
+                    push_coalesced_slab(&mut slabs, x0, x1, y_intervals);
+                }
+            }
+            if a.x1 < b.x1 {
+                i += 1;
+            } else {
+                j += 1;
+            }
+        }
+        Self { slabs }
+    }
+
+    /// Whether the open interior of `self` intersects the open interior of
+    /// `rect` (strict positive-area overlap; shared boundary edges do not
+    /// count).
+    pub fn overlaps_interior_rect(&self, rect: &Rect) -> bool {
+        if self.is_empty() || rect.x0 >= rect.x1 || rect.y0 >= rect.y1 {
+            return false;
+        }
+        let start = self.slabs.partition_point(|slab| slab.x1 <= rect.x0);
+        for slab in &self.slabs[start..] {
+            if slab.x0 >= rect.x1 {
+                break;
+            }
+            let y_start = slab.y_intervals.partition_point(|iv| iv.y1 <= rect.y0);
+            if let Some(iv) = slab.y_intervals.get(y_start)
+                && iv.y0 < rect.y1
+            {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Returns a deterministic point `(x, y)` guaranteed to satisfy
+    /// [`Region::contains_point`], or `None` if this region is empty.
+    ///
+    /// For a single rectangle this is its exact integer midpoint
+    /// `(x0 + (x1 - x0) / 2, y0 + (y1 - y0) / 2)`. For a nonrectangular region
+    /// it selects the midpoint of the largest-area canonical vertical slab
+    /// rectangle, breaking area ties deterministically by smallest
+    /// `(x0, y0, x1, y1)` coordinates so the point never lands in an empty
+    /// notch.
+    pub fn interior_point(&self) -> Option<(i64, i64)> {
+        let mut best: Option<(u128, Rect)> = None;
+        for slab in &self.slabs {
+            let width = (i128::from(slab.x1) - i128::from(slab.x0)) as u128;
+            for iv in &slab.y_intervals {
+                let height = (i128::from(iv.y1) - i128::from(iv.y0)) as u128;
+                let area = width.saturating_mul(height);
+                let rect = Rect::new(slab.x0, iv.y0, slab.x1, iv.y1);
+                if best.is_none_or(|(best_area, _)| area > best_area) {
+                    best = Some((area, rect));
+                }
+            }
+        }
+        let (_, r) = best?;
+        let dx = (i128::from(r.x1) - i128::from(r.x0)) / 2;
+        let dy = (i128::from(r.y1) - i128::from(r.y0)) / 2;
+        Some((
+            (i128::from(r.x0) + dx) as i64,
+            (i128::from(r.y0) + dy) as i64,
+        ))
+    }
+
     /// Whether the region covers zero area.
     pub fn is_empty(&self) -> bool {
         self.slabs.is_empty()
@@ -525,6 +660,21 @@ impl Region {
         }
         Ok(Self { slabs })
     }
+}
+
+fn push_coalesced_slab(slabs: &mut Vec<Slab>, x0: i64, x1: i64, y_intervals: Vec<YInterval>) {
+    if let Some(prev) = slabs.last_mut()
+        && prev.x1 == x0
+        && prev.y_intervals == y_intervals
+    {
+        prev.x1 = x1;
+        return;
+    }
+    slabs.push(Slab {
+        x0,
+        x1,
+        y_intervals,
+    });
 }
 
 fn slab_contains_y(intervals: &[YInterval], y: i64) -> bool {

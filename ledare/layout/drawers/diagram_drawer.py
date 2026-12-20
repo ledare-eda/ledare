@@ -872,7 +872,6 @@ def drawn_by_program(
     made: list[expansion_pb2.Expanded] = []
     for level in range(len(written), 0, -1):
         below = work / f"level_{level + 1}_cells"
-        below_bindings = work / f"level_{level + 1}_bindings"
         for at in written[level - 1]:
             parts = [
                 given.directory / f"level_{level + 1}" / name / "part.binpb"
@@ -943,10 +942,6 @@ def drawn_by_program(
                         f"--callee={path}|{below / path.parent.name / 'cells.binpb'}"
                         for path in parts
                     ),
-                    *(
-                        f"--callee-bindings={path.parent.name}|{below_bindings / path.parent.name / 'drawing_bindings.binpb'}"
-                        for path in parts
-                    ),
                     *limit_words(limits),
                 ],
                 deadline,
@@ -961,8 +956,6 @@ def drawn_by_program(
             made.append(expansion_pb2.Expanded.FromString(expanded.read_bytes()))
     level_one = work / "level_1_cells"
     level_one.mkdir(exist_ok=True)
-    level_one_bindings = work / "level_1_bindings"
-    level_one_bindings.mkdir(exist_ok=True)
     own = stick_diagram.Diagram(
         stick_diagram.derived_source(given.source),
         diagram.descriptors,
@@ -1001,7 +994,6 @@ def drawn_by_program(
             f"--statements={statements}",
             f"--subcells={given.parts}",
             f"--subcell-cells={level_one}",
-            f"--subcell-bindings={level_one_bindings}",
             f"--rows={rows}",
             f"--expanded={expanded}",
             *block_outputs(drawn),

@@ -94,9 +94,6 @@ def mapped(line: list[str], found: runfiles.Runfiles) -> list[str]:
                 # A callee's at its first `|`, its two paths.
                 first, _, second = value.partition("|")
                 words.append(f"{flag}={located(first, found)}|{located(second, found)}")
-        elif flag == "--callee-bindings" and "|" in value:
-            callee_name, _, path_val = value.partition("|")
-            words.append(f"{flag}={callee_name}|{located(path_val, found)}")
         else:
             words.append(f"{flag}={located(value, found)}")
     return words
