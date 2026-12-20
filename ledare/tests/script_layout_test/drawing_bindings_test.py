@@ -14,6 +14,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
+from ledare.circuit import extraction_pb2
 from ledare.layout import physical_interface_pb2
 from ledare.layout.model import _physical_interface
 
@@ -111,11 +112,13 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
         self.assertTrue(
             set(pin0.contribution_ids).isdisjoint(set(pin1.contribution_ids))
         )
-        self.assertEqual(len(pin0.extraction_points), 1)
-        self.assertEqual(len(pin1.extraction_points), 1)
+        self.assertEqual(list(pin0.pin_shape_ordinals), [0])
+        self.assertEqual(list(pin1.pin_shape_ordinals), [1])
+        self.assertEqual(len(pin0.representative_points), 1)
+        self.assertEqual(len(pin1.representative_points), 1)
         self.assertNotEqual(
-            (pin0.extraction_points[0].x_nm, pin0.extraction_points[0].y_nm),
-            (pin1.extraction_points[0].x_nm, pin1.extraction_points[0].y_nm),
+            (pin0.representative_points[0].x_nm, pin0.representative_points[0].y_nm),
+            (pin1.representative_points[0].x_nm, pin1.representative_points[0].y_nm),
         )
 
     def test_procedural_nested_subcells_flatten_scopes_ids_and_indices(self) -> None:
@@ -254,11 +257,11 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
         for sb in vss_backings:
             self.assertEqual(sb.layer, "m3")
             self.assertEqual(len(sb.region.slabs), 2)
-            self.assertEqual(len(sb.extraction_points), 1)
-            ep = sb.extraction_points[0]
+            self.assertEqual(len(sb.representative_points), 1)
+            pt = sb.representative_points[0]
             self.assertTrue(
-                _region_contains_point(sb.region, ep.x_nm, ep.y_nm),
-                f"extraction point {(ep.x_nm, ep.y_nm)} outside L-shaped region {sb.region}",
+                _region_contains_point(sb.region, pt.x_nm, pt.y_nm),
+                f"representative point {(pt.x_nm, pt.y_nm)} outside L-shaped region {sb.region}",
             )
             bx0, by0, bx1, by1 = _region_bounds(sb.region)
             notch_x = bx0 + (bx1 - bx0) // 2
@@ -267,16 +270,16 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
                 _region_contains_point(sb.region, notch_x, notch_y),
                 "expected bounding-box midpoint to lie in empty L-shape notch",
             )
-            self.assertNotEqual((ep.x_nm, ep.y_nm), (notch_x, notch_y))
+            self.assertNotEqual((pt.x_nm, pt.y_nm), (notch_x, notch_y))
 
-        # Mutating an extraction point into the empty notch of the L-shaped
+        # Mutating a representative point into the empty notch of the L-shaped
         # backing must be rejected by `validate_drawing_bindings`.
         bad = physical_interface_pb2.DrawingBindings()
         bad.CopyFrom(db)
         target_sb = next(sb for sb in bad.site_backings if sb.port == "vss")
         bx0, by0, bx1, by1 = _region_bounds(target_sb.region)
-        target_sb.extraction_points[0].x_nm = bx0 + (bx1 - bx0) // 2
-        target_sb.extraction_points[0].y_nm = by0 + (by1 - by0) // 2
+        target_sb.representative_points[0].x_nm = bx0 + (bx1 - bx0) // 2
+        target_sb.representative_points[0].y_nm = by0 + (by1 - by0) // 2
         with self.assertRaisesRegex(ValueError, "outside site backing region"):
             _physical_interface.validate_drawing_bindings(
                 bad.SerializeToString(), cells_bytes
@@ -305,23 +308,23 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
             expected_height = 1645 if key.endswith(":north") else 960
             self.assertEqual(by1 - by0, expected_height)
             self.assertEqual(bx1 - bx0, 280)
-            self.assertEqual(len(sb.extraction_points), 1)
-            ep = sb.extraction_points[0]
-            self.assertEqual(ep.layer, "m3")
-            self.assertTrue(_region_contains_point(sb.region, ep.x_nm, ep.y_nm))
+            self.assertEqual(len(sb.representative_points), 1)
+            pt = sb.representative_points[0]
+            self.assertEqual(pt.layer, "m3")
+            self.assertTrue(_region_contains_point(sb.region, pt.x_nm, pt.y_nm))
 
         # Verify mirrored pairs have distinct transformed coordinates.
         self.assertNotEqual(
-            by_key["X1:north"].extraction_points[0].x_nm,
-            by_key["X2:north"].extraction_points[0].x_nm,
+            by_key["X1:north"].representative_points[0].x_nm,
+            by_key["X2:north"].representative_points[0].x_nm,
         )
         self.assertEqual(
-            by_key["X1:north"].extraction_points[0].y_nm,
-            by_key["X2:north"].extraction_points[0].y_nm,
+            by_key["X1:north"].representative_points[0].y_nm,
+            by_key["X2:north"].representative_points[0].y_nm,
         )
         self.assertEqual(
-            by_key["X1:south"].extraction_points[0].y_nm,
-            by_key["X2:south"].extraction_points[0].y_nm,
+            by_key["X1:south"].representative_points[0].y_nm,
+            by_key["X2:south"].representative_points[0].y_nm,
         )
         # Flattening the private subcell must preserve the direct schematic
         # child origins `(X1|X2, vss, north|south)` on `forwarded_copies`.
@@ -351,28 +354,32 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
         by_key = {sb.site_key: sb for sb in q_backings}
         self.assertIn("pin_1", by_key)
         self.assertEqual(list(by_key["pin_1"].pin_indices), [4])
+        self.assertEqual(list(by_key["pin_1"].pin_shape_ordinals), [0])
 
         other_keys = [k for k in by_key if k != "pin_1"]
         self.assertEqual(len(other_keys), 1)
         other = by_key[other_keys[0]]
         self.assertEqual(list(other.pin_indices), [5])
+        self.assertEqual(list(other.pin_shape_ordinals), [1])
         self.assertTrue(
             set(by_key["pin_1"].shape_indices).isdisjoint(set(other.shape_indices))
         )
-        self.assertEqual(len(by_key["pin_1"].extraction_points), 1)
-        self.assertEqual(len(other.extraction_points), 1)
+        self.assertEqual(len(by_key["pin_1"].representative_points), 1)
+        self.assertEqual(len(other.representative_points), 1)
         self.assertNotEqual(
             (
-                by_key["pin_1"].extraction_points[0].x_nm,
-                by_key["pin_1"].extraction_points[0].y_nm,
+                by_key["pin_1"].representative_points[0].x_nm,
+                by_key["pin_1"].representative_points[0].y_nm,
             ),
             (
-                other.extraction_points[0].x_nm,
-                other.extraction_points[0].y_nm,
+                other.representative_points[0].x_nm,
+                other.representative_points[0].y_nm,
             ),
         )
 
-    def test_turned_subcell_preserves_transformed_extraction_point_parity(self) -> None:
+    def test_turned_subcell_preserves_transformed_representative_point_parity(
+        self,
+    ) -> None:
         db_bytes = _read_rlocation("TURNED_BINDINGS")
         cells_bytes = _read_rlocation("TURNED_CELLS")
         _physical_interface.validate_drawing_bindings(db_bytes, cells_bytes)
@@ -381,14 +388,14 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
         outn_backings = [sb for sb in db.site_backings if sb.port == "outn"]
         self.assertEqual(len(outn_backings), 1)
         self.assertEqual(outn_backings[0].site_key, "")
-        self.assertEqual(len(outn_backings[0].extraction_points), 1)
-        ep = outn_backings[0].extraction_points[0]
+        self.assertEqual(list(outn_backings[0].pin_shape_ordinals), [0])
+        self.assertEqual(len(outn_backings[0].representative_points), 1)
+        pt = outn_backings[0].representative_points[0]
         # Under 180-degree rotation + (0, 3645) translation on the odd-height
         # `outn` pin, transforming child-local (-2400, 587) gives (2400, 3058)
         # rather than the recomputed parent midpoint (2400, 3057).
-        self.assertEqual(ep.layer, "m3")
-        self.assertEqual((ep.x_nm, ep.y_nm), (2400, 3058))
-        self.assertEqual(ep.weight, 1.0)
+        self.assertEqual(pt.layer, "m3")
+        self.assertEqual((pt.x_nm, pt.y_nm), (2400, 3058))
 
     def test_sky130_native_stacked_via_pads_share_cut_identities(self) -> None:
         db_bytes = _read_rlocation("DRAWN_SKY130_BINDINGS")
@@ -441,13 +448,14 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
         self.assertEqual(l_vss[0].site_key, "")
         self.assertEqual(l_vss[0].layer, "m3")
         self.assertEqual(len(l_vss[0].region.slabs), 2)
-        self.assertEqual(len(l_vss[0].extraction_points), 1)
-        l_ep = l_vss[0].extraction_points[0]
-        self.assertNotEqual((l_ep.x_nm, l_ep.y_nm), (4055, 1842))
-        self.assertTrue(_region_contains_point(l_vss[0].region, l_ep.x_nm, l_ep.y_nm))
+        self.assertEqual(list(l_vss[0].pin_shape_ordinals), [0])
+        self.assertEqual(len(l_vss[0].representative_points), 1)
+        l_pt = l_vss[0].representative_points[0]
+        self.assertNotEqual((l_pt.x_nm, l_pt.y_nm), (4055, 1842))
+        self.assertTrue(_region_contains_point(l_vss[0].region, l_pt.x_nm, l_pt.y_nm))
 
         # Checked two-site leaf binds distinct `north` and `south` SiteBackings
-        # with exact regions and interior extraction points.
+        # with exact regions and geometric interior representative points.
         two_db_bytes = _read_rlocation("CHECKED_TWO_SITE_BINDINGS")
         two_cells_bytes = _read_rlocation("CHECKED_TWO_SITE_CELLS")
         _physical_interface.validate_drawing_bindings(two_db_bytes, two_cells_bytes)
@@ -459,14 +467,60 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
         for key, sb in by_key.items():
             self.assertEqual(sb.layer, "m3")
             self.assertEqual(list(sb.pin_indices), [4])
-            self.assertEqual(len(sb.extraction_points), 1)
-            ep = sb.extraction_points[0]
-            self.assertNotEqual((ep.x_nm, ep.y_nm), (4055, 1842))
-            self.assertTrue(_region_contains_point(sb.region, ep.x_nm, ep.y_nm))
+            self.assertEqual(list(sb.pin_shape_ordinals), [0])
+            self.assertEqual(len(sb.representative_points), 1)
+            pt = sb.representative_points[0]
+            self.assertNotEqual((pt.x_nm, pt.y_nm), (4055, 1842))
+            self.assertTrue(_region_contains_point(sb.region, pt.x_nm, pt.y_nm))
             bx0, by0, bx1, by1 = _region_bounds(sb.region)
             expected_y = (2000, 3645) if key == "north" else (40, 1000)
             self.assertEqual((by0, by1), expected_y)
             self.assertEqual((bx0, bx1), (3915, 4195))
+
+    def test_site_backing_pin_shape_ordinals_join_actual_extraction_points(
+        self,
+    ) -> None:
+        # `paired` and `paired_l_child` share identical cell geometry and Magic
+        # resistance extraction outputs, while their geometric site
+        # representative points differ because `checked_drawn_l` narrows the
+        # site to an L-shape. `pin_shape_ordinals` on `SiteBacking` joins
+        # directly to `Extraction.Pin.points[*].shape` without introducing an
+        # extraction dependency into drawing or misrepresenting geometric
+        # representatives as electrical extraction points.
+        paired_ext = extraction_pb2.Extraction.FromString(
+            _read_rlocation("PAIRED_EXTRACTION")
+        )
+        paired_l_ext = extraction_pb2.Extraction.FromString(
+            _read_rlocation("PAIRED_L_EXTRACTION")
+        )
+        paired_x1_vss = next(
+            p for p in paired_ext.pins if p.instance == "X1" and p.pin == "vss"
+        )
+        paired_l_x1_vss = next(
+            p for p in paired_l_ext.pins if p.instance == "X1" and p.pin == "vss"
+        )
+        self.assertEqual(
+            [(pt.shape, pt.x_nm, pt.y_nm) for pt in paired_x1_vss.points],
+            [(pt.shape, pt.x_nm, pt.y_nm) for pt in paired_l_x1_vss.points],
+        )
+        self.assertTrue(paired_x1_vss.points)
+
+        l_db = physical_interface_pb2.DrawingBindings.FromString(
+            _read_rlocation("CHECKED_L_BINDINGS")
+        )
+        l_vss_sb = next(sb for sb in l_db.site_backings if sb.port == "vss")
+        self.assertEqual(list(l_vss_sb.pin_shape_ordinals), [0])
+        # Actual Magic extraction points on X1.vss join via `pin_shape_ordinals`.
+        matched_ext_pts = [
+            pt
+            for pt in paired_l_x1_vss.points
+            if pt.shape in set(l_vss_sb.pin_shape_ordinals)
+        ]
+        self.assertEqual(len(matched_ext_pts), len(paired_l_x1_vss.points))
+        for ext_pt in matched_ext_pts:
+            self.assertTrue(ext_pt.nodes)
+        # Geometric `SitePoint` carries no fabricated electrical weight field.
+        self.assertFalse(hasattr(l_vss_sb.representative_points[0], "weight"))
 
 
 if __name__ == "__main__":

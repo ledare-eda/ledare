@@ -25,7 +25,7 @@ use circuit_rust_proto::ledare::{
 use declarations_rust_proto::ledare::procedural::{InstanceBinding, SchematicBindings};
 use draw_inputs::{Inputs, Source};
 use draw_rows::Drawing;
-use draw_rows::provenance::transform_extraction_point;
+use draw_rows::provenance::transform_site_point;
 use expansion_rust_proto::ledare::stick::{
     ColumnIndex, Expanded, FrameIndex, Origin, PassedPin, TrackIndex, WireIndex,
 };
@@ -41,9 +41,9 @@ use physical_interface::{
     validate_drawing_bindings,
 };
 use physical_interface_rust_proto::ledare::{
-    Axis, ConnectForm, ConnectRequirement, ContributionKind, DrawingBindings, ExtractionPoint,
-    FinishingKind, InterfaceIdentity, InterfacePort, PhysicalInterface, Requirement,
-    RequirementOrigin, Site, SourceHandle, requirement, requirement_origin,
+    Axis, ConnectForm, ConnectRequirement, ContributionKind, DrawingBindings, FinishingKind,
+    InterfaceIdentity, InterfacePort, PhysicalInterface, Requirement, RequirementOrigin, Site,
+    SitePoint, SourceHandle, requirement, requirement_origin,
 };
 use placed_rust_proto::ledare::rows::{Contact, Pin as RowPin, Row, Rows, contact};
 use placement_rust_proto::ledare::rows::{Declarations, Placed, PlacedRow, Subcell};
@@ -321,10 +321,10 @@ fn overlapping_identical_coordinates_and_via_cuts_vs_pads_stay_distinct() {
     assert_eq!(backing.pin_indices, vec![0]);
     assert_eq!(backing.shape_indices.len(), 3);
     assert_eq!(backing.contribution_ids.len(), 3);
-    assert_eq!(backing.extraction_points.len(), 1);
-    assert_eq!(backing.extraction_points[0].layer, "m1");
-    assert_eq!(backing.extraction_points[0].x_nm, 250);
-    assert_eq!(backing.extraction_points[0].y_nm, 150);
+    assert_eq!(backing.representative_points.len(), 1);
+    assert_eq!(backing.representative_points[0].layer, "m1");
+    assert_eq!(backing.representative_points[0].x_nm, 250);
+    assert_eq!(backing.representative_points[0].y_nm, 150);
 
     // Pin-overlapped routing metal is NOT classified as a device terminal.
     assert!(bindings.terminal_pieces.is_empty());
@@ -1020,19 +1020,17 @@ fn multi_level_subcell_flattening_transforms_rects_scopes_ids_and_placements() {
         EnumValue::from(Axis::AXIS_HORIZONTAL)
     );
 
-    // Verify ExtractionPoint transformation helper directly under rotation + mirror + translation.
-    let ep = ExtractionPoint {
+    // Verify SitePoint transformation helper directly under rotation + mirror + translation.
+    let pt = SitePoint {
         layer: "m1".to_string(),
         x_nm: 100,
         y_nm: 250,
-        weight: 1.0,
         ..Default::default()
     };
-    let moved_ep = transform_extraction_point(&inner_tf, &ep).expect("transformed point");
+    let moved_pt = transform_site_point(&inner_tf, &pt).expect("transformed point");
     let (ex, ey) = inner_tf.point(100, 250);
-    assert_eq!((moved_ep.x_nm, moved_ep.y_nm), (ex, ey));
-    assert_eq!(moved_ep.layer, "m1");
-    assert_eq!(moved_ep.weight, 1.0);
+    assert_eq!((moved_pt.x_nm, moved_pt.y_nm), (ex, ey));
+    assert_eq!(moved_pt.layer, "m1");
 }
 
 #[test]
@@ -1577,10 +1575,10 @@ fn forwarded_pin_covering_multiple_named_sites_is_order_independent_and_splits_s
     assert!(!south_sb.shape_indices.contains(&1));
     assert!(north_sb.shape_indices.contains(&1));
     assert!(!north_sb.shape_indices.contains(&0));
-    assert_eq!(north_sb.extraction_points[0].x_nm, 200);
-    assert_eq!(north_sb.extraction_points[0].y_nm, 850);
-    assert_eq!(south_sb.extraction_points[0].x_nm, 200);
-    assert_eq!(south_sb.extraction_points[0].y_nm, 150);
+    assert_eq!(north_sb.representative_points[0].x_nm, 200);
+    assert_eq!(north_sb.representative_points[0].y_nm, 850);
+    assert_eq!(south_sb.representative_points[0].x_nm, 200);
+    assert_eq!(south_sb.representative_points[0].y_nm, 150);
 
     // Partial single-site coverage clips ForwardedCopy.rect strictly to the covered site.
     let partial = run_with_order(vec![("south", south_rect)]);
@@ -1642,10 +1640,13 @@ fn flattened_subcell_transforms_odd_height_extraction_point_without_midpoint_rec
     assert!(sub_checked.refusal.is_none(), "{:?}", sub_checked.refusal);
     let (_sub_tree, sub_bindings) = extract_written_cells_and_bindings(&sub_checked);
     assert_eq!(
-        sub_bindings.site_backings[0].extraction_points[0].x_nm,
+        sub_bindings.site_backings[0].representative_points[0].x_nm,
         -2400
     );
-    assert_eq!(sub_bindings.site_backings[0].extraction_points[0].y_nm, 587);
+    assert_eq!(
+        sub_bindings.site_backings[0].representative_points[0].y_nm,
+        587
+    );
     let sub_lib: Library = build_decode::decode(
         &sub_checked
             .written
@@ -1724,7 +1725,7 @@ fn flattened_subcell_transforms_odd_height_extraction_point_without_midpoint_rec
             child_site_key: String::new(),
             rect: moved_rect,
             region: Region::from_rects([moved_rect]).ok(),
-            extraction_points: Vec::new(),
+            representative_points: Vec::new(),
             child_pin_index: Some(0),
         }],
     );
@@ -1744,7 +1745,7 @@ fn flattened_subcell_transforms_odd_height_extraction_point_without_midpoint_rec
     validate_drawing_bindings(&top_bindings, &top_tree)
         .expect("merged odd-height DrawingBindings must pass validate_drawing_bindings");
     assert_eq!(top_bindings.site_backings.len(), 1);
-    let ep = &top_bindings.site_backings[0].extraction_points[0];
+    let ep = &top_bindings.site_backings[0].representative_points[0];
     assert_eq!(ep.layer, "m3");
     assert_eq!((ep.x_nm, ep.y_nm), (2400, 3058));
 }
@@ -1952,14 +1953,14 @@ fn l_shaped_site_forwarding_preserves_exact_region_and_excludes_notch_shapes_and
         sb_out.shape_indices.contains(&1),
         "leg shape 1 must be attributed"
     );
-    let ep = &sb_out.extraction_points[0];
+    let ep = &sb_out.representative_points[0];
     assert!(sb_reg.contains_point(ep.x_nm, ep.y_nm));
     assert_ne!((ep.x_nm, ep.y_nm), (4055, 1842));
 
     // Corrupting extraction point into the empty notch is rejected by validate_drawing_bindings.
     let mut bad = bindings;
-    bad.site_backings[0].extraction_points[0].x_nm = 4055;
-    bad.site_backings[0].extraction_points[0].y_nm = 1842;
+    bad.site_backings[0].representative_points[0].x_nm = 4055;
+    bad.site_backings[0].representative_points[0].y_nm = 1842;
     assert!(validate_drawing_bindings(&bad, &tree).is_err());
 }
 
@@ -2416,7 +2417,7 @@ fn overlapping_subcell_pins_preserve_originating_pin_identity_across_nested_merg
     use physical_interface::Region;
     use physical_interface::drawing_bindings::merge_drawing_bindings;
     use physical_interface_rust_proto::ledare::{
-        DrawingBindings, ExtractionPoint, FlattenedSubcell, ForwardedCopy, SiteBacking,
+        DrawingBindings, FlattenedSubcell, ForwardedCopy, SiteBacking, SitePoint,
     };
 
     // Inner subcell exports two adjoining `vss` pins on `m3` whose ends overlap
@@ -2431,13 +2432,13 @@ fn overlapping_subcell_pins_preserve_originating_pin_identity_across_nested_merg
                 port: "vss".to_string(),
                 site_key: "pin_0".to_string(),
                 pin_indices: vec![4],
+                pin_shape_ordinals: vec![0],
                 layer: "m3".to_string(),
                 region: MessageField::some(Region::from_rects([pin4_rect]).unwrap().to_proto()),
-                extraction_points: vec![ExtractionPoint {
+                representative_points: vec![SitePoint {
                     layer: "m3".to_string(),
                     x_nm: -4055,
                     y_nm: 240,
-                    weight: 1.0,
                     ..Default::default()
                 }],
                 ..Default::default()
@@ -2446,13 +2447,13 @@ fn overlapping_subcell_pins_preserve_originating_pin_identity_across_nested_merg
                 port: "vss".to_string(),
                 site_key: "pin_1".to_string(),
                 pin_indices: vec![5],
+                pin_shape_ordinals: vec![1],
                 layer: "m3".to_string(),
                 region: MessageField::some(Region::from_rects([pin5_rect]).unwrap().to_proto()),
-                extraction_points: vec![ExtractionPoint {
+                representative_points: vec![SitePoint {
                     layer: "m3".to_string(),
                     x_nm: -4055,
                     y_nm: 700,
-                    weight: 1.0,
                     ..Default::default()
                 }],
                 ..Default::default()
@@ -2600,8 +2601,8 @@ fn overlapping_subcell_pins_preserve_originating_pin_identity_across_nested_merg
     let mut by_pin: std::collections::HashMap<u32, (i64, i64)> = std::collections::HashMap::new();
     for sb in &vss_backings {
         assert_eq!(sb.pin_indices.len(), 1);
-        assert_eq!(sb.extraction_points.len(), 1);
-        let ep = &sb.extraction_points[0];
+        assert_eq!(sb.representative_points.len(), 1);
+        let ep = &sb.representative_points[0];
         assert_ne!(
             (ep.x_nm, ep.y_nm),
             (-4055, 440),
@@ -2694,7 +2695,7 @@ fn independently_routed_parent_pin_preserves_its_own_extraction_point_after_flat
     use cell_rust_proto::ledare::Library;
     use physical_interface::drawing_bindings::merge_drawing_bindings;
     use physical_interface_rust_proto::ledare::{
-        DrawingBindings, ExtractionPoint, FlattenedSubcell, InterfaceIdentity, SiteBacking,
+        DrawingBindings, FlattenedSubcell, InterfaceIdentity, SiteBacking, SitePoint,
     };
 
     // Private subcell exports a shorter `outn` pin with extraction point (2400, 747).
@@ -2705,13 +2706,13 @@ fn independently_routed_parent_pin_preserves_its_own_extraction_point_after_flat
             port: "outn".to_string(),
             site_key: String::new(),
             pin_indices: vec![0],
+            pin_shape_ordinals: vec![0],
             layer: "m3".to_string(),
             region: MessageField::some(Region::from_rects([sub_rect]).unwrap().to_proto()),
-            extraction_points: vec![ExtractionPoint {
+            representative_points: vec![SitePoint {
                 layer: "m3".to_string(),
                 x_nm: 2400,
                 y_nm: 747,
-                weight: 1.0,
                 ..Default::default()
             }],
             ..Default::default()
@@ -2780,7 +2781,7 @@ fn independently_routed_parent_pin_preserves_its_own_extraction_point_after_flat
     validate_drawing_bindings(&merged, &top_tree).expect("merged bindings must validate");
 
     assert_eq!(merged.site_backings.len(), 1);
-    let ep = &merged.site_backings[0].extraction_points[0];
+    let ep = &merged.site_backings[0].representative_points[0];
     assert_eq!(
         (ep.x_nm, ep.y_nm),
         (2400, 1902),
@@ -2795,8 +2796,7 @@ fn private_subcell_flattening_preserves_schematic_child_port_and_site_origin() {
     use cell_rust_proto::ledare::Library;
     use physical_interface::drawing_bindings::merge_drawing_bindings;
     use physical_interface_rust_proto::ledare::{
-        DrawingBindings, ExtractionPoint, FlattenedSubcell, ForwardedCopy, InterfaceIdentity,
-        SiteBacking,
+        DrawingBindings, FlattenedSubcell, ForwardedCopy, InterfaceIdentity, SiteBacking, SitePoint,
     };
 
     // Private `inner` wraps schematic child `X1` forwarding `(X1, outn, pin_1)`
@@ -2845,13 +2845,13 @@ fn private_subcell_flattening_preserves_schematic_child_port_and_site_origin() {
                 port: "q".to_string(),
                 site_key: "pin_1".to_string(),
                 pin_indices: vec![0],
+                pin_shape_ordinals: vec![0],
                 layer: "m3".to_string(),
                 region: MessageField::some(Region::from_rects([r_outn]).unwrap().to_proto()),
-                extraction_points: vec![ExtractionPoint {
+                representative_points: vec![SitePoint {
                     layer: "m3".to_string(),
                     x_nm: 140,
                     y_nm: 500,
-                    weight: 1.0,
                     ..Default::default()
                 }],
                 ..Default::default()
@@ -2860,13 +2860,13 @@ fn private_subcell_flattening_preserves_schematic_child_port_and_site_origin() {
                 port: "q".to_string(),
                 site_key: "pin_1_0".to_string(),
                 pin_indices: vec![1],
+                pin_shape_ordinals: vec![1],
                 layer: "m3".to_string(),
                 region: MessageField::some(Region::from_rects([r_outp]).unwrap().to_proto()),
-                extraction_points: vec![ExtractionPoint {
+                representative_points: vec![SitePoint {
                     layer: "m3".to_string(),
                     x_nm: 740,
                     y_nm: 500,
-                    weight: 1.0,
                     ..Default::default()
                 }],
                 ..Default::default()
@@ -2990,11 +2990,11 @@ fn forwarding_wide_l_shaped_leaf_matches_leaf_extraction_point_under_translation
     use buffa::MessageField;
     use cell_rust_proto::ledare::Library;
     use physical_interface::drawing_bindings::{
-        bind_authored_sites_to_drawing_bindings, transform_extraction_point,
+        bind_authored_sites_to_drawing_bindings, transform_site_point,
     };
     use physical_interface_rust_proto::ledare::{
-        DrawingBindings, ExtractionPoint, InterfaceIdentity, InterfacePort, PhysicalInterface,
-        Site, SiteBacking,
+        DrawingBindings, InterfaceIdentity, InterfacePort, PhysicalInterface, Site, SiteBacking,
+        SitePoint,
     };
 
     // Wide L-shape (slab boundary at 4100 nm) contains the raw pin midpoint
@@ -3065,14 +3065,14 @@ fn forwarding_wide_l_shaped_leaf_matches_leaf_extraction_point_under_translation
             port: "vss".to_string(),
             site_key: String::new(),
             pin_indices: vec![0],
+            pin_shape_ordinals: vec![0],
             shape_indices: vec![0],
             layer: "m3".to_string(),
             region: MessageField::some(Region::from_rects([full_pin]).unwrap().to_proto()),
-            extraction_points: vec![ExtractionPoint {
+            representative_points: vec![SitePoint {
                 layer: "m3".to_string(),
                 x_nm: 4055,
                 y_nm: 1842,
-                weight: 1.0,
                 ..Default::default()
             }],
             ..Default::default()
@@ -3081,7 +3081,7 @@ fn forwarding_wide_l_shaped_leaf_matches_leaf_extraction_point_under_translation
     };
     let leaf_bound_db =
         bind_authored_sites_to_drawing_bindings(&leaf_raw_db, &leaf_iface, &child_tree);
-    let leaf_ep = &leaf_bound_db.site_backings[0].extraction_points[0];
+    let leaf_ep = &leaf_bound_db.site_backings[0].representative_points[0];
     assert_eq!((leaf_ep.x_nm, leaf_ep.y_nm), (4055, 1842));
 
     // Parent forwards X1 (horizontally mirrored at x=-3810, y=160) on `vss_l`
@@ -3321,8 +3321,8 @@ fn forwarding_wide_l_shaped_leaf_matches_leaf_extraction_point_under_translation
     validate_drawing_bindings(&parent_bindings, &parent_tree)
         .expect("parent bindings must validate");
 
-    let expected_x1 = transform_extraction_point(&tf_x1, leaf_ep).expect("x1 ep");
-    let expected_x2 = transform_extraction_point(&tf_x2, leaf_ep).expect("x2 ep");
+    let expected_x1 = transform_site_point(&tf_x1, leaf_ep).expect("x1 ep");
+    let expected_x2 = transform_site_point(&tf_x2, leaf_ep).expect("x2 ep");
     assert_eq!((expected_x1.x_nm, expected_x1.y_nm), (-7865, 2002));
     assert_eq!((expected_x2.x_nm, expected_x2.y_nm), (7865, 2002));
 
@@ -3338,16 +3338,16 @@ fn forwarding_wide_l_shaped_leaf_matches_leaf_extraction_point_under_translation
         .expect("vss_r backing");
     assert_eq!(
         (
-            x1_sb.extraction_points[0].x_nm,
-            x1_sb.extraction_points[0].y_nm
+            x1_sb.representative_points[0].x_nm,
+            x1_sb.representative_points[0].y_nm
         ),
         (expected_x1.x_nm, expected_x1.y_nm),
         "mirrored X1 forwarding must match transformed leaf extraction point with 0 nm discrepancy"
     );
     assert_eq!(
         (
-            x2_sb.extraction_points[0].x_nm,
-            x2_sb.extraction_points[0].y_nm
+            x2_sb.representative_points[0].x_nm,
+            x2_sb.representative_points[0].y_nm
         ),
         (expected_x2.x_nm, expected_x2.y_nm),
         "unmirrored X2 forwarding must match transformed leaf extraction point with 0 nm discrepancy"
@@ -3355,15 +3355,15 @@ fn forwarding_wide_l_shaped_leaf_matches_leaf_extraction_point_under_translation
 }
 
 #[test]
-fn successive_checked_wrappers_preserve_mirrored_u_and_narrow_l_extraction_points() {
+fn successive_checked_wrappers_preserve_mirrored_u_and_narrow_l_representative_points() {
     use buffa::MessageField;
     use cell_rust_proto::ledare::Library;
     use physical_interface::drawing_bindings::{
-        bind_authored_sites_to_drawing_bindings, transform_extraction_point,
+        bind_authored_sites_to_drawing_bindings, transform_site_point,
     };
     use physical_interface_rust_proto::ledare::{
-        DrawingBindings, ExtractionPoint, InterfaceIdentity, InterfacePort, PhysicalInterface,
-        Site, SiteBacking, SiteOrigin,
+        DrawingBindings, InterfaceIdentity, InterfacePort, PhysicalInterface, Site, SiteBacking,
+        SiteOrigin, SitePoint,
     };
 
     let full_pin = Rect::new(3915, 40, 4195, 3645);
@@ -3451,14 +3451,14 @@ fn successive_checked_wrappers_preserve_mirrored_u_and_narrow_l_extraction_point
                 port: "vss".to_string(),
                 site_key: String::new(),
                 pin_indices: vec![0],
+                pin_shape_ordinals: vec![0],
                 shape_indices: vec![0],
                 layer: "m3".to_string(),
                 region: MessageField::some(Region::from_rects([full_pin]).unwrap().to_proto()),
-                extraction_points: vec![ExtractionPoint {
+                representative_points: vec![SitePoint {
                     layer: "m3".to_string(),
                     x_nm: 4055,
                     y_nm: 1842,
-                    weight: 1.0,
                     ..Default::default()
                 }],
                 ..Default::default()
@@ -3467,7 +3467,7 @@ fn successive_checked_wrappers_preserve_mirrored_u_and_narrow_l_extraction_point
         };
         let leaf_bound_db =
             bind_authored_sites_to_drawing_bindings(&leaf_raw_db, &leaf_iface, &leaf_tree);
-        let leaf_ep = &leaf_bound_db.site_backings[0].extraction_points[0];
+        let leaf_ep = &leaf_bound_db.site_backings[0].representative_points[0];
         assert_eq!(
             (leaf_ep.x_nm, leaf_ep.y_nm),
             expected_leaf_pt,
@@ -3765,19 +3765,19 @@ fn successive_checked_wrappers_preserve_mirrored_u_and_narrow_l_extraction_point
             .iter()
             .find(|sb| sb.port == "vss_l" && sb.site_key == "left")
             .expect("w1 left")
-            .extraction_points[0];
+            .representative_points[0];
         let w1_right_ep = &w1_bound
             .site_backings
             .iter()
             .find(|sb| sb.port == "vss_r" && sb.site_key == "right")
             .expect("w1 right")
-            .extraction_points[0];
+            .representative_points[0];
         assert_eq!(
             (w1_left_ep.x_nm, w1_left_ep.y_nm),
             expected_w1_left_pt,
             "{leaf_name} w1 left"
         );
-        let expected_w1_right = transform_extraction_point(&tf_x2, leaf_ep).unwrap();
+        let expected_w1_right = transform_site_point(&tf_x2, leaf_ep).unwrap();
         assert_eq!(
             (w1_right_ep.x_nm, w1_right_ep.y_nm),
             (expected_w1_right.x_nm, expected_w1_right.y_nm),
@@ -3967,13 +3967,13 @@ fn successive_checked_wrappers_preserve_mirrored_u_and_narrow_l_extraction_point
             .iter()
             .find(|sb| sb.port == "vss_l" && sb.site_key == "left")
             .expect("w2 left")
-            .extraction_points[0];
+            .representative_points[0];
         let w2_right_ep = &w2_bindings
             .site_backings
             .iter()
             .find(|sb| sb.port == "vss_r" && sb.site_key == "right")
             .expect("w2 right")
-            .extraction_points[0];
+            .representative_points[0];
         assert_eq!(
             (w2_left_ep.x_nm, w2_left_ep.y_nm),
             expected_w1_left_pt,
@@ -3988,7 +3988,7 @@ fn successive_checked_wrappers_preserve_mirrored_u_and_narrow_l_extraction_point
 }
 
 #[test]
-fn multi_pin_site_preserves_extraction_points_across_checked_wrappers() {
+fn multi_pin_site_preserves_representative_points_across_checked_wrappers() {
     use buffa::EnumValue;
     use cell_rust_proto::ledare::Library;
     use circuit_rust_proto::ledare::{Connection, Instance, Netlist, module};
@@ -4104,7 +4104,7 @@ fn multi_pin_site_preserves_extraction_points_across_checked_wrappers() {
         .iter()
         .find(|sb| sb.port == "vss" && sb.site_key.is_empty())
         .expect("leaf vss backing")
-        .extraction_points
+        .representative_points
         .iter()
         .map(|ep| (ep.x_nm, ep.y_nm))
         .collect();
@@ -4346,14 +4346,14 @@ fn multi_pin_site_preserves_extraction_points_across_checked_wrappers() {
         .site_backings
         .iter()
         .filter(|sb| sb.port == "vss")
-        .flat_map(|sb| sb.extraction_points.iter().map(|ep| (ep.x_nm, ep.y_nm)))
+        .flat_map(|sb| sb.representative_points.iter().map(|ep| (ep.x_nm, ep.y_nm)))
         .collect();
     let w1_bound_pts: BTreeSet<(i64, i64)> = w1_bound
         .site_backings
         .iter()
         .find(|sb| sb.port == "vss" && sb.site_key.is_empty())
         .expect("w1 vss backing")
-        .extraction_points
+        .representative_points
         .iter()
         .map(|ep| (ep.x_nm, ep.y_nm))
         .collect();
@@ -5015,7 +5015,7 @@ fn private_subcell_flattening_preserves_unattributed_copied_pin_with_overlapping
         .iter()
         .find(|sb| sb.port == "vss")
         .expect("inner vss backing")
-        .extraction_points[0];
+        .representative_points[0];
     assert_eq!(
         (inner_ep.x_nm, inner_ep.y_nm),
         (4055, 1842),
@@ -5161,7 +5161,7 @@ fn private_subcell_flattening_preserves_unattributed_copied_pin_with_overlapping
             child_site_key: String::new(),
             rect: moved_m3,
             region: Region::from_rects([moved_m3]).ok(),
-            extraction_points: Vec::new(),
+            representative_points: Vec::new(),
             child_pin_index: Some(0),
         }],
     );
@@ -5194,7 +5194,7 @@ fn private_subcell_flattening_preserves_unattributed_copied_pin_with_overlapping
         .iter()
         .find(|sb| sb.port == "vss")
         .expect("top merged vss backing")
-        .extraction_points[0];
+        .representative_points[0];
     assert_eq!(
         (merged_ep.x_nm, merged_ep.y_nm),
         (945, 2158),
@@ -5243,7 +5243,7 @@ fn private_subcell_flattening_preserves_unattributed_copied_pin_with_overlapping
         .iter()
         .find(|sb| sb.port == "vss")
         .expect("top bound vss backing")
-        .extraction_points[0];
+        .representative_points[0];
     assert_eq!(
         (bound_ep.x_nm, bound_ep.y_nm),
         (945, 2158),
@@ -5252,13 +5252,12 @@ fn private_subcell_flattening_preserves_unattributed_copied_pin_with_overlapping
 }
 
 #[test]
-fn private_subcell_flattening_does_not_leak_boundary_extraction_points_across_adjacent_sites() {
+fn private_subcell_flattening_does_not_leak_boundary_representative_points_across_adjacent_sites() {
     use buffa::MessageField;
     use cell_rust_proto::ledare::Library;
     use physical_interface::drawing_bindings::merge_drawing_bindings;
     use physical_interface_rust_proto::ledare::{
-        DrawingBindings, ExtractionPoint, FlattenedSubcell, ForwardedCopy, InterfaceIdentity,
-        SiteBacking,
+        DrawingBindings, FlattenedSubcell, ForwardedCopy, InterfaceIdentity, SiteBacking, SitePoint,
     };
 
     // Two adjacent named sites sharing the horizontal boundary y = 2000 on one
@@ -5322,13 +5321,13 @@ fn private_subcell_flattening_does_not_leak_boundary_extraction_points_across_ad
                 port: "vss".to_string(),
                 site_key: "north".to_string(),
                 pin_indices: vec![0],
+                pin_shape_ordinals: vec![0],
                 layer: "m3".to_string(),
                 region: MessageField::some(north_reg.to_proto()),
-                extraction_points: vec![ExtractionPoint {
+                representative_points: vec![SitePoint {
                     layer: "m3".to_string(),
                     x_nm: 4055,
                     y_nm: 2000,
-                    weight: 1.0,
                     ..Default::default()
                 }],
                 ..Default::default()
@@ -5337,13 +5336,13 @@ fn private_subcell_flattening_does_not_leak_boundary_extraction_points_across_ad
                 port: "vss".to_string(),
                 site_key: "south".to_string(),
                 pin_indices: vec![0],
+                pin_shape_ordinals: vec![0],
                 layer: "m3".to_string(),
                 region: MessageField::some(south_reg.to_proto()),
-                extraction_points: vec![ExtractionPoint {
+                representative_points: vec![SitePoint {
                     layer: "m3".to_string(),
                     x_nm: 4055,
                     y_nm: 1020,
-                    weight: 1.0,
                     ..Default::default()
                 }],
                 ..Default::default()
@@ -5460,12 +5459,12 @@ fn private_subcell_flattening_does_not_leak_boundary_extraction_points_across_ad
             .expect("south site backing");
 
         let north_pts: Vec<(i64, i64)> = north_sb
-            .extraction_points
+            .representative_points
             .iter()
             .map(|ep| (ep.x_nm, ep.y_nm))
             .collect();
         let south_pts: Vec<(i64, i64)> = south_sb
-            .extraction_points
+            .representative_points
             .iter()
             .map(|ep| (ep.x_nm, ep.y_nm))
             .collect();

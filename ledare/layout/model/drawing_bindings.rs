@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Shared drawing-provenance helpers for exact-region extraction points,
-//! collision-free `SiteBacking` construction, and recursive bottom-up
-//! subcell `DrawingBindings` merging.
+//! Shared drawing-provenance helpers for exact-region geometric
+//! representative points, per-port pin-shape ordinal tracking, collision-free
+//! `SiteBacking` construction, and recursive bottom-up subcell
+//! `DrawingBindings` merging.
 //!
 //! Both `//ledare/layout/draw` (emitting local per-cell `DrawingBindings`) and
 //! `//ledare/layout/model:physical_interface_tool` (`merge-bindings`, combining
@@ -18,16 +19,16 @@ use cell_rust_proto::ledare::{Geometry, Library, Rect as ProtoRect, Shape, cell}
 use cell_tree::Tree;
 use geometry::{Rect, Transform};
 use physical_interface_rust_proto::ledare::{
-    Axis, DrawingBindings, ExtractionPoint, FinishingProvenance, FlattenedSubcell, ForwardedCopy,
-    LayerOwnership, PhysicalInterface, PlacedInstanceBinding, RunContribution, SiteBacking,
-    SiteOrigin, SourceHandle, TerminalPiece,
+    Axis, DrawingBindings, FinishingProvenance, FlattenedSubcell, ForwardedCopy, LayerOwnership,
+    PhysicalInterface, PlacedInstanceBinding, RunContribution, SiteBacking, SiteOrigin, SitePoint,
+    SourceHandle, TerminalPiece,
 };
 
 use crate::region::Region;
 use crate::validate_drawing_bindings;
 
-/// Full origin identity key for preserved forwarded extraction points:
-/// `(pin_index, instance, child_port, child_site_key)`.
+/// Full origin identity key for preserved forwarded geometric representative
+/// points: `(pin_index, instance, child_port, child_site_key)`.
 pub type ForwardedOriginKey = (u32, String, String, String);
 
 fn proto_rect_inline(r: &Rect) -> MessageField<ProtoRect, buffa::Inline<ProtoRect>> {
@@ -52,49 +53,47 @@ pub fn rotate_axis(axis: EnumValue<Axis>, rotation: i32) -> EnumValue<Axis> {
     }
 }
 
-/// Computes the default integer-midpoint [`ExtractionPoint`] for `rect` on
+/// Computes the default integer-midpoint geometric [`SitePoint`] for `rect` on
 /// `layer` in local coordinates.
-pub fn midpoint_extraction_point(layer: &str, rect: &Rect) -> ExtractionPoint {
+pub fn midpoint_site_point(layer: &str, rect: &Rect) -> SitePoint {
     let dx = (i128::from(rect.x1) - i128::from(rect.x0)) / 2;
     let dy = (i128::from(rect.y1) - i128::from(rect.y0)) / 2;
-    ExtractionPoint {
+    SitePoint {
         layer: layer.to_string(),
         x_nm: (i128::from(rect.x0) + dx) as i64,
         y_nm: (i128::from(rect.y0) + dy) as i64,
-        weight: 1.0,
         ..Default::default()
     }
 }
 
-/// Computes a deterministic [`ExtractionPoint`] strictly covered by `region`
-/// (`region.contains_point(x_nm, y_nm)`), returning `None` iff `region` is
-/// empty.
-pub fn region_extraction_point(layer: &str, region: &Region) -> Option<ExtractionPoint> {
+/// Computes a deterministic geometric [`SitePoint`] strictly covered by
+/// `region` (`region.contains_point(x_nm, y_nm)`), returning `None` iff
+/// `region` is empty.
+pub fn region_site_point(layer: &str, region: &Region) -> Option<SitePoint> {
     let (x_nm, y_nm) = region.interior_point()?;
-    Some(ExtractionPoint {
+    Some(SitePoint {
         layer: layer.to_string(),
         x_nm,
         y_nm,
-        weight: 1.0,
         ..Default::default()
     })
 }
 
-/// Selects a consistent child-local extraction point for `site_region` carved
-/// from an underlying pin rectangle `pin_rect`: preserves the pin's electrical
-/// midpoint whenever `site_region` covers it, and falls back to
-/// [`region_extraction_point`] only when the pin midpoint lies outside (such
+/// Selects a consistent child-local geometric representative point for
+/// `site_region` carved from an underlying pin rectangle `pin_rect`: preserves
+/// the pin's geometric midpoint whenever `site_region` covers it, and falls
+/// back to [`region_site_point`] only when the pin midpoint lies outside (such
 /// as in an L/U notch or sub-site split).
-pub fn site_extraction_point_for_pin(
+pub fn site_representative_point_for_pin(
     layer: &str,
     site_region: &Region,
     pin_rect: &Rect,
-) -> Option<ExtractionPoint> {
-    let pin_ep = midpoint_extraction_point(layer, pin_rect);
-    if site_region.contains_point(pin_ep.x_nm, pin_ep.y_nm) {
-        Some(pin_ep)
+) -> Option<SitePoint> {
+    let pin_pt = midpoint_site_point(layer, pin_rect);
+    if site_region.contains_point(pin_pt.x_nm, pin_pt.y_nm) {
+        Some(pin_pt)
     } else {
-        region_extraction_point(layer, site_region)
+        region_site_point(layer, site_region)
     }
 }
 
@@ -194,44 +193,43 @@ pub fn originating_cell_transform_in_library(library: &Library, scope: &str) -> 
     composed
 }
 
-/// Selects a cell-local extraction point for `site_region` carved from
-/// `pin_rect` that remains invariant across arbitrary chains of checked and
-/// unchecked wrappers (including mirrored symmetric U-shapes, odd-width
-/// narrow L-shapes, and 180-degree rotated odd-height pins), without reading
-/// any child's private `DrawingBindings`.
+/// Selects a cell-local geometric representative point for `site_region`
+/// carved from `pin_rect` that remains invariant across arbitrary chains of
+/// checked and unchecked wrappers (including mirrored symmetric U-shapes,
+/// odd-width narrow L-shapes, and 180-degree rotated odd-height pins), without
+/// reading any child's private `DrawingBindings`.
 ///
 /// Pulls `site_region` and `pin_rect` back into the originating descendant
 /// cell's frame via `origin_to_cell.checked_inverse()`, selects the point via
-/// [`site_extraction_point_for_pin`] in that originating frame, and transforms
-/// it back through `origin_to_cell`.
-pub fn originating_site_extraction_point(
+/// [`site_representative_point_for_pin`] in that originating frame, and
+/// transforms it back through `origin_to_cell`.
+pub fn originating_site_point(
     origin_to_cell: &Transform,
     layer: &str,
     site_region: &Region,
     pin_rect: &Rect,
-) -> Option<ExtractionPoint> {
+) -> Option<SitePoint> {
     if *origin_to_cell != IDENTITY_TRANSFORM
         && let Some(inv) = origin_to_cell.checked_inverse()
         && let Some(orig_pin) = inv.checked_rect(pin_rect)
         && let Ok(orig_region) = site_region.transform(&inv)
         && !orig_region.is_empty()
-        && let Some(orig_ep) = site_extraction_point_for_pin(layer, &orig_region, &orig_pin)
-        && let Some(moved_ep) = transform_extraction_point(origin_to_cell, &orig_ep)
+        && let Some(orig_pt) = site_representative_point_for_pin(layer, &orig_region, &orig_pin)
+        && let Some(moved_pt) = transform_site_point(origin_to_cell, &orig_pt)
     {
-        return Some(moved_ep);
+        return Some(moved_pt);
     }
-    site_extraction_point_for_pin(layer, site_region, pin_rect)
+    site_representative_point_for_pin(layer, site_region, pin_rect)
 }
 
-/// Transforms an [`ExtractionPoint`] by `tf`, returning `None` on 64-bit
+/// Transforms a geometric [`SitePoint`] by `tf`, returning `None` on 64-bit
 /// coordinate overflow.
-pub fn transform_extraction_point(tf: &Transform, ep: &ExtractionPoint) -> Option<ExtractionPoint> {
-    let (x_nm, y_nm) = tf.checked_point(ep.x_nm, ep.y_nm)?;
-    Some(ExtractionPoint {
-        layer: ep.layer.clone(),
+pub fn transform_site_point(tf: &Transform, pt: &SitePoint) -> Option<SitePoint> {
+    let (x_nm, y_nm) = tf.checked_point(pt.x_nm, pt.y_nm)?;
+    Some(SitePoint {
+        layer: pt.layer.clone(),
         x_nm,
         y_nm,
-        weight: ep.weight,
         ..Default::default()
     })
 }
@@ -313,7 +311,7 @@ pub fn build_site_backings(
     cell: &Geometry,
     forwarded_copies: &[ForwardedCopy],
     run_contributions: &[RunContribution],
-    forwarded_extraction_points: &HashMap<ForwardedOriginKey, Vec<ExtractionPoint>>,
+    forwarded_representative_points: &HashMap<ForwardedOriginKey, Vec<SitePoint>>,
 ) -> Vec<SiteBacking> {
     let mut pins: Vec<PinInfo> = Vec::with_capacity(cell.pins.len());
     for (idx, pin) in cell.pins.iter().enumerate() {
@@ -334,7 +332,7 @@ pub fn build_site_backings(
         &cell.shapes,
         forwarded_copies,
         run_contributions,
-        forwarded_extraction_points,
+        forwarded_representative_points,
     )
 }
 
@@ -343,7 +341,7 @@ fn build_site_backings_from_pins(
     shapes: &[Shape],
     forwarded_copies: &[ForwardedCopy],
     run_contributions: &[RunContribution],
-    forwarded_extraction_points: &HashMap<ForwardedOriginKey, Vec<ExtractionPoint>>,
+    forwarded_representative_points: &HashMap<ForwardedOriginKey, Vec<SitePoint>>,
 ) -> Vec<SiteBacking> {
     let mut pins_by_port: BTreeMap<&str, Vec<&PinInfo>> = BTreeMap::new();
     for pin in pins {
@@ -499,9 +497,14 @@ fn build_site_backings_from_pins(
         }
 
         for (site_key, site_slices) in grouped {
-            let mut pin_indices: Vec<u32> = site_slices.iter().map(|s| s.pin_idx).collect();
-            pin_indices.sort_unstable();
-            pin_indices.dedup();
+            let mut pin_pairs: Vec<(u32, u32)> = site_slices
+                .iter()
+                .filter_map(|s| u32::try_from(s.pin_order).ok().map(|ord| (s.pin_idx, ord)))
+                .collect();
+            pin_pairs.sort_unstable();
+            pin_pairs.dedup();
+            let pin_indices: Vec<u32> = pin_pairs.iter().map(|&(idx, _)| idx).collect();
+            let pin_shape_ordinals: Vec<u32> = pin_pairs.iter().map(|&(_, ord)| ord).collect();
 
             let mut site_region = Region::empty();
             let mut common_layer: Option<&str> = None;
@@ -565,12 +568,12 @@ fn build_site_backings_from_pins(
                 }
             }
 
-            let mut seen_eps: HashSet<(String, i64, i64, u64)> = HashSet::new();
-            let mut extraction_points: Vec<ExtractionPoint> = Vec::new();
-            let mut push_ep = |ep: ExtractionPoint| {
-                let key = (ep.layer.clone(), ep.x_nm, ep.y_nm, ep.weight.to_bits());
-                if seen_eps.insert(key) {
-                    extraction_points.push(ep);
+            let mut seen_pts: HashSet<(String, i64, i64)> = HashSet::new();
+            let mut representative_points: Vec<SitePoint> = Vec::new();
+            let mut push_pt = |pt: SitePoint| {
+                let key = (pt.layer.clone(), pt.x_nm, pt.y_nm);
+                if seen_pts.insert(key) {
+                    representative_points.push(pt);
                 }
             };
 
@@ -581,16 +584,16 @@ fn build_site_backings_from_pins(
                     s.child_port.to_string(),
                     s.child_site_key.to_string(),
                 );
-                if let Some(preserved) = forwarded_extraction_points.get(&origin_key)
+                if let Some(preserved) = forwarded_representative_points.get(&origin_key)
                     && !preserved.is_empty()
                 {
-                    for ep in preserved {
-                        push_ep(ep.clone());
+                    for pt in preserved {
+                        push_pt(pt.clone());
                     }
                     continue;
                 }
-                if let Some(ep) = region_extraction_point(s.layer, &s.region) {
-                    push_ep(ep);
+                if let Some(pt) = region_site_point(s.layer, &s.region) {
+                    push_pt(pt);
                 }
             }
 
@@ -598,9 +601,10 @@ fn build_site_backings_from_pins(
                 port: port.to_string(),
                 site_key,
                 pin_indices,
+                pin_shape_ordinals,
                 shape_indices,
                 contribution_ids,
-                extraction_points,
+                representative_points,
                 region: if site_region.is_empty() {
                     MessageField::none()
                 } else {
@@ -623,13 +627,13 @@ fn build_site_backings_from_pins(
 /// Transforms and merges one already-resolved flattened subcell's
 /// `DrawingBindings` into `target`, expanding any caller `ForwardedCopy`
 /// placeholders referencing `flat.instance` to preserve named forwarded sites,
-/// exact clipped nonrectangular regions, and exact transformed extraction
-/// points.
+/// exact clipped nonrectangular regions, and exact transformed geometric
+/// representative points.
 pub fn merge_flattened_subcell(
     target: &mut DrawingBindings,
     flat: &FlattenedSubcell,
     sub_bindings: &DrawingBindings,
-    forwarded_extraction_points: &mut HashMap<ForwardedOriginKey, Vec<ExtractionPoint>>,
+    forwarded_representative_points: &mut HashMap<ForwardedOriginKey, Vec<SitePoint>>,
 ) -> Result<(), String> {
     let path = flat.instance.as_str();
     let tf = Transform::checked(flat.x, flat.y, i64::from(flat.rotation), flat.mirror)
@@ -786,17 +790,17 @@ pub fn merge_flattened_subcell(
             // This parent pin copied a subcell pin that was itself copied from
             // a checked child outside every declared site. Propagate its
             // unattributed status by pin index and preserve its transformed
-            // extraction point (for 1 nm parity under rotation/mirroring)
-            // without fabricating a subcell-owned `ForwardedCopy` attribution,
-            // even when local wires or via pads overlapped that pin inside the
-            // subcell.
+            // geometric representative point (for 1 nm parity under
+            // rotation/mirroring) without fabricating a subcell-owned
+            // `ForwardedCopy` attribution, even when local wires or via pads
+            // overlapped that pin inside the subcell.
             target.unattributed_copied_pins.push(fwd.pin_index);
             let fwd_region = forwarded_copy_region(&fwd);
             let local_region = fwd_region
                 .transform(&inv)
                 .map_err(|e| format!("transforming unattributed region for subcell {path}: {e}"))?;
-            let mut seen_eps: HashSet<(String, i64, i64, u64)> = HashSet::new();
-            let mut moved_eps: Vec<ExtractionPoint> = Vec::new();
+            let mut seen_pts: HashSet<(String, i64, i64)> = HashSet::new();
+            let mut moved_pts: Vec<SitePoint> = Vec::new();
             for sb in &sub_bindings.site_backings {
                 if sb.port != fwd.child_port || !sb.pin_indices.contains(&target_pin_idx) {
                     continue;
@@ -811,36 +815,31 @@ pub fn merge_flattened_subcell(
                 {
                     continue;
                 }
-                for ep in &sb.extraction_points {
-                    if ep.layer == fwd.layer && local_region.contains_point(ep.x_nm, ep.y_nm) {
-                        let moved_ep = transform_extraction_point(&tf, ep).ok_or_else(|| {
-                            format!("extraction point overflow forwarding subcell {path}")
+                for pt in &sb.representative_points {
+                    if pt.layer == fwd.layer && local_region.contains_point(pt.x_nm, pt.y_nm) {
+                        let moved_pt = transform_site_point(&tf, pt).ok_or_else(|| {
+                            format!("representative point overflow forwarding subcell {path}")
                         })?;
-                        let key = (
-                            moved_ep.layer.clone(),
-                            moved_ep.x_nm,
-                            moved_ep.y_nm,
-                            moved_ep.weight.to_bits(),
-                        );
-                        if seen_eps.insert(key) {
-                            moved_eps.push(moved_ep);
+                        let key = (moved_pt.layer.clone(), moved_pt.x_nm, moved_pt.y_nm);
+                        if seen_pts.insert(key) {
+                            moved_pts.push(moved_pt);
                         }
                     }
                 }
             }
-            if moved_eps.is_empty()
-                && let Some(local_ep) = region_extraction_point(&fwd.layer, &local_region)
+            if moved_pts.is_empty()
+                && let Some(local_pt) = region_site_point(&fwd.layer, &local_region)
             {
-                let moved_ep = transform_extraction_point(&tf, &local_ep).ok_or_else(|| {
-                    format!("extraction point overflow forwarding subcell {path}")
+                let moved_pt = transform_site_point(&tf, &local_pt).ok_or_else(|| {
+                    format!("representative point overflow forwarding subcell {path}")
                 })?;
-                moved_eps.push(moved_ep);
+                moved_pts.push(moved_pt);
             }
-            if !moved_eps.is_empty() {
-                forwarded_extraction_points
+            if !moved_pts.is_empty() {
+                forwarded_representative_points
                     .entry((fwd.pin_index, String::new(), String::new(), String::new()))
                     .or_default()
-                    .extend(moved_eps);
+                    .extend(moved_pts);
             }
             continue;
         }
@@ -849,7 +848,7 @@ pub fn merge_flattened_subcell(
             .transform(&inv)
             .map_err(|e| format!("transforming forwarded region for subcell {path}: {e}"))?;
 
-        let mut expanded: Vec<(ForwardedCopy, Vec<ExtractionPoint>)> = Vec::new();
+        let mut expanded: Vec<(ForwardedCopy, Vec<SitePoint>)> = Vec::new();
         // When the flattened subcell itself forwarded this pin from an
         // underlying schematic child (directly or through deeper private cuts),
         // carry forward that original `(instance, child_port, child_site_key)`
@@ -875,8 +874,8 @@ pub fn merge_flattened_subcell(
                 continue;
             };
 
-            let mut seen_eps: HashSet<(String, i64, i64, u64)> = HashSet::new();
-            let mut moved_eps: Vec<ExtractionPoint> = Vec::new();
+            let mut seen_pts: HashSet<(String, i64, i64)> = HashSet::new();
+            let mut moved_pts: Vec<SitePoint> = Vec::new();
             for sb in &sub_bindings.site_backings {
                 if sb.port != sub_fwd.parent_port || !sb.pin_indices.contains(&sub_fwd.pin_index) {
                     continue;
@@ -891,30 +890,25 @@ pub fn merge_flattened_subcell(
                 {
                     continue;
                 }
-                for ep in &sb.extraction_points {
-                    if ep.layer == fwd.layer && local_clipped.contains_point(ep.x_nm, ep.y_nm) {
-                        let moved_ep = transform_extraction_point(&tf, ep).ok_or_else(|| {
-                            format!("extraction point overflow forwarding subcell {path}")
+                for pt in &sb.representative_points {
+                    if pt.layer == fwd.layer && local_clipped.contains_point(pt.x_nm, pt.y_nm) {
+                        let moved_pt = transform_site_point(&tf, pt).ok_or_else(|| {
+                            format!("representative point overflow forwarding subcell {path}")
                         })?;
-                        let key = (
-                            moved_ep.layer.clone(),
-                            moved_ep.x_nm,
-                            moved_ep.y_nm,
-                            moved_ep.weight.to_bits(),
-                        );
-                        if seen_eps.insert(key) {
-                            moved_eps.push(moved_ep);
+                        let key = (moved_pt.layer.clone(), moved_pt.x_nm, moved_pt.y_nm);
+                        if seen_pts.insert(key) {
+                            moved_pts.push(moved_pt);
                         }
                     }
                 }
             }
-            if moved_eps.is_empty()
-                && let Some(local_ep) = region_extraction_point(&fwd.layer, &local_clipped)
+            if moved_pts.is_empty()
+                && let Some(local_pt) = region_site_point(&fwd.layer, &local_clipped)
             {
-                let moved_ep = transform_extraction_point(&tf, &local_ep).ok_or_else(|| {
-                    format!("extraction point overflow forwarding subcell {path}")
+                let moved_pt = transform_site_point(&tf, &local_pt).ok_or_else(|| {
+                    format!("representative point overflow forwarding subcell {path}")
                 })?;
-                moved_eps.push(moved_ep);
+                moved_pts.push(moved_pt);
             }
 
             expanded.push((
@@ -932,7 +926,7 @@ pub fn merge_flattened_subcell(
                     child_pin_index: None,
                     ..Default::default()
                 },
-                moved_eps,
+                moved_pts,
             ));
         }
 
@@ -953,8 +947,11 @@ pub fn merge_flattened_subcell(
                     if sb.layer != fwd.layer {
                         continue;
                     }
-                } else if !sb.extraction_points.is_empty()
-                    && !sb.extraction_points.iter().any(|ep| ep.layer == fwd.layer)
+                } else if !sb.representative_points.is_empty()
+                    && !sb
+                        .representative_points
+                        .iter()
+                        .any(|pt| pt.layer == fwd.layer)
                 {
                     continue;
                 }
@@ -970,31 +967,26 @@ pub fn merge_flattened_subcell(
                     continue;
                 };
 
-                let mut seen_eps: HashSet<(String, i64, i64, u64)> = HashSet::new();
-                let mut moved_eps: Vec<ExtractionPoint> = Vec::new();
-                for ep in &sb.extraction_points {
-                    if ep.layer == fwd.layer && local_clipped.contains_point(ep.x_nm, ep.y_nm) {
-                        let moved_ep = transform_extraction_point(&tf, ep).ok_or_else(|| {
-                            format!("extraction point overflow forwarding subcell {path}")
+                let mut seen_pts: HashSet<(String, i64, i64)> = HashSet::new();
+                let mut moved_pts: Vec<SitePoint> = Vec::new();
+                for pt in &sb.representative_points {
+                    if pt.layer == fwd.layer && local_clipped.contains_point(pt.x_nm, pt.y_nm) {
+                        let moved_pt = transform_site_point(&tf, pt).ok_or_else(|| {
+                            format!("representative point overflow forwarding subcell {path}")
                         })?;
-                        let key = (
-                            moved_ep.layer.clone(),
-                            moved_ep.x_nm,
-                            moved_ep.y_nm,
-                            moved_ep.weight.to_bits(),
-                        );
-                        if seen_eps.insert(key) {
-                            moved_eps.push(moved_ep);
+                        let key = (moved_pt.layer.clone(), moved_pt.x_nm, moved_pt.y_nm);
+                        if seen_pts.insert(key) {
+                            moved_pts.push(moved_pt);
                         }
                     }
                 }
-                if moved_eps.is_empty()
-                    && let Some(local_ep) = region_extraction_point(&fwd.layer, &local_clipped)
+                if moved_pts.is_empty()
+                    && let Some(local_pt) = region_site_point(&fwd.layer, &local_clipped)
                 {
-                    let moved_ep = transform_extraction_point(&tf, &local_ep).ok_or_else(|| {
-                        format!("extraction point overflow forwarding subcell {path}")
+                    let moved_pt = transform_site_point(&tf, &local_pt).ok_or_else(|| {
+                        format!("representative point overflow forwarding subcell {path}")
                     })?;
-                    moved_eps.push(moved_ep);
+                    moved_pts.push(moved_pt);
                 }
 
                 expanded.push((
@@ -1012,7 +1004,7 @@ pub fn merge_flattened_subcell(
                         child_pin_index: None,
                         ..Default::default()
                     },
-                    moved_eps,
+                    moved_pts,
                 ));
             }
         }
@@ -1023,10 +1015,10 @@ pub fn merge_flattened_subcell(
             // local interior point.
             let mut cleared = fwd;
             cleared.child_pin_index = None;
-            if let Some(local_ep) = region_extraction_point(&cleared.layer, &local_region)
-                && let Some(moved_ep) = transform_extraction_point(&tf, &local_ep)
+            if let Some(local_pt) = region_site_point(&cleared.layer, &local_region)
+                && let Some(moved_pt) = transform_site_point(&tf, &local_pt)
             {
-                forwarded_extraction_points
+                forwarded_representative_points
                     .entry((
                         cleared.pin_index,
                         cleared.instance.clone(),
@@ -1034,7 +1026,7 @@ pub fn merge_flattened_subcell(
                         cleared.child_site_key.clone(),
                     ))
                     .or_default()
-                    .push(moved_ep);
+                    .push(moved_pt);
             }
             updated.push(cleared);
         } else {
@@ -1053,9 +1045,9 @@ pub fn merge_flattened_subcell(
                     ))
                     .then_with(|| (ra.x0, ra.y0, ra.x1, ra.y1).cmp(&(rb.x0, rb.y0, rb.x1, rb.y1)))
             });
-            for (exp_fwd, eps) in expanded {
-                if !eps.is_empty() {
-                    forwarded_extraction_points
+            for (exp_fwd, pts) in expanded {
+                if !pts.is_empty() {
+                    forwarded_representative_points
                         .entry((
                             exp_fwd.pin_index,
                             exp_fwd.instance.clone(),
@@ -1063,7 +1055,7 @@ pub fn merge_flattened_subcell(
                             exp_fwd.child_site_key.clone(),
                         ))
                         .or_default()
-                        .extend(eps);
+                        .extend(pts);
                 }
                 updated.push(exp_fwd);
             }
@@ -1076,18 +1068,18 @@ pub fn merge_flattened_subcell(
     Ok(())
 }
 
-fn recover_direct_forwarded_extraction_points(
+fn recover_direct_forwarded_representative_points(
     local: &DrawingBindings,
     flattened_instances: &HashSet<&str>,
-) -> HashMap<ForwardedOriginKey, Vec<ExtractionPoint>> {
-    let mut found: HashMap<ForwardedOriginKey, Vec<ExtractionPoint>> = HashMap::new();
+) -> HashMap<ForwardedOriginKey, Vec<SitePoint>> {
+    let mut found: HashMap<ForwardedOriginKey, Vec<SitePoint>> = HashMap::new();
     for fc in &local.forwarded_copies {
         if flattened_instances.contains(fc.instance.as_str()) {
             continue;
         }
         let fc_region = forwarded_copy_region(fc);
-        let mut pts: Vec<ExtractionPoint> = Vec::new();
-        let mut seen: HashSet<(String, i64, i64, u64)> = HashSet::new();
+        let mut pts: Vec<SitePoint> = Vec::new();
+        let mut seen: HashSet<(String, i64, i64)> = HashSet::new();
         for sb in &local.site_backings {
             if sb.port != fc.parent_port || !sb.pin_indices.contains(&fc.pin_index) {
                 continue;
@@ -1102,11 +1094,11 @@ fn recover_direct_forwarded_extraction_points(
             {
                 continue;
             }
-            for ep in &sb.extraction_points {
-                if ep.layer == fc.layer && fc_region.contains_point(ep.x_nm, ep.y_nm) {
-                    let key = (ep.layer.clone(), ep.x_nm, ep.y_nm, ep.weight.to_bits());
+            for pt in &sb.representative_points {
+                if pt.layer == fc.layer && fc_region.contains_point(pt.x_nm, pt.y_nm) {
+                    let key = (pt.layer.clone(), pt.x_nm, pt.y_nm);
                     if seen.insert(key) {
-                        pts.push(ep.clone());
+                        pts.push(pt.clone());
                     }
                 }
             }
@@ -1123,20 +1115,20 @@ fn recover_direct_forwarded_extraction_points(
             );
         }
     }
-    // Also preserve transformed extraction points for direct unattributed
-    // copied pins so merging sibling flattened subcells never recomputes their
-    // midpoints.
+    // Also preserve transformed geometric representative points for direct
+    // unattributed copied pins so merging sibling flattened subcells never
+    // recomputes their midpoints.
     for &pin_idx in &local.unattributed_copied_pins {
-        let mut pts: Vec<ExtractionPoint> = Vec::new();
-        let mut seen: HashSet<(String, i64, i64, u64)> = HashSet::new();
+        let mut pts: Vec<SitePoint> = Vec::new();
+        let mut seen: HashSet<(String, i64, i64)> = HashSet::new();
         for sb in &local.site_backings {
             if !sb.pin_indices.contains(&pin_idx) {
                 continue;
             }
-            for ep in &sb.extraction_points {
-                let key = (ep.layer.clone(), ep.x_nm, ep.y_nm, ep.weight.to_bits());
+            for pt in &sb.representative_points {
+                let key = (pt.layer.clone(), pt.x_nm, pt.y_nm);
                 if seen.insert(key) {
-                    pts.push(ep.clone());
+                    pts.push(pt.clone());
                 }
             }
         }
@@ -1172,9 +1164,9 @@ fn reconstruct_pins_from_local(local: &DrawingBindings) -> Vec<PinInfo> {
         let layer = if !sb.layer.is_empty() {
             sb.layer.clone()
         } else {
-            sb.extraction_points
+            sb.representative_points
                 .first()
-                .map(|ep| ep.layer.clone())
+                .map(|pt| pt.layer.clone())
                 .unwrap_or_default()
         };
         for &pin_idx in &sb.pin_indices {
@@ -1207,8 +1199,8 @@ where
         .iter()
         .map(|f| f.instance.as_str())
         .collect();
-    let mut forwarded_extraction_points =
-        recover_direct_forwarded_extraction_points(local, &flattened_instances);
+    let mut forwarded_representative_points =
+        recover_direct_forwarded_representative_points(local, &flattened_instances);
 
     let mut merged = local.clone();
     merged.flattened_subcells.clear();
@@ -1228,7 +1220,7 @@ where
             &mut merged,
             flat,
             &resolved_sub,
-            &mut forwarded_extraction_points,
+            &mut forwarded_representative_points,
         )?;
     }
 
@@ -1237,7 +1229,7 @@ where
             geom,
             &merged.forwarded_copies,
             &merged.run_contributions,
-            &forwarded_extraction_points,
+            &forwarded_representative_points,
         ),
         None => {
             let pins = reconstruct_pins_from_local(local);
@@ -1246,7 +1238,7 @@ where
                 &[],
                 &merged.forwarded_copies,
                 &merged.run_contributions,
-                &forwarded_extraction_points,
+                &forwarded_representative_points,
             )
         }
     };
@@ -1260,13 +1252,13 @@ where
 /// extraction semantics.
 ///
 /// Each valid authored site receives its exact canonical `Region`, `layer`,
-/// authored `site_key`, overlapping `pin_indices`, `shape_indices`,
-/// `contribution_ids`, and interior `extraction_points` (preserving existing
-/// raw/transformed extraction points that lie inside the site and falling back
-/// to [`region_extraction_point`] only when the raw whole-pin point lies
-/// outside an L-shaped notch or sub-site split). Ports with malformed or
-/// unnormalized authored declarations retain their raw `SiteBacking`s so
-/// inspection remains valid even on failing interface checks.
+/// authored `site_key`, overlapping `pin_indices`, corresponding per-port
+/// `pin_shape_ordinals`, `shape_indices`, `contribution_ids`, and geometric
+/// interior `representative_points` (computed per backing pin via
+/// [`originating_site_point`] and falling back to [`region_site_point`] for
+/// pinless sites). Ports with malformed or unnormalized authored declarations
+/// retain their raw `SiteBacking`s so inspection remains valid even on failing
+/// interface checks.
 pub fn bind_authored_sites_to_drawing_bindings(
     raw_db: &DrawingBindings,
     interface: &PhysicalInterface,
@@ -1345,8 +1337,15 @@ pub fn bind_authored_sites_to_drawing_bindings(
             let site_layer = site.layer;
             let site_region = &site.region;
             let mut pin_indices: Vec<u32> = Vec::new();
+            let mut pin_shape_ordinals: Vec<u32> = Vec::new();
+            let mut port_ordinal: u32 = 0;
             for (idx, pin) in geom.pins.iter().enumerate() {
-                if pin.net != port.name || pin.layer != site_layer {
+                if pin.net != port.name {
+                    continue;
+                }
+                let this_ordinal = port_ordinal;
+                port_ordinal += 1;
+                if pin.layer != site_layer {
                     continue;
                 }
                 let pin_rect = cell_tree::rect(pin.rect.as_option());
@@ -1354,6 +1353,7 @@ pub fn bind_authored_sites_to_drawing_bindings(
                     && let Ok(pin_idx) = u32::try_from(idx)
                 {
                     pin_indices.push(pin_idx);
+                    pin_shape_ordinals.push(this_ordinal);
                 }
             }
 
@@ -1393,8 +1393,8 @@ pub fn bind_authored_sites_to_drawing_bindings(
                 }
             }
 
-            let mut seen_eps: HashSet<(String, i64, i64, u64)> = HashSet::new();
-            let mut extraction_points: Vec<ExtractionPoint> = Vec::new();
+            let mut seen_pts: HashSet<(String, i64, i64)> = HashSet::new();
+            let mut representative_points: Vec<SitePoint> = Vec::new();
             if !pin_indices.is_empty() {
                 for &pin_idx in &pin_indices {
                     let Some(pin) = geom.pins.get(pin_idx as usize) else {
@@ -1406,20 +1406,17 @@ pub fn bind_authored_sites_to_drawing_bindings(
                         continue;
                     }
                     let origin_to_self = originating_cell_transform(tree, &pin.scope);
-                    if let Some(ep) = originating_site_extraction_point(
-                        &origin_to_self,
-                        site_layer,
-                        &clipped,
-                        &pin_rect,
-                    ) {
-                        let key = (ep.layer.clone(), ep.x_nm, ep.y_nm, ep.weight.to_bits());
-                        if seen_eps.insert(key) {
-                            extraction_points.push(ep);
+                    if let Some(pt) =
+                        originating_site_point(&origin_to_self, site_layer, &clipped, &pin_rect)
+                    {
+                        let key = (pt.layer.clone(), pt.x_nm, pt.y_nm);
+                        if seen_pts.insert(key) {
+                            representative_points.push(pt);
                         }
                     }
                 }
             }
-            if extraction_points.is_empty() {
+            if representative_points.is_empty() {
                 for raw_sb in raw_port_backings {
                     if !raw_sb.layer.is_empty() && raw_sb.layer != site_layer {
                         continue;
@@ -1431,19 +1428,19 @@ pub fn bind_authored_sites_to_drawing_bindings(
                     {
                         continue;
                     }
-                    for ep in &raw_sb.extraction_points {
-                        if ep.layer == site_layer && site_region.contains_point(ep.x_nm, ep.y_nm) {
-                            let key = (ep.layer.clone(), ep.x_nm, ep.y_nm, ep.weight.to_bits());
-                            if seen_eps.insert(key) {
-                                extraction_points.push(ep.clone());
+                    for pt in &raw_sb.representative_points {
+                        if pt.layer == site_layer && site_region.contains_point(pt.x_nm, pt.y_nm) {
+                            let key = (pt.layer.clone(), pt.x_nm, pt.y_nm);
+                            if seen_pts.insert(key) {
+                                representative_points.push(pt.clone());
                             }
                         }
                     }
                 }
-                if extraction_points.is_empty()
-                    && let Some(ep) = region_extraction_point(site_layer, site_region)
+                if representative_points.is_empty()
+                    && let Some(pt) = region_site_point(site_layer, site_region)
                 {
-                    extraction_points.push(ep);
+                    representative_points.push(pt);
                 }
             }
 
@@ -1451,9 +1448,10 @@ pub fn bind_authored_sites_to_drawing_bindings(
                 port: port.name.clone(),
                 site_key: site_key.to_string(),
                 pin_indices,
+                pin_shape_ordinals,
                 shape_indices,
                 contribution_ids,
-                extraction_points,
+                representative_points,
                 region: MessageField::some(site_region.to_proto()),
                 layer: site_layer.to_string(),
                 ..Default::default()

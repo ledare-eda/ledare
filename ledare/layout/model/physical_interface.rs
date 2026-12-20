@@ -2139,6 +2139,14 @@ pub fn validate_drawing_bindings(
         }
     }
 
+    let mut port_pin_counts: HashMap<&str, u32> = HashMap::new();
+    let mut pin_ordinals: Vec<u32> = Vec::with_capacity(geom.pins.len());
+    for pin in &geom.pins {
+        let next = port_pin_counts.entry(pin.net.as_str()).or_insert(0);
+        pin_ordinals.push(*next);
+        *next += 1;
+    }
+
     let mut seen_site_backings: HashSet<(&str, &str)> =
         HashSet::with_capacity(bindings.site_backings.len());
     let mut port_backing_counts: HashMap<&str, (usize, bool)> = HashMap::new();
@@ -2182,6 +2190,27 @@ pub fn validate_drawing_bindings(
                 )));
             }
         }
+        if backing.pin_shape_ordinals.len() != backing.pin_indices.len() {
+            return Err(InterfaceError::Malformed(format!(
+                "{ctx}: pin_shape_ordinals length {} does not match pin_indices length {}",
+                backing.pin_shape_ordinals.len(),
+                backing.pin_indices.len()
+            )));
+        }
+        for (j, (&pin_index, &ordinal)) in backing
+            .pin_indices
+            .iter()
+            .zip(&backing.pin_shape_ordinals)
+            .enumerate()
+        {
+            let expected_ordinal = pin_ordinals[pin_index as usize];
+            if ordinal != expected_ordinal {
+                return Err(InterfaceError::Malformed(format!(
+                    "{ctx}: pin_shape_ordinals[{j}] ({ordinal}) does not match expected per-port \
+                     ordinal {expected_ordinal} for pin_index {pin_index}"
+                )));
+            }
+        }
         for &shape_index in &backing.shape_indices {
             let Some(shape) = geom.shapes.get(shape_index as usize) else {
                 return Err(InterfaceError::Malformed(format!(
@@ -2221,31 +2250,25 @@ pub fn validate_drawing_bindings(
         } else {
             None
         };
-        for (j, ep) in backing.extraction_points.iter().enumerate() {
-            if ep.layer.is_empty() {
+        for (j, pt) in backing.representative_points.iter().enumerate() {
+            if pt.layer.is_empty() {
                 return Err(InterfaceError::Malformed(format!(
-                    "{ctx}: extraction_points[{j}] layer must be non-empty"
+                    "{ctx}: representative_points[{j}] layer must be non-empty"
                 )));
             }
-            if !backing.layer.is_empty() && ep.layer != backing.layer {
+            if !backing.layer.is_empty() && pt.layer != backing.layer {
                 return Err(InterfaceError::Malformed(format!(
-                    "{ctx}: extraction_points[{j}] layer {:?} does not match site backing layer \
-                     {:?}",
-                    ep.layer, backing.layer
-                )));
-            }
-            if !ep.weight.is_finite() || ep.weight <= 0.0 {
-                return Err(InterfaceError::Malformed(format!(
-                    "{ctx}: extraction_points[{j}] weight {} must be finite and positive",
-                    ep.weight
+                    "{ctx}: representative_points[{j}] layer {:?} does not match site backing \
+                     layer {:?}",
+                    pt.layer, backing.layer
                 )));
             }
             if let Some(region) = &backing_region
-                && !region.contains_point(ep.x_nm, ep.y_nm)
+                && !region.contains_point(pt.x_nm, pt.y_nm)
             {
                 return Err(InterfaceError::Malformed(format!(
-                    "{ctx}: extraction_points[{j}] ({}, {}) lies outside site backing region",
-                    ep.x_nm, ep.y_nm
+                    "{ctx}: representative_points[{j}] ({}, {}) lies outside site backing region",
+                    pt.x_nm, pt.y_nm
                 )));
             }
         }
