@@ -17,7 +17,8 @@ use cell_rust_proto::ledare::{Geometry, Pin, Shape, cell, shape::Source};
 use circuit_rust_proto::ledare::{Module, module, port};
 use draw_inputs::{Failure, Inputs, os_unread, raised};
 use draw_rows::provenance::{
-    ForwardedSite, midpoint_extraction_point, region_extraction_point, transform_extraction_point,
+    ForwardedSite, midpoint_extraction_point, site_extraction_point_for_pin,
+    transform_extraction_point,
 };
 use draw_rows::{Drawing, Object};
 use draw_state::Record;
@@ -1026,10 +1027,11 @@ fn forwarded_child_sites(
             let Some(parent_bounds) = parent_region.bounds() else {
                 continue;
             };
-            let extraction_points = region_extraction_point(layer, &local_clipped_region)
-                .and_then(|local_ep| transform_extraction_point(&tf, &local_ep))
-                .into_iter()
-                .collect();
+            let extraction_points =
+                site_extraction_point_for_pin(layer, &local_clipped_region, &local_rect)
+                    .and_then(|local_ep| transform_extraction_point(&tf, &local_ep))
+                    .into_iter()
+                    .collect();
             matched.push(ForwardedSite {
                 child_site_key: site.key.clone(),
                 rect: parent_bounds,

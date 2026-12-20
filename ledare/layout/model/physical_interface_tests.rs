@@ -2377,3 +2377,222 @@ fn region_intersect_overlap_and_interior_point_on_l_and_u_shapes() {
     assert_eq!(odd_rect.interior_point(), Some((-2400, 587)));
     assert_eq!(Region::empty().interior_point(), None);
 }
+
+#[test]
+fn site_extraction_point_for_pin_and_authored_parent_forwarded_site_keys() {
+    use crate::drawing_bindings::{
+        bind_authored_sites_to_drawing_bindings, site_extraction_point_for_pin,
+    };
+    use buffa::Message;
+    use cell_rust_proto::ledare::{Cell, Geometry, Library, Pin, Shape, cell};
+    use cell_tree::Tree;
+    use physical_interface_rust_proto::ledare::{
+        DrawingBindings, ExtractionPoint, ForwardedCopy, InterfaceIdentity, InterfacePort,
+        PhysicalInterface, Site, SiteBacking, SiteOrigin,
+    };
+
+    // 1. Wide L-shape with slab boundary at 4100 nm covers the full pin's
+    // midpoint (4055, 1842), so `site_extraction_point_for_pin` preserves
+    // (4055, 1842) rather than shifting to the largest slab's midpoint (4007, 1842).
+    let full_pin = rect(3915, 40, 4195, 3645);
+    let wide_l =
+        Region::from_rects([rect(3915, 40, 4100, 3645), rect(4100, 40, 4195, 500)]).unwrap();
+    let wide_ep = site_extraction_point_for_pin("m3", &wide_l, &full_pin).expect("wide L ep");
+    assert_eq!((wide_ep.x_nm, wide_ep.y_nm), (4055, 1842));
+
+    // Narrow L-shape with slab boundary at 4000 nm leaves (4055, 1842) in the
+    // empty notch, so `site_extraction_point_for_pin` falls back to interior (3957, 1842).
+    let narrow_l =
+        Region::from_rects([rect(3915, 40, 4000, 3645), rect(4000, 40, 4195, 500)]).unwrap();
+    let narrow_ep = site_extraction_point_for_pin("m3", &narrow_l, &full_pin).expect("narrow L ep");
+    assert_eq!((narrow_ep.x_nm, narrow_ep.y_nm), (3957, 1842));
+    assert!(narrow_l.contains_point(narrow_ep.x_nm, narrow_ep.y_nm));
+
+    // 2. Checked parent declaring `vss` sites `left` (origin X1.vss) and
+    // `right` (origin X2.vss) binds those authored `parent_site_key`s onto
+    // `forwarded_copies` as well as `site_backings`.
+    let r_left = rect(-4195, 200, -3915, 3805);
+    let r_right = rect(3915, 200, 4195, 3805);
+    let proto_r = |r: Rect| {
+        MessageField::some(cell_rust_proto::ledare::Rect {
+            x0: r.x0,
+            y0: r.y0,
+            x1: r.x1,
+            y1: r.y1,
+            ..Default::default()
+        })
+    };
+    let lib = Library {
+        top: "parent".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![Cell {
+            name: "parent".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes: vec![
+                    Shape {
+                        layer: "m3".to_string(),
+                        net: "vss".to_string(),
+                        rect: proto_r(r_left),
+                        scope: "X1".to_string(),
+                        ..Default::default()
+                    },
+                    Shape {
+                        layer: "m3".to_string(),
+                        net: "vss".to_string(),
+                        rect: proto_r(r_right),
+                        scope: "X2".to_string(),
+                        ..Default::default()
+                    },
+                ],
+                pins: vec![
+                    Pin {
+                        layer: "m3".to_string(),
+                        net: "vss".to_string(),
+                        rect: proto_r(r_left),
+                        scope: "X1".to_string(),
+                        ..Default::default()
+                    },
+                    Pin {
+                        layer: "m3".to_string(),
+                        net: "vss".to_string(),
+                        rect: proto_r(r_right),
+                        scope: "X2".to_string(),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let lib_bytes = lib.encode_to_vec();
+    let tree = Tree::of(lib, lib_bytes).expect("parent tree");
+
+    let left_reg = Region::from_rects([r_left]).unwrap();
+    let right_reg = Region::from_rects([r_right]).unwrap();
+    let raw_db = DrawingBindings {
+        format_version: 1,
+        identity: MessageField::some(InterfaceIdentity {
+            top_cell: "parent".to_string(),
+            pdk: "gf180mcuD".to_string(),
+            ..Default::default()
+        }),
+        forwarded_copies: vec![
+            ForwardedCopy {
+                scope: "X1".to_string(),
+                instance: "X1".to_string(),
+                child_port: "vss".to_string(),
+                child_site_key: String::new(),
+                parent_port: "vss".to_string(),
+                parent_site_key: String::new(),
+                layer: "m3".to_string(),
+                rect: proto_r(r_left),
+                region: MessageField::some(left_reg.to_proto()),
+                pin_index: 0,
+                ..Default::default()
+            },
+            ForwardedCopy {
+                scope: "X2".to_string(),
+                instance: "X2".to_string(),
+                child_port: "vss".to_string(),
+                child_site_key: String::new(),
+                parent_port: "vss".to_string(),
+                parent_site_key: String::new(),
+                layer: "m3".to_string(),
+                rect: proto_r(r_right),
+                region: MessageField::some(right_reg.to_proto()),
+                pin_index: 1,
+                ..Default::default()
+            },
+        ],
+        site_backings: vec![
+            SiteBacking {
+                port: "vss".to_string(),
+                site_key: "pin_0".to_string(),
+                pin_indices: vec![0],
+                shape_indices: vec![0],
+                layer: "m3".to_string(),
+                region: MessageField::some(left_reg.to_proto()),
+                extraction_points: vec![ExtractionPoint {
+                    layer: "m3".to_string(),
+                    x_nm: -4055,
+                    y_nm: 2002,
+                    weight: 1.0,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            SiteBacking {
+                port: "vss".to_string(),
+                site_key: "pin_1".to_string(),
+                pin_indices: vec![1],
+                shape_indices: vec![1],
+                layer: "m3".to_string(),
+                region: MessageField::some(right_reg.to_proto()),
+                extraction_points: vec![ExtractionPoint {
+                    layer: "m3".to_string(),
+                    x_nm: 4055,
+                    y_nm: 2002,
+                    weight: 1.0,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    let authored = PhysicalInterface {
+        ports: vec![InterfacePort {
+            name: "vss".to_string(),
+            sites: vec![
+                Site {
+                    key: "left".to_string(),
+                    layer: "m3".to_string(),
+                    region: MessageField::some(left_reg.to_proto()),
+                    origins: vec![SiteOrigin {
+                        instance: "X1".to_string(),
+                        port: "vss".to_string(),
+                        site_key: String::new(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                Site {
+                    key: "right".to_string(),
+                    layer: "m3".to_string(),
+                    region: MessageField::some(right_reg.to_proto()),
+                    origins: vec![SiteOrigin {
+                        instance: "X2".to_string(),
+                        port: "vss".to_string(),
+                        site_key: String::new(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let bound = bind_authored_sites_to_drawing_bindings(&raw_db, &authored, &tree);
+    validate_drawing_bindings(&bound, &tree).expect("bound parent bindings must validate");
+    assert_eq!(
+        bound
+            .site_backings
+            .iter()
+            .map(|sb| sb.site_key.as_str())
+            .collect::<Vec<_>>(),
+        vec!["left", "right"]
+    );
+    assert_eq!(
+        bound
+            .forwarded_copies
+            .iter()
+            .map(|fc| (fc.instance.as_str(), fc.parent_site_key.as_str()))
+            .collect::<Vec<_>>(),
+        vec![("X1", "left"), ("X2", "right")]
+    );
+}

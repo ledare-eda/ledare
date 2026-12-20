@@ -2012,7 +2012,7 @@ pub fn validate_drawing_bindings(
         )?;
     }
 
-    let mut seen_forwarded: HashSet<(u32, &str, &str, &str)> =
+    let mut seen_forwarded: HashSet<(u32, &str, &str, &str, &str)> =
         HashSet::with_capacity(bindings.forwarded_copies.len());
     for (i, fwd) in bindings.forwarded_copies.iter().enumerate() {
         let ctx = format!("forwarded_copies[{i}]");
@@ -2041,11 +2041,16 @@ pub fn validate_drawing_bindings(
             fwd.instance.as_str(),
             fwd.child_port.as_str(),
             fwd.child_site_key.as_str(),
+            fwd.parent_site_key.as_str(),
         )) {
             return Err(InterfaceError::Malformed(format!(
                 "{ctx}: duplicate forwarded copy for (pin_index={}, instance={:?}, \
-                 child_port={:?}, child_site_key={:?})",
-                fwd.pin_index, fwd.instance, fwd.child_port, fwd.child_site_key
+                 child_port={:?}, child_site_key={:?}, parent_site_key={:?})",
+                fwd.pin_index,
+                fwd.instance,
+                fwd.child_port,
+                fwd.child_site_key,
+                fwd.parent_site_key
             )));
         }
         let expected_rect = check_proto_rect(fwd.rect.as_option(), &ctx)?;
