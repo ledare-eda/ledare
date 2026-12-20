@@ -249,7 +249,7 @@ fn placed_port_methods(builder: &mut MethodsBuilder) {
             },
             [key_val] => {
                 let key = str_of(&call, "key", *key_val, "a site name, a str")?;
-                if key.is_empty() || !file_format::is_name(key) {
+                if key.is_empty() || !file_format::is_identifier(key) {
                     return Err(call.fail(format!(
                         "`{}.{}.site({key:?})`: site key {key:?} must be a non-empty identifier; \
                          omit the argument (`.site()`) to select a single unnamed site",
@@ -798,7 +798,7 @@ fn validate_identifier_key(
             described(key)
         )));
     };
-    if s.is_empty() || !file_format::is_name(s) {
+    if s.is_empty() || !file_format::is_identifier(s) {
         return Err(call.fail(format!(
             "`{dict_name}` key {s:?} is not a valid non-empty identifier"
         )));
@@ -982,7 +982,7 @@ pub(crate) fn interface_words(builder: &mut GlobalsBuilder) {
             [] => None,
             [k] => {
                 let s = str_of(&call, "key", *k, "a non-empty site identifier, a str")?;
-                if s.is_empty() || !file_format::is_name(s) {
+                if s.is_empty() || !file_format::is_identifier(s) {
                     return Err(
                         call.fail(format!("`site` key {s:?} must be a non-empty identifier"))
                     );
@@ -1327,7 +1327,7 @@ pub(crate) fn interface_words(builder: &mut GlobalsBuilder) {
         let call = layout_call(eval, "landmark")?;
         no_keywords(&call, "landmark", kwargs)?;
         let lm = str_of(&call, "name", name, "a local landmark name, a str")?;
-        if lm.is_empty() || !file_format::is_name(lm) {
+        if lm.is_empty() || !file_format::is_identifier(lm) {
             return Err(call.fail(format!(
                 "`landmark` name {lm:?} must be a non-empty identifier"
             )));
@@ -1362,7 +1362,7 @@ pub(crate) fn interface_words(builder: &mut GlobalsBuilder) {
             )));
         };
         let lm = str_of(&call, "name", name, "a child landmark name, a str")?;
-        if lm.is_empty() || !file_format::is_name(lm) {
+        if lm.is_empty() || !file_format::is_identifier(lm) {
             return Err(call.fail(format!(
                 "`landmark_of` landmark name {lm:?} must be a non-empty identifier"
             )));
@@ -1709,6 +1709,7 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
             }
             // Emit standalone `statement(line_at(...))` checks if any were stated.
             if !recorder.local_line_statements.is_empty() {
+                let run_members = crate::landings::straight_run_members(inputs, &recorder.routing);
                 let mut authored = AuthoredInterface {
                     explicit_interface: false,
                     ..Default::default()
@@ -1725,6 +1726,7 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
                         && let Some((la, bl)) = resolve_line_at(
                             inputs,
                             recorder,
+                            &run_members,
                             &[],
                             &line,
                             coord,
@@ -2052,6 +2054,7 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
                 if let Some((al, _)) = resolve_script_line(
                     inputs,
                     recorder,
+                    &run_members,
                     &iface.landmarks,
                     line,
                     false,
@@ -2117,6 +2120,7 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
                         if let Some((la, bl)) = resolve_line_at(
                             inputs,
                             recorder,
+                            &run_members,
                             &iface.landmarks,
                             &line,
                             coord,
@@ -2148,6 +2152,7 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
                     && let Some((la, bl)) = resolve_line_at(
                         inputs,
                         recorder,
+                        &run_members,
                         &iface.landmarks,
                         &line,
                         coord,
@@ -2674,6 +2679,7 @@ fn resolve_access_leaf(
 fn resolve_line_at(
     inputs: &Inputs,
     recorder: &Recorder,
+    run_members: &BTreeMap<String, Vec<String>>,
     landmarks: &[(String, ScriptLine, Place)],
     line: &ScriptLine,
     coord: ScriptLineCoord,
@@ -2683,9 +2689,17 @@ fn resolve_line_at(
     place: &Place,
     errors: &mut Vec<Diagnostic>,
 ) -> Option<(AuthoredLineAt, Option<BoundLine>)> {
-    let (authored_line, _) = resolve_script_line(inputs, recorder, landmarks, line, false, errors)?;
+    let (authored_line, _) = resolve_script_line(
+        inputs,
+        recorder,
+        run_members,
+        landmarks,
+        line,
+        false,
+        errors,
+    )?;
     let (resolved_line, bound_source) =
-        resolve_script_line(inputs, recorder, landmarks, line, true, errors)?;
+        resolve_script_line(inputs, recorder, run_members, landmarks, line, true, errors)?;
     let want_axis = match coord {
         ScriptLineCoord::X => ProtoAxis::AXIS_VERTICAL,
         ScriptLineCoord::Y => ProtoAxis::AXIS_HORIZONTAL,
@@ -2743,6 +2757,7 @@ fn resolve_line_at(
 fn resolve_script_line(
     inputs: &Inputs,
     recorder: &Recorder,
+    run_members: &BTreeMap<String, Vec<String>>,
     landmarks: &[(String, ScriptLine, Place)],
     line: &ScriptLine,
     follow_landmarks: bool,
@@ -2772,7 +2787,15 @@ fn resolve_script_line(
                     }
                     cur = &landmarks.iter().find(|(n, ..)| n == next)?.1;
                 }
-                return resolve_script_line(inputs, recorder, landmarks, cur, true, errors);
+                return resolve_script_line(
+                    inputs,
+                    recorder,
+                    run_members,
+                    landmarks,
+                    cur,
+                    true,
+                    errors,
+                );
             }
             Some((
                 AuthoredLine {
@@ -2873,7 +2896,7 @@ fn resolve_script_line(
             second,
             place,
         } => {
-            let (s1, a1, t1) = resolve_midline_source(recorder, first, place, errors)?;
+            let (s1, a1, t1) = resolve_midline_source(recorder, run_members, first, place, errors)?;
             let Some(second) = second else {
                 return Some((
                     AuthoredLine {
@@ -2887,7 +2910,8 @@ fn resolve_script_line(
                     t1.map(|t| bound_line::Source::Single(Box::new(t))),
                 ));
             };
-            let (s2, a2, t2) = resolve_midline_source(recorder, second, place, errors)?;
+            let (s2, a2, t2) =
+                resolve_midline_source(recorder, run_members, second, place, errors)?;
             let axis = match (a1, a2) {
                 (ProtoAxis::AXIS_UNSPECIFIED, other) | (other, ProtoAxis::AXIS_UNSPECIFIED) => {
                     other
@@ -3066,6 +3090,7 @@ fn resolve_landmark_of_source(
 
 fn resolve_midline_source(
     recorder: &Recorder,
+    run_members: &BTreeMap<String, Vec<String>>,
     src: &ScriptMidlineSource,
     place: &Place,
     errors: &mut Vec<Diagnostic>,
@@ -3076,8 +3101,16 @@ fn resolve_midline_source(
             expand_whole_run,
         } => {
             let axis = segment_orientation(thing);
+            // Canonicalize segments sharing one straight run under lowering's
+            // chaining rules to a single deterministic representative segment
+            // name so duplicate `line_at` validation rejects whole-run aliases.
+            let canonical_seg = run_members
+                .get(&thing.name)
+                .and_then(|members| members.iter().min())
+                .unwrap_or(&thing.name)
+                .clone();
             let term = LineTerm {
-                kind: Some(line_term::Kind::Segment(thing.name.clone())),
+                kind: Some(line_term::Kind::Segment(canonical_seg)),
                 ..Default::default()
             };
             Some((

@@ -509,7 +509,7 @@ pub(crate) fn parse_site_keys_filter(
     }
     let mut seen: BTreeSet<&str> = BTreeSet::new();
     for s in &items {
-        if s.is_empty() || !file_format::is_name(s) {
+        if s.is_empty() || !file_format::is_identifier(s) {
             return Err(call.fail(format!(
                 "`{keyword}` holds {s:?}, which is not a valid site name identifier"
             )));

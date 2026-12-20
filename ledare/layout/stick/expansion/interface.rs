@@ -2551,8 +2551,13 @@ impl<'a> Expander<'a> {
                             );
                             return None;
                         }
+                        let canonical_seg = run_members
+                            .get(&segs[0])
+                            .and_then(|m| m.iter().min())
+                            .unwrap_or(&segs[0])
+                            .clone();
                         let term = LineTerm {
-                            kind: Some(line_term::Kind::Segment(segs[0].clone())),
+                            kind: Some(line_term::Kind::Segment(canonical_seg)),
                             ..Default::default()
                         };
                         Some((
@@ -2590,8 +2595,13 @@ impl<'a> Expander<'a> {
                             );
                             return None;
                         }
+                        let canonical_seg = run_members
+                            .get(&segs[0])
+                            .and_then(|m| m.iter().min())
+                            .unwrap_or(&segs[0])
+                            .clone();
                         let term = LineTerm {
-                            kind: Some(line_term::Kind::Segment(segs[0].clone())),
+                            kind: Some(line_term::Kind::Segment(canonical_seg)),
                             ..Default::default()
                         };
                         Some((
@@ -2647,8 +2657,13 @@ impl<'a> Expander<'a> {
                                     );
                                     return None;
                                 }
+                                let canonical_seg = run_members
+                                    .get(&segs[0])
+                                    .and_then(|m| m.iter().min())
+                                    .unwrap_or(&segs[0])
+                                    .clone();
                                 let term = LineTerm {
-                                    kind: Some(line_term::Kind::Segment(segs[0].clone())),
+                                    kind: Some(line_term::Kind::Segment(canonical_seg)),
                                     ..Default::default()
                                 };
                                 Some((
@@ -2675,8 +2690,13 @@ impl<'a> Expander<'a> {
                                 if chains.len() == 1 && !chains[0].1.is_empty() {
                                     let segs: Vec<String> =
                                         chains[0].1.iter().map(|s| (*s).to_string()).collect();
+                                    let canonical_seg = run_members
+                                        .get(&segs[0])
+                                        .and_then(|m| m.iter().min())
+                                        .unwrap_or(&segs[0])
+                                        .clone();
                                     let term = LineTerm {
-                                        kind: Some(line_term::Kind::Segment(segs[0].clone())),
+                                        kind: Some(line_term::Kind::Segment(canonical_seg)),
                                         ..Default::default()
                                     };
                                     Some((

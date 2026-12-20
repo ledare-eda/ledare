@@ -51,6 +51,23 @@ fn checked_dac_inputs_full(
     designate_nonrect_strip: bool,
     sole_named_vdd: bool,
 ) -> crate::Inputs {
+    checked_dac_inputs_with_key(
+        text,
+        nonrect_vdd,
+        designate_nonrect_strip,
+        sole_named_vdd.then_some("bus"),
+        "sig_mid",
+    )
+}
+
+fn checked_dac_inputs_with_key(
+    text: &str,
+    nonrect_vdd: bool,
+    designate_nonrect_strip: bool,
+    sole_named_vdd_key: Option<&str>,
+    landmark_name: &str,
+) -> crate::Inputs {
+    let sole_named_vdd = sole_named_vdd_key.is_some();
     let base = dac_inputs(text);
     let latch_lib = base.cells()[0].clone();
     let half_lib = base.cells()[1].clone();
@@ -130,7 +147,7 @@ fn checked_dac_inputs_full(
                     name: net,
                     single_unnamed_site: false,
                     sites: vec![Site {
-                        key: "bus".into(),
+                        key: sole_named_vdd_key.unwrap_or("bus").into(),
                         layer: (*layer).into(),
                         region: MessageField::some(reg),
                         straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
@@ -269,7 +286,7 @@ fn checked_dac_inputs_full(
             }),
             outline: MessageField::some(outline),
             landmarks: vec![Landmark {
-                name: "sig_mid".into(),
+                name: landmark_name.into(),
                 axis: EnumValue::from(Axis::AXIS_HORIZONTAL),
                 coordinate_quarter_nm: landmark_y_qnm,
                 ..Default::default()
@@ -1053,4 +1070,108 @@ fn placed_port_site_without_key_rejects_sole_named_site() {
     );
     run(&make_inputs(&explicit))
         .unwrap_or_else(|e| panic!("explicit `.site(\"bus\")` must succeed: {e:?}"));
+}
+
+#[test]
+fn whole_run_aliases_canonicalize_to_same_bound_line_segment() {
+    use lowering_rust_proto::ledare::lowering::{bound_line, line_term};
+
+    // Two consecutive segments (`y_mid` and `y_top`) in one vertical straight
+    // run referenced via `midline(run(y_top))` in a guarantee and
+    // `midline(run(y_mid))` in a local statement must emit the exact same
+    // canonical segment name in `Expanded.bound_lines` so lowering rejects the
+    // duplicate position.
+    for (desc, guar_expr, stmt_expr) in [
+        (
+            "run(y_top) vs run(y_mid)",
+            "midline(run(y_top))",
+            "midline(run(y_mid))",
+        ),
+        ("y_top vs y_mid", "midline(y_top)", "midline(y_mid)"),
+        (
+            "run(y_top) vs y_mid",
+            "midline(run(y_top))",
+            "midline(y_mid)",
+        ),
+    ] {
+        let src = format!(
+            "def layout():\n\
+             \x20\x20\x20\x20vdd_rail = rail(\"vdd\", \"vdd\")\n\
+             \x20\x20\x20\x20pmos_row = row(\"pmos\", \"M3\", sd = \"up\")\n\
+             \x20\x20\x20\x20place_rows([vdd_rail, pmos_row])\n\
+             \x20\x20\x20\x20v1 = via(\"v1\", bottom = \"m2\", top = \"m3\")\n\
+             \x20\x20\x20\x20v2 = via(\"v2\", bottom = \"m2\", top = \"m3\")\n\
+             \x20\x20\x20\x20y_mid = segment(\"y_mid\", v1, v2, layer = \"m3\", direction = \"up\")\n\
+             \x20\x20\x20\x20y_top = segment(\"y_top\", v2, boundary(\"y_top_b\", layer = \"m3\", side = \"top\"), layer = \"m3\", direction = \"up\")\n\
+             \x20\x20\x20\x20statement(line_at({stmt_expr}, x = 0))\n\
+             \x20\x20\x20\x20return interface(\n\
+             \x20\x20\x20\x20\x20\x20\x20\x20ports = [port(\"vdd\", vdd_rail)],\n\
+             \x20\x20\x20\x20\x20\x20\x20\x20landmarks = {{\"y_col\": {guar_expr}}},\n\
+             \x20\x20\x20\x20\x20\x20\x20\x20guarantees = [line_at(landmark(\"y_col\"), x = 0)],\n\
+             \x20\x20\x20\x20)\n"
+        );
+        let out = run(&crate::testing::inputs(&src))
+            .unwrap_or_else(|e| panic!("{desc}: script evaluation should succeed: {e:?}"));
+        assert_eq!(out.expanded.bound_lines.len(), 2, "{desc}");
+        let segs: Vec<&str> = out
+            .expanded
+            .bound_lines
+            .iter()
+            .map(|bl| match &bl.source {
+                Some(bound_line::Source::Single(t)) => match &t.kind {
+                    Some(line_term::Kind::Segment(s)) => s.as_str(),
+                    other => panic!("{desc}: expected Segment term, got {other:?}"),
+                },
+                other => panic!("{desc}: expected Single bound line, got {other:?}"),
+            })
+            .collect();
+        assert_eq!(
+            segs[0], segs[1],
+            "{desc}: whole-run aliases must canonicalize to the same segment name"
+        );
+        assert_eq!(segs[0], "y_mid", "{desc}");
+    }
+}
+
+#[test]
+fn keyword_identifier_keys_accepted_across_procedural_interface_and_filters() {
+    // Keyword identifiers such as `"in"` are valid identifier keys in Stick and
+    // must likewise be accepted across Procedural `sites`, `landmarks`,
+    // `landmark(...)`, `.site(...)`, `landmark_of(...)`, `site(...)`, and
+    // `only_sites`/`without_sites`.
+    let src = program(
+        "comp = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         xc = placed.instance(\"XC\")\n\
+         in_site = xc.port(\"vdd\").site(\"in\")\n\
+         if in_site.site_key != \"in\": fail(\"expected site key `in`\")\n\
+         [c1] = contacts(\"comparator\", \"vdd\", only_sites = [\"in\"])\n\
+         [c2] = contacts(\"comparator\", \"vdd\", only = [site(\"XC.vdd\", \"in\")])\n\
+         if c1 != c2: fail(\"expected identical `in` terminal\")\n\
+         v_in = via(\"v_in\", bottom = \"m2\", top = \"m3\", at = c1)\n\
+         seg_in = segment(\"seg_in\", v_in, boundary(\"b_in\", layer = \"m3\", side = \"top\"), layer = \"m3\", direction = \"up\")\n\
+         contact_set(\"comparator\", \"vdd\", only_sites = [\"in\"])\n\
+         contact_set(\"comparator\", \"vdd\", only = [site(\"XC.vdd\", \"in\")])\n\
+         return interface(\n\
+             ports = [\n\
+                 port(\"vdd\", sites = {\"in\": run(seg_in)}),\n\
+                 port(\"vss\", xc.port(\"vss\").site()),\n\
+             ],\n\
+             landmarks = {\"in\": landmark_of(\"XC\", \"in\")},\n\
+             guarantees = [line_at(landmark(\"in\"), y = 0)],\n\
+         )\n",
+    );
+    let inp = checked_dac_inputs_with_key(&src, false, false, Some("in"), "in");
+    let out = run(&inp).unwrap_or_else(|e| {
+        panic!("keyword identifier key \"in\" must be accepted in procedural layouts: {e:?}")
+    });
+    let iface = out
+        .expanded
+        .authored_interface
+        .as_option()
+        .expect("authored_interface");
+    assert_eq!(iface.ports[0].sites[0].key, "in");
+    assert_eq!(iface.landmarks[0].name, "in");
+    assert_eq!(iface.line_positions[0].guaranteed_landmark, "in");
 }
