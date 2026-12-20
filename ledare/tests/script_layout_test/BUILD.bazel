@@ -1883,6 +1883,13 @@ ledare_variant(
     )
 ]
 
+filegroup(
+    name = "drawn_sky130A_drawing_bindings",
+    testonly = True,
+    srcs = [":drawn_sky130A_layout"],
+    output_group = "drawing_bindings",
+)
+
 py_test(
     name = "drawing_bindings_test",
     size = "small",
@@ -1898,6 +1905,8 @@ py_test(
         ":drawn_nested_kw_gf180mcuD_drawing_lines_files",
         ":drawn_nested_kw_gf180mcuD_interface_identity.binpb",
         ":drawn_nested_kw_gf180mcuD_physical_interface.binpb",
+        ":drawn_sky130A_cells.binpb",
+        ":drawn_sky130A_drawing_bindings",
         ":drawn_turned_gf180mcuD_cells.binpb",
         ":drawn_turned_gf180mcuD_drawing_bindings",
         ":paired_gf180mcuD_cells.binpb",
@@ -1912,6 +1921,8 @@ py_test(
     env = {
         "DRAWN_BINDINGS": "$(rlocationpath :drawn_gf180mcuD_drawing_bindings)",
         "DRAWN_CELLS": "$(rlocationpath :drawn_gf180mcuD_cells.binpb)",
+        "DRAWN_SKY130_BINDINGS": "$(rlocationpath :drawn_sky130A_drawing_bindings)",
+        "DRAWN_SKY130_CELLS": "$(rlocationpath :drawn_sky130A_cells.binpb)",
         "NESTED_BINDINGS": "$(rlocationpath :drawn_nested_gf180mcuD_drawing_bindings)",
         "NESTED_CELLS": "$(rlocationpath :drawn_nested_gf180mcuD_cells.binpb)",
         "NESTED_KW_BINDINGS": "$(rlocationpath :drawn_nested_kw_gf180mcuD_drawing_bindings)",

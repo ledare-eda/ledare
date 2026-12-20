@@ -374,6 +374,42 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
         self.assertEqual((ep.x_nm, ep.y_nm), (2400, 3058))
         self.assertEqual(ep.weight, 1.0)
 
+    def test_sky130_native_stacked_via_pads_share_cut_identities(self) -> None:
+        db_bytes = _read_rlocation("DRAWN_SKY130_BINDINGS")
+        cells_bytes = _read_rlocation("DRAWN_SKY130_CELLS")
+        _physical_interface.validate_drawing_bindings(db_bytes, cells_bytes)
+
+        db = physical_interface_pb2.DrawingBindings.FromString(db_bytes)
+        cuts_by_via: dict[str, set[str]] = {}
+        for lo in db.layer_ownership:
+            if lo.is_via_cut:
+                cuts_by_via.setdefault(lo.via_name, set()).add(lo.layer)
+
+        # Every via pad (including Sky130 native `li` pads bridging `contact`
+        # and `mcon`) must share its `via_name` with its cuts.
+        native_pads = [
+            lo
+            for lo in db.layer_ownership
+            if lo.is_via_pad and lo.via_name.startswith("native:")
+        ]
+        self.assertTrue(native_pads)
+        for pad in native_pads:
+            self.assertIn(pad.via_name, cuts_by_via)
+
+        # On `outn`, the stacked `li` pad shares its exact stack-specific
+        # `via_name` with both its `contact` and `mcon` cuts, and distinct
+        # native stacks on `pair` have distinct `via_name`s.
+        outn_li_pads = [
+            lo for lo in native_pads if lo.net == "outn" and lo.layer == "li"
+        ]
+        self.assertTrue(outn_li_pads)
+        for pad in outn_li_pads:
+            self.assertEqual(cuts_by_via[pad.via_name], {"contact", "mcon"})
+        pair_stack_names = {
+            lo.via_name for lo in native_pads if lo.via_name.startswith("native:pair:")
+        }
+        self.assertGreaterEqual(len(pair_stack_names), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

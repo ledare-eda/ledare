@@ -2031,6 +2031,11 @@ pub fn validate_drawing_bindings(
                 "{ctx}: parent_port must be non-empty"
             )));
         }
+        if fwd.child_pin_index.is_some() {
+            return Err(InterfaceError::Malformed(format!(
+                "{ctx}: unresolved subcell child_pin_index; merge subcell bindings first"
+            )));
+        }
         if !seen_forwarded.insert((
             fwd.pin_index,
             fwd.instance.as_str(),

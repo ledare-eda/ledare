@@ -151,6 +151,7 @@ pub struct ForwardedSite {
     pub rect: Rect,
     pub region: Option<Region>,
     pub extraction_points: Vec<ExtractionPoint>,
+    pub child_pin_index: Option<u32>,
 }
 
 /// Mutable provenance accumulator held on [`crate::Drawing`] throughout
@@ -479,6 +480,7 @@ impl DrawingProvenance {
                 rect: proto_rect(&site.rect),
                 pin_index,
                 region: region_proto.map_or_else(MessageField::none, MessageField::some),
+                child_pin_index: site.child_pin_index,
                 ..Default::default()
             });
             if !site.extraction_points.is_empty() {

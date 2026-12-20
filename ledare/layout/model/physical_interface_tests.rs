@@ -2268,6 +2268,12 @@ fn validate_drawing_bindings_accepts_consistent_bindings_and_rejects_mismatches(
     bad_ep_layer.site_backings[0].extraction_points[0].layer = "m2".to_string();
     let err = validate_drawing_bindings(&bad_ep_layer, &tree).unwrap_err();
     assert!(err.to_string().contains("site backing layer"), "{err}");
+
+    // 21. Unresolved subcell child_pin_index on a ForwardedCopy is rejected.
+    let mut bad_child_pin = valid.clone();
+    bad_child_pin.forwarded_copies[0].child_pin_index = Some(0);
+    let err = validate_drawing_bindings(&bad_child_pin, &tree).unwrap_err();
+    assert!(err.to_string().contains("child_pin_index"), "{err}");
 }
 
 #[test]

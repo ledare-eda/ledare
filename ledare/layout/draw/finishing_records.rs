@@ -8,7 +8,7 @@
 //! places flattened into it (subcells.py's `flatten`, its moves the crate
 //! `flatten`'s); its n-wells' nets; and the cell finished.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use buffa::{EnumValue, Message, MessageField};
 use cell_rust_proto::ledare::{
@@ -712,15 +712,26 @@ pub(crate) fn scopes_moved(
     Some(found)
 }
 
-/// Builds a deterministic non-empty `via_name` for a native cut or native
-/// via-enclosure pad in `(scope, owner)` covering `cut_layers`.
-fn native_via_name(scope: &str, owner: &str, cut_layers: &str) -> String {
-    if !scope.is_empty() {
-        format!("native:{scope}:{cut_layers}")
+/// Builds a deterministic, stack-specific non-empty `via_name` shared by all
+/// native cuts and enclosing native via pads belonging to one connected stack.
+fn native_via_stack_name(
+    scope: &str,
+    owner: &str,
+    net: &str,
+    cut_layers: &str,
+    stack_ordinal: usize,
+) -> String {
+    let origin = if !scope.is_empty() {
+        scope
     } else if !owner.is_empty() {
-        format!("native:{owner}:{cut_layers}")
+        owner
     } else {
-        format!("native:{cut_layers}")
+        "row"
+    };
+    if !net.is_empty() {
+        format!("native:{origin}:{net}:{cut_layers}#{stack_ordinal}")
+    } else {
+        format!("native:{origin}:{cut_layers}#{stack_ordinal}")
     }
 }
 
@@ -730,8 +741,8 @@ fn native_via_name(scope: &str, owner: &str, cut_layers: &str) -> String {
 /// `up_to_m1` pads, or transistor contact landing pads) rather than a rail,
 /// guard ring, bridging strap, or general wire.
 ///
-/// Returns the canonical non-empty `via_name` (`native:<scope_or_owner>:<cut>`)
-/// when the shape is a native via pad, or `None` when it should remain a wire.
+/// Returns the indices into `native_cuts` covered by this pad when it qualifies
+/// as a native via pad, or `None` when it should remain a wire.
 #[allow(clippy::too_many_arguments)]
 fn classify_native_via_pad(
     tech: &tech::Tech,
@@ -740,12 +751,11 @@ fn classify_native_via_pad(
     net: &str,
     rect: &Rect,
     scope: &str,
-    owner: &str,
     excluded_rail_rects: &HashSet<(String, String, Rect)>,
     tap_spans: &HashSet<(String, String, i64, i64)>,
     native_cuts: &[(usize, &str, &str, Rect, &str)],
     native_conductors: &[(usize, &str, &str, Rect, &str)],
-) -> Option<String> {
+) -> Option<Vec<usize>> {
     if !tech.conductors().contains(&layer) {
         return None;
     }
@@ -758,9 +768,10 @@ fn classify_native_via_pad(
         return None;
     }
 
+    let mut covered_cut_positions: Vec<usize> = Vec::new();
     let mut covered_cut_rects: Vec<Rect> = Vec::new();
     let mut covered_cut_layers: BTreeSet<&str> = BTreeSet::new();
-    for &(_, cut_layer, cut_net, cut_rect, cut_scope) in native_cuts {
+    for (pos, &(_, cut_layer, cut_net, cut_rect, cut_scope)) in native_cuts.iter().enumerate() {
         if cut_net != net || cut_scope != scope || !rect.contains(&cut_rect) {
             continue;
         }
@@ -768,6 +779,7 @@ fn classify_native_via_pad(
             .connects(cut_layer)
             .is_ok_and(|connected| connected.contains(&layer))
         {
+            covered_cut_positions.push(pos);
             covered_cut_rects.push(cut_rect);
             covered_cut_layers.insert(cut_layer);
         }
@@ -843,8 +855,154 @@ fn classify_native_via_pad(
         return None;
     }
 
-    let cut_layers = covered_cut_layers.into_iter().collect::<Vec<_>>().join("+");
-    Some(native_via_name(scope, owner, &cut_layers))
+    Some(covered_cut_positions)
+}
+
+/// Groups native cuts and their enclosing native via pads into connected stacks
+/// so every cut and every pad in one stack shares a common, stack-specific
+/// `via_name`, while separate stacks on the same row receive distinct names.
+#[allow(clippy::too_many_arguments)]
+fn build_native_via_stacks(
+    tech: &tech::Tech,
+    native_cuts: &[(usize, &str, &str, Rect, &str)],
+    native_conductors: &[(usize, &str, &str, Rect, &str)],
+    excluded_rail_rects: &HashSet<(String, String, Rect)>,
+    tap_spans: &HashSet<(String, String, i64, i64)>,
+    owner_for: &impl Fn(usize) -> String,
+) -> HashMap<usize, (RowShapeKind, String)> {
+    let mut native_pads: Vec<(usize, Vec<usize>)> = Vec::new();
+    for &(shape_idx, layer, net, rect, scope) in native_conductors {
+        if let Some(covered_cuts) = classify_native_via_pad(
+            tech,
+            shape_idx,
+            layer,
+            net,
+            &rect,
+            scope,
+            excluded_rail_rects,
+            tap_spans,
+            native_cuts,
+            native_conductors,
+        ) {
+            native_pads.push((shape_idx, covered_cuts));
+        }
+    }
+
+    let num_cuts = native_cuts.len();
+    let total = num_cuts + native_pads.len();
+    let mut parent: Vec<usize> = (0..total).collect();
+    fn find(parent: &mut [usize], mut x: usize) -> usize {
+        while parent[x] != x {
+            parent[x] = parent[parent[x]];
+            x = parent[x];
+        }
+        x
+    }
+    fn unite(parent: &mut [usize], a: usize, b: usize) {
+        let ra = find(parent, a);
+        let rb = find(parent, b);
+        if ra != rb {
+            if ra < rb {
+                parent[rb] = ra;
+            } else {
+                parent[ra] = rb;
+            }
+        }
+    }
+
+    for (pad_pos, (_, covered_cuts)) in native_pads.iter().enumerate() {
+        let pad_node = num_cuts + pad_pos;
+        for &cut_pos in covered_cuts {
+            unite(&mut parent, pad_node, cut_pos);
+        }
+    }
+
+    let mut components: BTreeMap<usize, (Vec<usize>, Vec<usize>)> = BTreeMap::new();
+    for cut_pos in 0..num_cuts {
+        let root = find(&mut parent, cut_pos);
+        components.entry(root).or_default().0.push(cut_pos);
+    }
+    for pad_pos in 0..native_pads.len() {
+        let root = find(&mut parent, num_cuts + pad_pos);
+        components.entry(root).or_default().1.push(pad_pos);
+    }
+
+    struct StackInfo<'a> {
+        scope: &'a str,
+        owner: String,
+        net: &'a str,
+        cut_layers: String,
+        min_shape_idx: usize,
+        cut_shapes: Vec<usize>,
+        pad_shapes: Vec<usize>,
+    }
+
+    let mut stacks: Vec<StackInfo<'_>> = Vec::with_capacity(components.len());
+    for (cut_positions, pad_positions) in components.into_values() {
+        if cut_positions.is_empty() {
+            continue;
+        }
+        let mut cut_layers_set: BTreeSet<&str> = BTreeSet::new();
+        let mut cut_shapes: Vec<usize> = Vec::with_capacity(cut_positions.len());
+        let mut min_shape_idx = usize::MAX;
+        for &cut_pos in &cut_positions {
+            let (shape_idx, layer, _, _, _) = native_cuts[cut_pos];
+            cut_layers_set.insert(layer);
+            cut_shapes.push(shape_idx);
+            min_shape_idx = min_shape_idx.min(shape_idx);
+        }
+        let mut pad_shapes: Vec<usize> = Vec::with_capacity(pad_positions.len());
+        for &pad_pos in &pad_positions {
+            let shape_idx = native_pads[pad_pos].0;
+            pad_shapes.push(shape_idx);
+            min_shape_idx = min_shape_idx.min(shape_idx);
+        }
+        let (_, _, net, _, scope) = native_cuts[cut_positions[0]];
+        let owner = owner_for(min_shape_idx);
+        let cut_layers = cut_layers_set.into_iter().collect::<Vec<_>>().join("+");
+        stacks.push(StackInfo {
+            scope,
+            owner,
+            net,
+            cut_layers,
+            min_shape_idx,
+            cut_shapes,
+            pad_shapes,
+        });
+    }
+
+    stacks.sort_by(|a, b| {
+        (a.scope, a.owner.as_str(), a.net, a.min_shape_idx).cmp(&(
+            b.scope,
+            b.owner.as_str(),
+            b.net,
+            b.min_shape_idx,
+        ))
+    });
+
+    let mut ordinals: HashMap<(&str, &str, &str), usize> = HashMap::new();
+    let mut by_shape: HashMap<usize, (RowShapeKind, String)> = HashMap::new();
+    for stack in &stacks {
+        let ordinal_entry = ordinals
+            .entry((stack.scope, stack.owner.as_str(), stack.net))
+            .or_insert(0);
+        let ordinal = *ordinal_entry;
+        *ordinal_entry += 1;
+        let name = native_via_stack_name(
+            stack.scope,
+            &stack.owner,
+            stack.net,
+            &stack.cut_layers,
+            ordinal,
+        );
+        for &shape_idx in &stack.cut_shapes {
+            by_shape.insert(shape_idx, (RowShapeKind::ViaCut, name.clone()));
+        }
+        for &shape_idx in &stack.pad_shapes {
+            by_shape.insert(shape_idx, (RowShapeKind::ViaPad, name.clone()));
+        }
+    }
+    by_shape
 }
 
 /// Records provenance for a slice of unrecorded native/row shapes belonging to
@@ -893,6 +1051,15 @@ fn record_native_shapes_provenance(
         }
     }
 
+    let native_vias = build_native_via_stacks(
+        tech,
+        &native_cuts,
+        &native_conductors,
+        excluded_rail_rects,
+        &tap_spans,
+        &owner_for,
+    );
+
     for (idx, layer, net, rect, scope) in shapes {
         if net.is_empty() {
             continue;
@@ -934,22 +1101,13 @@ fn record_native_shapes_provenance(
                 );
             }
         } else if need_contrib || need_owner {
-            let (row_kind, via_name) = if is_cut {
-                (RowShapeKind::ViaCut, native_via_name(scope, &owner, layer))
-            } else if let Some(via_name) = classify_native_via_pad(
-                tech,
-                *idx,
-                layer,
-                net,
-                rect,
-                scope,
-                &owner,
-                excluded_rail_rects,
-                &tap_spans,
-                &native_cuts,
-                &native_conductors,
-            ) {
-                (RowShapeKind::ViaPad, via_name)
+            let (row_kind, via_name) = if let Some((kind, name)) = native_vias.get(idx) {
+                (*kind, name.clone())
+            } else if is_cut {
+                (
+                    RowShapeKind::ViaCut,
+                    native_via_stack_name(scope, &owner, net, layer, 0),
+                )
             } else {
                 (RowShapeKind::Wire, String::new())
             };
