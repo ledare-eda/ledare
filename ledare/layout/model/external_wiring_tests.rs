@@ -13,8 +13,8 @@ use circuit_rust_proto::ledare::{Connection, Instance, Netlist, Port};
 use pdk_rust_proto::ledare::{Cut, Layer, LayoutRules, Rule};
 use physical_interface::region::Region;
 use physical_interface_rust_proto::ledare::{
-    ConnectRequirement, FinishingKind, FinishingProvenance, RequirementOrigin, RunContribution,
-    SiteOrigin, TerminalPiece, WholeForwardRequirement, requirement_origin,
+    ConnectRequirement, FinishingKind, FinishingProvenance, ForwardedCopy, RequirementOrigin,
+    RunContribution, SiteOrigin, TerminalPiece, WholeForwardRequirement, requirement_origin,
 };
 
 // ---------------------------------------------------------------------------
@@ -436,6 +436,32 @@ impl ParentBuilder {
             rect: MessageField::some(rect_pb(r.0, r.1, r.2, r.3)),
             shape_index: idx,
             kind: EnumValue::from(ContributionKind::CONTRIBUTION_FORWARDED_COPY),
+            ..Default::default()
+        });
+        idx
+    }
+
+    fn add_forwarded_copy_origin(
+        &mut self,
+        origin: (&str, &str, &str),
+        parent: (&str, &str),
+        layer: &str,
+        r: (i64, i64, i64, i64),
+    ) -> u32 {
+        let (instance, child_port, child_site_key) = origin;
+        let (parent_port, parent_site_key) = parent;
+        let idx = self.add_forwarded_copy(layer, parent_port, r);
+        let pin_idx = self.db.forwarded_copies.len() as u32;
+        self.db.forwarded_copies.push(ForwardedCopy {
+            instance: instance.to_string(),
+            child_port: child_port.to_string(),
+            child_site_key: child_site_key.to_string(),
+            parent_port: parent_port.to_string(),
+            parent_site_key: parent_site_key.to_string(),
+            layer: layer.to_string(),
+            rect: MessageField::some(rect_pb(r.0, r.1, r.2, r.3)),
+            pin_index: pin_idx,
+            region: MessageField::some(reg(&[r]).to_proto()),
             ..Default::default()
         });
         idx
@@ -2221,4 +2247,669 @@ fn can_leave_open_through_two_forwards_stranding_receiver_and_no_connect_enforce
     });
     assert!(res_strapped.passed);
     assert_eq!(res_strapped.derived_can_leave_open.get("out"), Some(&true));
+}
+
+#[test]
+fn corner_only_contact_does_not_bridge_parent_wires_while_positive_edge_overlap_does() {
+    let pdk = test_pdk();
+    let id_tf = Transform::checked(0, 0, 0, false).unwrap();
+
+    // Child has two `all_of` sites along a continuous M4 rail region; parent
+    // routes two separate M4 wires meeting ONLY at corner `(0, 1880)` and
+    // exports only the first wire.
+    let child = mk_iface(
+        vec![mk_port(
+            "vdd",
+            false,
+            vec![
+                mk_site("left", "m4", &[(-4930, 1600, 0, 1880)], false, vec![]),
+                mk_site("right", "m4", &[(0, 1880, 4930, 2160)], false, vec![]),
+            ],
+        )],
+        vec![mk_connect(
+            "vdd",
+            ConnectForm::CONNECT_FORM_ALL_OF,
+            &["left", "right"],
+        )],
+    );
+    let parent = mk_iface(
+        vec![mk_port(
+            "vdd",
+            false,
+            vec![mk_site("", "m4", &[(-4930, 1600, 0, 1880)], false, vec![])],
+        )],
+        vec![],
+    );
+    let module = mk_module(&["vdd"], &[("X1", &[("vdd", "vdd")])]);
+
+    // 1. Corner-only contact at `(0, 1880)` must NOT bridge the two wires.
+    let mut pb_corner = ParentBuilder::default();
+    pb_corner.add_wire("m4", "vdd", (-4930, 1600, 0, 1880));
+    pb_corner.add_wire("m4", "vdd", (0, 1880, 4930, 2160));
+    let (tree_corner, db_corner) = pb_corner.finish();
+    let res_corner = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent,
+        tree: &tree_corner,
+        pdk: &pdk,
+        drawing_bindings: &db_corner,
+        top_module: &module,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child,
+        }],
+    });
+    assert!(
+        !res_corner.passed,
+        "corner-only contact at (0, 1880) must not bridge parent wires"
+    );
+    assert_eq!(res_corner.derived_can_leave_open.get("vdd"), Some(&false));
+    assert!(
+        res_corner.entries.iter().any(|e| {
+            e.counterexample
+                .as_option()
+                .is_some_and(|ce| ce.unfed_branches.iter().any(|b| b.contains("X1.vdd:right")))
+        }),
+        "expected X1.vdd:right to remain unfed, got: {:?}",
+        res_corner.entries
+    );
+
+    // 2. Positive-length horizontal edge overlap (`x in [-10, 0]` along `y = 1880`) DOES bridge.
+    let mut pb_horiz = ParentBuilder::default();
+    pb_horiz.add_wire("m4", "vdd", (-4930, 1600, 0, 1880));
+    pb_horiz.add_wire("m4", "vdd", (-10, 1880, 4930, 2160));
+    let (tree_horiz, db_horiz) = pb_horiz.finish();
+    let res_horiz = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent,
+        tree: &tree_horiz,
+        pdk: &pdk,
+        drawing_bindings: &db_horiz,
+        top_module: &module,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child,
+        }],
+    });
+    assert!(
+        res_horiz.passed,
+        "positive horizontal edge overlap must bridge parent wires: {:?}",
+        res_horiz.entries
+    );
+    assert_eq!(res_horiz.derived_can_leave_open.get("vdd"), Some(&true));
+
+    // 3. Positive-length vertical edge overlap (`y in [1870, 1880]` along `x = 0`) DOES bridge.
+    let mut pb_vert = ParentBuilder::default();
+    pb_vert.add_wire("m4", "vdd", (-4930, 1600, 0, 1880));
+    pb_vert.add_wire("m4", "vdd", (0, 1870, 4930, 2160));
+    let (tree_vert, db_vert) = pb_vert.finish();
+    let res_vert = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent,
+        tree: &tree_vert,
+        pdk: &pdk,
+        drawing_bindings: &db_vert,
+        top_module: &module,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child,
+        }],
+    });
+    assert!(
+        res_vert.passed,
+        "positive vertical edge overlap must bridge parent wires: {:?}",
+        res_vert.entries
+    );
+    assert_eq!(res_vert.derived_can_leave_open.get("vdd"), Some(&true));
+}
+
+#[test]
+fn whole_forward_preserves_any_of_and_all_of_choices_across_hierarchy() {
+    let pdk = test_pdk();
+    let id_tf = Transform::checked(0, 0, 0, false).unwrap();
+    let (tree_empty, db_empty) = ParentBuilder::default().finish();
+
+    let apply_resolved = |iface: &mut PhysicalInterface, res: &ExternalWiringResult| {
+        for port in &mut iface.ports {
+            if let Some(&open) = res.derived_can_leave_open.get(&port.name) {
+                port.can_leave_open = open;
+            }
+        }
+        for req in &mut iface.requirements {
+            if let Some(requirement::Kind::WholeForward(fwd)) = &mut req.kind
+                && let Some(resolved) = res.resolved_whole_forwards.get(&req.port)
+            {
+                fwd.resolved_connects = resolved.clone();
+            }
+        }
+    };
+
+    // 1. Child with `any_of = ["left", "right"]` forwarded through two nested
+    //    transparent `WholeForward` wrappers into a grandparent.
+    let child_any = mk_iface(
+        vec![mk_port(
+            "y",
+            true,
+            vec![
+                mk_site("left", "m2", &[(0, 0, 200, 300)], false, vec![]),
+                mk_site("right", "m2", &[(600, 0, 800, 300)], false, vec![]),
+            ],
+        )],
+        vec![mk_connect(
+            "y",
+            ConnectForm::CONNECT_FORM_ANY_OF,
+            &["left", "right"],
+        )],
+    );
+
+    let mut w1 = mk_iface(
+        vec![mk_port(
+            "y",
+            false,
+            vec![
+                mk_site(
+                    "left",
+                    "m2",
+                    &[(0, 0, 200, 300)],
+                    false,
+                    vec![("X1", "y", "left")],
+                ),
+                mk_site(
+                    "right",
+                    "m2",
+                    &[(600, 0, 800, 300)],
+                    false,
+                    vec![("X1", "y", "right")],
+                ),
+            ],
+        )],
+        vec![mk_whole_forward("y", "X1", "y", &["left", "right"])],
+    );
+    let res_w1 = check_external_wiring(&ExternalWiringInput {
+        candidate: &w1,
+        tree: &tree_empty,
+        pdk: &pdk,
+        drawing_bindings: &db_empty,
+        top_module: &mk_module(&["y"], &[("X1", &[("y", "y")])]),
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_any,
+        }],
+    });
+    assert!(res_w1.passed, "wrapper 1 must pass: {:?}", res_w1.entries);
+    assert_eq!(
+        res_w1.resolved_whole_forwards.get("y"),
+        Some(&vec![ConnectRequirement {
+            form: EnumValue::from(ConnectForm::CONNECT_FORM_ANY_OF),
+            site_keys: vec!["left".to_string(), "right".to_string()],
+            ..Default::default()
+        }])
+    );
+    apply_resolved(&mut w1, &res_w1);
+
+    let mut w2 = mk_iface(
+        vec![mk_port(
+            "y",
+            false,
+            vec![
+                mk_site(
+                    "left",
+                    "m2",
+                    &[(0, 0, 200, 300)],
+                    false,
+                    vec![("W1", "y", "left")],
+                ),
+                mk_site(
+                    "right",
+                    "m2",
+                    &[(600, 0, 800, 300)],
+                    false,
+                    vec![("W1", "y", "right")],
+                ),
+            ],
+        )],
+        vec![mk_whole_forward("y", "W1", "y", &["left", "right"])],
+    );
+    let res_w2 = check_external_wiring(&ExternalWiringInput {
+        candidate: &w2,
+        tree: &tree_empty,
+        pdk: &pdk,
+        drawing_bindings: &db_empty,
+        top_module: &mk_module(&["y"], &[("W1", &[("y", "y")])]),
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "W1",
+            transform: id_tf,
+            interface: &w1,
+        }],
+    });
+    assert!(res_w2.passed, "wrapper 2 must pass: {:?}", res_w2.entries);
+    apply_resolved(&mut w2, &res_w2);
+
+    // Grandparent exporting ONLY `left` -> PASSES!
+    let gp_left = mk_iface(
+        vec![mk_port(
+            "y",
+            false,
+            vec![mk_site(
+                "",
+                "m2",
+                &[(0, 0, 200, 300)],
+                false,
+                vec![("W2", "y", "left")],
+            )],
+        )],
+        vec![],
+    );
+    let res_gp_left = check_external_wiring(&ExternalWiringInput {
+        candidate: &gp_left,
+        tree: &tree_empty,
+        pdk: &pdk,
+        drawing_bindings: &db_empty,
+        top_module: &mk_module(&["y"], &[("W2", &[("y", "y")])]),
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "W2",
+            transform: id_tf,
+            interface: &w2,
+        }],
+    });
+    assert!(
+        res_gp_left.passed,
+        "grandparent feeding only left of whole-forwarded any_of must pass: {:?}",
+        res_gp_left.entries
+    );
+
+    // Grandparent exporting ONLY `right` -> PASSES!
+    let gp_right = mk_iface(
+        vec![mk_port(
+            "y",
+            false,
+            vec![mk_site(
+                "",
+                "m2",
+                &[(600, 0, 800, 300)],
+                false,
+                vec![("W2", "y", "right")],
+            )],
+        )],
+        vec![],
+    );
+    let res_gp_right = check_external_wiring(&ExternalWiringInput {
+        candidate: &gp_right,
+        tree: &tree_empty,
+        pdk: &pdk,
+        drawing_bindings: &db_empty,
+        top_module: &mk_module(&["y"], &[("W2", &[("y", "y")])]),
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "W2",
+            transform: id_tf,
+            interface: &w2,
+        }],
+    });
+    assert!(
+        res_gp_right.passed,
+        "grandparent feeding only right of whole-forwarded any_of must pass: {:?}",
+        res_gp_right.entries
+    );
+
+    // Grandparent feeding NEITHER `left` nor `right` -> FAILS!
+    let mut pb_neither = ParentBuilder::default();
+    pb_neither.add_wire("m2", "y", (1000, 0, 1200, 300));
+    let (tree_neither, db_neither) = pb_neither.finish();
+    let gp_neither = mk_iface(
+        vec![mk_port(
+            "y",
+            false,
+            vec![mk_site("", "m2", &[(1000, 0, 1200, 300)], false, vec![])],
+        )],
+        vec![],
+    );
+    let res_gp_neither = check_external_wiring(&ExternalWiringInput {
+        candidate: &gp_neither,
+        tree: &tree_neither,
+        pdk: &pdk,
+        drawing_bindings: &db_neither,
+        top_module: &mk_module(&["y"], &[("W2", &[("y", "y")])]),
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "W2",
+            transform: id_tf,
+            interface: &w2,
+        }],
+    });
+    assert!(
+        !res_gp_neither.passed,
+        "grandparent feeding neither site of whole-forwarded any_of must fail"
+    );
+
+    // 2. Wrapper with local load on `left` and `WholeForward` over `any_of`:
+    //    unbridged -> wrapper FAILS; bridged -> wrapper PASSES and grandparent
+    //    feeding only `right` PASSES.
+    let mut pb_unbridged = ParentBuilder::default();
+    pb_unbridged.add_terminal("rx", &["M1.g"], "m2", "y", (0, 0, 200, 300));
+    let (tree_unbr, db_unbr) = pb_unbridged.finish();
+    let res_unbr = check_external_wiring(&ExternalWiringInput {
+        candidate: &w1,
+        tree: &tree_unbr,
+        pdk: &pdk,
+        drawing_bindings: &db_unbr,
+        top_module: &mk_module(&["y"], &[("X1", &[("y", "y")])]),
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_any,
+        }],
+    });
+    assert!(
+        !res_unbr.passed,
+        "unbridged local load on left under any_of whole_forward must fail"
+    );
+
+    let mut pb_bridged = ParentBuilder::default();
+    pb_bridged.add_terminal("rx", &["M1.g"], "m2", "y", (0, 0, 200, 300));
+    pb_bridged.add_wire("m2", "y", (0, 0, 800, 300));
+    let (tree_br, db_br) = pb_bridged.finish();
+    let res_br = check_external_wiring(&ExternalWiringInput {
+        candidate: &w1,
+        tree: &tree_br,
+        pdk: &pdk,
+        drawing_bindings: &db_br,
+        top_module: &mk_module(&["y"], &[("X1", &[("y", "y")])]),
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_any,
+        }],
+    });
+    assert!(
+        res_br.passed,
+        "internally bridged local load under any_of whole_forward must pass: {:?}",
+        res_br.entries
+    );
+
+    // 3. Control: `all_of` child forwarded via `WholeForward` STILL requires both
+    //    sites in the grandparent.
+    let child_all = mk_iface(
+        vec![mk_port(
+            "y",
+            true,
+            vec![
+                mk_site("left", "m2", &[(0, 0, 200, 300)], false, vec![]),
+                mk_site("right", "m2", &[(600, 0, 800, 300)], false, vec![]),
+            ],
+        )],
+        vec![mk_connect(
+            "y",
+            ConnectForm::CONNECT_FORM_ALL_OF,
+            &["left", "right"],
+        )],
+    );
+    let mut w_all = mk_iface(
+        w1.ports.clone(),
+        vec![mk_whole_forward("y", "X1", "y", &["left", "right"])],
+    );
+    let res_w_all = check_external_wiring(&ExternalWiringInput {
+        candidate: &w_all,
+        tree: &tree_empty,
+        pdk: &pdk,
+        drawing_bindings: &db_empty,
+        top_module: &mk_module(&["y"], &[("X1", &[("y", "y")])]),
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_all,
+        }],
+    });
+    assert!(res_w_all.passed);
+    apply_resolved(&mut w_all, &res_w_all);
+
+    let gp_all_left = mk_iface(
+        vec![mk_port(
+            "y",
+            false,
+            vec![mk_site(
+                "",
+                "m2",
+                &[(0, 0, 200, 300)],
+                false,
+                vec![("W1", "y", "left")],
+            )],
+        )],
+        vec![],
+    );
+    let res_gp_all_left = check_external_wiring(&ExternalWiringInput {
+        candidate: &gp_all_left,
+        tree: &tree_empty,
+        pdk: &pdk,
+        drawing_bindings: &db_empty,
+        top_module: &mk_module(&["y"], &[("W1", &[("y", "y")])]),
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "W1",
+            transform: id_tf,
+            interface: &w_all,
+        }],
+    });
+    assert!(
+        !res_gp_all_left.passed,
+        "grandparent feeding only left of whole-forwarded all_of must still fail"
+    );
+}
+
+#[test]
+fn private_pass_through_forwarded_copies_preserve_child_site_support_without_bridging() {
+    let pdk = test_pdk();
+    let id_tf = Transform::checked(0, 0, 0, false).unwrap();
+
+    // 1. Checked child `X1` placed inside a private subcell whose `pass_through`
+    //    forwards `a`, `vdd`, `vss` into merged `DrawingBindings.forwarded_copies`
+    //    while parent's authored `contact_set` exports omit explicit `site.origins`.
+    let child = mk_iface(
+        vec![
+            mk_port(
+                "a",
+                true,
+                vec![mk_site("", "m2", &[(0, 0, 200, 300)], false, vec![])],
+            ),
+            mk_port(
+                "y",
+                true,
+                vec![mk_site("", "m2", &[(300, 0, 500, 300)], false, vec![])],
+            ),
+            mk_port(
+                "vdd",
+                true,
+                vec![mk_site("", "m3", &[(0, 400, 500, 700)], false, vec![])],
+            ),
+            mk_port(
+                "vss",
+                true,
+                vec![mk_site("", "m3", &[(0, -300, 500, 0)], false, vec![])],
+            ),
+        ],
+        vec![],
+    );
+    let parent = mk_iface(
+        vec![
+            mk_port(
+                "a",
+                false,
+                vec![mk_site("", "m2", &[(0, 0, 200, 300)], false, vec![])],
+            ),
+            mk_port(
+                "vdd",
+                false,
+                vec![mk_site("", "m3", &[(0, 400, 500, 700)], false, vec![])],
+            ),
+            mk_port(
+                "vss",
+                false,
+                vec![mk_site("", "m3", &[(0, -300, 500, 0)], false, vec![])],
+            ),
+        ],
+        vec![],
+    );
+    let module = mk_module(
+        &["a", "vdd", "vss"],
+        &[(
+            "X1",
+            &[("a", "a"), ("y", "X1.y"), ("vdd", "vdd"), ("vss", "vss")],
+        )],
+    );
+    let mut open_pins = BTreeSet::new();
+    open_pins.insert(("X1".to_string(), "y".to_string()));
+
+    let mut pb = ParentBuilder::default();
+    pb.add_forwarded_copy_origin(("X1", "a", ""), ("a", ""), "m2", (0, 0, 200, 300));
+    pb.add_forwarded_copy_origin(("X1", "vdd", ""), ("vdd", ""), "m3", (0, 400, 500, 700));
+    pb.add_forwarded_copy_origin(("X1", "vss", ""), ("vss", ""), "m3", (0, -300, 500, 0));
+    let (tree, db) = pb.finish();
+    let res = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent,
+        tree: &tree,
+        pdk: &pdk,
+        drawing_bindings: &db,
+        top_module: &module,
+        open_pins: &open_pins,
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child,
+        }],
+    });
+    assert!(
+        res.passed,
+        "private pass_through exports backed by merged forwarded_copies must pass: {:?}",
+        res.entries
+    );
+
+    // 2. Forwarded copies must NEVER bridge two disconnected child sites into
+    //    one published union site without a genuine external parent join.
+    let child_dual = mk_iface(
+        vec![mk_port(
+            "vdd",
+            false,
+            vec![
+                mk_site("left", "m3", &[(0, 400, 300, 700)], false, vec![]),
+                mk_site("right", "m3", &[(300, 400, 600, 700)], false, vec![]),
+            ],
+        )],
+        vec![mk_connect(
+            "vdd",
+            ConnectForm::CONNECT_FORM_ALL_OF,
+            &["left", "right"],
+        )],
+    );
+    let parent_union = mk_iface(
+        vec![mk_port(
+            "vdd",
+            false,
+            vec![mk_site("", "m3", &[(0, 400, 600, 700)], false, vec![])],
+        )],
+        vec![],
+    );
+    let mod_dual = mk_module(&["vdd"], &[("X1", &[("vdd", "vdd")])]);
+
+    let mut pb_unbridged = ParentBuilder::default();
+    pb_unbridged.add_forwarded_copy_origin(
+        ("X1", "vdd", "left"),
+        ("vdd", ""),
+        "m3",
+        (0, 400, 300, 700),
+    );
+    pb_unbridged.add_forwarded_copy_origin(
+        ("X1", "vdd", "right"),
+        ("vdd", ""),
+        "m3",
+        (300, 400, 600, 700),
+    );
+    let (tree_unbr, db_unbr) = pb_unbridged.finish();
+    let res_unbr = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_union,
+        tree: &tree_unbr,
+        pdk: &pdk,
+        drawing_bindings: &db_unbr,
+        top_module: &mod_dual,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_dual,
+        }],
+    });
+    assert!(
+        !res_unbr.passed,
+        "forwarded copies across two unbridged child sites must still fail export_union"
+    );
+    assert!(res_unbr.entries.iter().any(|e| {
+        e.diagnostics
+            .iter()
+            .any(|d| d.rule == "export_union" && d.message.contains("X1.vdd:left"))
+    }));
+
+    // 3. Forwarded copy unioned with a genuine abutting parent wire in the same
+    //    component passes, while a disconnected wire fails.
+    let child_single = mk_iface(
+        vec![mk_port(
+            "vdd",
+            true,
+            vec![mk_site("", "m3", &[(0, 400, 300, 700)], false, vec![])],
+        )],
+        vec![],
+    );
+    let mut pb_ext_ok = ParentBuilder::default();
+    pb_ext_ok.add_forwarded_copy_origin(("X1", "vdd", ""), ("vdd", ""), "m3", (0, 400, 300, 700));
+    pb_ext_ok.add_wire("m3", "vdd", (300, 400, 600, 700));
+    let (tree_ext_ok, db_ext_ok) = pb_ext_ok.finish();
+    let res_ext_ok = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_union,
+        tree: &tree_ext_ok,
+        pdk: &pdk,
+        drawing_bindings: &db_ext_ok,
+        top_module: &mod_dual,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_single,
+        }],
+    });
+    assert!(
+        res_ext_ok.passed,
+        "forwarded copy extended by abutting parent wire must pass: {:?}",
+        res_ext_ok.entries
+    );
+
+    let mut pb_ext_bad = ParentBuilder::default();
+    pb_ext_bad.add_forwarded_copy_origin(("X1", "vdd", ""), ("vdd", ""), "m3", (0, 400, 300, 700));
+    // Corner-only wire at `(300, 700)` cannot join the forwarded child site.
+    pb_ext_bad.add_wire("m3", "vdd", (300, 700, 600, 1000));
+    let (tree_ext_bad, db_ext_bad) = pb_ext_bad.finish();
+    let res_ext_bad = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_union,
+        tree: &tree_ext_bad,
+        pdk: &pdk,
+        drawing_bindings: &db_ext_bad,
+        top_module: &mod_dual,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "X1",
+            transform: id_tf,
+            interface: &child_single,
+        }],
+    });
+    assert!(
+        !res_ext_bad.passed,
+        "forwarded copy with uncovered/disconnected extension must fail"
+    );
 }

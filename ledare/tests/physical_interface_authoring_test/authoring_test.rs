@@ -1477,6 +1477,25 @@ fn external_wiring_end_to_end_passing_and_failing_dual_pdk_stick_and_script() {
             );
         }
 
+        // Private subcell `pass_through(unit)` forwarding `X1`'s pins to the
+        // parent's `contact_set(stage, net)` exports preserves child support.
+        let (sub_iface, _, sub_rep) = load_published("open_ok_subcell_stick", pdk);
+        let sub_ports: Vec<&str> = sub_iface.ports.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(
+            sub_ports,
+            ["a", "vdd", "vss"],
+            "open_ok_subcell_stick/{pdk}"
+        );
+        assert!(
+            sub_rep.entries.iter().any(|e| {
+                e.key == "external_wiring:open_pin:X1:y"
+                    && e.status.as_known()
+                        == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_DELIBERATELY_UNUSED)
+            }),
+            "open_ok_subcell_stick/{pdk}: expected DELIBERATELY_UNUSED entry for X1.y, got {:?}",
+            sub_rep.entries
+        );
+
         // 2. Deliberately failing dual-PDK fixtures (both Stick and script):
         //    (a) Unfed required site with flat connectivity through child (`cmp_*_unfed`).
         for block in ["cmp_stick_unfed_checked", "cmp_script_unfed_checked"] {

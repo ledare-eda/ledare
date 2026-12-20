@@ -273,6 +273,10 @@ message WholeForwardRequirement {
   string instance = 1;
   string child_port = 2;
   repeated string site_keys = 3;
+  // Resolved connect choices inherited from the forwarded child port,
+  // populated on checked emission and verified on publication so downstream
+  // parents preserve `any_of` / `all_of` semantics across forwarding chains.
+  repeated ConnectRequirement resolved_connects = 4;
 }
 
 // Source location private to `DrawingBindings` and `InterfaceReport` (never

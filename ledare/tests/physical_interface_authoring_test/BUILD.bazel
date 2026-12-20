@@ -77,6 +77,7 @@ ledare_exceptions(
         ":out_split_stick",
         ":out_split_script",
         ":open_ok_stick",
+        ":open_ok_subcell_stick",
         ":open_ok_script",
         ":open_bad_stick",
         ":open_bad_script",
@@ -810,6 +811,23 @@ ledare_block(
 )
 
 ledare_block(
+    name = "open_ok_subcell_stick",
+    checked_interface = True,
+    children = {"buf": ":out_dual_stick"},
+    exceptions = ":authoring_exceptions",
+    layout = "open_ok_subcell_stick.stk",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.CmpParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "open_ok.schi.star",
+    verification = ":cmp_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
     name = "open_ok_script",
     checked_interface = True,
     children = {"buf": ":out_dual_script"},
@@ -1038,6 +1056,7 @@ _BLOCKS = [
     "out_split_stick",
     "out_split_script",
     "open_ok_stick",
+    "open_ok_subcell_stick",
     "open_ok_script",
     "inv_rail_stick",
     "inv_rail_script",
