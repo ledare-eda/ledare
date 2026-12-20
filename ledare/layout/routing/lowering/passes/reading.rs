@@ -113,7 +113,8 @@ pub struct Read<'a> {
     pub layers: HashMap<String, BTreeSet<String>>,
     pub alias: Ordered<String, String>,
     pub landings: Ordered<String, Via>,
-    pub continued: Ordered<String, String>,
+    pub continued: proofs::Continued,
+    pub continuation_anchors: Vec<proofs::ContinuationAnchor>,
     pub continued_runs: proofs::ContinuedRuns,
     pub boundaries: Ordered<String, Boundary>,
     pub reaching: Ordered<String, Junction>,
@@ -203,6 +204,7 @@ pub fn read<'a>(
         alias,
         landings,
         continued,
+        continuation_anchors,
         boundaries,
         reaching,
         nets,
@@ -214,8 +216,15 @@ pub fn read<'a>(
         frozen: request.placed.frozen,
         stated: &request.stated,
     };
-    let (graph, stated, mut widened_by) =
-        widths::widths(asking, &graph, &by_node(&nets), pins, &base_shapes, tech)?;
+    let (graph, stated, mut widened_by) = widths::widths(
+        asking,
+        &graph,
+        &by_node(&nets),
+        pins,
+        &base_shapes,
+        &continued,
+        tech,
+    )?;
     let runs = graph_rows::straight_runs(&graph.segments, &alias)?;
     let continued_runs = proofs::continued_runs(&runs, &continued);
     let tracks = graph_rows::tracks(&landings, &runs, &alias).map_err(Error::Layout)?;
@@ -228,8 +237,23 @@ pub fn read<'a>(
         .flat_map(|n| n.rails())
         .map(|(c, upright)| (c.name.as_str(), upright))
         .collect();
-    check_parts(&graph, &nodes, &continued, &rail_names, &nets, &runs)?;
-    overhangs_checked(&graph, &nodes, &alias, &runs)?;
+    let continuable_contacts: BTreeSet<&str> = native
+        .iter()
+        .flat_map(|n| n.rows.iter())
+        .flat_map(|r| r.contacts.iter().chain(r.rail.iter()))
+        .filter(|c| c.continuable.is_some())
+        .map(|c| c.name.as_str())
+        .collect();
+    check_parts(
+        &graph,
+        &nodes,
+        &continued,
+        &rail_names,
+        &continuable_contacts,
+        &nets,
+        &runs,
+    )?;
+    overhangs_checked(&graph, &nodes, &alias, &runs, &continued)?;
     let matched_drawn: BTreeSet<&str> = pins
         .iter()
         .filter(|(_, shape)| request.placed.matched_terminals.contains(*shape))
@@ -334,6 +358,7 @@ pub fn read<'a>(
         alias,
         landings,
         continued,
+        continuation_anchors,
         continued_runs,
         boundaries,
         reaching,
@@ -377,8 +402,9 @@ pub fn read<'a>(
 fn check_parts(
     graph: &Graph,
     nodes: &Ordered<String, Node>,
-    continued: &Ordered<String, String>,
+    continued: &proofs::Continued,
     rails: &HashMap<&str, bool>,
+    continuable_contacts: &BTreeSet<&str>,
     nets: &Ordered<String, String>,
     runs: &[Vec<Segment>],
 ) -> Result<(), Error> {
@@ -455,17 +481,19 @@ fn check_parts(
             if !seen.insert(member) {
                 return refused(format!("{member} comes twice"));
             }
-            let (of, net) = if let Some(source) = pin_of(member) {
-                if !rails.contains_key(source.as_str()) {
+            let (candidates, net) = if let Some(source) = pin_of(member) {
+                if !rails.contains_key(source.as_str())
+                    && !continuable_contacts.contains(source.as_str())
+                {
                     return refused(format!("{member} is a pin of {source}, which is no rail"));
                 }
                 pinned = true;
-                (source, nets.get(member))
+                (vec![source], nets.get(member))
             } else if let Some(segment) = segments.get(member) {
-                let Some(of) = continued.get(member) else {
+                let Some(origins) = continued.get(member) else {
                     return refused(format!("{member} continues no rail"));
                 };
-                (of.clone(), nets.get(&segment.start))
+                (origins.clone(), nets.get(&segment.start))
             } else {
                 return refused(format!("{member} is no pin or segment of the graph"));
             };
@@ -475,14 +503,15 @@ fn check_parts(
                 return refused(format!("{member} is on {net}"));
             }
             match &rail {
-                Some(first) if *first != of => {
+                Some(first) if !candidates.contains(first) => {
+                    let of = candidates.first().map_or("", String::as_str);
                     return refused(format!(
                         "{member} is of {of}, but {} of {first}",
                         members[0]
                     ));
                 }
                 Some(_) => {}
-                None => rail = Some(of),
+                None => rail = candidates.into_iter().next(),
             }
         }
         if !pinned {
@@ -494,16 +523,41 @@ fn check_parts(
             .filter_map(|m| segments.get(m))
             .map(|s| s.end.as_str())
             .collect();
+        let all_endpoints: BTreeSet<&str> = members
+            .iter()
+            .filter_map(|m| segments.get(m))
+            .flat_map(|s| [s.start.as_str(), s.end.as_str()])
+            .collect();
         for &member in &members {
             let Some(segment) = segments.get(member) else {
                 continue;
             };
-            let from_rail = pin_of(&segment.start).is_some_and(|source| source == rail);
-            if !from_rail && !ends.contains(segment.start.as_str()) {
-                return refused(format!(
-                    "{member} runs on from {}, the end of no other member",
-                    segment.start
-                ));
+            if segment.continues {
+                let from_rail = pin_of(&segment.start).is_some_and(|source| source == rail);
+                if !from_rail && !ends.contains(segment.start.as_str()) {
+                    return refused(format!(
+                        "{member} runs on from {}, the end of no other member",
+                        segment.start
+                    ));
+                }
+            } else {
+                let touches_rail = pin_of(&segment.start).is_some_and(|source| source == rail)
+                    || pin_of(&segment.end).is_some_and(|source| source == rail);
+                let touches_other = members.iter().filter(|&&m| m != member).any(|&m| {
+                    segments.get(m).is_some_and(|other| {
+                        other.start == segment.start
+                            || other.end == segment.start
+                            || other.start == segment.end
+                            || other.end == segment.end
+                    })
+                });
+                let _ = &all_endpoints;
+                if !touches_rail && !touches_other {
+                    return refused(format!(
+                        "{member} runs on from {}, the end of no other member",
+                        segment.start
+                    ));
+                }
             }
         }
     }
@@ -525,6 +579,7 @@ fn overhangs_checked(
     nodes: &Ordered<String, Node>,
     alias: &Ordered<String, String>,
     runs: &[Vec<Segment>],
+    continued: &proofs::Continued,
 ) -> Result<(), Error> {
     let point = |name: &str| alias.get(name).map(String::as_str);
     for run in runs {
@@ -548,7 +603,7 @@ fn overhangs_checked(
                 if !end {
                     return refused(format!("its run goes on past {node}"));
                 }
-                if s.continues {
+                if s.continues || continued.contains_key(s.name.as_str()) {
                     return refused(format!("{} continues a rail", s.name));
                 }
                 let at = point(node).expect("a segment endpoint's alias");

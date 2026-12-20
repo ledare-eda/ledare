@@ -1706,7 +1706,7 @@ pub struct Opening<'a> {
     pub spaced: &'a Asked,
     pub clustered: &'a Clusters,
     pub terminals: &'a Ordered<String, Shape>,
-    pub continued: &'a Ordered<String, String>,
+    pub continued: &'a proofs::Continued,
     pub order_spaces: &'a OrderSpaces<'a>,
     pub runs: &'a [Vec<Segment>],
     pub big: i128,

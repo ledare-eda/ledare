@@ -886,6 +886,8 @@ fn matched_head_and_row_contacts_enclose_the_cut_and_refuse_a_short_head() {
                 no_cuts: Vec::new(),
                 kind: lowered_rows::Kind::Terminal,
                 up: None,
+                checked_site: false,
+                continuable: None,
             });
             native.pins.insert("head".into(), head.clone());
             native.anchors.insert("head".into(), "device".into());
@@ -968,6 +970,8 @@ fn strap_branches_and_a_joined_rail_receive_matched_pads_on_their_lowest_metal()
                     no_cuts: Vec::new(),
                     kind: lowered_rows::Kind::Terminal,
                     up: None,
+                    checked_site: false,
+                    continuable: None,
                 });
                 native.pins.insert(name.into(), shape);
             }

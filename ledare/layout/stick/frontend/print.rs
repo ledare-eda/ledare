@@ -581,6 +581,25 @@ fn guarantee_decl(g: &GuaranteeDecl) -> P {
             Keywords::new().entry(&g.entry),
         ),
         GuaranteeKind::LineAt(spec) => line_at_call(spec, &g.entry),
+        GuaranteeKind::Continuable {
+            port,
+            site,
+            along,
+            to,
+        } => {
+            let mut kw = Keywords::new();
+            if let Some(site) = site {
+                kw = kw.p("site", Some(string(site)));
+            }
+            if let Some(along) = along {
+                kw = kw.p("along", Some(access_expr(along)));
+            }
+            call(
+                "continuable",
+                vec![string(port)],
+                kw.formula("to", to).entry(&g.entry),
+            )
+        }
     }
 }
 
@@ -838,7 +857,9 @@ fn contacts<O>(contacts: &Contacts<O>, of: impl Fn(&O) -> P) -> P {
             call(
                 "contacts",
                 vec![of(&contacts.of), string(&contacts.net)],
-                kw.formula("cuts", &contacts.cuts).done(),
+                kw.formula("cuts", &contacts.cuts)
+                    .formula("continues", &contacts.continues)
+                    .done(),
             ),
             &contacts.parts,
         ),

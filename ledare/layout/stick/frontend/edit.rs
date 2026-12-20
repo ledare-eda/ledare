@@ -1407,6 +1407,15 @@ fn rename(document: &mut Document, from: &str, to: &str) {
                 }
             }
         }
+        for g in &mut iface.guarantees {
+            if let GuaranteeKind::Continuable {
+                along: Some(access),
+                ..
+            } = &mut g.kind
+            {
+                rename_access(access, from, to);
+            }
+        }
     }
 }
 
@@ -1705,6 +1714,15 @@ fn merge(
                 }
             }
         }
+        for g in &iface.guarantees {
+            if let GuaranteeKind::Continuable {
+                along: Some(access),
+                ..
+            } = &g.kind
+            {
+                check_merge_access(access, upper, lower, &mut diagnostics);
+            }
+        }
     }
     if !diagnostics.is_empty() {
         return Err(diagnostics);
@@ -1951,6 +1969,15 @@ fn split(
                         }
                     }
                 }
+            }
+        }
+        for g in &mut iface.guarantees {
+            if let GuaranteeKind::Continuable {
+                along: Some(access),
+                ..
+            } = &mut g.kind
+            {
+                split_access(access, wires, order, new, name, new_label, &mut diagnostics);
             }
         }
     }

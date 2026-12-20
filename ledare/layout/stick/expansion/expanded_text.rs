@@ -373,7 +373,12 @@ fn node_line(n: &Node) -> String {
                 Some(pin::NativeArea::AUTO) => "auto",
                 _ => "unspecified",
             };
-            format!("pin {} source {} native_area {area}", p.name, p.source)
+            format!(
+                "pin {} source {} native_area {area}{}",
+                p.name,
+                p.source,
+                if p.continues { " continues" } else { "" }
+            )
         }
         Some(node::Kind::Junction(j)) => format!(
             "junction {} on {}{}",

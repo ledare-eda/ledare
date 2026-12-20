@@ -457,10 +457,34 @@ fn rails_and_exports_anchor_their_ends() {
             ("d".to_string(), "tap.rail".to_string()),
             ("x1".to_string(), "nothing".to_string()),
         ]);
+        let terms = terminals_of(&r);
+        let cont_anchors: Vec<proofs::ContinuationAnchor> = r
+            .graph
+            .segments
+            .iter()
+            .filter_map(|s| {
+                let source = continued.get(s.name.as_str())?;
+                let terminal = terms.get(s.start.as_str())?;
+                let upright = matches!(proofs::direction(s), "up" | "down");
+                Some(proofs::ContinuationAnchor {
+                    pin: s.start.clone(),
+                    source: source.clone(),
+                    offer_label: source.clone(),
+                    strip: terminal.rect,
+                    upright,
+                    layer: s.layer.clone(),
+                    outward: proofs::direction(s),
+                    first_segment: s.name.clone(),
+                    width: s.width,
+                    depth: lowered_rows::across(&terminal.rect, !upright),
+                    from_pin: false,
+                    path_segments: vec![s.name.clone()],
+                    meets_pin: None,
+                })
+            })
+            .collect();
         lines.push("--".to_string());
-        for (node, axis, value, reason) in
-            anchors(&r, &r.graph, &nodes, &terminals_of(&r), &runs, &continued)
-        {
+        for (node, axis, value, reason) in anchors(&r, &r.graph, &nodes, &runs, &cont_anchors) {
             lines.push(format!("{node} {axis} {value} {reason}"));
         }
     }
@@ -493,13 +517,27 @@ fn an_exports_parts_anchor_their_boundary_at_the_edge_whatever_its_first_member(
         let nodes = nodes_of(&r);
         let alias = ordered(nodes.iter().map(|(n, _)| (n.clone(), n.clone())).collect());
         let runs = straight_runs(&r.graph.segments, &alias).expect("the runs");
-        let continued = ordered(vec![("d".to_string(), "tap.rail".to_string())]);
-        let found: Vec<String> =
-            anchors(&r, &r.graph, &nodes, &terminals_of(&r), &runs, &continued)
-                .into_iter()
-                .filter(|(node, ..)| node == "w")
-                .map(|(node, axis, value, reason)| format!("{node} {axis} {value} {reason}"))
-                .collect();
+        let terms = terminals_of(&r);
+        let cont_anchors = vec![proofs::ContinuationAnchor {
+            pin: "r".into(),
+            source: "tap.rail".into(),
+            offer_label: "tap.rail".into(),
+            strip: terms.get("r").unwrap().rect,
+            upright: false,
+            layer: "m1".into(),
+            outward: "left",
+            first_segment: "d".into(),
+            width: 340,
+            depth: lowered_rows::across(&terms.get("r").unwrap().rect, true),
+            from_pin: false,
+            path_segments: vec!["d".into()],
+            meets_pin: None,
+        }];
+        let found: Vec<String> = anchors(&r, &r.graph, &nodes, &runs, &cont_anchors)
+            .into_iter()
+            .filter(|(node, ..)| node == "w")
+            .map(|(node, axis, value, reason)| format!("{node} {axis} {value} {reason}"))
+            .collect();
         assert_eq!(
             found,
             [
@@ -560,7 +598,33 @@ fn a_cells_rail_pin_anchors_its_continuation_at_its_own_end_turned_or_not() {
         ("c4".to_string(), "short".to_string()),
         ("c5".to_string(), "short".to_string()),
     ]);
-    let lines: Vec<String> = anchors(&r, &r.graph, &nodes, &terminals_of(&r), &runs, &continued)
+    let terms = terminals_of(&r);
+    let cont_anchors: Vec<proofs::ContinuationAnchor> = r
+        .graph
+        .segments
+        .iter()
+        .filter_map(|s| {
+            let source = continued.get(s.name.as_str())?;
+            let terminal = terms.get(s.start.as_str())?;
+            let upright = matches!(proofs::direction(s), "up" | "down");
+            Some(proofs::ContinuationAnchor {
+                pin: s.start.clone(),
+                source: source.clone(),
+                offer_label: source.clone(),
+                strip: terminal.rect,
+                upright,
+                layer: s.layer.clone(),
+                outward: proofs::direction(s),
+                first_segment: s.name.clone(),
+                width: s.width,
+                depth: lowered_rows::across(&terminal.rect, !upright),
+                from_pin: false,
+                path_segments: vec![s.name.clone()],
+                meets_pin: None,
+            })
+        })
+        .collect();
+    let lines: Vec<String> = anchors(&r, &r.graph, &nodes, &runs, &cont_anchors)
         .into_iter()
         .map(|(node, axis, value, reason)| format!("{node} {axis} {value} {reason}"))
         .collect();

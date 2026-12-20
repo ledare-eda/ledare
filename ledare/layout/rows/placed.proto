@@ -365,6 +365,9 @@ message Contact {
   // Transformed designated conductor orientation in placed coordinates when
   // `site_designated_rect` is set; `AXIS_UNSPECIFIED` otherwise.
   ledare.Axis site_designated_orientation = 19;
+  // Transformed mating and continuation ends of a checked child site's
+  // designated conductor strip in placed coordinates.
+  repeated ledare.MatingEnd site_mating_ends = 20;
 }
 
 // A cut that no via may draw at a contact (`Contact.no_cuts`), with why.

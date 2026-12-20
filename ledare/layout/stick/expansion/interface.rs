@@ -10,9 +10,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use buffa::{EnumValue, MessageField};
 use expansion_rust_proto::ledare::stick::{
     AuthoredAccessLeaf, AuthoredChildLandmark, AuthoredChildSite, AuthoredConnect,
-    AuthoredInterface, AuthoredLandmark, AuthoredLine, AuthoredLineAt, AuthoredLineMidpoint,
-    AuthoredLineSource, AuthoredPort, AuthoredRail, AuthoredSegments, AuthoredSite,
-    AuthoredSiteKeys, AuthoredWholeForward, PassedPin, authored_access_leaf, authored_connect,
+    AuthoredContinuable, AuthoredInterface, AuthoredLandmark, AuthoredLine, AuthoredLineAt,
+    AuthoredLineMidpoint, AuthoredLineSource, AuthoredPort, AuthoredRail, AuthoredSegments,
+    AuthoredSite, AuthoredSiteKeys, AuthoredWholeForward, PassedPin, authored_access_leaf,
+    authored_connect,
     authored_line, authored_line_source,
 };
 use graph_rust_proto::ledare::routing::{node, segment};
@@ -56,6 +57,10 @@ struct PortExportTracker {
     rails: BTreeMap<String, String>,
     pin_nodes: BTreeMap<String, String>,
     child_sites: BTreeMap<String, String>,
+    /// When true, expand access references without claiming uniqueness or
+    /// emitting `Graph.exports` / synthetic rail pins (used for `continuable`
+    /// `along` references).
+    suppress_exports: bool,
 }
 
 impl PortExportTracker {
@@ -65,6 +70,9 @@ impl PortExportTracker {
         desc: &str,
         segs: &[String],
     ) -> Result<(), String> {
+        if self.suppress_exports {
+            return Ok(());
+        }
         for seg in segs {
             if let Some(first) = self.segments.get(seg) {
                 return Err(format!(
@@ -301,6 +309,7 @@ impl<'a> Expander<'a> {
                     authored.landmarks.push(al);
                 }
             }
+            let mut seen_continuables: BTreeSet<(String, String)> = BTreeSet::new();
             for g in &iface.guarantees {
                 match &g.kind {
                     GuaranteeKind::Abut { edges } => {
@@ -324,6 +333,141 @@ impl<'a> Expander<'a> {
                         {
                             authored.line_positions.push(la);
                         }
+                    }
+                    GuaranteeKind::Continuable {
+                        port,
+                        site,
+                        along,
+                        to,
+                    } => {
+                        let Some(ap) = authored.ports.iter().find(|p| p.name == *port) else {
+                            self.fail(
+                                g.range,
+                                format!(
+                                    "`continuable` references unknown or inactive port {port:?}"
+                                ),
+                            );
+                            continue;
+                        };
+                        let resolved_site = match site {
+                            Some(req) => {
+                                if !ap.named_sites {
+                                    self.fail(
+                                        g.range,
+                                        format!(
+                                            "`continuable` on port {port:?} specifies `site = \
+                                             {req:?}`, but port {port:?} has a single unnamed \
+                                             site: omit `site`"
+                                        ),
+                                    );
+                                    continue;
+                                }
+                                if !ap.sites.iter().any(|s| s.key == *req) {
+                                    let keys: Vec<String> =
+                                        ap.sites.iter().map(|s| format!("{:?}", s.key)).collect();
+                                    self.fail(
+                                        g.range,
+                                        format!(
+                                            "`continuable` on port {port:?} references unknown \
+                                             site {req:?} (available sites: {})",
+                                            keys.join(", ")
+                                        ),
+                                    );
+                                    continue;
+                                }
+                                req.clone()
+                            }
+                            None => {
+                                if ap.sites.len() == 1 {
+                                    ap.sites[0].key.clone()
+                                } else if ap.sites.is_empty() {
+                                    self.fail(
+                                        g.range,
+                                        format!(
+                                            "`continuable` on port {port:?} has no active site \
+                                             to bind"
+                                        ),
+                                    );
+                                    continue;
+                                } else {
+                                    let keys: Vec<String> =
+                                        ap.sites.iter().map(|s| format!("{:?}", s.key)).collect();
+                                    self.fail(
+                                        g.range,
+                                        format!(
+                                            "`continuable` on multi-site port {port:?} requires \
+                                             `site = ...` (available sites: {})",
+                                            keys.join(", ")
+                                        ),
+                                    );
+                                    continue;
+                                }
+                            }
+                        };
+                        if !seen_continuables.insert((port.clone(), resolved_site.clone())) {
+                            let site_desc = if resolved_site.is_empty() {
+                                String::new()
+                            } else {
+                                format!(" site {resolved_site:?}")
+                            };
+                            self.fail(
+                                g.range,
+                                format!(
+                                    "duplicate active `continuable` guarantee on port \
+                                     {port:?}{site_desc}: one site offers at most one continuable \
+                                     conductor"
+                                ),
+                            );
+                            continue;
+                        }
+                        let to_edge = to.map_or_else(String::new, |e| e.as_str().to_string());
+                        let along_leaf = if let Some(expr) = along {
+                            let diag_before = self.diagnostics.len();
+                            let mut along_leaves: Vec<AuthoredAccessLeaf> = Vec::new();
+                            let mut noop = PortExportTracker {
+                                suppress_exports: true,
+                                ..Default::default()
+                            };
+                            self.expand_access_expr(
+                                port,
+                                expr,
+                                &run_members,
+                                &mut noop,
+                                &mut along_leaves,
+                            );
+                            if along_leaves.len() != 1 {
+                                if self.diagnostics.len() == diag_before {
+                                    self.fail(
+                                        expr.range(),
+                                        format!(
+                                            "`continuable` `along` on port {port:?} must select \
+                                             one straight conductor or placed site (got {})",
+                                            along_leaves.len()
+                                        ),
+                                    );
+                                }
+                                continue;
+                            }
+                            MessageField::some(along_leaves.remove(0))
+                        } else {
+                            MessageField::none()
+                        };
+                        let label = if resolved_site.is_empty() {
+                            format!("continuable({port:?})")
+                        } else {
+                            format!("continuable({port:?}, site = {resolved_site:?})")
+                        };
+                        authored.continuables.push(AuthoredContinuable {
+                            port: port.clone(),
+                            site_key: resolved_site,
+                            site_explicit: site.is_some(),
+                            to_edge,
+                            along: along_leaf,
+                            label,
+                            start: g.range.start,
+                            end: g.range.end,
+                            ..Default::default()
+                        });
                     }
                 }
             }
@@ -749,17 +893,19 @@ impl<'a> Expander<'a> {
                     self.variant.name(set.of.band),
                     set.net
                 );
-                if let Some(first) = tracker.child_sites.get(&c.name) {
-                    self.fail(
-                        set.range,
-                        format!(
-                            "port {port_name:?} exports child site {label} more than once \
-                             (overlaps earlier {first})"
-                        ),
-                    );
-                    return;
+                if !tracker.suppress_exports {
+                    if let Some(first) = tracker.child_sites.get(&c.name) {
+                        self.fail(
+                            set.range,
+                            format!(
+                                "port {port_name:?} exports child site {label} more than once \
+                                 (overlaps earlier {first})"
+                            ),
+                        );
+                        return;
+                    }
+                    tracker.child_sites.insert(c.name.clone(), label.clone());
                 }
-                tracker.child_sites.insert(c.name.clone(), label.clone());
                 let row_name = self.label(self.lines.band(set.of.band));
                 out.push(AuthoredAccessLeaf {
                     label,
@@ -823,8 +969,10 @@ impl<'a> Expander<'a> {
                     self.fail(range, msg);
                     return;
                 }
-                for rep in &run_reps {
-                    self.export(port_name, rep, true);
+                if !tracker.suppress_exports {
+                    for rep in &run_reps {
+                        self.export(port_name, rep, true);
+                    }
                 }
                 out.push(AuthoredAccessLeaf {
                     label: who,
@@ -872,8 +1020,10 @@ impl<'a> Expander<'a> {
                     self.fail(range, msg);
                     return;
                 }
-                for rep in &run_reps {
-                    self.export(port_name, rep, true);
+                if !tracker.suppress_exports {
+                    for rep in &run_reps {
+                        self.export(port_name, rep, true);
+                    }
                 }
                 out.push(AuthoredAccessLeaf {
                     label: who,
@@ -904,16 +1054,6 @@ impl<'a> Expander<'a> {
                 let beyond_pieces = rail_made.beyond_pieces.clone();
                 let ends = rail_made.ends.clone();
 
-                if let Some(first) = tracker.rails.get(&row_name) {
-                    self.fail(
-                        range,
-                        format!(
-                            "port {port_name:?} exports {who} more than once (overlaps earlier \
-                             {first})"
-                        ),
-                    );
-                    return;
-                }
                 let mut extra_segments: Vec<String> = Vec::new();
                 for edge in [Edge::Left, Edge::Right] {
                     if let Some(pieces) = beyond_pieces.get(&edge) {
@@ -922,43 +1062,55 @@ impl<'a> Expander<'a> {
                         }
                     }
                 }
-                if let Err(msg) = tracker.claim_segments(port_name, &who, &extra_segments) {
-                    self.fail(range, msg);
-                    return;
-                }
-                tracker.rails.insert(row_name.clone(), who.clone());
-
-                // Export the rail body together with all continuing extensions as
-                // one physical pin rectangle matching `AuthoredRail`.
-                let mut left: Vec<String> = beyond_pieces
-                    .get(&Edge::Left)
-                    .map(|m| m.iter().map(|(p, _)| p.clone()).collect())
-                    .unwrap_or_default();
-                let right: Vec<String> = beyond_pieces
-                    .get(&Edge::Right)
-                    .map(|m| m.iter().map(|(p, _)| p.clone()).collect())
-                    .unwrap_or_default();
-                left.reverse();
-                if !left.is_empty() || !right.is_empty() {
-                    let rail_pin = ends
-                        .get(&Edge::Left)
-                        .or_else(|| ends.get(&Edge::Right))
-                        .or_else(|| pins.first())
-                        .cloned();
-                    let mut members: Vec<String> = left;
-                    if let Some(pin) = rail_pin {
-                        members.push(pin);
+                if !tracker.suppress_exports {
+                    if let Some(first) = tracker.rails.get(&row_name) {
+                        self.fail(
+                            range,
+                            format!(
+                                "port {port_name:?} exports {who} more than once (overlaps \
+                                 earlier {first})"
+                            ),
+                        );
+                        return;
                     }
-                    members.extend(right);
-                    let first = members.remove(0);
-                    self.export_parts(port_name, &first, members);
-                } else if let Some(pin) = pins.first() {
-                    self.export(port_name, pin, false);
-                } else {
-                    let pin = format!("{}.pin", self.label(id));
-                    let what = format!("the pin of {who}, exported by `interface`");
-                    if self.rail_pin(&pin, &source_contact, range, what) {
-                        self.export(port_name, &pin, false);
+                    if let Err(msg) = tracker.claim_segments(port_name, &who, &extra_segments) {
+                        self.fail(range, msg);
+                        return;
+                    }
+                    tracker.rails.insert(row_name.clone(), who.clone());
+
+                    // Export the rail body together with all continuing extensions as
+                    // one physical pin rectangle matching `AuthoredRail`.
+                    let mut left: Vec<String> = beyond_pieces
+                        .get(&Edge::Left)
+                        .map(|m| m.iter().map(|(p, _)| p.clone()).collect())
+                        .unwrap_or_default();
+                    let right: Vec<String> = beyond_pieces
+                        .get(&Edge::Right)
+                        .map(|m| m.iter().map(|(p, _)| p.clone()).collect())
+                        .unwrap_or_default();
+                    left.reverse();
+                    if !left.is_empty() || !right.is_empty() {
+                        let rail_pin = ends
+                            .get(&Edge::Left)
+                            .or_else(|| ends.get(&Edge::Right))
+                            .or_else(|| pins.first())
+                            .cloned();
+                        let mut members: Vec<String> = left;
+                        if let Some(pin) = rail_pin {
+                            members.push(pin);
+                        }
+                        members.extend(right);
+                        let first = members.remove(0);
+                        self.export_parts(port_name, &first, members);
+                    } else if let Some(pin) = pins.first() {
+                        self.export(port_name, pin, false);
+                    } else {
+                        let pin = format!("{}.pin", self.label(id));
+                        let what = format!("the pin of {who}, exported by `interface`");
+                        if self.rail_pin(&pin, &source_contact, range, what) {
+                            self.export(port_name, &pin, false);
+                        }
                     }
                 }
                 out.push(AuthoredAccessLeaf {
@@ -1004,8 +1156,10 @@ impl<'a> Expander<'a> {
                             self.fail(range, msg);
                             return;
                         }
-                        for rep in &run_reps {
-                            self.export(port_name, rep, true);
+                        if !tracker.suppress_exports {
+                            for rep in &run_reps {
+                                self.export(port_name, rep, true);
+                            }
                         }
                         out.push(AuthoredAccessLeaf {
                             label: who,
@@ -1042,11 +1196,13 @@ impl<'a> Expander<'a> {
                             self.fail(range, msg);
                             return;
                         }
-                        if single_straight && pieces.len() > 1 {
-                            self.export_parts(port_name, &pieces[0], pieces[1..].to_vec());
-                        } else {
-                            for p in &pieces {
-                                self.export(port_name, p, false);
+                        if !tracker.suppress_exports {
+                            if single_straight && pieces.len() > 1 {
+                                self.export_parts(port_name, &pieces[0], pieces[1..].to_vec());
+                            } else {
+                                for p in &pieces {
+                                    self.export(port_name, p, false);
+                                }
                             }
                         }
                         let orientation = if single_straight {
@@ -1082,8 +1238,10 @@ impl<'a> Expander<'a> {
                             self.fail(range, msg);
                             return;
                         }
-                        for p in &pieces {
-                            self.export(port_name, p, false);
+                        if !tracker.suppress_exports {
+                            for p in &pieces {
+                                self.export(port_name, p, false);
+                            }
                         }
                         let orientation = self.single_segment_axis(&pieces);
                         out.push(AuthoredAccessLeaf {
@@ -1103,18 +1261,20 @@ impl<'a> Expander<'a> {
                     }
                     StrapExpanded::LonePin { node, .. } => {
                         let node = node.clone();
-                        if let Some(first) = tracker.pin_nodes.get(&node) {
-                            self.fail(
-                                range,
-                                format!(
-                                    "port {port_name:?} exports {who} more than once (overlaps \
-                                     earlier {first})"
-                                ),
-                            );
-                            return;
+                        if !tracker.suppress_exports {
+                            if let Some(first) = tracker.pin_nodes.get(&node) {
+                                self.fail(
+                                    range,
+                                    format!(
+                                        "port {port_name:?} exports {who} more than once \
+                                         (overlaps earlier {first})"
+                                    ),
+                                );
+                                return;
+                            }
+                            tracker.pin_nodes.insert(node.clone(), who.clone());
+                            self.export(port_name, &node, false);
                         }
-                        tracker.pin_nodes.insert(node.clone(), who.clone());
-                        self.export(port_name, &node, false);
                         out.push(AuthoredAccessLeaf {
                             label: who,
                             start: range.start,
@@ -1206,7 +1366,9 @@ impl<'a> Expander<'a> {
             self.fail(range, msg);
             return;
         }
-        self.export(port_name, &piece, false);
+        if !tracker.suppress_exports {
+            self.export(port_name, &piece, false);
+        }
         out.push(AuthoredAccessLeaf {
             label,
             start: range.start,
@@ -1265,7 +1427,9 @@ impl<'a> Expander<'a> {
                     self.fail(range, msg);
                     return;
                 }
-                self.export(port_name, &piece, true);
+                if !tracker.suppress_exports {
+                    self.export(port_name, &piece, true);
+                }
                 out.push(AuthoredAccessLeaf {
                     label,
                     start: range.start,
@@ -1316,7 +1480,9 @@ impl<'a> Expander<'a> {
                     self.fail(range, msg);
                     return;
                 }
-                self.export(port_name, &piece, true);
+                if !tracker.suppress_exports {
+                    self.export(port_name, &piece, true);
+                }
                 out.push(AuthoredAccessLeaf {
                     label,
                     start: range.start,
@@ -1367,7 +1533,9 @@ impl<'a> Expander<'a> {
                 }
                 let last = segs.last().expect("non-empty").clone();
                 let expand_whole_run = segs.len() > 1;
-                self.export(port_name, &last, expand_whole_run);
+                if !tracker.suppress_exports {
+                    self.export(port_name, &last, expand_whole_run);
+                }
                 out.push(AuthoredAccessLeaf {
                     label,
                     start: range.start,
@@ -1695,14 +1863,16 @@ impl<'a> Expander<'a> {
                                     self.fail(range, msg);
                                     return;
                                 }
-                                if selected.len() > 1 {
-                                    self.export_parts(
-                                        port_name,
-                                        &selected[0],
-                                        selected[1..].to_vec(),
-                                    );
-                                } else {
-                                    self.export(port_name, &selected[0], false);
+                                if !tracker.suppress_exports {
+                                    if selected.len() > 1 {
+                                        self.export_parts(
+                                            port_name,
+                                            &selected[0],
+                                            selected[1..].to_vec(),
+                                        );
+                                    } else {
+                                        self.export(port_name, &selected[0], false);
+                                    }
                                 }
                                 out.push(AuthoredAccessLeaf {
                                     label,
@@ -1826,8 +1996,10 @@ impl<'a> Expander<'a> {
                             self.fail(range, msg);
                             return;
                         }
-                        for piece in &names {
-                            self.export(port_name, piece, false);
+                        if !tracker.suppress_exports {
+                            for piece in &names {
+                                self.export(port_name, piece, false);
+                            }
                         }
                         out.push(AuthoredAccessLeaf {
                             label,
@@ -1927,8 +2099,10 @@ impl<'a> Expander<'a> {
                             self.fail(range, msg);
                             return;
                         }
-                        for p in names {
-                            self.export(port_name, p, false);
+                        if !tracker.suppress_exports {
+                            for p in names {
+                                self.export(port_name, p, false);
+                            }
                         }
                         out.push(AuthoredAccessLeaf {
                             label,
@@ -2037,16 +2211,20 @@ impl<'a> Expander<'a> {
                     return;
                 }
                 let continuing = names.iter().any(|n| {
-                    self.graph
-                        .segments
-                        .iter()
-                        .any(|s| s.name == *n && s.continues)
+                    self.continued_segments.contains(n)
+                        || self
+                            .graph
+                            .segments
+                            .iter()
+                            .any(|s| s.name == *n && s.continues)
                 });
-                if names.len() > 1 && !continuing {
-                    self.export_parts(port_name, &names[0], names[1..].to_vec());
-                } else {
-                    for p in &names {
-                        self.export(port_name, p, false);
+                if !tracker.suppress_exports {
+                    if names.len() > 1 && !continuing {
+                        self.export_parts(port_name, &names[0], names[1..].to_vec());
+                    } else {
+                        for p in &names {
+                            self.export(port_name, p, false);
+                        }
                     }
                 }
                 out.push(AuthoredAccessLeaf {
@@ -2342,19 +2520,21 @@ impl<'a> Expander<'a> {
             }
         };
         let label = pin.code();
-        if let Some(first) = tracker.child_sites.get(&contact.name) {
-            self.fail(
-                range,
-                format!(
-                    "port {port_name:?} exports child site {label} more than once (overlaps \
-                     earlier {first})"
-                ),
-            );
-            return None;
+        if !tracker.suppress_exports {
+            if let Some(first) = tracker.child_sites.get(&contact.name) {
+                self.fail(
+                    range,
+                    format!(
+                        "port {port_name:?} exports child site {label} more than once (overlaps \
+                         earlier {first})"
+                    ),
+                );
+                return None;
+            }
+            tracker
+                .child_sites
+                .insert(contact.name.clone(), label.clone());
         }
-        tracker
-            .child_sites
-            .insert(contact.name.clone(), label.clone());
         Some(AuthoredAccessLeaf {
             label,
             start: range.start,

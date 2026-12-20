@@ -48,7 +48,7 @@ use graph_rust_proto::ledare::routing::{
 use lowered_rows::{Frame, Object, Rows};
 use metric::{Held, Solver};
 use placing::{Expr, Footprint, PieceWidths, Region, Wide, at, moving};
-use proofs::{direction, separated, um};
+use proofs::{ContinuationAnchor, separated, um};
 use request::Request;
 use results::{AccessBound, BoundSide, Clusters, CutChoice, LandingBound};
 use routing_ir::{horizontal, same_order, transformed_side};
@@ -2200,62 +2200,58 @@ pub fn distance_differences(
 /// a node, its axis, its value in nm and why.
 pub type Anchor = (String, &'static str, i128, String);
 
+/// Computes the anchor point `(x, y, end_word)` for one [`ContinuationAnchor`],
+/// inset along the strip by `min(w/2, d - w/2)` from the outward edge and
+/// centred across the strip.
+pub fn anchor_point(anchor: &ContinuationAnchor) -> (i128, i128, &'static str) {
+    let t = anchor.strip;
+    let half = floor_div_wide(i128::from(anchor.width), 2);
+    let middle_x = floor_div_wide(i128::from(t.x0) + i128::from(t.x1), 2);
+    let middle_y = floor_div_wide(i128::from(t.y0) + i128::from(t.y1), 2);
+    let (x0, y0, x1, y1) = (
+        i128::from(t.x0),
+        i128::from(t.y0),
+        i128::from(t.x1),
+        i128::from(t.y1),
+    );
+    let inset = half.min(anchor.depth - half);
+    match anchor.outward {
+        "left" => (x0 + inset, middle_y, "left"),
+        "right" => (x1 - inset, middle_y, "right"),
+        "down" => (middle_x, y0 + inset, "bottom"),
+        _ => (middle_x, y1 - inset, "top"),
+    }
+}
+
 /// The coordinates that the graph's typed objects fix, rather than the
-/// solve (`anchors`): a wire that continues a rail starts at the rail's end
-/// on its side, at its middle across, half the wire's width within the
-/// end, the left or right end of a rail that lies across, the bottom or
-/// top of one that stands upright (`Rows::rails`), as a cell's rail pin
-/// does after a quarter turn, but half its width within the other end on
-/// a rail shorter along than it is across, which the wire's start would
-/// pass otherwise; and a boundary that ends an exported
-/// wire at the edge where the schematic joins the port stands where the
-/// parameters state the port's pin along that edge, as does the boundary of
-/// the run that a run's export makes the pin, or of a segment among an
-/// export's parts, whether its first member is a segment or a pin.
+/// solve (`anchors`): every continuation anchor starts at its strip's outward
+/// end, at its middle across, inset by `min(w/2, d - w/2)` along the strip;
+/// and a boundary that ends an exported wire at the edge where the schematic
+/// joins the port stands where the parameters state the port's pin along that
+/// edge, as does the boundary of the run that a run's export makes the pin,
+/// or of a segment among an export's parts, whether its first member is a
+/// segment or a pin.
 pub fn anchors(
     request: &Request,
     graph: &Graph,
     nodes: &Ordered<String, Node>,
-    terminals: &Ordered<String, Shape>,
     runs: &[Vec<Segment>],
-    continued: &Ordered<String, String>,
+    continuation_anchors: &[ContinuationAnchor],
 ) -> Vec<Anchor> {
     let mut found: Vec<Anchor> = Vec::new();
-    for s in &graph.segments {
-        let (Some(rail), Some(terminal)) = (
-            continued.get(s.name.as_str()),
-            terminals.get(s.start.as_str()),
-        ) else {
-            continue;
-        };
-        // Along the rail, which `continuing` has checked; a segment that goes
-        // on from the end of one is aligned with it, through its start.
-        let t = terminal.rect;
-        let half = floor_div_wide(i128::from(s.width), 2);
-        let middle_x = floor_div_wide(i128::from(t.x0) + i128::from(t.x1), 2);
-        let middle_y = floor_div_wide(i128::from(t.y0) + i128::from(t.y1), 2);
-        // Half the wire's width within the rail's end, or, on a rail
-        // shorter along than it is across, half its width within the other
-        // end, so that the wire's start, as wide as the rail, passes that
-        // end no further than its own metal does.
-        let (x0, y0, x1, y1) = (
-            i128::from(t.x0),
-            i128::from(t.y0),
-            i128::from(t.x1),
-            i128::from(t.y1),
-        );
-        let (x, y, end) = match direction(s) {
-            "left" => ((x0 + half).min(x1 - half), middle_y, "left"),
-            "right" => ((x1 - half).max(x0 + half), middle_y, "right"),
-            "down" => (middle_x, (y0 + half).min(y1 - half), "bottom"),
-            _ => (middle_x, (y1 - half).max(y0 + half), "top"),
+    for anchor in continuation_anchors {
+        let (x, y, end) = anchor_point(anchor);
+        let target = if anchor.from_pin {
+            anchor.offer_label.as_str()
+        } else {
+            anchor.source.as_str()
         };
         let reason = format!(
-            "{}: at the {end} end of {rail}, which {} continues",
-            s.start, s.name
+            "{}: at the {end} end of {target}, which {} continues",
+            anchor.pin, anchor.first_segment
         );
-        found.push((s.start.clone(), "x", x, reason.clone()));
-        found.push((s.start.clone(), "y", y, reason));
+        found.push((anchor.pin.clone(), "x", x, reason.clone()));
+        found.push((anchor.pin.clone(), "y", y, reason));
     }
     let positions = &request.placed.pin_positions;
     let edges = &request.circuit.edges;

@@ -23,6 +23,11 @@ target: "grouped_buf_stick"
 target: "grouped_buf_script"
 target: "nested_private_stick"
 target: "nested_private_script"
+target: "inv_cont_stick"
+target: "inv_cont_script"
+target: "cont_parent_stick"
+target: "cont_parent_script"
+target: "turned_cont_stick"
 
 unchecked {
   check: "electromigration"
@@ -129,4 +134,22 @@ guideline_decline {
   target: "nested_private_stick"
   why: "top-level m4 tap onto nested private subcell m3 vdd column fits one via3 cut on sky130A"
   item { name: "vdd: via3" at_most: 1 }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "inv_cont_stick"
+  why: "dedicated top and bottom supply tap rails keep the cell abuttable and continuable left and right"
+  item { name: "MN" }
+  item { name: "MP" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "inv_cont_script"
+  why: "dedicated top and bottom supply tap rails keep the cell abuttable and continuable left and right"
+  item { name: "MN" }
+  item { name: "MP" }
 }

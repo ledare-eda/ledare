@@ -1266,6 +1266,11 @@ fn contact_view(c: &native::Contact) -> view::Contact {
         } else {
             Axis::AXIS_UNSPECIFIED
         }),
+        site_mating_ends: if c.checked_site {
+            c.site_mating_ends.clone()
+        } else {
+            Vec::new()
+        },
         ..Default::default()
     }
 }

@@ -3020,6 +3020,7 @@ impl<'a> Checker<'a> {
                 self.fail(span, message);
             }
         }
+        self.continues_joins();
         self.statements();
         self.port_edges();
         self.drawable();
@@ -5497,6 +5498,56 @@ impl<'a> Checker<'a> {
     }
 
     // ---- The statements ----
+
+    /// Checks `continues = True` on `contacts(...)` joins across wires and straps:
+    /// refuses cut options (`cuts = ...`), non-cell rows, and `inner`/`outer` parts.
+    fn continues_joins(&mut self) {
+        let mut errors: Vec<(Span, &'static str)> = Vec::new();
+        let mut check_contacts = |c: &Contacts| {
+            if !c.continues {
+                return;
+            }
+            if c.cuts.is_some() {
+                errors.push((
+                    c.range,
+                    "`contacts(..., continues = True)` cannot specify `cuts`: a continuation \
+                     extends the offered strip directly on its own layer without a via",
+                ));
+            }
+            if !self.ix.cells(c.of) {
+                errors.push((
+                    c.range,
+                    "`contacts(..., continues = True)` applies only to contacts on a `cells(...)` \
+                     row",
+                ));
+            }
+            if !c.parts.is_empty() {
+                errors.push((
+                    c.range,
+                    "`contacts(..., continues = True)` cannot be wrapped in `inner`/`outer`",
+                ));
+            }
+        };
+        for thing in &self.v.things {
+            if let Def::Wire(wire) = &thing.def {
+                for join in wire.joins.iter().flat_map(Item::joins) {
+                    if let Join::Contacts(c) = join {
+                        check_contacts(c);
+                    }
+                }
+            }
+        }
+        for strap in all_straps(self.v) {
+            for join in strap.joins.iter().flat_map(Item::joins) {
+                if let StrapJoin::Contacts(c) = join {
+                    check_contacts(c);
+                }
+            }
+        }
+        for (range, msg) in errors {
+            self.fail(range, msg);
+        }
+    }
 
     fn statements(&mut self) {
         let statements = &self.v.statements;
@@ -9021,9 +9072,10 @@ impl<'a> Checker<'a> {
             }
         }
 
-        // 3. Check guarantees (`abut` and `line_at`).
+        // 3. Check guarantees (`abut`, `line_at`, and `continuable`).
         let mut abut_edges: BTreeMap<Edge, Span> = BTreeMap::new();
         let mut guaranteed_landmarks: BTreeMap<&str, Span> = BTreeMap::new();
+        let mut continuable_sites: BTreeMap<(&str, Option<&str>), Span> = BTreeMap::new();
         for g in &iface.guarantees {
             match &g.kind {
                 GuaranteeKind::Abut { edges } => {
@@ -9056,6 +9108,121 @@ impl<'a> Checker<'a> {
                             );
                         } else {
                             guaranteed_landmarks.insert(name.as_str(), spec.range);
+                        }
+                    }
+                }
+                GuaranteeKind::Continuable {
+                    port,
+                    site,
+                    along,
+                    to: _,
+                } => {
+                    if let Some(key) = site.as_deref()
+                        && key.is_empty()
+                    {
+                        self.fail(
+                            g.range,
+                            format!(
+                                "`continuable({port:?})` passed an empty `site` key; omit `site` \
+                                 to select a port's sole site"
+                            ),
+                        );
+                        continue;
+                    }
+                    let Some(&port_decl) = seen_ports.get(port.as_str()) else {
+                        self.fail(
+                            g.range,
+                            format!(
+                                "`continuable({port:?})` references port {port:?}, which has no \
+                                 active `port(...)` or `forward(...)` declaration in `interface`"
+                            ),
+                        );
+                        continue;
+                    };
+                    let resolved_site: Option<Option<&str>> = match &port_decl.body {
+                        PortBody::Single(_) => {
+                            if let Some(key) = site.as_deref() {
+                                self.fail(
+                                    g.range,
+                                    format!(
+                                        "`continuable({port:?}, site = {key:?})`: port {port:?} \
+                                         has a single unnamed site; omit `site`"
+                                    ),
+                                );
+                                None
+                            } else {
+                                Some(Some(""))
+                            }
+                        }
+                        PortBody::Sites { sites, .. } => {
+                            if let Some(key) = site.as_deref() {
+                                if sites.iter().any(|s| s.key == key) {
+                                    Some(Some(key))
+                                } else {
+                                    let available: Vec<String> =
+                                        sites.iter().map(|s| format!("{:?}", s.key)).collect();
+                                    self.fail(
+                                        g.range,
+                                        format!(
+                                            "`continuable({port:?}, site = {key:?})` names unknown \
+                                             site {key:?} (available sites: {})",
+                                            available.join(", ")
+                                        ),
+                                    );
+                                    None
+                                }
+                            } else if sites.len() == 1 {
+                                Some(Some(sites[0].key.as_str()))
+                            } else {
+                                let available: Vec<String> =
+                                    sites.iter().map(|s| format!("{:?}", s.key)).collect();
+                                self.fail(
+                                    g.range,
+                                    format!(
+                                        "`continuable({port:?})` omits `site`, which is ambiguous \
+                                         because port {port:?} declares {} sites ({})",
+                                        sites.len(),
+                                        available.join(", ")
+                                    ),
+                                );
+                                None
+                            }
+                        }
+                        PortBody::Forward { .. } => {
+                            // Forwarded port site keys are resolved against placed child
+                            // interfaces during expansion.
+                            Some(site.as_deref())
+                        }
+                    };
+                    if let Some(resolved_key) = resolved_site {
+                        if let Some(&first) = continuable_sites.get(&(port.as_str(), resolved_key))
+                        {
+                            let site_desc = match resolved_key {
+                                Some("") | None => String::new(),
+                                Some(k) => format!(" site {k:?}"),
+                            };
+                            self.fail(
+                                g.range,
+                                format!(
+                                    "`guarantees` declares a second active `continuable` on port \
+                                     {port:?}{site_desc} (first at byte {}): each site accepts at \
+                                     most one active `continuable` guarantee",
+                                    first.start
+                                ),
+                            );
+                        } else {
+                            continuable_sites.insert((port.as_str(), resolved_key), g.range);
+                        }
+                    }
+                    if let Some(access) = along {
+                        if matches!(access.as_ref(), AccessExpr::Union { .. }) {
+                            self.fail(
+                                access.range(),
+                                "`continuable`'s `along` must name a single straight run, piece, \
+                                 or placed site, not `union(...)`",
+                            );
+                        } else {
+                            self.check_access_expr(port, access);
                         }
                     }
                 }

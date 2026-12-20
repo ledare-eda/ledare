@@ -88,7 +88,7 @@ use geometry::Transform;
 use ledare_literals::quoted;
 use physical_interface::{Region, transform_axis, transform_line_quarter_nm};
 use physical_interface_rust_proto::ledare::{
-    Axis, PhysicalInterface, SiteOrigin, WholeForwardRequirement, guarantee, requirement,
+    Axis, MatingEnd, PhysicalInterface, SiteOrigin, WholeForwardRequirement, guarantee, requirement,
 };
 use tech::{LeastRows, Tech};
 
@@ -212,6 +212,9 @@ pub struct Pin {
     /// Transformed designated-conductor orientation in parent coordinates when
     /// `Site.designated` is set.
     pub site_designated_orientation: Axis,
+    /// Transformed mating and continuation ends of `Site.designated` in parent
+    /// coordinates.
+    pub site_mating_ends: Vec<MatingEnd>,
     /// Direct schematic child `SiteOrigin`s carried by this placed site.
     pub site_origins: Vec<SiteOrigin>,
     /// True iff this pin was projected from a checked `PhysicalInterface`.
@@ -318,6 +321,16 @@ impl Side {
             port::Edge::LEFT => Some(Side::Left),
             port::Edge::RIGHT => Some(Side::Right),
             _ => None,
+        }
+    }
+
+    /// The circuit proto edge corresponding to this side.
+    fn to_edge(self) -> port::Edge {
+        match self {
+            Side::Top => port::Edge::TOP,
+            Side::Bottom => port::Edge::BOTTOM,
+            Side::Left => port::Edge::LEFT,
+            Side::Right => port::Edge::RIGHT,
         }
     }
 
@@ -962,6 +975,7 @@ struct OwnPin {
     site_orientation: Axis,
     site_designated_rect: Option<Rect>,
     site_designated_orientation: Axis,
+    site_mating_ends: Vec<MatingEnd>,
     site_origins: Vec<SiteOrigin>,
     checked_site: bool,
 }
@@ -1418,7 +1432,7 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
                     .straight_orientation
                     .as_known()
                     .unwrap_or(Axis::AXIS_UNSPECIFIED);
-                let (designated_rect, designated_orientation) =
+                let (designated_rect, designated_orientation, mating_ends) =
                     if let Some(des) = site.designated.as_option() {
                         if des.x0 >= des.x1 || des.y0 >= des.y1 {
                             return Err(format!(
@@ -1431,9 +1445,10 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
                         (
                             Some(Rect::new(des.x0, des.y0, des.x1, des.y1)),
                             des.orientation.as_known().unwrap_or(Axis::AXIS_UNSPECIFIED),
+                            des.mating_ends.clone(),
                         )
                     } else {
-                        (None, Axis::AXIS_UNSPECIFIED)
+                        (None, Axis::AXIS_UNSPECIFIED, Vec::new())
                     };
                 // Recover `Pin.scope` from the underlying drawn `geometry.pins`
                 // when every overlapping physical pin on `(port.name, site.layer)`
@@ -1482,6 +1497,7 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
                     site_orientation: orientation,
                     site_designated_rect: designated_rect,
                     site_designated_orientation: designated_orientation,
+                    site_mating_ends: mating_ends,
                     site_origins,
                     checked_site: true,
                 });
@@ -1546,6 +1562,7 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
                 site_orientation: Axis::AXIS_UNSPECIFIED,
                 site_designated_rect: None,
                 site_designated_orientation: Axis::AXIS_UNSPECIFIED,
+                site_mating_ends: Vec::new(),
                 site_origins: Vec::new(),
                 checked_site: false,
             });
@@ -1710,6 +1727,19 @@ impl Standing {
                     let site_designated_orientation =
                         transform_axis(p.site_designated_orientation, &transform)
                             .expect("valid placement rotation");
+                    let site_mating_ends = p
+                        .site_mating_ends
+                        .iter()
+                        .filter_map(|end| {
+                            let edge = end.side.as_known()?;
+                            let placed_side = Side::of(edge)?.placed(&transform);
+                            Some(MatingEnd {
+                                side: buffa::EnumValue::from(placed_side.to_edge()),
+                                continuable: end.continuable,
+                                ..Default::default()
+                            })
+                        })
+                        .collect();
                     Pin {
                         port: p.port.clone(),
                         shape: Shape::new(&p.shape.layer, rect, &p.shape.net),
@@ -1723,6 +1753,7 @@ impl Standing {
                         site_orientation,
                         site_designated_rect,
                         site_designated_orientation,
+                        site_mating_ends,
                         site_origins: p.site_origins.clone(),
                         checked_site: true,
                     }
@@ -1745,6 +1776,7 @@ impl Standing {
                         site_orientation: Axis::AXIS_UNSPECIFIED,
                         site_designated_rect: None,
                         site_designated_orientation: Axis::AXIS_UNSPECIFIED,
+                        site_mating_ends: Vec::new(),
                         site_origins: Vec::new(),
                         checked_site: false,
                     }

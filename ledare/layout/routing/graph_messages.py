@@ -566,7 +566,12 @@ def _node_message(node: Node) -> graph_pb2.Node:
         else:
             raise Unheld(f"pin {node.name}: native_area {node.native_area!r}")
         return graph_pb2.Node(
-            pin=graph_pb2.Pin(name=node.name, source=node.source, native_area=area)
+            pin=graph_pb2.Pin(
+                name=node.name,
+                source=node.source,
+                native_area=area,
+                continues=node.continues,
+            )
         )
     if isinstance(node, Junction):
         return graph_pb2.Node(
@@ -603,7 +608,7 @@ def _node_of(message: graph_pb2.Node, field: str) -> Node:
             raise ValueError(
                 f"{field}.pin.native_area: {_unspecified(pin.native_area)}"
             )
-        return Pin(pin.name, pin.source, _AREAS[pin.native_area])
+        return Pin(pin.name, pin.source, _AREAS[pin.native_area], pin.continues)
     if kind == "junction":
         junction = message.junction
         return Junction(junction.name, junction.layer, junction.reaching)

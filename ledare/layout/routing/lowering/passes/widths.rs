@@ -93,6 +93,7 @@ pub fn widths(
     nets: &HashMap<String, String>,
     pins: &Ordered<String, Shape>,
     drawn: &[Shape],
+    continued: &Ordered<String, Vec<String>>,
     tech: &Tech,
 ) -> Result<Sized, Error> {
     if graph.widths.is_empty() {
@@ -128,6 +129,16 @@ pub fn widths(
             )));
         }
         if s.width != 0 && s.width != w.nm {
+            if let Some(origins) = continued.get(&s.name) {
+                return Err(Error::Layout(format!(
+                    "{what}: {} is {} um wide by continuation of {}, not {} um: a net's wires \
+                     are one width",
+                    s.name,
+                    um(s.width),
+                    origins.join(" and "),
+                    um(w.nm)
+                )));
+            }
             return Err(Error::Layout(format!(
                 "{what}: {} is {} um wide by its own width, not {} um: a net's wires are one width",
                 s.name,
