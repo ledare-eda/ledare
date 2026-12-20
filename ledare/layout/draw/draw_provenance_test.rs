@@ -5250,3 +5250,235 @@ fn private_subcell_flattening_preserves_unattributed_copied_pin_with_overlapping
         "bound authored site must match merged extraction point with 0 nm discrepancy"
     );
 }
+
+#[test]
+fn private_subcell_flattening_does_not_leak_boundary_extraction_points_across_adjacent_sites() {
+    use buffa::MessageField;
+    use cell_rust_proto::ledare::Library;
+    use physical_interface::drawing_bindings::merge_drawing_bindings;
+    use physical_interface_rust_proto::ledare::{
+        DrawingBindings, ExtractionPoint, FlattenedSubcell, ForwardedCopy, InterfaceIdentity,
+        SiteBacking,
+    };
+
+    // Two adjacent named sites sharing the horizontal boundary y = 2000 on one
+    // forwarded pin: `south` = [3915, 4195] x [40, 2000] (midpoint (4055, 1020))
+    // and `north` = [3915, 4195] x [2000, 2001] (1 nm tall, extraction point
+    // (4055, 2000) lies on the shared boundary y = 2000).
+    let full_pin = Rect::new(3915, 40, 4195, 3645);
+    let south_rect = Rect::new(3915, 40, 4195, 2000);
+    let north_rect = Rect::new(3915, 2000, 4195, 2001);
+    let south_reg = Region::from_rects([south_rect]).unwrap();
+    let north_reg = Region::from_rects([north_rect]).unwrap();
+    let proto_r = |r: Rect| {
+        MessageField::some(ProtoRect {
+            x0: r.x0,
+            y0: r.y0,
+            x1: r.x1,
+            y1: r.y1,
+            ..Default::default()
+        })
+    };
+
+    // Private `inner` holds both forwarded slices on pin 0 (`X1.vss` `south`
+    // and `north`), each with exactly one extraction point.
+    let inner_bindings = DrawingBindings {
+        format_version: FORMAT_VERSION,
+        identity: MessageField::some(InterfaceIdentity {
+            top_cell: "inner_adj".to_string(),
+            pdk: "gf180mcuD".to_string(),
+            ..Default::default()
+        }),
+        forwarded_copies: vec![
+            ForwardedCopy {
+                scope: "X1".to_string(),
+                instance: "X1".to_string(),
+                child_port: "vss".to_string(),
+                child_site_key: "north".to_string(),
+                parent_port: "vss".to_string(),
+                parent_site_key: String::new(),
+                layer: "m3".to_string(),
+                rect: proto_r(north_rect),
+                region: MessageField::some(north_reg.to_proto()),
+                pin_index: 0,
+                ..Default::default()
+            },
+            ForwardedCopy {
+                scope: "X1".to_string(),
+                instance: "X1".to_string(),
+                child_port: "vss".to_string(),
+                child_site_key: "south".to_string(),
+                parent_port: "vss".to_string(),
+                parent_site_key: String::new(),
+                layer: "m3".to_string(),
+                rect: proto_r(south_rect),
+                region: MessageField::some(south_reg.to_proto()),
+                pin_index: 0,
+                ..Default::default()
+            },
+        ],
+        site_backings: vec![
+            SiteBacking {
+                port: "vss".to_string(),
+                site_key: "north".to_string(),
+                pin_indices: vec![0],
+                layer: "m3".to_string(),
+                region: MessageField::some(north_reg.to_proto()),
+                extraction_points: vec![ExtractionPoint {
+                    layer: "m3".to_string(),
+                    x_nm: 4055,
+                    y_nm: 2000,
+                    weight: 1.0,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            SiteBacking {
+                port: "vss".to_string(),
+                site_key: "south".to_string(),
+                pin_indices: vec![0],
+                layer: "m3".to_string(),
+                region: MessageField::some(south_reg.to_proto()),
+                extraction_points: vec![ExtractionPoint {
+                    layer: "m3".to_string(),
+                    x_nm: 4055,
+                    y_nm: 1020,
+                    weight: 1.0,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    // Flatten `inner` both unmirrored and mirrored horizontally (matching
+    // `paired_wrapped`'s (-3810, 160, 180, mirror=true) placement).
+    let cases = [
+        (
+            "identity_shift",
+            Transform::checked(0, 160, 0, false).unwrap(),
+            (4055, 2160),
+            (4055, 1180),
+        ),
+        (
+            "mirrored",
+            Transform::checked(-3810, 160, 180, true).unwrap(),
+            (-7865, 2160),
+            (-7865, 1180),
+        ),
+    ];
+
+    for (case_name, tf, expected_north, expected_south) in cases {
+        let moved_pin = tf.rect(&full_pin);
+        let top_geom = Geometry {
+            shapes: vec![make_shape(
+                "m3",
+                "vss",
+                moved_pin.x0,
+                moved_pin.y0,
+                moved_pin.x1,
+                moved_pin.y1,
+                "X1",
+            )],
+            pins: vec![make_pin(
+                "m3",
+                "vss",
+                moved_pin.x0,
+                moved_pin.y0,
+                moved_pin.x1,
+                moved_pin.y1,
+                "X1",
+            )],
+            ..Default::default()
+        };
+        let top_lib = Library {
+            top: "top_adj".to_string(),
+            pdk: "gf180mcuD".to_string(),
+            cells: vec![Cell {
+                name: "top_adj".to_string(),
+                body: Some(cell::Body::Geometry(Box::new(top_geom.clone()))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let top_bytes = top_lib.encode_to_vec();
+        let top_tree = Tree::of(top_lib, top_bytes).expect("top tree");
+        let top_local = DrawingBindings {
+            format_version: FORMAT_VERSION,
+            identity: MessageField::some(InterfaceIdentity {
+                top_cell: "top_adj".to_string(),
+                pdk: "gf180mcuD".to_string(),
+                ..Default::default()
+            }),
+            forwarded_copies: vec![ForwardedCopy {
+                scope: "X1".to_string(),
+                instance: "inner".to_string(),
+                child_port: "vss".to_string(),
+                child_site_key: String::new(),
+                parent_port: "vss".to_string(),
+                parent_site_key: String::new(),
+                layer: "m3".to_string(),
+                rect: proto_r(moved_pin),
+                region: MessageField::some(Region::from_rects([moved_pin]).unwrap().to_proto()),
+                pin_index: 0,
+                child_pin_index: Some(0),
+                ..Default::default()
+            }],
+            flattened_subcells: vec![FlattenedSubcell {
+                instance: "inner".to_string(),
+                subcell_name: "inner_adj".to_string(),
+                x: tf.x,
+                y: tf.y,
+                rotation: tf.rotation,
+                mirror: tf.mirror,
+                shape_offset: 0,
+                shape_count: 1,
+                block_instances: vec!["X1".to_string()],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+
+        let merged = merge_drawing_bindings(&top_local, &top_geom, &|depth, name| {
+            assert_eq!(depth, 0);
+            assert_eq!(name, "inner_adj");
+            Ok(inner_bindings.clone())
+        })
+        .expect("merge adjacent sites");
+        validate_drawing_bindings(&merged, &top_tree).expect("merged validates");
+
+        let north_sb = merged
+            .site_backings
+            .iter()
+            .find(|sb| sb.port == "vss" && sb.site_key == "north")
+            .expect("north site backing");
+        let south_sb = merged
+            .site_backings
+            .iter()
+            .find(|sb| sb.port == "vss" && sb.site_key == "south")
+            .expect("south site backing");
+
+        let north_pts: Vec<(i64, i64)> = north_sb
+            .extraction_points
+            .iter()
+            .map(|ep| (ep.x_nm, ep.y_nm))
+            .collect();
+        let south_pts: Vec<(i64, i64)> = south_sb
+            .extraction_points
+            .iter()
+            .map(|ep| (ep.x_nm, ep.y_nm))
+            .collect();
+
+        assert_eq!(
+            north_pts,
+            vec![expected_north],
+            "{case_name}: north must keep only its own extraction point"
+        );
+        assert_eq!(
+            south_pts,
+            vec![expected_south],
+            "{case_name}: south must not absorb north's boundary extraction point"
+        );
+    }
+}
