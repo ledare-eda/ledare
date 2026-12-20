@@ -11838,3 +11838,86 @@ fn transitive_align_lines_through_non_rail_anchor_merges_aligned_rail_station() 
         "transitively aligned rails g1 and g2 must share one station via: {vias:?}"
     );
 }
+
+#[test]
+fn align_lines_resolves_row_handle_landmark_of_and_refuses_multi_instance_row() {
+    let pool = Arc::new(DescriptorPool::decode(&runfile("EXPANSION_TEST_DESCRIPTORS")).unwrap());
+    let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
+    let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
+    let circuit = runfile("FIXTURE_CIRCUIT");
+    let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers)
+        .unwrap()
+        .without_port_pin_check();
+    let pdk = Pdk::new("gf180mcuD");
+    let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).unwrap();
+
+    let declare =
+        |doc: &str| -> Result<placement_rust_proto::ledare::rows::Declarations, Vec<String>> {
+            let messages = |found: Vec<stick_frontend::Diagnostic>| {
+                found.into_iter().map(|d| d.message).collect()
+            };
+            let document = read(doc, &schema).map_err(messages)?;
+            let parameters = DynamicMessage::new_by_name(pool.clone(), MESSAGE).unwrap();
+            let values = evaluate(&document, &parameters, pdk.clone()).map_err(messages)?;
+            let sw = switches(&document, &parameters, pdk.clone());
+            let variant = resolve(&document, &sw, &values, &facts).map_err(messages)?;
+            crate::declarations(&variant, "test.stk", doc).map_err(messages)
+        };
+
+    // Row-handle `landmark_of(r_left, "mid")` resolves to singleton instance "XS",
+    // matching `landmark_of("XS", "mid")` in transitive `align_lines`.
+    let singleton_doc = r#"layout(
+    frames = [
+        frame(
+            columns = [left_end(r_left), right_end(r_left)],
+            rows = [r_left := cells("XS")],
+        ),
+        frame(
+            columns = [left_end(r_right), right_end(r_right)],
+            rows = [r_right := cells("XU")],
+        ),
+        frame(
+            columns = [left_end(r_mid), right_end(r_mid)],
+            rows = [r_mid := rail("vss")],
+        ),
+    ],
+    statements = [
+        align_lines(landmark_of(r_left, "mid"), landmark_of(r_right, "mid")),
+        align_lines(landmark_of("XS", "mid"), midline(r_mid)),
+    ],
+)
+"#;
+    let decls = declare(singleton_doc)
+        .unwrap_or_else(|e| panic!("singleton row-handle landmark_of must resolve: {e:?}"));
+    assert_eq!(decls.align_links.len(), 2);
+    let link_right = decls
+        .align_links
+        .iter()
+        .find(|l| l.frame == 1)
+        .expect("link for frame 1");
+    assert_eq!(link_right.anchor.as_option().unwrap().instance, "XU");
+    assert_eq!(link_right.ref_anchor.as_option().unwrap().instance, "XS");
+
+    // Multi-instance row handle in `align_lines` is refused clearly.
+    let multi_doc = r#"layout(
+    frames = [
+        frame(
+            columns = [left_end(pair), right_end(pair)],
+            rows = [pair := cells("XS | XU")],
+        ),
+        frame(
+            columns = [left_end(r_mid), right_end(r_mid)],
+            rows = [r_mid := rail("vss")],
+        ),
+    ],
+    statements = [
+        align_lines(landmark_of(pair, "mid"), midline(r_mid)),
+    ],
+)
+"#;
+    let errs = declare(multi_doc).expect_err("multi-instance row handle must be refused");
+    assert!(
+        errs.iter().any(|e| e.contains("places multiple instances")),
+        "expected multi-instance refusal, got: {errs:?}"
+    );
+}

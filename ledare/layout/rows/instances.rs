@@ -2982,6 +2982,22 @@ fn meeting(tech: &Tech, rows: &[Named<'_>], a: usize, b: usize, meet: &Meet) -> 
     let mut twice: Option<i128> = None;
     for (x, y) in theirs.iter().zip(&ours) {
         let (p, q) = (rows[a].drawn.pin(*x), rows[b].drawn.pin(*y));
+        for (pin, inst, net) in [
+            (p, &rows[a].drawn.cells[x.cell].instance, &meet.a.net),
+            (q, &rows[b].drawn.cells[y.cell].instance, &meet.b.net),
+        ] {
+            if pin.site_region.as_ref().is_some_and(|r| !r.is_rectangle()) {
+                let site_desc = if pin.site_key.is_empty() {
+                    String::new()
+                } else {
+                    format!(" site {}", quoted(&pin.site_key))
+                };
+                return Err(refused(format!(
+                    "{inst}'s{site_desc} pin of {net} is nonrectangular: `meet` requires \
+                     rectangular access sites",
+                )));
+            }
+        }
         if p.shape.layer != q.shape.layer {
             return Err(refused(format!(
                 "{}'s pin of {} is on {} and {}'s on {}: pins join by touching on one layer",

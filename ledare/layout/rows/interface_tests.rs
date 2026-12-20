@@ -1879,3 +1879,222 @@ fn align_site_rejects_omitted_key_for_sole_named_site() {
         .rect;
     assert_eq!(r0_rect.y0 + r0_rect.y1, xb_site_rect.y0 + xb_site_rect.y1);
 }
+
+#[test]
+fn meet_refuses_nonrectangular_selected_site_and_allows_rectangular_sibling() {
+    let t = tech("gf180mcuD");
+    let outline = Rect::new(0, 0, 3200, 1200);
+    // Upper cell: U-shaped `arms` site across x=0..500 and x=2700..3200 (bridge at y=600..1200)
+    // plus a rectangular optional `center` site at x=1300..1900, y=0..400.
+    let lib_upper = make_child_cell(
+        "upper_u",
+        "gf180mcuD",
+        outline,
+        &[
+            ("vss", "m1", Rect::new(0, 0, 500, 1200)),
+            ("vss", "m1", Rect::new(500, 600, 2700, 1200)),
+            ("vss", "m1", Rect::new(2700, 0, 3200, 1200)),
+            ("vss", "m1", Rect::new(1300, 0, 1900, 400)),
+        ],
+    );
+    // Lower cell: rectangular `feed` site at x=1300..1900 touching the top edge (y=800..1200).
+    let lib_lower = make_child_cell(
+        "lower_feed",
+        "gf180mcuD",
+        outline,
+        &[("vss", "m1", Rect::new(1300, 800, 1900, 1200))],
+    );
+    let u_region = Region::from_rects([
+        Rect::new(0, 0, 500, 1200),
+        Rect::new(500, 600, 2700, 1200),
+        Rect::new(2700, 0, 3200, 1200),
+    ])
+    .expect("valid U-shaped region");
+    let iface_upper = make_checked_interface(
+        "upper_u",
+        "gf180mcuD",
+        outline,
+        vec![InterfacePort {
+            name: "vss".into(),
+            single_unnamed_site: false,
+            sites: vec![
+                Site {
+                    key: "arms".into(),
+                    layer: "m1".into(),
+                    region: MessageField::some(u_region.to_proto()),
+                    straight_orientation: EnumValue::from(Axis::AXIS_UNSPECIFIED),
+                    optional_site: false,
+                    ..Default::default()
+                },
+                rect_site(
+                    "center",
+                    "m1",
+                    Rect::new(1300, 0, 1900, 400),
+                    Axis::AXIS_VERTICAL,
+                    true,
+                ),
+            ],
+            ..Default::default()
+        }],
+        vec![],
+    );
+    let iface_lower = make_checked_interface(
+        "lower_feed",
+        "gf180mcuD",
+        outline,
+        vec![InterfacePort {
+            name: "vss".into(),
+            single_unnamed_site: true,
+            sites: vec![rect_site(
+                "",
+                "m1",
+                Rect::new(1300, 800, 1900, 1200),
+                Axis::AXIS_VERTICAL,
+                false,
+            )],
+            ..Default::default()
+        }],
+        vec![],
+    );
+
+    let mut modules = BTreeMap::new();
+    for n in ["upper_u", "lower_feed"] {
+        modules.insert(
+            n.into(),
+            Module {
+                name: n.into(),
+                ports: vec![Port {
+                    name: "vss".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        );
+    }
+    let mut instances_map = BTreeMap::new();
+    instances_map.insert(
+        "XU".into(),
+        Instance {
+            name: "XU".into(),
+            module: "upper_u".into(),
+            connections: vec![Connection {
+                port: "vss".into(),
+                net: "vss".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    instances_map.insert(
+        "XL".into(),
+        Instance {
+            name: "XL".into(),
+            module: "lower_feed".into(),
+            connections: vec![Connection {
+                port: "vss".into(),
+                net: "vss".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let mut cells_map = BTreeMap::new();
+    cells_map.insert("upper_u".into(), lib_upper);
+    cells_map.insert("lower_feed".into(), lib_lower);
+    let mut iface_map = BTreeMap::new();
+    iface_map.insert("XU".into(), iface_upper);
+    iface_map.insert("XL".into(), iface_lower);
+    let empty_devices = Devices::default();
+    let grounds: Grounds = ["vss".to_string()].into_iter().collect();
+    let empty_res = BTreeMap::new();
+    let empty_cap = BTreeMap::new();
+    let empty_dio = BTreeMap::new();
+    let empty_diff = BTreeSet::new();
+    let empty_sub = BTreeMap::new();
+    let empty_matched = BTreeSet::new();
+    let empty_untaken = BTreeMap::new();
+    let empty_uncontacted = crate::uncontacted::Circuit::default();
+    let empty_units = BTreeMap::new();
+
+    let given = Given {
+        tech: &t,
+        least: LeastRows::default(),
+        devices: &empty_devices,
+        grounds: &grounds,
+        resistors: &empty_res,
+        capacitors: &empty_cap,
+        diodes: &empty_dio,
+        children: Children {
+            instances: &instances_map,
+            cells: &cells_map,
+            differing: &empty_diff,
+            modules: &modules,
+            subcells: &empty_sub,
+            child_interfaces: Some(&iface_map),
+        },
+        matched: &empty_matched,
+        current: &[],
+        single: &[],
+        single_at: &[],
+        untaken: &empty_untaken,
+        uncontacted: &empty_uncontacted,
+        script: false,
+        rows: (0, 0),
+        fill_groups: &[],
+        units: &empty_units,
+    };
+    let rows = vec![
+        Native::Instances(Instances {
+            left: vec!["XU".into()],
+            right: None,
+            name: "r_up".into(),
+            mirrored: Default::default(),
+            turned: Default::default(),
+            source: None,
+        }),
+        Native::Instances(Instances {
+            left: vec!["XL".into()],
+            right: None,
+            name: "r_lo".into(),
+            mirrored: Default::default(),
+            turned: Default::default(),
+            source: None,
+        }),
+    ];
+    let run_meet = |only_site: &str| {
+        let meet = crate::declarations::Meet {
+            a: crate::declarations::Pins {
+                row: "r_up".into(),
+                half: crate::declarations::Half::Whole,
+                net: "vss".into(),
+                filter: Some(PinFilter::OnlySites(vec![only_site.into()])),
+            },
+            b: crate::declarations::Pins {
+                row: "r_lo".into(),
+                half: crate::declarations::Half::Whole,
+                net: "vss".into(),
+                filter: None,
+            },
+            source: None,
+        };
+        crate::native::place(
+            &given,
+            &rows,
+            &[StatedGap::Nm(0)],
+            None,
+            &[],
+            &[meet],
+            &[],
+            &[],
+        )
+    };
+
+    let err = run_meet("arms").expect_err("nonrectangular U-shaped site in meet must fail");
+    let msg = format!("{err:?}");
+    assert!(
+        msg.contains("nonrectangular") && msg.contains("arms"),
+        "expected nonrectangular meet refusal naming 'arms', got: {msg}"
+    );
+    run_meet("center")
+        .unwrap_or_else(|e| panic!("rectangular sibling site 'center' must pass: {e:?}"));
+}

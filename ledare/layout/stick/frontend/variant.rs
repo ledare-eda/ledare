@@ -772,7 +772,6 @@ impl Variant {
                 Rail(Id),
                 AxisRow(Id),
                 LandmarkOfInstance(String, String),
-                LandmarkOfRow(Id, String),
                 Site(String, String, String),
                 Midpoint(AlignSourceKey, AlignSourceKey),
             }
@@ -875,10 +874,25 @@ impl Variant {
                             instance_frame(inst)?,
                             AlignAnchorKey::LandmarkOfInstance(inst.clone(), name.clone()),
                         )),
-                        LandmarkTarget::Row(row_id, _) => Some((
-                            self.thing(*row_id).frame?,
-                            AlignAnchorKey::LandmarkOfRow(*row_id, name.clone()),
-                        )),
+                        LandmarkTarget::Row(row_id, _) => {
+                            let thing = self.thing(*row_id);
+                            let Def::Cells(cells) = &thing.def else {
+                                return None;
+                            };
+                            let inst = if let Some(subcell) = &cells.subcell {
+                                subcell.clone()
+                            } else {
+                                let placed = cells.pattern.half(None);
+                                match placed.as_slice() {
+                                    [only] => (*only).to_string(),
+                                    _ => return None,
+                                }
+                            };
+                            Some((
+                                thing.frame?,
+                                AlignAnchorKey::LandmarkOfInstance(inst, name.clone()),
+                            ))
+                        }
                     },
                     LineExpr::Landmark { .. } => None,
                 }

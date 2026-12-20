@@ -1409,12 +1409,57 @@ impl Expansion<'_> {
                         );
                         return None;
                     };
+                    let Def::Cells(cells) = &variant.thing(*row_id).def else {
+                        self.fail(
+                            *range,
+                            format!(
+                                "`landmark_of` row {} in `align_lines` is not a row of cells",
+                                variant.name(*row_id)
+                            ),
+                        );
+                        return None;
+                    };
+                    let instance = if let Some(subcell) = &cells.subcell {
+                        subcell.clone()
+                    } else {
+                        let placed = cells.pattern.half(None);
+                        match placed.as_slice() {
+                            [only] => (*only).to_string(),
+                            [] => {
+                                self.fail(
+                                    *range,
+                                    format!(
+                                        "`landmark_of` row {} in `align_lines` places no instance",
+                                        variant.name(*row_id)
+                                    ),
+                                );
+                                return None;
+                            }
+                            _ => {
+                                self.fail(
+                                    *range,
+                                    format!(
+                                        "`landmark_of` row {} in `align_lines` places multiple \
+                                         instances ({}): pass the specific instance name string to \
+                                         `landmark_of`",
+                                        variant.name(*row_id),
+                                        placed
+                                            .iter()
+                                            .map(|s| s.as_str())
+                                            .collect::<Vec<_>>()
+                                            .join(", "),
+                                    ),
+                                );
+                                return None;
+                            }
+                        }
+                    };
                     Some((
                         f,
                         message::AlignAnchor {
                             kind: message::align_anchor::Kind::LANDMARK.into(),
                             row: self.label(*row_id),
-                            instance: String::new(),
+                            instance,
                             landmark: name.clone(),
                             ..Default::default()
                         },
