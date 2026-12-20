@@ -1520,18 +1520,6 @@ impl Expansion<'_> {
                     );
                     return None;
                 }
-                if aa.row != ab.row {
-                    self.fail(
-                        *range,
-                        format!(
-                            "`align_lines` cannot align a `midline` between two different rows \
-                             ({:?} and {:?}) separated by a placement gap: both sources must be \
-                             fixed on one row",
-                            aa.row, ab.row
-                        ),
-                    );
-                    return None;
-                }
                 let row = aa.row.clone();
                 Some((
                     fa,

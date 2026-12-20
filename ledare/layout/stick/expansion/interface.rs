@@ -5,7 +5,7 @@
 //! statements into `Expanded.authored_interface`, `Expanded.bound_lines`, and
 //! `Graph.exports`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::{EnumValue, MessageField};
 use expansion_rust_proto::ledare::stick::{
@@ -44,7 +44,111 @@ fn coord_to_line_axis(coord: LineCoord) -> LineAxis {
     }
 }
 
+/// Tracks physical sources already exported for one port so repeated or
+/// overlapping `union(...)` operands and sites are rejected instead of
+/// emitting duplicate `Graph.exports` polygons.
+#[derive(Default)]
+struct PortExportTracker {
+    segments: BTreeMap<String, String>,
+    rails: BTreeMap<String, String>,
+    pin_nodes: BTreeMap<String, String>,
+    child_sites: BTreeMap<String, String>,
+}
+
+impl PortExportTracker {
+    fn claim_segments(
+        &mut self,
+        port_name: &str,
+        desc: &str,
+        segs: &[String],
+    ) -> Result<(), String> {
+        for seg in segs {
+            if let Some(first) = self.segments.get(seg) {
+                return Err(format!(
+                    "port {port_name:?} exports segment `{seg}` more than once ({desc} overlaps \
+                     earlier {first})"
+                ));
+            }
+        }
+        for seg in segs {
+            self.segments.insert(seg.clone(), desc.to_string());
+        }
+        Ok(())
+    }
+}
+
 impl<'a> Expander<'a> {
+    /// Map each segment name in `self.graph` to the ordered list of segments in
+    /// its straight run, combining precomputed conductor runs and graph chaining.
+    fn authored_straight_run_members(&self) -> BTreeMap<String, Vec<String>> {
+        let mut members: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        let mut add_run = |names: Vec<String>| {
+            if names.is_empty() {
+                return;
+            }
+            for name in &names {
+                let entry = members.entry(name.clone()).or_default();
+                for other in &names {
+                    if !entry.contains(other) {
+                        entry.push(other.clone());
+                    }
+                }
+            }
+        };
+        for made in self.wires_made.values() {
+            for r in &made.runs {
+                add_run(r.iter().map(|&k| made.pieces[k].0.clone()).collect());
+            }
+        }
+        for col in self.columns_made.values() {
+            for r in &col.runs {
+                add_run(r.iter().map(|&k| col.pieces[k].0.clone()).collect());
+            }
+        }
+        for strap in self.labelled_straps.values() {
+            if let StrapExpanded::Beside { made, .. } = strap {
+                for r in &made.runs {
+                    add_run(r.iter().map(|&k| made.pieces[k].0.clone()).collect());
+                }
+            }
+        }
+        for rail in self.rails_made.values() {
+            for pieces in rail.beyond_pieces.values() {
+                add_run(pieces.iter().map(|(p, _)| p.clone()).collect());
+            }
+        }
+        let mut alias: BTreeMap<String, String> = BTreeMap::new();
+        for n in &self.graph.nodes {
+            let (name, point) = match &n.kind {
+                Some(graph_rust_proto::ledare::routing::node::Kind::Via(v)) => (
+                    v.name.clone(),
+                    v.at.clone()
+                        .filter(|at| !at.is_empty())
+                        .unwrap_or_else(|| v.name.clone()),
+                ),
+                Some(graph_rust_proto::ledare::routing::node::Kind::Pin(p)) => {
+                    (p.name.clone(), p.name.clone())
+                }
+                Some(graph_rust_proto::ledare::routing::node::Kind::Junction(j)) => {
+                    (j.name.clone(), j.name.clone())
+                }
+                Some(graph_rust_proto::ledare::routing::node::Kind::Boundary(b)) => {
+                    (b.name.clone(), b.name.clone())
+                }
+                None => continue,
+            };
+            alias.insert(name, point);
+        }
+        if let Ok(runs) = straight_runs::chained(&self.graph.segments, |name| {
+            alias.get(name).map(String::as_str)
+        }) {
+            for run in runs {
+                add_run(run.iter().map(|s| s.name.clone()).collect());
+            }
+        }
+        members
+    }
+
     /// Expands `variant.interface` (when authored) and any local `line_at(...)`
     /// statements into `self.authored_interface`, `self.bound_lines`,
     /// `self.graph.exports`, and `written_abut`.
@@ -76,8 +180,9 @@ impl<'a> Expander<'a> {
         };
 
         if let Some(iface) = iface {
+            let run_members = self.authored_straight_run_members();
             for port in &iface.ports {
-                if let Some(ap) = self.expand_authored_port(port) {
+                if let Some(ap) = self.expand_authored_port(port, &run_members) {
                     authored.ports.push(ap);
                 }
             }
@@ -124,12 +229,17 @@ impl<'a> Expander<'a> {
         self.authored_interface = Some(authored);
     }
 
-    fn expand_authored_port(&mut self, port: &PortDecl) -> Option<AuthoredPort> {
+    fn expand_authored_port(
+        &mut self,
+        port: &PortDecl,
+        run_members: &BTreeMap<String, Vec<String>>,
+    ) -> Option<AuthoredPort> {
         let mut sites = Vec::new();
+        let mut tracker = PortExportTracker::default();
         let named_sites = match &port.body {
             PortBody::Single(access) => {
                 let mut leaves = Vec::new();
-                self.expand_access_expr(&port.name, access, &mut leaves);
+                self.expand_access_expr(&port.name, access, run_members, &mut tracker, &mut leaves);
                 sites.push(AuthoredSite {
                     key: String::new(),
                     optional_site: false,
@@ -145,7 +255,13 @@ impl<'a> Expander<'a> {
             } => {
                 for site in decl_sites {
                     let mut leaves = Vec::new();
-                    self.expand_access_expr(&port.name, &site.access, &mut leaves);
+                    self.expand_access_expr(
+                        &port.name,
+                        &site.access,
+                        run_members,
+                        &mut tracker,
+                        &mut leaves,
+                    );
                     sites.push(AuthoredSite {
                         key: site.key.clone(),
                         optional_site: site.optional,
@@ -174,22 +290,32 @@ impl<'a> Expander<'a> {
         &mut self,
         port_name: &str,
         expr: &AccessExpr,
+        run_members: &BTreeMap<String, Vec<String>>,
+        tracker: &mut PortExportTracker,
         out: &mut Vec<AuthoredAccessLeaf>,
     ) {
         match expr {
             AccessExpr::Union { items, .. } => {
                 for item in items {
-                    self.expand_access_expr(port_name, item, out);
+                    self.expand_access_expr(port_name, item, run_members, tracker, out);
                 }
             }
             AccessExpr::Run { id, range } => {
-                self.expand_access_whole_run(port_name, *id, *range, out);
+                self.expand_access_whole_run(port_name, *id, *range, tracker, out);
             }
             AccessExpr::EdgePart { run, edge, range } => {
-                self.expand_access_edge_part(port_name, *run, *edge, *range, out);
+                self.expand_access_edge_part(port_name, *run, *edge, *range, tracker, out);
             }
             AccessExpr::RunAtEnd { run, edge, range } => {
-                self.expand_access_run_at_end(port_name, *run, *edge, *range, out);
+                self.expand_access_run_at_end(
+                    port_name,
+                    *run,
+                    *edge,
+                    *range,
+                    run_members,
+                    tracker,
+                    out,
+                );
             }
             AccessExpr::BetweenJoins {
                 run,
@@ -197,10 +323,12 @@ impl<'a> Expander<'a> {
                 last,
                 range,
             } => {
-                self.expand_access_between_joins(port_name, *run, first, last, *range, out);
+                self.expand_access_between_joins(
+                    port_name, *run, first, last, *range, tracker, out,
+                );
             }
             AccessExpr::Site { pin, range } => {
-                if let Some(leaf) = self.expand_access_site(port_name, pin, *range) {
+                if let Some(leaf) = self.expand_access_site(port_name, pin, *range, tracker) {
                     out.push(leaf);
                 }
             }
@@ -245,13 +373,25 @@ impl<'a> Expander<'a> {
                     );
                     return;
                 }
+                let label = format!(
+                    "contact_set({}, {:?})",
+                    self.variant.name(set.of.band),
+                    set.net
+                );
+                if let Some(first) = tracker.child_sites.get(&c.name) {
+                    self.fail(
+                        set.range,
+                        format!(
+                            "port {port_name:?} exports child site {label} more than once \
+                             (overlaps earlier {first})"
+                        ),
+                    );
+                    return;
+                }
+                tracker.child_sites.insert(c.name.clone(), label.clone());
                 let row_name = self.label(self.lines.band(set.of.band));
                 out.push(AuthoredAccessLeaf {
-                    label: format!(
-                        "contact_set({}, {:?})",
-                        self.variant.name(set.of.band),
-                        set.net
-                    ),
+                    label,
                     start: set.range.start,
                     end: set.range.end,
                     kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
@@ -275,6 +415,7 @@ impl<'a> Expander<'a> {
         port_name: &str,
         id: Id,
         range: Span,
+        tracker: &mut PortExportTracker,
         out: &mut Vec<AuthoredAccessLeaf>,
     ) {
         let who = self.variant.name(id);
@@ -299,6 +440,15 @@ impl<'a> Expander<'a> {
                         range,
                         format!("{who} has no segments to export for port {port_name:?}"),
                     );
+                    return;
+                }
+                let covered: Vec<String> = made
+                    .runs
+                    .iter()
+                    .flat_map(|r| r.iter().map(|&k| made.pieces[k].0.clone()))
+                    .collect();
+                if let Err(msg) = tracker.claim_segments(port_name, &who, &covered) {
+                    self.fail(range, msg);
                     return;
                 }
                 for rep in &run_reps {
@@ -341,6 +491,15 @@ impl<'a> Expander<'a> {
                     );
                     return;
                 }
+                let covered: Vec<String> = col
+                    .runs
+                    .iter()
+                    .flat_map(|r| r.iter().map(|&k| col.pieces[k].0.clone()))
+                    .collect();
+                if let Err(msg) = tracker.claim_segments(port_name, &who, &covered) {
+                    self.fail(range, msg);
+                    return;
+                }
                 for rep in &run_reps {
                     self.export(port_name, rep, true);
                 }
@@ -370,10 +529,19 @@ impl<'a> Expander<'a> {
                 let row_name = rail_made.row_name.clone();
                 let source_contact = rail_made.source_contact.clone();
                 let pins = rail_made.pins.clone();
-                let edges = rail_made.edges.clone();
                 let beyond_pieces = rail_made.beyond_pieces.clone();
                 let ends = rail_made.ends.clone();
 
+                if let Some(first) = tracker.rails.get(&row_name) {
+                    self.fail(
+                        range,
+                        format!(
+                            "port {port_name:?} exports {who} more than once (overlaps earlier \
+                             {first})"
+                        ),
+                    );
+                    return;
+                }
                 let mut extra_segments: Vec<String> = Vec::new();
                 for edge in [Edge::Left, Edge::Right] {
                     if let Some(pieces) = beyond_pieces.get(&edge) {
@@ -382,36 +550,36 @@ impl<'a> Expander<'a> {
                         }
                     }
                 }
-                // Mirror legacy `Pin::Whole` rail export so lowering creates
-                // physical pins and preserves pad/edge-to-edge semantics.
-                let both = [Edge::Left, Edge::Right].map(|e| edges.iter().any(|(at, ..)| *at == e));
-                if both == [true, true] {
-                    let mut left: Vec<String> = beyond_pieces
+                if let Err(msg) = tracker.claim_segments(port_name, &who, &extra_segments) {
+                    self.fail(range, msg);
+                    return;
+                }
+                tracker.rails.insert(row_name.clone(), who.clone());
+
+                // Export the rail body together with all continuing extensions as
+                // one physical pin rectangle matching `AuthoredRail`.
+                let mut left: Vec<String> = beyond_pieces
+                    .get(&Edge::Left)
+                    .map(|m| m.iter().map(|(p, _)| p.clone()).collect())
+                    .unwrap_or_default();
+                let right: Vec<String> = beyond_pieces
+                    .get(&Edge::Right)
+                    .map(|m| m.iter().map(|(p, _)| p.clone()).collect())
+                    .unwrap_or_default();
+                left.reverse();
+                if !left.is_empty() || !right.is_empty() {
+                    let rail_pin = ends
                         .get(&Edge::Left)
-                        .map(|m| m.iter().map(|(p, _)| p.clone()).collect())
-                        .unwrap_or_default();
-                    let right: Vec<String> = beyond_pieces
-                        .get(&Edge::Right)
-                        .map(|m| m.iter().map(|(p, _)| p.clone()).collect())
-                        .unwrap_or_default();
-                    left.reverse();
-                    if !left.is_empty() {
-                        let first = left.remove(0);
-                        let parts: Vec<String> = left
-                            .into_iter()
-                            .chain(ends.get(&Edge::Left).cloned())
-                            .chain(right)
-                            .collect();
-                        self.export_parts(port_name, &first, parts);
+                        .or_else(|| ends.get(&Edge::Right))
+                        .or_else(|| pins.first())
+                        .cloned();
+                    let mut members: Vec<String> = left;
+                    if let Some(pin) = rail_pin {
+                        members.push(pin);
                     }
-                } else if !edges.is_empty() {
-                    for (_, p, run) in &edges {
-                        self.export(port_name, p, *run);
-                    }
-                    // Also export the rail body if no pin covers it.
-                    if let Some(pin) = pins.first() {
-                        self.export(port_name, pin, false);
-                    }
+                    members.extend(right);
+                    let first = members.remove(0);
+                    self.export_parts(port_name, &first, members);
                 } else if let Some(pin) = pins.first() {
                     self.export(port_name, pin, false);
                 } else {
@@ -455,6 +623,15 @@ impl<'a> Expander<'a> {
                             );
                             return;
                         }
+                        let covered: Vec<String> = made
+                            .runs
+                            .iter()
+                            .flat_map(|r| r.iter().map(|&k| made.pieces[k].0.clone()))
+                            .collect();
+                        if let Err(msg) = tracker.claim_segments(port_name, &who, &covered) {
+                            self.fail(range, msg);
+                            return;
+                        }
                         for rep in &run_reps {
                             self.export(port_name, rep, true);
                         }
@@ -480,6 +657,10 @@ impl<'a> Expander<'a> {
                                 range,
                                 format!("{who} has no segments to export for port {port_name:?}"),
                             );
+                            return;
+                        }
+                        if let Err(msg) = tracker.claim_segments(port_name, &who, &pieces) {
+                            self.fail(range, msg);
                             return;
                         }
                         for p in &pieces {
@@ -514,6 +695,10 @@ impl<'a> Expander<'a> {
                             );
                             return;
                         }
+                        if let Err(msg) = tracker.claim_segments(port_name, &who, &pieces) {
+                            self.fail(range, msg);
+                            return;
+                        }
                         for p in &pieces {
                             self.export(port_name, p, false);
                         }
@@ -535,6 +720,17 @@ impl<'a> Expander<'a> {
                     }
                     StrapExpanded::LonePin { node, .. } => {
                         let node = node.clone();
+                        if let Some(first) = tracker.pin_nodes.get(&node) {
+                            self.fail(
+                                range,
+                                format!(
+                                    "port {port_name:?} exports {who} more than once (overlaps \
+                                     earlier {first})"
+                                ),
+                            );
+                            return;
+                        }
+                        tracker.pin_nodes.insert(node.clone(), who.clone());
                         self.export(port_name, &node, false);
                         out.push(AuthoredAccessLeaf {
                             label: who,
@@ -561,6 +757,7 @@ impl<'a> Expander<'a> {
         run_id: Id,
         edge: Edge,
         range: Span,
+        tracker: &mut PortExportTracker,
         out: &mut Vec<AuthoredAccessLeaf>,
     ) {
         let who = self.variant.name(run_id);
@@ -621,9 +818,14 @@ impl<'a> Expander<'a> {
             );
             return;
         };
+        let label = format!("edge_part({who}, {edge:?})");
+        if let Err(msg) = tracker.claim_segments(port_name, &label, std::slice::from_ref(&piece)) {
+            self.fail(range, msg);
+            return;
+        }
         self.export(port_name, &piece, false);
         out.push(AuthoredAccessLeaf {
-            label: format!("edge_part({who}, {edge:?})"),
+            label,
             start: range.start,
             end: range.end,
             kind: Some(authored_access_leaf::Kind::Segments(Box::new(
@@ -638,15 +840,19 @@ impl<'a> Expander<'a> {
         });
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn expand_access_run_at_end(
         &mut self,
         port_name: &str,
         run_id: Id,
         edge: Edge,
         range: Span,
+        run_members: &BTreeMap<String, Vec<String>>,
+        tracker: &mut PortExportTracker,
         out: &mut Vec<AuthoredAccessLeaf>,
     ) {
         let who = self.variant.name(run_id);
+        let label = format!("run_at_end({who}, {edge:?})");
         match &self.variant.thing(run_id).def {
             Def::Wire(_) => {
                 let Some(made) = self.wires_made.get(&run_id).cloned() else {
@@ -668,9 +874,17 @@ impl<'a> Expander<'a> {
                     );
                     return;
                 };
+                let covered = run_members
+                    .get(&piece)
+                    .cloned()
+                    .unwrap_or_else(|| vec![piece.clone()]);
+                if let Err(msg) = tracker.claim_segments(port_name, &label, &covered) {
+                    self.fail(range, msg);
+                    return;
+                }
                 self.export(port_name, &piece, true);
                 out.push(AuthoredAccessLeaf {
-                    label: format!("run_at_end({who}, {edge:?})"),
+                    label,
                     start: range.start,
                     end: range.end,
                     kind: Some(authored_access_leaf::Kind::Segments(Box::new(
@@ -711,9 +925,17 @@ impl<'a> Expander<'a> {
                     );
                     return;
                 };
+                let covered = run_members
+                    .get(&piece)
+                    .cloned()
+                    .unwrap_or_else(|| vec![piece.clone()]);
+                if let Err(msg) = tracker.claim_segments(port_name, &label, &covered) {
+                    self.fail(range, msg);
+                    return;
+                }
                 self.export(port_name, &piece, true);
                 out.push(AuthoredAccessLeaf {
-                    label: format!("run_at_end({who}, {edge:?})"),
+                    label,
                     start: range.start,
                     end: range.end,
                     kind: Some(authored_access_leaf::Kind::Segments(Box::new(
@@ -756,11 +978,15 @@ impl<'a> Expander<'a> {
                     );
                     return;
                 }
+                if let Err(msg) = tracker.claim_segments(port_name, &label, &segs) {
+                    self.fail(range, msg);
+                    return;
+                }
                 let last = segs.last().expect("non-empty").clone();
                 let expand_whole_run = segs.len() > 1;
                 self.export(port_name, &last, expand_whole_run);
                 out.push(AuthoredAccessLeaf {
-                    label: format!("run_at_end({who}, {edge:?})"),
+                    label,
                     start: range.start,
                     end: range.end,
                     kind: Some(authored_access_leaf::Kind::Segments(Box::new(
@@ -977,6 +1203,7 @@ impl<'a> Expander<'a> {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn expand_access_between_joins(
         &mut self,
         port_name: &str,
@@ -984,6 +1211,7 @@ impl<'a> Expander<'a> {
         first: &JoinEndpoint,
         last: &JoinEndpoint,
         range: Span,
+        tracker: &mut PortExportTracker,
         out: &mut Vec<AuthoredAccessLeaf>,
     ) {
         let who = self.variant.name(run_id);
@@ -998,7 +1226,7 @@ impl<'a> Expander<'a> {
                     return;
                 };
                 self.expand_between_on_run(
-                    port_name, run_id, &who, run_line, &made, first, last, range, out,
+                    port_name, run_id, &who, run_line, &made, first, last, range, tracker, out,
                 );
             }
             Def::Strap(_) => {
@@ -1014,7 +1242,7 @@ impl<'a> Expander<'a> {
                         let line = *line;
                         let made = made.clone();
                         self.expand_between_on_run(
-                            port_name, run_id, &who, line, &made, first, last, range, out,
+                            port_name, run_id, &who, line, &made, first, last, range, tracker, out,
                         );
                     }
                     StrapExpanded::Rows { links, .. } => {
@@ -1045,9 +1273,18 @@ impl<'a> Expander<'a> {
                             .collect();
                         match matched.as_slice() {
                             [(piece, ..)] => {
+                                let label = format!("between_joins({who}, ...)");
+                                if let Err(msg) = tracker.claim_segments(
+                                    port_name,
+                                    &label,
+                                    std::slice::from_ref(piece),
+                                ) {
+                                    self.fail(range, msg);
+                                    return;
+                                }
                                 self.export(port_name, piece, false);
                                 out.push(AuthoredAccessLeaf {
-                                    label: format!("between_joins({who}, ...)"),
+                                    label,
                                     start: range.start,
                                     end: range.end,
                                     kind: Some(authored_access_leaf::Kind::Segments(Box::new(
@@ -1153,11 +1390,16 @@ impl<'a> Expander<'a> {
                             .filter(|(_, k)| *lo <= *k && *k < *hi)
                             .map(|(p, _)| p.clone())
                             .collect();
+                        let label = format!("between_joins({who}, ...)");
+                        if let Err(msg) = tracker.claim_segments(port_name, &label, &names) {
+                            self.fail(range, msg);
+                            return;
+                        }
                         for piece in &names {
                             self.export(port_name, piece, false);
                         }
                         out.push(AuthoredAccessLeaf {
-                            label: format!("between_joins({who}, ...)"),
+                            label,
                             start: range.start,
                             end: range.end,
                             kind: Some(authored_access_leaf::Kind::Segments(Box::new(
@@ -1249,11 +1491,16 @@ impl<'a> Expander<'a> {
                 }
                 match found_sets.as_slice() {
                     [names] if !names.is_empty() => {
+                        let label = format!("between_joins({who}, ...)");
+                        if let Err(msg) = tracker.claim_segments(port_name, &label, names) {
+                            self.fail(range, msg);
+                            return;
+                        }
                         for p in names {
                             self.export(port_name, p, false);
                         }
                         out.push(AuthoredAccessLeaf {
-                            label: format!("between_joins({who}, ...)"),
+                            label,
                             start: range.start,
                             end: range.end,
                             kind: Some(authored_access_leaf::Kind::Segments(Box::new(
@@ -1293,6 +1540,7 @@ impl<'a> Expander<'a> {
         first: &JoinEndpoint,
         last: &JoinEndpoint,
         range: Span,
+        tracker: &mut PortExportTracker,
         out: &mut Vec<AuthoredAccessLeaf>,
     ) {
         let a_spans = match self.match_run_endpoint(run_id, run_line, made, first) {
@@ -1330,6 +1578,11 @@ impl<'a> Expander<'a> {
                     .iter()
                     .map(|(p, ..)| p.clone())
                     .collect();
+                let label = format!("between_joins({who}, ...)");
+                if let Err(msg) = tracker.claim_segments(port_name, &label, &names) {
+                    self.fail(range, msg);
+                    return;
+                }
                 let continuing = names.iter().any(|n| {
                     self.graph
                         .segments
@@ -1344,7 +1597,7 @@ impl<'a> Expander<'a> {
                     }
                 }
                 out.push(AuthoredAccessLeaf {
-                    label: format!("between_joins({who}, ...)"),
+                    label,
                     start: range.start,
                     end: range.end,
                     kind: Some(authored_access_leaf::Kind::Segments(Box::new(
@@ -1587,6 +1840,7 @@ impl<'a> Expander<'a> {
         port_name: &str,
         pin: &PinEntry,
         range: Span,
+        tracker: &mut PortExportTracker,
     ) -> Option<AuthoredAccessLeaf> {
         let Some(row) = self.placed.row_of_instance(&pin.device) else {
             self.fail(
@@ -1612,8 +1866,22 @@ impl<'a> Expander<'a> {
                 return None;
             }
         };
+        let label = pin.code();
+        if let Some(first) = tracker.child_sites.get(&contact.name) {
+            self.fail(
+                range,
+                format!(
+                    "port {port_name:?} exports child site {label} more than once (overlaps \
+                     earlier {first})"
+                ),
+            );
+            return None;
+        }
+        tracker
+            .child_sites
+            .insert(contact.name.clone(), label.clone());
         Some(AuthoredAccessLeaf {
-            label: pin.code(),
+            label,
             start: range.start,
             end: range.end,
             kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(

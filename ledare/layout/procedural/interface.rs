@@ -237,6 +237,13 @@ fn placed_port_methods(builder: &mut MethodsBuilder) {
             },
             [key_val] => {
                 let key = str_of(&call, "key", *key_val, "a site name, a str")?;
+                if key.is_empty() || !file_format::is_name(key) {
+                    return Err(call.fail(format!(
+                        "`{}.{}.site({key:?})`: site key {key:?} must be a non-empty identifier; \
+                         omit the argument (`.site()`) to select a single unnamed site",
+                        this.instance, this.port
+                    )));
+                }
                 match this.sites.iter().find(|s| s.site_key == key) {
                     Some(found) => Ok(eval.heap().alloc(found.clone())),
                     None => Err(call.fail(format!(
@@ -1981,6 +1988,7 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
             }
 
             // 5. Build `AuthoredInterface`, `Expanded.bound_lines`, and `Graph.exports`.
+            let run_members = crate::landings::straight_run_members(inputs, &recorder.routing);
             let mut authored = AuthoredInterface {
                 explicit_interface: true,
                 start: bound_u32(iface.place.call.start),
@@ -1990,13 +1998,19 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
 
             for (port_name, named_sites, sites, optional_sites, port_place) in &port_decls {
                 let opt_set: BTreeSet<&str> = optional_sites.iter().map(String::as_str).collect();
+                let mut tracker = PortExportTracker::default();
                 let mut authored_sites = Vec::with_capacity(sites.len());
                 for (key, leaves, site_place) in sites {
                     let mut proto_leaves = Vec::with_capacity(leaves.len());
                     for leaf in leaves {
-                        if let Some(pl) =
-                            resolve_access_leaf(port_name, leaf, recorder, &mut errors)
-                        {
+                        if let Some(pl) = resolve_access_leaf(
+                            port_name,
+                            leaf,
+                            recorder,
+                            &run_members,
+                            &mut tracker,
+                            &mut errors,
+                        ) {
                             proto_leaves.push(pl);
                         }
                     }
@@ -2184,10 +2198,52 @@ fn segment_orientation(thing: &Thing) -> ProtoAxis {
     }
 }
 
+/// Tracks physical sources already exported for one port so repeated or
+/// overlapping `union(...)` operands and sites are rejected instead of
+/// emitting duplicate `Graph.exports` polygons.
+#[derive(Default)]
+struct PortExportTracker {
+    segments: BTreeMap<String, String>,
+    rails: BTreeMap<String, String>,
+    pin_nodes: BTreeMap<String, String>,
+    pin_sources: BTreeMap<String, String>,
+    child_sites: BTreeMap<String, String>,
+}
+
+impl PortExportTracker {
+    fn claim_segments(
+        &mut self,
+        port_name: &str,
+        desc: &str,
+        segs: &[String],
+        place: &Place,
+        errors: &mut Vec<Diagnostic>,
+    ) -> bool {
+        for seg in segs {
+            if let Some(first) = self.segments.get(seg) {
+                errors.push(Diagnostic::at(
+                    place,
+                    format!(
+                        "port {port_name:?} exports segment `{seg}` more than once ({desc} \
+                         overlaps earlier {first})"
+                    ),
+                ));
+                return false;
+            }
+        }
+        for seg in segs {
+            self.segments.insert(seg.clone(), desc.to_string());
+        }
+        true
+    }
+}
+
 fn resolve_access_leaf(
     port_name: &str,
     leaf: &ScriptAccessLeaf,
     recorder: &mut Recorder,
+    run_members: &BTreeMap<String, Vec<String>>,
+    tracker: &mut PortExportTracker,
     errors: &mut Vec<Diagnostic>,
 ) -> Option<AuthoredAccessLeaf> {
     match leaf {
@@ -2197,6 +2253,22 @@ fn resolve_access_leaf(
             place,
         } => {
             let orient = segment_orientation(thing);
+            let label = if *expand_whole_run {
+                format!("run({})", thing.name)
+            } else {
+                thing.name.clone()
+            };
+            let covered: Vec<String> = if *expand_whole_run {
+                run_members
+                    .get(&thing.name)
+                    .cloned()
+                    .unwrap_or_else(|| vec![thing.name.clone()])
+            } else {
+                vec![thing.name.clone()]
+            };
+            if !tracker.claim_segments(port_name, &label, &covered, place, errors) {
+                return None;
+            }
             recorder.routing.graph.exports.push(Export {
                 net: port_name.to_string(),
                 segment: thing.name.clone(),
@@ -2204,11 +2276,7 @@ fn resolve_access_leaf(
                 ..Default::default()
             });
             Some(AuthoredAccessLeaf {
-                label: if *expand_whole_run {
-                    format!("run({})", thing.name)
-                } else {
-                    thing.name.clone()
-                },
+                label,
                 start: bound_u32(place.call.start),
                 end: bound_u32(place.call.end),
                 kind: Some(authored_access_leaf::Kind::Segments(Box::new(
@@ -2255,8 +2323,31 @@ fn resolve_access_leaf(
                 ));
                 return None;
             }
+            let desc = format!("rail `{row}`");
+            if let Some(first) = tracker.rails.get(row) {
+                errors.push(Diagnostic::at(
+                    place,
+                    format!(
+                        "port {port_name:?} exports {desc} more than once (overlaps earlier \
+                         {first})"
+                    ),
+                ));
+                return None;
+            }
             let rail_pin_source = rail_contact.name.clone();
-            // Collect any segments in the routing graph continuing this rail.
+            if let Some(first) = tracker.pin_sources.get(&rail_pin_source) {
+                errors.push(Diagnostic::at(
+                    place,
+                    format!(
+                        "port {port_name:?} exports {desc} which overlaps earlier terminal \
+                         {first}"
+                    ),
+                ));
+                return None;
+            }
+            // Collect written segments continuing this rail from a rail terminal
+            // or from the end of an earlier continuing segment, matching
+            // lowering's `Export.parts` rail-continuation chain rule.
             let mut rail_endpoints: BTreeSet<usize> = BTreeSet::new();
             for thing in &recorder.routing.things {
                 if let ThingKind::Terminal(t) = &thing.kind
@@ -2270,22 +2361,35 @@ fn resolve_access_leaf(
             while changed {
                 changed = false;
                 for thing in &recorder.routing.things {
+                    if !recorder.routing.holds(thing) {
+                        continue;
+                    }
                     if let ThingKind::Segment(s) = &thing.kind
                         && s.continues
-                        && (rail_endpoints.contains(&s.start.index)
-                            || rail_endpoints.contains(&s.end.index))
+                        && rail_endpoints.contains(&s.start.index)
                     {
                         if !extra_segments.contains(&thing.name) {
                             extra_segments.push(thing.name.clone());
-                            changed = true;
-                        }
-                        if rail_endpoints.insert(s.start.index) {
                             changed = true;
                         }
                         if rail_endpoints.insert(s.end.index) {
                             changed = true;
                         }
                     }
+                }
+            }
+            // Verify no extension segment overlaps an earlier export before
+            // mutating the routing graph or tracker.
+            for seg in &extra_segments {
+                if let Some(first) = tracker.segments.get(seg) {
+                    errors.push(Diagnostic::at(
+                        place,
+                        format!(
+                            "port {port_name:?} exports {desc} whose continuation segment `{seg}` \
+                             overlaps earlier {first}"
+                        ),
+                    ));
+                    return None;
                 }
             }
             // Ensure a pin node exists on the rail so lowering exports its physical pin.
@@ -2310,6 +2414,18 @@ fn resolve_access_leaf(
                     )
                 })
                 .cloned();
+            if let Some(existing) = &existing
+                && let Some(first) = tracker.pin_nodes.get(&existing.name)
+            {
+                errors.push(Diagnostic::at(
+                    place,
+                    format!(
+                        "port {port_name:?} exports {desc} which overlaps earlier terminal \
+                         {first}"
+                    ),
+                ));
+                return None;
+            }
             let pin_name = if let Some(existing) = existing {
                 recorder.routing.write(std::slice::from_ref(&existing));
                 existing.name.clone()
@@ -2344,14 +2460,34 @@ fn resolve_access_leaf(
                 recorder.routing.write(std::slice::from_ref(&t));
                 candidate
             };
-            recorder.routing.graph.exports.push(Export {
-                net: port_name.to_string(),
-                segment: pin_name,
-                run: false,
-                ..Default::default()
-            });
+            tracker.rails.insert(row.clone(), desc.clone());
+            tracker.pin_nodes.insert(pin_name.clone(), desc.clone());
+            tracker
+                .pin_sources
+                .insert(rail_contact.name.clone(), desc.clone());
+            for seg in &extra_segments {
+                tracker.segments.insert(seg.clone(), desc.clone());
+            }
+            if extra_segments.is_empty() {
+                recorder.routing.graph.exports.push(Export {
+                    net: port_name.to_string(),
+                    segment: pin_name,
+                    run: false,
+                    ..Default::default()
+                });
+            } else {
+                let mut parts: Vec<String> = extra_segments[1..].to_vec();
+                parts.push(pin_name);
+                recorder.routing.graph.exports.push(Export {
+                    net: port_name.to_string(),
+                    segment: extra_segments[0].clone(),
+                    run: false,
+                    parts,
+                    ..Default::default()
+                });
+            }
             Some(AuthoredAccessLeaf {
-                label: format!("rail `{row}`"),
+                label: desc,
                 start: bound_u32(place.call.start),
                 end: bound_u32(place.call.end),
                 kind: Some(authored_access_leaf::Kind::Rail(Box::new(AuthoredRail {
@@ -2373,8 +2509,22 @@ fn resolve_access_leaf(
                 ));
                 return None;
             }
+            let label = format!("{site}");
+            if let Some(first) = tracker.child_sites.get(&site.contact) {
+                errors.push(Diagnostic::at(
+                    place,
+                    format!(
+                        "port {port_name:?} exports child site {label} more than once (overlaps \
+                         earlier {first})"
+                    ),
+                ));
+                return None;
+            }
+            tracker
+                .child_sites
+                .insert(site.contact.clone(), label.clone());
             Some(AuthoredAccessLeaf {
-                label: format!("{site}"),
+                label,
                 start: bound_u32(place.call.start),
                 end: bound_u32(place.call.end),
                 kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
@@ -2407,6 +2557,20 @@ fn resolve_access_leaf(
                     if let Some(placed) = recorder.placed.as_ref() {
                         for row in &placed.rows.rows {
                             if let Some(c) = row.contacts.iter().find(|c| c.name == term.source) {
+                                if let Some(first) = tracker.child_sites.get(&c.name) {
+                                    errors.push(Diagnostic::at(
+                                        place,
+                                        format!(
+                                            "port {port_name:?} exports child site `{}` more than \
+                                             once (overlaps earlier {first})",
+                                            thing.name
+                                        ),
+                                    ));
+                                    return None;
+                                }
+                                tracker
+                                    .child_sites
+                                    .insert(c.name.clone(), thing.name.clone());
                                 recorder.exported.insert(thing.index);
                                 return Some(AuthoredAccessLeaf {
                                     label: thing.name.clone(),
@@ -2428,7 +2592,54 @@ fn resolve_access_leaf(
                         }
                     }
                 }
+                if let Some(first) = tracker.pin_nodes.get(&thing.name) {
+                    errors.push(Diagnostic::at(
+                        place,
+                        format!(
+                            "port {port_name:?} exports terminal `{}` more than once (overlaps \
+                             earlier {first})",
+                            thing.name
+                        ),
+                    ));
+                    return None;
+                }
+                if !term.source.is_empty()
+                    && let Some(first) = tracker.pin_sources.get(&term.source)
+                {
+                    errors.push(Diagnostic::at(
+                        place,
+                        format!(
+                            "port {port_name:?} exports terminal `{}` on `{}` which overlaps \
+                             earlier {first}",
+                            thing.name, term.source
+                        ),
+                    ));
+                    return None;
+                }
+                tracker
+                    .pin_nodes
+                    .insert(thing.name.clone(), thing.name.clone());
+                if !term.source.is_empty() {
+                    tracker
+                        .pin_sources
+                        .insert(term.source.clone(), thing.name.clone());
+                }
                 recorder.exported.insert(thing.index);
+            } else {
+                if let Some(first) = tracker.pin_nodes.get(&thing.name) {
+                    errors.push(Diagnostic::at(
+                        place,
+                        format!(
+                            "port {port_name:?} exports `{}` more than once (overlaps earlier \
+                             {first})",
+                            thing.name
+                        ),
+                    ));
+                    return None;
+                }
+                tracker
+                    .pin_nodes
+                    .insert(thing.name.clone(), thing.name.clone());
             }
             recorder.routing.graph.exports.push(Export {
                 net: port_name.to_string(),

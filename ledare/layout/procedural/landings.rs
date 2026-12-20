@@ -331,6 +331,43 @@ fn sized(inputs: &Inputs, routing: &Routing) -> Vec<Segment> {
         .collect()
 }
 
+/// Map each segment name in `routing.graph` to the ordered list of segment
+/// names belonging to its straight run under lowering's run-chaining rules.
+pub(crate) fn straight_run_members(
+    inputs: &Inputs,
+    routing: &Routing,
+) -> BTreeMap<String, Vec<String>> {
+    let mut alias: BTreeMap<String, String> = BTreeMap::new();
+    for n in &routing.graph.nodes {
+        let (name, point) = match &n.kind {
+            Some(node::Kind::Via(v)) => (
+                v.name.clone(),
+                v.at.clone()
+                    .filter(|at| !at.is_empty())
+                    .unwrap_or_else(|| v.name.clone()),
+            ),
+            Some(node::Kind::Pin(p)) => (p.name.clone(), p.name.clone()),
+            Some(node::Kind::Junction(j)) => (j.name.clone(), j.name.clone()),
+            Some(node::Kind::Boundary(b)) => (b.name.clone(), b.name.clone()),
+            None => continue,
+        };
+        alias.insert(name, point);
+    }
+    let segments = sized(inputs, routing);
+    let Ok(runs) = straight_runs::chained(&segments, |name| alias.get(name).map(String::as_str))
+    else {
+        return BTreeMap::new();
+    };
+    let mut members: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for run in runs {
+        let names: Vec<String> = run.iter().map(|s| s.name.clone()).collect();
+        for name in &names {
+            members.insert(name.clone(), names.clone());
+        }
+    }
+    members
+}
+
 /// Every failure of the landings' tracks that `recorder`'s script made, at
 /// the call that made each: a landing between two vias that no straight
 /// run of its bottom metal joins, found by the lowering's own rules

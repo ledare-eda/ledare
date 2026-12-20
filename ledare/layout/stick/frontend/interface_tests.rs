@@ -1000,3 +1000,357 @@ fn port_access_rejects_device_row_contact_set_bare_and_in_union() {
     )
     .unwrap_or_else(|e| panic!("contact_set as between_joins endpoint must remain allowed: {e:?}"));
 }
+
+#[test]
+fn authored_interface_pins_preserve_symmetry_checks_across_columns_wires_rails_and_straps() {
+    use circuit_rust_proto::ledare::module;
+
+    let make_diff_facts = || -> Facts {
+        let mut facts = simple_facts(&["outn", "outp", "inn", "inp", "vdd", "vss"], &[]);
+        if let Some(module::Body::Netlist(nl)) = &mut facts.module.body {
+            nl.nets.push("tail".into());
+        }
+        for (inst, d, g, s, b) in [
+            ("M1", "outn", "inn", "tail", "vss"),
+            ("M2", "outp", "inp", "tail", "vss"),
+        ] {
+            facts.devices.insert(
+                inst.to_string(),
+                Device {
+                    kind: DeviceKind::Mosfet,
+                    terminals: [
+                        ("d".into(), d.into()),
+                        ("g".into(), g.into()),
+                        ("s".into(), s.into()),
+                        ("b".into(), b.into()),
+                    ]
+                    .into_iter()
+                    .collect(),
+                },
+            );
+        }
+        facts
+    };
+
+    let facts = make_diff_facts();
+
+    // 1. Columns: whole column `a` vs top-edge `edge_part(b, "top")` under `mirror_x`
+    //    reports unmatched pin ends on `a`/`t2` and `b`/`t1`, matching legacy `pin = True`/`pin = "top"`.
+    let column_diagram = |outn_expr: &str, outp_expr: &str| {
+        format!(
+            r#"layout(
+    interface = interface(
+        ports = [
+            port("outn", {outn_expr}),
+            port("outp", {outp_expr}),
+            port("inn", in_a),
+            port("inp", in_b),
+            port("vdd", top),
+            port("vss", bottom),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                in_a := column("inn", to = "bottom"),
+                left_end(top, pair, bottom),
+                a := column("outn", to = "top"),
+                b := column("outp", to = "top"),
+                right_end(top, pair, bottom),
+                in_b := column("inp", to = "bottom"),
+            ],
+            rows = [
+                top := rail("vdd"),
+                t1 := track(
+                    wire("outn", [contacts(pair, "outn"), a]),
+                    wire("outp", [contacts(pair, "outp"), b]),
+                ),
+                pair := row("M1 | M2", sd = "up"),
+                t2 := track(
+                    wire("outn", a),
+                    wire("outp", b),
+                ),
+                t_in := track(
+                    wire("inn", in_a, gate(left(pair), "inn")),
+                    wire("inp", gate(right(pair), "inp"), in_b),
+                ),
+                bottom := rail("vss"),
+            ],
+            symmetry = [
+                mirror_x(nets = {{"outn": "outp", "inn": "inp"}}, columns = {{a: b, in_a: in_b}}),
+            ],
+        ),
+    ],
+)
+"#
+        )
+    };
+    let asym_col = resolve_text(&column_diagram("a", "edge_part(b, \"top\")"), &facts)
+        .expect("check resolves with unpaired points");
+    let unpaired_col: Vec<&str> = asym_col.unpaired.iter().map(|u| u.point.as_str()).collect();
+    assert!(
+        unpaired_col
+            .iter()
+            .any(|p| p.contains("`a`") && p.contains("`t2`")),
+        "expected unmatched pin end at a/t2: {unpaired_col:?}"
+    );
+    assert!(
+        unpaired_col
+            .iter()
+            .any(|p| p.contains("`b`") && p.contains("`t1`")),
+        "expected unmatched pin end at b/t1: {unpaired_col:?}"
+    );
+
+    // Symmetric column exports (`a` + `b`, `edge_part(a, "top")` + `edge_part(b, "top")`,
+    // and `between_joins(a, t1, t2)` + `between_joins(b, t1, t2)`) have zero unpaired points.
+    for (ln, lp) in [
+        ("a", "b"),
+        ("edge_part(a, \"top\")", "edge_part(b, \"top\")"),
+        ("between_joins(a, t1, t2)", "between_joins(b, t1, t2)"),
+    ] {
+        let sym = resolve_text(&column_diagram(ln, lp), &facts).expect("symmetric column resolves");
+        assert!(
+            sym.unpaired.is_empty(),
+            "symmetric ({ln}, {lp}) must have no unpaired points: {:?}",
+            sym.unpaired
+        );
+    }
+
+    // 2. Wires: whole wire `w1n` vs `edge_part(w1p, "right")` reports unmatched wire pin ends;
+    //    symmetric `edge_part(w1n, "left")` and `edge_part(w1p, "right")` have none.
+    let wire_diagram = |outn_expr: &str, outp_expr: &str| {
+        format!(
+            r#"layout(
+    interface = interface(
+        ports = [
+            port("outn", {outn_expr}),
+            port("outp", {outp_expr}),
+            port("inn", in_a),
+            port("inp", in_b),
+            port("vdd", top),
+            port("vss", bottom),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                in_a := column("inn", to = "bottom"),
+                a := column("outn"),
+                left_end(top, pair, bottom),
+                right_end(top, pair, bottom),
+                b := column("outp"),
+                in_b := column("inp", to = "bottom"),
+            ],
+            rows = [
+                top := rail("vdd"),
+                t1 := track(
+                    w1n := wire("outn", a, contacts(pair, "outn"), to = "left"),
+                    w1p := wire("outp", contacts(pair, "outp"), b, to = "right"),
+                ),
+                pair := row("M1 | M2", sd = "up"),
+                t_in := track(
+                    wire("inn", in_a, gate(left(pair), "inn")),
+                    wire("inp", gate(right(pair), "inp"), in_b),
+                ),
+                bottom := rail("vss"),
+            ],
+            symmetry = [
+                mirror_x(nets = {{"outn": "outp", "inn": "inp"}}, columns = {{a: b, in_a: in_b}}),
+            ],
+        ),
+    ],
+)
+"#
+        )
+    };
+    let asym_wire = resolve_text(&wire_diagram("w1n", "edge_part(w1p, \"right\")"), &facts)
+        .expect("wire check resolves");
+    assert!(
+        !asym_wire.unpaired.is_empty(),
+        "whole wire vs edge_part partner must report unpaired pin ends"
+    );
+    let sym_wire = resolve_text(
+        &wire_diagram("edge_part(w1n, \"left\")", "edge_part(w1p, \"right\")"),
+        &facts,
+    )
+    .expect("symmetric wire resolves");
+    assert!(
+        sym_wire.unpaired.is_empty(),
+        "symmetric wire edge_parts must have no unpaired points: {:?}",
+        sym_wire.unpaired
+    );
+
+    // 3. Rails: `run_at_end(top, "left")` without mirrored right export reports unmatched left edge;
+    //    `run_at_end(top, "left")` paired with `edge_part(top, "right")` (with outer columns) also
+    //    reports unmatched column pin end; symmetric `run_at_end` on both sides passes cleanly.
+    let rail_diagram = |vdd_port: &str, reqs: &str| {
+        format!(
+            r#"layout(
+    interface = interface(
+        ports = [
+            port("outn", a),
+            port("outp", b),
+            port("inn", in_a),
+            port("inp", in_b),
+            {vdd_port},
+            port("vss", bottom),
+        ],
+        {reqs}
+    ),
+    frames = [
+        frame(
+            columns = [
+                vl := column("vdd"),
+                in_a := column("inn", to = "bottom"),
+                left_end(top, pair, bottom),
+                a := column("outn", to = "top"),
+                b := column("outp", to = "top"),
+                right_end(top, pair, bottom),
+                in_b := column("inp", to = "bottom"),
+                vr := column("vdd"),
+            ],
+            rows = [
+                top := rail("vdd", vl, vr, to = ["left", "right"]),
+                t1 := track(
+                    wire("outn", [contacts(pair, "outn"), a]),
+                    wire("outp", [contacts(pair, "outp"), b]),
+                ),
+                pair := row("M1 | M2", sd = "up"),
+                t_in := track(
+                    wire("inn", in_a, gate(left(pair), "inn")),
+                    wire("inp", gate(right(pair), "inp"), in_b),
+                ),
+                bottom := rail("vss"),
+            ],
+            symmetry = [
+                mirror_x(nets = {{"outn": "outp", "inn": "inp"}}, columns = {{vl: vr, a: b, in_a: in_b}}),
+            ],
+        ),
+    ],
+)
+"#
+        )
+    };
+    let asym_rail_one = resolve_text(
+        &rail_diagram("port(\"vdd\", run_at_end(top, \"left\"))", ""),
+        &facts,
+    )
+    .expect("one-sided rail resolves");
+    assert!(
+        asym_rail_one
+            .unpaired
+            .iter()
+            .any(|u| u.point.contains("left edge")),
+        "one-sided run_at_end must flag unmatched left edge: {:?}",
+        asym_rail_one.unpaired
+    );
+    let asym_rail_mix = resolve_text(
+        &rail_diagram(
+            "port(\"vdd\", sites = {\"l\": run_at_end(top, \"left\"), \"r\": edge_part(top, \"right\")})",
+            "requires_from_parent = [connect(\"vdd\", all_sites = True)],",
+        ),
+        &facts,
+    )
+    .expect("mixed run_at_end / edge_part resolves");
+    assert!(
+        asym_rail_mix
+            .unpaired
+            .iter()
+            .any(|u| u.point.contains("`vr`")),
+        "run_at_end vs edge_part with outer column must flag unmatched pin end at vr: {:?}",
+        asym_rail_mix.unpaired
+    );
+    let sym_rail = resolve_text(
+        &rail_diagram(
+            "port(\"vdd\", sites = {\"l\": run_at_end(top, \"left\"), \"r\": run_at_end(top, \"right\")})",
+            "requires_from_parent = [connect(\"vdd\", all_sites = True)],",
+        ),
+        &facts,
+    )
+    .expect("symmetric rail run_at_end resolves");
+    assert!(
+        sym_rail.unpaired.is_empty(),
+        "symmetric rail run_at_end must have no unpaired points: {:?}",
+        sym_rail.unpaired
+    );
+
+    // 4. Horizontal straps: whole strap `s_l` vs unexported partner flags unmatched strap pin ends,
+    //    while symmetric straps pass cleanly.
+    let strap_diagram = |vdd_port: &str, reqs: &str, label_sr: bool| {
+        let sr = if label_sr {
+            r#"s_r := strap("vdd", top, vr, layer = "m2")"#
+        } else {
+            r#"strap("vdd", top, vr, layer = "m2")"#
+        };
+        format!(
+            r#"layout(
+    interface = interface(
+        ports = [
+            port("outn", a),
+            port("outp", b),
+            port("inn", in_a),
+            port("inp", in_b),
+            {vdd_port},
+            port("vss", bottom),
+        ],
+        {reqs}
+    ),
+    frames = [
+        frame(
+            columns = [
+                vl := column("vdd"),
+                in_a := column("inn", to = "bottom"),
+                left_end(top, pair, bottom),
+                a := column("outn", to = "top"),
+                b := column("outp", to = "top"),
+                right_end(top, pair, bottom),
+                in_b := column("inp", to = "bottom"),
+                vr := column("vdd"),
+            ],
+            rows = [
+                top := rail("vdd"),
+                t1 := track(
+                    wire("outn", [contacts(pair, "outn"), a]),
+                    wire("outp", [contacts(pair, "outp"), b]),
+                ),
+                pair := row("M1 | M2", sd = "up"),
+                t_in := track(
+                    wire("inn", in_a, gate(left(pair), "inn")),
+                    wire("inp", gate(right(pair), "inp"), in_b),
+                ),
+                bottom := rail("vss"),
+            ],
+            straps = [
+                s_l := strap("vdd", vl, top, layer = "m2"),
+                {sr},
+            ],
+            symmetry = [
+                mirror_x(nets = {{"outn": "outp", "inn": "inp"}}, columns = {{vl: vr, a: b, in_a: in_b}}),
+            ],
+        ),
+    ],
+)
+"#
+        )
+    };
+    let asym_strap = resolve_text(&strap_diagram("port(\"vdd\", s_l)", "", false), &facts)
+        .expect("strap resolves");
+    assert!(
+        !asym_strap.unpaired.is_empty(),
+        "exported strap vs unexported partner strap must report unpaired pin ends"
+    );
+    let sym_strap = resolve_text(
+        &strap_diagram(
+            "port(\"vdd\", sites = {\"l\": s_l, \"r\": s_r})",
+            "requires_from_parent = [connect(\"vdd\", all_sites = True)],",
+            true,
+        ),
+        &facts,
+    )
+    .expect("sym strap resolves");
+    assert!(
+        sym_strap.unpaired.is_empty(),
+        "symmetric horizontal straps must have no unpaired points: {:?}",
+        sym_strap.unpaired
+    );
+}

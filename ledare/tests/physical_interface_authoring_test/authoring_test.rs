@@ -445,22 +445,33 @@ fn procedural_rail_export_ignores_colliding_m3_segment_name_on_both_pdks() {
     for pdk in ["gf180mcuD", "sky130A"] {
         let (iface, _, _) = load_published("inv_script_rail_collision", pdk);
         let vdd_pins = net_pins_of("inv_script_rail_collision", pdk, "vdd");
-        assert!(
-            !vdd_pins.is_empty(),
-            "{pdk}: expected exported physical vdd pin"
+        assert_eq!(
+            vdd_pins.len(),
+            1,
+            "{pdk}: whole-rail export must emit one combined physical m1 pin"
         );
-        for (layer, ..) in &vdd_pins {
-            assert_eq!(
-                layer, "m1",
-                "{pdk}: physical vdd pin must stay on m1 rail, never redirected to m3 segment `vdd.rail.pin`"
-            );
-        }
+        let (ref pin_layer, px0, py0, px1, py1) = vdd_pins[0];
+        assert_eq!(
+            pin_layer, "m1",
+            "{pdk}: physical vdd pin must stay on m1 rail, never redirected to m3 segment `vdd.rail.pin`"
+        );
         let vdd_port = iface.ports.iter().find(|p| p.name == "vdd").expect("vdd");
         assert_eq!(vdd_port.sites.len(), 1);
-        assert_eq!(vdd_port.sites[0].layer, "m1");
+        let site = &vdd_port.sites[0];
+        assert_eq!(site.layer, "m1");
         assert_eq!(
-            vdd_port.sites[0].straight_orientation.as_known(),
+            site.straight_orientation.as_known(),
             Some(Axis::AXIS_HORIZONTAL)
+        );
+        let region = physical_interface::Region::from_proto_normalized(
+            site.region.as_option().expect("vdd site region"),
+        )
+        .expect("valid vdd region");
+        let bounds = region.bounds().expect("non-empty bounds");
+        assert_eq!(
+            (px0, py0, px1, py1),
+            (bounds.x0, bounds.y0, bounds.x1, bounds.y1),
+            "{pdk}: physical vdd pin must match the full published whole-rail site including both extensions"
         );
     }
 }

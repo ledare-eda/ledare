@@ -1348,3 +1348,142 @@ fn subcell_twice_axis_y_propagated_and_transformed_across_orientations() {
     // Regular schematic instance (not a private subcell) -> None:
     assert_eq!(run_case(Some(2800), 0, false), None);
 }
+
+#[test]
+fn midline_pair_across_rows_accepts_pinned_gaps_and_rejects_free_or_auto_gaps() {
+    let t = tech("gf180mcuD");
+    let mos_devices = crate::fixtures::nmos(
+        t.pdk(),
+        &[("M1", "vss", "g1", "d1", 1), ("M2", "vss", "g2", "d2", 1)],
+    );
+    let grounds: Grounds = ["vss".to_string()].into_iter().collect();
+    let empty_modules = BTreeMap::new();
+    let empty_instances = BTreeMap::new();
+    let empty_cells = BTreeMap::new();
+    let empty_differing = BTreeSet::new();
+    let empty_subcells = BTreeMap::new();
+    let empty_res = BTreeMap::new();
+    let empty_cap = BTreeMap::new();
+    let empty_dio = BTreeMap::new();
+    let empty_matched = BTreeSet::new();
+    let empty_untaken = BTreeMap::new();
+    let empty_uncontacted = crate::uncontacted::Circuit::default();
+    let empty_units = BTreeMap::new();
+    let given = Given {
+        tech: &t,
+        least: LeastRows::default(),
+        devices: &mos_devices,
+        grounds: &grounds,
+        resistors: &empty_res,
+        capacitors: &empty_cap,
+        diodes: &empty_dio,
+        children: Children {
+            instances: &empty_instances,
+            cells: &empty_cells,
+            differing: &empty_differing,
+            modules: &empty_modules,
+            subcells: &empty_subcells,
+            child_interfaces: None,
+        },
+        matched: &empty_matched,
+        current: &[],
+        single: &[],
+        single_at: &[],
+        untaken: &empty_untaken,
+        uncontacted: &empty_uncontacted,
+        script: false,
+        rows: (0, 0),
+        fill_groups: &[],
+        units: &empty_units,
+    };
+    let tap = |name: &str, net: &str| {
+        let mut r = Taps::on(net);
+        r.name = name.into();
+        Native::Cell(CellRow::Taps(r))
+    };
+    let run_with_gaps = |gaps: Vec<StatedGap>| {
+        let f0 = Frame {
+            name: "f0".into(),
+            rows: vec![
+                tap("vdd", "vss"),
+                Native::Cell(crate::fixtures::transistors(
+                    "M1",
+                    "pmos",
+                    crate::fixtures::sd("up"),
+                )),
+                tap("vss", "vss"),
+            ],
+            gaps,
+            images: vec![],
+        };
+        let f1 = Frame {
+            name: "f1".into(),
+            rows: vec![
+                Native::Cell(crate::fixtures::transistors(
+                    "M2",
+                    "nmos",
+                    crate::fixtures::sd("down"),
+                )),
+                tap("s", "vss"),
+            ],
+            gaps: vec![],
+            images: vec![],
+        };
+        let links = vec![DeclaredAlignLink {
+            frame: 1,
+            reference: 0,
+            anchor: DeclaredAlignAnchor::Row("s".into()),
+            ref_anchor: DeclaredAlignAnchor::MidlinePair(
+                Box::new(DeclaredAlignAnchor::Row("vdd".into())),
+                Box::new(DeclaredAlignAnchor::Row("vss".into())),
+            ),
+        }];
+        place_frames_linked(
+            &given,
+            &[Some(f0), Some(f1)],
+            &[StatedGap::AtLeast(0)],
+            &Value::None,
+            &links,
+            &[],
+            None,
+            None,
+            &[],
+            &[],
+        )
+    };
+
+    // All pinned gaps succeed and place `s` at the exact midpoint of `vdd` and `vss`.
+    let placed = run_with_gaps(vec![StatedGap::Nm(2000), StatedGap::Nm(2000)])
+        .unwrap_or_else(|e| panic!("all pinned gaps must succeed: {e:?}"));
+    let mid_twice = |name: &str| -> i64 {
+        let r = placed.rows.iter().find(|r| r.name == name).unwrap();
+        let rect = r.rail.as_ref().unwrap().shape.rect;
+        rect.y0 + rect.y1
+    };
+    assert_eq!(mid_twice("vdd") + mid_twice("vss"), 2 * mid_twice("s"));
+
+    // Empty gaps, `AtLeast`, or non-pinned `"auto"` gaps between the two rows are refused.
+    for (label, gaps) in [
+        ("empty gaps", vec![]),
+        (
+            "at-least gap",
+            vec![StatedGap::Nm(2000), StatedGap::AtLeast(2000)],
+        ),
+        (
+            "auto gap",
+            vec![
+                StatedGap::Nm(2000),
+                StatedGap::Other(Value::Str("auto".into())),
+            ],
+        ),
+    ] {
+        let err = run_with_gaps(gaps).expect_err(&format!("{label} must fail"));
+        let msg = format!("{err:?}");
+        assert!(
+            msg.contains("depends on a free gap")
+                || msg.contains("free gap")
+                || msg.contains("auto"),
+            "{label}: unexpected error: {msg}"
+        );
+    }
+}
