@@ -785,10 +785,53 @@ pub fn merge_flattened_subcell(
         {
             // This parent pin copied a subcell pin that was itself copied from
             // a checked child outside every declared site. Propagate its
-            // unattributed status by pin index without fabricating a
-            // subcell-owned `ForwardedCopy` attribution, even when local wires
-            // or via pads overlapped that pin inside the subcell.
+            // unattributed status by pin index and preserve its transformed
+            // extraction point (for 1 nm parity under rotation/mirroring)
+            // without fabricating a subcell-owned `ForwardedCopy` attribution,
+            // even when local wires or via pads overlapped that pin inside the
+            // subcell.
             target.unattributed_copied_pins.push(fwd.pin_index);
+            let fwd_region = forwarded_copy_region(&fwd);
+            let local_region = fwd_region
+                .transform(&inv)
+                .map_err(|e| format!("transforming unattributed region for subcell {path}: {e}"))?;
+            let mut seen_eps: HashSet<(String, i64, i64, u64)> = HashSet::new();
+            let mut moved_eps: Vec<ExtractionPoint> = Vec::new();
+            for sb in &sub_bindings.site_backings {
+                if sb.port != fwd.child_port || !sb.pin_indices.contains(&target_pin_idx) {
+                    continue;
+                }
+                for ep in &sb.extraction_points {
+                    if ep.layer == fwd.layer && local_region.contains_point(ep.x_nm, ep.y_nm) {
+                        let moved_ep = transform_extraction_point(&tf, ep).ok_or_else(|| {
+                            format!("extraction point overflow forwarding subcell {path}")
+                        })?;
+                        let key = (
+                            moved_ep.layer.clone(),
+                            moved_ep.x_nm,
+                            moved_ep.y_nm,
+                            moved_ep.weight.to_bits(),
+                        );
+                        if seen_eps.insert(key) {
+                            moved_eps.push(moved_ep);
+                        }
+                    }
+                }
+            }
+            if moved_eps.is_empty()
+                && let Some(local_ep) = region_extraction_point(&fwd.layer, &local_region)
+            {
+                let moved_ep = transform_extraction_point(&tf, &local_ep).ok_or_else(|| {
+                    format!("extraction point overflow forwarding subcell {path}")
+                })?;
+                moved_eps.push(moved_ep);
+            }
+            if !moved_eps.is_empty() {
+                forwarded_extraction_points
+                    .entry((fwd.pin_index, String::new(), String::new(), String::new()))
+                    .or_default()
+                    .extend(moved_eps);
+            }
             continue;
         }
         let fwd_region = forwarded_copy_region(&fwd);
@@ -1058,6 +1101,27 @@ fn recover_direct_forwarded_extraction_points(
                 ),
                 pts,
             );
+        }
+    }
+    // Also preserve transformed extraction points for direct unattributed
+    // copied pins so merging sibling flattened subcells never recomputes their
+    // midpoints.
+    for &pin_idx in &local.unattributed_copied_pins {
+        let mut pts: Vec<ExtractionPoint> = Vec::new();
+        let mut seen: HashSet<(String, i64, i64, u64)> = HashSet::new();
+        for sb in &local.site_backings {
+            if !sb.pin_indices.contains(&pin_idx) {
+                continue;
+            }
+            for ep in &sb.extraction_points {
+                let key = (ep.layer.clone(), ep.x_nm, ep.y_nm, ep.weight.to_bits());
+                if seen.insert(key) {
+                    pts.push(ep.clone());
+                }
+            }
+        }
+        if !pts.is_empty() {
+            found.insert((pin_idx, String::new(), String::new(), String::new()), pts);
         }
     }
     found

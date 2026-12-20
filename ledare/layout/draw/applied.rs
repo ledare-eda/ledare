@@ -17,7 +17,7 @@ use cell_rust_proto::ledare::{Geometry, Pin, Shape, cell, shape::Source};
 use circuit_rust_proto::ledare::{Module, module, port};
 use draw_inputs::{Failure, Inputs, os_unread, raised};
 use draw_rows::provenance::{
-    ForwardedSite, midpoint_extraction_point, originating_cell_transform,
+    ForwardedPin, ForwardedSite, midpoint_extraction_point, originating_cell_transform,
     originating_cell_transform_in_library, originating_site_extraction_point,
     transform_extraction_point,
 };
@@ -852,7 +852,7 @@ fn cells(
             } else {
                 None
             };
-            let forwarded_sites = forwarded_child_sites(
+            let forwarded = forwarded_child_sites(
                 drawing,
                 inputs,
                 module,
@@ -873,7 +873,7 @@ fn cells(
                 &port,
                 &instance,
                 &child_port,
-                &forwarded_sites,
+                &forwarded,
             )?;
         }
     }
@@ -962,16 +962,19 @@ fn forwarded_child_sites(
     pin_rect: &Rect,
     is_subcell: bool,
     child_pin_index: Option<u32>,
-) -> Vec<ForwardedSite> {
+) -> ForwardedPin {
     let fallback_unnamed = |eps: Vec<physical_interface_rust_proto::ledare::ExtractionPoint>,
                             subcell_pin: Option<u32>| {
-        vec![ForwardedSite {
-            child_site_key: String::new(),
-            rect: *pin_rect,
-            region: physical_interface::Region::from_rects([*pin_rect]).ok(),
-            extraction_points: eps,
-            child_pin_index: subcell_pin,
-        }]
+        ForwardedPin {
+            sites: vec![ForwardedSite {
+                child_site_key: String::new(),
+                rect: *pin_rect,
+                region: physical_interface::Region::from_rects([*pin_rect]).ok(),
+                extraction_points: eps,
+                child_pin_index: subcell_pin,
+            }],
+            unattributed_extraction_points: Vec::new(),
+        }
     };
     if is_subcell {
         return fallback_unnamed(Vec::new(), child_pin_index);
@@ -1085,15 +1088,30 @@ fn forwarded_child_sites(
                         .cmp(&(b.rect.x0, b.rect.y0, b.rect.x1, b.rect.y1))
                 })
             });
-            return matched;
+            return ForwardedPin {
+                sites: matched,
+                unattributed_extraction_points: Vec::new(),
+            };
         }
         if iface.identity.as_option().is_some_and(|id| !id.unchecked) {
             // A checked child's public access sites are exclusively those
             // declared on its `PhysicalInterface`. A copied physical pin
             // outside every declared site keeps its physical shape provenance
-            // (`RunContribution` and `LayerOwnership`) without fabricating an
-            // unnamed `ForwardedCopy` site attribution.
-            return Vec::new();
+            // (`RunContribution` and `LayerOwnership`) and transformed
+            // extraction point without fabricating an unnamed `ForwardedCopy`.
+            let local_ep = physical_interface::Region::from_rects([local_rect])
+                .ok()
+                .and_then(|reg| {
+                    originating_site_extraction_point(&origin_to_child, layer, &reg, &local_rect)
+                })
+                .unwrap_or_else(|| midpoint_extraction_point(layer, &local_rect));
+            let transformed_eps = transform_extraction_point(&tf, &local_ep)
+                .into_iter()
+                .collect();
+            return ForwardedPin {
+                sites: Vec::new(),
+                unattributed_extraction_points: transformed_eps,
+            };
         }
     }
 
@@ -1127,7 +1145,7 @@ fn pass_pin(
     port: &str,
     instance: &str,
     child_port: &str,
-    forwarded_sites: &[ForwardedSite],
+    forwarded: &ForwardedPin,
 ) -> Result<(), Failure> {
     let r = pin.rect.as_option().cloned().unwrap_or_default();
     let pin_rect = Rect::new(r.x0, r.y0, r.x1, r.y1);
@@ -1185,7 +1203,7 @@ fn pass_pin(
         scope: drawer.clone(),
         ..Default::default()
     });
-    drawing.provenance.record_forwarded_copy(
+    drawing.provenance.record_forwarded_pin(
         shape_index,
         pin_index,
         &drawer,
@@ -1194,7 +1212,8 @@ fn pass_pin(
         port,
         &pin.layer,
         &pin_rect,
-        forwarded_sites,
+        &forwarded.sites,
+        &forwarded.unattributed_extraction_points,
     );
     Ok(())
 }
