@@ -729,18 +729,20 @@ const ALIKE_WHY: &str = "the diagram's symmetry statements keep the gaps each ot
 impl Expander<'_> {
     /// Records what a join made of `point`, a node for each of its contacts
     /// in turn; the first join that makes it holds it, except that separate
-    /// filtered joins (`only`/`without`) of disjoint contacts on the same
-    /// point contribute each contact once so symmetry compares every taken
-    /// pin.
+    /// joins where at least one is filtered (`only`/`without`/`only_sites`/
+    /// `without_sites`) and their contacts are disjoint (for example, an
+    /// unfiltered default-site join and an `only_sites` optional-site join)
+    /// contribute each contact once so symmetry compares every taken pin.
     pub(super) fn made_point(&mut self, point: Point, landed: Landed, range: Span, filtered: bool) {
         let made = self.points.entry(point).or_insert_with(|| Made {
             nodes: Vec::new(),
             range,
             filtered: false,
         });
-        let merge_filtered =
-            made.filtered && filtered && !made.nodes.iter().any(|n| n.contact == landed.contact);
-        if made.range == range || merge_filtered {
+        let merge_disjoint = (made.filtered || filtered)
+            && !landed.contact.is_empty()
+            && !made.nodes.iter().any(|n| n.contact == landed.contact);
+        if made.range == range || merge_disjoint {
             made.nodes.push(landed);
             made.filtered |= filtered;
         }

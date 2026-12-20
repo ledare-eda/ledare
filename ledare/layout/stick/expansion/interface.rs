@@ -2442,32 +2442,67 @@ impl<'a> Expander<'a> {
                 (row, inst.clone(), pi)
             }
             LandmarkTarget::Row(row_id, _) => {
+                let Def::Cells(cells) = &self.variant.thing(*row_id).def else {
+                    self.fail(
+                        range,
+                        format!(
+                            "`landmark_of({}, {landmark:?})`: not a row of cells",
+                            self.variant.name(*row_id),
+                        ),
+                    );
+                    return None;
+                };
+                let inst_name = if let Some(subcell) = &cells.subcell {
+                    subcell.clone()
+                } else {
+                    let placed = cells.pattern.half(None);
+                    match placed.as_slice() {
+                        [only] => (*only).to_string(),
+                        [] => {
+                            self.fail(
+                                range,
+                                format!(
+                                    "`landmark_of({}, {landmark:?})`: row places no instance",
+                                    self.variant.name(*row_id),
+                                ),
+                            );
+                            return None;
+                        }
+                        _ => {
+                            self.fail(
+                                range,
+                                format!(
+                                    "`landmark_of({}, {landmark:?})`: row places more than one \
+                                     instance ({}); name the instance explicitly",
+                                    self.variant.name(*row_id),
+                                    placed
+                                        .iter()
+                                        .map(|s| s.as_str())
+                                        .collect::<Vec<_>>()
+                                        .join(", "),
+                                ),
+                            );
+                            return None;
+                        }
+                    }
+                };
                 let row = self.row(*row_id, range)?;
-                match row.placed_instances.as_slice() {
-                    [only] => (row, only.instance.clone(), only),
-                    [] => {
-                        self.fail(
-                            range,
-                            format!(
-                                "`landmark_of({}, {landmark:?})`: row has no checked placed \
-                                 instance",
-                                self.variant.name(*row_id)
-                            ),
-                        );
-                        return None;
-                    }
-                    _ => {
-                        self.fail(
-                            range,
-                            format!(
-                                "`landmark_of({}, {landmark:?})`: row places more than one \
-                                 instance; name the instance explicitly",
-                                self.variant.name(*row_id)
-                            ),
-                        );
-                        return None;
-                    }
-                }
+                let Some(pi) = row
+                    .placed_instances
+                    .iter()
+                    .find(|pi| pi.instance == inst_name)
+                else {
+                    self.fail(
+                        range,
+                        format!(
+                            "`landmark_of({}, {landmark:?})`: instance {inst_name:?} has no \
+                             checked physical interface as placed",
+                            self.variant.name(*row_id),
+                        ),
+                    );
+                    return None;
+                };
+                (row, inst_name, pi)
             }
         };
         if !placed_inst.checked {
