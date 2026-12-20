@@ -757,48 +757,198 @@ fn arrays_near<S: Solver + Clone>(
             held_comps.insert(r);
         }
     }
-    // Near-completion on connected multi-cut block components: if a component
-    // of blocks already stands within 2 cuts of `n * n` (e.g., 3x4 + 1x3 = 15
-    // cuts on GF180) and neighboring single-cut / 2-cut-choice vias within
-    // reach can supply the remaining cuts, hold both the component's internal
-    // pairs and its edges to those neighbors.
+    // Bridge and near-completion discovery on multi-cut block components:
+    // - A non-block via `nb` adjacent to two blocks `bi, bj` whose boxes can
+    //   stand within `2 * reach + span(nb) + grid` can physically bridge their
+    //   block components into one mixed-array cluster (e.g., `3x4 + 1x1 + 1x3`
+    //   = 16 cuts on GF180).
+    // - Any bridged component whose block cuts + bridge capacity reach
+    //   `n * n`, or stand within 2 cuts of `n * n` with reachable non-bridge
+    //   neighbors supplying the rest (e.g., `3x4 + 1x3 + 1x1`), holds its
+    //   internal block pairs, bridge pairs, and completing neighbor pairs.
     let non_blocks: Vec<&String> = vias
         .iter()
         .filter(|(_, fs)| !is_block(fs))
         .map(|(v, _)| v)
         .collect();
-    if !non_blocks.is_empty() {
-        for (r, members) in comp_members.iter() {
-            let total = count[r];
-            if total >= threshold || total + 2 < threshold {
-                continue;
+    let total_all_blocks: i128 = count.values().sum();
+    let can_bridge = comp_members.len() >= 2
+        && total_all_blocks + 2 * i128::try_from(comp_members.len() - 1).expect("a count") + 2
+            >= threshold;
+    let can_near = count
+        .values()
+        .any(|&total| total < threshold && total + 2 >= threshold);
+    if !non_blocks.is_empty() && (can_bridge || can_near) {
+        let nb_cap = |nb: &String| -> i128 {
+            if drawn.get(nb.as_str()).is_some() {
+                vias.get(nb.as_str()).expect("a via").len() as i128
+            } else {
+                2
             }
-            let mut extra_edges: Vec<(&String, &String)> = Vec::new();
-            let mut extra_cap: i128 = 0;
-            for &nb in &non_blocks {
-                let mut hit = false;
-                for &mi in members {
-                    if near(constraints, small[mi], nb)? {
-                        extra_edges.push((small[mi], nb));
-                        hit = true;
+        };
+        if !can_bridge {
+            for (r, members) in comp_members.iter() {
+                let total = count[r];
+                if total >= threshold || total + 2 < threshold {
+                    continue;
+                }
+                let mut extra_edges: Vec<(&String, &String)> = Vec::new();
+                let mut extra_cap: i128 = 0;
+                for &nb in &non_blocks {
+                    let mut hit = false;
+                    for &mi in members {
+                        if near(constraints, small[mi], nb)? {
+                            extra_edges.push((small[mi], nb));
+                            hit = true;
+                        }
+                    }
+                    if hit {
+                        extra_cap += nb_cap(nb);
                     }
                 }
-                if hit {
-                    extra_cap += if drawn.get(nb.as_str()).is_some() {
-                        vias.get(nb.as_str()).expect("a via").len() as i128
-                    } else {
-                        2
-                    };
+                if total + extra_cap >= threshold {
+                    held_comps.insert(*r);
+                    for (b, nb) in extra_edges {
+                        found.insert(BTreeSet::from([b.clone(), nb.clone()]));
+                    }
                 }
             }
-            if total + extra_cap >= threshold {
-                held_comps.insert(*r);
-                for (b, nb) in extra_edges {
-                    found.insert(BTreeSet::from([b.clone(), nb.clone()]));
+        } else {
+            let mut bparent = parent.clone();
+            let mut nb_hits: Vec<Vec<usize>> = Vec::with_capacity(non_blocks.len());
+            let mut bridge_edges: Vec<(usize, usize)> = Vec::new();
+            for (nb_idx, &nb) in non_blocks.iter().enumerate() {
+                let mut hits: Vec<usize> = Vec::new();
+                for (bi, &b) in small.iter().enumerate() {
+                    if near(constraints, b, nb)? {
+                        hits.push(bi);
+                    }
+                }
+                if hits.len() >= 2 {
+                    let nb_box = &boxes[nb];
+                    let nb_span = (nb_box.x1.offset - nb_box.x0.offset)
+                        .max(nb_box.y1.offset - nb_box.y0.offset);
+                    let bridge_space = 2 * i128::from(reach) + nb_span + i128::from(tech.grid());
+                    let mut bridged_blocks: BTreeSet<usize> = BTreeSet::new();
+                    for (hi, &bi) in hits.iter().enumerate() {
+                        for &bj in &hits[hi + 1..] {
+                            if root(&mut parent, bi) == root(&mut parent, bj) {
+                                continue;
+                            }
+                            if !proofs::separated(
+                                constraints,
+                                &boxes[small[bi]],
+                                &boxes[small[bj]],
+                                bridge_space,
+                                None,
+                            )? {
+                                let (ra, rb) = (root(&mut bparent, bi), root(&mut bparent, bj));
+                                bparent[rb] = ra;
+                                bridged_blocks.insert(bi);
+                                bridged_blocks.insert(bj);
+                            }
+                        }
+                    }
+                    for bi in bridged_blocks {
+                        bridge_edges.push((nb_idx, bi));
+                    }
+                }
+                nb_hits.push(hits);
+            }
+            let mut bcomp_members: Ordered<usize, Vec<usize>> = Ordered::new();
+            let mut bcomp_block_cuts: HashMap<usize, i128> = HashMap::new();
+            for (i, v) in small.iter().enumerate() {
+                let br = root(&mut bparent, i);
+                *bcomp_block_cuts.entry(br).or_default() +=
+                    vias.get(v.as_str()).expect("a via").len() as i128;
+                bcomp_members.setdefault(br, Vec::new).push(i);
+            }
+            let mut bcomp_bridges: HashMap<usize, BTreeSet<usize>> = HashMap::new();
+            let mut bcomp_bridge_edges: HashMap<usize, Vec<(usize, usize)>> = HashMap::new();
+            for &(nb_idx, bi) in &bridge_edges {
+                let br = root(&mut bparent, bi);
+                bcomp_bridges.entry(br).or_default().insert(nb_idx);
+                bcomp_bridge_edges.entry(br).or_default().push((nb_idx, bi));
+            }
+            for (br, members) in bcomp_members.iter() {
+                let block_total = bcomp_block_cuts[br];
+                let bridges = bcomp_bridges.get(br);
+                let num_direct_comps = members
+                    .iter()
+                    .map(|&mi| root(&mut parent, mi))
+                    .collect::<HashSet<_>>()
+                    .len();
+                // Joining `k` distinct direct block components requires at most
+                // `k - 1` bridging non-blocks; never sum dozens of unrelated
+                // floating signal vias that each independently touch the same
+                // two block components.
+                let bridge_cap: i128 = if num_direct_comps >= 2 {
+                    let mut caps: Vec<i128> = bridges
+                        .into_iter()
+                        .flatten()
+                        .map(|&nb_idx| nb_cap(non_blocks[nb_idx]))
+                        .collect();
+                    caps.sort_unstable_by(|a, b| b.cmp(a));
+                    caps.into_iter().take(num_direct_comps - 1).sum()
+                } else {
+                    0
+                };
+                let base_total = block_total + bridge_cap;
+                if base_total >= threshold {
+                    for &mi in members {
+                        held_comps.insert(root(&mut parent, mi));
+                    }
+                    if let Some(edges) = bcomp_bridge_edges.get(br) {
+                        for &(nb_idx, bi) in edges {
+                            found.insert(BTreeSet::from([
+                                small[bi].clone(),
+                                non_blocks[nb_idx].clone(),
+                            ]));
+                        }
+                    }
+                    continue;
+                }
+                if base_total + 2 < threshold {
+                    continue;
+                }
+                let member_set: HashSet<usize> = members.iter().copied().collect();
+                let mut extra_edges: Vec<(&String, &String)> = Vec::new();
+                let mut extra_cap: i128 = 0;
+                for (nb_idx, &nb) in non_blocks.iter().enumerate() {
+                    if bridges.is_some_and(|bs| bs.contains(&nb_idx)) {
+                        continue;
+                    }
+                    let mut hit = false;
+                    for &mi in &nb_hits[nb_idx] {
+                        if member_set.contains(&mi) {
+                            extra_edges.push((small[mi], nb));
+                            hit = true;
+                        }
+                    }
+                    if hit {
+                        extra_cap += nb_cap(nb);
+                    }
+                }
+                if base_total + extra_cap >= threshold {
+                    for &mi in members {
+                        held_comps.insert(root(&mut parent, mi));
+                    }
+                    if let Some(edges) = bcomp_bridge_edges.get(br) {
+                        for &(nb_idx, bi) in edges {
+                            found.insert(BTreeSet::from([
+                                small[bi].clone(),
+                                non_blocks[nb_idx].clone(),
+                            ]));
+                        }
+                    }
+                    for (b, nb) in extra_edges {
+                        found.insert(BTreeSet::from([b.clone(), nb.clone()]));
+                    }
                 }
             }
         }
     }
+    let _ = &comp_members;
     for &(a, b) in &joined {
         let r = root(&mut parent, a);
         if held_comps.contains(&r) {

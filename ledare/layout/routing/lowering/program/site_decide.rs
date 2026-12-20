@@ -51,7 +51,7 @@ use crate::site_diagnosis::{Tried, diagnosed};
 pub use crate::site_locals::Given;
 use crate::site_locals::{
     BaseOrder, ComboTargets, DeadKind, Local, NearLocal, Uncond, base_orders, base_stated,
-    combo_targets_check, local, own_landings,
+    combo_targets_check, local, narrowed_base_choices, own_landings,
 };
 use crate::site_orders::{
     Boxed, Inactive, Ordering, Side, Spacing, cross_clusters, cross_held, cross_orbit_relations,
@@ -1293,10 +1293,12 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
             }
         }
         let mut active_choice_cuts: HashSet<(String, String)> = HashSet::new();
+        let mut base_choice_by_cut: HashMap<(String, String), &str> = HashMap::new();
         for bc in given.every {
             for (v, cuts) in &bc.members {
                 for cut in cuts {
                     active_choice_cuts.insert((v.clone(), cut.clone()));
+                    base_choice_by_cut.insert((v.clone(), cut.clone()), bc.name.as_str());
                 }
             }
         }
@@ -1309,8 +1311,22 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
                 }
             }
         }
-        let mut interacting_sets: Vec<BTreeSet<usize>> = Vec::new();
-        // Rule A: parallel-via buckets in `G_all` touching an active choice cut.
+        let mut alt_layers: HashMap<usize, HashSet<&str>> = HashMap::new();
+        for &n in &live {
+            let entry = alt_layers.entry(n).or_default();
+            for (layer, _, _) in &locals[n].priv_edges {
+                entry.insert(layer.as_str());
+            }
+        }
+        let mut rule_a_sets: Vec<BTreeSet<usize>> = Vec::new();
+        let mut by_base_choice: Ordered<&str, BTreeSet<usize>> = Ordered::new();
+        // Rule A: parallel-via buckets in `G_all` touching an active choice cut,
+        // filtered by Tarjan 2-edge-connected components on `G_comb`. Orbits
+        // whose live alternatives never add edges on both `low` and `high` in
+        // one alternative contribute at most one edge per vertex pair in
+        // `G_comb`, so by Menger's theorem any bridge of `G_comb` (such as
+        // every link in a chain of M4/M5 sites) cannot lie on both a `low` and
+        // a `high` path in any valid single-alternative-per-orbit assignment.
         struct GVia {
             name: String,
             standing: String,
@@ -1380,57 +1396,194 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
             {
                 continue;
             }
-            let terminals: HashSet<&str> = vias.iter().map(|v| v.standing.as_str()).collect();
-            let mut orbits: BTreeSet<usize> = vias.iter().filter_map(|v| v.orbit).collect();
-            for (layer, root) in [(low, r_low), (high, r_high)] {
+            let mut both_in_one: HashSet<usize> = HashSet::new();
+            for &n in &live {
+                if let Some(ls) = alt_layers.get(&n)
+                    && ls.contains(low.as_str())
+                    && ls.contains(high.as_str())
+                {
+                    both_in_one.insert(locals[n].orbit);
+                }
+            }
+            let mut node_ids: HashMap<String, usize> = HashMap::new();
+            let mut intern = |s: &str| -> usize {
+                if let Some(&id) = node_ids.get(s) {
+                    return id;
+                }
+                let next = node_ids.len();
+                node_ids.insert(s.to_string(), next);
+                next
+            };
+            for v in vias {
+                intern(v.standing.as_str());
+            }
+            let mut base_low: BTreeSet<(usize, usize)> = BTreeSet::new();
+            let mut base_high: BTreeSet<(usize, usize)> = BTreeSet::new();
+            let mut orb_both_low: BTreeSet<(usize, usize, usize)> = BTreeSet::new();
+            let mut orb_both_high: BTreeSet<(usize, usize, usize)> = BTreeSet::new();
+            let mut orb_single: BTreeSet<(usize, usize, usize)> = BTreeSet::new();
+            for (is_high, layer, root) in [(false, low, r_low), (true, high, r_high)] {
                 let Some(edges_l) = layer_edges.get(layer.as_str()) else {
                     continue;
                 };
-                let mut comp_edges: Vec<(&str, &str, Option<usize>)> = Vec::new();
-                let mut adj: HashMap<&str, HashSet<&str>> = HashMap::new();
                 for (a, b, o) in edges_l {
-                    if uf_find(&mut parent, (a.clone(), layer.clone())) == *root {
-                        comp_edges.push((a.as_str(), b.as_str(), *o));
-                        adj.entry(a.as_str()).or_default().insert(b.as_str());
-                        adj.entry(b.as_str()).or_default().insert(a.as_str());
-                    }
-                }
-                let mut pruned: HashSet<&str> = HashSet::new();
-                let mut queue: Vec<&str> = adj
-                    .iter()
-                    .filter(|(v, nbrs)| !terminals.contains(*v) && nbrs.len() <= 1)
-                    .map(|(v, _)| *v)
-                    .collect();
-                while let Some(v) = queue.pop() {
-                    if !pruned.insert(v) {
+                    if uf_find(&mut parent, (a.clone(), layer.clone())) != *root {
                         continue;
                     }
-                    if let Some(nbrs) = adj.remove(v) {
-                        for u in nbrs {
-                            if let Some(u_nbrs) = adj.get_mut(u) {
-                                u_nbrs.remove(v);
-                                if !terminals.contains(u) && u_nbrs.len() <= 1 {
-                                    queue.push(u);
-                                }
+                    let u = intern(a.as_str());
+                    let w = intern(b.as_str());
+                    if u == w {
+                        continue;
+                    }
+                    let (lo, hi) = if u < w { (u, w) } else { (w, u) };
+                    match o {
+                        None => {
+                            if is_high {
+                                base_high.insert((lo, hi));
+                            } else {
+                                base_low.insert((lo, hi));
+                            }
+                        }
+                        Some(orb) if both_in_one.contains(orb) => {
+                            if is_high {
+                                orb_both_high.insert((*orb, lo, hi));
+                            } else {
+                                orb_both_low.insert((*orb, lo, hi));
+                            }
+                        }
+                        Some(orb) => {
+                            orb_single.insert((*orb, lo, hi));
+                        }
+                    }
+                }
+            }
+            let n_verts = node_ids.len();
+            let mut comb_edges: Vec<(usize, usize, Option<usize>)> = Vec::new();
+            for (u, w) in base_low.into_iter().chain(base_high) {
+                comb_edges.push((u, w, None));
+            }
+            for (orb, u, w) in orb_both_low
+                .into_iter()
+                .chain(orb_both_high)
+                .chain(orb_single)
+            {
+                comb_edges.push((u, w, Some(orb)));
+            }
+            let mut adj_c: Vec<Vec<(usize, usize)>> = vec![Vec::new(); n_verts];
+            for (eid, &(u, w, _)) in comb_edges.iter().enumerate() {
+                adj_c[u].push((w, eid));
+                adj_c[w].push((u, eid));
+            }
+            // Iterative Tarjan bridge-finding on the multigraph `G_comb`.
+            let mut disc: Vec<usize> = vec![usize::MAX; n_verts];
+            let mut low_v: Vec<usize> = vec![0; n_verts];
+            let mut is_bridge: Vec<bool> = vec![false; comb_edges.len()];
+            let mut timer = 0usize;
+            for start in 0..n_verts {
+                if disc[start] != usize::MAX {
+                    continue;
+                }
+                disc[start] = timer;
+                low_v[start] = timer;
+                timer += 1;
+                // (vertex, parent_edge_id, next_adj_index)
+                let mut stack: Vec<(usize, usize, usize)> = vec![(start, usize::MAX, 0)];
+                while let Some((u, peid, idx)) = stack.last_mut() {
+                    let u = *u;
+                    let peid = *peid;
+                    if *idx < adj_c[u].len() {
+                        let (w, eid) = adj_c[u][*idx];
+                        *idx += 1;
+                        if eid == peid {
+                            continue;
+                        }
+                        if disc[w] == usize::MAX {
+                            disc[w] = timer;
+                            low_v[w] = timer;
+                            timer += 1;
+                            stack.push((w, eid, 0));
+                        } else {
+                            low_v[u] = low_v[u].min(disc[w]);
+                        }
+                    } else {
+                        stack.pop();
+                        if let Some(&(p, _, _)) = stack.last() {
+                            low_v[p] = low_v[p].min(low_v[u]);
+                            if low_v[u] > disc[p] {
+                                is_bridge[peid] = true;
                             }
                         }
                     }
                 }
-                for (a, b, o) in comp_edges {
-                    if let Some(o) = o
-                        && !pruned.contains(a)
-                        && !pruned.contains(b)
-                    {
-                        orbits.insert(o);
+            }
+            let mut comp_of: Vec<usize> = vec![usize::MAX; n_verts];
+            let mut num_comps = 0usize;
+            for start in 0..n_verts {
+                if comp_of[start] != usize::MAX {
+                    continue;
+                }
+                let cid = num_comps;
+                num_comps += 1;
+                comp_of[start] = cid;
+                let mut q = vec![start];
+                while let Some(u) = q.pop() {
+                    for &(w, eid) in &adj_c[u] {
+                        if !is_bridge[eid] && comp_of[w] == usize::MAX {
+                            comp_of[w] = cid;
+                            q.push(w);
+                        }
                     }
                 }
             }
-            if orbits.len() >= 2 {
-                interacting_sets.push(orbits);
+            let mut vias_by_comp: Vec<Vec<&GVia>> = vec![Vec::new(); num_comps];
+            for v in vias {
+                let cid = comp_of[node_ids[v.standing.as_str()]];
+                vias_by_comp[cid].push(v);
+            }
+            let mut orbits_by_comp: Vec<BTreeSet<usize>> = vec![BTreeSet::new(); num_comps];
+            for (eid, &(u, w, orb)) in comb_edges.iter().enumerate() {
+                if !is_bridge[eid]
+                    && let Some(o) = orb
+                    && comp_of[u] == comp_of[w]
+                {
+                    orbits_by_comp[comp_of[u]].insert(o);
+                }
+            }
+            for cid in 0..num_comps {
+                let cv = &vias_by_comp[cid];
+                if cv.len() < 2
+                    || !cv
+                        .iter()
+                        .any(|v| active_choice_cuts.contains(&(v.name.clone(), cut.clone())))
+                {
+                    continue;
+                }
+                let mut orbits = std::mem::take(&mut orbits_by_comp[cid]);
+                for v in cv {
+                    if let Some(o) = v.orbit {
+                        orbits.insert(o);
+                    }
+                }
+                if orbits.len() >= 2 {
+                    let mut attached_base = false;
+                    for v in cv {
+                        if let Some(&bc_name) =
+                            base_choice_by_cut.get(&(v.name.clone(), cut.clone()))
+                        {
+                            by_base_choice
+                                .setdefault(bc_name, BTreeSet::new)
+                                .extend(orbits.iter().copied());
+                            attached_base = true;
+                        }
+                    }
+                    if !attached_base {
+                        rule_a_sets.push(orbits);
+                    }
+                }
             }
         }
-        // Rule B: multi-orbit direct contact on a base via whose net has a
-        // `width` statement (can jointly form or un-form a natural array).
+        // Rule B: multi-orbit direct contact on a base choice whose via's net
+        // has a `width` statement (can jointly form or un-form a natural array).
         if !given.request.graph.widths.is_empty() {
             let width_nets: HashSet<&str> = given
                 .request
@@ -1440,6 +1593,7 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
                 .flat_map(|w| w.nets.iter().map(String::as_str))
                 .collect();
             for bc in given.every {
+                let mut orbits = BTreeSet::new();
                 for (v, _) in &bc.members {
                     if !read
                         .nets
@@ -1449,11 +1603,14 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
                         continue;
                     }
                     let st = standing_base(v);
-                    if let Some(orbits) = standing_touching_orbits.get(st.as_str())
-                        && orbits.len() >= 2
-                    {
-                        interacting_sets.push(orbits.clone());
+                    if let Some(os) = standing_touching_orbits.get(st.as_str()) {
+                        orbits.extend(os.iter().copied());
                     }
+                }
+                if orbits.len() >= 2 {
+                    by_base_choice
+                        .setdefault(bc.name.as_str(), BTreeSet::new)
+                        .extend(orbits);
                 }
             }
         }
@@ -1470,7 +1627,9 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
                 }
             }
             if orbits.len() >= 2 {
-                interacting_sets.push(orbits);
+                by_base_choice
+                    .setdefault(bc.name.as_str(), BTreeSet::new)
+                    .extend(orbits);
             }
         }
         // Rule D: two or more orbits directly touch a base via named in
@@ -1492,29 +1651,29 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
                     }
                 }
                 if orbits.len() >= 2 {
-                    interacting_sets.push(orbits);
+                    by_base_choice
+                        .setdefault(bc.name.as_str(), BTreeSet::new)
+                        .extend(orbits);
                 }
             }
         }
-        // Merge overlapping interacting orbit sets into connected components.
-        let mut seen = vec![false; interacting_sets.len()];
-        for start in 0..interacting_sets.len() {
-            if seen[start] {
+        // Deduplicate and drop strict subsets so each interacting orbit set
+        // (each parallel-via cycle or per-choice shared-via set) is evaluated
+        // independently without transitively blowing up chains across distinct
+        // vias.
+        let mut maximal_sets: Vec<BTreeSet<usize>> = Vec::new();
+        for set in rule_a_sets
+            .into_iter()
+            .chain(by_base_choice.iter().map(|(_, s)| s.clone()))
+        {
+            if set.len() < 2 || maximal_sets.iter().any(|other| set.is_subset(other)) {
                 continue;
             }
-            seen[start] = true;
-            let mut comp: BTreeSet<usize> = interacting_sets[start].clone();
-            let mut changed = true;
-            while changed {
-                changed = false;
-                for i in 0..interacting_sets.len() {
-                    if !seen[i] && !comp.is_disjoint(&interacting_sets[i]) {
-                        seen[i] = true;
-                        comp.extend(interacting_sets[i].iter().copied());
-                        changed = true;
-                    }
-                }
-            }
+            maximal_sets.retain(|other| !other.is_subset(&set));
+            maximal_sets.push(set);
+        }
+        let mut priv_keep_guards: Ordered<String, Vec<String>> = Ordered::new();
+        for comp in maximal_sets {
             let comp_orbits: Vec<usize> = comp.into_iter().collect();
             let orbit_live_alts: Vec<Vec<usize>> = comp_orbits
                 .iter()
@@ -1707,7 +1866,9 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
                             "private choice multi-orbit active indicator",
                             &state_names,
                         )?;
-                        priv_keep_guard.insert(pc.name.clone(), g_priv_keep);
+                        priv_keep_guards
+                            .setdefault(pc.name.clone(), Vec::new)
+                            .push(g_priv_keep);
                         let mut drop_lits = Vec::with_capacity(dropping.len());
                         for c in dropping {
                             let lits: Vec<String> =
@@ -1720,10 +1881,28 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
                                 &state_names,
                             )?);
                         }
-                        priv_drop_combo_lits.insert(pc.name.clone(), drop_lits);
+                        let dst = priv_drop_combo_lits.setdefault(pc.name.clone(), Vec::new);
+                        for lit in drop_lits {
+                            if !dst.contains(&lit) {
+                                dst.push(lit);
+                            }
+                        }
                     }
                 }
             }
+        }
+        for (pc_name, factors) in priv_keep_guards.iter() {
+            if always_dropped_priv_choices.contains(pc_name) {
+                continue;
+            }
+            let g_keep = guards.and_lits(
+                &mut found.constraints,
+                &mut ordering.boths,
+                factors,
+                "private choice active-state",
+                std::slice::from_ref(pc_name),
+            )?;
+            priv_keep_guard.insert(pc_name.clone(), g_keep);
         }
     }
     // Reconcile base choices whose cuts are completely dropped by one or more
@@ -1794,8 +1973,474 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
     // Each state of several orbits' alternatives taken together whose model
     // was built, by its literal, and the orbits' alternatives.
     let mut combined: Ordered<String, Vec<usize>> = Ordered::new();
+    // Track `(via, layer)` pairs whose pad footprint is replaced by a fixed
+    // (non-`$pad.*`, non-`$room.*`) footprint in a live alternative, such as a
+    // natural multi-cut array. In states where such an alternative is active,
+    // orphaned base `$pad.*`/`$room.*` edge variables collapse to offset 0 so
+    // `D_uncond`'s old pin-window constraints never over-constrain the array.
+    let mut repl_alts: HashMap<(String, String), BTreeSet<usize>> = HashMap::new();
+    for &n in &live {
+        let l = &locals[n];
+        for f in &l.footprints {
+            if l.changed_base_vias.contains(&f.owner)
+                && !f.x0.variable.starts_with("$pad.")
+                && !f.x0.variable.starts_with("$room.")
+                && !f.y0.variable.starts_with("$pad.")
+                && !f.y0.variable.starts_with("$room.")
+            {
+                repl_alts
+                    .entry((f.owner.clone(), f.layer.clone()))
+                    .or_default()
+                    .insert(n);
+            }
+        }
+    }
+    // Reconcile surviving base choices whose cuts are partially dropped by one
+    // or more live alternatives (or multi-orbit combinations), e.g., when a
+    // site turns `via3` into a natural array while `via4` stays selectable.
+    // Replacing or guarding `found.option_rows.by` and `.dropped` removes
+    // stale pin-window exclusions and bounds from the dropped cut layer while
+    // keeping multi-orbit pad overrides consistent.
+    let mut partial_guarded_barred: Vec<(String, Pick, String)> = Vec::new();
+    let mut reconciled_partial_choices: BTreeSet<String> = BTreeSet::new();
+    let mut partial_modified_evs: BTreeSet<String> = BTreeSet::new();
+    let mut partial_dropped_evs: Vec<(String, Wide)> = Vec::new();
+    let mut always_narrowed_choices: Ordered<String, BTreeSet<(String, String)>> = Ordered::new();
+    for bc in given.every {
+        if always_dropped_choices.contains(&bc.name) {
+            continue;
+        }
+        let partial_alts: BTreeSet<usize> = live
+            .iter()
+            .copied()
+            .filter(|&n| locals[n].partial_base_option_rows.contains_key(&bc.name))
+            .collect();
+        let mut joint_partial_orbits: BTreeSet<usize> = BTreeSet::new();
+        for (combo, cuts_map) in &joint_dropped_cuts {
+            let fully_dropped = joint_dropped_choices
+                .iter()
+                .any(|(c, names)| c == combo && names.contains(&bc.name));
+            if !fully_dropped
+                && bc.members.iter().any(|(v, cs)| {
+                    cuts_map.get(v.as_str()).is_some_and(|lost| {
+                        cs.intersection(lost).any(|cut| {
+                            !combo.iter().any(|&n| {
+                                locals[n]
+                                    .dropped_base_cuts
+                                    .get(v.as_str())
+                                    .is_some_and(|s| s.contains(cut))
+                            })
+                        })
+                    })
+                })
+            {
+                for &n in combo {
+                    joint_partial_orbits.insert(locals[n].orbit);
+                }
+            }
+        }
+        if partial_alts.is_empty() && joint_partial_orbits.is_empty() {
+            continue;
+        }
+        reconciled_partial_choices.insert(bc.name.clone());
+        let mut extra_touching: BTreeSet<usize> = BTreeSet::new();
+        let mut extra_joint_by_alt: HashMap<usize, Vec<Vec<Wide>>> = HashMap::new();
+        let mut extra_barred_by_alt: HashMap<usize, Ordered<usize, String>> = HashMap::new();
+        for &n in &live {
+            if partial_alts.contains(&n) {
+                continue;
+            }
+            for (_, pick, diffs) in &locals[n].guarded_joint {
+                if let [(bn, k)] = pick.as_slice()
+                    && bn == &bc.name
+                {
+                    extra_touching.insert(n);
+                    let slots = extra_joint_by_alt
+                        .entry(n)
+                        .or_insert_with(|| vec![Vec::new(); bc.options.len()]);
+                    if let Some(slot) = slots.get_mut(*k) {
+                        slot.extend(diffs.iter().cloned());
+                    }
+                }
+            }
+            for (_, pick, why) in &locals[n].guarded_barred {
+                if let [(bn, k)] = pick.as_slice()
+                    && bn == &bc.name
+                {
+                    extra_touching.insert(n);
+                    extra_barred_by_alt
+                        .entry(n)
+                        .or_default()
+                        .insert(*k, why.clone());
+                }
+            }
+        }
+        guarded_joint
+            .retain(|(_, pick, _)| !matches!(pick.as_slice(), [(bn, _)] if bn == &bc.name));
+        let mut touching: BTreeSet<usize> = partial_alts.union(&extra_touching).copied().collect();
+        for &o in &joint_partial_orbits {
+            for &n in &live {
+                if locals[n].orbit == o {
+                    touching.insert(n);
+                }
+            }
+        }
+        let all_orbits: Vec<usize> = touching
+            .iter()
+            .map(|&n| locals[n].orbit)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let orig_by = found
+            .option_rows
+            .by
+            .get(bc.name.as_str())
+            .cloned()
+            .unwrap_or_else(|| vec![Vec::new(); bc.options.len()]);
+        let orig_dropped = found
+            .option_rows
+            .dropped
+            .get(bc.name.as_str())
+            .cloned()
+            .unwrap_or_default();
+        let mut all_ev_vls: BTreeSet<(String, String)> = BTreeSet::new();
+        for slot in &orig_by {
+            for d in slot {
+                if let Some(ev) = edge_var_of(d) {
+                    if uncond.variables.contains(ev) {
+                        partial_modified_evs.insert(ev.to_string());
+                    }
+                    if let Some(vl) = via_layer_of(ev) {
+                        all_ev_vls.insert(vl);
+                    }
+                }
+            }
+        }
+        for &n in &partial_alts {
+            if let Some(opts) = locals[n].partial_base_option_rows.get(bc.name.as_str()) {
+                for slot in opts {
+                    for d in slot {
+                        if let Some(ev) = edge_var_of(d) {
+                            if uncond.variables.contains(ev) {
+                                partial_modified_evs.insert(ev.to_string());
+                            }
+                            if let Some(vl) = via_layer_of(ev) {
+                                all_ev_vls.insert(vl);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for slots in extra_joint_by_alt.values() {
+            for slot in slots {
+                for d in slot {
+                    if let Some(ev) = edge_var_of(d) {
+                        if uncond.variables.contains(ev) {
+                            partial_modified_evs.insert(ev.to_string());
+                        }
+                        if let Some(vl) = via_layer_of(ev) {
+                            all_ev_vls.insert(vl);
+                        }
+                    }
+                }
+            }
+        }
+        for vl in all_ev_vls {
+            let entry = overridden_vias.setdefault(vl, BTreeSet::new);
+            entry.extend(touching.iter().copied());
+        }
+        // Any cut dropped by every live alternative of some orbit is always
+        // dropped from `bc`'s choice definition.
+        for &o in &all_orbits {
+            let live_o: Vec<usize> = live
+                .iter()
+                .copied()
+                .filter(|&m| locals[m].orbit == o)
+                .collect();
+            if live_o.is_empty() {
+                continue;
+            }
+            for (v, cuts) in &bc.members {
+                for cut in cuts {
+                    if live_o.iter().all(|&m| {
+                        locals[m]
+                            .dropped_base_cuts
+                            .get(v.as_str())
+                            .is_some_and(|lost| lost.contains(cut))
+                    }) {
+                        always_narrowed_choices
+                            .setdefault(bc.name.clone(), BTreeSet::new)
+                            .insert((v.clone(), cut.clone()));
+                    }
+                }
+            }
+        }
+        let single_live_orbit_alt = if all_orbits.len() == 1 {
+            let o = all_orbits[0];
+            let live_o: Vec<usize> = live
+                .iter()
+                .copied()
+                .filter(|&m| locals[m].orbit == o)
+                .collect();
+            if live_o.len() == 1 && partial_alts.contains(&live_o[0]) {
+                Some(live_o[0])
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        if let Some(n) = single_live_orbit_alt {
+            let new_by = locals[n]
+                .partial_base_option_rows
+                .get(bc.name.as_str())
+                .cloned()
+                .unwrap_or_else(|| vec![Vec::new(); bc.options.len()]);
+            let mut new_evs: BTreeSet<String> = BTreeSet::new();
+            for slot in &new_by {
+                for d in slot {
+                    if let Some(ev) = edge_var_of(d) {
+                        new_evs.insert(ev.to_string());
+                    }
+                }
+            }
+            found.option_rows.by.insert(bc.name.clone(), new_by);
+            if let Some(dropped) = locals[n].partial_base_option_dropped.get(bc.name.as_str())
+                && !dropped.is_empty()
+            {
+                found
+                    .option_rows
+                    .dropped
+                    .insert(bc.name.clone(), dropped.clone());
+            } else {
+                found
+                    .option_rows
+                    .dropped
+                    .insert(bc.name.clone(), Ordered::new());
+            }
+            if let Some(one_diffs) = base_one_edge_diffs.get(bc.name.as_str()) {
+                for d in one_diffs {
+                    if let Some(ev) = edge_var_of(d)
+                        && !new_evs.contains(ev)
+                    {
+                        partial_dropped_evs.push((bc.name.clone(), d.clone()));
+                    }
+                }
+            }
+            continue;
+        }
+        // Conditional or multi-orbit partial drop: move `found.option_rows`
+        // for `bc` into state-guarded `guarded_joint` and
+        // `partial_guarded_barred` across all touching orbits' states.
+        found
+            .option_rows
+            .by
+            .insert(bc.name.clone(), vec![Vec::new(); bc.options.len()]);
+        found
+            .option_rows
+            .dropped
+            .insert(bc.name.clone(), Ordered::new());
+        let mut emit_state_opts =
+            |g: &str,
+             by_slots: &[Vec<Wide>],
+             dropped_map: Option<&Ordered<usize, String>>,
+             fill_missing_alts: Option<&[usize]>| {
+                for (k, slot) in by_slots.iter().enumerate() {
+                    let mut diffs = slot.clone();
+                    if let Some(active) = fill_missing_alts
+                        && let Some(one_diffs) = base_one_edge_diffs.get(bc.name.as_str())
+                    {
+                        let present: HashSet<&str> = slot.iter().filter_map(edge_var_of).collect();
+                        for d in one_diffs {
+                            if let Some(ev) = edge_var_of(d)
+                                && !present.contains(ev)
+                                && uncond.variables.contains(ev)
+                            {
+                                let replaced = via_layer_of(ev).is_some_and(|vl| {
+                                    repl_alts
+                                        .get(&vl)
+                                        .is_some_and(|rs| active.iter().any(|a| rs.contains(a)))
+                                });
+                                let mut filled = d.clone();
+                                if replaced {
+                                    filled.distance = 0;
+                                }
+                                diffs.push(filled);
+                            }
+                        }
+                    }
+                    if !diffs.is_empty() {
+                        guarded_joint.push((g.to_string(), vec![(bc.name.clone(), k)], diffs));
+                    }
+                }
+                if let Some(dm) = dropped_map {
+                    for (&k, why) in dm.iter() {
+                        partial_guarded_barred.push((
+                            g.to_string(),
+                            vec![(bc.name.clone(), k)],
+                            why.clone(),
+                        ));
+                    }
+                }
+            };
+        let mut orbit_opts: Vec<Vec<(Option<usize>, String)>> =
+            Vec::with_capacity(all_orbits.len());
+        for &o in &all_orbits {
+            let mut opts_o: Vec<(Option<usize>, String)> = Vec::new();
+            let untouched: Vec<usize> = live
+                .iter()
+                .copied()
+                .filter(|&m| locals[m].orbit == o && !touching.contains(&m))
+                .collect();
+            if !untouched.is_empty() {
+                let u = guards.or_alts(
+                    &mut found.constraints,
+                    &locals,
+                    &untouched,
+                    "base choice partial-drop untouched-orbit indicator",
+                )?;
+                opts_o.push((None, u));
+            }
+            for &n in &touching {
+                if locals[n].orbit == o {
+                    opts_o.push((Some(n), locals[n].guard.clone()));
+                }
+            }
+            orbit_opts.push(opts_o);
+        }
+        let state_count: usize = orbit_opts
+            .iter()
+            .try_fold(1usize, |acc, o| acc.checked_mul(o.len()))
+            .unwrap_or(usize::MAX);
+        if state_count > 256 {
+            return Err(Error::Layout(format!(
+                "{}: too many orbits ({}) modifying partially dropped cuts",
+                bc.name,
+                all_orbits.len()
+            )));
+        }
+        let mut states: Vec<Vec<(Option<usize>, String)>> = vec![Vec::new()];
+        for opts_o in &orbit_opts {
+            let mut next = Vec::with_capacity(states.len() * opts_o.len());
+            for prev in &states {
+                for opt in opts_o {
+                    let mut s = prev.clone();
+                    s.push(opt.clone());
+                    next.push(s);
+                }
+            }
+            states = next;
+        }
+        for state in states {
+            let lits: Vec<String> = state.iter().map(|(_, lit)| lit.clone()).collect();
+            let active_touching: Vec<usize> = state.iter().filter_map(|(on, _)| *on).collect();
+            let state_names: Vec<String> = active_touching
+                .iter()
+                .map(|&n| locals[n].choice[0].0.clone())
+                .collect();
+            let b_state = guards.and_lits(
+                &mut found.constraints,
+                &mut ordering.boths,
+                &lits,
+                "base choice partial-drop state",
+                &state_names,
+            )?;
+            match active_touching.as_slice() {
+                [] => {
+                    emit_state_opts(&b_state, &orig_by, Some(&orig_dropped), None);
+                }
+                [n] => {
+                    if partial_alts.contains(n) {
+                        let new_by = locals[*n]
+                            .partial_base_option_rows
+                            .get(bc.name.as_str())
+                            .cloned()
+                            .unwrap_or_else(|| vec![Vec::new(); bc.options.len()]);
+                        let new_dropped =
+                            locals[*n].partial_base_option_dropped.get(bc.name.as_str());
+                        emit_state_opts(
+                            &b_state,
+                            &new_by,
+                            new_dropped,
+                            Some(active_touching.as_slice()),
+                        );
+                    } else {
+                        let mut merged_by = orig_by.clone();
+                        if let Some(extra_slots) = extra_joint_by_alt.get(n) {
+                            for (k, extra_diffs) in extra_slots.iter().enumerate() {
+                                if extra_diffs.is_empty() {
+                                    continue;
+                                }
+                                let ov_evs: HashSet<&str> =
+                                    extra_diffs.iter().filter_map(edge_var_of).collect();
+                                if let Some(slot) = merged_by.get_mut(k) {
+                                    slot.retain(|d| {
+                                        edge_var_of(d).is_none_or(|ev| !ov_evs.contains(ev))
+                                    });
+                                    slot.extend(extra_diffs.iter().cloned());
+                                }
+                            }
+                        }
+                        let mut merged_dropped = orig_dropped.clone();
+                        if let Some(extra_bar) = extra_barred_by_alt.get(n) {
+                            for (&k, why) in extra_bar.iter() {
+                                merged_dropped.insert(k, why.clone());
+                            }
+                        }
+                        emit_state_opts(&b_state, &merged_by, Some(&merged_dropped), None);
+                    }
+                }
+                _ => {
+                    if !combo_cache.contains_key(&active_touching) {
+                        let built = combo_base_option_rows(
+                            given,
+                            &locals,
+                            &active_touching,
+                            solver.clone(),
+                        )?;
+                        combo_cache.insert(active_touching.clone(), built);
+                    }
+                    match combo_cache.get(&active_touching).expect("cached combo") {
+                        None => {
+                            found.constraints.add_row(row(
+                                vec![(b_state, 1)],
+                                0,
+                                Some(0),
+                                &format!(
+                                    "{}: co-active site overrides on partially dropped cuts conflict",
+                                    bc.name
+                                ),
+                                &state_names,
+                                "",
+                                "",
+                            )?);
+                        }
+                        Some(Combination {
+                            option_rows: combo_opts,
+                            ..
+                        }) => {
+                            combined.insert(b_state.clone(), active_touching.clone());
+                            if let Some(combo_by) = combo_opts.by.get(bc.name.as_str()) {
+                                let combo_dropped = combo_opts.dropped.get(bc.name.as_str());
+                                emit_state_opts(
+                                    &b_state,
+                                    combo_by,
+                                    combo_dropped,
+                                    Some(active_touching.as_slice()),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     let mut overridden_dropped_one: BTreeSet<(String, String)> = BTreeSet::new();
     for ((base_name, k, ev), edge_touching) in overridden.iter() {
+        if reconciled_partial_choices.contains(base_name) {
+            continue;
+        }
         if always_dropped_choices.contains(base_name) {
             if base_one_index.get(base_name.as_str()) != Some(k) {
                 continue;
@@ -1986,11 +2631,12 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
             }
         }
     }
-    if !overridden.is_empty() {
-        let overridden_evs: BTreeSet<String> = overridden
+    if !overridden.is_empty() || !partial_modified_evs.is_empty() {
+        let mut overridden_evs: BTreeSet<String> = overridden
             .iter()
             .map(|((_, _, ev), _)| ev.clone())
             .collect();
+        overridden_evs.extend(partial_modified_evs.iter().cloned());
         let drop_stale = |a: &str, b: &str, reason: &str| {
             reason.ends_with(" by its cuts")
                 && (overridden_evs.contains(a) || overridden_evs.contains(b))
@@ -1998,6 +2644,13 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
         found.constraints.relax_edges(drop_stale)?;
         frozen.relax_edges(drop_stale)?;
         for ev in &overridden_evs {
+            // Never emit unconditional `edge_bounds` for alternative-only
+            // `$room.*`/`$pad.*` variables absent from `D_uncond`: private
+            // variables are pinned to 0 when their alternative is inactive, so
+            // unconditional bounds would force the alternative active.
+            if !uncond.variables.contains(ev.as_str()) {
+                continue;
+            }
             let mut states_ev: Vec<Vec<Wide>> = Vec::new();
             for (_, opts) in found.option_rows.by.iter() {
                 for slot in opts {
@@ -2029,7 +2682,8 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
             }
         }
     }
-    // Pin `$pad.*`/`$room.*` edge variables of dropped base choices to
+    // Pin `$pad.*`/`$room.*` edge variables of dropped base choices (and
+    // unconditionally dropped layers of partially dropped choices) to
     // `Way::One`: unconditionally when dropped by every surviving alternative
     // (before `keep_off_guarded` and `orders_opened`, skipping edge variables
     // whose `Way::One` diffs are overridden by a site alternative), or guarded
@@ -2040,32 +2694,15 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
     // `" by its cuts"` bounds and collapse that stale edge var to offset 0 so
     // `D_uncond`'s old pin-window constraints never over-constrain the array.
     let mut always_replaced_pad_layers: BTreeSet<(String, String)> = BTreeSet::new();
-    if !always_dropped_choices.is_empty() {
-        let mut repl_alts: HashMap<(String, String), BTreeSet<usize>> = HashMap::new();
-        for &n in &live {
-            let l = &locals[n];
-            for f in &l.footprints {
-                if l.changed_base_vias.contains(&f.owner)
-                    && !f.x0.variable.starts_with("$pad.")
-                    && !f.x0.variable.starts_with("$room.")
-                    && !f.y0.variable.starts_with("$pad.")
-                    && !f.y0.variable.starts_with("$room.")
-                {
-                    repl_alts
-                        .entry((f.owner.clone(), f.layer.clone()))
-                        .or_default()
-                        .insert(n);
-                }
-            }
-        }
-        for (vl, alts) in repl_alts {
+    if !always_dropped_choices.is_empty() || !partial_dropped_evs.is_empty() {
+        for (vl, alts) in &repl_alts {
             let orbits: BTreeSet<usize> = alts.iter().map(|&n| locals[n].orbit).collect();
             if orbits.iter().any(|&o| {
                 live.iter()
                     .filter(|&&m| locals[m].orbit == o)
                     .all(|m| alts.contains(m))
             }) {
-                always_replaced_pad_layers.insert(vl);
+                always_replaced_pad_layers.insert(vl.clone());
             }
         }
     }
@@ -2080,6 +2717,13 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
                     collapsed_evs.insert(ev.to_string());
                 }
             }
+        }
+    }
+    for (_, d) in &partial_dropped_evs {
+        if let Some(ev) = edge_var_of(d)
+            && via_layer_of(ev).is_some_and(|vl| always_replaced_pad_layers.contains(&vl))
+        {
+            collapsed_evs.insert(ev.to_string());
         }
     }
     if !collapsed_evs.is_empty() {
@@ -2109,6 +2753,94 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
                 frozen.add(&d.before, &d.after, dist, &d.reason, &d.names, "")?;
             }
         }
+    }
+    for (_, d) in &partial_dropped_evs {
+        let dist = if edge_var_of(d).is_some_and(|ev| collapsed_evs.contains(ev)) {
+            0
+        } else {
+            d.distance
+        };
+        found
+            .constraints
+            .add(&d.before, &d.after, dist, &d.reason, &d.names, "")?;
+        frozen.add(&d.before, &d.after, dist, &d.reason, &d.names, "")?;
+    }
+    // Anchor alternative-only variables shared by two or more live alternatives
+    // (excluded from `privates`, such as a base via's `$room.<via>.<layer>.*`
+    // created by two sites on the same layer) to 0 whenever none of those
+    // alternatives are drawn, so CP-SAT never reports them `Unanchored`.
+    let mut shared_var_alts: Ordered<String, BTreeSet<usize>> = Ordered::new();
+    for &n in &live {
+        for v in locals[n].variables.difference(&uncond.variables) {
+            if v != "$zero"
+                && !metric::binary(v)
+                && !found.constraints.pinned.contains_key(v.as_str())
+            {
+                shared_var_alts
+                    .setdefault(v.clone(), BTreeSet::new)
+                    .insert(n);
+            }
+        }
+    }
+    for (v, alts) in shared_var_alts.iter() {
+        if alts.len() < 2 {
+            continue;
+        }
+        let orbits: Vec<usize> = alts
+            .iter()
+            .map(|&n| locals[n].orbit)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        let mut off_lits: Vec<String> = Vec::with_capacity(orbits.len());
+        let mut always_active = false;
+        for &o in &orbits {
+            let off: Vec<usize> = live
+                .iter()
+                .copied()
+                .filter(|&m| locals[m].orbit == o && !alts.contains(&m))
+                .collect();
+            if off.is_empty() {
+                always_active = true;
+                break;
+            }
+            off_lits.push(guards.or_alts(
+                &mut found.constraints,
+                &locals,
+                &off,
+                "shared alternative variable off-orbit indicator",
+            )?);
+        }
+        if always_active {
+            continue;
+        }
+        let site_names: Vec<String> = orbits
+            .iter()
+            .map(|&o| {
+                given.sites.graph.sites[given.sites.orbits[o].sites[0]]
+                    .name
+                    .clone()
+            })
+            .collect();
+        let g_none = guards.and_lits(
+            &mut found.constraints,
+            &mut ordering.boths,
+            &off_lits,
+            "shared alternative variable inactive",
+            &site_names,
+        )?;
+        found.constraints.add_row(
+            row(
+                vec![(v.clone(), 1)],
+                0,
+                Some(0),
+                &format!("{v} at 0 where none of its alternatives are drawn"),
+                &site_names,
+                "",
+                "",
+            )?
+            .with_enforcement(g_none, false),
+        );
     }
     for (bc_name, g_keep) in base_keep_guard.iter() {
         if let Some(diffs) = base_one_edge_diffs.get(bc_name.as_str()) {
@@ -3501,7 +4233,43 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
             .every
             .iter()
             .filter(|c| !always_dropped_choices.contains(&c.name))
-            .cloned()
+            .map(|c| {
+                let Some(lost) = always_narrowed_choices.get(c.name.as_str()) else {
+                    return c.clone();
+                };
+                let members: Vec<(String, BTreeSet<String>)> = c
+                    .members
+                    .iter()
+                    .filter_map(|(v, cs)| {
+                        let kept: BTreeSet<String> = cs
+                            .iter()
+                            .filter(|cut| !lost.contains(&(v.clone(), (*cut).clone())))
+                            .cloned()
+                            .collect();
+                        (!kept.is_empty()).then(|| (v.clone(), kept))
+                    })
+                    .collect();
+                if members.is_empty() {
+                    return c.clone();
+                }
+                let cuts: BTreeSet<String> = members
+                    .iter()
+                    .flat_map(|(_, cs)| cs.iter().cloned())
+                    .collect();
+                let options: Vec<Vec<(String, results::Way)>> = c
+                    .options
+                    .iter()
+                    .map(|opt| {
+                        let w = results::way(opt);
+                        cuts.iter().map(|cut| (cut.clone(), w)).collect()
+                    })
+                    .collect();
+                CutChoice {
+                    members,
+                    options,
+                    ..c.clone()
+                }
+            })
             .collect();
         let mut guard_of: Ordered<String, String> = Ordered::new();
         for (bc_name, g_keep) in base_keep_guard.iter() {
@@ -3536,7 +4304,14 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
                 .iter()
                 .any(|(name, _)| always_dropped_choices.contains(name))
         });
-        let mut guarded_barred: Vec<(String, Pick, String)> = Vec::new();
+        let mut guarded_barred: Vec<(String, Pick, String)> = partial_guarded_barred
+            .into_iter()
+            .filter(|(_, pick, _)| {
+                !pick
+                    .iter()
+                    .any(|(name, _)| always_dropped_choices.contains(name))
+            })
+            .collect();
         let mut coupled: Vec<CoupledGroup> = Vec::new();
         let mut single_all: BTreeSet<String> = single_vias(&given.base.stated)
             .into_iter()
@@ -3649,7 +4424,10 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
                         !pick.iter().any(|(name, _)| {
                             always_dropped_choices.contains(name)
                                 || always_dropped_priv_choices.contains(name)
-                        })
+                        }) && !matches!(
+                            pick.as_slice(),
+                            [(name, _)] if reconciled_partial_choices.contains(name)
+                        )
                     })
                     .cloned(),
             );
@@ -4418,17 +5196,12 @@ fn combo_base_option_rows<S: Solver + Clone>(
             Err(e) => return non_fatal(Error::from(e)),
         };
     crate::site_locals::room_freed(&mut held_rows, given.room);
+    let every = match narrowed_base_choices(given, &request, &read.graph, &read) {
+        Ok(every) => every,
+        Err(e) => return non_fatal(e),
+    };
     let asm = match assembled(
-        &mut read,
-        &held_rows,
-        given.pins,
-        given.every,
-        None,
-        false,
-        false,
-        true,
-        None,
-        solver,
+        &mut read, &held_rows, given.pins, &every, None, false, false, true, None, solver,
     ) {
         Ok(a) => a,
         Err(e) => return non_fatal(Error::from(e)),

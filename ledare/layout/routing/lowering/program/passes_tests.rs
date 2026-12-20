@@ -10003,6 +10003,46 @@ mod terminal_pin_arrays {
     }
 
     #[test]
+    fn mixed_3x4_single_cut_and_1x3_bridge_keeps_past_reach_without_fault() {
+        // Reordered pins producing `3x4 + 1x1 + 1x3` = 16 cuts: the 1x1 via
+        // bridges two separate multi-cut components (12 and 3 cuts) that
+        // neither alone reach the 16-cut threshold. Bridge discovery must hold
+        // both adjacent pairs past reach (>= 405 nm) without a post-solve FAULT.
+        let pins = [
+            ("cells.X0.vref", "m3", (0, 0, 1420, 10000), false),
+            ("cells.X1.vref", "m3", (1700, 4810, 2080, 5190), false),
+            ("cells.X2.vref", "m3", (2360, 4290, 2740, 5710), false),
+        ];
+        let d = drawn(&column_pins_request(&pins, "m4", 2000, &["m3", "m4"]));
+        let cuts = |owner: &str| {
+            d.shapes
+                .iter()
+                .filter(|s| s.owner == owner && s.shape.layer == "via3")
+                .collect::<Vec<_>>()
+        };
+        let (v0, v1, v2) = (cuts("v0"), cuts("v1"), cuts("v2"));
+        assert_eq!(v0.len(), 12, "expected 3x4 via3 array");
+        assert_eq!(v1.len(), 1, "expected 1x1 bridge cut");
+        assert_eq!(v2.len(), 3, "expected 1x3 via3 array");
+        let max_x0 = v0.iter().map(|s| s.shape.rect.x1).max().unwrap();
+        let min_x1 = v1.iter().map(|s| s.shape.rect.x0).min().unwrap();
+        let max_x1 = v1.iter().map(|s| s.shape.rect.x1).max().unwrap();
+        let min_x2 = v2.iter().map(|s| s.shape.rect.x0).min().unwrap();
+        let max_y1 = v1.iter().map(|s| s.shape.rect.y1).max().unwrap();
+        let min_y1 = v1.iter().map(|s| s.shape.rect.y0).min().unwrap();
+        let max_y0 = v0.iter().map(|s| s.shape.rect.y1).max().unwrap();
+        let min_y0 = v0.iter().map(|s| s.shape.rect.y0).min().unwrap();
+        let max_y2 = v2.iter().map(|s| s.shape.rect.y1).max().unwrap();
+        let min_y2 = v2.iter().map(|s| s.shape.rect.y0).min().unwrap();
+        let sep01 = (min_x1 - max_x0).max(min_y1 - max_y0).max(min_y0 - max_y1);
+        let sep12 = (min_x2 - max_x1).max(min_y2 - max_y1).max(min_y1 - max_y2);
+        assert!(
+            sep01 >= 405 && sep12 >= 405,
+            "expected >= 405 nm separation across bridge, got {sep01} and {sep12}"
+        );
+    }
+
+    #[test]
     fn non_square_3x5_terminal_pin_array_keeps_past_reach_from_single_cut_via() {
         // A 1420 x 10000 nm m3 pin under a 2600 nm m4 wire draws a 3x5 (15-cut)
         // via3 array. A nearby single-cut via3 on an unsized signal net can

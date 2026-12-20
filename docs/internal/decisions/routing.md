@@ -7285,15 +7285,17 @@ that can stand within the reach of it; and two vias whose cuts a width makes a
 multi-cut array (two cuts or more, including single-column and single-row arrays
 such as `1 x 4` on narrow terminal pins under wide wires) and which can stand
 within the reach of each other, where the multi-cut blocks that can,
-transitively, make a component of `array_cuts` squared cuts or more (or come
-within two cuts of `array_cuts` squared with reachable non-block neighbors that
-complete `array_cuts` squared cuts, such as `3 x 4 + 1 x 3 + 1 x 1`, in which
-case both the component's internal pairs and its edges to those neighbors are
-held), the extent across left unread, which is conservative: the component says
-whether its pairs are held, and only its pairs that can stand within the reach
-are, never two that it joins through others. A single-cut or open two-cut-choice
-via (which carries one footprint before the solve) joins no component, and an
-array that only such vias would make together, a field or a stagger of single
+transitively, make a component of `array_cuts` squared cuts or more (including
+distinct multi-cut block components bridged by a single-cut or open
+two-cut-choice via within `2 * reach + span + grid`, such as
+`3 x 4 + 1 x 1 + 1 x 3`, and components that come within two cuts of
+`array_cuts` squared with reachable adjacent non-block vias supplying the rest,
+such as `3 x 4 + 1 x 3 + 1 x 1`, in which case the component's internal pairs,
+bridge pairs, and completing neighbor edges are held), the extent across left
+unread, which is conservative: the component says whether its pairs are held,
+and only its pairs that can stand within the reach are, never two that it joins
+through others. An array that only single-cut or open two-cut-choice vias would
+make together (without any multi-cut block), a field or a stagger of single
 cuts, is outside the rule's input: no layout draws one, and the final check
 refuses one, naming its vias, for the block to part them by its routing. Each
 two vias that the rule holds keep their gap, the array's space where both keep

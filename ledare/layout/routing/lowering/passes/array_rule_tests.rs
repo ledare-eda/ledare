@@ -1083,3 +1083,50 @@ fn mixed_block_component_near_completion_with_single_cut_is_selected() {
         found_only.pairs
     );
 }
+
+#[test]
+fn single_cut_bridging_two_blocks_is_selected_when_within_bridge_reach() {
+    let tech = tech();
+    // Positive: 3x4 (12) — 1x1 (bridge) — 1x3 (3) where `wide` and `mid` are
+    // separated past `reach` (405) so `bridge` is the sole link between them,
+    // yet within `2 * reach + span(bridge)` so `bridge` can touch both.
+    let mut routed = footprints("wide", grid(0, 0, 3, 4, SPACE));
+    routed.extend(one("bridge"));
+    routed.extend(footprints("mid", grid(0, 0, 1, 3, SPACE)));
+    let mut c = Constraints::new(tech.grid(), &[], metric::Native);
+    // wide right edge = 1300; bridge grown box = [bridge.x - 390, bridge.x + 390];
+    // place bridge.x = 1890 (left grown 1500, gap 200 <= 400; right grown 2280)
+    // and mid.x = 2420 (gap from wide = 1120 > 405, gap from bridge right = 140 <= 400).
+    hold(&mut c, "wide", 0);
+    hold(&mut c, "bridge", 1890);
+    hold(&mut c, "mid", 2420);
+    let found = array_rule(&tech, &mut c, &routed, &[]).unwrap();
+    assert_eq!(
+        found.pairs,
+        BTreeSet::from([
+            (
+                LAYER.into(),
+                BTreeSet::from(["bridge".into(), "wide".into()])
+            ),
+            (
+                LAYER.into(),
+                BTreeSet::from(["bridge".into(), "mid".into()])
+            ),
+        ]),
+        "single cut bridging 3x4 and 1x3 must hold both bridge pairs: {:?}",
+        found.pairs
+    );
+
+    // Negative: `wide` and `mid` proven past `2 * reach + span(bridge) + grid`
+    // (2*400 + 780 + 5 = 1585) with an unconstrained `bridge` must NOT be
+    // bridged into a false cluster.
+    let mut c_far = Constraints::new(tech.grid(), &[], metric::Native);
+    hold(&mut c_far, "wide", 0);
+    hold(&mut c_far, "mid", 3000);
+    let found_far = array_rule(&tech, &mut c_far, &routed, &[]).unwrap();
+    assert!(
+        found_far.pairs.is_empty(),
+        "distant blocks must not be falsely bridged by a floating single cut: {:?}",
+        found_far.pairs
+    );
+}

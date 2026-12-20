@@ -1766,9 +1766,9 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                 ))
             }
         };
-        let mut vias_near = |i: usize, j: usize| -> Result<bool, Error> {
+        let mut vias_within = |i: usize, j: usize, dist: i128| -> Result<bool, Error> {
             let (va, vb) = (&vias[i], &vias[j]);
-            if !via_compatible(va, vb) || !boxes_near(&va.grown_bounds, &vb.grown_bounds, past) {
+            if !via_compatible(va, vb) || !boxes_near(&va.grown_bounds, &vb.grown_bounds, dist) {
                 return Ok(false);
             }
             match (va.owner_alt, vb.owner_alt) {
@@ -1776,23 +1776,23 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                     uncond_probe,
                     &va.grown_bbox,
                     &vb.grown_bbox,
-                    past,
+                    dist,
                 )?),
                 (Some(a), Some(b)) if a == b => Ok(!separated_by_diffs(
                     &mut probes[probe_of[&a]],
                     &va.grown_bbox,
                     &vb.grown_bbox,
-                    past,
+                    dist,
                 )?),
                 (None, Some(a)) | (Some(a), None) => Ok(!separated_by_diffs(
                     &mut probes[probe_of[&a]],
                     &va.grown_bbox,
                     &vb.grown_bbox,
-                    past,
+                    dist,
                 )?),
                 (Some(_), Some(_)) => {
-                    Ok(!(anchors_apart(&va.x_rel, &vb.x_rel, &x_anchor_diff, past)
-                        || anchors_apart(&va.y_rel, &vb.y_rel, &y_anchor_diff, past)))
+                    Ok(!(anchors_apart(&va.x_rel, &vb.x_rel, &x_anchor_diff, dist)
+                        || anchors_apart(&va.y_rel, &vb.y_rel, &y_anchor_diff, dist)))
                 }
             }
         };
@@ -1833,7 +1833,7 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                 {
                     continue;
                 }
-                if vias_near(i, j)? {
+                if vias_within(i, j, past)? {
                     let mut w = BTreeSet::new();
                     if let Some(a) = vias[i].owner_alt {
                         w.insert(a);
@@ -1846,16 +1846,18 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
             }
         }
         // Rule 2: exact co-active connected components of `blocks`
-        // (`array_rule::is_block`) via `near` edges whose active cut sum >=
-        // `n * n`. Using the exact same active-block BFS predicate as
-        // `project`: edge `(u, v)` triggers under assignment `A` iff some
-        // recorded minimal witness `W` satisfies `W ⊆ A`.
+        // (`array_rule::is_block`), including non-block single-cut bridges
+        // between distinct direct block components and completing non-bridge
+        // neighbors (mirroring `array_rule::arrays_near`). Using the exact
+        // same active-block BFS predicate as `project`: edge `(u, v)` triggers
+        // under assignment `A` iff some recorded minimal witness `W` satisfies
+        // `W ⊆ A`.
         let blocks: Vec<usize> = (0..vias.len()).filter(|&i| vias[i].is_block).collect();
         let non_blocks: Vec<usize> = (0..vias.len()).filter(|&i| !vias[i].is_block).collect();
         let mut adj: Vec<Vec<usize>> = vec![Vec::new(); blocks.len()];
         for (bi, &vi) in blocks.iter().enumerate() {
             for (bj, &vj) in blocks.iter().enumerate().skip(bi + 1) {
-                if vias_near(vi, vj)? {
+                if vias_within(vi, vj, past)? {
                     adj[bi].push(bj);
                     adj[bj].push(bi);
                 }
@@ -1864,8 +1866,34 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
         let mut nb_adj: Vec<Vec<usize>> = vec![Vec::new(); blocks.len()];
         for (bi, &vi) in blocks.iter().enumerate() {
             for &u in &non_blocks {
-                if vias_near(vi, u)? {
+                if vias_within(vi, u, past)? {
                     nb_adj[bi].push(u);
+                }
+            }
+        }
+        let mut bridge_adj: Vec<Vec<(usize, usize)>> = vec![Vec::new(); blocks.len()];
+        for &u in &non_blocks {
+            let hits: Vec<usize> = (0..blocks.len())
+                .filter(|&bi| nb_adj[bi].contains(&u))
+                .collect();
+            if hits.len() < 2 {
+                continue;
+            }
+            let ub = &vias[u].grown_bbox;
+            let u_span = (ub.x1.offset - ub.x0.offset).max(ub.y1.offset - ub.y0.offset);
+            let bridge_space =
+                2 * i128::from(cut.array_reach_nm) + u_span + i128::from(tech.grid());
+            for (hi, &bi) in hits.iter().enumerate() {
+                let vi = blocks[bi];
+                for &bj in &hits[hi + 1..] {
+                    let vj = blocks[bj];
+                    if vias[vi].name == vias[vj].name {
+                        continue;
+                    }
+                    if vias_within(vi, vj, bridge_space)? {
+                        bridge_adj[bi].push((bj, u));
+                        bridge_adj[bj].push((bi, u));
+                    }
                 }
             }
         }
@@ -1887,16 +1915,34 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                         stack.push(w);
                     }
                 }
+                for &(w, _) in &bridge_adj[u] {
+                    if comp_of[w].is_none() {
+                        comp_of[w] = Some(cid);
+                        stack.push(w);
+                    }
+                }
             }
             comps.push(members);
         }
         let threshold = array_cuts * array_cuts;
+        let nb_cap = |u: usize| -> i128 {
+            if vias[u].is_before {
+                vias[u].cut_count
+            } else {
+                2
+            }
+        };
         for members in &comps {
             let mut by_orbit: Ordered<usize, BTreeSet<usize>> = Ordered::new();
             for &bi in members {
                 if let (Some(orb), Some(alt)) = (vias[blocks[bi]].orbit, vias[blocks[bi]].owner_alt)
                 {
                     by_orbit.setdefault(orb, BTreeSet::new).insert(alt);
+                }
+                for &(_, br) in &bridge_adj[bi] {
+                    if let (Some(orb), Some(alt)) = (vias[br].orbit, vias[br].owner_alt) {
+                        by_orbit.setdefault(orb, BTreeSet::new).insert(alt);
+                    }
                 }
             }
             let mut orbit_opts: Vec<Vec<Option<usize>>> = Vec::with_capacity(by_orbit.len());
@@ -1938,49 +1984,124 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
             let member_set: HashSet<usize> = members.iter().copied().collect();
             for state in &states {
                 let active_alts: BTreeSet<usize> = state.iter().flatten().copied().collect();
-                let overridden_names: HashSet<&str> = members
+                let overridden_names: HashSet<&str> = vias
                     .iter()
-                    .map(|&bi| &vias[blocks[bi]])
                     .filter(|v| v.owner_alt.is_some_and(|a| active_alts.contains(&a)))
                     .map(|v| v.name.as_str())
                     .collect();
-                let is_active = |bi: usize| {
-                    let v = &vias[blocks[bi]];
+                let is_via_active = |idx: usize| {
+                    let v = &vias[idx];
                     match v.owner_alt {
                         Some(a) => active_alts.contains(&a),
                         None => v.is_before || !overridden_names.contains(v.name.as_str()),
                     }
                 };
-                let mut seen: HashSet<usize> = HashSet::new();
+                // First find direct block components (over `adj` alone),
+                // matching `parent` in `array_rule::arrays_near`, so a
+                // non-block touching two already-adjacent blocks stays a
+                // non-bridge neighbor rather than a bridge.
+                let mut direct_comp: HashMap<usize, usize> = HashMap::new();
+                let mut next_dc = 0usize;
                 for &start in members {
-                    if !is_active(start) || !seen.insert(start) {
+                    if !is_via_active(blocks[start]) || direct_comp.contains_key(&start) {
                         continue;
                     }
+                    let cid = next_dc;
+                    next_dc += 1;
                     let mut stack = vec![start];
-                    let mut ac = Vec::new();
-                    // Deduplicate by via name so a base via changed by two
-                    // co-active orbits (present in both orbits'
-                    // `changed_base_cuts`) is never counted twice in `cut_sum`.
-                    let mut max_cuts_by_name: HashMap<&str, i128> = HashMap::new();
+                    direct_comp.insert(start, cid);
                     while let Some(u) = stack.pop() {
-                        ac.push(u);
-                        let vu = &vias[blocks[u]];
-                        let entry = max_cuts_by_name.entry(vu.name.as_str()).or_insert(0);
-                        *entry = (*entry).max(vu.cut_count);
                         for &nb in &adj[u] {
-                            if member_set.contains(&nb) && is_active(nb) && seen.insert(nb) {
+                            if member_set.contains(&nb)
+                                && is_via_active(blocks[nb])
+                                && !direct_comp.contains_key(&nb)
+                            {
+                                direct_comp.insert(nb, cid);
                                 stack.push(nb);
                             }
                         }
                     }
-                    let cut_sum: i128 = max_cuts_by_name.values().sum();
+                }
+                // Then merge distinct direct block components across active
+                // single-non-block bridges (`bridge_adj`).
+                let mut seen: HashSet<usize> = HashSet::new();
+                for &start in members {
+                    if !is_via_active(blocks[start]) || !seen.insert(start) {
+                        continue;
+                    }
+                    let mut stack = vec![start];
+                    let mut ac = Vec::new();
+                    let mut ac_bridges: BTreeSet<usize> = BTreeSet::new();
+                    let mut ac_bridge_edges: BTreeSet<(usize, usize)> = BTreeSet::new();
+                    // Deduplicate by via name so a base via changed by two
+                    // co-active orbits (present in both orbits'
+                    // `changed_base_cuts`) is never counted twice.
+                    let mut block_cuts_by_name: HashMap<&str, i128> = HashMap::new();
+                    let mut bridge_caps_by_name: HashMap<&str, i128> = HashMap::new();
+                    while let Some(u) = stack.pop() {
+                        ac.push(u);
+                        let vu = &vias[blocks[u]];
+                        let entry = block_cuts_by_name.entry(vu.name.as_str()).or_insert(0);
+                        *entry = (*entry).max(vu.cut_count);
+                        for &nb in &adj[u] {
+                            if member_set.contains(&nb)
+                                && is_via_active(blocks[nb])
+                                && seen.insert(nb)
+                            {
+                                stack.push(nb);
+                            }
+                        }
+                        for &(nb, br) in &bridge_adj[u] {
+                            if member_set.contains(&nb)
+                                && is_via_active(blocks[nb])
+                                && is_via_active(br)
+                                && direct_comp.get(&u) != direct_comp.get(&nb)
+                                && via_compatible(&vias[blocks[u]], &vias[br])
+                                && via_compatible(&vias[blocks[nb]], &vias[br])
+                            {
+                                ac_bridges.insert(br);
+                                ac_bridge_edges.insert((blocks[u], br));
+                                ac_bridge_edges.insert((blocks[nb], br));
+                                let vbr = &vias[br];
+                                let entry =
+                                    bridge_caps_by_name.entry(vbr.name.as_str()).or_insert(0);
+                                *entry = (*entry).max(nb_cap(br));
+                                if seen.insert(nb) {
+                                    stack.push(nb);
+                                }
+                            }
+                        }
+                    }
+                    let num_direct_comps = ac
+                        .iter()
+                        .filter_map(|bi| direct_comp.get(bi))
+                        .collect::<HashSet<_>>()
+                        .len();
+                    let block_sum: i128 = block_cuts_by_name.values().sum();
+                    let bridge_cap: i128 = if num_direct_comps >= 2 {
+                        let mut caps: Vec<i128> = bridge_caps_by_name
+                            .iter()
+                            .filter(|(name, _)| !block_cuts_by_name.contains_key(*name))
+                            .map(|(_, &cap)| cap)
+                            .collect();
+                        caps.sort_unstable_by(|a, b| b.cmp(a));
+                        caps.into_iter().take(num_direct_comps - 1).sum()
+                    } else {
+                        0
+                    };
+                    let cut_sum = block_sum + bridge_cap;
                     if cut_sum + 2 < threshold {
                         continue;
                     }
-                    let w: BTreeSet<usize> = ac
+                    let mut w: BTreeSet<usize> = ac
                         .iter()
                         .filter_map(|&bi| vias[blocks[bi]].owner_alt)
                         .collect();
+                    for &br in &ac_bridges {
+                        if let Some(a) = vias[br].owner_alt {
+                            w.insert(a);
+                        }
+                    }
                     let ac_set: HashSet<usize> = ac.iter().copied().collect();
                     let record_ac =
                         |witnesses: &mut Ordered<(usize, usize), Vec<BTreeSet<usize>>>,
@@ -1997,22 +2118,36 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                                     }
                                 }
                             }
+                            for &(vi, br) in &ac_bridge_edges {
+                                if vias[vi].name != vias[br].name
+                                    && !(vias[vi].is_before && vias[br].is_before)
+                                {
+                                    record_witness(witnesses, vi, br, wit.clone());
+                                }
+                            }
                         };
                     if cut_sum >= threshold {
                         record_ac(&mut witnesses, &w);
                         continue;
                     }
-                    // Near-completion on connected multi-cut block components
-                    // (mirroring `array_rule::arrays_near`): when `ac` already
-                    // holds within 2 cuts of `n * n` and a compatible non-block
-                    // neighbor (or two unconditional 1-cut drawn-before groups)
-                    // within reach can supply the remaining cuts, record both
-                    // `ac`'s internal pairs and its edges to those neighbors.
+                    // Near-completion on bridged block components (mirroring
+                    // `array_rule::arrays_near`): when `ac` stands within 2
+                    // cuts of `n * n` and compatible non-bridge neighbors
+                    // supply the remaining cuts, record `ac`'s pairs and its
+                    // edges to those neighbors.
                     let mut near_u: Ordered<usize, Vec<usize>> = Ordered::new();
                     for &bi in &ac {
                         let vi = blocks[bi];
                         for &u in &nb_adj[bi] {
+                            if ac_bridges.contains(&u) {
+                                continue;
+                            }
                             let vu = &vias[u];
+                            if block_cuts_by_name.contains_key(vu.name.as_str())
+                                || bridge_caps_by_name.contains_key(vu.name.as_str())
+                            {
+                                continue;
+                            }
                             let ok = match (vu.orbit, vu.owner_alt) {
                                 (Some(ou), Some(au)) => {
                                     !by_orbit.contains_key(&ou) || active_alts.contains(&au)
@@ -2024,10 +2159,12 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                             }
                         }
                     }
-                    let mut uncond_before_one: Vec<usize> = Vec::new();
+                    let mut in_state_u: Vec<usize> = Vec::new();
+                    let mut in_state_cap_by_name: HashMap<&str, i128> = HashMap::new();
+                    let mut extra_by_orbit: Ordered<usize, Vec<usize>> = Ordered::new();
                     for (&u, hits) in near_u.iter() {
                         let vu = &vias[u];
-                        let cap = if vu.is_before { vu.cut_count } else { 2 };
+                        let cap = nb_cap(u);
                         if cut_sum + cap >= threshold {
                             let mut w_u = w.clone();
                             if let Some(au) = vu.owner_alt {
@@ -2039,17 +2176,89 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                                     record_witness(&mut witnesses, vi, u, w_u.clone());
                                 }
                             }
-                        } else if vu.is_before && vu.owner_alt.is_none() && cap == 1 {
-                            uncond_before_one.push(u);
+                        }
+                        match (vu.orbit, vu.owner_alt) {
+                            (Some(ou), Some(au)) if !active_alts.contains(&au) => {
+                                extra_by_orbit.setdefault(ou, Vec::new).push(u);
+                            }
+                            _ => {
+                                in_state_u.push(u);
+                                let e = in_state_cap_by_name.entry(vu.name.as_str()).or_insert(0);
+                                *e = (*e).max(cap);
+                            }
                         }
                     }
-                    if cut_sum + (uncond_before_one.len() as i128) >= threshold {
+                    let in_state_cap: i128 = in_state_cap_by_name.values().sum();
+                    if cut_sum + in_state_cap >= threshold {
                         record_ac(&mut witnesses, &w);
-                        for u in uncond_before_one {
+                        for &u in &in_state_u {
                             if let Some(hits) = near_u.get(&u) {
                                 for &vi in hits {
-                                    if !vias[vi].is_before {
+                                    if !(vias[vi].is_before && vias[u].is_before) {
                                         record_witness(&mut witnesses, vi, u, w.clone());
+                                    }
+                                }
+                            }
+                        }
+                    } else if !extra_by_orbit.is_empty() {
+                        // Pick at most one extra-orbit alternative per orbit
+                        // when combining with `in_state_u` reaches `threshold`.
+                        let extra_lists: Vec<Vec<Option<usize>>> = extra_by_orbit
+                            .iter()
+                            .map(|(_, us)| {
+                                let mut opts = vec![None];
+                                opts.extend(us.iter().copied().map(Some));
+                                opts
+                            })
+                            .collect();
+                        let extra_count: usize = extra_lists
+                            .iter()
+                            .try_fold(1usize, |acc, o| acc.checked_mul(o.len()))
+                            .unwrap_or(usize::MAX);
+                        if extra_count <= 64 {
+                            let mut picks: Vec<Vec<Option<usize>>> = vec![Vec::new()];
+                            for opts in &extra_lists {
+                                let mut next = Vec::with_capacity(picks.len() * opts.len());
+                                for prev in &picks {
+                                    for &opt in opts {
+                                        let mut row = prev.clone();
+                                        row.push(opt);
+                                        next.push(row);
+                                    }
+                                }
+                                picks = next;
+                            }
+                            for pick in picks {
+                                let chosen_u: Vec<usize> = pick.into_iter().flatten().collect();
+                                if chosen_u.is_empty() {
+                                    continue;
+                                }
+                                let mut cap_map = in_state_cap_by_name.clone();
+                                for &u in &chosen_u {
+                                    let e = cap_map.entry(vias[u].name.as_str()).or_insert(0);
+                                    *e = (*e).max(nb_cap(u));
+                                }
+                                if cut_sum + cap_map.values().sum::<i128>() >= threshold {
+                                    let mut w_ext = w.clone();
+                                    for &u in &chosen_u {
+                                        if let Some(au) = vias[u].owner_alt {
+                                            w_ext.insert(au);
+                                        }
+                                    }
+                                    record_ac(&mut witnesses, &w_ext);
+                                    for &u in in_state_u.iter().chain(chosen_u.iter()) {
+                                        if let Some(hits) = near_u.get(&u) {
+                                            for &vi in hits {
+                                                if !(vias[vi].is_before && vias[u].is_before) {
+                                                    record_witness(
+                                                        &mut witnesses,
+                                                        vi,
+                                                        u,
+                                                        w_ext.clone(),
+                                                    );
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
