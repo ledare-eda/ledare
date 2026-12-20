@@ -48,18 +48,6 @@ fn threshold(plan: &StageSimulations, corner: &str, temp: f64, cm: f64) -> Stage
     let fixture = plan.fixtures[call.fixture as usize].clone();
     call.fixture = 0;
     let sim = call.simulation.as_option().unwrap();
-    assert!(
-        fixture.annotated.iter().all(|m| m.pins.is_empty()),
-        "placed pins require remapping"
-    );
-    assert!(
-        sim.probes.is_empty()
-            && sim.readings.is_empty()
-            && sim.saves.is_empty()
-            && sim.meters.is_empty()
-            && sim.kept.is_empty()
-            && sim.broken.is_empty()
-    );
     assert_eq!(sim.drives.len(), 2);
     StageSimulations {
         fixtures: vec![fixture],

@@ -39,16 +39,7 @@ fn selected(path: &Path, pdk: &str) -> StageSimulations {
     assert_eq!(stage.simulations.len(), 6);
     for call in &stage.simulations {
         let sim = &call.simulation;
-        assert!(
-            sim.probes.is_empty()
-                && sim.readings.is_empty()
-                && sim.meters.is_empty()
-                && sim.saves.is_empty()
-                && sim.kept.is_empty()
-                && sim.drives.is_empty()
-                && sim.broken.is_empty(),
-            "expect only testbench nets and fixture sources"
-        );
+        assert!(sim.drives.is_empty(), "expect fixture sources");
     }
     // At the worst drop condition vary just the load to see where the
     // predicted drop crosses the same 1% of supply. These extra operating

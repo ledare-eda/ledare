@@ -11,6 +11,24 @@ use circuit_rust_proto::ledare::cards::{Card, Ideal, card::Element};
 
 use super::fit::Fit;
 
+// Both endpoints can interpolate from the same tap. Cancel the
+// common share before distributing the capacitor. The remaining positive
+// and negative coefficients of the voltage difference give ordinary
+// positive capacitors. This is exact for two taps. More generally the
+// projection can require negative capacitors, which we omit.
+fn excess<'a>(left: &[(&'a str, f64)], right: &[(&str, f64)]) -> Vec<(&'a str, f64)> {
+    left.iter()
+        .filter_map(|&(node, share)| {
+            let common = right
+                .iter()
+                .find(|&&(n, _)| n == node)
+                .map_or(0., |&(_, f)| f);
+            let delta = share - common;
+            (delta > 1e-14).then_some((node, delta))
+        })
+        .collect()
+}
+
 #[derive(Default)]
 pub(super) struct Rewrite<'a> {
     terminals: BTreeMap<&'a str, &'a str>,
@@ -70,13 +88,16 @@ impl<'a> Rewrite<'a> {
                     if a == b || value == 0. {
                         continue;
                     }
-                    for &(i, x) in wa.map_or(&[(a, 1.)][..], Vec::as_slice) {
-                        for &(j, y) in wb.map_or(&[(b, 1.)][..], Vec::as_slice) {
-                            if i != j {
-                                caps.entry((i.min(j), i.max(j)))
-                                    .or_default()
-                                    .push(value * (x * y));
-                            }
+                    let (at_a, at_b) = ([(a, 1.)], [(b, 1.)]);
+                    let wa = wa.map_or(&at_a[..], Vec::as_slice);
+                    let wb = wb.map_or(&at_b[..], Vec::as_slice);
+                    let positive = excess(wa, wb);
+                    let negative = excess(wb, wa);
+                    for &(i, x) in &positive {
+                        for &(j, y) in &negative {
+                            caps.entry((i.min(j), i.max(j)))
+                                .or_default()
+                                .push(value * (x * y));
                         }
                     }
                     if caps.len() > original.cards.len() {

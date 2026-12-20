@@ -62,6 +62,22 @@ pub struct Stats {
 /// The same annotated extraction occurs in each fixture. Compute its
 /// replacement once and check this assumption before using it again.
 pub fn apply(stage: &mut StageSimulations, method: Method) -> Stats {
+    // These comparisons read the testbench. A probe inside the DUT
+    // needs its own node resolution and breaking a terminal needs its
+    // wiring checked again after reduction.
+    for call in &stage.simulations {
+        let sim = &call.simulation;
+        assert!(
+            sim.probes.is_empty()
+                && sim.readings.is_empty()
+                && sim.saves.is_empty()
+                && sim.meters.is_empty()
+                && sim.kept.is_empty()
+                && sim.broken.is_empty(),
+            "only testbench observations supported for {}",
+            call.invocation
+        );
+    }
     let mut cache = None;
     for fixture in &mut stage.fixtures {
         let package = fixture.testbench.get_or_insert_default();

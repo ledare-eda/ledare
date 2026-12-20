@@ -259,7 +259,9 @@ the solve. It remains a live node in the finished circuit.
   again for the smaller groups. If this gives no usable resistor network, try
   Mean.
 - **Ladder** uses Bands on nets with several groups. For one group it instead
-  orders the contacts by voltage drop and builds up to four taps. At 1 A total,
+  orders the contacts by voltage drop and builds up to four taps. Try fewer
+  bands if the split saves too few nodes or needs a resistor below 1 mΩ. The
+  last attempt has one tap at the mean. At 1 A total,
   a segment carries the fraction of contacts at its tap and beyond. Divide the
   difference in mean voltage between successive taps by this current. This
   reproduces the mean of each band under the original excitation, even when the
@@ -287,11 +289,17 @@ For a capacitor endpoint use its row of `U Y` to interpolate the original node
 voltage from the group voltages. Give the reference the remaining share. A node
 can be outside the range of the group means. Discard negative shares and
 fractions below 10⁻⁶ and renormalize for this distribution only. On a ladder,
-interpolate between taps and clamp at the last tap. Distribute both ends of a
-capacitor by the product of their shares. Combine parallel contributions. This
-preserves the total coupling between every two **distinct schematic nets**. It
-does not preserve the response to a fast edge or the energy of a capacitor
-within a single net.
+interpolate between taps and clamp at the last tap.
+
+For a capacitor between **distinct schematic nets**, distribute both ends by
+the product of their shares. Combining parallel contributions preserves the
+total coupling between the two nets. Within a net, first subtract the weight
+vectors. Emit a capacitor of value `C × di × (−dj)` for each positive and
+negative pair in the difference d. Two points that always move together give
+zero. With just two taps, the equivalent is exactly C times the squared
+difference of the shares at either tap. A projection onto more taps can
+require negative capacitors. Omitting these can overestimate energy. None of
+these rules guarantees agreement on fast edges.
 
 Limit a fit to 24 groups and elimination to stars of degree at most 48. Require
 more than 10% fewer nodes on the net and no increase in its resistor count.
@@ -304,12 +312,14 @@ electrical accuracy checks.
 
 **Guarded** is the 10 Ω bounded contraction with one extra rule. Where a group
 asks for `WIRING_DROP_MATCH`, keep the full resistor network of each net shared
-by two or more members' non-body transistor terminals or resistor ends.
+by two or more members' non-body transistor terminals, resistor ends or
+capacitor plates.
 **Matched** is Ladder with the same rule. Walk into placed modules. The
 [stage adapter](../../framework_tests/private/reduction/experiment.rs) supplies
 the schematic and the correspondence of extracted fingers to their devices. All
 methods here keep the schematic names and the nodes used in each placed pin's
-weighted readings.
+weighted readings. The comparisons use testbench observations. The adapter
+refuses simulations with internal measurements or terminal breaks.
 
 In the gf180mcuD StrongARM, the matched inputs share `tail`. The two sides of
 that net are indistinguishable by a list of net pairs exchanged under
@@ -334,12 +344,12 @@ original capacitor cards whose ends were on the same component.
 | -- | -: | -: | -: | -: |
 | Full | 16,642 | 59,528 | — | — |
 | Bounded | 12,730 | 50,475 | 53 | 14.51% |
-| Guarded | 13,810 | 53,047 | 47 | 8.51% |
+| Guarded | 13,895 | 53,243 | 47 | 8.51% |
 | Terminals | 16,497 | 59,154 | 11 | 0% |
-| Mean | 6,154 | 24,413 | 45 | 25.55% |
-| Bands | 6,096 | 25,998 | 45 | 23.66% |
-| Ladder | 6,158 | 26,050 | 45 | 23.03% |
-| Matched | 7,310 | 29,655 | 40 | 4.87% |
+| Mean | 6,154 | 24,404 | 45 | 25.55% |
+| Bands | 6,096 | 25,985 | 45 | 23.66% |
+| Ladder | 6,147 | 26,009 | 45 | 23.03% |
+| Matched | 7,299 | 29,617 | 42 | 5.90% |
 
 Three sky130A layouts, the buck stage and the two fully differential OTAs,
 account for 31,693 input cards. Large cases dominate the totals. A high overall

@@ -69,8 +69,19 @@ fn shared(schematic: &Package, flat: &[net_names::SchematicDevice<'_>]) -> BTree
     for d in flat {
         let count = match d.message.kind {
             Some(device::Kind::Mosfet(_)) => 3,
-            Some(device::Kind::PdkResistor(_)) => 2,
-            _ => continue,
+            Some(device::Kind::PdkResistor(_) | device::Kind::PdkCapacitor(_)) => 2,
+            None
+            | Some(
+                device::Kind::PdkDiode(_)
+                | device::Kind::IdealResistor(_)
+                | device::Kind::IdealCapacitor(_)
+                | device::Kind::IdealInductor(_)
+                | device::Kind::VoltageSource(_)
+                | device::Kind::CurrentSource(_)
+                | device::Kind::Vcvs(_)
+                | device::Kind::Vccs(_)
+                | device::Kind::Switch(_),
+            ) => continue,
         };
         let mut path = d.path.as_str();
         let mut module = modules[&schematic.top];
@@ -182,7 +193,11 @@ fn graph<'a>(module: &'a Module, cards: &'a Cards) -> Result<Graph<'a>, String> 
     for port in &module.ports {
         graph.entry(&port.name).or_default();
     }
+    let mut names = BTreeSet::new();
     for card in &cards.cards {
+        if !names.insert(card.name.to_ascii_lowercase()) {
+            return Err(format!("duplicate card {}", card.name));
+        }
         let Some(element) = &card.element else {
             return Err(format!("empty card {}", card.name));
         };
@@ -227,6 +242,35 @@ impl Source<'_> {
             .ok_or("missing top")?;
         let mut anchors = net_names::flat_nets_of(top, flat.iter().map(|d| &d.device));
         anchors.extend(module.ports.iter().map(|p| p.name.clone()));
+        // A child's local net can be present without any device terminal,
+        // e.g. a shield. Only descend into prefixes seen in the extraction.
+        let modules: BTreeMap<_, _> = self
+            .schematic
+            .modules
+            .iter()
+            .map(|m| (&m.name, m))
+            .collect();
+        let mut todo = vec![(top, String::new())];
+        while let Some((m, prefix)) = todo.pop() {
+            let Some(module::Body::Netlist(b)) = &m.body else {
+                return Err(format!("missing schematic for {}", m.name));
+            };
+            for net in &b.nets {
+                if !m.ports.iter().any(|p| p.name == *net) {
+                    anchors.insert(format!("{prefix}{net}"));
+                }
+            }
+            for child in &b.instances {
+                let name = format!("{prefix}{}", net_names::inside(&child.name, ""));
+                if graph
+                    .range(name.as_str()..)
+                    .next()
+                    .is_some_and(|(key, _)| key.starts_with(&name))
+                {
+                    todo.push((modules[&child.module], name));
+                }
+            }
+        }
         let mut roots = BTreeMap::new();
         let mut nets = BTreeMap::new();
         let mut fixed = self.observed.clone();
@@ -267,6 +311,7 @@ impl Source<'_> {
         {
             return Err(format!("missing observed node {node}"));
         }
+        let pins = contacts(cards, self.fingers, &flat, &roots)?;
         if let Method::Contract(policy) = method {
             let fixed: Vec<_> = fixed.into_iter().collect();
             let candidate = crate::reduce(cards, &fixed, policy)?.cards;
@@ -278,7 +323,6 @@ impl Source<'_> {
                 cards.clone()
             });
         }
-        let pins = contacts(cards, self.fingers, &flat, &roots)?;
         let mut result = emit::Rewrite::default();
         for nodes in nets.into_values() {
             let mut groups = BTreeMap::<_, solve::Group>::new();

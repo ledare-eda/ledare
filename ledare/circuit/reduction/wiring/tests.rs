@@ -282,3 +282,119 @@ fn require_unambiguous_names_and_resolved_observations() {
         .is_err()
     );
 }
+
+#[test]
+fn cancel_common_motion_before_distributing_a_wire_capacitor() {
+    // At a and b the voltage is a quarter of the voltage at x, relative
+    // to n. C1 is silent. C2 contributes 16 fF times (1 - 1/4) squared.
+    let module =
+        extraction("R1 n a 1\nR2 a x 3\nR3 n b 1\nR4 b x 3\nC1 a b 8f\nC2 a x 16f\nX1 x m cell");
+    let result = Source {
+        schematic: &schematic(vec![]),
+        fingers: &BTreeMap::new(),
+        observed: &BTreeSet::new(),
+    }
+    .model(&module, Method::Terminals, Guard::None)
+    .unwrap();
+    let caps: Vec<_> = result
+        .cards
+        .iter()
+        .filter_map(|c| match &c.element {
+            Some(Element::Capacitor(cap)) => Some(cap),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(caps.len(), 1);
+    assert_eq!(caps[0].nets, ["n", "x"]);
+    close(circuit_cards::number(&caps[0].value, -15).unwrap(), 9.);
+}
+
+#[test]
+fn coarsen_a_split_if_a_resistor_would_be_too_small() {
+    // Two bands of three contacts each, all six directly on the root.
+    let contacts = [(1..=6).map(|i| (i, 1)).collect()];
+    let fit = |low, high| {
+        let edges: Vec<_> = (1..=6)
+            .map(|i| (0, i, if i <= 3 { low } else { high }))
+            .collect();
+        fit::fit(7, &edges, &contacts, Method::Bands).unwrap()
+    };
+    assert_eq!(fit(1., 10.).resistors.len(), 2);
+    let fallback = fit(0.001, 0.012);
+    assert_eq!(fallback.resistors.len(), 1);
+    close(fallback.resistors[0].2, 0.013 / 12.);
+    // The second ladder segment would be 0.4 milliohm.
+    let edges = [(0, 1, 0.002), (0, 2, 0.0024), (0, 3, 1.)];
+    let single = fit::fit(4, &edges, &[vec![(1, 1), (2, 1)]], Method::Ladder).unwrap();
+    assert_eq!(single.resistors.len(), 1);
+    close(single.resistors[0].2, 0.0011);
+}
+
+#[test]
+fn protect_common_plate_of_matched_instances_and_keep_local_names() {
+    use circuit_rust_proto::ledare::{Connection, PdkCapacitor, Port};
+    let mut package = schematic(vec![]);
+    let Some(module::Body::Netlist(parent)) = &mut package.modules[0].body else {
+        panic!()
+    };
+    for name in ["A", "B"] {
+        parent.instances.push(Instance {
+            name: name.into(),
+            module: "leaf".into(),
+            connections: vec![Connection {
+                port: "plate".into(),
+                net: "n".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+    }
+    parent.intents.push(Intent {
+        kind: Some(intent::Kind::from(MatchGroup {
+            members: vec!["A".into(), "B".into()],
+            electrical: vec![match_group::Electrical::WIRING_DROP_MATCH.into()],
+            ..Default::default()
+        })),
+        ..Default::default()
+    });
+    package.modules.push(Module {
+        name: "leaf".into(),
+        ports: vec![Port {
+            name: "plate".into(),
+            ..Default::default()
+        }],
+        body: Some(module::Body::from(Netlist {
+            nets: vec!["plate".into(), "bottom".into(), "shield".into()],
+            devices: vec![Device {
+                name: "C".into(),
+                kind: Some(device::Kind::from(PdkCapacitor {
+                    cell: "cap".into(),
+                    a: "plate".into(),
+                    b: "bottom".into(),
+                    ..Default::default()
+                })),
+                ..Default::default()
+            }],
+            ..Default::default()
+        })),
+        ..Default::default()
+    });
+    let module = extraction(
+        "R1 n a 1\nR2 n b 1\nR3 XA.bottom q 1\nX1 a q cap\nX2 b XB.bottom cap\nC1 XA.shield n 1f",
+    );
+    let result = Source {
+        schematic: &package,
+        fingers: &BTreeMap::new(),
+        observed: &BTreeSet::new(),
+    }
+    .model(
+        &module,
+        Method::Contract(Policy::Bounded(10.)),
+        Guard::Matched,
+    )
+    .unwrap();
+    assert_eq!(
+        result,
+        cards("R1 n a 1\nR2 n b 1\nX1 a XA.bottom cap\nX2 b XB.bottom cap\nC1 XA.shield n 1f")
+    );
+}

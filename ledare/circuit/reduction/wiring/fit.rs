@@ -60,7 +60,11 @@ pub(super) fn fit(n: usize, edges: &[Resistor], groups: &[Group], method: Method
     };
     let drops = solve(groups)?;
     if method == Method::Ladder && groups.len() == 1 {
-        return ladder(&groups[0], &drops[0]);
+        // A finer split can demand a sub-milliohm segment or save
+        // too few nodes. One tap is the unsplit mean.
+        return (1..=BANDS)
+            .rev()
+            .find_map(|count| ladder(&groups[0], &drops[0], count));
     }
     if matches!(method, Method::Bands | Method::Ladder) {
         let split: Vec<_> = groups
@@ -82,8 +86,8 @@ pub(super) fn fit(n: usize, edges: &[Resistor], groups: &[Group], method: Method
 // For a single group, preserve the mean voltage in each band under
 // the original excitation. Current in a segment is the fraction of
 // contacts at and beyond that band. Other excitations are unconstrained.
-fn ladder(group: &Group, drop: &[f64]) -> Option<Fit> {
-    let parts = bands(group, drop, BANDS);
+fn ladder(group: &Group, drop: &[f64], count: usize) -> Option<Fit> {
+    let parts = bands(group, drop, count);
     if !smaller(parts.len(), drop.len()) {
         return None;
     }
