@@ -924,16 +924,26 @@ class PassivesCheckTest(unittest.TestCase):
             )
         )
 
-    def _end_networks(self, spice: str) -> dict[str, float]:
+    def _end_networks(
+        self, spice: str, *, allow_zero: bool = False
+    ) -> dict[str, float]:
         """The total of each end's resistor network in `spice`, from
         `_extract_resistor`: at least its resistance between the pin and the
-        resistor, or 0 where no resistor remains on the end net."""
+        resistor. When `allow_zero` is true, an end with no wiring resistor
+        is allowed only if the resistor card connects directly to the port."""
         nets = {"a0", "b0", "vss"}
         networks: dict[str, float] = {}
+        device_ends: set[str] = set()
         for words in map(str.split, spice.splitlines()):
             if words and words[0].startswith("R"):
                 net = names.net(words[1], nets)
                 networks[net] = networks.get(net, 0.0) + float(words[3])
+            elif words and words[0].startswith("X"):
+                device_ends.update(words[1:3])
+        for end in ("a0", "b0"):
+            if end not in networks:
+                self.assertTrue(allow_zero, (end, spice))
+                self.assertIn(end, device_ends, (end, spice))
         return {end: networks.get(end, 0.0) for end in ("a0", "b0")}
 
     def _end_capacitances(self, spice: str) -> list[float]:
@@ -980,7 +990,10 @@ class PassivesCheckTest(unittest.TestCase):
         for c in self.pdk.descriptor.resistor_classes:
             for turned in (False, True):
                 spice = self._extract_resistor(self.pdk, "heads", turned, c.name)
-                for end, ohms in self._end_networks(spice).items():
+                allow_zero = self.pdk.name == "gf180mcuD"
+                for end, ohms in self._end_networks(
+                    spice, allow_zero=allow_zero
+                ).items():
                     with self.subTest(resistor_class=c.name, turned=turned, end=end):
                         self.assertLess(ohms, self._head_bound(c.name))
 

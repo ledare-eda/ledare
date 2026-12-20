@@ -1744,7 +1744,9 @@ places that its wire joins is only pin, which a parent joins at one height: the
 rest of it adds capacitance, and couples to the wires beside it.
 
 In standalone parasitic extraction, each top-cell pin rectangle attaches to its
-net's resistor network at one point: its centre (within the tile holding or
+net's resistor network at one point: its centre (rounded on Magic's internal
+grid, exact for even-width pins and reflections about 0, within one internal
+unit on odd-grid rectangles about a translated axis; within the tile holding or
 nearest that centre). Separate pin rectangles of the same port each attach at
 their own centre and are joined into the port node, while incidental tile splits
 along a single pin rectangle neither add extra port attachments nor short the

@@ -80,6 +80,8 @@ class DacComparatorPinsTest(unittest.TestCase):
                     for side, found in (("p", p), ("n", n)):
                         net = "vss" if pin == "vss" else pin + side
                         for _, _, weights in found:
+                            if pin != "vss":
+                                self.assertGreater(len(weights), 1, weights)
                             self.assertTrue(all(w > 0 for w in weights.values()))
                             self.assertAlmostEqual(sum(weights.values()), 1.0, places=9)
                             self.assertTrue(

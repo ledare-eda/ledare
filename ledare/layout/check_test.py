@@ -1092,10 +1092,13 @@ extresist prune 0
         cy = -(abs(sy) // 2) if sy < 0 else sy // 2
         return (cx, cy)
 
-    def _assert_ports_centred_in_raw_ext(self, ext: str, res_ext: str) -> None:
-        """Asserts that every port rectangle gets one centred `rnode` in
-        `res_ext`, non-negative compensated substrate capacitance, and no
-        leftover unnamed `r_ll` origin node."""
+    def _assert_ports_centred_in_raw_ext(
+        self, ext: str, res_ext: str, expected_ports: dict[str, int]
+    ) -> None:
+        """Asserts that `ext` has the expected ports and pin-rectangle counts,
+        and that every port rectangle gets one centred `rnode` in `res_ext`,
+        non-negative compensated substrate capacitance, and no leftover unnamed
+        `r_ll` origin node."""
         rnodes = _records(res_ext, "rnode")
         nodecaps = {w[1]: float(w[3]) for w in _records(ext, "node")}
         for words in rnodes:
@@ -1106,6 +1109,10 @@ extresist prune 0
         for _, pin, _, *corners, _ in _records(ext, "port"):
             x0, y0, x1, y1 = map(int, corners)
             ports.setdefault(pin, []).append((x0, y0, x1, y1))
+        self.assertEqual(
+            {pin: len(rects) for pin, rects in ports.items()},
+            expected_ports,
+        )
         for pin, rects in ports.items():
             expected_centers = {
                 self._rect_center(x0, y0, x1, y1) for x0, y0, x1, y1 in rects
@@ -1141,7 +1148,7 @@ extresist prune 0
         ext, res_ext = self._raw_extresist(
             gds, block.name, self.directory / "strap_pex"
         )
-        self._assert_ports_centred_in_raw_ext(ext, res_ext)
+        self._assert_ports_centred_in_raw_ext(ext, res_ext, {"g": 1, "s": 1, "y": 1})
 
     def _mirrored_pair_on_m2(
         self,
@@ -1388,7 +1395,9 @@ extresist prune 0
             self.directory / "vstrap_full_raw",
             reference=True,
         )
-        self._assert_ports_centred_in_raw_ext(ext, plain_res_ext)
+        self._assert_ports_centred_in_raw_ext(
+            ext, plain_res_ext, {"d": 1, "g1": 1, "g2": 1, "s": 2}
+        )
         plain_d_nodes = [
             w for w in _records(plain_res_ext, "rnode") if _net(w[1]) == "d"
         ]
@@ -1412,7 +1421,9 @@ extresist prune 0
             self.directory / "vstrap_split_raw",
             reference=True,
         )
-        self._assert_ports_centred_in_raw_ext(split_ext, split_res_ext)
+        self._assert_ports_centred_in_raw_ext(
+            split_ext, split_res_ext, {"d": 1, "g1": 1, "g2": 1, "s": 2}
+        )
         split_d_nodes = [
             w for w in _records(split_res_ext, "rnode") if _net(w[1]) == "d"
         ]
@@ -1462,7 +1473,9 @@ extresist prune 0
         ext, res_ext = self._raw_extresist(
             two_gds, "hstrap_two_pins", self.directory / "hstrap_two_pins_raw"
         )
-        self._assert_ports_centred_in_raw_ext(ext, res_ext)
+        self._assert_ports_centred_in_raw_ext(
+            ext, res_ext, {"d": 2, "g1": 1, "g2": 1, "s": 2}
+        )
         two_spice = extraction_testing.text_of(
             extraction_check.extract_parasitics(
                 self.magic, self.pdk, two_gds, self.directory / "hstrap_two_pins"

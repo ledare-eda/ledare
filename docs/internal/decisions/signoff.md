@@ -3207,40 +3207,37 @@ incidental tile fracturing (e.g., 23 shorted nodes on `cdac`'s `vss` and 9 on
 `folded_cascode`'s `inn`/`inp`). Ledare's Magic is patched
 (`third_party/magic/extresist_port_center.patch`): `ResRectCenter`,
 `ResPortPlaneAndMask`, and `ResFindPortTile` pick the single tile overlapping
-each port rectangle that holds or lies nearest its integer centre, and attach
-one port node there in `ResMakeDriverSinkPorts` and `ResMakeLabelPorts`;
-`ResProcessNode` (`rg_devloc`, `rg_devrect`) and `FindStartTile` resolve
-`DRIVEONLY` port start tiles through the same helper so `ResStartTile` and port
-breakpoints merge into one node rather than leaving an uneliminable unnamed
-`RES_NODE_ORIGIN` at `r_ll`; and `extresist_idealsub.patch`'s `ResIdealSubCheck`
-seeds port reachability from the same tile. Multiple separate pin rectangles of
-the same port each get their own centred attachment and remain merged by
-`ResMergeSameNameNodes`. The centre is a symmetric modelling convention for
-standalone extraction, consistent with electromigration's point-feed model
-("Electromigration checks each pin at a point, ..."); in a parent layout the
-child's pins are replaced by the parent's drawn connections, so the parent's own
-flat extraction captures where it actually lands along a strap.
-`//ledare/layout:check_test_*` checks centred raw placement, absence of leftover
-`r_ll` origin nodes, nonnegative compensated substrate capacitance, capacitance
-conservation, mirror-x and mirror-y strap symmetry, mirror-image edge-pin
-symmetry, invariance to tile splitting (verified non-vacuously under
-`extresist reference on`), and multiple pin rectangles per port. On 2026-12-19,
-full dual-PDK qualification (`gf180mcuD` and `sky130A`) passed all 923 block
-targets (zero signoff/symmetry/postlayout regressions or exception updates), all
-8,213 Magic/Ledare/framework tests, and resolved two pre-existing `r_ll`
-artefacts: SKY130's drain contact-column characterization moved from 32.81 Ω
-(2.4 % over) to 32.04 Ω against the 49-contact ladder's 32.03 Ω, and GF180MCU's
-pad-centred resistor heads folded from 0.12–0.16 Ω to 0 Ω. *Rejected:* keeping
-per-tile clipping (`extresist_port_in_tile.patch`, or per-tile centring: leaves
-`r_ll` asymmetry on single-tile straps and still shorts multi-tile pins whenever
-an incidental via pad or branch fractures them); attaching ports at both ends or
-shorting along the whole pin (hides real strap IR drop and diverges from
-electromigration's point-feed decision); shrinking pins to small squares in
-`extraction/flat.rs` (couples `flat.rs` to PDK Magic grids, breaks `flat.rs`
-`gdstk` parity, and mishandles zero-area or contact-cut pins); changing
-`ext2spice cthresh` below 0 (writes negative capacitors and 0 F substrate
-capacitors); correcting the netlist afterwards (doesn't fix internal mesh
-topology or resistance distribution).
+each port rectangle that holds or lies nearest its integer centre (truncating
+toward zero on Magic's internal grid, exact for even-width pins and reflections
+about 0 and within one unit on odd-grid rectangles about a translated axis;
+clipping against tile rectangular bounds as Magic's simplified split-tile model
+does, exact for Ledare's Manhattan pins), and attach one port node there in
+`ResMakeDriverSinkPorts` and `ResMakeLabelPorts`; `ResProcessNode` (`rg_devloc`,
+`rg_devrect`) and `FindStartTile` resolve `DRIVEONLY` port start tiles through
+the same helper so `ResStartTile` and port breakpoints merge into one node
+rather than leaving an uneliminable unnamed `RES_NODE_ORIGIN` at `r_ll`; and
+`extresist_idealsub.patch`'s `ResIdealSubCheck` seeds port reachability from the
+same tile. Multiple separate pin rectangles of the same port each get their own
+centred attachment and remain merged by `ResMergeSameNameNodes`. The centre is a
+symmetric modelling convention for standalone extraction, consistent with
+electromigration's point-feed model ("Electromigration checks each pin at a
+point, ..."); in a parent layout the child's pins are replaced by the parent's
+drawn connections, so the parent's own flat extraction captures where it
+actually lands along a strap. `//ledare/layout:check_test_*` checks centred raw
+placement, absence of leftover `r_ll` origin nodes, nonnegative compensated
+substrate capacitance, capacitance conservation, mirror-x and mirror-y strap
+symmetry, mirror-image edge-pin symmetry, invariance to tile splitting (verified
+non-vacuously under `extresist reference on`), and multiple pin rectangles per
+port. *Rejected:* keeping per-tile clipping (`extresist_port_in_tile.patch`, or
+per-tile centring: leaves `r_ll` asymmetry on single-tile straps and still
+shorts multi-tile pins whenever an incidental via pad or branch fractures them);
+attaching ports at both ends or shorting along the whole pin (hides real strap
+IR drop and diverges from electromigration's point-feed decision); shrinking
+pins to small squares in `extraction/flat.rs` (couples `flat.rs` to PDK Magic
+grids, breaks `flat.rs` `gdstk` parity, and mishandles zero-area or contact-cut
+pins); changing `ext2spice cthresh` below 0 (writes negative capacitors and 0 F
+substrate capacitors); correcting the netlist afterwards (doesn't fix internal
+mesh topology or resistance distribution).
 
 **A placed block's pin is read at points of its net's network, each a weighted
 mean of the netlist's nodes, which the extraction records and the netlist

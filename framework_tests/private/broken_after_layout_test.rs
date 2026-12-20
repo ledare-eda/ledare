@@ -410,20 +410,21 @@ fn ota_follower(arguments: &BTreeMap<String, Vec<String>>, pdk: &str) {
         .fold(0.0f64, f64::max);
     println!(
         "{pdk}: M2's gate cuts at {}; rejoined, the operating point within {volts:.1e} V and \
-         {amperes:.1e} of each source's current, the response at out within {response:.1e}",
+         {amperes:.1e} of each source's current (1 uA floor), the response at out within \
+         {response:.1e}",
         found.node
     );
-    // Measured within 1.1e-12 V, 3.2e-11 (3.2e-17 A on zero-current VFB) and
-    // 7.4e-10 across both PDKs (2026-12-19): well below ngspice's VNTOL=1e-6 V
-    // and ABSTOL=1e-12 A even when the extra probe row shifts Newton exit by
-    // one iteration.
+    // Measured within 1.1e-12 V, 1.1e-10 (relative to max(|i|, 1 uA); 4.7e-21
+    // on sky130A) and 7.4e-10 across both PDKs (2026-12-19): well below
+    // ngspice's VNTOL=1e-6 V and ABSTOL=1e-12 A even when the extra probe row
+    // shifts Newton exit by one iteration.
     assert!(
         volts < 1e-9,
         "{pdk}: the operating point within {volts:e} V"
     );
     assert!(
         amperes < 1e-9,
-        "{pdk}: the sources' currents within {amperes:e}"
+        "{pdk}: the sources' currents within {amperes:e} (1 uA floor)"
     );
     assert!(
         response < 1e-8,

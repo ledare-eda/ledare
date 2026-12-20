@@ -178,11 +178,15 @@ standalone resistance depended on incidental tile fracturing. With the patch,
 `rg_devrect`), `FindStartTile` and `extresist_idealsub.patch`'s
 `ResIdealSubCheck` all resolve each port rectangle through `ResRectCenter`,
 `ResPortPlaneAndMask` and `ResFindPortTile`, attaching one centred node per pin
-rectangle without leaving a separate unnamed `r_ll` origin node; separate pin
-rectangles of the same port each get their own centred attachment and remain
-merged by `ResMergeSameNameNodes` (see "Each pin rectangle attaches to its net's
-resistor network at one point: its centre, within the tile holding or nearest
-that centre" in
+rectangle without leaving a separate unnamed `r_ll` origin node (following
+Magic's simplified split-tile model, `ResFindPortTile` clips against a tile's
+rectangular bounds, which is exact for Ledare's Manhattan pins; `ResRectCenter`
+truncates toward zero on Magic's internal grid, exact for even-width pins and
+reflections about 0 and within one unit on odd-grid rectangles about a
+translated axis); separate pin rectangles of the same port each get their own
+centred attachment and remain merged by `ResMergeSameNameNodes` (see "Each pin
+rectangle attaches to its net's resistor network at one point: its centre,
+within the tile holding or nearest that centre" in
 [decisions/signoff.md](../../docs/internal/decisions/signoff.md)).
 `//ledare/layout:check_test_*` checks centred raw placement, absence of leftover
 `r_ll` origin nodes, nonnegative compensated substrate capacitance, capacitance
