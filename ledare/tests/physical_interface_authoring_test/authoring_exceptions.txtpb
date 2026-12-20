@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+target: "inv_stick"
+target: "inv_script"
+target: "buf_stick"
+target: "buf_script"
+target: "cmp_stick"
+target: "cmp_script"
+
+unchecked {
+  check: "electromigration"
+  why: "physical interface authoring fixture whose spec declares no DC state or activity"
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "inv_stick"
+  why: "dedicated top and bottom supply tap rails keep the cell abuttable left and right"
+  item { name: "MN" }
+  item { name: "MP" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "inv_script"
+  why: "dedicated top and bottom supply tap rails keep the cell abuttable left and right"
+  item { name: "MN" }
+  item { name: "MP" }
+}

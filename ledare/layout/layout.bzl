@@ -941,9 +941,9 @@ def _stick_actions(ctx, info, pdk, descriptor, made):
         "--drawn=" + lowered_drawn.path,
         "--lowered-rows=" + lowered_rows.path,
         "--drawing-bindings=" + local_drawing_bindings.path,
-    ] + child_cells
+    ] + (["--authored-interface-out=" + made.authored_interface.path] if made.authored_interface != None else []) + child_cells
     inputs = [source, declarations, statements, rows, expanded, parts, levels[0].cells] + draw_variant + child_files
-    outputs = [made.gds, made.cells, made.drawing, made.drawn_circuit, ctx.outputs.circuit, choices, lowered_drawn, lowered_rows, local_drawing_bindings]
+    outputs = [made.gds, made.cells, made.drawing, made.drawn_circuit, ctx.outputs.circuit, choices, lowered_drawn, lowered_rows, local_drawing_bindings] + ([made.authored_interface] if made.authored_interface != None else [])
     ctx.actions.run(
         executable = draw,
         arguments = arguments,
@@ -1137,9 +1137,9 @@ def _script_actions(ctx, info, pdk, descriptor, made):
         "--drawn=" + lowered_drawn.path,
         "--lowered-rows=" + lowered_rows.path,
         "--drawing-bindings=" + local_drawing_bindings.path,
-    ] + child_cells
+    ] + (["--authored-interface-out=" + made.authored_interface.path] if made.authored_interface != None else []) + child_cells
     inputs = [declarations, statements, rows, expanded, parts, levels[0].cells] + draw_variant + child_files
-    outputs = [made.gds, made.cells, made.drawing, made.drawn_circuit, ctx.outputs.circuit, lowered_drawn, lowered_rows, local_drawing_bindings]
+    outputs = [made.gds, made.cells, made.drawing, made.drawn_circuit, ctx.outputs.circuit, lowered_drawn, lowered_rows, local_drawing_bindings] + ([made.authored_interface] if made.authored_interface != None else [])
     ctx.actions.run(
         executable = draw,
         arguments = arguments,
@@ -1395,7 +1395,12 @@ def _block_layout_impl(ctx):
     # The layout as drawn, which the fill action fills.
     stem = ctx.label.name.removesuffix("_layout")
     drawn = ctx.actions.declare_file(ctx.outputs.gds.basename.removesuffix(".gds") + "_drawn.gds")
-    authored = ctx.file.interface_declarations or info.interface_declarations.get(pdk)
+    authored_decl = ctx.file.interface_declarations or info.interface_declarations.get(pdk)
+    checked_from_layout = ctx.attr.checked_interface or getattr(info, "checked_interface", False)
+    if authored_decl != None and checked_from_layout:
+        fail("%s: cannot set both interface_declarations and checked_interface" % ctx.label)
+    authored_from_draw = ctx.actions.declare_file(stem + "_authored_interface.binpb") if checked_from_layout else None
+    authored = authored_decl or authored_from_draw
     interface_candidate = ctx.actions.declare_file(stem + "_interface_candidate.binpb")
     interface_report = ctx.actions.declare_file(stem + "_interface_report.binpb")
     if authored != None:
@@ -1411,7 +1416,7 @@ def _block_layout_impl(ctx):
         ]
     else:
         if ctx.outputs.physical_interface != None or ctx.outputs.interface_identity != None:
-            fail("%s: physical_interface and interface_identity outputs require interface_declarations" % ctx.label)
+            fail("%s: physical_interface and interface_identity outputs require interface_declarations or checked_interface" % ctx.label)
         physical_interface = None
         interface_identity = None
         outputs = [ctx.outputs.gds, ctx.outputs.cells, ctx.outputs.drawing, ctx.outputs.circuit]
@@ -1432,25 +1437,26 @@ def _block_layout_impl(ctx):
         raw_drawing_bindings = None
         bound_drawing_bindings = None
         drawing_bindings = None
-        edited = struct(gds = drawn, cells = ctx.outputs.cells, drawing = ctx.outputs.drawing, drawn_circuit = drawn_circuit, drawing_bindings = None)
+        edited = struct(gds = drawn, cells = ctx.outputs.cells, drawing = ctx.outputs.drawing, drawn_circuit = drawn_circuit, drawing_bindings = None, authored_interface = None)
         made = struct(
             gds = ctx.actions.declare_file(unedited_stem + "_drawn.gds"),
             cells = ctx.actions.declare_file(unedited_stem + "_cells.binpb"),
             drawing = ctx.actions.declare_file(unedited_stem + "_drawing.binpb"),
             drawn_circuit = drawn_circuit,
             drawing_bindings = ctx.actions.declare_file(unedited_stem + "_drawing_bindings.binpb"),
+            authored_interface = authored_from_draw,
         )
     elif authored != None:
         raw_drawing_bindings = ctx.actions.declare_file(stem + "_raw_drawing_bindings.binpb")
         bound_drawing_bindings = ctx.actions.declare_file(stem + "_drawing_bindings.binpb")
         drawing_bindings = bound_drawing_bindings
-        made = struct(gds = drawn, cells = ctx.outputs.cells, drawing = ctx.outputs.drawing, drawn_circuit = drawn_circuit, drawing_bindings = raw_drawing_bindings)
+        made = struct(gds = drawn, cells = ctx.outputs.cells, drawing = ctx.outputs.drawing, drawn_circuit = drawn_circuit, drawing_bindings = raw_drawing_bindings, authored_interface = authored_from_draw)
         edited = made
     else:
         raw_drawing_bindings = ctx.actions.declare_file(stem + "_drawing_bindings.binpb")
         bound_drawing_bindings = None
         drawing_bindings = raw_drawing_bindings
-        made = struct(gds = drawn, cells = ctx.outputs.cells, drawing = ctx.outputs.drawing, drawn_circuit = drawn_circuit, drawing_bindings = raw_drawing_bindings)
+        made = struct(gds = drawn, cells = ctx.outputs.cells, drawing = ctx.outputs.drawing, drawn_circuit = drawn_circuit, drawing_bindings = raw_drawing_bindings, authored_interface = None)
         edited = made
     stick, choices, stick_view, stick_lines = _stick_actions(ctx, info, pdk, descriptor, made) if info.diagram else ([], [], None, None)
     script, script_view, script_lines = _script_actions(ctx, info, pdk, descriptor, made) if info.layout_script else ([], None, None)
@@ -1713,6 +1719,7 @@ block_layout = rule(
         # says what to draw.
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         "cells": attr.output(mandatory = True),
+        "checked_interface": attr.bool(),
         "circuit": attr.output(mandatory = True),
         "drawing": attr.output(mandatory = True),
         "gds": attr.output(mandatory = True),

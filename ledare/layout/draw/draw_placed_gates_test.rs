@@ -451,6 +451,7 @@ fn place_parent(
             cells: carried_cells,
             modules: true,
             subcells: Vec::new(),
+            ..Default::default()
         },
     )
     .expect("place parent rows");

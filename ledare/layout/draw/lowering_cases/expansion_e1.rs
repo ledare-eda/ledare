@@ -331,6 +331,7 @@ pub fn place_and_draw_rows(
         modules: !child_libs.is_empty() || !inputs.subcells.is_empty(),
         cells: child_libs,
         subcells: inputs.subcells.clone(),
+        ..Default::default()
     };
     let found = rows_placing::placement(
         &rows_placing::Inputs {

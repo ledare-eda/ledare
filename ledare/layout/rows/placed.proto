@@ -20,6 +20,7 @@ syntax = "proto3";
 package ledare.rows;
 
 import "ledare/layout/cell.proto";
+import "ledare/layout/physical_interface.proto";
 
 message Rows {
   // The rows, top to bottom, frame by frame, each frame's rows together: a
@@ -222,6 +223,37 @@ message Row {
   // under none, and in every other frame, whose rows stand under its
   // class's markers.
   repeated string markers = 9;
+  // Metadata for checked child instances placed in this row, carrying
+  // transformed published landmarks and port-to-contact projections in
+  // schematic/authored order. Empty for rows without checked child interfaces.
+  repeated PlacedInstance placed_instances = 10;
+}
+
+// Transformed metadata for one placed checked child instance in a row of cells.
+message PlacedInstance {
+  string instance = 1;
+  bool checked = 2;
+  repeated PlacedLandmark landmarks = 3;
+  repeated PlacedPort ports = 4;
+}
+
+// A child block's published landmark transformed into placed cell coordinates.
+message PlacedLandmark {
+  string name = 1;
+  ledare.Axis axis = 2;
+  // Exact signed quarter-nm coordinate in placed cell coordinates (including
+  // `Row.offset` for horizontal lines and `Frame.offset` for vertical lines).
+  int64 coordinate_quarter_nm = 3;
+}
+
+// One public port of a placed checked child instance, in schematic port order.
+message PlacedPort {
+  string name = 1;
+  string parent_net = 2;
+  bool single_unnamed_site = 3;
+  // `Contact.name`s on the owning `Row` corresponding to this port's sites, in
+  // authored site order (including optional sites).
+  repeated string contacts = 4;
 }
 
 // A shared region that a row of transistors draws without a contact
@@ -293,6 +325,22 @@ message Contact {
   // "" of a transistor contact or a tap or body rail.
   string device = 10;
   string terminal = 11;
+  // Public site key local to the port for a checked child site; empty for an
+  // unnamed sole site or for legacy / device contacts.
+  string site_key = 12;
+  // Whether this contact is optional extra access (`optional_sites`), excluded
+  // from default bulk selections unless named explicitly.
+  bool optional_site = 13;
+  // Exact canonical region of a checked child site in placed coordinates
+  // (`shape.rect` and `region` hold its tight bounding box). Unset for legacy
+  // and device contacts.
+  ledare.CanonicalRegion site_region = 14;
+  // Transformed straight orientation of a directed checked child site (used by
+  // `midline`), or `AXIS_UNSPECIFIED` if undirected, bent, or legacy.
+  ledare.Axis site_orientation = 15;
+  // True iff this contact was projected from a checked `PhysicalInterface`
+  // site (distinguishing a checked unnamed sole site from a legacy pin).
+  bool checked_site = 16;
 }
 
 // A cut that no via may draw at a contact (`Contact.no_cuts`), with why.

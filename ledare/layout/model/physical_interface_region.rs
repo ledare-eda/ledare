@@ -437,6 +437,72 @@ impl Region {
         (1..total).all(|k| find(&mut parent, k) == root0)
     }
 
+    /// Splits this region into its maximal edge-connected components (two
+    /// canonical rectangles connect iff they share an edge of positive length).
+    /// Returns an empty vector for an empty region, and a single element for a
+    /// connected region.
+    pub fn connected_components(&self) -> Vec<Region> {
+        let total = self.rect_count();
+        if total == 0 {
+            return Vec::new();
+        }
+        if total == 1 {
+            return vec![self.clone()];
+        }
+        let mut parent: Vec<usize> = (0..total).collect();
+        fn find(parent: &mut [usize], mut x: usize) -> usize {
+            while parent[x] != x {
+                parent[x] = parent[parent[x]];
+                x = parent[x];
+            }
+            x
+        }
+        let mut slab_offsets: Vec<usize> = Vec::with_capacity(self.slabs.len());
+        let mut offset = 0usize;
+        for slab in &self.slabs {
+            slab_offsets.push(offset);
+            offset += slab.y_intervals.len();
+        }
+        for s in 0..self.slabs.len().saturating_sub(1) {
+            let left = &self.slabs[s];
+            let right = &self.slabs[s + 1];
+            if left.x1 != right.x0 {
+                continue;
+            }
+            let left_off = slab_offsets[s];
+            let right_off = slab_offsets[s + 1];
+            let mut i = 0usize;
+            let mut j = 0usize;
+            while i < left.y_intervals.len() && j < right.y_intervals.len() {
+                let a = left.y_intervals[i];
+                let b = right.y_intervals[j];
+                if a.y0.max(b.y0) < a.y1.min(b.y1) {
+                    let ra = find(&mut parent, left_off + i);
+                    let rb = find(&mut parent, right_off + j);
+                    if ra != rb {
+                        parent[rb] = ra;
+                    }
+                }
+                if a.y1 < b.y1 {
+                    i += 1;
+                } else {
+                    j += 1;
+                }
+            }
+        }
+        let rects = self.rects();
+        let mut groups: std::collections::BTreeMap<usize, Vec<Rect>> =
+            std::collections::BTreeMap::new();
+        for (idx, rect) in rects.into_iter().enumerate() {
+            let root = find(&mut parent, idx);
+            groups.entry(root).or_default().push(rect);
+        }
+        groups
+            .into_values()
+            .map(|group| build_canonical(&group))
+            .collect()
+    }
+
     /// Whether the open interiors of `self` and `other` intersect (strict
     /// positive overlap on both axes; shared boundary edges do not count).
     pub fn overlaps_interior(&self, other: &Self) -> bool {

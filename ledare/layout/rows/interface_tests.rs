@@ -1,0 +1,1046 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Comprehensive unit tests for checked child site projection (all 8
+//! orientations, 1 contact per site, straight-conductor orientation
+//! preservation through 1000x400/1000/1200 square proportions), full pin and
+//! site filter resolution, and exact quarter-nm `align_lines` frame alignment
+//! (including `4 * grid` divisibility, off-axis rail alignment in a mirrored
+//! frame, and refusal of transformed vertical lines).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use buffa::{EnumValue, MessageField};
+use cell_rust_proto::ledare::{
+    Cell, Geometry, Library, Pin as ProtoPin, Rect as ProtoRect, Shape as ProtoShape, cell,
+};
+use circuit_rust_proto::ledare::{Connection, Instance, Module, Port};
+use geometry::{Rect, Transform};
+use physical_interface::Region;
+use physical_interface_rust_proto::ledare::{
+    Axis, InterfaceIdentity, InterfacePort, Landmark, PhysicalInterface, Site,
+};
+use tech::LeastRows;
+
+use crate::checking::{Devices, Grounds};
+use crate::declarations::{
+    CellRow, FilterScope, Instances, PinFilter, PinRef, RowImage, SiteCandidate, Taps,
+    resolve_pin_site_filter,
+};
+use crate::fixtures::tech;
+use crate::instances::{self, Children};
+use crate::native::{
+    DeclaredAlignAnchor, DeclaredAlignLink, Frame, Given, Native, StatedGap, place_frames_linked,
+};
+use crate::text::Value;
+
+fn rect_msg(x0: i64, y0: i64, x1: i64, y1: i64) -> ProtoRect {
+    ProtoRect {
+        x0,
+        y0,
+        x1,
+        y1,
+        ..Default::default()
+    }
+}
+
+fn make_child_cell(
+    cell_name: &str,
+    pdk: &str,
+    outline: Rect,
+    raw_pins: &[(&str, &str, Rect)],
+) -> Library {
+    let mut shapes = Vec::new();
+    let mut pins = Vec::new();
+    // Add outline metal shape so bbox matches outline exactly.
+    shapes.push(ProtoShape {
+        layer: "m1".into(),
+        net: "vss".into(),
+        rect: MessageField::some(rect_msg(outline.x0, outline.y0, outline.x1, outline.y1)),
+        ..Default::default()
+    });
+    for &(net, layer, r) in raw_pins {
+        shapes.push(ProtoShape {
+            layer: layer.into(),
+            net: net.into(),
+            rect: MessageField::some(rect_msg(r.x0, r.y0, r.x1, r.y1)),
+            ..Default::default()
+        });
+        pins.push(ProtoPin {
+            net: net.into(),
+            layer: layer.into(),
+            rect: MessageField::some(rect_msg(r.x0, r.y0, r.x1, r.y1)),
+            ..Default::default()
+        });
+    }
+    Library {
+        pdk: pdk.into(),
+        top: cell_name.into(),
+        cells: vec![Cell {
+            name: cell_name.into(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes,
+                pins,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
+fn make_checked_interface(
+    cell_name: &str,
+    pdk: &str,
+    outline: Rect,
+    ports: Vec<InterfacePort>,
+    landmarks: Vec<Landmark>,
+) -> PhysicalInterface {
+    PhysicalInterface {
+        format_version: physical_interface::FORMAT_VERSION,
+        semantics_version: physical_interface::SEMANTICS_VERSION,
+        identity: MessageField::some(InterfaceIdentity {
+            target_label: format!("//pkg:{cell_name}"),
+            top_cell: cell_name.into(),
+            pdk: pdk.into(),
+            unchecked: false,
+            ..Default::default()
+        }),
+        outline: MessageField::some(rect_msg(outline.x0, outline.y0, outline.x1, outline.y1)),
+        ports,
+        landmarks,
+        ..Default::default()
+    }
+}
+
+fn rect_site(key: &str, layer: &str, r: Rect, orient: Axis, optional_site: bool) -> Site {
+    let reg = Region::from_rects([r]).unwrap();
+    Site {
+        key: key.into(),
+        layer: layer.into(),
+        region: MessageField::some(reg.to_proto()),
+        straight_orientation: EnumValue::from(orient),
+        optional_site,
+        ..Default::default()
+    }
+}
+
+#[test]
+fn checked_child_projects_one_contact_per_site_and_preserves_orientations_across_all_8_ways() {
+    let t = tech("sky130A");
+    // Test a 1,000 nm wide vertical column at lengths 400, 1,000 (square!), and 1,200 nm,
+    // plus a port with 3 raw physical pins but only 2 public sites (including 1 optional),
+    // and two landmarks (one horizontal, one vertical) across ALL 8 placement orientations!
+    for col_len in [400_i64, 1000_i64, 1200_i64] {
+        let outline = Rect::new(0, 0, 2000, 2000);
+        let col_rect = Rect::new(200, 200, 1200, 200 + col_len); // width=1000, len=400|1000|1200
+        let lib = make_child_cell(
+            "leaf",
+            "sky130A",
+            outline,
+            &[
+                // 3 raw pins on `vss`, but checked interface publishes 2 sites (`a`, `probe`)
+                ("vss", "m1", Rect::new(0, 0, 400, 200)),
+                ("vss", "m1", Rect::new(600, 0, 1000, 200)),
+                ("vss", "m1", Rect::new(1200, 0, 1600, 200)),
+                ("col", "m2", col_rect),
+            ],
+        );
+        let iface = make_checked_interface(
+            "leaf",
+            "sky130A",
+            outline,
+            vec![
+                InterfacePort {
+                    name: "vss".into(),
+                    sites: vec![
+                        rect_site(
+                            "a",
+                            "m1",
+                            Rect::new(0, 0, 400, 200),
+                            Axis::AXIS_HORIZONTAL,
+                            false,
+                        ),
+                        rect_site(
+                            "probe",
+                            "m1",
+                            Rect::new(1200, 0, 1600, 200),
+                            Axis::AXIS_HORIZONTAL,
+                            true,
+                        ),
+                    ],
+                    ..Default::default()
+                },
+                InterfacePort {
+                    name: "col".into(),
+                    single_unnamed_site: true,
+                    sites: vec![rect_site("", "m2", col_rect, Axis::AXIS_VERTICAL, false)],
+                    ..Default::default()
+                },
+            ],
+            vec![
+                Landmark {
+                    name: "h_lm".into(),
+                    axis: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                    coordinate_quarter_nm: 1005, // 251.25 nm
+                    ..Default::default()
+                },
+                Landmark {
+                    name: "v_lm".into(),
+                    axis: EnumValue::from(Axis::AXIS_VERTICAL),
+                    coordinate_quarter_nm: 2800, // 700.00 nm
+                    ..Default::default()
+                },
+            ],
+        );
+
+        let mut modules = BTreeMap::new();
+        modules.insert(
+            "leaf".into(),
+            Module {
+                name: "leaf".into(),
+                ports: vec![
+                    Port {
+                        name: "vss".into(),
+                        ..Default::default()
+                    },
+                    Port {
+                        name: "col".into(),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            },
+        );
+        let mut instances_map = BTreeMap::new();
+        instances_map.insert(
+            "X1".into(),
+            Instance {
+                name: "X1".into(),
+                module: "leaf".into(),
+                connections: vec![
+                    Connection {
+                        port: "vss".into(),
+                        net: "vss".into(),
+                        ..Default::default()
+                    },
+                    Connection {
+                        port: "col".into(),
+                        net: "sig".into(),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            },
+        );
+        let mut cells_map = BTreeMap::new();
+        cells_map.insert("leaf".into(), lib);
+        let mut iface_map = BTreeMap::new();
+        iface_map.insert("X1".into(), iface);
+
+        for mirrored in [false, true] {
+            for turn in [0_i64, 90, 180, 270] {
+                let row = Instances {
+                    left: vec!["X1".into()],
+                    right: None,
+                    name: "r0".into(),
+                    mirrored: if mirrored {
+                        vec!["X1".into()].into_iter().collect()
+                    } else {
+                        Default::default()
+                    },
+                    turned: if turn != 0 {
+                        [("X1".into(), turn)].into_iter().collect()
+                    } else {
+                        Default::default()
+                    },
+                    source: None,
+                };
+                let children = Children {
+                    instances: &instances_map,
+                    cells: &cells_map,
+                    differing: &BTreeSet::new(),
+                    modules: &modules,
+                    subcells: &BTreeMap::new(),
+                    child_interfaces: Some(&iface_map),
+                };
+                let drawn = instances::drawn(&t, LeastRows::default(), &children, &row)
+                    .unwrap_or_else(|e| {
+                        panic!("len={col_len} mirrored={mirrored} turn={turn}: {e}")
+                    });
+                let placed = &drawn.cells[0];
+                // Exactly 3 projected pins (2 for vss sites + 1 for col site), NOT 4 raw pins!
+                assert_eq!(placed.pins.len(), 3, "1 contact per public site");
+                let vss_pins: Vec<_> = placed.pins.iter().filter(|p| p.port == "vss").collect();
+                assert_eq!(vss_pins.len(), 2);
+                assert_eq!(vss_pins[0].site_key, "a");
+                assert!(!vss_pins[0].optional_site);
+                assert_eq!(vss_pins[1].site_key, "probe");
+                assert!(vss_pins[1].optional_site);
+
+                // Verify directed vertical column preserves orientation through all 8 transforms,
+                // INCLUDING the 1000x1000 square proportion!
+                let col_pin = placed
+                    .pins
+                    .iter()
+                    .find(|p| p.port == "col")
+                    .expect("col pin");
+                let expected_col_axis = if turn == 90 || turn == 270 {
+                    Axis::AXIS_HORIZONTAL
+                } else {
+                    Axis::AXIS_VERTICAL
+                };
+                assert_eq!(
+                    col_pin.site_orientation, expected_col_axis,
+                    "len={col_len} mirrored={mirrored} turn={turn}"
+                );
+                // Check transformed landmark axes and exact quarter-nm coordinates match `transform_line_quarter_nm`.
+                let info = placed.interface_info.as_ref().expect("interface_info");
+                assert_eq!(info.landmarks.len(), 2);
+                let tf = Transform {
+                    x: placed.transform.x,
+                    y: placed.transform.y,
+                    rotation: placed.transform.rotation,
+                    mirror: placed.transform.mirror,
+                };
+                let (exp_h_axis, exp_h_q) =
+                    physical_interface::transform_line_quarter_nm(Axis::AXIS_HORIZONTAL, 1005, &tf)
+                        .unwrap();
+                let (exp_v_axis, exp_v_q) =
+                    physical_interface::transform_line_quarter_nm(Axis::AXIS_VERTICAL, 2800, &tf)
+                        .unwrap();
+                assert_eq!(info.landmarks[0].axis, exp_h_axis);
+                assert_eq!(i128::from(info.landmarks[0].coordinate_quarter_nm), exp_h_q);
+                assert_eq!(info.landmarks[1].axis, exp_v_axis);
+                assert_eq!(i128::from(info.landmarks[1].coordinate_quarter_nm), exp_v_q);
+            }
+        }
+    }
+}
+
+struct TestScope {
+    device_row: bool,
+    devices: BTreeMap<String, BTreeMap<String, Vec<String>>>,
+}
+
+impl FilterScope for TestScope {
+    fn scope_name(&self) -> String {
+        "row cells".into()
+    }
+    fn is_device_row(&self) -> bool {
+        self.device_row
+    }
+    fn has_device(&self, device: &str) -> bool {
+        self.devices.contains_key(device)
+    }
+    fn pin_nets(&self, device: &str, terminal: &str) -> Vec<&str> {
+        self.devices
+            .get(device)
+            .and_then(|t| t.get(terminal))
+            .map(|v| v.iter().map(String::as_str).collect())
+            .unwrap_or_default()
+    }
+}
+
+#[test]
+fn pin_and_site_filter_resolution_covers_all_rules_and_edge_cases() {
+    let candidates = vec![
+        SiteCandidate {
+            index: 0,
+            device: "X1",
+            terminal: "a",
+            site_key: "left",
+            optional_site: false,
+            checked_site: true,
+        },
+        SiteCandidate {
+            index: 1,
+            device: "X1",
+            terminal: "a",
+            site_key: "right",
+            optional_site: false,
+            checked_site: true,
+        },
+        SiteCandidate {
+            index: 2,
+            device: "X1",
+            terminal: "a",
+            site_key: "probe",
+            optional_site: true,
+            checked_site: true,
+        },
+        SiteCandidate {
+            index: 3,
+            device: "X1",
+            terminal: "b",
+            site_key: "left",
+            optional_site: false,
+            checked_site: true,
+        },
+        SiteCandidate {
+            index: 4,
+            device: "X1",
+            terminal: "b",
+            site_key: "right",
+            optional_site: false,
+            checked_site: true,
+        },
+        SiteCandidate {
+            index: 5,
+            device: "X1",
+            terminal: "b",
+            site_key: "probe",
+            optional_site: true,
+            checked_site: true,
+        },
+        SiteCandidate {
+            index: 6,
+            device: "X2",
+            terminal: "inp",
+            site_key: "left",
+            optional_site: false,
+            checked_site: true,
+        },
+        SiteCandidate {
+            index: 7,
+            device: "X2",
+            terminal: "inp",
+            site_key: "right",
+            optional_site: false,
+            checked_site: true,
+        },
+        SiteCandidate {
+            index: 8,
+            device: "X2",
+            terminal: "inp",
+            site_key: "probe",
+            optional_site: true,
+            checked_site: true,
+        },
+    ];
+    let mut devices = BTreeMap::new();
+    devices.insert(
+        "X1".into(),
+        [
+            ("a".into(), vec!["sig".into()]),
+            ("b".into(), vec!["sig".into()]),
+        ]
+        .into(),
+    );
+    devices.insert("X2".into(), [("inp".into(), vec!["sig".into()])].into());
+    let scope = TestScope {
+        device_row: false,
+        devices: devices.clone(),
+    };
+
+    // 1. Default excludes optional sites (`2`, `5`, `8`), preserves physical order.
+    let def = resolve_pin_site_filter(&candidates, "sig", None, &scope, false).unwrap();
+    assert_eq!(def, vec![0, 1, 3, 4, 6, 7]);
+
+    // 2. `only_sites = ["left"]` expands on EVERY participating pin (both tied pins of X1 AND renamed X2.inp)!
+    let only_left = resolve_pin_site_filter(
+        &candidates,
+        "sig",
+        Some(&PinFilter::OnlySites(vec!["left".into()])),
+        &scope,
+        false,
+    )
+    .unwrap();
+    assert_eq!(only_left, vec![0, 3, 6]);
+
+    // 3. `without_sites = ["right"]` drops `"right"` from every participating pin, keeping `"left"`.
+    let without_right = resolve_pin_site_filter(
+        &candidates,
+        "sig",
+        Some(&PinFilter::WithoutSites(vec!["right".into()])),
+        &scope,
+        false,
+    )
+    .unwrap();
+    assert_eq!(without_right, vec![0, 3, 6]);
+
+    // 4. Bare pin + one of its OPTIONAL sites is ALLOWED in `only`.
+    let bare_plus_opt = resolve_pin_site_filter(
+        &candidates,
+        "sig",
+        Some(&PinFilter::Only(vec![
+            PinRef::bare("X2", "inp"),
+            PinRef::keyed("X2", "inp", "probe"),
+        ])),
+        &scope,
+        false,
+    )
+    .unwrap();
+    assert_eq!(bare_plus_opt, vec![6, 7, 8]);
+
+    // 5. Bare pin + one of its ORDINARY sites is REJECTED as an overlap!
+    let err = resolve_pin_site_filter(
+        &candidates,
+        "sig",
+        Some(&PinFilter::Only(vec![
+            PinRef::bare("X2", "inp"),
+            PinRef::keyed("X2", "inp", "left"),
+        ])),
+        &scope,
+        false,
+    )
+    .expect_err("bare pin + ordinary site must fail as overlap");
+    assert!(
+        err.contains("more than once") || err.contains("overlap") || err.contains("already"),
+        "{err}"
+    );
+
+    // 6. Stale site key rejected EVEN IN `without`.
+    let err = resolve_pin_site_filter(
+        &candidates,
+        "sig",
+        Some(&PinFilter::Without(vec![PinRef::keyed(
+            "X2", "inp", "stale",
+        )])),
+        &scope,
+        false,
+    )
+    .expect_err("stale key in without must fail");
+    assert!(err.contains("stale"), "{err}");
+
+    // 7. Optional site rejected in `without` AND `without_sites`, explaining it is already excluded.
+    let err = resolve_pin_site_filter(
+        &candidates,
+        "sig",
+        Some(&PinFilter::Without(vec![PinRef::keyed(
+            "X2", "inp", "probe",
+        )])),
+        &scope,
+        false,
+    )
+    .expect_err("optional in without must fail");
+    assert!(err.contains("optional"), "{err}");
+
+    let err = resolve_pin_site_filter(
+        &candidates,
+        "sig",
+        Some(&PinFilter::WithoutSites(vec!["probe".into()])),
+        &scope,
+        false,
+    )
+    .expect_err("optional in without_sites must fail");
+    assert!(err.contains("optional"), "{err}");
+
+    // 8. Empty filtered result rejected when `allow_empty_filtered == false`.
+    let err = resolve_pin_site_filter(
+        &candidates,
+        "sig",
+        Some(&PinFilter::WithoutSites(vec![
+            "left".into(),
+            "right".into(),
+        ])),
+        &scope,
+        false,
+    )
+    .expect_err("empty filtered result must fail");
+    assert!(err.contains("no contact") || err.contains("empty"), "{err}");
+
+    // 9. Missing site key on ONE participating pin fails naming occurrence, port, and available names.
+    let mut partial = candidates.clone();
+    partial.retain(|c| !(c.device == "X2" && c.site_key == "right"));
+    let err = resolve_pin_site_filter(
+        &partial,
+        "sig",
+        Some(&PinFilter::OnlySites(vec!["right".into()])),
+        &scope,
+        false,
+    )
+    .expect_err("missing key on X2.inp must fail");
+    assert!(
+        err.contains("X2") && err.contains("inp") && err.contains("left"),
+        "{err}"
+    );
+
+    // 10. `only_sites` on a device row rejected.
+    let dev_scope = TestScope {
+        device_row: true,
+        devices,
+    };
+    let err = resolve_pin_site_filter(
+        &candidates,
+        "sig",
+        Some(&PinFilter::OnlySites(vec!["left".into()])),
+        &dev_scope,
+        false,
+    )
+    .expect_err("only_sites on device row must fail");
+    assert!(err.contains("device") || err.contains("site"), "{err}");
+}
+
+#[test]
+fn align_lines_quarter_nm_divisibility_off_axis_rail_in_mirrored_frame_and_vertical_refusal() {
+    let t = tech("sky130A"); // grid = 5 nm -> 4 * grid = 20 quarter-nm!
+    assert_eq!(t.grid(), 5);
+    let outline = Rect::new(0, 0, 2000, 2000);
+    let lib_a = make_child_cell(
+        "cell_a",
+        "sky130A",
+        outline,
+        &[("vss", "m1", Rect::new(0, 0, 2000, 200))],
+    );
+    let lib_b = make_child_cell(
+        "cell_b",
+        "sky130A",
+        outline,
+        &[("vss", "m1", Rect::new(0, 0, 2000, 200))],
+    );
+    let empty_devices = Devices::default();
+    let grounds: Grounds = ["vss".to_string()].into_iter().collect();
+    let empty_res = BTreeMap::new();
+    let empty_cap = BTreeMap::new();
+    let empty_dio = BTreeMap::new();
+    let empty_diff = BTreeSet::new();
+    let empty_sub = BTreeMap::new();
+    let empty_matched = BTreeSet::new();
+    let empty_untaken = BTreeMap::new();
+    let empty_uncontacted = crate::uncontacted::Circuit::default();
+    let empty_units = BTreeMap::new();
+
+    let make_given_and_run =
+        |lm_a_qnm: i64, lm_b_qnm: i64, turn_b: i64| -> Result<crate::native::Placement, String> {
+            let iface_a = make_checked_interface(
+                "cell_a",
+                "sky130A",
+                outline,
+                vec![InterfacePort {
+                    name: "vss".into(),
+                    single_unnamed_site: true,
+                    sites: vec![rect_site(
+                        "",
+                        "m1",
+                        Rect::new(0, 0, 2000, 200),
+                        Axis::AXIS_HORIZONTAL,
+                        false,
+                    )],
+                    ..Default::default()
+                }],
+                vec![Landmark {
+                    name: "sig".into(),
+                    axis: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                    coordinate_quarter_nm: lm_a_qnm,
+                    ..Default::default()
+                }],
+            );
+            let iface_b = make_checked_interface(
+                "cell_b",
+                "sky130A",
+                outline,
+                vec![InterfacePort {
+                    name: "vss".into(),
+                    single_unnamed_site: true,
+                    sites: vec![rect_site(
+                        "",
+                        "m1",
+                        Rect::new(0, 0, 2000, 200),
+                        Axis::AXIS_HORIZONTAL,
+                        false,
+                    )],
+                    ..Default::default()
+                }],
+                vec![Landmark {
+                    name: "sig".into(),
+                    axis: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                    coordinate_quarter_nm: lm_b_qnm,
+                    ..Default::default()
+                }],
+            );
+            let mut modules = BTreeMap::new();
+            for n in ["cell_a", "cell_b"] {
+                modules.insert(
+                    n.into(),
+                    Module {
+                        name: n.into(),
+                        ports: vec![Port {
+                            name: "vss".into(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                );
+            }
+            let mut instances_map = BTreeMap::new();
+            instances_map.insert(
+                "XA".into(),
+                Instance {
+                    name: "XA".into(),
+                    module: "cell_a".into(),
+                    connections: vec![Connection {
+                        port: "vss".into(),
+                        net: "vss".into(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            );
+            instances_map.insert(
+                "XB".into(),
+                Instance {
+                    name: "XB".into(),
+                    module: "cell_b".into(),
+                    connections: vec![Connection {
+                        port: "vss".into(),
+                        net: "vss".into(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            );
+            let mut cells_map = BTreeMap::new();
+            cells_map.insert("cell_a".into(), lib_a.clone());
+            cells_map.insert("cell_b".into(), lib_b.clone());
+            let mut iface_map = BTreeMap::new();
+            iface_map.insert("XA".into(), iface_a);
+            iface_map.insert("XB".into(), iface_b);
+
+            let given = Given {
+                tech: &t,
+                least: LeastRows::default(),
+                devices: &empty_devices,
+                grounds: &grounds,
+                resistors: &empty_res,
+                capacitors: &empty_cap,
+                diodes: &empty_dio,
+                children: Children {
+                    instances: &instances_map,
+                    cells: &cells_map,
+                    differing: &empty_diff,
+                    modules: &modules,
+                    subcells: &empty_sub,
+                    child_interfaces: Some(&iface_map),
+                },
+                matched: &empty_matched,
+                current: &[],
+                single: &[],
+                single_at: &[],
+                untaken: &empty_untaken,
+                uncontacted: &empty_uncontacted,
+                script: false,
+                rows: (0, 0),
+                fill_groups: &[],
+                units: &empty_units,
+            };
+            let fa = Frame {
+                name: "fa".into(),
+                rows: vec![Native::Instances(Instances {
+                    left: vec!["XA".into()],
+                    right: None,
+                    name: "ra".into(),
+                    mirrored: Default::default(),
+                    turned: Default::default(),
+                    source: None,
+                })],
+                gaps: vec![],
+                images: vec![],
+            };
+            let fb = Frame {
+                name: "fb".into(),
+                rows: vec![Native::Instances(Instances {
+                    left: vec!["XB".into()],
+                    right: None,
+                    name: "rb".into(),
+                    mirrored: Default::default(),
+                    turned: if turn_b != 0 {
+                        [("XB".into(), turn_b)].into_iter().collect()
+                    } else {
+                        Default::default()
+                    },
+                    source: None,
+                })],
+                gaps: vec![],
+                images: vec![],
+            };
+            let links = vec![DeclaredAlignLink {
+                frame: 1,
+                reference: 0,
+                anchor: DeclaredAlignAnchor::Landmark {
+                    instance: "XB".into(),
+                    landmark: "sig".into(),
+                },
+                ref_anchor: DeclaredAlignAnchor::Landmark {
+                    instance: "XA".into(),
+                    landmark: "sig".into(),
+                },
+            }];
+            place_frames_linked(
+                &given,
+                &[Some(fa), Some(fb)],
+                &[StatedGap::AtLeast(0)],
+                &Value::None,
+                &links,
+                &[],
+                None,
+                None,
+                &[],
+                &[],
+            )
+            .map_err(|f| format!("{f:?}"))
+        };
+
+    // 1. 410 quarter-nm vs 390 quarter-nm on 5 nm grid (4 * 5 = 20): diff = 20 -> aligns with 5 nm shift!
+    let ok = make_given_and_run(410, 390, 0).expect("410 and 390 must align with 5 nm shift");
+    let xa_lm = ok.rows[0].placed_instances[0].landmarks[0].coordinate_quarter_nm;
+    let xb_lm = ok.rows[1].placed_instances[0].landmarks[0].coordinate_quarter_nm;
+    assert_eq!(xa_lm, xb_lm, "landmarks must align exactly");
+    assert_eq!(ok.rows[1].offset - ok.rows[0].offset, 5, "exact 5 nm shift");
+
+    // 2. 410 quarter-nm vs 400 quarter-nm on 5 nm grid: diff = 10 quarter-nm (2.5 nm) -> REFUSED with values and grid!
+    let err = make_given_and_run(410, 400, 0).expect_err("410 and 400 must fail grid divisibility");
+    assert!(
+        err.contains("XA") && err.contains("XB") && err.contains("5"),
+        "expected occurrences and grid in error: {err}"
+    );
+
+    // 3. Transformed vertical line (XB turned 90 deg) -> REFUSED in `align_lines`!
+    let err = make_given_and_run(410, 390, 90).expect_err("vertical landmark must be refused");
+    assert!(err.contains("vertical"), "{err}");
+
+    // 4. Off-axis rail alignment in a mirrored (`images`) frame:
+    //    Frame 0 has a top-to-bottom mirrored pair of NMOS rows (`n_top`, `n_bot`)
+    //    plus an off-axis `top_r` tap rail above `n_top`; Frame 1 aligns its rail
+    //    `r1` with frame 0's off-axis rail `top_r`, translating the frame cleanly
+    //    while preserving mirror symmetry of `n_top` and `n_bot` about frame 0's own axis!
+    let mos_devices = crate::fixtures::nmos(
+        t.pdk(),
+        &[("M1", "vss", "g1", "d1", 1), ("M2", "vss", "g2", "d2", 1)],
+    );
+    let iface_b = make_checked_interface(
+        "cell_b",
+        "sky130A",
+        outline,
+        vec![InterfacePort {
+            name: "vss".into(),
+            single_unnamed_site: true,
+            sites: vec![rect_site(
+                "",
+                "m1",
+                Rect::new(0, 0, 2000, 200),
+                Axis::AXIS_HORIZONTAL,
+                false,
+            )],
+            ..Default::default()
+        }],
+        vec![],
+    );
+    let mut modules = BTreeMap::new();
+    modules.insert(
+        "cell_b".into(),
+        Module {
+            name: "cell_b".into(),
+            ports: vec![Port {
+                name: "vss".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let mut instances_map = BTreeMap::new();
+    instances_map.insert(
+        "XB".into(),
+        Instance {
+            name: "XB".into(),
+            module: "cell_b".into(),
+            connections: vec![Connection {
+                port: "vss".into(),
+                net: "vss".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        },
+    );
+    let mut cells_map = BTreeMap::new();
+    cells_map.insert("cell_b".into(), lib_b);
+    let mut iface_map = BTreeMap::new();
+    iface_map.insert("XB".into(), iface_b);
+    let given = Given {
+        tech: &t,
+        least: LeastRows::default(),
+        devices: &mos_devices,
+        grounds: &grounds,
+        resistors: &empty_res,
+        capacitors: &empty_cap,
+        diodes: &empty_dio,
+        children: Children {
+            instances: &instances_map,
+            cells: &cells_map,
+            differing: &empty_diff,
+            modules: &modules,
+            subcells: &empty_sub,
+            child_interfaces: Some(&iface_map),
+        },
+        matched: &empty_matched,
+        current: &[],
+        single: &[],
+        single_at: &[],
+        untaken: &empty_untaken,
+        uncontacted: &empty_uncontacted,
+        script: false,
+        rows: (0, 0),
+        fill_groups: &[],
+        units: &empty_units,
+    };
+    let tap = |name: &str| {
+        let mut t_row = Taps::on("vss");
+        t_row.name = name.into();
+        Native::Cell(CellRow::Taps(t_row))
+    };
+    let f0 = Frame {
+        name: "f0".into(),
+        rows: vec![
+            tap("top_r"),
+            Native::Cell(crate::fixtures::transistors(
+                "M1",
+                "n_top",
+                crate::fixtures::sd("up"),
+            )),
+            Native::Cell(crate::fixtures::transistors(
+                "M2",
+                "n_bot",
+                crate::fixtures::sd("down"),
+            )),
+        ],
+        gaps: vec![StatedGap::Nm(200), StatedGap::Nm(200)],
+        images: vec![RowImage {
+            a: 1,
+            b: 2,
+            across: false,
+        }],
+    };
+    let f1 = Frame {
+        name: "f1".into(),
+        rows: vec![
+            tap("r1"),
+            Native::Instances(Instances {
+                left: vec!["XB".into()],
+                right: None,
+                name: "rb".into(),
+                mirrored: Default::default(),
+                turned: Default::default(),
+                source: None,
+            }),
+        ],
+        gaps: vec![StatedGap::Nm(200)],
+        images: vec![],
+    };
+    let links = vec![DeclaredAlignLink {
+        frame: 1,
+        reference: 0,
+        anchor: DeclaredAlignAnchor::Row("r1".into()),
+        ref_anchor: DeclaredAlignAnchor::Row("top_r".into()),
+    }];
+    let placed = place_frames_linked(
+        &given,
+        &[Some(f0), Some(f1)],
+        &[StatedGap::AtLeast(0)],
+        &Value::None,
+        &links,
+        &[],
+        None,
+        None,
+        &[],
+        &[],
+    )
+    .unwrap_or_else(|e| panic!("off-axis rail in mirrored frame must succeed: {e:?}"));
+    let rail_mid = |name: &str| -> i64 {
+        let row = placed.rows.iter().find(|r| r.name == name).unwrap();
+        let rect = row.rail.as_ref().unwrap().shape.rect;
+        rect.y0 + rect.y1
+    };
+    // Verify `r1` aligned with `top_r` AND `n_top`/`n_bot` remain exact
+    // top-to-bottom mirror images about `f0`'s own axis!
+    assert_eq!(rail_mid("r1"), rail_mid("top_r"));
+    let row_top = placed.rows.iter().find(|r| r.name == "n_top").unwrap();
+    let row_bot = placed.rows.iter().find(|r| r.name == "n_bot").unwrap();
+    assert_eq!(
+        row_top.active.height(),
+        row_bot.active.height(),
+        "mirrored transistor rows keep equal active height"
+    );
+    assert_eq!(
+        row_top.envelope.height(),
+        row_bot.envelope.height(),
+        "mirrored transistor rows keep equal envelope height"
+    );
+    let orig_gap = row_top.active.y0 - row_bot.active.y1;
+    // Also place `f0` as frame 1 (so the mirrored frame itself is translated!)
+    // aligning its off-axis rail `top_r` to `f1`'s rail `r1`: the whole frame
+    // translates while preserving exact mirror symmetry about `f0`'s own axis.
+    let f0_second = Frame {
+        name: "f0".into(),
+        rows: vec![
+            tap("top_r"),
+            Native::Cell(crate::fixtures::transistors(
+                "M1",
+                "n_top",
+                crate::fixtures::sd("up"),
+            )),
+            Native::Cell(crate::fixtures::transistors(
+                "M2",
+                "n_bot",
+                crate::fixtures::sd("down"),
+            )),
+        ],
+        gaps: vec![StatedGap::Nm(200), StatedGap::Nm(200)],
+        images: vec![RowImage {
+            a: 1,
+            b: 2,
+            across: false,
+        }],
+    };
+    let f1_first = Frame {
+        name: "f1".into(),
+        rows: vec![
+            tap("r1"),
+            Native::Instances(Instances {
+                left: vec!["XB".into()],
+                right: None,
+                name: "rb".into(),
+                mirrored: Default::default(),
+                turned: Default::default(),
+                source: None,
+            }),
+        ],
+        gaps: vec![StatedGap::Nm(200)],
+        images: vec![],
+    };
+    let placed_moved = place_frames_linked(
+        &given,
+        &[Some(f1_first), Some(f0_second)],
+        &[StatedGap::AtLeast(0)],
+        &Value::None,
+        &[DeclaredAlignLink {
+            frame: 1,
+            reference: 0,
+            anchor: DeclaredAlignAnchor::Row("top_r".into()),
+            ref_anchor: DeclaredAlignAnchor::Row("r1".into()),
+        }],
+        &[],
+        None,
+        None,
+        &[],
+        &[],
+    )
+    .unwrap_or_else(|e| panic!("translating mirrored frame via off-axis rail must succeed: {e:?}"));
+    let moved_rail_mid = |name: &str| -> i64 {
+        let row = placed_moved.rows.iter().find(|r| r.name == name).unwrap();
+        let rect = row.rail.as_ref().unwrap().shape.rect;
+        rect.y0 + rect.y1
+    };
+    assert_eq!(moved_rail_mid("top_r"), moved_rail_mid("r1"));
+    let m_top = placed_moved
+        .rows
+        .iter()
+        .find(|r| r.name == "n_top")
+        .unwrap();
+    let m_bot = placed_moved
+        .rows
+        .iter()
+        .find(|r| r.name == "n_bot")
+        .unwrap();
+    assert_eq!(m_top.active.y0 - m_bot.active.y1, orig_gap);
+    assert_eq!(m_top.active.height(), m_bot.active.height());
+}

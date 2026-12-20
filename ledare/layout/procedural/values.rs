@@ -179,9 +179,11 @@ pub(crate) fn pin_set_text(row: &str, half: Half, net: &str, filter: Option<&Pin
     let suffix = match filter {
         None => String::new(),
         Some(filter) => {
-            let (keyword, pins) = filter.keyword_and_pins();
-            let items: Vec<String> = pins.iter().map(|p| format!("{:?}", p.written())).collect();
-            format!(", {keyword} = [{}]", items.join(", "))
+            format!(
+                ", {} = [{}]",
+                filter.keyword(),
+                filter.code_items().join(", ")
+            )
         }
     };
     format!("contact_set({}, {net:?}{suffix})", half_text(row, half))

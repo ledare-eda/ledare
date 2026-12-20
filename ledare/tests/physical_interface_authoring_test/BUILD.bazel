@@ -1,0 +1,251 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@protobuf//bazel:proto_library.bzl", "proto_library")
+load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//ledare:language_versions.bzl", "RUST_EDITION")
+load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_verification")
+load("//ledare/layout:layout.bzl", "layout_output_files")
+load("//ledare/tests:pdks.bzl", "PDKS")
+
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+)
+
+proto_library(
+    name = "authoring_proto",
+    srcs = ["authoring.proto"],
+    deps = ["//ledare:units_proto"],
+)
+
+py_proto_library(
+    name = "authoring_py_pb2",
+    deps = [":authoring_proto"],
+)
+
+ledare_exceptions(
+    name = "authoring_exceptions",
+    src = "authoring_exceptions.txtpb",
+    targets = [
+        ":inv_stick",
+        ":inv_script",
+        ":buf_stick",
+        ":buf_script",
+        ":cmp_stick",
+        ":cmp_script",
+    ],
+)
+
+ledare_verification(
+    name = "inv_verification",
+    bench = "authoring.bench",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.InvParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "authoring.spec",
+    deps = [
+        ":authoring_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
+ledare_verification(
+    name = "buf_verification",
+    bench = "authoring.bench",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.BufParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "authoring.spec",
+    deps = [
+        ":authoring_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
+ledare_verification(
+    name = "cmp_verification",
+    bench = "authoring.bench",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.CmpParameters",
+    requirements_message = "ledare.NoRequirements",
+    spec = "authoring.spec",
+    deps = [
+        ":authoring_proto",
+        "//ledare:parameters_proto",
+    ],
+)
+
+_INV_PARAMETERS = {
+    "gf180mcuD": "parameters/gf180mcuD.txtpb",
+    "sky130A": "parameters/sky130A.txtpb",
+}
+
+# Stick hierarchy: leaf inverter -> multi-site buffer -> two-frame aligned parent.
+ledare_block(
+    name = "inv_stick",
+    checked_interface = True,
+    exceptions = ":authoring_exceptions",
+    layout = "inv_stick.stk",
+    parameters_files = _INV_PARAMETERS,
+    parameters_message = "ledare.tests.physical_interface_authoring_test.InvParameters",
+    pdks = PDKS,
+    schematic = "inv.schi.star",
+    verification = ":inv_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "buf_stick",
+    checked_interface = True,
+    children = {"inv": ":inv_stick"},
+    exceptions = ":authoring_exceptions",
+    layout = "buf_stick.stk",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.BufParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "buf.schi.star",
+    verification = ":buf_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "cmp_stick",
+    checked_interface = True,
+    children = {"buf": ":buf_stick"},
+    exceptions = ":authoring_exceptions",
+    layout = "cmp_stick.stk",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.CmpParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "cmp.schi.star",
+    verification = ":cmp_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+# Procedural script hierarchy: leaf inverter -> multi-site buffer -> two-frame aligned parent.
+ledare_block(
+    name = "inv_script",
+    checked_interface = True,
+    exceptions = ":authoring_exceptions",
+    layout = "inv_script.stk.star",
+    parameters_files = _INV_PARAMETERS,
+    parameters_message = "ledare.tests.physical_interface_authoring_test.InvParameters",
+    pdks = PDKS,
+    schematic = "inv.schi.star",
+    verification = ":inv_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "buf_script",
+    checked_interface = True,
+    children = {"inv": ":inv_script"},
+    exceptions = ":authoring_exceptions",
+    layout = "buf_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.BufParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "buf.schi.star",
+    verification = ":buf_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "cmp_script",
+    checked_interface = True,
+    children = {"buf": ":buf_script"},
+    exceptions = ":authoring_exceptions",
+    layout = "cmp_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.CmpParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "cmp.schi.star",
+    verification = ":cmp_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+_BLOCKS = [
+    "inv_stick",
+    "buf_stick",
+    "cmp_stick",
+    "inv_script",
+    "buf_script",
+    "cmp_script",
+]
+
+_TEST_PDKS = [
+    "gf180mcuD",
+    "sky130A",
+]
+
+[
+    layout_output_files(
+        name = "%s_%s_published_interface" % (block, pdk),
+        layout = ":%s_%s_layout" % (block, pdk),
+        output_group = "physical_interface",
+    )
+    for block in _BLOCKS
+    for pdk in _TEST_PDKS
+]
+
+[
+    layout_output_files(
+        name = "%s_%s_published_identity" % (block, pdk),
+        layout = ":%s_%s_layout" % (block, pdk),
+        output_group = "interface_identity",
+    )
+    for block in _BLOCKS
+    for pdk in _TEST_PDKS
+]
+
+[
+    layout_output_files(
+        name = "%s_%s_published_report" % (block, pdk),
+        layout = ":%s_%s_layout" % (block, pdk),
+        output_group = "interface_report",
+    )
+    for block in _BLOCKS
+    for pdk in _TEST_PDKS
+]
+
+rust_test(
+    name = "authoring_test",
+    size = "small",
+    srcs = ["authoring_test.rs"],
+    args = ["--test-threads=1"],
+    data = [
+        ":%s_%s_published_%s" % (block, pdk, kind)
+        for block in _BLOCKS
+        for pdk in _TEST_PDKS
+        for kind in ("interface", "identity", "report")
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "%s_%s_%s" % (
+            block.upper(),
+            pdk.upper(),
+            kind.upper(),
+        ): "$(rlocationpath :%s_%s_published_%s)" % (block, pdk, kind)
+        for block in _BLOCKS
+        for pdk in _TEST_PDKS
+        for kind in ("interface", "identity", "report")
+    },
+    deps = [
+        "//ledare:build_decode_rust",
+        "//ledare/layout:physical_interface_rust_proto",
+        "//ledare/layout/model:physical_interface_rust",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)

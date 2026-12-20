@@ -235,11 +235,20 @@ impl Expander<'_> {
         let Some(placed) = self.row(row, range) else {
             return Vec::new();
         };
-        self.placed
-            .select(placed, &[Kind::TERMINAL, Kind::RAIL], net, half, pins)
-            .into_iter()
-            .map(|c| c.name.clone())
-            .collect()
+        match self.placed.select_checked(
+            placed,
+            &[Kind::TERMINAL, Kind::RAIL],
+            net,
+            half,
+            pins,
+            false,
+        ) {
+            Ok(selected) => selected.into_iter().map(|c| c.name.clone()).collect(),
+            Err(message) => {
+                self.fail(pins.map_or(range, |f| f.range), message);
+                Vec::new()
+            }
+        }
     }
 
     /// The statement of a `no_end_pads` that names joins, `at`, which

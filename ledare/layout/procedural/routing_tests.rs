@@ -83,7 +83,7 @@ fn the_routing_words_refuse_their_arguments_in_their_words() {
         ),
         (
             "segment(\"s\", rows, rows, layer = \"m1\", direction = \"up\")",
-            "`start` is a struct: a point, a terminal, a junction, a via or a boundary",
+            "`start` is a placed_rows: a point, a terminal, a junction, a via or a boundary",
         ),
         (
             "j = junction(\"j\", layer = \"m1\")\nsegment(\"s\", j, j, layer = \"m1\", direction \

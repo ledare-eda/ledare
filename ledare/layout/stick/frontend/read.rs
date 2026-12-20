@@ -22,6 +22,9 @@ use crate::document::kinds::{self, Kind, RefKind};
 use crate::document::types::{self, FormulaType};
 use crate::document::*;
 
+/// Parsed entries and overall span of a literal identifier-keyed dict.
+type LiteralIdDict<T> = (Vec<(Spanned<String>, T)>, Span);
+
 /// Reads `text`, a stick diagram, against `schema`: a `Document` whose names
 /// all resolve to things of the kinds that their positions allow and whose
 /// formulas all type, or every diagnostic of reading, in the order of the
@@ -131,6 +134,20 @@ const WORDS: &[&str] = &[
     "pass_through",
     "exclude_fill",
     "align_axes",
+    "align_lines",
+    "line_at",
+    "interface",
+    "port",
+    "union",
+    "edge_part",
+    "run_at_end",
+    "between_joins",
+    "site",
+    "axis",
+    "midline",
+    "landmark",
+    "landmark_of",
+    "connect",
     "schematic",
     "p",
     "pdk",
@@ -160,6 +177,8 @@ const STATEMENTS: &[&str] = &[
     "pass_through",
     "exclude_fill",
     "align_axes",
+    "align_lines",
+    "line_at",
 ];
 
 /// A word's signature: its positional parameters (the first `required` of
@@ -648,6 +667,7 @@ impl<'t> Reader<'t> {
                             "a subcell returns `layout(...)`, its layout",
                         );
                         layout = Some(Layout {
+                            interface: None,
                             frames: Vec::new(),
                             align: None,
                             straps: Vec::new(),
@@ -1480,6 +1500,7 @@ impl<'t> Reader<'t> {
             &[],
             None,
             &[
+                ("interface", false),
                 ("frames", true),
                 ("align", false),
                 ("straps", false),
@@ -1488,17 +1509,860 @@ impl<'t> Reader<'t> {
             false,
         );
         let args = self.bind(call, "layout", &SIG)?;
+        let interface = match args.keyword("interface") {
+            Some(expr) => Some(self.interface(expr)?),
+            None => None,
+        };
         let frames = self.each(args.keyword("frames"), "`frames`", |r, e| r.frame(e));
         let align = self.optional(&args, "align");
         let straps = self.each(args.keyword("straps"), "`straps`", |r, e| r.strap(e));
         let statements = self.each(args.keyword("statements"), "`statements`", |r, e| {
             r.statement(e)
         });
-        Some(Layout {
+        let layout = Layout {
+            interface,
             frames,
             align,
             straps,
             statements,
+            range: args.range,
+        };
+        if self.checking && layout.interface.is_some() {
+            self.check_no_legacy_mixing(&layout);
+        }
+        Some(layout)
+    }
+
+    /// Reject mixing explicit `interface(...)` with legacy inline `pin = ...`,
+    /// `pass_through(...)`, top-level `abut(...)`, or `pins_at(...)` in the
+    /// same layout.
+    fn check_no_legacy_mixing(&mut self, layout: &Layout) {
+        let mut check_pin = |range: Span, what: &str| {
+            self.error(
+                range,
+                format!(
+                    "`pin = ...` on {what} cannot be mixed with `interface(...)` in the same \
+                     layout: declare ports inside `interface(ports = [...])` instead"
+                ),
+            );
+        };
+        let check_rail = |rail: &Rail, check_pin: &mut dyn FnMut(Span, &str)| {
+            if rail.pin.is_some() {
+                check_pin(rail.range, "a rail");
+            }
+        };
+        let check_track = |track: &Track, check_pin: &mut dyn FnMut(Span, &str)| {
+            for wire in &track.wires {
+                if wire.thing.pin.is_some() {
+                    check_pin(wire.range, "a wire");
+                }
+            }
+        };
+        for frame in &layout.frames {
+            for entry in &frame.thing.columns {
+                if let ColumnsEntry::Column(col) = entry
+                    && col.thing.pin.is_some()
+                {
+                    check_pin(col.range, "a column");
+                }
+            }
+            for entry in &frame.thing.rows {
+                match entry {
+                    RowsEntry::Row(row) => {
+                        for t in row.thing.above.iter().chain(&row.thing.below) {
+                            check_track(&t.thing, &mut check_pin);
+                        }
+                    }
+                    RowsEntry::Cells(cells) => {
+                        for t in cells.thing.above.iter().chain(&cells.thing.below) {
+                            check_track(&t.thing, &mut check_pin);
+                        }
+                    }
+                    RowsEntry::Resistors(r) => check_rail(&r.thing.body.thing, &mut check_pin),
+                    RowsEntry::Diodes(d) => check_rail(&d.thing.body.thing, &mut check_pin),
+                    RowsEntry::Rail(r) => check_rail(&r.thing, &mut check_pin),
+                    RowsEntry::Track(t) => check_track(&t.thing, &mut check_pin),
+                    RowsEntry::Capacitors(_) | RowsEntry::CapacitorUnits(_) => {}
+                }
+            }
+            for strap in &frame.thing.straps {
+                if strap.pin.is_some() {
+                    check_pin(strap.range, "a strap");
+                }
+            }
+        }
+        for strap in &layout.straps {
+            if strap.pin.is_some() {
+                check_pin(strap.range, "a strap");
+            }
+        }
+        for stmt in &layout.statements {
+            match &stmt.kind {
+                StatementKind::PassThrough { .. } => self.error(
+                    stmt.range,
+                    "`pass_through` cannot be mixed with `interface(...)` in the same layout: \
+                     declare ports inside `interface(ports = [...])` instead",
+                ),
+                StatementKind::Abut { .. } => self.error(
+                    stmt.range,
+                    "top-level `abut` cannot be mixed with `interface(...)` in the same layout: \
+                     move `abut(...)` into `interface(guarantees = [...])` instead",
+                ),
+                StatementKind::PinsAt { .. } => self.error(
+                    stmt.range,
+                    "`pins_at` cannot be mixed with `interface(...)` in the same layout: use \
+                     `landmarks` and `line_at` instead",
+                ),
+                _ => {}
+            }
+        }
+    }
+
+    fn interface(&mut self, expr: &Py) -> Option<Interface> {
+        const SIG: Sig = sig(
+            &[],
+            None,
+            &[
+                ("ports", true),
+                ("landmarks", false),
+                ("guarantees", false),
+                ("requires_from_parent", false),
+            ],
+            false,
+        );
+        let (label, call, _) = self.definition(expr, &["interface"], "`layout`'s `interface`")?;
+        self.unlabelled(&label, "interface");
+        let args = self.bind(call, "interface", &SIG)?;
+        let ports = self.each(args.keyword("ports"), "`interface`'s `ports`", |r, e| {
+            r.port_decl(e)
+        });
+        let (landmarks, landmarks_range) = match args.keyword("landmarks") {
+            Some(dict_expr) => {
+                let (entries, range) =
+                    self.literal_id_dict(dict_expr, "`interface`'s `landmarks`", false, |r, v| {
+                        r.line_expr(v, "a landmark definition")
+                    })?;
+                (entries, Some(range))
+            }
+            None => (Vec::new(), None),
+        };
+        let guarantees = self.each(
+            args.keyword("guarantees"),
+            "`interface`'s `guarantees`",
+            |r, e| r.guarantee_decl(e),
+        );
+        let requires_from_parent = self.each(
+            args.keyword("requires_from_parent"),
+            "`interface`'s `requires_from_parent`",
+            |r, e| r.connect_decl(e),
+        );
+        Some(Interface {
+            ports,
+            landmarks,
+            landmarks_range,
+            guarantees,
+            requires_from_parent,
+            range: args.range,
+        })
+    }
+
+    /// Reads a literal dictionary with unique non-empty identifier keys before
+    /// reading any value; rejects `**` unpacking.
+    fn literal_id_dict<T>(
+        &mut self,
+        expr: &Py,
+        what: &str,
+        require_non_empty: bool,
+        mut read_value: impl FnMut(&mut Self, &Py) -> Option<T>,
+    ) -> Option<LiteralIdDict<T>> {
+        let Py::Dict(dict) = expr else {
+            return self.fail(
+                span(expr.range()),
+                format!("{what} must be a literal dict `{{\"name\": ...}}`"),
+            );
+        };
+        let range = span(dict.range);
+        if require_non_empty && dict.items.is_empty() {
+            return self.fail(range, format!("{what} must not be empty"));
+        }
+        // Validate every key (non-unpacking, string literal, non-empty
+        // identifier, unique within dict) before evaluating any value.
+        let mut keys: Vec<(Spanned<String>, &Py)> = Vec::with_capacity(dict.items.len());
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        let mut key_failed = false;
+        for item in &dict.items {
+            let Some(key_expr) = &item.key else {
+                self.error(
+                    span(item.value.range()),
+                    format!("`**` unpacking is not allowed in {what}"),
+                );
+                key_failed = true;
+                continue;
+            };
+            let Some(key) = self.string(key_expr, &format!("a key in {what}")) else {
+                key_failed = true;
+                continue;
+            };
+            if key.value.is_empty() || !file_format::is_identifier(&key.value) {
+                self.error(
+                    key.range,
+                    format!(
+                        "{what} key {:?} is not a valid identifier: keys must be non-empty \
+                         identifiers",
+                        key.value
+                    ),
+                );
+                key_failed = true;
+                continue;
+            }
+            if !seen.insert(key.value.clone()) {
+                self.error(
+                    key.range,
+                    format!("{what} defines key {:?} more than once", key.value),
+                );
+                key_failed = true;
+                continue;
+            }
+            keys.push((key, &item.value));
+        }
+        if key_failed {
+            return None;
+        }
+        let mut out = Vec::with_capacity(keys.len());
+        let mut val_failed = false;
+        for (key, value_expr) in keys {
+            match read_value(self, value_expr) {
+                Some(v) => out.push((key, v)),
+                None => val_failed = true,
+            }
+        }
+        if val_failed {
+            return None;
+        }
+        Some((out, range))
+    }
+
+    fn id_string_list(
+        &mut self,
+        expr: &Py,
+        what: &str,
+        require_non_empty: bool,
+    ) -> Option<(Vec<Spanned<String>>, Span)> {
+        let Py::List(list) = expr else {
+            return self.fail(
+                span(expr.range()),
+                format!("{what} must be a list of site key strings"),
+            );
+        };
+        let range = span(list.range);
+        if require_non_empty && list.elts.is_empty() {
+            return self.fail(range, format!("{what} must not be empty"));
+        }
+        let mut out = Vec::with_capacity(list.elts.len());
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        let mut failed = false;
+        for elt in &list.elts {
+            let Some(s) = self.string(elt, &format!("an entry of {what}")) else {
+                failed = true;
+                continue;
+            };
+            if s.value.is_empty() || !file_format::is_identifier(&s.value) {
+                self.error(
+                    s.range,
+                    format!("{what} entry {:?} is not a valid site identifier", s.value),
+                );
+                failed = true;
+                continue;
+            }
+            if !seen.insert(s.value.clone()) {
+                self.error(
+                    s.range,
+                    format!("{what} names {:?} twice: name each site once", s.value),
+                );
+                failed = true;
+                continue;
+            }
+            out.push(s);
+        }
+        if failed {
+            return None;
+        }
+        Some((out, range))
+    }
+
+    fn port_decl(&mut self, expr: &Py) -> Option<PortDecl> {
+        const SIG: Sig = Sig {
+            required: 1,
+            ..sig(
+                &["name", "access"],
+                None,
+                &[("sites", false), ("optional_sites", false)],
+                true,
+            )
+        };
+        let (label, call, _) = self.definition(expr, &["port"], "`interface`'s `ports`")?;
+        self.unlabelled(&label, "port");
+        let args = self.bind(call, "port", &SIG)?;
+        let name = self.string(args.positional[0], "`port`'s `name`")?;
+        let access_arg = args.positional.get(1).copied();
+        let sites_arg = args.keyword("sites");
+        let optional_arg = args.keyword("optional_sites");
+        let body = match (access_arg, sites_arg) {
+            (Some(_), Some(_)) => {
+                return self.fail(
+                    args.range,
+                    "`port` takes either a positional `access` or `sites = {...}`, not both",
+                );
+            }
+            (None, None) => {
+                return self.fail(
+                    args.range,
+                    "`port` requires either a positional `access` or `sites = {...}`",
+                );
+            }
+            (Some(access_expr), None) => {
+                if let Some(opt) = optional_arg {
+                    return self.fail(
+                        span(opt.range()),
+                        "`optional_sites` can only be given on a `port` using `sites = {...}`",
+                    );
+                }
+                PortBody::Single(self.access_expr(access_expr, "`port`'s `access`")?)
+            }
+            (None, Some(sites_expr)) => {
+                let (sites, sites_range) =
+                    self.literal_id_dict(sites_expr, "`port`'s `sites`", true, |r, v| {
+                        r.access_expr(v, "a site in `port`'s `sites`")
+                    })?;
+                let (optional_sites, optional_range) = match optional_arg {
+                    Some(opt) => {
+                        let (list, range) =
+                            self.id_string_list(opt, "`port`'s `optional_sites`", false)?;
+                        (list, Some(range))
+                    }
+                    None => (Vec::new(), None),
+                };
+                PortBody::Sites {
+                    sites,
+                    sites_range,
+                    optional_sites,
+                    optional_range,
+                }
+            }
+        };
+        let entry = self.entry(&args);
+        Some(PortDecl {
+            name,
+            body,
+            entry,
+            range: args.range,
+        })
+    }
+
+    fn site_call(&mut self, call: &ExprCall, what: &str, require_key: bool) -> Option<PinEntry> {
+        let sig_def = Sig {
+            required: if require_key { 2 } else { 1 },
+            ..sig(&["pin", "key"], None, &[], false)
+        };
+        let args = self.bind(call, "site", &sig_def)?;
+        let pin_str = self.string(args.positional[0], &format!("`site`'s `pin` in {what}"))?;
+        let Ok(Leaf::Pin(pin)) = Leaf::parse(&pin_str.value) else {
+            return self.fail(
+                pin_str.range,
+                format!(
+                    "`site` holds {:?}, which is no pin's name: name each pin as \
+                     `\"instance.pin\"`, such as `\"X1.vdd\"`",
+                    pin_str.value
+                ),
+            );
+        };
+        let site = match args.positional.get(1) {
+            Some(key_expr) => {
+                let key = self.string(key_expr, &format!("`site`'s `key` in {what}"))?;
+                if key.value.is_empty() || !file_format::is_identifier(&key.value) {
+                    return self.fail(
+                        key.range,
+                        format!("`site` key {:?} is not a valid identifier", key.value),
+                    );
+                }
+                Some(key)
+            }
+            None => None,
+        };
+        Some(PinEntry {
+            device: pin.part.to_string(),
+            terminal: pin.pin.to_string(),
+            site,
+            range: args.range,
+        })
+    }
+
+    fn access_expr(&mut self, expr: &Py, what: &str) -> Option<AccessExpr> {
+        if let Py::Name(name) = expr {
+            return Some(AccessExpr::Run(
+                self.reference_named(name.id.as_str(), span(name.range)),
+            ));
+        }
+        let Py::Call(call) = expr else {
+            return self.fail(
+                span(expr.range()),
+                format!(
+                    "{what} must be a conductor label, `edge_part(...)`, `run_at_end(...)`, \
+                     `between_joins(...)`, `site(...)`, `contact_set(...)`, or `union(...)`"
+                ),
+            );
+        };
+        match word(call) {
+            Some("edge_part") => {
+                const SIG: Sig = sig(&["run", "edge"], None, &[], false);
+                let args = self.bind(call, "edge_part", &SIG)?;
+                let run = self.reference(args.positional[0], "`edge_part`'s `run`")?;
+                let edge = self.formula(args.positional[1], "`edge_part`'s `edge`")?;
+                Some(AccessExpr::EdgePart {
+                    run,
+                    edge,
+                    range: args.range,
+                })
+            }
+            Some("run_at_end") => {
+                const SIG: Sig = sig(&["run", "edge"], None, &[], false);
+                let args = self.bind(call, "run_at_end", &SIG)?;
+                let run = self.reference(args.positional[0], "`run_at_end`'s `run`")?;
+                let edge = self.formula(args.positional[1], "`run_at_end`'s `edge`")?;
+                Some(AccessExpr::RunAtEnd {
+                    run,
+                    edge,
+                    range: args.range,
+                })
+            }
+            Some("between_joins") => {
+                const SIG: Sig = sig(&["run", "first", "last"], None, &[], false);
+                let args = self.bind(call, "between_joins", &SIG)?;
+                let run = self.reference(args.positional[0], "`between_joins`'s `run`")?;
+                let first = self.join_endpoint(args.positional[1], "`between_joins`'s `first`")?;
+                let last = self.join_endpoint(args.positional[2], "`between_joins`'s `last`")?;
+                Some(AccessExpr::BetweenJoins {
+                    run,
+                    first: Box::new(first),
+                    last: Box::new(last),
+                    range: args.range,
+                })
+            }
+            Some("site") => {
+                let pin = self.site_call(call, what, false)?;
+                Some(AccessExpr::Site {
+                    range: pin.range,
+                    pin,
+                })
+            }
+            Some("contact_set" | "inner" | "outer") => {
+                Some(AccessExpr::ContactSet(self.contact_set(expr, what)?))
+            }
+            Some("union") => {
+                const SIG: Sig = sig(&["first", "second"], Some("more"), &[], false);
+                let args = self.bind(call, "union", &SIG)?;
+                let mut items = Vec::with_capacity(2 + args.rest.len());
+                items.push(self.access_expr(args.positional[0], "`union`'s first operand")?);
+                items.push(self.access_expr(args.positional[1], "`union`'s second operand")?);
+                for extra in &args.rest {
+                    items.push(self.access_expr(extra, "an operand of `union`")?);
+                }
+                Some(AccessExpr::Union {
+                    items,
+                    range: args.range,
+                })
+            }
+            _ => self.fail(
+                span(call.range()),
+                format!(
+                    "{what} must be a conductor label, `edge_part(...)`, `run_at_end(...)`, \
+                     `between_joins(...)`, `site(...)`, `contact_set(...)`, or `union(...)`"
+                ),
+            ),
+        }
+    }
+
+    /// Reads an endpoint reference in `between_joins(run, first, last)`,
+    /// rejecting construction options such as `cuts`, `head_cuts`, or
+    /// `no_end_pads`.
+    fn join_endpoint(&mut self, expr: &Py, what: &str) -> Option<JoinEndpoint> {
+        if let Py::Name(name) = expr {
+            return Some(JoinEndpoint::Label(
+                self.reference_named(name.id.as_str(), span(name.range)),
+            ));
+        }
+        let Py::Call(call) = expr else {
+            return self.fail(
+                span(expr.range()),
+                format!(
+                    "{what} must be a column/track/rail/via/join label, `contact_set(...)`, or \
+                     `gate(...)`"
+                ),
+            );
+        };
+        match word(call) {
+            Some("contact_set") => {
+                // Ensure no construction options like `cuts` / `no_end_pads` are passed.
+                Some(JoinEndpoint::ContactSet(self.contact_set(expr, what)?))
+            }
+            Some("gate") => {
+                const SIG: Sig = sig(&["of", "net"], None, &[], false);
+                let args = self.bind(call, "gate", &SIG)?;
+                let of = self.of(args.positional[0], &format!("`gate`'s `of` in {what}"))?;
+                let net = self.string(args.positional[1], &format!("`gate`'s `net` in {what}"))?;
+                Some(JoinEndpoint::Gate {
+                    of,
+                    net,
+                    parts: Vec::new(),
+                    range: args.range,
+                })
+            }
+            Some("inner" | "outer") => {
+                // Determine whether innermost call is `gate(...)` or `contact_set(...)`.
+                let mut cur = expr;
+                while let Py::Call(c) = cur
+                    && matches!(word(c), Some("inner" | "outer"))
+                {
+                    let Some(first_arg) = c.arguments.args.first() else {
+                        break;
+                    };
+                    cur = first_arg;
+                }
+                if let Py::Call(inner_call) = cur
+                    && word(inner_call) == Some("gate")
+                {
+                    let end = if word(call) == Some("inner") {
+                        PartEnd::Inner
+                    } else {
+                        PartEnd::Outer
+                    };
+                    const SIG: Sig = Sig {
+                        required: 1,
+                        ..sig(&["set", "n"], None, &[], false)
+                    };
+                    let w = end.word();
+                    let args = self.bind(call, w, &SIG)?;
+                    let n = match args.positional.get(1) {
+                        Some(n) => Some(self.formula(n, &format!("`{w}`'s `n`"))?),
+                        None => None,
+                    };
+                    let JoinEndpoint::Gate {
+                        of, net, mut parts, ..
+                    } = self.join_endpoint(args.positional[0], &format!("`{w}`'s `set`"))?
+                    else {
+                        unreachable!();
+                    };
+                    if parts.is_empty() && !matches!(of, Of::Half(_)) {
+                        return self.fail(
+                            args.range,
+                            format!(
+                                "`{w}` takes a part of a half's gates, `gate(left(row), net)` or \
+                                 `right(row)`"
+                            ),
+                        );
+                    }
+                    parts.push(Part {
+                        end,
+                        n,
+                        range: args.range,
+                    });
+                    Some(JoinEndpoint::Gate {
+                        of,
+                        net,
+                        parts,
+                        range: args.range,
+                    })
+                } else {
+                    Some(JoinEndpoint::ContactSet(self.contact_set(expr, what)?))
+                }
+            }
+            Some("contacts") => self.fail(
+                span(call.range()),
+                format!(
+                    "{what} uses `contact_set(...)` rather than `contacts(...)`: endpoint \
+                     references add no join, via, or cut choice"
+                ),
+            ),
+            _ => self.fail(
+                span(call.range()),
+                format!(
+                    "{what} must be a column/track/rail/via/join label, `contact_set(...)`, or \
+                     `gate(...)`"
+                ),
+            ),
+        }
+    }
+
+    fn midline_source(&mut self, expr: &Py, what: &str) -> Option<MidlineSource> {
+        if let Py::Name(name) = expr {
+            return Some(MidlineSource::Conductor(
+                self.reference_named(name.id.as_str(), span(name.range)),
+            ));
+        }
+        let Py::Call(call) = expr else {
+            return self.fail(
+                span(expr.range()),
+                format!(
+                    "{what} must be a conductor label, `site(...)`, or `contact_set(...)` (nested \
+                     midlines and bare strings are not allowed)"
+                ),
+            );
+        };
+        match word(call) {
+            Some("site") => {
+                let pin = self.site_call(call, what, false)?;
+                Some(MidlineSource::Site {
+                    range: pin.range,
+                    pin,
+                })
+            }
+            Some("contact_set" | "inner" | "outer") => {
+                Some(MidlineSource::ContactSet(self.contact_set(expr, what)?))
+            }
+            Some("midline") => self.fail(
+                span(call.range()),
+                "nested `midline(...)` is not allowed: pass conductors directly",
+            ),
+            _ => self.fail(
+                span(call.range()),
+                format!("{what} must be a conductor label, `site(...)`, or `contact_set(...)`"),
+            ),
+        }
+    }
+
+    fn line_expr(&mut self, expr: &Py, what: &str) -> Option<LineExpr> {
+        let Py::Call(call) = expr else {
+            return self.fail(
+                span(expr.range()),
+                format!(
+                    "{what} must be a line expression: `axis(...)`, `midline(...)`, \
+                     `landmark(...)`, or `landmark_of(...)` (bare strings and bare labels are \
+                     not allowed in line positions)"
+                ),
+            );
+        };
+        match word(call) {
+            Some("axis") => {
+                const SIG: Sig = sig(&["mirror"], None, &[], false);
+                let args = self.bind(call, "axis", &SIG)?;
+                let mirror = self.reference(args.positional[0], "`axis`'s `mirror`")?;
+                Some(LineExpr::Axis {
+                    mirror,
+                    range: args.range,
+                })
+            }
+            Some("midline") => {
+                const SIG: Sig = Sig {
+                    required: 1,
+                    ..sig(&["first", "second"], None, &[], false)
+                };
+                let args = self.bind(call, "midline", &SIG)?;
+                let first =
+                    self.midline_source(args.positional[0], "`midline`'s first argument")?;
+                let second = match args.positional.get(1) {
+                    Some(e) => Some(Box::new(
+                        self.midline_source(e, "`midline`'s second argument")?,
+                    )),
+                    None => None,
+                };
+                Some(LineExpr::Midline {
+                    first: Box::new(first),
+                    second,
+                    range: args.range,
+                })
+            }
+            Some("landmark") => {
+                const SIG: Sig = sig(&["name"], None, &[], false);
+                let args = self.bind(call, "landmark", &SIG)?;
+                let name = self.string(args.positional[0], "`landmark`'s `name`")?;
+                if name.value.is_empty() || !file_format::is_identifier(&name.value) {
+                    return self.fail(
+                        name.range,
+                        format!("`landmark` name {:?} is not a valid identifier", name.value),
+                    );
+                }
+                Some(LineExpr::Landmark {
+                    name,
+                    range: args.range,
+                })
+            }
+            Some("landmark_of") => {
+                const SIG: Sig = sig(&["target", "name"], None, &[], false);
+                let args = self.bind(call, "landmark_of", &SIG)?;
+                let target = match args.positional[0] {
+                    Py::StringLiteral(_) => {
+                        let inst =
+                            self.string(args.positional[0], "`landmark_of`'s instance name")?;
+                        LandmarkTarget::Instance(inst)
+                    }
+                    Py::Name(n) => {
+                        LandmarkTarget::Row(self.reference_named(n.id.as_str(), span(n.range)))
+                    }
+                    other => {
+                        return self.fail(
+                            span(other.range()),
+                            "`landmark_of`'s first argument must be a direct child instance name \
+                             string (such as `\"XC\"`) or a `cells` row handle",
+                        );
+                    }
+                };
+                let name = self.string(args.positional[1], "`landmark_of`'s `name`")?;
+                if name.value.is_empty() || !file_format::is_identifier(&name.value) {
+                    return self.fail(
+                        name.range,
+                        format!(
+                            "`landmark_of` name {:?} is not a valid identifier",
+                            name.value
+                        ),
+                    );
+                }
+                Some(LineExpr::LandmarkOf {
+                    target,
+                    name,
+                    range: args.range,
+                })
+            }
+            _ => self.fail(
+                span(call.range()),
+                format!(
+                    "{what} must be `axis(...)`, `midline(...)`, `landmark(...)`, or \
+                     `landmark_of(...)`"
+                ),
+            ),
+        }
+    }
+
+    fn line_at_spec(
+        &mut self,
+        call: &ExprCall,
+        in_guarantees: bool,
+    ) -> Option<(LineAtSpec, Entry)> {
+        const SIG: Sig = sig(&["line"], None, &[("x", false), ("y", false)], true);
+        let args = self.bind(call, "line_at", &SIG)?;
+        let line = self.line_expr(args.positional[0], "`line_at`'s `line`")?;
+        if in_guarantees && !matches!(line, LineExpr::Landmark { .. }) {
+            return self.fail(
+                line.range(),
+                "`line_at` inside `guarantees` must name a local landmark via \
+                 `landmark(\"name\")`: add an entry to `landmarks = { \"name\": ... }` and \
+                 reference it with `landmark(\"name\")`",
+            );
+        }
+        let (coord, value_expr) = match (args.keyword("x"), args.keyword("y")) {
+            (Some(_), Some(_)) => {
+                return self.fail(
+                    args.range,
+                    "`line_at` takes either `x = ...` or `y = ...`, not both",
+                );
+            }
+            (None, None) => {
+                return self.fail(
+                    args.range,
+                    "`line_at` requires exactly one of `x = ...` or `y = ...`",
+                );
+            }
+            (Some(e), None) => (LineCoord::X, e),
+            (None, Some(e)) => (LineCoord::Y, e),
+        };
+        let value = self.formula(value_expr, &format!("`line_at`'s `{}`", coord.word()))?;
+        let entry = self.entry(&args);
+        Some((
+            LineAtSpec {
+                line,
+                coord,
+                value,
+                range: args.range,
+            },
+            entry,
+        ))
+    }
+
+    fn guarantee_decl(&mut self, expr: &Py) -> Option<GuaranteeDecl> {
+        let (label, call, word) =
+            self.definition(expr, &["abut", "line_at"], "`interface`'s `guarantees`")?;
+        self.unlabelled(&label, word);
+        match word {
+            "abut" => {
+                const SIG: Sig = sig(&[], Some("edges"), &[], true);
+                let args = self.bind(call, "abut", &SIG)?;
+                if args.rest.is_empty() {
+                    return self.fail(args.range, "this `abut` names no edge");
+                }
+                let mut edges = Vec::with_capacity(args.rest.len());
+                for edge in &args.rest {
+                    edges.push(self.formula(edge, "`abut`'s `edges`")?);
+                }
+                let entry = self.entry(&args);
+                Some(GuaranteeDecl {
+                    kind: GuaranteeKind::Abut { edges },
+                    entry,
+                    range: args.range,
+                })
+            }
+            _ => {
+                let (spec, entry) = self.line_at_spec(call, true)?;
+                let range = spec.range;
+                Some(GuaranteeDecl {
+                    kind: GuaranteeKind::LineAt(spec),
+                    entry,
+                    range,
+                })
+            }
+        }
+    }
+
+    fn connect_decl(&mut self, expr: &Py) -> Option<ConnectDecl> {
+        const SIG: Sig = sig(
+            &["port"],
+            None,
+            &[("all_of", false), ("any_of", false), ("all_sites", false)],
+            true,
+        );
+        let (label, call, _) =
+            self.definition(expr, &["connect"], "`interface`'s `requires_from_parent`")?;
+        self.unlabelled(&label, "connect");
+        let args = self.bind(call, "connect", &SIG)?;
+        let port = self.string(args.positional[0], "`connect`'s `port`")?;
+        let present = [
+            args.keyword("all_of").is_some(),
+            args.keyword("any_of").is_some(),
+            args.keyword("all_sites").is_some(),
+        ]
+        .into_iter()
+        .filter(|&b| b)
+        .count();
+        if present != 1 {
+            return self.fail(
+                args.range,
+                "`connect` requires exactly one of `all_of = [...]`, `any_of = [...]`, or \
+                 `all_sites = True`",
+            );
+        }
+        let kind = if let Some(e) = args.keyword("all_of") {
+            let (sites, range) = self.id_string_list(e, "`connect`'s `all_of`", true)?;
+            ConnectKind::AllOf { sites, range }
+        } else if let Some(e) = args.keyword("any_of") {
+            let (sites, range) = self.id_string_list(e, "`connect`'s `any_of`", true)?;
+            ConnectKind::AnyOf { sites, range }
+        } else {
+            let e = args.keyword("all_sites").expect("checked count == 1");
+            match e {
+                Py::BooleanLiteral(b) if b.value => ConnectKind::AllSites {
+                    range: span(b.range),
+                },
+                _ => {
+                    return self.fail(
+                        span(e.range()),
+                        "`connect`'s `all_sites` must be the literal `True`",
+                    );
+                }
+            }
+        };
+        let entry = self.entry(&args);
+        Some(ConnectDecl {
+            port,
+            kind,
+            entry,
             range: args.range,
         })
     }
@@ -2202,7 +3066,13 @@ impl<'t> Reader<'t> {
         const SIG: Sig = sig(
             &["of", "net"],
             None,
-            &[("only", false), ("without", false), ("cuts", false)],
+            &[
+                ("only", false),
+                ("without", false),
+                ("only_sites", false),
+                ("without_sites", false),
+                ("cuts", false),
+            ],
             false,
         );
         // A gate join lands on heads, whose cuts it may state too.
@@ -2222,7 +3092,7 @@ impl<'t> Reader<'t> {
         let pins = if gate {
             None
         } else if !allow_pins {
-            for kw in ["only", "without"] {
+            for kw in ["only", "without", "only_sites", "without_sites"] {
                 if let Some(expr) = args.keyword(kw) {
                     return self.fail(
                         span(expr.range()),
@@ -2245,27 +3115,55 @@ impl<'t> Reader<'t> {
         Some((args.positional[0], net, cuts, head_cuts, pins, args.range))
     }
 
-    /// `only = [...]` or `without = [...]` on `contacts(...)` or
-    /// `contact_set(...)`: a non-empty list of distinct `"<device>.<pin>"`
-    /// string literals, refused when both keywords are given, when empty, when
-    /// an entry is not a `Leaf::Pin`, or when an entry repeats.
+    /// `only = [...]`, `without = [...]`, `only_sites = [...]`, or
+    /// `without_sites = [...]` on `contacts(...)` or `contact_set(...)`:
+    /// mutually exclusive non-empty lists with no duplicate entries.
     fn pin_filter(&mut self, args: &Args<'_>, what: &str) -> Option<Option<PinFilter>> {
-        let (kind, expr) = match (args.keyword("only"), args.keyword("without")) {
-            (Some(_), Some(_)) => {
-                return self.fail(
-                    args.range,
-                    format!("{what} takes `only` or `without`, not both"),
-                );
-            }
-            (Some(expr), None) => (PinFilterKind::Only, expr),
-            (None, Some(expr)) => (PinFilterKind::Without, expr),
-            (None, None) => return Some(None),
-        };
+        let candidates = [
+            (PinFilterKind::Only, args.keyword("only")),
+            (PinFilterKind::Without, args.keyword("without")),
+            (PinFilterKind::OnlySites, args.keyword("only_sites")),
+            (PinFilterKind::WithoutSites, args.keyword("without_sites")),
+        ];
+        let present: Vec<(PinFilterKind, &Py)> = candidates
+            .into_iter()
+            .filter_map(|(k, e)| e.map(|e| (k, e)))
+            .collect();
+        if present.is_empty() {
+            return Some(None);
+        }
+        if present.len() > 1 {
+            let names: Vec<String> = present
+                .iter()
+                .map(|(k, _)| format!("`{}`", k.word()))
+                .collect();
+            return self.fail(
+                args.range,
+                format!(
+                    "{what} takes at most one of `only`, `without`, `only_sites`, or \
+                     `without_sites`, not {}",
+                    names.join(" and ")
+                ),
+            );
+        }
+        let (kind, expr) = present[0];
         let keyword = kind.word();
+        if kind.is_site_list() {
+            let (sites, range) =
+                self.id_string_list(expr, &format!("`{keyword}` of {what}"), true)?;
+            return Some(Some(PinFilter {
+                kind,
+                pins: Vec::new(),
+                sites,
+                range,
+            }));
+        }
         let Py::List(list) = expr else {
             return self.fail(
                 span(expr.range()),
-                format!("`{keyword}` of {what} is a list of pin names, `[\"X1.y\"]`"),
+                format!(
+                    "`{keyword}` of {what} is a list of pin names or `site(\"X1.y\", \"key\")`"
+                ),
             );
         };
         let range = span(list.range);
@@ -2274,53 +3172,77 @@ impl<'t> Reader<'t> {
                 range,
                 format!(
                     "`{keyword}` of {what} lists no pins: name one or more pins as \
-                     `\"instance.pin\"`"
+                     `\"instance.pin\"` or `site(\"instance.pin\", \"key\")`"
                 ),
             );
         }
         let mut pins = Vec::with_capacity(list.elts.len());
-        let mut seen = BTreeSet::new();
+        let mut seen: BTreeSet<(String, String, Option<String>)> = BTreeSet::new();
         let mut failed = false;
         for elt in &list.elts {
-            let Some(entry) = self.string(elt, &format!("an entry of `{keyword}` of {what}"))
-            else {
-                failed = true;
-                continue;
+            let entry = if let Py::Call(call) = elt
+                && word(call) == Some("site")
+            {
+                match self.site_call(call, &format!("`{keyword}` of {what}"), true) {
+                    Some(pin) => pin,
+                    None => {
+                        failed = true;
+                        continue;
+                    }
+                }
+            } else {
+                let Some(entry) = self.string(elt, &format!("an entry of `{keyword}` of {what}"))
+                else {
+                    failed = true;
+                    continue;
+                };
+                let Ok(Leaf::Pin(pin)) = Leaf::parse(&entry.value) else {
+                    self.error(
+                        entry.range,
+                        format!(
+                            "`{keyword}` of {what} holds {:?}, which is no pin's name: name each \
+                             pin as `\"instance.pin\"`, such as `\"X3.y\"`, or \
+                             `site(\"X3.y\", \"key\")`",
+                            entry.value
+                        ),
+                    );
+                    failed = true;
+                    continue;
+                };
+                PinEntry {
+                    device: pin.part.to_string(),
+                    terminal: pin.pin.to_string(),
+                    site: None,
+                    range: entry.range,
+                }
             };
-            let Ok(Leaf::Pin(pin)) = Leaf::parse(&entry.value) else {
+            let triple = (
+                entry.device.clone(),
+                entry.terminal.clone(),
+                entry.site.as_ref().map(|s| s.value.clone()),
+            );
+            if !seen.insert(triple) {
                 self.error(
                     entry.range,
                     format!(
-                        "`{keyword}` of {what} holds {:?}, which is no pin's name: name each pin \
-                         as `\"instance.pin\"`, such as `\"X3.y\"`",
-                        entry.value
-                    ),
-                );
-                failed = true;
-                continue;
-            };
-            let pair = (pin.part.to_string(), pin.pin.to_string());
-            if !seen.insert(pair.clone()) {
-                self.error(
-                    entry.range,
-                    format!(
-                        "`{keyword}` of {what} names {:?} twice: name each pin once",
-                        entry.value
+                        "`{keyword}` of {what} names {} twice: name each pin or site once",
+                        entry.code()
                     ),
                 );
                 failed = true;
                 continue;
             }
-            pins.push(PinEntry {
-                device: pair.0,
-                terminal: pair.1,
-                range: entry.range,
-            });
+            pins.push(entry);
         }
         if failed {
             return None;
         }
-        Some(Some(PinFilter { kind, pins, range }))
+        Some(Some(PinFilter {
+            kind,
+            pins,
+            sites: Vec::new(),
+            range,
+        }))
     }
 
     fn of(&mut self, expr: &Py, what: &str) -> Option<Of> {
@@ -2390,7 +3312,12 @@ impl<'t> Reader<'t> {
                 const SIG: Sig = sig(
                     &["of", "net"],
                     None,
-                    &[("only", false), ("without", false)],
+                    &[
+                        ("only", false),
+                        ("without", false),
+                        ("only_sites", false),
+                        ("without_sites", false),
+                    ],
                     false,
                 );
                 let args = self.bind(call, "contact_set", &SIG)?;
@@ -2738,7 +3665,7 @@ impl<'t> Reader<'t> {
             true,
         );
         let (label, call, _) = self.definition(expr, &["strap"], "`straps`")?;
-        self.unlabelled(&label, "strap");
+        let label = self.label(label, Kind::Strap);
         let args = self.bind(call, "strap", &SIG)?;
         let net = self.net(args.positional[0], "strap");
         let mut joins = Vec::new();
@@ -2756,6 +3683,7 @@ impl<'t> Reader<'t> {
         };
         let entry = self.entry(&args);
         Some(Strap {
+            label,
             net,
             joins,
             layer,
@@ -2763,7 +3691,7 @@ impl<'t> Reader<'t> {
             width,
             pin,
             entry,
-            range: args.range,
+            range: span(expr.range()),
         })
     }
 
@@ -2933,7 +3861,6 @@ impl<'t> Reader<'t> {
     fn symmetry(&mut self, expr: &Py) -> Option<Symmetry> {
         let (label, call, word) =
             self.definition(expr, &["mirror_x", "mirror_y", "half_turn"], "`symmetry`")?;
-        self.unlabelled(&label, word);
         let kind = match word {
             "mirror_x" => {
                 const SIG: Sig = sig(
@@ -3044,11 +3971,43 @@ impl<'t> Reader<'t> {
             }
         };
         let (kind, args) = kind;
+        let label = match &kind {
+            SymmetryKind::MirrorX { within: None, .. }
+            | SymmetryKind::MirrorY { within: None, .. } => self.label(label, Kind::Mirror),
+            SymmetryKind::MirrorX {
+                within: Some(_), ..
+            }
+            | SymmetryKind::MirrorY {
+                within: Some(_), ..
+            } => {
+                if let Some(l) = &label {
+                    self.error(
+                        l.range,
+                        format!(
+                            "`{word}` with `within = ...` cannot be labelled: `axis(...)` binds \
+                             only to a whole-frame `mirror_x` or `mirror_y`"
+                        ),
+                    );
+                }
+                None
+            }
+            SymmetryKind::HalfTurn { .. } => {
+                if let Some(l) = &label {
+                    self.error(
+                        l.range,
+                        "`half_turn` cannot be labelled: `axis(...)` binds only to a whole-frame \
+                         `mirror_x` or `mirror_y`",
+                    );
+                }
+                None
+            }
+        };
         let entry = self.entry(&args);
         Some(Symmetry {
+            label,
             kind,
             entry,
-            range: args.range,
+            range: span(expr.range()),
         })
     }
 
@@ -3117,6 +4076,16 @@ impl<'t> Reader<'t> {
             "least_gap" | "exact_gap" | "most_gap" => sig(&["a", "b", "length"], None, &[], true),
             "meet" | "line_up" => sig(&["a", "b"], None, &[], true),
             "pass_through" | "exclude_fill" => sig(&[], Some("rows"), &[], true),
+            "align_lines" => sig(&["first", "second"], Some("more"), &[], true),
+            "line_at" => {
+                let (spec, entry) = self.line_at_spec(call, false)?;
+                let range = spec.range;
+                return Some(Statement {
+                    kind: StatementKind::LineAt(spec),
+                    entry,
+                    range,
+                });
+            }
             _ => sig(&[], Some("items"), &[], true),
         };
         let args = self.bind(call, word, &signature)?;
@@ -3344,6 +4313,15 @@ impl<'t> Reader<'t> {
                 }
                 StatementKind::ExcludeFill { rows }
             }
+            "align_lines" => {
+                let mut lines = Vec::with_capacity(2 + args.rest.len());
+                lines.push(self.line_expr(p[0], "`align_lines`'s first line")?);
+                lines.push(self.line_expr(p[1], "`align_lines`'s second line")?);
+                for extra in &args.rest {
+                    lines.push(self.line_expr(extra, "a line in `align_lines`")?);
+                }
+                StatementKind::AlignLines { lines }
+            }
             _ => {
                 if args.rest.len() < 2 {
                     return self.fail(
@@ -3554,6 +4532,7 @@ fn subcell_named(name: &str) -> String {
 /// reader goes on to say what else doesn't.
 fn empty_layout(call: &ExprCall) -> Layout {
     Layout {
+        interface: None,
         frames: Vec::new(),
         align: None,
         straps: Vec::new(),

@@ -46,6 +46,11 @@ variant's is its own, e.g. "//blocks/buffer:inverter_x3".""",
         "carries_forms": """Whether this target carries child forms of its own
 (`bool(child_forms)`): True only on a layoutless `ledare_variant` whose
 `child_forms` dict is non-empty; False on every other block and variant.""",
+        "checked_interface": """Whether this target's layout authors an explicit
+`interface(...)` declaration (in its stick diagram or procedural layout) and
+opts into checked physical interface emission and strict publication via
+`LedarePhysicalInterfaceValidate`. Inherited by laid-out variants; False on
+legacy geometry-only layouts and layoutless variants.""",
         "child_forms": """Dict from a field of the block's children to the
 form in which this target simulates it (`"extracted"`, or `"schematic"` for a
 child that carries forms), as stated in `ledare_variant`'s `child_forms`;

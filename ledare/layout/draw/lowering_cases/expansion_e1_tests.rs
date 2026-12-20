@@ -322,6 +322,7 @@ fn grouped_arrays_are_placed_again_alike() {
             cells: libs,
             modules: true,
             subcells: Vec::new(),
+            ..Default::default()
         },
     )
     .expect_err("ungrouped arrays with NDMY must be refused");
@@ -498,6 +499,7 @@ fn rows_placed_again_keep_their_meets() {
             cells: libs,
             modules: true,
             subcells: Vec::new(),
+            ..Default::default()
         },
     )
     .expect("placement without meets succeeds");
@@ -650,6 +652,7 @@ fn rows_placed_again_keep_their_line_ups() {
             cells: libs,
             modules: true,
             subcells: Vec::new(),
+            ..Default::default()
         },
     )
     .expect("placement without line-ups succeeds");

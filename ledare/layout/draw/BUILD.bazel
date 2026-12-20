@@ -1336,6 +1336,54 @@ py_proto_library(
     deps = [":draw_placed_proto"],
 )
 
+# Post-lowering authored physical interface checker and emitter: assembles site
+# regions from finished geometry, checks single-layer/net/edge-connectivity and
+# same-layer interior disjointness, evaluates landmarks and verifies `line_at`
+# in exact quarter-nm, and emits the resolved authored `PhysicalInterface`.
+rust_library(
+    name = "draw_authored_interface_rust",
+    srcs = ["authored_interface.rs"],
+    crate_name = "draw_authored_interface",
+    crate_root = "authored_interface.rs",
+    edition = RUST_EDITION,
+    deps = [
+        ":draw_inputs_rust",
+        ":draw_rows_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:physical_interface_rust_proto",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:physical_interface_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/rows:placed_rust_proto",
+        "//ledare/layout/rows:placement_rust_proto",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+rust_test(
+    name = "draw_authored_interface_rust_test",
+    size = "small",
+    srcs = ["authored_interface_tests.rs"],
+    args = ["--test-threads=1"],
+    edition = RUST_EDITION,
+    deps = [
+        ":draw_authored_interface_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:physical_interface_rust_proto",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:physical_interface_rust",
+        "//ledare/layout/routing:graph_rust_proto",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/rows:placed_rust_proto",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
 rust_binary(
     name = "draw_binary",
     srcs = ["draw.rs"],
@@ -1346,6 +1394,7 @@ rust_binary(
     visibility = ["//visibility:private"],
     deps = [
         ":draw_arguments_rust",
+        ":draw_authored_interface_rust",
         ":draw_choices_rust",
         ":draw_finishing_rust",
         ":draw_inputs_rust",
@@ -1357,7 +1406,11 @@ rust_binary(
         "//ledare:build_decode_rust",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:draw_failure_rust_proto",
+        "//ledare/layout:physical_interface_rust_proto",
         "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/model:cell_box_rust",
+        "//ledare/layout/model:cell_tree_rust",
+        "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:part_rust_proto",
         "//ledare/layout/routing/lowering:lowering_rust_proto",
         "//ledare/layout/statements:statements_rust",

@@ -12,7 +12,9 @@
 //! `Declarations.gaps` and `align`); and the checks after the run of what a
 //! frame states.
 
+use buffa::{EnumValue, MessageField};
 use graph_rust_proto::ledare::routing::correspondence::Transform;
+use placement_rust_proto::ledare::rows::{AlignAnchor, AlignLink, align_anchor};
 use procedural_host::{Call, Diagnostic, Keywords, Place, described, known_keywords, str_of};
 use rows::declarations::{self as declared, CellRow, RowImage};
 use rows::native::{Native, StatedGap};
@@ -27,6 +29,7 @@ use starlark::values::tuple::TupleRef;
 
 use crate::cells::row_kind;
 use crate::host::{Inputs, Layout};
+use crate::interface::{LineValue, ScriptLandmarkTarget, ScriptLine, ScriptMidlineSource};
 use crate::recorder::{FrameAxis, FrameStated, Recorder};
 use crate::rows::{before_placement, refused};
 use crate::values::{FrameValue, GapValue, RowValue};
@@ -72,6 +75,16 @@ pub(crate) struct Laid {
     pub place: Option<Place>,
 }
 
+/// How frames side by side are vertically aligned: either legacy `"top"`,
+/// `"bottom"`, or tuple of row names (`Declarations.align`), or quarter-nm
+/// line-alignment links (`Declarations.align_links`) when any tuple entry is a
+/// pre-placement line expression or row value.
+#[derive(Clone, Debug)]
+pub(crate) enum FrameAlign {
+    Legacy(Given),
+    Links(Vec<AlignLink>),
+}
+
 /// What `place_rows` places: its frames, left to right, its list's rows as
 /// one frame of no name where it is given rows; the gaps between the
 /// frames, by their indices among the recorder's; and the frames'
@@ -80,7 +93,7 @@ pub(crate) struct Laid {
 pub(crate) struct Placing {
     pub frames: Vec<Laid>,
     pub between: Vec<usize>,
-    pub align: Option<Given>,
+    pub align: Option<FrameAlign>,
 }
 
 /// The gaps of `value`, the argument `gaps`, each once, by their indices
@@ -616,9 +629,9 @@ pub(crate) fn placing(
         TupleRef::from_value(align),
         ListRef::from_value(align),
     ) {
-        (Some(edge), _, _) => Given::Str(edge.to_string()),
-        (_, Some(tuple), _) => names_of(call, tuple.content(), align)?,
-        (_, _, Some(list)) => names_of(call, list.content(), align)?,
+        (Some(edge), _, _) => FrameAlign::Legacy(Given::Str(edge.to_string())),
+        (_, Some(tuple), _) => align_items(call, &recorder, &laid, tuple.content(), align)?,
+        (_, _, Some(list)) => align_items(call, &recorder, &laid, list.content(), align)?,
         _ => return Err(call.fail(format!("`align` is {}: {ALIGN}", described(align)))),
     };
     Ok(Placing {
@@ -626,6 +639,214 @@ pub(crate) fn placing(
         between: gaps,
         align: Some(align),
     })
+}
+
+/// Parses `align` tuple/list items for multi-frame `place_rows`: pure string
+/// lists stay on the legacy `Declarations.align` path, while any entry holding
+/// a pre-placement line expression (`landmark_of(...)`, `midline(rail)`) or
+/// `RowValue` builds exact quarter-nm `Declarations.align_links`.
+fn align_items(
+    call: &Call,
+    recorder: &Recorder,
+    frames: &[Laid],
+    items: &[Value],
+    align: Value,
+) -> starlark::Result<FrameAlign> {
+    if items.iter().all(|item| item.unpack_str().is_some()) {
+        return Ok(FrameAlign::Legacy(names_of(call, items, align)?));
+    }
+    let has_line_or_row = items.iter().any(|item| {
+        LineValue::from_value(*item).is_some() || RowValue::from_value(*item).is_some()
+    });
+    if !has_line_or_row {
+        // Preserve the legacy type error for invalid element types (e.g. ints).
+        return Ok(FrameAlign::Legacy(names_of(call, items, align)?));
+    }
+    if items.len() != frames.len() {
+        return Err(call.fail(format!(
+            "`align` has {} entries for {} frames: provide one horizontal alignment line per \
+             frame, left to right",
+            items.len(),
+            frames.len()
+        )));
+    }
+    let mut anchors: Vec<AlignAnchor> = Vec::with_capacity(frames.len());
+    for (frame, item) in frames.iter().zip(items.iter()) {
+        anchors.push(align_anchor_for(
+            call, recorder, frames, frame, *item, align,
+        )?);
+    }
+    let first = anchors[0].clone();
+    let links = anchors
+        .into_iter()
+        .enumerate()
+        .skip(1)
+        .map(|(k, anchor)| AlignLink {
+            frame: i32::try_from(k).unwrap_or(i32::MAX),
+            reference: 0,
+            anchor: MessageField::some(anchor),
+            ref_anchor: MessageField::some(first.clone()),
+            ..Default::default()
+        })
+        .collect();
+    Ok(FrameAlign::Links(links))
+}
+
+fn frame_has_row(recorder: &Recorder, frame: &Laid, name: &str) -> bool {
+    frame
+        .rows
+        .iter()
+        .any(|&idx| recorder.rows[idx].name == name)
+}
+
+fn find_instance_in_frame(recorder: &Recorder, frame: &Laid, instance: &str) -> Option<String> {
+    for &idx in &frame.rows {
+        let decl = &recorder.rows[idx];
+        if let Native::Instances(cells) = &decl.row
+            && cells.names().iter().any(|n| n == instance)
+        {
+            return Some(decl.name.clone());
+        }
+    }
+    None
+}
+
+fn align_anchor_for(
+    call: &Call,
+    recorder: &Recorder,
+    frames: &[Laid],
+    frame: &Laid,
+    item: Value,
+    align: Value,
+) -> starlark::Result<AlignAnchor> {
+    if let Some(name) = item.unpack_str() {
+        if !frame_has_row(recorder, frame, name) {
+            return Err(call.fail(format!(
+                "`align` names row `{name}` for frame `{}`, but `{name}` is not in frame `{}`",
+                frame.name, frame.name
+            )));
+        }
+        return Ok(AlignAnchor {
+            kind: EnumValue::from(align_anchor::Kind::ROW),
+            row: name.to_string(),
+            ..Default::default()
+        });
+    }
+    if let Some(row) = RowValue::from_value(item) {
+        if !frame.rows.contains(&row.index) {
+            return Err(call.fail(format!(
+                "`align` names row `{}` for frame `{}`, but `{}` is not in frame `{}`",
+                row.name, frame.name, row.name, frame.name
+            )));
+        }
+        return Ok(AlignAnchor {
+            kind: EnumValue::from(align_anchor::Kind::ROW),
+            row: row.name.clone(),
+            ..Default::default()
+        });
+    }
+    if let Some(lv) = LineValue::from_value(item) {
+        match &lv.0 {
+            ScriptLine::Landmark { name, .. } => {
+                return Err(call.fail(format!(
+                    "`align` cannot use local `landmark({name:?})` in `place_rows`: `landmarks` \
+                     is only defined in the returned `interface(...)`; pass the available \
+                     pre-placement line expression (such as `landmark_of(...)` or a rail) directly"
+                )));
+            }
+            ScriptLine::Axis { correspondence, .. } => {
+                return Err(call.fail(format!(
+                    "`align` cannot use `axis({correspondence:?})` before `place_rows`: \
+                     correspondences are created after placement; pass a pre-placement line \
+                     expression (`landmark_of(...)`, a rail, or a row name)"
+                )));
+            }
+            ScriptLine::LandmarkOf { target, name, .. } => {
+                let inst = match target {
+                    ScriptLandmarkTarget::Instance(i) | ScriptLandmarkTarget::Subcell(i) => i,
+                };
+                if let Some(row_name) = find_instance_in_frame(recorder, frame, inst) {
+                    return Ok(AlignAnchor {
+                        kind: EnumValue::from(align_anchor::Kind::LANDMARK),
+                        row: row_name,
+                        instance: inst.clone(),
+                        landmark: name.clone(),
+                        ..Default::default()
+                    });
+                }
+                if let Some(other) = frames
+                    .iter()
+                    .find(|f| find_instance_in_frame(recorder, f, inst).is_some())
+                {
+                    return Err(call.fail(format!(
+                        "`align` places `landmark_of({inst:?}, {name:?})` at frame `{}`, but \
+                         `{inst}` belongs to frame `{}`",
+                        frame.name, other.name
+                    )));
+                }
+                return Err(call.fail(format!(
+                    "`align` names `landmark_of({inst:?}, {name:?})` for frame `{}`, but `{inst}` \
+                     is not placed in frame `{}`",
+                    frame.name, frame.name
+                )));
+            }
+            ScriptLine::Midline { first, second, .. } => {
+                let rail_anchor = |src: &ScriptMidlineSource| -> starlark::Result<AlignAnchor> {
+                    match src {
+                        ScriptMidlineSource::Rail { row } => {
+                            if !frame_has_row(recorder, frame, row) {
+                                return Err(call.fail(format!(
+                                    "`align` names rail `{row}` for frame `{}`, but `{row}` is \
+                                     not in frame `{}`",
+                                    frame.name, frame.name
+                                )));
+                            }
+                            Ok(AlignAnchor {
+                                kind: EnumValue::from(align_anchor::Kind::ROW),
+                                row: row.clone(),
+                                ..Default::default()
+                            })
+                        }
+                        ScriptMidlineSource::Segment { thing, .. } => Err(call.fail(format!(
+                            "`align` cannot use segment `{}`: routed wires are not yet placed",
+                            thing.name
+                        ))),
+                        ScriptMidlineSource::ChildSite { site } => Err(call.fail(format!(
+                            "`align` cannot use placed site {site} before `place_rows`: publish \
+                             a child landmark and pass `landmark_of({:?}, \"<landmark>\")`",
+                            site.instance
+                        ))),
+                    }
+                };
+                let a1 = rail_anchor(first)?;
+                match second {
+                    None => return Ok(a1),
+                    Some(s2) => {
+                        let a2 = rail_anchor(s2)?;
+                        if a1.row != a2.row {
+                            return Err(call.fail(format!(
+                                "`align` cannot bisect rows `{}` and `{}`: a pre-placement \
+                                 alignment line must be fixed from a single row",
+                                a1.row, a2.row
+                            )));
+                        }
+                        return Ok(AlignAnchor {
+                            kind: EnumValue::from(align_anchor::Kind::MIDLINE_PAIR),
+                            row: a1.row.clone(),
+                            first: MessageField::some(a1),
+                            second: MessageField::some(a2),
+                            ..Default::default()
+                        });
+                    }
+                }
+            }
+        }
+    }
+    Err(call.fail(format!(
+        "`align` is {}: {ALIGN}, and holds {}",
+        align.to_repr(),
+        described(item)
+    )))
 }
 
 /// The rows' names of `items`, `align`'s, as the alignment's tuple.

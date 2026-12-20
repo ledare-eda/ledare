@@ -41,7 +41,6 @@ use starlark::starlark_module;
 use starlark::values::Value;
 use starlark::values::dict::DictRef;
 use starlark::values::list::ListRef;
-use starlark::values::tuple::UnpackTuple;
 use statements::{Coverage, Relaxed, Stated, Value as Written, Written as Statement};
 use units_rust_proto::ledare::{Length, length};
 
@@ -1135,39 +1134,6 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
             .borrow_mut()
             .waivers
             .push((devices, call.place.clone()));
-        Ok(Value::new_none())
-    }
-
-    /// The cell abuts its neighbours on the edges `edges`, "top",
-    /// "bottom", "left" or "right" (`Layout.abut`).
-    fn abut<'v>(
-        #[starlark(args)] args: UnpackTuple<Value<'v>>,
-        #[starlark(kwargs)] kwargs: DictRef<'v>,
-        eval: &mut Evaluator<'v, '_, '_>,
-    ) -> starlark::Result<Value<'v>> {
-        let call = layout_call(eval, "abut")?;
-        no_keywords(&call, "abut", kwargs)?;
-        if args.items.is_empty() {
-            return Err(call
-                .fail("`abut` names an edge or more, \"top\", \"bottom\", \"left\" or \"right\""));
-        }
-        let wanted = "\"top\", \"bottom\", \"left\" or \"right\", an edge of the cell";
-        let mut edges = Vec::new();
-        for (i, value) in args.items.iter().enumerate() {
-            let argument = format!("edge {}", i + 1);
-            let edge = str_of(&call, &argument, *value, wanted)?;
-            if !["top", "bottom", "left", "right"].contains(&edge) {
-                return Err(call.fail(format!("`{argument}` is {}: {wanted}", value.to_repr())));
-            }
-            edges.push(edge.to_string());
-        }
-        let layout = Layout::of(call.host);
-        let mut recorder = layout.recorder.borrow_mut();
-        for edge in edges {
-            if !recorder.abut.contains(&edge) {
-                recorder.abut.push(edge);
-            }
-        }
         Ok(Value::new_none())
     }
 

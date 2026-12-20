@@ -366,7 +366,7 @@ fn grounded(ix: &Index, by: &str) -> BTreeSet<Id> {
         let node = Node::Thing(id);
         match &thing.def {
             Def::Wire(wire) if wire.net == by => {
-                if wire.pin.is_some() {
+                if wire.pin.is_some() || v.is_interface_exported(id) {
                     roots.insert(node);
                 }
                 for join in wire.joins.iter().flat_map(Item::joins) {
@@ -404,7 +404,9 @@ fn grounded(ix: &Index, by: &str) -> BTreeSet<Id> {
                     }
                 }
             }
-            Def::Column(column) if column.net == by && column.pin.is_some() => {
+            Def::Column(column)
+                if column.net == by && (column.pin.is_some() || v.is_interface_exported(id)) =>
+            {
                 roots.insert(node);
             }
             _ => {}
@@ -429,7 +431,7 @@ fn grounded(ix: &Index, by: &str) -> BTreeSet<Id> {
             link(pair[0], pair[1]);
         }
         // A strap that is `by`'s pin is a root, as a pinned wire is.
-        if strap.pin.is_some() {
+        if strap.pin.is_some() || v.is_interface_strap_exported(strap) {
             roots.extend(nodes.iter().copied());
         }
     }

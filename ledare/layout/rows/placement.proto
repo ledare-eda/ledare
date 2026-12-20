@@ -13,6 +13,7 @@ package ledare.rows;
 
 import "ledare/circuit/circuit.proto";
 import "ledare/layout/cell.proto";
+import "ledare/layout/physical_interface.proto";
 import "ledare/layout/rows/declarations.proto";
 import "ledare/layout/rows/placed.proto";
 import "ledare/layout/model/part.proto";
@@ -80,6 +81,15 @@ message PlaceRequest {
   // terminal's pin ("pair.inp.gate.0") with one cut, and leave the rest,
   // the routing's vias, to the lowering.
   repeated string single_at = 16;
+  // Checked physical interfaces bound to placed direct schematic instances,
+  // sorted by `instance`. Empty when all placed children are legacy/unchecked.
+  repeated ChildInterface child_interfaces = 17;
+}
+
+// Bound checked `PhysicalInterface` of one placed direct schematic instance.
+message ChildInterface {
+  string instance = 1;
+  ledare.PhysicalInterface interface = 2;
 }
 
 // A row's nets whose contacts nothing takes (`PlaceRequest.untaken`): the

@@ -85,6 +85,8 @@ mod symmetry;
 pub mod variant;
 
 #[cfg(test)]
+mod interface_tests;
+#[cfg(test)]
 mod tests;
 
 pub use buffa_descriptor::DescriptorPool;

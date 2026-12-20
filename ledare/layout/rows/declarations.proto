@@ -69,11 +69,34 @@ message AlignAnchor {
     // single-subcell row of cells (its recorded `Geometry.twice_axis_y`), or a
     // self-image passive row (`DeclaredFrame.images` with `a == b`).
     ROW = 3;
+    // A placed child block's published horizontal landmark
+    // (`landmark_of(instance, landmark)`), transformed into this frame.
+    LANDMARK = 4;
+    // A placed child block's directed horizontal site
+    // (`midline(site("X.p", "k"))` or `midline(site("X.p"))`), transformed
+    // into this frame.
+    SITE = 5;
+    // Bisector of two parallel horizontal line anchors fixed to one row of
+    // this frame (`midline(first, second)`).
+    MIDLINE_PAIR = 6;
   }
 
   Kind kind = 1;
-  // The row's name where `kind == ROW`; empty for `TOP` and `BOTTOM`.
+  // The row's name where `kind == ROW`, or optional owning row for
+  // `LANDMARK` / `SITE`.
   string row = 2;
+  // Placed schematic instance name where `kind == LANDMARK` or `kind == SITE`.
+  string instance = 3;
+  // Published landmark name where `kind == LANDMARK`.
+  string landmark = 4;
+  // Child port name where `kind == SITE`.
+  string port = 5;
+  // Child site key (empty for an unnamed sole site) where `kind == SITE`.
+  string site = 6;
+  // Two parallel horizontal sub-anchors fixed to one row where
+  // `kind == MIDLINE_PAIR`.
+  AlignAnchor first = 7;
+  AlignAnchor second = 8;
 }
 
 // One vertical alignment link between two frames (`Declarations.align_links`):
@@ -127,22 +150,32 @@ message LineUp {
 }
 
 // A single device or instance pin, as a filter on a `PinSet` names it:
-// `device` is the instance's name (such as "X3") and `terminal` is its
-// port's name (such as "y").
+// `device` is the instance's name (such as "X3"), `terminal` is its
+// port's name (such as "y"), and optional `site` selects one named site on
+// that port (`site("X3.y", "upper")`); empty `site` selects all default
+// non-optional sites of the pin.
 message PinRef {
   string device = 1;
   string terminal = 2;
+  string site = 3;
 }
 
-// A non-empty list of pins for `PinSet.only` or `PinSet.without`.
+// A non-empty list of pins (and optional site keys) for `PinSet.only` or
+// `PinSet.without`.
 message PinList {
   repeated PinRef pins = 1;
+}
+
+// A non-empty list of literal site keys expanded across every participating
+// pin of the row or half on the net (`PinSet.only_sites` / `without_sites`).
+message SiteList {
+  repeated string sites = 1;
 }
 
 // The pins of a row of cells, or of one half of a mirrored one, on one of
 // the layout's nets, which the instances' connections give them (Stick's
 // `contact_set(row, net)` and `contact_set(left(row), net)`), optionally
-// narrowed by `only` or `without`.
+// narrowed by `only`, `without`, `only_sites`, or `without_sites`.
 message PinSet {
   enum Half {
     // The whole row.
@@ -155,11 +188,15 @@ message PinSet {
   string row = 1;
   Half half = 2;
   string net = 3;
-  // Optional pin filter: `only` takes only the listed pins; `without` takes
-  // every pin of the row or half on `net` except the listed ones.
+  // Optional pin/site filter: `only` takes only the listed pins/sites;
+  // `without` subtracts them from the default non-optional sites;
+  // `only_sites` selects the listed site keys on every participating pin;
+  // `without_sites` subtracts the listed site keys on every participating pin.
   oneof filter {
     PinList only = 4;
     PinList without = 5;
+    SiteList only_sites = 6;
+    SiteList without_sites = 7;
   }
 }
 

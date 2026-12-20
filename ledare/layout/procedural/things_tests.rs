@@ -165,6 +165,8 @@ fn reach_routing(side: Way, way: Way) -> Routing {
                 layer: "m1".to_string(),
                 rect: Rect::default(),
                 cell: false,
+                site_key: String::new(),
+                optional_site: false,
             }),
         )
     };

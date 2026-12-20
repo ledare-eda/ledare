@@ -82,6 +82,9 @@ mod handles;
 mod holds;
 mod host;
 mod images;
+mod interface;
+#[cfg(test)]
+mod interface_tests;
 mod landings;
 mod matched;
 mod plan;

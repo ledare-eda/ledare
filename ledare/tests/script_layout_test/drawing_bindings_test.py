@@ -237,15 +237,23 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
     def test_l_shaped_forwarded_site_preserves_exact_region_and_interior_point(
         self,
     ) -> None:
-        db_bytes = _read_rlocation("PAIRED_L_BINDINGS")
-        cells_bytes = _read_rlocation("PAIRED_L_CELLS")
+        db_bytes = _read_rlocation("FORWARDED_L_BINDINGS")
+        cells_bytes = _read_rlocation("FORWARDED_L_CELLS")
         _physical_interface.validate_drawing_bindings(db_bytes, cells_bytes)
+
+        iface = physical_interface_pb2.PhysicalInterface.FromString(
+            _read_rlocation("FORWARDED_L_INTERFACE")
+        )
+        vss_port = next(p for p in iface.ports if p.name == "vss")
+        self.assertEqual(len(vss_port.sites), 1)
+        self.assertEqual(len(vss_port.sites[0].region.slabs), 2)
 
         db = physical_interface_pb2.DrawingBindings.FromString(db_bytes)
         vss_fwds = [fc for fc in db.forwarded_copies if fc.parent_port == "vss"]
         self.assertEqual(len(vss_fwds), 2)
         for fc in vss_fwds:
-            self.assertEqual(len(fc.region.slabs), 2)
+            self.assertEqual(fc.instance, "X1")
+            self.assertEqual(fc.child_port, "vss")
             bx0, by0, bx1, by1 = _region_bounds(fc.region)
             self.assertEqual(
                 (fc.rect.x0, fc.rect.y0, fc.rect.x1, fc.rect.y1),
@@ -253,16 +261,16 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
             )
 
         vss_backings = [sb for sb in db.site_backings if sb.port == "vss"]
-        self.assertEqual(len(vss_backings), 2)
+        self.assertEqual(len(vss_backings), 1)
         for sb in vss_backings:
             self.assertEqual(sb.layer, "m3")
             self.assertEqual(len(sb.region.slabs), 2)
-            self.assertEqual(len(sb.representative_points), 1)
-            pt = sb.representative_points[0]
-            self.assertTrue(
-                _region_contains_point(sb.region, pt.x_nm, pt.y_nm),
-                f"representative point {(pt.x_nm, pt.y_nm)} outside L-shaped region {sb.region}",
-            )
+            self.assertGreaterEqual(len(sb.representative_points), 1)
+            for pt in sb.representative_points:
+                self.assertTrue(
+                    _region_contains_point(sb.region, pt.x_nm, pt.y_nm),
+                    f"representative point {(pt.x_nm, pt.y_nm)} outside L-shaped region {sb.region}",
+                )
             bx0, by0, bx1, by1 = _region_bounds(sb.region)
             notch_x = bx0 + (bx1 - bx0) // 2
             notch_y = by0 + (by1 - by0) // 2
@@ -270,7 +278,8 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
                 _region_contains_point(sb.region, notch_x, notch_y),
                 "expected bounding-box midpoint to lie in empty L-shape notch",
             )
-            self.assertNotEqual((pt.x_nm, pt.y_nm), (notch_x, notch_y))
+            for pt in sb.representative_points:
+                self.assertNotEqual((pt.x_nm, pt.y_nm), (notch_x, notch_y))
 
         # Mutating a representative point into the empty notch of the L-shaped
         # backing must be rejected by `validate_drawing_bindings`.
@@ -480,30 +489,19 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
     def test_site_backing_pin_shape_ordinals_join_actual_extraction_points(
         self,
     ) -> None:
-        # `paired` and `paired_l_child` share identical cell geometry and Magic
-        # resistance extraction outputs, while their geometric site
-        # representative points differ because `checked_drawn_l` narrows the
-        # site to an L-shape. `pin_shape_ordinals` on `SiteBacking` joins
-        # directly to `Extraction.Pin.points[*].shape` without introducing an
-        # extraction dependency into drawing or misrepresenting geometric
-        # representatives as electrical extraction points.
-        paired_ext = extraction_pb2.Extraction.FromString(
-            _read_rlocation("PAIRED_EXTRACTION")
+        # `forwarded_l_child` places `checked_drawn_l` as `X1` and copies its
+        # L-shaped `vss` site without routing to it. `pin_shape_ordinals` on
+        # `checked_drawn_l`'s `SiteBacking` joins directly to `X1.vss`'s
+        # `Extraction.Pin.points[*].shape` without introducing an extraction
+        # dependency into drawing or misrepresenting geometric representatives
+        # as electrical extraction points.
+        forwarded_l_ext = extraction_pb2.Extraction.FromString(
+            _read_rlocation("FORWARDED_L_EXTRACTION")
         )
-        paired_l_ext = extraction_pb2.Extraction.FromString(
-            _read_rlocation("PAIRED_L_EXTRACTION")
+        x1_vss = next(
+            p for p in forwarded_l_ext.pins if p.instance == "X1" and p.pin == "vss"
         )
-        paired_x1_vss = next(
-            p for p in paired_ext.pins if p.instance == "X1" and p.pin == "vss"
-        )
-        paired_l_x1_vss = next(
-            p for p in paired_l_ext.pins if p.instance == "X1" and p.pin == "vss"
-        )
-        self.assertEqual(
-            [(pt.shape, pt.x_nm, pt.y_nm) for pt in paired_x1_vss.points],
-            [(pt.shape, pt.x_nm, pt.y_nm) for pt in paired_l_x1_vss.points],
-        )
-        self.assertTrue(paired_x1_vss.points)
+        self.assertTrue(x1_vss.points)
 
         l_db = physical_interface_pb2.DrawingBindings.FromString(
             _read_rlocation("CHECKED_L_BINDINGS")
@@ -512,11 +510,9 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
         self.assertEqual(list(l_vss_sb.pin_shape_ordinals), [0])
         # Actual Magic extraction points on X1.vss join via `pin_shape_ordinals`.
         matched_ext_pts = [
-            pt
-            for pt in paired_l_x1_vss.points
-            if pt.shape in set(l_vss_sb.pin_shape_ordinals)
+            pt for pt in x1_vss.points if pt.shape in set(l_vss_sb.pin_shape_ordinals)
         ]
-        self.assertEqual(len(matched_ext_pts), len(paired_l_x1_vss.points))
+        self.assertEqual(len(matched_ext_pts), len(x1_vss.points))
         for ext_pt in matched_ext_pts:
             self.assertTrue(ext_pt.nodes)
         # Geometric `SitePoint` carries no fabricated electrical weight field.
@@ -530,13 +526,20 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
         # `X2.vss` copies must preserve distinct originating `shape_index`,
         # `contribution_id`, and `owner_id` rather than collapsing under a
         # generic `"relaxed_line_width"` owner.
-        for label, bindings_env, cells_env, expected_suffixes in [
-            ("paired", "PAIRED_BINDINGS", "PAIRED_CELLS", {"X1.vss", "X2.vss"}),
+        for (
+            label,
+            bindings_env,
+            cells_env,
+            expected_suffixes,
+            expected_copy_count,
+        ) in [
+            ("paired", "PAIRED_BINDINGS", "PAIRED_CELLS", {"X1.vss", "X2.vss"}, 2),
             (
                 "paired_wrapped",
                 "PAIRED_WRAPPED_BINDINGS",
                 "PAIRED_WRAPPED_CELLS",
                 {"X1.vss", "X2.vss"},
+                4,
             ),
         ]:
             db_bytes = _read_rlocation(bindings_env)
@@ -593,10 +596,10 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
                     seen_fwd_owners.add(fp.owner_id)
             self.assertEqual(
                 len(seen_fwd_origin_shapes),
-                2,
-                f"{label}: widening strips must reference both distinct X1.vss and X2.vss copies",
+                expected_copy_count,
+                f"{label}: widening strips must reference every distinct forwarded vss copy",
             )
-            self.assertEqual(len(seen_fwd_origin_cids), 2)
+            self.assertEqual(len(seen_fwd_origin_cids), expected_copy_count)
             self.assertEqual(len(seen_fwd_owners), 2)
             self.assertEqual(
                 {o.rsplit("/", 1)[-1] for o in seen_fwd_owners},

@@ -2806,7 +2806,7 @@ layout = {"pair": "M1 M2"}
 ^^^^^^
 
 == layout_returns_a_value.stk.star
-layout_returns_a_value.stk.star: `layout()` returns a struct: the script's program returns None, as the host reads what its words recorded, not what it returns
+layout_returns_a_value.stk.star: `layout()` returns a placed_rows: the script's program returns None or `interface(...)`
 
 == layout_takes_parameters.stk.star
 layout_takes_parameters.stk.star:7:5: `layout` takes parameters, `layout(units)`: the host calls the script's program with none, as `def layout():`, and the script reads the variant's parameters by `p()`

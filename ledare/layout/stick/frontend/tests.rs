@@ -8414,7 +8414,8 @@ fn pin_filters_read_sort_print_and_refuse_invalid_syntax() {
             "contacts(s, \"mid\", only = [\"X1.y\"], without = [\"X2.a\"])"
         ))
         .iter()
-        .any(|m| m.contains("takes `only` or `without`, not both"))
+        .any(|m| m
+            .contains("takes at most one of `only`, `without`, `only_sites`, or `without_sites`"))
     );
     // Empty list.
     assert!(

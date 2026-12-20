@@ -42,7 +42,7 @@ use stick_frontend::Span;
 use stick_frontend::variant::{Def, Id};
 
 use super::opposing::Aligned;
-use super::{Expander, origin, origin_on_pin};
+use super::{Expander, OriginPin, origin, origin_on_pin};
 
 /// A join that opens as a stepped via stack, which
 /// [`Expander::stepped_constructions`] makes a site once every statement is
@@ -56,7 +56,7 @@ pub(super) struct Stepped {
     /// The contact's pin.
     pub pin: String,
     /// The `"<device>.<terminal>"` pin for `Origin.pin`, or `""`.
-    pub origin_pin: String,
+    pub origin_pin: OriginPin,
     /// The join's place.
     pub range: Span,
     /// Its set, in the diagram's words.
@@ -385,7 +385,7 @@ impl Expander<'_> {
                 let pin = if is_via {
                     s.origin_pin.clone()
                 } else {
-                    String::new()
+                    OriginPin::default()
                 };
                 found.push(origin_on_pin(name, s.range, what(&words), pin));
             }

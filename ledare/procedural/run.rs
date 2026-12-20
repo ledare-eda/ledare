@@ -323,6 +323,61 @@ pub fn evaluate_call<'a>(
     run(script, host_words, state, Some(entry), max_steps)
 }
 
+/// Evaluates `script` and calls `entry`, passing the returned Starlark value
+/// to `on_return` so the host can accept or reject non-`None` return values
+/// (such as a returned `interface(...)`).
+pub fn evaluate_calling_with_return<'a, F>(
+    script: &'a Script,
+    host_words: fn(&mut GlobalsBuilder),
+    state: &'a dyn AnyLifetime<'a>,
+    entry: &str,
+    max_steps: u64,
+    on_return: F,
+) -> (Result<(), Diagnostic>, u64)
+where
+    F: for<'v> FnOnce(&Host<'a>, Value<'v>) -> Result<(), Diagnostic>,
+{
+    let entry = Entry {
+        function: entry,
+        arguments: None,
+    };
+    run_with_return(
+        script,
+        host_words,
+        state,
+        Some(entry),
+        max_steps,
+        Some(on_return),
+    )
+}
+
+/// Evaluates `script` and calls `calling`, passing the returned Starlark value
+/// to `on_return`.
+pub fn evaluate_call_with_return<'a, F>(
+    script: &'a Script,
+    host_words: fn(&mut GlobalsBuilder),
+    state: &'a dyn AnyLifetime<'a>,
+    calling: &Calling,
+    max_steps: u64,
+    on_return: F,
+) -> (Result<(), Diagnostic>, u64)
+where
+    F: for<'v> FnOnce(&Host<'a>, Value<'v>) -> Result<(), Diagnostic>,
+{
+    let entry = Entry {
+        function: &calling.function,
+        arguments: Some(calling),
+    };
+    run_with_return(
+        script,
+        host_words,
+        state,
+        Some(entry),
+        max_steps,
+        Some(on_return),
+    )
+}
+
 /// The function that a run calls once the script's top level has run: the
 /// script's program, of no parameters, called with none; or a function
 /// that a host calls with the arguments of a call ([`evaluate_call`]).
@@ -592,12 +647,16 @@ fn own_functions(
 /// ([`evaluate_call`]), its top level done: found by its name whatever its
 /// visibility, as the module's top level reads it, and refused, at no place
 /// of the script's, where it returns a value.
-fn call_entry<'v>(
-    eval: &mut Evaluator<'v, '_, '_>,
+fn call_entry<'v, 'b, 'a, F>(
+    eval: &mut Evaluator<'v, 'b, 'a>,
     globals: &Globals,
-    host: &Host,
+    host: &'b Host<'a>,
     entry: Entry,
-) -> starlark::Result<()> {
+    on_return: Option<F>,
+) -> starlark::Result<()>
+where
+    F: for<'w> FnOnce(&Host<'a>, Value<'w>) -> Result<(), Diagnostic>,
+{
     // `Module::get` sees the module's exported names alone, so the name is
     // read as the module's own code reads it.
     let name = AstModule::parse("<program>", entry.function.to_string(), &dialect())?;
@@ -618,6 +677,9 @@ fn call_entry<'v>(
         ),
     };
     let returned = eval.eval_function(function, &positional, &named)?;
+    if let Some(handler) = on_return {
+        return handler(host, returned).map_err(|diag| host.refuse(diag));
+    }
     if !returned.is_none() {
         let call = match entry.arguments {
             None => format!("{}()", entry.function),
@@ -645,6 +707,21 @@ fn run<'a>(
     entry: Option<Entry>,
     max_steps: u64,
 ) -> (Result<(), Diagnostic>, u64) {
+    type NoHandler<'a> = fn(&Host<'a>, Value<'_>) -> Result<(), Diagnostic>;
+    run_with_return::<NoHandler<'a>>(script, host_words, state, entry, max_steps, None)
+}
+
+fn run_with_return<'a, F>(
+    script: &'a Script,
+    host_words: fn(&mut GlobalsBuilder),
+    state: &'a dyn AnyLifetime<'a>,
+    entry: Option<Entry>,
+    max_steps: u64,
+    on_return: Option<F>,
+) -> (Result<(), Diagnostic>, u64)
+where
+    F: for<'v> FnOnce(&Host<'a>, Value<'v>) -> Result<(), Diagnostic>,
+{
     let ast = match AstModule::parse(&script.path, script.text.clone(), &dialect()) {
         Ok(ast) => ast,
         Err(error) => return (Err(crate_error(&error)), 0),
@@ -674,19 +751,6 @@ fn run<'a>(
     };
     let host = Host::new(script, state, defined, globals.clone());
     let (outcome, steps) = Module::with_temp_heap(|module| {
-        // Each of them the module's own name while the top level runs,
-        // which refuses its call there; the word itself once it has, so
-        // that the program calls the word that it names in its call's own
-        // frame, as any word, the bound on its calls' depth as the guide
-        // says. Each is a value of the module's heap, not a frozen one,
-        // which the compiler would take as the name's constant. A value
-        // that the top level took of the name (`r = row`, a default
-        // argument, a comprehension there) keeps the guard, which forwards
-        // in the program, two frames deeper, so a chain of calls meets the
-        // bound two calls sooner, and which isn't equal to the word. The
-        // names stay the module's, among `Module::names`: a lookup of the
-        // script's own functions tells them from these by the binding's
-        // source or the callable's kind, not by the name alone.
         for (name, word) in &program_words {
             module.set(name, module.heap().alloc(word.clone()));
         }
@@ -704,7 +768,7 @@ fn run<'a>(
             for (name, word) in &program_words {
                 module.set(name, word.word());
             }
-            outcome = call_entry(&mut eval, &globals, &host, entry);
+            outcome = call_entry(&mut eval, &globals, &host, entry, on_return);
         }
         (outcome, eval.get_total_tick_count())
     });

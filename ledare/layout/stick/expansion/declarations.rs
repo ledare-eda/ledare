@@ -115,7 +115,8 @@ use rows::messages::{
 use rows::native::{Native, StatedGap};
 use rows::text::Value;
 use stick_frontend::variant::{
-    ContactSet, Def, Edge, Half, Id, Landing, Side, StatementKind, StrapJoin, SymmetryKind, Variant,
+    ContactSet, Def, Edge, Half, Id, Landing, LandmarkTarget, LineExpr, MidlineSource, Side,
+    StatementKind, StrapJoin, SymmetryKind, Variant,
 };
 use stick_frontend::{Diagnostic, Span};
 
@@ -803,6 +804,17 @@ impl Expansion<'_> {
         if !axis_statements.is_empty() {
             return self.align_axes(frames, &axis_statements);
         }
+        let line_statements: Vec<(Span, &[LineExpr])> = variant
+            .statements
+            .iter()
+            .filter_map(|s| match &s.kind {
+                StatementKind::AlignLines { lines } => Some((s.range, lines.as_slice())),
+                _ => None,
+            })
+            .collect();
+        if !line_statements.is_empty() {
+            return self.align_lines(frames, &line_statements);
+        }
         if let Some(edge) = variant.align {
             return FrameAlignment::Value(Value::from(edge.as_str()));
         }
@@ -1290,6 +1302,515 @@ impl Expansion<'_> {
         }
         FrameAlignment::Links(links)
     }
+
+    /// Resolve a `LineExpr` inside `align_lines(...)` into `(frame_index, AlignAnchor)`
+    /// fixed from a single row during placement, resolving local landmarks first.
+    /// Unlike legacy `align_axes`, off-axis rails in mirrored frames are allowed
+    /// because aligning translates the entire frame while preserving symmetry
+    /// about the frame's own axis.
+    fn resolve_align_line(
+        &mut self,
+        frames: &[Rows],
+        expr: &LineExpr,
+    ) -> Option<(usize, message::AlignAnchor)> {
+        let variant = self.variant;
+        let frame_of_band = |id: Id| frames.iter().position(|rows| rows.bands.contains(&id));
+        let find_instance_row = |inst: &str| -> Option<(usize, Id)> {
+            for (f, rows) in frames.iter().enumerate() {
+                for &band in &rows.bands {
+                    if let Def::Cells(cells) = &variant.thing(band).def
+                        && cells.subcell.is_none()
+                        && cells.pattern.half(None).iter().any(|n| n.as_str() == inst)
+                    {
+                        return Some((f, band));
+                    }
+                }
+            }
+            None
+        };
+        let mut cur = expr;
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        while let LineExpr::Landmark { name, range } = cur {
+            if !seen.insert(name.as_str()) {
+                self.fail(*range, format!("cyclic landmark {name:?} in `align_lines`"));
+                return None;
+            }
+            let Some(next) = variant
+                .interface
+                .as_ref()
+                .and_then(|iface| iface.landmarks.iter().find(|l| l.name == *name))
+            else {
+                self.fail(
+                    *range,
+                    format!("unknown landmark {name:?} in `align_lines`"),
+                );
+                return None;
+            };
+            cur = &next.line;
+        }
+        match cur {
+            LineExpr::Axis { mirror, range } => {
+                let (frame_idx, sym) = variant.mirror_of(*mirror);
+                if sym.kind != SymmetryKind::MirrorY || sym.within.is_some() {
+                    self.fail(
+                        *range,
+                        format!(
+                            "`align_lines` requires a horizontal whole-frame `mirror_y` axis, not {}",
+                            variant.name(*mirror)
+                        ),
+                    );
+                    return None;
+                }
+                let band = self.frame_axis_anchor(variant.frames[frame_idx], *range)?;
+                Some((
+                    frame_idx,
+                    message::AlignAnchor {
+                        kind: message::align_anchor::Kind::ROW.into(),
+                        row: self.label(band),
+                        ..Default::default()
+                    },
+                ))
+            }
+            LineExpr::LandmarkOf {
+                target,
+                name,
+                range,
+            } => match target {
+                LandmarkTarget::Instance(inst, _) => {
+                    let Some((f, band)) = find_instance_row(inst) else {
+                        self.fail(
+                            *range,
+                            format!(
+                                "`landmark_of({inst:?}, {name:?})` in `align_lines`: instance \
+                                 {inst:?} is not placed in any active row of cells"
+                            ),
+                        );
+                        return None;
+                    };
+                    Some((
+                        f,
+                        message::AlignAnchor {
+                            kind: message::align_anchor::Kind::LANDMARK.into(),
+                            row: self.label(band),
+                            instance: inst.clone(),
+                            landmark: name.clone(),
+                            ..Default::default()
+                        },
+                    ))
+                }
+                LandmarkTarget::Row(row_id, _) => {
+                    let Some(f) = frame_of_band(*row_id) else {
+                        self.fail(
+                            *range,
+                            format!(
+                                "`landmark_of` row {} in `align_lines` is not placed in any frame",
+                                variant.name(*row_id)
+                            ),
+                        );
+                        return None;
+                    };
+                    Some((
+                        f,
+                        message::AlignAnchor {
+                            kind: message::align_anchor::Kind::LANDMARK.into(),
+                            row: self.label(*row_id),
+                            instance: String::new(),
+                            landmark: name.clone(),
+                            ..Default::default()
+                        },
+                    ))
+                }
+            },
+            LineExpr::Midline {
+                first,
+                second,
+                range,
+            } => {
+                let resolve_src = |this: &mut Self,
+                                   src: &MidlineSource|
+                 -> Option<(usize, message::AlignAnchor)> {
+                    match src {
+                        MidlineSource::Conductor(id, src_range) => match &variant.thing(*id).def {
+                            Def::Rail(_) => {
+                                let band = band_of(variant, frames, *id);
+                                let f = frame_of_band(band)?;
+                                Some((
+                                    f,
+                                    message::AlignAnchor {
+                                        kind: message::align_anchor::Kind::ROW.into(),
+                                        row: this.label(band),
+                                        ..Default::default()
+                                    },
+                                ))
+                            }
+                            Def::Column(_) => {
+                                this.fail(
+                                    *src_range,
+                                    format!(
+                                        "`align_lines` aligns horizontal lines vertically, \
+                                                 not vertical column {}",
+                                        variant.name(*id)
+                                    ),
+                                );
+                                None
+                            }
+                            _ => {
+                                this.fail(
+                                    *src_range,
+                                    format!(
+                                        "`align_lines` requires a line fixed during row \
+                                                 placement, not {} which is routed after placement",
+                                        variant.name(*id)
+                                    ),
+                                );
+                                None
+                            }
+                        },
+                        MidlineSource::Site {
+                            pin,
+                            range: src_range,
+                        } => {
+                            let Some((f, band)) = find_instance_row(&pin.device) else {
+                                this.fail(
+                                    *src_range,
+                                    format!(
+                                        "`midline({})` in `align_lines`: instance {:?} is not \
+                                             placed in any active row of cells",
+                                        pin.code(),
+                                        pin.device
+                                    ),
+                                );
+                                return None;
+                            };
+                            Some((
+                                f,
+                                message::AlignAnchor {
+                                    kind: message::align_anchor::Kind::SITE.into(),
+                                    row: this.label(band),
+                                    instance: pin.device.clone(),
+                                    port: pin.terminal.clone(),
+                                    site: pin
+                                        .site
+                                        .as_ref()
+                                        .map(|s| s.value.clone())
+                                        .unwrap_or_default(),
+                                    ..Default::default()
+                                },
+                            ))
+                        }
+                        MidlineSource::ContactSet(set) => {
+                            this.fail(
+                                set.range,
+                                "`align_lines` does not accept `contact_set(...)` in \
+                                     `midline`: use `landmark_of(...)` or `site(...)`",
+                            );
+                            None
+                        }
+                    }
+                };
+                let (fa, aa) = resolve_src(self, first)?;
+                let Some(second) = second else {
+                    return Some((fa, aa));
+                };
+                let (fb, ab) = resolve_src(self, second)?;
+                if fa != fb {
+                    self.fail(
+                        *range,
+                        "`align_lines` cannot align a `midline` spanning two different frames",
+                    );
+                    return None;
+                }
+                if aa.row != ab.row {
+                    self.fail(
+                        *range,
+                        format!(
+                            "`align_lines` cannot align a `midline` between two different rows \
+                             ({:?} and {:?}) separated by a placement gap: both sources must be \
+                             fixed on one row",
+                            aa.row, ab.row
+                        ),
+                    );
+                    return None;
+                }
+                let row = aa.row.clone();
+                Some((
+                    fa,
+                    message::AlignAnchor {
+                        kind: message::align_anchor::Kind::MIDLINE_PAIR.into(),
+                        row,
+                        first: MessageField::some(aa),
+                        second: MessageField::some(ab),
+                        ..Default::default()
+                    },
+                ))
+            }
+            LineExpr::Landmark { .. } => None,
+        }
+    }
+
+    /// Lower `align_lines(...)` statements into `Declarations.align_links`
+    /// forming a spanning tree rooted at frame 0 (combining with
+    /// `layout(align = ...)` or inter-frame rail straps when only a subset of
+    /// frames is covered).
+    fn align_lines(
+        &mut self,
+        frames: &[Rows],
+        statements: &[(Span, &[LineExpr])],
+    ) -> FrameAlignment {
+        let variant = self.variant;
+        let frame_of_band = |id: Id| frames.iter().position(|rows| rows.bands.contains(&id));
+        let mut groups: Vec<(BTreeMap<usize, message::AlignAnchor>, Span)> = Vec::new();
+        let mut failed = false;
+        for &(range, lines) in statements {
+            let mut own: BTreeMap<usize, message::AlignAnchor> = BTreeMap::new();
+            for line in lines {
+                let Some((f, anchor)) = self.resolve_align_line(frames, line) else {
+                    failed = true;
+                    continue;
+                };
+                if let std::collections::btree_map::Entry::Vacant(e) = own.entry(f) {
+                    e.insert(anchor);
+                } else {
+                    failed = true;
+                    self.fail(
+                        line.range(),
+                        format!(
+                            "frame {} appears twice in this `align_lines`: align at most one \
+                             horizontal line per frame",
+                            self.frame_label(f),
+                        ),
+                    );
+                }
+            }
+            if failed {
+                continue;
+            }
+            let (meeting, apart): (Vec<_>, Vec<_>) = groups
+                .into_iter()
+                .partition(|(g, _)| own.keys().any(|f| g.contains_key(f)));
+            let first_range = meeting.first().map_or(range, |(_, r)| *r);
+            let mut merged = BTreeMap::new();
+            for (g, _) in meeting {
+                for (f, anchor) in g {
+                    merged.insert(f, anchor);
+                }
+            }
+            for (f, anchor) in own {
+                if let Some(earlier) = merged.get(&f)
+                    && *earlier != anchor
+                {
+                    failed = true;
+                    self.fail(
+                        range,
+                        format!(
+                            "this `align_lines` aligns frame {} on a different line than an \
+                             earlier `align_lines`: one frame cannot be aligned at two different \
+                             lines",
+                            self.frame_label(f),
+                        ),
+                    );
+                } else {
+                    merged.insert(f, anchor);
+                }
+            }
+            groups = apart;
+            groups.push((merged, first_range));
+        }
+        if failed {
+            return FrameAlignment::Value(Value::None);
+        }
+        groups.sort_by_key(|(_, range)| (range.start, range.end));
+        if groups.len() > 1 {
+            self.fail(
+                groups[1].1,
+                "these `align_lines` statements align separate groups of frames: connect them \
+                 through a shared frame or combine them into one group",
+            );
+            return FrameAlignment::Value(Value::None);
+        }
+        let Some((line_group, line_span)) = groups.into_iter().next() else {
+            return FrameAlignment::Value(Value::None);
+        };
+        let n = frames.len();
+        if line_group.len() == n {
+            if variant.align.is_some() {
+                self.fail(
+                    line_span,
+                    "this `align_lines` already aligns every frame, so `layout(align = ...)` \
+                     conflicts with it: drop `align` from `layout(...)`",
+                );
+                return FrameAlignment::Value(Value::None);
+            }
+            let ref_anchor = line_group[&0].clone();
+            let links = (1..n)
+                .map(|f| anchor_align_link(f, 0, line_group[&f].clone(), ref_anchor.clone()))
+                .collect();
+            return FrameAlignment::Links(links);
+        }
+        let (&s_0, s_0_anchor) = line_group.iter().next().expect("non-empty line_group");
+        if let Some(edge) = variant.align {
+            let edge_kind = match edge {
+                Edge::Top => message::align_anchor::Kind::TOP,
+                Edge::Bottom => message::align_anchor::Kind::BOTTOM,
+                Edge::Left | Edge::Right => {
+                    self.fail(
+                        line_span,
+                        format!(
+                            "layout `align` is {:?}, which is neither \"top\" nor \"bottom\"",
+                            edge.as_str()
+                        ),
+                    );
+                    return FrameAlignment::Value(Value::None);
+                }
+            };
+            let mut links = Vec::with_capacity(n - 1);
+            for k in 1..n {
+                if let Some(anchor) = line_group.get(&k)
+                    && k != s_0
+                {
+                    links.push(anchor_align_link(
+                        k,
+                        s_0,
+                        anchor.clone(),
+                        s_0_anchor.clone(),
+                    ));
+                } else {
+                    links.push(edge_align_link(k, 0, edge_kind));
+                }
+            }
+            return FrameAlignment::Links(links);
+        }
+        // Combine partial `align_lines` with inter-frame rail straps into one spanning tree.
+        let mut edges: Vec<(
+            usize,
+            usize,
+            message::AlignAnchor,
+            message::AlignAnchor,
+            Span,
+        )> = Vec::new();
+        for (&f, anchor) in line_group.iter().skip(1) {
+            edges.push((s_0, f, s_0_anchor.clone(), anchor.clone(), line_span));
+        }
+        for (group, range) in self.strap_rail_groups(frames) {
+            let mut by_frame: BTreeMap<usize, Id> = BTreeMap::new();
+            let mut one = true;
+            for &id in &group {
+                match frame_of_band(id) {
+                    Some(f) if !by_frame.contains_key(&f) => {
+                        by_frame.insert(f, id);
+                    }
+                    _ => one = false,
+                }
+            }
+            if !one {
+                let names: Vec<String> = group.iter().map(|&id| variant.name(id)).collect();
+                self.fail(
+                    range,
+                    format!(
+                        "the layout's straps join the rails of {} across the frames, which isn't \
+                         one rail of each frame",
+                        names.join(", ")
+                    ),
+                );
+                return FrameAlignment::Value(Value::None);
+            }
+            if let Some((&g_0, &gb_0)) = by_frame.iter().next() {
+                let a0 = message::AlignAnchor {
+                    kind: message::align_anchor::Kind::ROW.into(),
+                    row: self.label(gb_0),
+                    ..Default::default()
+                };
+                for (&f, &gb) in by_frame.iter().skip(1) {
+                    let af = message::AlignAnchor {
+                        kind: message::align_anchor::Kind::ROW.into(),
+                        row: self.label(gb),
+                        ..Default::default()
+                    };
+                    edges.push((g_0, f, a0.clone(), af, range));
+                }
+            }
+        }
+        let mut uf: Vec<usize> = (0..n).collect();
+        let find = |uf: &mut [usize], mut x: usize| -> usize {
+            while uf[x] != x {
+                uf[x] = uf[uf[x]];
+                x = uf[x];
+            }
+            x
+        };
+        let mut adj: Vec<Vec<(usize, message::AlignAnchor, message::AlignAnchor)>> =
+            vec![Vec::new(); n];
+        for (u, v, au, av, range) in edges {
+            let ru = find(&mut uf, u);
+            let rv = find(&mut uf, v);
+            if ru == rv {
+                self.fail(
+                    range,
+                    format!(
+                        "frames {} and {} are overconstrained by `align_lines` and inter-frame \
+                         rail straps: remove one or set `layout(align = ...)`",
+                        self.frame_label(u),
+                        self.frame_label(v),
+                    ),
+                );
+                return FrameAlignment::Value(Value::None);
+            }
+            uf[rv] = ru;
+            adj[u].push((v, au.clone(), av.clone()));
+            adj[v].push((u, av, au));
+        }
+        let root_line = find(&mut uf, s_0);
+        let unreached: Vec<String> = (0..n)
+            .filter(|&f| find(&mut uf, f) != root_line)
+            .map(|f| self.frame_label(f))
+            .collect();
+        if !unreached.is_empty() {
+            self.fail(
+                line_span,
+                format!(
+                    "frame(s) {} not connected to `align_lines` or inter-frame rail straps: add \
+                     them to `align_lines(...)` or set `layout(align = \"top\" | \"bottom\")`",
+                    unreached.join(", "),
+                ),
+            );
+            return FrameAlignment::Value(Value::None);
+        }
+        let mut visited = vec![false; n];
+        let mut queue = VecDeque::from([0usize]);
+        visited[0] = true;
+        let mut links = Vec::with_capacity(n - 1);
+        while let Some(parent) = queue.pop_front() {
+            for (child, parent_anchor, child_anchor) in &adj[parent] {
+                if visited[*child] {
+                    continue;
+                }
+                visited[*child] = true;
+                links.push(anchor_align_link(
+                    *child,
+                    parent,
+                    child_anchor.clone(),
+                    parent_anchor.clone(),
+                ));
+                queue.push_back(*child);
+            }
+        }
+        FrameAlignment::Links(links)
+    }
+}
+
+fn anchor_align_link(
+    frame: usize,
+    reference: usize,
+    anchor: message::AlignAnchor,
+    ref_anchor: message::AlignAnchor,
+) -> message::AlignLink {
+    message::AlignLink {
+        frame: i32::try_from(frame).expect("frames within 32 bits"),
+        reference: i32::try_from(reference).expect("frames within 32 bits"),
+        anchor: MessageField::some(anchor),
+        ref_anchor: MessageField::some(ref_anchor),
+        ..Default::default()
+    }
 }
 
 /// What `Expansion::align` emits for multi-frame layouts: either `Declarations.align`
@@ -1374,7 +1895,9 @@ pub(crate) fn fill_members(
             | Def::Rail(_)
             | Def::Track(_)
             | Def::Wire(_)
-            | Def::Via(_) => fail(format!(
+            | Def::Via(_)
+            | Def::Strap(_)
+            | Def::Mirror(_) => fail(format!(
                 "`exclude_fill` names {}, a `{}`: the statement takes rows of cells, resistors, \
                  capacitors or capacitor units alone, a fault of Ledare's",
                 variant.name(row),

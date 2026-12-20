@@ -239,6 +239,7 @@ pub fn carried(
     }
     let mut tops: Vec<(&str, &str, &Library)> = Vec::new();
     let mut cells = Vec::new();
+    let mut child_interfaces = Vec::new();
     for (instance, at) in &found {
         let child = children.child(*at);
         let Some(library) = child.library() else {
@@ -247,6 +248,15 @@ pub fn carried(
                 child.source()
             )));
         };
+        if let Some(iface) = child.interface()
+            && !iface.identity.as_option().is_none_or(|id| id.unchecked)
+        {
+            child_interfaces.push(placement_rust_proto::ledare::rows::ChildInterface {
+                instance: instance.clone(),
+                interface: buffa::MessageField::some(iface.clone()),
+                ..Default::default()
+            });
+        }
         if let Some(&(_, prev_label, prev_lib)) = tops.iter().find(|(t, _, _)| *t == child.top()) {
             if prev_lib != library {
                 return Err(Failed::Refused(format!(
@@ -263,10 +273,12 @@ pub fn carried(
         tops.push((child.top(), child.label(), library));
         cells.push(library.clone());
     }
+    child_interfaces.sort_by(|a, b| a.instance.cmp(&b.instance));
     Ok(Carried {
         cells,
         modules: true,
         subcells: subcells.to_vec(),
+        child_interfaces,
     })
 }
 

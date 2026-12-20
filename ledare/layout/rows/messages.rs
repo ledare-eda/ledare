@@ -21,6 +21,7 @@ use circuit_rust_proto::ledare::{Instance, Module, device, module, port};
 use devices::passives::{Capacitor, Diode, Resistor};
 use devices::{Rect, Shape};
 use ledare_literals::quoted;
+use physical_interface_rust_proto::ledare::{Axis, PhysicalInterface};
 use placed::{Align, Gap};
 use placed_rust_proto::ledare::rows as view;
 use placement_rust_proto::ledare::rows as message;
@@ -111,6 +112,15 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
     let untaken: BTreeMap<String, Vec<String>> = (request.untaken.iter())
         .map(|u| (u.row.clone(), u.nets.clone()))
         .collect();
+    let child_interfaces: BTreeMap<String, PhysicalInterface> = request
+        .child_interfaces
+        .iter()
+        .filter_map(|ci| {
+            ci.interface
+                .as_option()
+                .map(|iface| (ci.instance.clone(), iface.clone()))
+        })
+        .collect();
     let uncontacted = crate::uncontacted::Circuit::of(&circuit);
     let given = Given {
         tech: &tech,
@@ -126,6 +136,7 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
             differing: &differing,
             modules: &modules,
             subcells: &subcells,
+            child_interfaces: Some(&child_interfaces),
         },
         matched: &matched,
         current: &current,
@@ -222,30 +233,47 @@ fn placed(request: &message::PlaceRequest) -> Result<Placement, Failure> {
     )
 }
 
+/// Convert one `AlignAnchor` message recursively into [`native::DeclaredAlignAnchor`].
+fn align_anchor_of(
+    anchor: Option<&message::AlignAnchor>,
+) -> Result<native::DeclaredAlignAnchor, Failure> {
+    let Some(anchor) = anchor else {
+        return Err(Failure::Error(Error::Rows(
+            "place_frames align_links: an alignment link's anchor is unset".to_string(),
+        )));
+    };
+    match anchor.kind.as_known() {
+        Some(message::align_anchor::Kind::TOP) => Ok(native::DeclaredAlignAnchor::Top),
+        Some(message::align_anchor::Kind::BOTTOM) => Ok(native::DeclaredAlignAnchor::Bottom),
+        Some(message::align_anchor::Kind::ROW) => {
+            Ok(native::DeclaredAlignAnchor::Row(anchor.row.clone()))
+        }
+        Some(message::align_anchor::Kind::LANDMARK) => Ok(native::DeclaredAlignAnchor::Landmark {
+            instance: anchor.instance.clone(),
+            landmark: anchor.landmark.clone(),
+        }),
+        Some(message::align_anchor::Kind::SITE) => Ok(native::DeclaredAlignAnchor::Site {
+            instance: anchor.instance.clone(),
+            port: anchor.port.clone(),
+            site: anchor.site.clone(),
+        }),
+        Some(message::align_anchor::Kind::MIDLINE_PAIR) => {
+            let first = align_anchor_of(anchor.first.as_option())?;
+            let second = align_anchor_of(anchor.second.as_option())?;
+            Ok(native::DeclaredAlignAnchor::MidlinePair(
+                Box::new(first),
+                Box::new(second),
+            ))
+        }
+        _ => Err(Failure::Error(Error::Rows(
+            "place_frames align_links: an alignment link's anchor kind is unset".to_string(),
+        ))),
+    }
+}
+
 /// Convert `Declarations.align_links` into [`native::DeclaredAlignLink`]s,
 /// refusing negative frame indices or unset/unknown anchor kinds.
 fn align_links_of(links: &[message::AlignLink]) -> Result<Vec<native::DeclaredAlignLink>, Failure> {
-    let anchor_of =
-        |anchor: Option<&message::AlignAnchor>| -> Result<native::DeclaredAlignAnchor, Failure> {
-            let Some(anchor) = anchor else {
-                return Err(Failure::Error(Error::Rows(
-                    "place_frames align_links: an alignment link's anchor is unset".to_string(),
-                )));
-            };
-            match anchor.kind.as_known() {
-                Some(message::align_anchor::Kind::TOP) => Ok(native::DeclaredAlignAnchor::Top),
-                Some(message::align_anchor::Kind::BOTTOM) => {
-                    Ok(native::DeclaredAlignAnchor::Bottom)
-                }
-                Some(message::align_anchor::Kind::ROW) => {
-                    Ok(native::DeclaredAlignAnchor::Row(anchor.row.clone()))
-                }
-                _ => Err(Failure::Error(Error::Rows(
-                    "place_frames align_links: an alignment link's anchor kind is unset"
-                        .to_string(),
-                ))),
-            }
-        };
     let mut out = Vec::with_capacity(links.len());
     for link in links {
         let frame = usize::try_from(link.frame).map_err(|_| {
@@ -263,8 +291,8 @@ fn align_links_of(links: &[message::AlignLink]) -> Result<Vec<native::DeclaredAl
         out.push(native::DeclaredAlignLink {
             frame,
             reference,
-            anchor: anchor_of(link.anchor.as_option())?,
-            ref_anchor: anchor_of(link.ref_anchor.as_option())?,
+            anchor: align_anchor_of(link.anchor.as_option())?,
+            ref_anchor: align_anchor_of(link.ref_anchor.as_option())?,
         });
     }
     Ok(out)
@@ -277,6 +305,7 @@ fn pin_refs_of(list: &message::PinList) -> Vec<PinRef> {
         .map(|p| PinRef {
             device: p.device.clone(),
             terminal: p.terminal.clone(),
+            site: (!p.site.is_empty()).then(|| p.site.clone()),
         })
         .collect()
 }
@@ -289,6 +318,12 @@ fn pins_of(pins: Option<&message::PinSet>) -> Pins {
         Some(message::pin_set::Filter::Only(list)) => Some(PinFilter::Only(pin_refs_of(list))),
         Some(message::pin_set::Filter::Without(list)) => {
             Some(PinFilter::Without(pin_refs_of(list)))
+        }
+        Some(message::pin_set::Filter::OnlySites(list)) => {
+            Some(PinFilter::OnlySites(list.sites.clone()))
+        }
+        Some(message::pin_set::Filter::WithoutSites(list)) => {
+            Some(PinFilter::WithoutSites(list.sites.clone()))
         }
         None => None,
     };
@@ -332,9 +367,18 @@ fn pin_list_message(pins: &[PinRef]) -> Box<message::PinList> {
             .map(|pin| message::PinRef {
                 device: pin.device.clone(),
                 terminal: pin.terminal.clone(),
+                site: pin.site.clone().unwrap_or_default(),
                 ..Default::default()
             })
             .collect(),
+        ..Default::default()
+    })
+}
+
+/// A list of site keys as its message holds it.
+fn site_list_message(sites: &[String]) -> Box<message::SiteList> {
+    Box::new(message::SiteList {
+        sites: sites.to_vec(),
         ..Default::default()
     })
 }
@@ -344,6 +388,12 @@ fn pins_message(p: &Pins) -> message::PinSet {
     let filter = p.filter.as_ref().map(|f| match f {
         PinFilter::Only(pins) => message::pin_set::Filter::Only(pin_list_message(pins)),
         PinFilter::Without(pins) => message::pin_set::Filter::Without(pin_list_message(pins)),
+        PinFilter::OnlySites(sites) => {
+            message::pin_set::Filter::OnlySites(site_list_message(sites))
+        }
+        PinFilter::WithoutSites(sites) => {
+            message::pin_set::Filter::WithoutSites(site_list_message(sites))
+        }
     });
     message::PinSet {
         row: p.row.clone(),
@@ -1160,6 +1210,18 @@ fn contact_view(c: &native::Contact) -> view::Contact {
         scope: c.scope.clone(),
         device: c.device.clone(),
         terminal: c.terminal.clone(),
+        site_key: c.site_key.clone(),
+        optional_site: c.optional_site,
+        site_region: match &c.site_region {
+            Some(r) if c.checked_site => MessageField::some(r.to_proto()),
+            _ => MessageField::default(),
+        },
+        site_orientation: EnumValue::from(if c.checked_site {
+            c.site_orientation
+        } else {
+            Axis::AXIS_UNSPECIFIED
+        }),
+        checked_site: c.checked_site,
         ..Default::default()
     }
 }
@@ -1238,6 +1300,49 @@ fn placed_message(p: &Placement) -> message::Placed {
                 clearance: r.clearance,
                 uncontacted: uncontacted_view(r),
                 markers: r.markers.clone(),
+                placed_instances: r
+                    .placed_instances
+                    .iter()
+                    .map(|inst| view::PlacedInstance {
+                        instance: inst.instance.clone(),
+                        checked: true,
+                        landmarks: inst
+                            .landmarks
+                            .iter()
+                            .map(|lm| view::PlacedLandmark {
+                                name: lm.name.clone(),
+                                axis: EnumValue::from(lm.axis),
+                                coordinate_quarter_nm: lm.coordinate_quarter_nm,
+                                ..Default::default()
+                            })
+                            .collect(),
+                        ports: inst
+                            .ports
+                            .iter()
+                            .map(|p| view::PlacedPort {
+                                name: p.name.clone(),
+                                parent_net: p.net.clone(),
+                                single_unnamed_site: p.single_unnamed_site,
+                                contacts: p
+                                    .site_keys
+                                    .iter()
+                                    .map(|key| {
+                                        if key.is_empty() {
+                                            format!("{}.{}.{}", r.name, inst.instance, p.name)
+                                        } else {
+                                            format!(
+                                                "{}.{}.{}.{}",
+                                                r.name, inst.instance, p.name, key
+                                            )
+                                        }
+                                    })
+                                    .collect(),
+                                ..Default::default()
+                            })
+                            .collect(),
+                        ..Default::default()
+                    })
+                    .collect(),
                 ..Default::default()
             })
             .collect(),

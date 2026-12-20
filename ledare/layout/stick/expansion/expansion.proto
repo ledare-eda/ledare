@@ -20,8 +20,9 @@ syntax = "proto3";
 
 package ledare.stick;
 
-import "ledare/layout/cell.proto";
+import "ledare/layout/physical_interface.proto";
 import "ledare/layout/routing/graph.proto";
+import "ledare/layout/routing/lowering/lowering.proto";
 import "ledare/layout/statements.proto";
 import "ledare/parameters.proto";
 
@@ -152,6 +153,13 @@ message Expanded {
   // family's envelope took in its stead, whose items' names start with it
   // and a dot (stick/expansion/opposing.rs, rail_end.rs).
   repeated string constructions = 20;
+  // Authored physical interface specification (from Stick `interface(...)` or
+  // procedural `return interface(...)`) and/or standalone local `line_at(...)`
+  // checks. Unset on legacy layouts without an explicit interface or `line_at`.
+  AuthoredInterface authored_interface = 21;
+  // Bound line constraints derived from local and guaranteed `line_at(...)`
+  // declarations, forwarded into the lowering solver's `Placed.bound_lines`.
+  repeated ledare.lowering.BoundLine bound_lines = 22;
 }
 
 // The pins of rows of cells' cells that one pairing pairs as mirror images,
@@ -390,6 +398,17 @@ message Origin {
   // suggestion with `only = [...]` when rooms sharing one join choose
   // different `cuts`.
   string pin = 7;
+  // Site key of a checked child contact selected by this join (empty for a
+  // single unnamed site or legacy/device contact).
+  string site_key = 8;
+  // Whether this contact is an optional site on a checked child interface.
+  bool optional_site = 9;
+  // Total number of default (non-optional) sites on `pin` in the row or half
+  // for a checked child contact (`0` for legacy/device contacts). Used by
+  // `draw/choices.rs` to collapse a suggestion to a bare pin string iff every
+  // default site of that pin belongs to the room without reintroducing excluded
+  // sites.
+  uint32 pin_default_sites = 10;
 }
 
 // A call of a script's own function, by its text range in bytes of the
@@ -397,4 +416,200 @@ message Origin {
 message Caller {
   uint32 start = 1;
   uint32 end = 2;
+}
+
+// Authored physical interface specification emitted by Stick expansion or a
+// procedural layout script, consumed by `draw` after lowering and finishing
+// to assemble exact site regions, evaluate landmarks, check `line_at`, and
+// emit the resolved `ledare.PhysicalInterface`.
+message AuthoredInterface {
+  // Declared ports in authored order.
+  repeated AuthoredPort ports = 1;
+  // Named local landmarks in authored order.
+  repeated AuthoredLandmark landmarks = 2;
+  // Guaranteed abutting edges (`abut(...)` inside `guarantees`):
+  // "top", "bottom", "left", or "right".
+  repeated string abut_edges = 3;
+  // Local and guaranteed `line_at(...)` assertions to verify in exact quarter
+  // nm against finished geometry.
+  repeated AuthoredLineAt line_positions = 4;
+  // Parent connection requirements (`connect(...)` inside
+  // `requires_from_parent`).
+  repeated AuthoredConnect connects = 5;
+  // Source byte range of the `interface(...)` call (or 0 if local-only).
+  uint32 start = 6;
+  uint32 end = 7;
+  // True when `interface(...)` was explicitly authored; false when this message
+  // carries only standalone local `line_at(...)` checks on a legacy layout.
+  bool explicit_interface = 8;
+}
+
+// One declared port inside `AuthoredInterface`.
+message AuthoredPort {
+  string name = 1;
+  // True when authored with `sites = {...}`; false for `port(name, access)`.
+  bool named_sites = 2;
+  // Sites in authored order (one entry with empty `key` when `!named_sites`).
+  repeated AuthoredSite sites = 3;
+  uint32 start = 4;
+  uint32 end = 5;
+}
+
+// One site of an `AuthoredPort`.
+message AuthoredSite {
+  // Public site key (empty string for a single unnamed site).
+  string key = 1;
+  bool optional_site = 2;
+  // Flattened contributing leaves of this site's access expression.
+  repeated AuthoredAccessLeaf leaves = 3;
+  uint32 start = 4;
+  uint32 end = 5;
+}
+
+// One contributing leaf of an `AuthoredSite` access expression.
+message AuthoredAccessLeaf {
+  // Human-readable description of this leaf for diagnostics.
+  string label = 1;
+  uint32 start = 2;
+  uint32 end = 3;
+  oneof kind {
+    // Routed segments (whole wire/column/strap, `edge_part`, `between_joins`,
+    // or a script segment handle / `run(piece)`).
+    AuthoredSegments segments = 4;
+    // Native tap rail row (including optional beyond-end continuation segments).
+    AuthoredRail rail = 5;
+    // Direct child placed contact/site, copied into cell 0 with its exact
+    // transformed `CanonicalRegion`.
+    AuthoredChildSite child_site = 6;
+    // Graph pin node (for example, a lone terminal strap).
+    string pin_node = 7;
+  }
+}
+
+// Routed segments selected as an access leaf or straight-conductor line source.
+message AuthoredSegments {
+  // Segment names in `Graph.segments`.
+  repeated string segments = 1;
+  // True to expand each segment to its entire straight run in `Drawn.runs`.
+  bool expand_whole_run = 2;
+  // Expected straight orientation when this leaf is a single straight run
+  // (`AXIS_HORIZONTAL`, `AXIS_VERTICAL`, or `AXIS_UNSPECIFIED`).
+  ledare.Axis straight_orientation = 3;
+}
+
+// Native tap rail selected as an access leaf.
+message AuthoredRail {
+  // Placed row name (`Row.name`) holding the native tap rail.
+  string row = 1;
+  // Beyond-end rail continuation segments (`Graph.segments`) belonging to this
+  // rail.
+  repeated string extra_segments = 2;
+}
+
+// Placed child site selected as an access leaf or midline source.
+message AuthoredChildSite {
+  // Placed contact name (`Contact.name`) in `Rows`.
+  string contact = 1;
+  // Placed row name (`Row.name`) holding `contact`.
+  string row = 2;
+  // Placed instance name (`Contact.device`).
+  string instance = 3;
+  // Child port name (`Contact.terminal`).
+  string child_port = 4;
+  // Child site key (`Contact.site_key`, empty if unnamed).
+  string child_site_key = 5;
+}
+
+// One named local landmark inside `AuthoredInterface`.
+message AuthoredLandmark {
+  string name = 1;
+  AuthoredLine line = 2;
+  uint32 start = 3;
+  uint32 end = 4;
+}
+
+// Resolved line expression evaluated post-lowering in exact quarter nm.
+message AuthoredLine {
+  // Human-readable description of this line expression.
+  string label = 1;
+  // Statically known orientation (`AXIS_HORIZONTAL`, `AXIS_VERTICAL`), or
+  // `AXIS_UNSPECIFIED` when determined from placed geometry.
+  ledare.Axis axis = 2;
+  uint32 start = 3;
+  uint32 end = 4;
+  oneof kind {
+    // Reference to another local landmark in `AuthoredInterface.landmarks`.
+    string local_landmark = 5;
+    // Single physical line source.
+    AuthoredLineSource single = 6;
+    // Midpoint of two parallel line sources.
+    AuthoredLineMidpoint midpoint = 7;
+    // Checked mirror symmetry axis (`axis(mirror)`).
+    ledare.lowering.MirrorAxis mirror = 8;
+  }
+}
+
+// Single physical line source for `AuthoredLine`.
+message AuthoredLineSource {
+  // Human-readable description of this source.
+  string label = 1;
+  oneof kind {
+    // Routed straight segments whose finished metal must share one centreline.
+    AuthoredSegments segments = 2;
+    // Native tap rail row (`Row.name`, horizontal axis).
+    string rail_row = 3;
+    // Placed child landmark (`landmark_of(instance, landmark)`).
+    AuthoredChildLandmark child_landmark = 4;
+    // Placed child site (`midline(site(...))`), requiring a directed straight
+    // site.
+    AuthoredChildSite child_site = 5;
+  }
+}
+
+// Placed child landmark reference.
+message AuthoredChildLandmark {
+  string row = 1;
+  string instance = 2;
+  string landmark = 3;
+}
+
+// Bisector of two parallel physical line sources.
+message AuthoredLineMidpoint {
+  AuthoredLineSource first = 1;
+  AuthoredLineSource second = 2;
+}
+
+// Local or guaranteed `line_at(line, x = ... | y = ...)` assertion.
+message AuthoredLineAt {
+  // Human-readable label for diagnostics.
+  string label = 1;
+  // Required line axis (`AXIS_VERTICAL` for `x`, `AXIS_HORIZONTAL` for `y`).
+  ledare.Axis axis = 2;
+  // Requested coordinate in integer nm (checked in exact quarter nm).
+  int64 at_nm = 3;
+  // Target line expression.
+  AuthoredLine line = 4;
+  // True when declared in `interface(guarantees = [...])`.
+  bool guaranteed = 5;
+  // Local landmark name when `guaranteed` is true.
+  string guaranteed_landmark = 6;
+  uint32 start = 7;
+  uint32 end = 8;
+}
+
+// Site key list payload for `AuthoredConnect`.
+message AuthoredSiteKeys {
+  repeated string keys = 1;
+}
+
+// Parent connection requirement (`connect(...)`) inside `AuthoredInterface`.
+message AuthoredConnect {
+  string port = 1;
+  oneof kind {
+    AuthoredSiteKeys all_of = 2;
+    AuthoredSiteKeys any_of = 3;
+    bool all_sites = 4;
+  }
+  uint32 start = 5;
+  uint32 end = 6;
 }
