@@ -9,6 +9,7 @@
 
 use std::collections::BTreeMap;
 
+use super::child_boundary::ChildBoundaryScene;
 use super::types::{EntityItem, OverlayKind, RangeAxes};
 use crate::logical::{AxisBounds, BoundKind, BoundSide, LogicalLayout};
 
@@ -479,6 +480,67 @@ struct Span {
     p_lo: f64,
     p_hi: f64,
     hard: Option<([f64; 2], [f64; 2])>,
+}
+
+/// Attaches child-boundary landmarks, abutting edges, continued-route width
+/// highlights, and physical-scale detail badges onto the owning instance-row
+/// entities so hovering or pinning a row highlights its child boundary features
+/// across both Logical and Proportional modes.
+pub(super) fn attach_child_boundary_overlays(
+    child_boundaries: &[ChildBoundaryScene],
+    entity_by_name: &BTreeMap<String, usize>,
+    entities: &mut [EntityItem],
+) {
+    for cb in child_boundaries {
+        let Some(&ei) = entity_by_name.get(&cb.row) else {
+            continue;
+        };
+        for lm in &cb.landmarks {
+            entities[ei].overlays.push(OverlayKind::Axis {
+                l: lm.l_line,
+                p: lm.p_line,
+                label: format!("{}.{}", cb.instance, lm.name),
+            });
+        }
+        for abut in &cb.abutting_edges {
+            let (horizontal, side) = match abut.edge.as_str() {
+                "left" => (false, -1),
+                "right" => (false, 1),
+                "top" => (true, -1),
+                "bottom" => (true, 1),
+                _ => continue,
+            };
+            entities[ei].overlays.push(OverlayKind::HardLimit {
+                l: abut.l_line,
+                p: abut.p_line,
+                label: format!("{} abut {}", cb.instance, abut.edge),
+                horizontal,
+                side,
+            });
+        }
+        for cr in &cb.continued_routes {
+            for piece in &cr.pieces {
+                entities[ei].overlays.push(OverlayKind::Band {
+                    l: piece.l_rect,
+                    p: piece.p_rect,
+                    label: cr.width_source.clone(),
+                    tone: "continued".to_owned(),
+                });
+            }
+        }
+        for ind in &cb.detail_indicators {
+            let p_mid = [
+                (ind.p_box[0] + ind.p_box[2]) * 0.5,
+                (ind.p_box[1] + ind.p_box[3]) * 0.5,
+            ];
+            entities[ei].overlays.push(OverlayKind::Badge {
+                l: ind.l_anchor,
+                p: p_mid,
+                label: ind.label.clone(),
+                tone: "detail".to_owned(),
+            });
+        }
+    }
 }
 
 fn ordered(a: f64, b: f64) -> [f64; 2] {

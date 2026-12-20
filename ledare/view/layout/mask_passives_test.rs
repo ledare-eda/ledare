@@ -236,6 +236,12 @@ fn passive_rows_attribute_each_device_individually() {
         source_text: None,
         pdk_layers: None,
         layer_properties: None,
+        physical_interface: None,
+        drawing_bindings: None,
+        interface_report: None,
+        child_interfaces: None,
+        private_subcell: None,
+        enclosing_wiring_check: None,
     })
     .expect("scene builds");
 
@@ -585,6 +591,12 @@ fn full_view_without_lowered_rows_uses_finished_cell_coordinates_for_mask() {
         source_text: None,
         pdk_layers: None,
         layer_properties: None,
+        physical_interface: None,
+        drawing_bindings: None,
+        interface_report: None,
+        child_interfaces: None,
+        private_subcell: None,
+        enclosing_wiring_check: None,
     })
     .expect("scene builds");
 
@@ -785,6 +797,12 @@ fn resistor_fallback_skips_bodies_claimed_by_row_placement() {
         source_text: None,
         pdk_layers: None,
         layer_properties: None,
+        physical_interface: None,
+        drawing_bindings: None,
+        interface_report: None,
+        child_interfaces: None,
+        private_subcell: None,
+        enclosing_wiring_check: None,
     })
     .expect("scene builds");
 

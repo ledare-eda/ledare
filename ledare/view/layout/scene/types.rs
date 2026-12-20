@@ -4,16 +4,21 @@
 //! Public scene data structures emitted by [`super::build`] and
 //! [`super::build_mask_scene`], consumed by `json`, `summary`, and `svg`.
 
+use std::collections::BTreeMap;
+
 use cell_rust_proto::ledare::Library;
 use circuit_rust_proto::ledare::Package;
 use expansion_rust_proto::ledare::stick::Expanded;
 use gds_view::PdkLayers;
 use gds_view::lyp::LayerProperties;
 use lowering_rust_proto::ledare::lowering::Drawn;
+use physical_interface_rust_proto::ledare::{DrawingBindings, InterfaceReport, PhysicalInterface};
 use placed_rust_proto::ledare::rows::Rows;
 use placement_rust_proto::ledare::rows::Declarations;
 use statements_rust_proto::ledare::Statements;
 
+use super::child_boundary::ChildBoundaryScene;
+use super::interface::InterfaceScene;
 use crate::layers::Palette;
 
 /// All optional and required inputs to build a routing [`Scene`].
@@ -30,6 +35,26 @@ pub struct Inputs<'a> {
     pub cells: Option<&'a Library>,
     pub source_name: &'a str,
     pub source_text: Option<&'a str>,
+    pub pdk_layers: Option<&'a PdkLayers>,
+    pub layer_properties: Option<&'a LayerProperties>,
+    pub physical_interface: Option<&'a PhysicalInterface>,
+    pub drawing_bindings: Option<&'a DrawingBindings>,
+    pub interface_report: Option<&'a InterfaceReport>,
+    pub child_interfaces: Option<&'a BTreeMap<String, PhysicalInterface>>,
+    pub private_subcell: Option<&'a str>,
+    pub enclosing_wiring_check: Option<&'a str>,
+}
+
+/// Inputs to build a standalone Interface-only (or failed-drawing
+/// declaration-only) [`Scene`] without requiring routing IR or GDS.
+pub struct InterfaceOnlyInputs<'a> {
+    pub title: &'a str,
+    pub pdk_name: &'a str,
+    pub physical_interface: Option<&'a PhysicalInterface>,
+    pub drawing_bindings: Option<&'a DrawingBindings>,
+    pub interface_report: Option<&'a InterfaceReport>,
+    pub private_subcell: Option<&'a str>,
+    pub enclosing_wiring_check: Option<&'a str>,
     pub pdk_layers: Option<&'a PdkLayers>,
     pub layer_properties: Option<&'a LayerProperties>,
 }
@@ -399,6 +424,7 @@ pub struct Scene {
     pub title: String,
     pub pdk: String,
     pub top_cell: String,
+    pub has_interface: bool,
     pub has_logical: bool,
     pub has_proportional: bool,
     pub has_finished_mask: bool,
@@ -408,6 +434,8 @@ pub struct Scene {
     pub cell_l: [f64; 4],
     pub cell_p: [f64; 4],
     pub palette: Palette,
+    pub interface: Option<InterfaceScene>,
+    pub child_boundaries: Vec<ChildBoundaryScene>,
     pub frames: Vec<FrameBox>,
     pub row_groups: Vec<RowGroupItem>,
     pub axes: Vec<AxisItem>,

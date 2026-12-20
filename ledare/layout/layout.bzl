@@ -2152,6 +2152,19 @@ def _layout_view_impl(ctx):
             view.rows_statements,
             view.source,
         ]
+
+        # Pass the unvalidated candidate interface, report, and private drawing
+        # bindings (never the validated published `physical_interface`) so the
+        # viewer remains independent of interface publication validation.
+        if view.interface_candidate != None:
+            args.append("--physical-interface=" + view.interface_candidate.path)
+            inputs.append(view.interface_candidate)
+        if layout.drawing_bindings != None:
+            args.append("--drawing-bindings=" + layout.drawing_bindings.path)
+            inputs.append(layout.drawing_bindings)
+        if view.interface_report != None:
+            args.append("--interface-report=" + view.interface_report.path)
+            inputs.append(view.interface_report)
         mnemonic = "LedareLayoutView"
         progress = "Rendering the interactive layout view of %{label}"
     ctx.actions.run(

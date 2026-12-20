@@ -7,6 +7,8 @@
 //! cells, source text, PDK descriptor and `.lyp`, and builds a complete
 //! Logical + Proportional + Mask scene ready for Canvas 2D rendering.
 
+pub mod child_boundary;
+pub mod interface;
 mod mask;
 mod netlist;
 mod overlays;
@@ -16,12 +18,25 @@ mod statements;
 mod transistors;
 mod types;
 
+pub use child_boundary::{
+    ChildAbuttingEdge, ChildBoundaryScene, ChildDesignatedStrip, ChildLandmarkItem,
+    ChildLineAtTick, ChildMatingEndItem, ChildPortItem, ChildSiteAttachment, ChildSiteItem,
+    ContinuedRouteItem, ContinuedRoutePiece, PhysicalDetailIndicator,
+};
+pub use interface::{
+    AbuttingEdgeItem, AttachmentEventItem, CounterexampleItem, DesignatedStripItem, FeedPolicyRow,
+    InspectorFields, InterfaceBuildOptions, InterfaceDiagnosticItem, InterfaceGuaranteeItem,
+    InterfaceLandmarkItem, InterfacePortGroupItem, InterfacePortItem, InterfaceScene,
+    InterfaceSiteItem, InternalNetCheckItem, LineAtTickItem, MatingEndMarkItem,
+    MeasuredWitnessItem, MissingFeedItem, SelectionIdentity, SharedSourceLink, SideChoiceCoverage,
+    SideCoverageItem, SiteOriginItem, build_interface_scene, hit_test_loops, hit_test_site,
+};
 pub use mask::{MaskInputs, build_mask_scene};
 pub use types::{
     AxisItem, ColHeaderItem, DeviceItem, EntityItem, FrameBox, GapLabelItem, Inputs, InstanceItem,
-    LabelItem, MorphRect, NetItem, OverlayKind, PortGroupItem, PortItem, PortPinRect, RangeAxes,
-    RowGroupItem, RowHeaderItem, Scene, StatementItem, SummaryStats, TrackHeaderItem, UnionPoly,
-    ViaGlyphItem,
+    InterfaceOnlyInputs, LabelItem, MorphRect, NetItem, OverlayKind, PortGroupItem, PortItem,
+    PortPinRect, RangeAxes, RowGroupItem, RowHeaderItem, Scene, StatementItem, SummaryStats,
+    TrackHeaderItem, UnionPoly, ViaGlyphItem,
 };
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -56,6 +71,9 @@ pub(super) struct SceneInput<'a> {
     pub(super) prop_pins: BTreeMap<&'a str, &'a cell_rust_proto::ledare::Shape>,
     pub(super) prop_row_by_name: BTreeMap<&'a str, &'a placed_rust_proto::ledare::rows::Row>,
     pub(super) prop_obj_rect: BTreeMap<String, [f64; 4]>,
+    pub(super) resolved_children: Vec<child_boundary::ResolvedChildPlacement<'a>>,
+    pub(super) resolved_children_by_inst:
+        BTreeMap<String, child_boundary::ResolvedChildPlacement<'a>>,
 }
 
 impl<'a> SceneInput<'a> {
@@ -63,30 +81,8 @@ impl<'a> SceneInput<'a> {
         let rows_prop = inputs.rows_lowered.unwrap_or(inputs.rows_initial);
         let has_proportional = inputs.drawn.is_some() || inputs.rows_lowered.is_some();
 
-        let logical = logical::place(inputs.expanded, inputs.rows_initial, inputs.declarations);
-        let row_kinds = logical::classify_rows(inputs.rows_initial, inputs.declarations);
-
-        // Line-offset lookup for source locations (`Origin.start` -> `file:line`).
-        let line_starts = compute_line_starts(inputs.source_text.unwrap_or(""));
-        let origin_by_name: BTreeMap<&str, &expansion_rust_proto::ledare::stick::Origin> = inputs
-            .expanded
-            .provenance
-            .iter()
-            .map(|o| (o.name.as_str(), o))
-            .collect();
-
-        // Map expanded track label -> first wire's source offset (for `.stk` provenance).
-        let mut track_wire_start: BTreeMap<&str, u32> = BTreeMap::new();
-        for frame in &inputs.expanded.frames {
-            for tr in &frame.tracks {
-                if let Some(w) = tr.wires.first() {
-                    track_wire_start.insert(tr.label.as_str(), w.start);
-                }
-            }
-        }
-
-        // Extract schematic module map & finished cell hierarchy (for Mask mode
-        // physical highlights across child placements as well as top-cell lookup).
+        // Extract schematic module map & finished cell hierarchy early so
+        // placed child interface boundaries participate in logical placement.
         let module_by_name: BTreeMap<&str, &Module> = inputs
             .circuit
             .map(|pkg| pkg.modules.iter().map(|m| (m.name.as_str(), m)).collect())
@@ -115,6 +111,52 @@ impl<'a> SceneInput<'a> {
                 .copied()
                 .or_else(|| cell_by_name.values().next().copied())
         });
+
+        let (resolved_children, logical_child_inputs) = child_boundary::prepare_child_placements(
+            inputs.child_interfaces,
+            inputs.expanded,
+            inputs.rows_initial,
+            rows_prop,
+            inputs.declarations,
+            top_module,
+            top_geom,
+            inputs.drawing_bindings,
+        );
+        let resolved_children_by_inst: BTreeMap<
+            String,
+            child_boundary::ResolvedChildPlacement<'a>,
+        > = resolved_children
+            .iter()
+            .cloned()
+            .map(|rc| (rc.instance.clone(), rc))
+            .collect();
+
+        let logical = logical::place_with_children(
+            inputs.expanded,
+            inputs.rows_initial,
+            inputs.declarations,
+            &logical_child_inputs,
+        );
+        let row_kinds = logical::classify_rows(inputs.rows_initial, inputs.declarations);
+
+        // Line-offset lookup for source locations (`Origin.start` -> `file:line`).
+        let line_starts = compute_line_starts(inputs.source_text.unwrap_or(""));
+        let origin_by_name: BTreeMap<&str, &expansion_rust_proto::ledare::stick::Origin> = inputs
+            .expanded
+            .provenance
+            .iter()
+            .map(|o| (o.name.as_str(), o))
+            .collect();
+
+        // Map expanded track label -> first wire's source offset (for `.stk` provenance).
+        let mut track_wire_start: BTreeMap<&str, u32> = BTreeMap::new();
+        for frame in &inputs.expanded.frames {
+            for tr in &frame.tracks {
+                if let Some(w) = tr.wires.first() {
+                    track_wire_start.insert(tr.label.as_str(), w.start);
+                }
+            }
+        }
 
         // Collect every logical layer name referenced anywhere in rows, graph, or
         // drawn shapes so `Palette` resolves all of them via the PDK & `.lyp`.
@@ -162,6 +204,26 @@ impl<'a> SceneInput<'a> {
                     && !s.layer.is_empty()
                 {
                     used_layers.insert(s.layer.clone());
+                }
+            }
+        }
+        if let Some(iface) = inputs.physical_interface {
+            for p in &iface.ports {
+                for s in &p.sites {
+                    if !s.layer.is_empty() {
+                        used_layers.insert(s.layer.clone());
+                    }
+                }
+            }
+        }
+        if let Some(child_map) = inputs.child_interfaces {
+            for ci in child_map.values() {
+                for p in &ci.ports {
+                    for s in &p.sites {
+                        if !s.layer.is_empty() {
+                            used_layers.insert(s.layer.clone());
+                        }
+                    }
                 }
             }
         }
@@ -265,6 +327,8 @@ impl<'a> SceneInput<'a> {
             prop_pins,
             prop_row_by_name,
             prop_obj_rect,
+            resolved_children,
+            resolved_children_by_inst,
         })
     }
 
@@ -337,6 +401,39 @@ pub fn build(inputs: &Inputs<'_>) -> Result<Scene, String> {
         &mut geom.entities,
     );
     let (statements, stats) = statements::build(&ctx, &mut netlist, &mut geom, &routing_out);
+
+    let interface = if inputs.physical_interface.is_some() || inputs.interface_report.is_some() {
+        Some(interface::build_interface_scene(
+            &interface::InterfaceBuildOptions {
+                interface: inputs.physical_interface,
+                drawing_bindings: inputs.drawing_bindings,
+                report: inputs.interface_report,
+                occurrence_path: inputs.private_subcell.unwrap_or(""),
+                is_private_subcell: inputs.private_subcell.is_some(),
+                enclosing_wiring_check: inputs.enclosing_wiring_check,
+                title_fallback: inputs.title,
+                pdk_fallback: inputs.pdk_name,
+            },
+        ))
+    } else {
+        None
+    };
+
+    let child_boundaries = child_boundary::build_child_boundaries(
+        &ctx.resolved_children,
+        &ctx.logical,
+        ctx.graph,
+        inputs.drawn,
+        inputs.drawing_bindings,
+        inputs.interface_report,
+        &netlist.net_index,
+        &ctx.prop_points,
+    );
+    overlays::attach_child_boundary_overlays(
+        &child_boundaries,
+        &geom.entity_by_name,
+        &mut geom.entities,
+    );
 
     let has_proportional = ctx.has_proportional;
     let top_module = ctx.top_module;
@@ -418,6 +515,12 @@ pub fn build(inputs: &Inputs<'_>) -> Result<Scene, String> {
         p_extent[2] = p_extent[2].max(mr.p[2]);
         p_extent[3] = p_extent[3].max(mr.p[3]);
     }
+    for cb in &child_boundaries {
+        p_extent[0] = p_extent[0].min(cb.p_outline[0]);
+        p_extent[1] = p_extent[1].min(cb.p_outline[1]);
+        p_extent[2] = p_extent[2].max(cb.p_outline[2]);
+        p_extent[3] = p_extent[3].max(cb.p_outline[3]);
+    }
     let pad_x = ((p_extent[2] - p_extent[0]) * 0.025).max(160.0);
     let pad_y = ((p_extent[3] - p_extent[1]) * 0.025).max(160.0);
     p_extent = [
@@ -437,10 +540,12 @@ pub fn build(inputs: &Inputs<'_>) -> Result<Scene, String> {
     let instances = top_geom.map(mask::collect_instances).unwrap_or_default();
     let (ports, port_groups) = netlist::collect_ports(top_module, top_geom, net_index);
 
+    let has_interface = interface.is_some();
     Ok(Scene {
         title: inputs.title.to_owned(),
         pdk: inputs.pdk_name.to_owned(),
         top_cell,
+        has_interface,
         has_logical: true,
         has_proportional,
         has_finished_mask: top_geom.is_some(),
@@ -450,6 +555,8 @@ pub fn build(inputs: &Inputs<'_>) -> Result<Scene, String> {
         cell_l,
         cell_p,
         palette: ctx.palette,
+        interface,
+        child_boundaries,
         frames,
         row_groups,
         axes,
@@ -474,6 +581,104 @@ pub fn build(inputs: &Inputs<'_>) -> Result<Scene, String> {
         labels,
         limits,
         stats,
+    })
+}
+
+/// Builds a standalone Interface-only (or failed-drawing declaration-only)
+/// [`Scene`] from a [`physical_interface_rust_proto::ledare::PhysicalInterface`]
+/// and/or [`physical_interface_rust_proto::ledare::InterfaceReport`] alone,
+/// requiring no routing IR, cells, or GDS.
+///
+/// # Errors
+///
+/// Returns an error if layer resolution via KLayout's `.lyp` fails.
+pub fn build_interface_only_scene(inputs: &InterfaceOnlyInputs<'_>) -> Result<Scene, String> {
+    let iface_scene = interface::build_interface_scene(&interface::InterfaceBuildOptions {
+        interface: inputs.physical_interface,
+        drawing_bindings: inputs.drawing_bindings,
+        report: inputs.interface_report,
+        occurrence_path: inputs.private_subcell.unwrap_or(""),
+        is_private_subcell: inputs.private_subcell.is_some(),
+        enclosing_wiring_check: inputs.enclosing_wiring_check,
+        title_fallback: inputs.title,
+        pdk_fallback: inputs.pdk_name,
+    });
+    let mut used_layers: BTreeSet<String> = BTreeSet::new();
+    for p in &iface_scene.ports {
+        for s in &p.sites {
+            if !s.layer.is_empty() {
+                used_layers.insert(s.layer.clone());
+            }
+        }
+    }
+    let palette = layers::resolve(&used_layers, inputs.pdk_layers, inputs.layer_properties)?;
+
+    let (cell_box, extent) = if let Some(out) = iface_scene.outline {
+        let pad_x = ((out[2] - out[0]) * 0.05).max(120.0);
+        let pad_y = ((out[3] - out[1]) * 0.05).max(120.0);
+        (
+            out,
+            [
+                out[0] - pad_x,
+                out[1] - pad_y,
+                out[2] + pad_x,
+                out[3] + pad_y,
+            ],
+        )
+    } else {
+        // Failed-drawing declaration-only fallback: do not invent geometry.
+        ([0.0; 4], [0.0; 4])
+    };
+
+    let top_cell = iface_scene.top_cell.clone();
+    Ok(Scene {
+        title: if inputs.title.is_empty() {
+            iface_scene.target_label.clone()
+        } else {
+            inputs.title.to_owned()
+        },
+        pdk: if inputs.pdk_name.is_empty() {
+            iface_scene.pdk.clone()
+        } else {
+            inputs.pdk_name.to_owned()
+        },
+        top_cell,
+        has_interface: true,
+        has_logical: false,
+        has_proportional: false,
+        has_finished_mask: false,
+        unit_um_per_nm: 1e-3,
+        l_extent: extent,
+        p_extent: extent,
+        cell_l: cell_box,
+        cell_p: cell_box,
+        palette,
+        interface: Some(iface_scene),
+        child_boundaries: Vec::new(),
+        frames: Vec::new(),
+        row_groups: Vec::new(),
+        axes: Vec::new(),
+        col_headers: Vec::new(),
+        track_headers: Vec::new(),
+        row_headers: Vec::new(),
+        gap_labels: Vec::new(),
+        vias: Vec::new(),
+        morph_rects: Vec::new(),
+        l_polys: Vec::new(),
+        p_polys: Vec::new(),
+        l_merged: Vec::new(),
+        p_merged: Vec::new(),
+        mask_polys: Vec::new(),
+        devices: Vec::new(),
+        nets: Vec::new(),
+        ports: Vec::new(),
+        port_groups: Vec::new(),
+        instances: Vec::new(),
+        statements: Vec::new(),
+        entities: Vec::new(),
+        labels: Vec::new(),
+        limits: Vec::new(),
+        stats: SummaryStats::default(),
     })
 }
 
