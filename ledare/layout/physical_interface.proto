@@ -438,6 +438,14 @@ message FinishingProvenance {
   uint32 shape_index = 6;
   string owner_id = 7;
   string reason = 8;
+  // Originating cell-0 shape index that this finishing strip, pad extension,
+  // notch fill, or gate end cap widened, enclosed, filled, or capped (shifted
+  // across subcell flattening). Absent only when the originating conductor or
+  // cut resides inside a placed child block outside cell 0's `Geometry.shapes`.
+  optional uint32 origin_shape_index = 9;
+  // Originating `RunContribution.contribution_id` of `origin_shape_index`
+  // (namespaced across subcell flattening), when available.
+  string origin_contribution_id = 10;
 }
 
 message SiteBacking {
