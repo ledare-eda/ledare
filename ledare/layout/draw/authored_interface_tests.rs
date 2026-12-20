@@ -967,3 +967,70 @@ fn whole_rail_publication_excludes_unselected_same_run_segments_and_preserves_bo
          boundary cap to x=4000"
     );
 }
+
+#[test]
+fn deep_acyclic_local_landmark_alias_chain_evaluates_without_stack_overflow() {
+    let module = module_with_ports(&["vdd"]);
+    let outline = Rect::new(0, 0, 4000, 400);
+    let graph = Graph {
+        segments: vec![seg_decl("vdd_wire", "m1", Direction::RIGHT)],
+        ..Default::default()
+    };
+    let drawn = Drawn {
+        shapes: vec![drawn_shape("vdd_wire", "m1", "vdd", 0, 0, 4000, 400)],
+        runs: vec![Run {
+            name: "vdd_wire".into(),
+            segments: vec!["vdd_wire".into()],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let rows = Rows::default();
+    const DEPTH: usize = 40_000;
+    let mut landmarks = Vec::with_capacity(DEPTH + 1);
+    for i in 0..DEPTH {
+        landmarks.push(AuthoredLandmark {
+            name: format!("L{i}"),
+            line: MessageField::some(AuthoredLine {
+                label: format!("L{i}"),
+                axis: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                kind: Some(authored_line::Kind::LocalLandmark(format!("L{}", i + 1))),
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+    }
+    landmarks.push(AuthoredLandmark {
+        name: format!("L{DEPTH}"),
+        line: MessageField::some(AuthoredLine {
+            label: format!("L{DEPTH}"),
+            axis: EnumValue::from(Axis::AXIS_HORIZONTAL),
+            kind: Some(authored_line::Kind::Single(Box::new(seg_source(
+                "vdd_wire",
+                Axis::AXIS_HORIZONTAL,
+            )))),
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    let authored = AuthoredInterface {
+        explicit_interface: true,
+        ports: vec![AuthoredPort {
+            name: "vdd".into(),
+            sites: vec![AuthoredSite {
+                leaves: vec![seg_leaf("vdd_wire", &["vdd_wire"], Axis::AXIS_HORIZONTAL)],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        landmarks,
+        ..Default::default()
+    };
+    let emitted = check_and_emit_inner(&authored, &module, &graph, &drawn, &rows, outline)
+        .expect("40,000-deep acyclic landmark chain must evaluate iteratively")
+        .expect("physical interface");
+    assert_eq!(emitted.landmarks.len(), DEPTH + 1);
+    assert_eq!(emitted.landmarks[0].name, "L0");
+    assert_eq!(emitted.landmarks[0].coordinate_quarter_nm, 200 * 4);
+    assert_eq!(emitted.landmarks[DEPTH].coordinate_quarter_nm, 200 * 4);
+}

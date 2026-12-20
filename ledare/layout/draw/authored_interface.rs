@@ -677,61 +677,83 @@ impl<'a> EvalContext<'a> {
         resolved: &mut HashMap<String, (Axis, i128)>,
         visiting: &mut BTreeSet<String>,
     ) -> Result<(Axis, i128), String> {
-        let label = if line.label.is_empty() {
+        let mut cur = line;
+        let mut chain: Vec<&str> = Vec::new();
+        while let Some(authored_line::Kind::LocalLandmark(name)) = &cur.kind {
+            if let Some(&val) = resolved.get(name.as_str()) {
+                for alias in chain {
+                    visiting.remove(alias);
+                    resolved.insert(alias.to_string(), val);
+                }
+                return Ok(val);
+            }
+            if !visiting.insert(name.clone()) {
+                for alias in chain {
+                    visiting.remove(alias);
+                }
+                return Err(format!("cyclic landmark reference involving {name:?}"));
+            }
+            chain.push(name.as_str());
+            let Some(&def) = landmark_defs.get(name.as_str()) else {
+                for alias in chain {
+                    visiting.remove(alias);
+                }
+                return Err(format!("unknown local landmark {name:?}"));
+            };
+            cur = def;
+        }
+        let label = if cur.label.is_empty() {
             "line"
         } else {
-            line.label.as_str()
+            cur.label.as_str()
         };
-        let hint = line.axis.as_known().unwrap_or(Axis::AXIS_UNSPECIFIED);
-        match &line.kind {
-            Some(authored_line::Kind::LocalLandmark(name)) => {
-                if let Some(&val) = resolved.get(name.as_str()) {
-                    return Ok(val);
+        let hint = cur.axis.as_known().unwrap_or(Axis::AXIS_UNSPECIFIED);
+        let result = (|| -> Result<(Axis, i128), String> {
+            match &cur.kind {
+                Some(authored_line::Kind::LocalLandmark(_)) => {
+                    unreachable!("local landmarks resolved iteratively above")
                 }
-                if !visiting.insert(name.clone()) {
-                    return Err(format!("cyclic landmark reference involving {name:?}"));
+                Some(authored_line::Kind::Single(src)) => self.eval_line_source(src),
+                Some(authored_line::Kind::Midpoint(mp)) => {
+                    let first = mp
+                        .first
+                        .as_option()
+                        .ok_or_else(|| format!("{label}: missing first midpoint source"))?;
+                    let second = mp
+                        .second
+                        .as_option()
+                        .ok_or_else(|| format!("{label}: missing second midpoint source"))?;
+                    let (a1, q1) = self.eval_line_source(first)?;
+                    let (a2, q2) = self.eval_line_source(second)?;
+                    if a1 != a2 {
+                        return Err(format!(
+                            "{label}: midpoint combines perpendicular lines ({a1:?} and {a2:?})"
+                        ));
+                    }
+                    let sum = q1
+                        .checked_add(q2)
+                        .ok_or_else(|| format!("{label}: quarter-nm midpoint overflow"))?;
+                    if sum % 2 != 0 {
+                        return Err(format!(
+                            "{label}: midpoint of {} and {} is not representable in exact \
+                             quarter-nm",
+                            format_quarter_nm(q1),
+                            format_quarter_nm(q2)
+                        ));
+                    }
+                    Ok((a1, sum / 2))
                 }
-                let def = landmark_defs
-                    .get(name.as_str())
-                    .copied()
-                    .ok_or_else(|| format!("unknown local landmark {name:?}"))?;
-                let val = self.eval_line(def, landmark_defs, resolved, visiting)?;
-                visiting.remove(name.as_str());
-                resolved.insert(name.clone(), val);
-                Ok(val)
+                Some(authored_line::Kind::Mirror(mirror)) => self.eval_mirror(hint, mirror),
+                None => Err(format!("{label}: missing authored line definition")),
             }
-            Some(authored_line::Kind::Single(src)) => self.eval_line_source(src),
-            Some(authored_line::Kind::Midpoint(mp)) => {
-                let first = mp
-                    .first
-                    .as_option()
-                    .ok_or_else(|| format!("{label}: missing first midpoint source"))?;
-                let second = mp
-                    .second
-                    .as_option()
-                    .ok_or_else(|| format!("{label}: missing second midpoint source"))?;
-                let (a1, q1) = self.eval_line_source(first)?;
-                let (a2, q2) = self.eval_line_source(second)?;
-                if a1 != a2 {
-                    return Err(format!(
-                        "{label}: midpoint combines perpendicular lines ({a1:?} and {a2:?})"
-                    ));
-                }
-                let sum = q1
-                    .checked_add(q2)
-                    .ok_or_else(|| format!("{label}: quarter-nm midpoint overflow"))?;
-                if sum % 2 != 0 {
-                    return Err(format!(
-                        "{label}: midpoint of {} and {} is not representable in exact quarter-nm",
-                        format_quarter_nm(q1),
-                        format_quarter_nm(q2)
-                    ));
-                }
-                Ok((a1, sum / 2))
+        })();
+        for alias in chain {
+            visiting.remove(alias);
+            if let Ok(val) = result {
+                resolved.insert(alias.to_string(), val);
             }
-            Some(authored_line::Kind::Mirror(mirror)) => self.eval_mirror(hint, mirror),
-            None => Err(format!("{label}: missing authored line definition")),
         }
+        result
     }
 
     fn assemble_site(

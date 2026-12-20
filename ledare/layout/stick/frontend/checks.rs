@@ -3186,11 +3186,13 @@ impl<'a> Checker<'a> {
                             placed.insert(column);
                             let has_site_filter =
                                 over.pins.as_ref().is_some_and(PinFilter::uses_sites)
-                                    || found.iter().any(|&(of, net, gate, pins)| {
-                                        !gate
-                                            && of == over.of
-                                            && net == over.net
-                                            && pins.is_some_and(PinFilter::uses_sites)
+                                    || items.iter().any(|(_, _, other)| {
+                                        other.iter().any(|&(of, net, gate, pins)| {
+                                            !gate
+                                                && of == over.of
+                                                && net == over.net
+                                                && pins.is_some_and(PinFilter::uses_sites)
+                                        })
                                     });
                             let has_filter = over.pins.is_some()
                                 || found.iter().any(|&(of, net, gate, pins)| {

@@ -12169,7 +12169,7 @@ fn unfiltered_over_accepts_full_site_filtered_brackets_and_refuses_incomplete_si
     let messages = |found: Vec<stick_frontend::Diagnostic>| -> Vec<String> {
         found.into_iter().map(|d| d.message).collect()
     };
-    let run_case = |join_expr: &str| {
+    let run_case = |strap_items: &str| {
         let doc = format!(
             r#"layout(
     frames = [
@@ -12188,7 +12188,7 @@ fn unfiltered_over_accepts_full_site_filtered_brackets_and_refuses_incomplete_si
                 stage := cells("XS"),
             ],
             straps = [
-                strap("vss", [{join_expr}, vss_col], layer = "m4"),
+                strap("vss", {strap_items}, layer = "m4"),
             ],
         ),
     ],
@@ -12237,7 +12237,7 @@ fn unfiltered_over_accepts_full_site_filtered_brackets_and_refuses_incomplete_si
         for (site_key, x0, x1, optional_site) in [
             ("left", -1200i64, -800i64, false),
             ("right", 800i64, 1200i64, false),
-            ("bus", -200i64, 200i64, true),
+            ("bus", 1600i64, 2000i64, true),
         ] {
             let mut c = base.clone();
             c.name = format!("stage.XS.s.{site_key}");
@@ -12273,15 +12273,26 @@ fn unfiltered_over_accepts_full_site_filtered_brackets_and_refuses_incomplete_si
     };
 
     // Selecting both default sites via `only_sites` satisfies unfiltered `over`.
-    run_case(r#"contacts(stage, "vss", only_sites = ["left", "right"])"#)
+    run_case(r#"[contacts(stage, "vss", only_sites = ["left", "right"]), vss_col]"#)
         .unwrap_or_else(|e| panic!("only_sites covering all default sites must pass: {e:?}"));
 
     // Dropping one default site via keyed `without` must be refused by unfiltered `over`.
-    let errs = run_case(r#"contacts(stage, "vss", without = [site("XS.s", "right")])"#)
+    let errs = run_case(r#"[contacts(stage, "vss", without = [site("XS.s", "right")]), vss_col]"#)
         .expect_err("dropping a default site from brackets under unfiltered over must fail");
     assert!(
         errs.iter()
             .any(|e| e.contains("stage.XS.s.right") && e.contains("don't take")),
         "expected refusal naming missing stage.XS.s.right, got: {errs:?}"
     );
+
+    // An optional-site join outside the brackets on the same run must not cause
+    // frontend checks to reject an unfiltered `over` whose default sites are all
+    // inside the brackets.
+    run_case(r#"[contacts(stage, "vss"), vss_col], contacts(stage, "vss", only_sites = ["bus"])"#)
+        .unwrap_or_else(|e| {
+            panic!(
+                "unfiltered default contacts inside brackets + optional site outside must pass: \
+                 {e:?}"
+            )
+        });
 }
