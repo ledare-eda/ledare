@@ -26,6 +26,16 @@ _FORBIDDEN_INPUT_PARTS = (
     ".spec",
 )
 
+def _is_subcell_level_action(action):
+    if action.mnemonic.startswith("LedareSubcellsLevel"):
+        return True
+    if action.mnemonic == "StarlarkMapActionTemplate":
+        return any([
+            "_level_" in f.basename and f.basename.endswith("_bindings")
+            for f in action.outputs.to_list()
+        ])
+    return False
+
 def _physical_interface_actions_test_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
@@ -183,8 +193,27 @@ def _physical_interface_actions_test_impl(ctx):
                 asserts.equals(env, 1, len(val_matched), "validate passes 5-part child %s" % child_spec)
 
     # Zero action on block_layout may read matching judgment, bench, simulation,
-    # LVS, extraction, or sign-off artifacts.
+    # LVS, extraction, or sign-off artifacts. Neither `LedareSubcellsLevel*` nor
+    # `LedareLayout` may read any subcell `bindings` directory or accept
+    # `--subcell-bindings` / `--callee-bindings`.
     for action in actions:
+        if action.mnemonic == "LedareLayout" or _is_subcell_level_action(action):
+            for inp in action.inputs.to_list():
+                asserts.false(
+                    env,
+                    inp.basename.endswith("_bindings") or "_bindings/" in inp.short_path,
+                    "%s action %s must not depend on subcell bindings (%s)" % (
+                        target.label,
+                        action.mnemonic,
+                        inp.short_path,
+                    ),
+                )
+            for arg in action.argv or []:
+                asserts.false(
+                    env,
+                    arg.startswith("--subcell-bindings=") or arg.startswith("--callee-bindings="),
+                    "%s action %s must not pass %s" % (target.label, action.mnemonic, arg),
+                )
         for inp in action.inputs.to_list():
             sp = inp.short_path
             for forbidden in _FORBIDDEN_INPUT_PARTS:
@@ -321,4 +350,125 @@ def _layout_view_independent_of_validation_test_impl(ctx):
 
 layout_view_independent_of_validation_test = analysistest.make(
     _layout_view_independent_of_validation_test_impl,
+)
+
+def _subcell_bindings_caching_test_impl(ctx):
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    layout = target[LedareLayoutInfo]
+    actions = analysistest.target_actions(env)
+
+    layout_actions = [a for a in actions if a.mnemonic == "LedareLayout"]
+    merge_actions = [a for a in actions if a.mnemonic == "LedareMergeDrawingBindings"]
+
+    asserts.equals(env, 1, len(layout_actions), "%s has one LedareLayout action" % target.label)
+    asserts.equals(env, 1, len(merge_actions), "%s has one LedareMergeDrawingBindings action" % target.label)
+
+    # Zero actions other than `LedareMergeDrawingBindings` (including
+    # `LedareLayout`, rows/expansion/script steps, and any exposed
+    # `LedareSubcellsLevel*` actions; `ctx.actions.map_directory` templates are
+    # verified end-to-end via recorded `drawing_lines`) may read any subcell
+    # `bindings` directory or pass `--subcell-bindings` / `--callee-bindings`.
+    for action in actions:
+        if action.mnemonic == "LedareMergeDrawingBindings":
+            continue
+        for inp in action.inputs.to_list():
+            asserts.false(
+                env,
+                inp.basename.endswith("_bindings") or "_bindings/" in inp.short_path,
+                "%s action %s must not take subcell bindings input %s" % (
+                    target.label,
+                    action.mnemonic,
+                    inp.short_path,
+                ),
+            )
+        for arg in action.argv or []:
+            asserts.false(
+                env,
+                arg.startswith("--subcell-bindings=") or arg.startswith("--callee-bindings="),
+                "%s action %s must not pass %s" % (target.label, action.mnemonic, arg),
+            )
+
+    local_bindings_sp = None
+    if len(layout_actions) == 1:
+        draw_action = layout_actions[0]
+        draw_inputs = [f.short_path for f in draw_action.inputs.to_list()]
+        asserts.true(
+            env,
+            any([sp.endswith("_level_1_cells") for sp in draw_inputs]),
+            "LedareLayout reads level_1_cells",
+        )
+        local_outs = [
+            f.short_path
+            for f in draw_action.outputs.to_list()
+            if f.basename.endswith("_local_drawing_bindings.binpb")
+        ]
+        asserts.equals(
+            env,
+            1,
+            len(local_outs),
+            "LedareLayout writes local_drawing_bindings.binpb separately from merged drawing_bindings",
+        )
+        if len(local_outs) == 1:
+            local_bindings_sp = local_outs[0]
+            asserts.false(
+                env,
+                local_bindings_sp == layout.drawing_bindings.short_path,
+                "LedareLayout must not write merged layout.drawing_bindings directly",
+            )
+
+    # `LedareMergeDrawingBindings` merges all levels' `bindings` directories
+    # (in level order `level_1`..`level_N`) into `layout.drawing_bindings`.
+    if len(merge_actions) == 1:
+        merge = merge_actions[0]
+        asserts.equals(
+            env,
+            [layout.drawing_bindings.short_path],
+            [f.short_path for f in merge.outputs.to_list()],
+            "LedareMergeDrawingBindings writes layout.drawing_bindings",
+        )
+        merge_inputs = [f.short_path for f in merge.inputs.to_list()]
+        asserts.true(
+            env,
+            layout.cells.short_path in merge_inputs,
+            "LedareMergeDrawingBindings reads layout.cells",
+        )
+        if local_bindings_sp != None:
+            asserts.true(
+                env,
+                local_bindings_sp in merge_inputs,
+                "LedareMergeDrawingBindings reads local_drawing_bindings",
+            )
+        dir_flags = [a for a in merge.argv if a.startswith("--subcell-bindings-dir=")]
+        asserts.equals(
+            env,
+            ctx.attr.expected_levels,
+            len(dir_flags),
+            "LedareMergeDrawingBindings passes --subcell-bindings-dir for every level",
+        )
+        for level in range(1, ctx.attr.expected_levels + 1):
+            suffix = "_level_%d_bindings" % level
+            asserts.true(
+                env,
+                any([sp.endswith(suffix) for sp in merge_inputs]),
+                "LedareMergeDrawingBindings takes %s as input" % suffix,
+            )
+            if level <= len(dir_flags):
+                asserts.true(
+                    env,
+                    dir_flags[level - 1].endswith(suffix),
+                    "LedareMergeDrawingBindings passes %s at position %d (got %s)" % (
+                        suffix,
+                        level,
+                        dir_flags[level - 1],
+                    ),
+                )
+
+    return analysistest.end(env)
+
+subcell_bindings_caching_test = analysistest.make(
+    _subcell_bindings_caching_test_impl,
+    attrs = {
+        "expected_levels": attr.int(mandatory = True),
+    },
 )

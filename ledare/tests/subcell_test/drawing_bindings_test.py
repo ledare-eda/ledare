@@ -77,6 +77,52 @@ class SubcellDrawingBindingsTest(unittest.TestCase):
             any("/" in h.scope for h in db.source_handles),
             "expected multi-level subcell source handles",
         )
+        self.assertFalse(db.flattened_subcells)
+
+        # Verify every expanded subcell level `draw` command line (level 1
+        # `both`, level 2 `held` and `ringed`) and the top block `draw` line
+        # never take `--subcell-bindings` / `--callee-bindings` or read any
+        # subcell `*_bindings` directory.
+        found = runfiles.Create()
+        assert found is not None
+        manifest_path = found.Rlocation(os.environ["CUT_NESTED_DRAWING_LINES"])
+        assert manifest_path is not None
+        recorded: dict[str, list[str]] = {}
+        for entry in Path(manifest_path).read_text().splitlines():
+            kind, _, rest = entry.partition(" ")
+            if kind == "line":
+                p = found.Rlocation(rest)
+                assert p is not None
+                recorded["block"] = Path(p).read_text().splitlines()
+            elif kind == "level":
+                level_num, _, place = rest.partition(" ")
+                p = found.Rlocation(place)
+                assert p is not None
+                for draw_line in sorted(Path(p).glob("*/draw_line.txt")):
+                    recorded[f"level_{level_num}/{draw_line.parent.name}"] = (
+                        draw_line.read_text().splitlines()
+                    )
+        self.assertEqual(
+            sorted(recorded.keys()),
+            ["block", "level_1/both", "level_2/held", "level_2/ringed"],
+        )
+        for label, argv in recorded.items():
+            for word in argv:
+                self.assertFalse(
+                    word.startswith("--subcell-bindings=")
+                    or word.startswith("--callee-bindings="),
+                    f"{label} draw line must not take {word}",
+                )
+                if not word.startswith("--drawing-bindings="):
+                    self.assertNotIn(
+                        "_bindings/",
+                        word,
+                        f"{label} draw line must not read subcell bindings: {word}",
+                    )
+                    self.assertFalse(
+                        word.endswith("_bindings"),
+                        f"{label} draw line must not read subcell bindings dir: {word}",
+                    )
 
     def test_turned_stick_subcells_transform_rects_and_preserve_integrity(self) -> None:
         db_bytes = _read_rlocation("CUT_TURNED_BINDINGS")

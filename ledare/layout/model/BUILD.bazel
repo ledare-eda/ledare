@@ -267,6 +267,7 @@ rust_test(
 rust_library(
     name = "physical_interface_rust",
     srcs = [
+        "drawing_bindings.rs",
         "physical_interface.rs",
         "physical_interface_region.rs",
         "physical_interface_tests.rs",

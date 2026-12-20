@@ -308,6 +308,23 @@ message DrawingBindings {
   // Site-to-backing-pin and extraction-point associations keeping overlapping
   // contributions distinct even at identical coordinates.
   repeated SiteBacking site_backings = 10;
+  // Pure geometry metadata for subcells flattened during drawing so subcell
+  // provenance can be merged after drawing without coupling ancestor draw
+  // actions to subcell `DrawingBindings`. Must be empty in merged/validated
+  // `DrawingBindings`.
+  repeated FlattenedSubcell flattened_subcells = 11;
+}
+
+message FlattenedSubcell {
+  string instance = 1;
+  string subcell_name = 2;
+  int64 x = 3;
+  int64 y = 4;
+  int32 rotation = 5;
+  bool mirror = 6;
+  uint32 shape_offset = 7;
+  uint32 shape_count = 8;
+  repeated string block_instances = 9;
 }
 
 message SourceHandle {
@@ -389,6 +406,9 @@ message ForwardedCopy {
   string layer = 7;
   Rect rect = 8;
   uint32 pin_index = 9;
+  // Exact canonical region of the forwarded site slice in parent coordinates
+  // (`rect` holds its tight bounding box).
+  CanonicalRegion region = 10;
 }
 
 enum FinishingKind {
@@ -416,6 +436,11 @@ message SiteBacking {
   repeated uint32 shape_indices = 4;
   repeated string contribution_ids = 5;
   repeated ExtractionPoint extraction_points = 6;
+  // Exact canonical region of the backed site in local coordinates.
+  CanonicalRegion region = 7;
+  // Conductor layer of the backed site when all backing slices share one
+  // layer, or empty otherwise.
+  string layer = 8;
 }
 
 message ExtractionPoint {

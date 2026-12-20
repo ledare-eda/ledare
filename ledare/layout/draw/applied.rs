@@ -16,7 +16,9 @@ use buffa::Message;
 use cell_rust_proto::ledare::{Geometry, Pin, Shape, cell, shape::Source};
 use circuit_rust_proto::ledare::{Module, module, port};
 use draw_inputs::{Failure, Inputs, os_unread, raised};
-use draw_rows::provenance::{ForwardedSite, midpoint_extraction_point, transform_extraction_point};
+use draw_rows::provenance::{
+    ForwardedSite, midpoint_extraction_point, region_extraction_point, transform_extraction_point,
+};
 use draw_rows::{Drawing, Object};
 use draw_state::Record;
 use draw_state::apply::{Apply, CellWrites};
@@ -813,6 +815,11 @@ fn cells(
         for (instance, child_port, shape, scope) in passed {
             let drawer = drawer(&scopes, &instance, &scope);
             let pin_rect = cell_tree::rect(shape.rect.as_option());
+            let is_subcell = scopes.contains_key(&instance)
+                || inputs
+                    .subcells
+                    .iter()
+                    .any(|s| s.part.as_option().is_some_and(|p| p.name == instance));
             let forwarded_sites = forwarded_child_sites(
                 drawing,
                 inputs,
@@ -821,6 +828,7 @@ fn cells(
                 &child_port,
                 &shape.layer,
                 &pin_rect,
+                is_subcell,
             );
             pass_pin(
                 drawing,
@@ -851,14 +859,19 @@ fn cells(
 /// Resolves all child site attributions and transformed extraction points for a
 /// forwarded child or subcell pin.
 ///
-/// When `instance` is a checked child with named sites on `(child_port, layer)`
-/// whose open interiors intersect `pin_rect` in child-local coordinates, every
-/// matching site is emitted with its clipped intersection rectangle and
-/// transformed extraction point, sorted deterministically by
-/// `(child_site_key, rect)` so attribution never depends on child site
-/// declaration order. Otherwise a single unnamed attribution is returned with
-/// extraction points transformed from `subcell_bindings` (when available) or
-/// from the child-local pin midpoint via [`transform_extraction_point`].
+/// When `is_subcell` is true, returns a placeholder `ForwardedSite` covering
+/// `pin_rect` with no premature extraction-point override; subcell provenance
+/// merging expands it against the subcell's resolved `SiteBacking`s without
+/// coupling ancestor `draw` actions to subcell `DrawingBindings`.
+///
+/// When `instance` is a checked schematic child with sites on
+/// `(child_port, layer)` whose exact intersection with `pin_rect` in
+/// child-local coordinates is non-empty, every matching site is emitted with
+/// its exact clipped canonical `Region` (preserving L/U and other
+/// nonrectangular shapes), bounding box, and transformed interior extraction
+/// point, sorted deterministically by `(child_site_key, rect)` independent of
+/// declaration order.
+#[allow(clippy::too_many_arguments)]
 fn forwarded_child_sites(
     drawing: &Drawing,
     inputs: &Inputs,
@@ -867,14 +880,19 @@ fn forwarded_child_sites(
     child_port: &str,
     layer: &str,
     pin_rect: &Rect,
+    is_subcell: bool,
 ) -> Vec<ForwardedSite> {
     let fallback_unnamed = |eps: Vec<physical_interface_rust_proto::ledare::ExtractionPoint>| {
         vec![ForwardedSite {
             child_site_key: String::new(),
             rect: *pin_rect,
+            region: physical_interface::Region::from_rects([*pin_rect]).ok(),
             extraction_points: eps,
         }]
     };
+    if is_subcell {
+        return fallback_unnamed(Vec::new());
+    }
     let Some(placement) = drawing.cell.placements.iter().find(|p| p.name == instance) else {
         return fallback_unnamed(Vec::new());
     };
@@ -906,12 +924,10 @@ fn forwarded_child_sites(
         &inputs.children,
     ) && let Some(iface) = inputs.children.child(at).interface()
         && let Some(port_iface) = iface.ports.iter().find(|p| p.name == child_port)
-        && !port_iface.single_unnamed_site
-        && let Ok(local_region) = physical_interface::Region::from_rects([local_rect])
     {
         let mut matched: Vec<ForwardedSite> = Vec::new();
         for site in &port_iface.sites {
-            if site.key.is_empty() || site.layer != layer {
+            if site.layer != layer {
                 continue;
             }
             let Some(site_proto) = site.region.as_option() else {
@@ -921,35 +937,24 @@ fn forwarded_child_sites(
             else {
                 continue;
             };
-            if !site_region.overlaps_interior(&local_region) {
+            let local_clipped_region = site_region.intersect_rect(&local_rect);
+            if local_clipped_region.is_empty() {
                 continue;
             }
-            let local_clipped = if site_region.contains_region(&local_region) {
-                local_rect
-            } else {
-                let Some(bounds) =
-                    Rect::bounding(site_region.rects().into_iter().filter_map(|r| {
-                        let x0 = r.x0.max(local_rect.x0);
-                        let y0 = r.y0.max(local_rect.y0);
-                        let x1 = r.x1.min(local_rect.x1);
-                        let y1 = r.y1.min(local_rect.y1);
-                        (x0 < x1 && y0 < y1).then_some(Rect::new(x0, y0, x1, y1))
-                    }))
-                else {
-                    continue;
-                };
-                bounds
-            };
-            let Some(parent_clipped) = tf.checked_rect(&local_clipped) else {
+            let Ok(parent_region) = local_clipped_region.transform(&tf) else {
                 continue;
             };
-            let local_ep = midpoint_extraction_point(layer, &local_clipped);
-            let extraction_points = transform_extraction_point(&tf, &local_ep)
+            let Some(parent_bounds) = parent_region.bounds() else {
+                continue;
+            };
+            let extraction_points = region_extraction_point(layer, &local_clipped_region)
+                .and_then(|local_ep| transform_extraction_point(&tf, &local_ep))
                 .into_iter()
                 .collect();
             matched.push(ForwardedSite {
                 child_site_key: site.key.clone(),
-                rect: parent_clipped,
+                rect: parent_bounds,
+                region: Some(parent_region),
                 extraction_points,
             });
         }
@@ -964,43 +969,12 @@ fn forwarded_child_sites(
         }
     }
 
-    // Unnamed child site or subcell forward: preserve transformed extraction
-    // points from subcell `DrawingBindings` when present, otherwise transform
-    // the child-local pin midpoint into parent coordinates.
-    let mut transformed_eps = Vec::new();
-    if let Some(sub_bindings) = drawing.provenance.subcell_bindings.get(instance) {
-        let mut seen = HashSet::new();
-        for sb in &sub_bindings.site_backings {
-            if sb.port != child_port {
-                continue;
-            }
-            for ep in &sb.extraction_points {
-                if ep.layer == layer
-                    && local_rect.x0 <= ep.x_nm
-                    && ep.x_nm <= local_rect.x1
-                    && local_rect.y0 <= ep.y_nm
-                    && ep.y_nm <= local_rect.y1
-                    && let Some(moved) = transform_extraction_point(&tf, ep)
-                {
-                    let key = (
-                        moved.layer.clone(),
-                        moved.x_nm,
-                        moved.y_nm,
-                        moved.weight.to_bits(),
-                    );
-                    if seen.insert(key) {
-                        transformed_eps.push(moved);
-                    }
-                }
-            }
-        }
-    }
-    if transformed_eps.is_empty() {
-        let local_ep = midpoint_extraction_point(layer, &local_rect);
-        if let Some(moved) = transform_extraction_point(&tf, &local_ep) {
-            transformed_eps.push(moved);
-        }
-    }
+    // Unchecked direct child: transform the child-local pin midpoint into
+    // parent coordinates so 1 nm parity is preserved under rotation/mirror.
+    let local_ep = midpoint_extraction_point(layer, &local_rect);
+    let transformed_eps = transform_extraction_point(&tf, &local_ep)
+        .into_iter()
+        .collect();
     fallback_unnamed(transformed_eps)
 }
 

@@ -56,6 +56,7 @@ LAYOUT_MNEMONICS = [
     "LedareLayoutEdit",
     "LedareLayoutView",
     "LedareLvs",
+    "LedareMergeDrawingBindings",
     "LedareNarrowPolyReport",
     "LedarePhysicalInterfaceEmit",
     "LedarePhysicalInterfaceValidate",

@@ -372,26 +372,6 @@ def _cells_of(directory):
             found[name] = file
     return found
 
-def _bindings_of(directory):
-    """The `drawing_bindings.binpb` emitted by each subcell in `directory`, by def name.
-
-    Args:
-      directory: The template's input directory, or None for the level
-        below the deepest, which draws nothing.
-
-    Returns:
-      A dict from each def's name to its `drawing_bindings.binpb` File.
-    """
-    if directory == None:
-        return {}
-    found = {}
-    lead = directory.directory.path + "/"
-    for file in directory.children:
-        name, _, rest = file.path[len(lead):].partition("/")
-        if rest == "drawing_bindings.binpb":
-            found[name] = file
-    return found
-
 def _subcells_level(template_ctx, *, input_directories, output_directories, tools, additional_inputs, additional_params):
     """The chain of each subcell of a level, a `map_directory` template's.
 
@@ -443,11 +423,10 @@ def _subcells_level(template_ctx, *, input_directories, output_directories, tool
     chain = json.decode(additional_params["chain"])
     below = _subcells_of(input_directories["subcells"], level + 1)
     below_cells = _cells_of(input_directories.get("below"))
-    below_bindings = _bindings_of(input_directories.get("below_bindings"))
     lines = []
     for name, files in sorted(_subcells_of(input_directories["subcells"], level).items()):
         callees = sorted([f.removeprefix("call.") for f in files if f.startswith("call.")])
-        missing = [c for c in callees if c not in below or c not in below_cells or c not in below_bindings]
+        missing = [c for c in callees if c not in below or c not in below_cells]
         if missing:
             # The front end and the plan write each callee at the level
             # below its caller's, and refuse a call deeper than the block's
@@ -460,7 +439,6 @@ def _subcells_level(template_ctx, *, input_directories, output_directories, tool
             callees = callees,
             parts = [below[c]["part.binpb"] for c in callees],
             cells = [below_cells[c] for c in callees],
-            bindings = [below_bindings[c] for c in callees],
         )
         if chain["script"]:
             drawn = _script_subcell(template_ctx, subcell, chain, output_directories, tools, additional_inputs)
@@ -490,10 +468,6 @@ def _called(subcell):
       The arguments.
     """
     return ["--callee=%s|%s" % (p.path, c.path) for p, c in zip(subcell.parts, subcell.cells)]
-
-def _called_bindings(subcell):
-    """A `--callee-bindings=<name>|<path>` for each subcell that `subcell` calls."""
-    return ["--callee-bindings=%s|%s" % (name, b.path) for name, b in zip(subcell.callees, subcell.bindings)]
 
 def _diagram_subcell(template_ctx, subcell, chain, output_directories, tools, additional_inputs):
     """The rows, the expansion and the drawing of a diagram's subcell.
@@ -571,7 +545,6 @@ def _diagram_subcell(template_ctx, subcell, chain, output_directories, tools, ad
     # changes no input of the block's.
     choices = template_ctx.declare_file(name + "/choices.txtpb", directory = output_directories["choices"])
     drawing_bindings = template_ctx.declare_file(name + "/drawing_bindings.binpb", directory = output_directories["bindings"])
-    called_bindings = _called_bindings(subcell)
     arguments = ["draw"] + draw_common + chain["children"] + [
         "--declarations=" + declarations.path,
         "--statements=" + statements.path,
@@ -581,10 +554,10 @@ def _diagram_subcell(template_ctx, subcell, chain, output_directories, tools, ad
         "--drawing=" + drawing.path,
         "--choices=" + choices.path,
         "--drawing-bindings=" + drawing_bindings.path,
-    ] + called + called_bindings
+    ] + called
     template_ctx.run(
         executable = tools["draw"],
-        inputs = depset([source, declarations, statements, rows, expanded, part] + parts + cells_of_callees + subcell.bindings, transitive = [variant, children]),
+        inputs = depset([source, declarations, statements, rows, expanded, part] + parts + cells_of_callees, transitive = [variant, children]),
         outputs = [cells, drawing, choices, drawing_bindings],
         arguments = arguments,
         progress_message = "Drawing the subcell %s of %%{label} from its stick diagram" % name,
@@ -676,7 +649,6 @@ def _script_subcell(template_ctx, subcell, chain, output_directories, tools, add
     cells = template_ctx.declare_file(name + "/cells.binpb", directory = output_directories["cells"])
     drawing = template_ctx.declare_file(name + "/drawing.binpb", directory = output_directories["drawings"])
     drawing_bindings = template_ctx.declare_file(name + "/drawing_bindings.binpb", directory = output_directories["bindings"])
-    called_bindings = _called_bindings(subcell)
     arguments = ["draw"] + chain["draw"] + chain["children"] + [
         "--part=" + part.path,
         "--declarations=" + declarations.path,
@@ -686,10 +658,10 @@ def _script_subcell(template_ctx, subcell, chain, output_directories, tools, add
         "--cells=" + cells.path,
         "--drawing=" + drawing.path,
         "--drawing-bindings=" + drawing_bindings.path,
-    ] + called + called_bindings
+    ] + called
     template_ctx.run(
         executable = tools["draw"],
-        inputs = depset([declarations, statements, rows, expanded, part] + subcell.parts + subcell.cells + subcell.bindings, transitive = [variant, children]),
+        inputs = depset([declarations, statements, rows, expanded, part] + subcell.parts + subcell.cells, transitive = [variant, children]),
         outputs = [cells, drawing, drawing_bindings],
         arguments = arguments,
         progress_message = "Drawing the subcell %s of %%{label} from its procedural layout" % name,
@@ -739,7 +711,6 @@ def _subcell_levels(ctx, prefix, depth, subcells, chain, tools, variant, cells):
         inputs = {"subcells": subcells}
         if levels:
             inputs["below"] = levels[0].cells
-            inputs["below_bindings"] = levels[0].bindings
         outputs = {"bindings": made.bindings, "cells": made.cells, "drawings": made.drawings, "lines": made.lines, "work": made.work}
         if made.choices:
             outputs["choices"] = made.choices
@@ -955,8 +926,10 @@ def _stick_actions(ctx, info, pdk, descriptor, made):
         mnemonic = "LedareStickExpand",
         progress_message = "Expanding the stick diagram of %{label} on its rows",
     )
+    local_drawing_bindings = (
+        ctx.actions.declare_file(prefix + "local_drawing_bindings.binpb") if levels else made.drawing_bindings
+    )
     arguments = ["draw"] + draw_common + placed + called + drawn_cells + [
-        "--subcell-bindings=" + levels[0].bindings.path,
         "--rows=" + rows.path,
         "--expanded=" + expanded.path,
         "--gds=" + made.gds.path,
@@ -967,21 +940,31 @@ def _stick_actions(ctx, info, pdk, descriptor, made):
         "--choices=" + choices.path,
         "--drawn=" + lowered_drawn.path,
         "--lowered-rows=" + lowered_rows.path,
-        "--drawing-bindings=" + made.drawing_bindings.path,
+        "--drawing-bindings=" + local_drawing_bindings.path,
     ] + child_cells
-    inputs = [source, declarations, statements, rows, expanded, parts, levels[0].cells, levels[0].bindings] + draw_variant + child_files
-    outputs = [made.gds, made.cells, made.drawing, made.drawn_circuit, ctx.outputs.circuit, choices, lowered_drawn, lowered_rows, made.drawing_bindings]
+    inputs = [source, declarations, statements, rows, expanded, parts, levels[0].cells] + draw_variant + child_files
+    outputs = [made.gds, made.cells, made.drawing, made.drawn_circuit, ctx.outputs.circuit, choices, lowered_drawn, lowered_rows, local_drawing_bindings]
     ctx.actions.run(
         executable = draw,
         arguments = arguments,
         # Every subcell's cells, so that every subcell's chain runs, as an
         # expanded action runs only where an output that is asked for needs
-        # it.
+        # it. Subcell `bindings` directories are intentionally excluded so
+        # comment/span edits inside subcells never invalidate ancestor draw
+        # solves.
         inputs = inputs,
         outputs = outputs,
         mnemonic = "LedareLayout",
         progress_message = "Drawing the layout of %{label} from its stick diagram",
     )
+    if levels:
+        _merge_drawing_bindings_action(
+            ctx,
+            made.cells,
+            local_drawing_bindings,
+            levels,
+            made.drawing_bindings,
+        )
     stick = [declarations, statements, source, subcells, parts, rows, expanded, text] + [
         directory
         for made in levels
@@ -1138,8 +1121,10 @@ def _script_actions(ctx, info, pdk, descriptor, made):
         mnemonic = "LedareScriptLayout",
         progress_message = "Evaluating the procedural layout of %{label}",
     )
+    local_drawing_bindings = (
+        ctx.actions.declare_file(prefix + "local_drawing_bindings.binpb") if levels else made.drawing_bindings
+    )
     arguments = ["draw"] + drawing + called + [
-        "--subcell-bindings=" + levels[0].bindings.path,
         "--declarations=" + declarations.path,
         "--statements=" + statements.path,
         "--rows=" + rows.path,
@@ -1151,21 +1136,31 @@ def _script_actions(ctx, info, pdk, descriptor, made):
         "--circuit=" + ctx.outputs.circuit.path,
         "--drawn=" + lowered_drawn.path,
         "--lowered-rows=" + lowered_rows.path,
-        "--drawing-bindings=" + made.drawing_bindings.path,
+        "--drawing-bindings=" + local_drawing_bindings.path,
     ] + child_cells
-    inputs = [declarations, statements, rows, expanded, parts, levels[0].cells, levels[0].bindings] + draw_variant + child_files
-    outputs = [made.gds, made.cells, made.drawing, made.drawn_circuit, ctx.outputs.circuit, lowered_drawn, lowered_rows, made.drawing_bindings]
+    inputs = [declarations, statements, rows, expanded, parts, levels[0].cells] + draw_variant + child_files
+    outputs = [made.gds, made.cells, made.drawing, made.drawn_circuit, ctx.outputs.circuit, lowered_drawn, lowered_rows, local_drawing_bindings]
     ctx.actions.run(
         executable = draw,
         arguments = arguments,
         # The script too, which it reads to place a conflict of the
         # lowering's at its lines, as a diagram's drawing reads the diagram;
         # and every subcell's cells, so that every subcell's chain runs.
+        # Subcell `bindings` directories are intentionally excluded so
+        # ancestor draw actions never depend on subcell `DrawingBindings`.
         inputs = inputs,
         outputs = outputs,
         mnemonic = "LedareLayout",
         progress_message = "Drawing the layout of %{label} from its procedural layout",
     )
+    if levels:
+        _merge_drawing_bindings_action(
+            ctx,
+            made.cells,
+            local_drawing_bindings,
+            levels,
+            made.drawing_bindings,
+        )
     files = [declarations, statements, rows, expanded, text, subcells, parts] + [
         directory
         for made in levels
@@ -1246,10 +1241,36 @@ def _drawing_lines(ctx, arguments, outputs, inputs, plan, levels):
     files = [line, manifest] + inputs + [
         directory
         for made in levels
-        for directory in (made.work, made.cells, made.drawings, made.bindings, made.choices, made.lines)
+        for directory in (made.work, made.cells, made.drawings, made.choices, made.lines)
         if directory != None
     ]
     return struct(manifest = manifest, files = files)
+
+def _merge_drawing_bindings_action(ctx, cells, local_bindings, levels, output):
+    """Merges flattened subcell `DrawingBindings` bottom-up outside `draw`.
+
+    Runs `physical_interface_tool merge-bindings` after `LedareLayout` and
+    every `LedareSubcellsLevel<k>` action, taking all levels' `bindings`
+    directories in level order (`level_1` .. `level_depth`). Because neither
+    ancestor `LedareSubcellsLevel*` actions nor `LedareLayout` read any
+    subcell `drawing_bindings.binpb`, source-span-only edits in a subcell
+    cannot invalidate ancestor CP-SAT draw solves.
+    """
+    tool = ctx.attr._physical_interface_tool[DefaultInfo].files_to_run
+    args = [
+        "merge-bindings",
+        "--cells=" + cells.path,
+        "--local-bindings=" + local_bindings.path,
+        "--output=" + output.path,
+    ] + ["--subcell-bindings-dir=" + level.bindings.path for level in levels]
+    ctx.actions.run(
+        executable = tool,
+        arguments = args,
+        inputs = [cells, local_bindings] + [level.bindings for level in levels],
+        outputs = [output],
+        mnemonic = "LedareMergeDrawingBindings",
+        progress_message = "Merging subcell drawing bindings of %{label}",
+    )
 
 def _require_layout_tool(ctx, pdk_info, kind):
     """Returns `pdk_info`'s layout tool of `kind`, failing at analysis if unset."""

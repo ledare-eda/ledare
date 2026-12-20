@@ -1,0 +1,79 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/layout/physical_interface.proto
+# proto-message: ledare.PhysicalInterface
+
+format_version: 1
+semantics_version: 1
+ports {
+  name: "inp"
+  single_unnamed_site: true
+  sites {
+    layer: "m3"
+    region {
+      slabs {
+        x0: -1740
+        x1: -1460
+        y_intervals { y0: 2995 y1: 3800 }
+      }
+    }
+  }
+}
+ports {
+  name: "inn"
+  single_unnamed_site: true
+  sites {
+    layer: "m3"
+    region {
+      slabs {
+        x0: 1460
+        x1: 1740
+        y_intervals { y0: 2995 y1: 3800 }
+      }
+    }
+  }
+}
+ports {
+  name: "outp"
+  single_unnamed_site: true
+  sites {
+    layer: "m3"
+    region {
+      slabs {
+        x0: 2260
+        x1: 2540
+        y_intervals { y0: -360 y1: 1335 }
+      }
+    }
+  }
+}
+ports {
+  name: "outn"
+  single_unnamed_site: false
+  sites {
+    key: "pin_1"
+    layer: "m3"
+    region {
+      slabs {
+        x0: -2540
+        x1: -2260
+        y_intervals { y0: -360 y1: 1335 }
+      }
+    }
+  }
+}
+ports {
+  name: "vss"
+  single_unnamed_site: true
+  sites {
+    layer: "m3"
+    region {
+      slabs {
+        x0: 3915
+        x1: 4195
+        y_intervals { y0: 40 y1: 3800 }
+      }
+    }
+  }
+}

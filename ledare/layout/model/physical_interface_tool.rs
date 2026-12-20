@@ -21,7 +21,7 @@
 //! subtree fingerprints.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use buffa::{EnumValue, Message, MessageField};
@@ -31,6 +31,7 @@ use cell_tree::Tree;
 use circuit_rust_proto::ledare::{Device, Module, Package, device, module, port};
 use declarations_rust_proto::ledare::procedural::SchematicBindings;
 use geometry::{Rect, Transform};
+use physical_interface::drawing_bindings::merge_drawing_bindings_from_dirs;
 use physical_interface::{
     FORMAT_VERSION, PlacedChildInstances, Region, SEMANTICS_VERSION, canonical_bytes,
     clear_unknown_fields_interface, expected_identity_of, interface_digest, normalize,
@@ -3124,15 +3125,79 @@ fn run_validate(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+fn run_merge_bindings(args: &[String]) -> Result<(), String> {
+    let mut flags: BTreeMap<String, String> = BTreeMap::new();
+    let mut subcell_dirs: Vec<PathBuf> = Vec::new();
+
+    for arg in args {
+        let Some((flag, value)) = arg.split_once('=') else {
+            return Err(format!("{arg}: expected --flag=value"));
+        };
+        if flag == "--subcell-bindings-dir" {
+            subcell_dirs.push(PathBuf::from(value));
+            continue;
+        }
+        match flag {
+            "--cells" | "--local-bindings" | "--output" => {
+                if flags.insert(flag.to_string(), value.to_string()).is_some() {
+                    return Err(format!("{flag} given twice"));
+                }
+            }
+            _ => return Err(format!("unknown flag {flag} for merge-bindings")),
+        }
+    }
+
+    let req = |name: &str| -> Result<&str, String> {
+        flags
+            .get(name)
+            .map(String::as_str)
+            .ok_or_else(|| format!("{name} is required"))
+    };
+
+    let cells_path = req("--cells")?;
+    let local_path = req("--local-bindings")?;
+    let output_path = req("--output")?;
+
+    let cells_bytes = read_bytes(cells_path)?;
+    let tree = Tree::read(cells_bytes).map_err(|e| format!("{cells_path}: {e}"))?;
+    if tree.cells().is_empty() {
+        return Err(format!("{cells_path}: drawn cell library has no top cell"));
+    }
+    let Some(cell::Body::Geometry(geom)) = &tree.message(0).body else {
+        return Err(format!(
+            "{cells_path}: top cell {:?} does not have a Geometry body",
+            tree.library().top
+        ));
+    };
+
+    let local_bytes = read_bytes(local_path)?;
+    let local = build_decode::decode::<DrawingBindings>(&local_bytes)
+        .map_err(|e| format!("{local_path}: {e}"))?;
+
+    if local.flattened_subcells.is_empty() {
+        validate_drawing_bindings(&local, &tree)
+            .map_err(|e| format!("{local_path}: drawing bindings failed validation: {e}"))?;
+        write_bytes(output_path, &local_bytes)?;
+        return Ok(());
+    }
+
+    let merged = merge_drawing_bindings_from_dirs(&local, geom, &subcell_dirs)?;
+    validate_drawing_bindings(&merged, &tree)
+        .map_err(|e| format!("merged drawing bindings failed validation: {e}"))?;
+    write_bytes(output_path, &merged.encode_to_vec())?;
+    Ok(())
+}
+
 fn run(argv: &[String]) -> Result<(), String> {
     let Some((subcmd, rest)) = argv.split_first() else {
-        return Err("expected subcommand `emit` or `validate`".to_string());
+        return Err("expected subcommand `emit`, `validate`, or `merge-bindings`".to_string());
     };
     match subcmd.as_str() {
         "emit" => run_emit(rest),
         "validate" => run_validate(rest),
+        "merge-bindings" => run_merge_bindings(rest),
         other => Err(format!(
-            "unknown subcommand `{other}` (expected `emit` or `validate`)"
+            "unknown subcommand `{other}` (expected `emit`, `validate`, or `merge-bindings`)"
         )),
     }
 }

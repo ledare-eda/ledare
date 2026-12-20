@@ -23,7 +23,7 @@ use draw_rows::Object;
 use draw_rows::provenance::RowShapeKind;
 use geometry::{Rect, Transform};
 use parameters_rust_proto::ledare::{NoMatchedEnclosures, SingleCuts};
-use physical_interface_rust_proto::ledare::PlacedInstanceBinding;
+use physical_interface_rust_proto::ledare::{FlattenedSubcell, PlacedInstanceBinding};
 use placement_rust_proto::ledare::rows::PlannedGroup;
 use rows::declarations::CellRow;
 use rows::native::Native;
@@ -847,9 +847,8 @@ fn classify_native_via_pad(
     Some(native_via_name(scope, owner, &cut_layers))
 }
 
-/// Records provenance for a slice of unrecorded native/row shapes (either the
-/// cell's own native shapes before flattening, or a flattened subcell's shapes
-/// when `subcell_bindings` were omitted).
+/// Records provenance for a slice of unrecorded native/row shapes belonging to
+/// this cell before subcell flattening.
 #[allow(clippy::too_many_arguments)]
 fn record_native_shapes_provenance(
     provenance: &mut draw_rows::provenance::DrawingProvenance,
@@ -2013,57 +2012,30 @@ impl<'t> Finishing<'_, 't> {
             });
         }
         self.drawing.cell.shapes.extend(shapes);
-        let sub_bindings = self.drawing.provenance.subcell_bindings.get(&path).cloned();
-        if let Some(sub_bindings) = sub_bindings {
-            self.drawing
-                .provenance
-                .merge_flattened_subcell(&path, &t, shape_offset, &sub_bindings, scoped)
-                .map_err(|msg| Stop::Failed(Failure::Refused(msg)))?;
-        } else {
-            // Fallback when a direct caller or test flattens a subcell without
-            // supplying subcell `DrawingBindings`: classify flattened shapes
-            // with `DeviceTerminalMatcher` and native via-pad detection, and
-            // record composed placements so index and placement integrity still
-            // hold.
-            let flat_slice: Vec<(usize, String, String, Rect, String)> = self.drawing.cell.shapes
-                [shape_offset as usize..]
-                .iter()
-                .enumerate()
-                .map(|(i, s)| {
-                    (
-                        shape_offset as usize + i,
-                        s.layer.clone(),
-                        s.net.clone(),
-                        cell_tree::rect(s.rect.as_option()),
-                        s.scope.clone(),
-                    )
-                })
-                .collect();
-            let empty_recorded = HashSet::new();
-            let empty_excluded = HashSet::new();
-            record_native_shapes_provenance(
-                &mut self.drawing.provenance,
-                &self.inputs.tech,
-                &flat_slice,
-                &empty_recorded,
-                &empty_recorded,
-                |_| path.clone(),
-                &empty_excluded,
-            )?;
-            for child in &made.instances {
-                let composed = child
-                    .transform
-                    .checked_then(&t)
-                    .ok_or_else(|| self.overflow())?;
-                let binding = self.resolve_placed_instance_binding(
-                    &child.name,
-                    tree.name(child.cell),
-                    &within(&path, ""),
-                    composed,
-                );
-                self.drawing.provenance.record_placed_instance(binding);
-            }
-        }
+        let subcell_name = self.placed[k]
+            .part
+            .map(|p| p.name.clone())
+            .unwrap_or_else(|| path.clone());
+        let shape_count = u32::try_from(drawn.shapes.len())
+            .map_err(|_| Stop::Failed(Failure::Unread("shapes past u32".to_string())))?;
+        let mut block_instances: Vec<String> =
+            made.instances.iter().map(|i| i.name.clone()).collect();
+        block_instances.sort();
+        block_instances.dedup();
+        self.drawing
+            .provenance
+            .record_flattened_subcell(FlattenedSubcell {
+                instance: path.clone(),
+                subcell_name,
+                x: t.x,
+                y: t.y,
+                rotation: t.rotation,
+                mirror: t.mirror,
+                shape_offset,
+                shape_count,
+                block_instances,
+                ..Default::default()
+            });
         for child in &made.instances {
             let composed = child
                 .transform

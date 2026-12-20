@@ -2180,4 +2180,194 @@ fn validate_drawing_bindings_accepts_consistent_bindings_and_rejects_mismatches(
     bad.site_backings.push(second);
     let err = validate_drawing_bindings(&bad, &tree).unwrap_err();
     assert!(err.to_string().contains("empty site_key"), "{err}");
+
+    // 18. Non-empty flattened_subcells is rejected (must be merged before validation).
+    let mut bad = valid.clone();
+    bad.flattened_subcells
+        .push(physical_interface_rust_proto::ledare::FlattenedSubcell {
+            instance: "sub".to_string(),
+            subcell_name: "sub".to_string(),
+            ..Default::default()
+        });
+    let err = validate_drawing_bindings(&bad, &tree).unwrap_err();
+    assert!(err.to_string().contains("flattened_subcells"), "{err}");
+
+    // 19. ForwardedCopy with valid exact nonrectangular L-shaped region passes;
+    // mismatched bounds or non-canonical region fails.
+    let l_fwd_region =
+        Region::from_rects([Rect::new(1000, 0, 1080, 200), Rect::new(1080, 0, 1200, 80)]).unwrap();
+    let mut with_l = valid.clone();
+    with_l.forwarded_copies[0].region = MessageField::some(l_fwd_region.to_proto());
+    validate_drawing_bindings(&with_l, &tree)
+        .expect("exact L-shaped ForwardedCopy.region within pin rect must pass");
+
+    let mut bad_bounds = with_l.clone();
+    bad_bounds.forwarded_copies[0].rect =
+        MessageField::some(proto_rect(Rect::new(1000, 0, 1190, 200)));
+    let err = validate_drawing_bindings(&bad_bounds, &tree).unwrap_err();
+    assert!(err.to_string().contains("region bounds"), "{err}");
+
+    let mut bad_noncanon = with_l.clone();
+    bad_noncanon.forwarded_copies[0].region = MessageField::some(CanonicalRegion {
+        slabs: vec![
+            RegionSlab {
+                x0: 1000,
+                x1: 1100,
+                y_intervals: vec![YIntervalPb {
+                    y0: 0,
+                    y1: 200,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            RegionSlab {
+                x0: 1100,
+                x1: 1200,
+                y_intervals: vec![YIntervalPb {
+                    y0: 0,
+                    y1: 200,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    });
+    let err = validate_drawing_bindings(&bad_noncanon, &tree).unwrap_err();
+    assert!(err.to_string().contains("invalid region"), "{err}");
+
+    // 20. SiteBacking.region rejects extraction points in an empty notch outside
+    // the exact region even when inside the bounding box.
+    let l_backing_region =
+        Region::from_rects([Rect::new(0, 0, 100, 200), Rect::new(100, 0, 400, 60)]).unwrap();
+    let mut with_backing_l = valid.clone();
+    with_backing_l.site_backings[0].layer = "m1".to_string();
+    with_backing_l.site_backings[0].region = MessageField::some(l_backing_region.to_proto());
+    with_backing_l.site_backings[0].extraction_points = vec![ExtractionPoint {
+        layer: "m1".to_string(),
+        x_nm: 50,
+        y_nm: 100,
+        weight: 1.0,
+        ..Default::default()
+    }];
+    validate_drawing_bindings(&with_backing_l, &tree)
+        .expect("interior point inside L-shaped SiteBacking.region must pass");
+
+    // Point (250, 150) lies inside bounding box (0,0)-(400,200) but in the empty notch.
+    let mut bad_notch_ep = with_backing_l.clone();
+    bad_notch_ep.site_backings[0].extraction_points[0].x_nm = 250;
+    bad_notch_ep.site_backings[0].extraction_points[0].y_nm = 150;
+    let err = validate_drawing_bindings(&bad_notch_ep, &tree).unwrap_err();
+    assert!(
+        err.to_string().contains("outside site backing region"),
+        "{err}"
+    );
+
+    // Layer mismatch between extraction point and SiteBacking.layer is rejected.
+    let mut bad_ep_layer = with_backing_l.clone();
+    bad_ep_layer.site_backings[0].extraction_points[0].layer = "m2".to_string();
+    let err = validate_drawing_bindings(&bad_ep_layer, &tree).unwrap_err();
+    assert!(err.to_string().contains("site backing layer"), "{err}");
+}
+
+#[test]
+fn region_intersect_overlap_and_interior_point_on_l_and_u_shapes() {
+    // L-shape matching drawn's vss column cutout:
+    // (3915, 40)-(4000, 3645) U (4000, 40)-(4195, 500)
+    // Bounding box midpoint (4055, 1842) sits in the empty notch (4000, 500)-(4195, 3645).
+    let l_shape =
+        Region::from_rects([rect(3915, 40, 4000, 3645), rect(4000, 40, 4195, 500)]).unwrap();
+    assert_eq!(l_shape.slabs().len(), 2);
+    assert!(!l_shape.contains_point(4055, 1842));
+
+    let (lx, ly) = l_shape.interior_point().expect("L interior point");
+    assert!(
+        l_shape.contains_point(lx, ly),
+        "L interior_point ({lx}, {ly}) must lie inside L"
+    );
+    assert_ne!((lx, ly), (4055, 1842));
+    assert_eq!((lx, ly), (3957, 1842));
+
+    // Empty notch rectangle does NOT overlap L's open interior, while intersecting
+    // either leg does. Touching only along an edge does NOT overlap interior.
+    assert!(!l_shape.overlaps_interior_rect(&rect(4000, 500, 4195, 3645)));
+    assert!(!l_shape.overlaps_interior_rect(&rect(4000, 500, 4100, 1000)));
+    assert!(!l_shape.overlaps_interior_rect(&rect(4195, 40, 4300, 500)));
+    assert!(l_shape.overlaps_interior_rect(&rect(3950, 1000, 4150, 2000)));
+    assert!(l_shape.overlaps_interior_rect(&rect(4050, 100, 4150, 400)));
+
+    // intersect_rect preserves exact 2-slab L-shape and passes strict canonical check.
+    let full_clip = l_shape.intersect_rect(&rect(3915, 40, 4195, 3645));
+    assert_eq!(full_clip, l_shape);
+    assert_eq!(
+        Region::from_proto_strict(&full_clip.to_proto()).unwrap(),
+        l_shape
+    );
+    assert!(
+        l_shape
+            .intersect_rect(&rect(4000, 500, 4195, 3645))
+            .is_empty()
+    );
+
+    let partial_clip = l_shape.intersect_rect(&rect(3950, 200, 4100, 1000));
+    let expected_partial =
+        Region::from_rects([rect(3950, 200, 4000, 1000), rect(4000, 200, 4100, 500)]).unwrap();
+    assert_eq!(partial_clip, expected_partial);
+    assert_eq!(
+        Region::from_proto_strict(&partial_clip.to_proto()).unwrap(),
+        expected_partial
+    );
+
+    // U-shape: left leg [0, 100]x[0, 500], bottom [100, 300]x[0, 100], right leg [300, 400]x[0, 500].
+    // Bounding box midpoint (200, 250) lies strictly in the empty central notch!
+    let u_shape = Region::from_rects([
+        rect(0, 0, 100, 500),
+        rect(100, 0, 300, 100),
+        rect(300, 0, 400, 500),
+    ])
+    .unwrap();
+    assert_eq!(u_shape.slabs().len(), 3);
+    assert!(!u_shape.contains_point(200, 250));
+    assert!(!u_shape.overlaps_interior_rect(&rect(100, 100, 300, 500)));
+    assert!(u_shape.overlaps_interior_rect(&rect(150, 50, 250, 200)));
+
+    let (ux, uy) = u_shape.interior_point().expect("U interior point");
+    assert!(
+        u_shape.contains_point(ux, uy),
+        "U interior_point ({ux}, {uy}) must lie inside U"
+    );
+    assert_ne!((ux, uy), (200, 250));
+    // Equal-area left and right legs break ties deterministically to the left leg.
+    assert_eq!((ux, uy), (50, 250));
+
+    // Region::intersect between two nonrectangular regions yields exact canonical slabs
+    // and transforms cleanly under all 8 orthogonal orientations.
+    let bar_cut = Region::from_rects([rect(50, 0, 350, 300), rect(0, 400, 400, 500)]).unwrap();
+    let u_inter = u_shape.intersect(&bar_cut);
+    let expected_u_inter = Region::from_rects([
+        rect(50, 0, 100, 300),
+        rect(100, 0, 300, 100),
+        rect(300, 0, 350, 300),
+        rect(0, 400, 100, 500),
+        rect(300, 400, 400, 500),
+    ])
+    .unwrap();
+    assert_eq!(u_inter, expected_u_inter);
+    assert_eq!(
+        Region::from_proto_strict(&u_inter.to_proto()).unwrap(),
+        expected_u_inter
+    );
+
+    for tf in all_eight_orientations(1000, -500) {
+        let moved_l = l_shape.transform(&tf).unwrap();
+        let (mx, my) = moved_l.interior_point().unwrap();
+        assert!(moved_l.contains_point(mx, my));
+        let (tx, ty) = tf.point(lx, ly);
+        assert!(moved_l.contains_point(tx, ty));
+    }
+
+    // Single rectangle preserves exact integer midpoint (x0 + (x1 - x0) / 2, y0 + (y1 - y0) / 2).
+    let odd_rect = Region::from_rects([rect(-2540, -160, -2260, 1335)]).unwrap();
+    assert_eq!(odd_rect.interior_point(), Some((-2400, 587)));
+    assert_eq!(Region::empty().interior_point(), None);
 }

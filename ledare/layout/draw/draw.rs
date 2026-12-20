@@ -148,11 +148,6 @@ fn main() -> ExitCode {
         Ok(drawing) => drawing,
         Err(failure) => return failed(&arguments, Stage::ROWS, failure),
     };
-    drawing.provenance.subcell_bindings =
-        match draw_inputs::read_subcell_bindings(&arguments, &inputs.subcells) {
-            Ok(bindings) => bindings,
-            Err(failure) => return failed(&arguments, Stage::READ, failure),
-        };
     // What the step's errors name: a subcell's own drawing by its def's or
     // its function's name, else the diagram's or script's file.
     let name = inputs
