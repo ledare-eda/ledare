@@ -12496,4 +12496,144 @@ fn stacked_checked_sites_reuse_one_to_one_cell_pin_matches_in_routing_correspond
             "expected {expected} in unpaired, got: {unpaired_contacts:?}"
         );
     }
+
+    // 3. Mixed case: stacked `normal`/`bus` at x = 200..1000 PLUS unstacked
+    //    `solo` at x = 1600..2400 under `mirror_y()`. Only `solo` pairs, all
+    //    four stacked sites are listed unpaired, and automatic centre discovery
+    //    must select `(solo, solo)` rather than the unpaired `(normal, normal)`.
+    let mixed_doc = r#"layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(r_top, r_bot),
+                right_end(r_top, r_bot),
+            ],
+            rows = [
+                r_top := cells("XS"),
+                r_bot := cells("XV"),
+            ],
+            straps = [
+                strap(
+                    "vss",
+                    contacts(r_top, "vss"),
+                    contacts(r_bot, "vss"),
+                    layer = "m4",
+                ),
+                strap(
+                    "vss",
+                    contacts(r_top, "vss", only_sites = ["bus"]),
+                    contacts(r_bot, "vss", only_sites = ["bus"]),
+                    layer = "m5",
+                ),
+            ],
+            symmetry = [
+                mirror_y(),
+            ],
+        ),
+    ],
+)
+"#;
+    let pool = Arc::new(DescriptorPool::decode(&runfile("EXPANSION_TEST_DESCRIPTORS")).unwrap());
+    let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
+    let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
+    let circuit = runfile("FIXTURE_CIRCUIT");
+    let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers)
+        .unwrap()
+        .without_port_pin_check();
+    let pdk = Pdk::new("gf180mcuD");
+    let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).unwrap();
+    let document = read(mixed_doc, &schema).unwrap();
+    let parameters = DynamicMessage::new_by_name(pool.clone(), MESSAGE).unwrap();
+    let values = evaluate(&document, &parameters, pdk.clone()).unwrap();
+    let sw = switches(&document, &parameters, pdk);
+    let variant = resolve(&document, &sw, &values, &facts).unwrap();
+    let declarations = crate::declarations(&variant, "test.stk", mixed_doc).unwrap();
+    let mut mixed_rows = stick_expansion_testing::placed(
+        declarations,
+        &Package::decode_from_slice(&circuit).unwrap(),
+        &PdkDescriptor::decode_from_slice(&runfile("GF180MCUD")).unwrap(),
+        &Library::decode_from_slice(&runfile("FIXTURE_CELLS")).unwrap(),
+    )
+    .unwrap();
+    for (row_name, device, specs) in [
+        (
+            "r_top",
+            "XS",
+            [
+                ("normal", 200i64, 1000i64, 4000i64, 4400i64, false),
+                ("bus", 200i64, 1000i64, 4800i64, 5200i64, true),
+                ("solo", 1600i64, 2400i64, 4400i64, 4800i64, false),
+            ],
+        ),
+        (
+            "r_bot",
+            "XV",
+            [
+                ("normal", 200i64, 1000i64, 200i64, 600i64, false),
+                ("bus", 200i64, 1000i64, 1000i64, 1400i64, true),
+                ("solo", 1600i64, 2400i64, 600i64, 1000i64, false),
+            ],
+        ),
+    ] {
+        let row = mixed_rows
+            .rows
+            .iter_mut()
+            .find(|r| r.name == row_name)
+            .expect("row");
+        let base = row
+            .contacts
+            .iter()
+            .find(|c| c.device == device && c.terminal == "s")
+            .expect("s contact")
+            .clone();
+        row.contacts
+            .retain(|c| !(c.device == device && c.terminal == "s"));
+        for (site_key, x0, x1, y0, y1, optional) in specs {
+            let mut c = base.clone();
+            c.name = format!("{row_name}.{device}.s.{site_key}");
+            c.site_key = site_key.into();
+            c.checked_site = true;
+            c.optional_site = optional;
+            c.site_region = MessageField::some(CanonicalRegion {
+                slabs: vec![RegionSlab {
+                    x0,
+                    x1,
+                    y_intervals: vec![YInterval {
+                        y0,
+                        y1,
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            });
+            if let Some(s) = c.shape.as_option_mut() {
+                s.layer = "m3".into();
+                s.rect = MessageField::some(ProtoRect {
+                    x0,
+                    y0,
+                    x1,
+                    y1,
+                    ..Default::default()
+                });
+            }
+            row.contacts.push(c);
+        }
+    }
+    let mixed = crate::expand(&variant, &mixed_rows, &facts)
+        .map_err(messages)
+        .unwrap_or_else(|e| panic!("mixed stacked + solo mirror_y must expand: {e:?}"));
+    let corr = mixed
+        .graph
+        .as_option()
+        .unwrap()
+        .correspondences
+        .first()
+        .expect("mirror_y correspondence");
+    let about = corr.about.as_option().expect("automatic about");
+    assert_eq!(about.first, "r_top.XS.s.solo");
+    assert_eq!(about.second, "r_bot.XV.s.solo");
+    assert_eq!(corr.pairs.len(), 1);
+    assert!(corr.pairs[0].first.contains("XS.s.solo"));
+    assert!(corr.pairs[0].second.contains("XV.s.solo"));
 }

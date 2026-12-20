@@ -1014,7 +1014,7 @@ impl Expander<'_> {
                     continue;
                 }
                 let before = self.diagnostics.len();
-                let found = self.about(s).or_else(|| {
+                let found = self.about(s, &name).or_else(|| {
                     (s.kind == SymmetryKind::MirrorY && s.judged.free)
                         .then(|| self.free_mirror_y_about(frame))
                         .flatten()
@@ -1924,7 +1924,7 @@ impl Expander<'_> {
     /// `s`'s centre: two contacts that are each other's images. A written
     /// `about` binds: where its sets' first contacts can't give it, it is
     /// refused at its place, and no other is searched.
-    fn about(&mut self, s: &Symmetry) -> Option<(String, String)> {
+    fn about(&mut self, s: &Symmetry, statement: &str) -> Option<(String, String)> {
         if let Some((x, y)) = &s.about {
             let centre = s.judged.centres.first()?;
             let found: Vec<Option<String>> = [(&centre.a, x), (&centre.b, y)]
@@ -1936,6 +1936,23 @@ impl Expander<'_> {
             };
             return Some((a.clone(), b.clone()));
         }
+        let unpaired_here: BTreeSet<&str> = self
+            .unpaired
+            .iter()
+            .filter(|u| u.statement == statement)
+            .map(|u| u.contact.as_str())
+            .collect();
+        let paired_here: Vec<(&str, &str)> = self
+            .cell_pin_pairs
+            .iter()
+            .filter(|p| p.name == statement)
+            .flat_map(|p| {
+                p.pins
+                    .iter()
+                    .map(|pair| (pair.first.as_str(), pair.second.as_str()))
+            })
+            .filter(|(p, q)| !unpaired_here.contains(p) && !unpaired_here.contains(q))
+            .collect();
         for candidate in &s.judged.centres {
             let (a, b) = (
                 self.centre_contacts_of(&candidate.a),
@@ -1950,27 +1967,97 @@ impl Expander<'_> {
                 },
                 level: s.kind == SymmetryKind::MirrorX,
             };
-            // The first contact of the one that has an image in the other,
-            // both pins of the graph, from which the lowering finds the
-            // centre, each of the one's contacts tried in turn.
-            let found = a.iter().find_map(|c| {
-                let a_node = self.pin_nodes.get(&c.name)?;
-                let c_reg = contact_region(c);
-                b.iter().find_map(|d| {
-                    let b_node = self.pin_nodes.get(&d.name)?;
-                    let d_reg = contact_region(d);
-                    images(
-                        &window(c),
-                        c_reg.as_ref(),
-                        contacts::layer_of(c),
-                        &window(d),
-                        d_reg.as_ref(),
-                        contacts::layer_of(d),
-                        mirror,
-                    )
-                    .then(|| (a_node.clone(), b_node.clone()))
+            let band_a = self.lines.band(candidate.a.of.band);
+            let band_b = self.lines.band(candidate.b.of.band);
+            let both_cells = matches!(self.variant.thing(band_a).def, Def::Cells(_))
+                && matches!(self.variant.thing(band_b).def, Def::Cells(_));
+            // For rows of cells, prefer resolved one-to-one `cell_pin_pairs`
+            // from `pairs()` (excluding any contact marked unpaired) and fall
+            // back to `match_cell_pins` over live, non-unpaired pins so
+            // automatic centre discovery never picks an unpaired stacked site
+            // over a uniquely paired partner.
+            let found = if both_cells {
+                let a_names: BTreeSet<&str> = a
+                    .iter()
+                    .filter(|c| {
+                        self.pin_nodes.contains_key(&c.name)
+                            && !unpaired_here.contains(c.name.as_str())
+                    })
+                    .map(|c| c.name.as_str())
+                    .collect();
+                let b_names: BTreeSet<&str> = b
+                    .iter()
+                    .filter(|d| {
+                        self.pin_nodes.contains_key(&d.name)
+                            && !unpaired_here.contains(d.name.as_str())
+                    })
+                    .map(|d| d.name.as_str())
+                    .collect();
+                let from_resolved = paired_here.iter().find_map(|&(p, q)| {
+                    let (first, second) = if a_names.contains(p) && b_names.contains(q) {
+                        (p, q)
+                    } else if a_names.contains(q) && b_names.contains(p) {
+                        (q, p)
+                    } else {
+                        return None;
+                    };
+                    Some((
+                        self.pin_nodes.get(first)?.clone(),
+                        self.pin_nodes.get(second)?.clone(),
+                    ))
+                });
+                from_resolved.or_else(|| {
+                    let a_cands: Vec<CellPinCandidate<'_>> = a
+                        .iter()
+                        .filter(|c| a_names.contains(c.name.as_str()))
+                        .map(|c| CellPinCandidate {
+                            name: c.name.as_str(),
+                            window: window(c),
+                            site_region: contact_region(c),
+                            layer: contacts::layer_of(c),
+                        })
+                        .collect();
+                    let b_cands: Vec<CellPinCandidate<'_>> = b
+                        .iter()
+                        .filter(|d| b_names.contains(d.name.as_str()))
+                        .map(|d| CellPinCandidate {
+                            name: d.name.as_str(),
+                            window: window(d),
+                            site_region: contact_region(d),
+                            layer: contacts::layer_of(d),
+                        })
+                        .collect();
+                    let matched = match_cell_pins(&a_cands, &b_cands, mirror, None, s.kind);
+                    matched.paired.into_iter().find_map(|(p, q)| {
+                        Some((
+                            self.pin_nodes.get(p)?.clone(),
+                            self.pin_nodes.get(q)?.clone(),
+                        ))
+                    })
                 })
-            });
+            } else {
+                // The first contact of the one that has an image in the other,
+                // both pins of the graph, from which the lowering finds the
+                // centre, each of the one's contacts tried in turn.
+                a.iter().find_map(|c| {
+                    let a_node = self.pin_nodes.get(&c.name)?;
+                    let c_reg = contact_region(c);
+                    b.iter().find_map(|d| {
+                        let b_node = self.pin_nodes.get(&d.name)?;
+                        let d_reg = contact_region(d);
+                        images(
+                            &window(c),
+                            c_reg.as_ref(),
+                            contacts::layer_of(c),
+                            &window(d),
+                            d_reg.as_ref(),
+                            contacts::layer_of(d),
+                            mirror,
+                        )
+                        .then(|| (a_node.clone(), b_node.clone()))
+                    })
+                })
+            };
             if found.is_some() {
                 return found;
             }
