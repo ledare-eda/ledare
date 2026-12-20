@@ -1934,6 +1934,19 @@ pub fn validate_drawing_bindings(
             }
             Some(_) => {}
         }
+        let mut seen_segs: HashSet<&str> = HashSet::with_capacity(contrib.segment_handles.len());
+        for (j, seg) in contrib.segment_handles.iter().enumerate() {
+            if seg.is_empty() {
+                return Err(InterfaceError::Malformed(format!(
+                    "{ctx}: segment_handles[{j}] must be non-empty"
+                )));
+            }
+            if !seen_segs.insert(seg.as_str()) {
+                return Err(InterfaceError::Malformed(format!(
+                    "{ctx}: duplicate segment handle {seg:?}"
+                )));
+            }
+        }
         check_shape_reference(
             &geom.shapes,
             contrib.shape_index,
@@ -1981,6 +1994,25 @@ pub fn validate_drawing_bindings(
             return Err(InterfaceError::Malformed(format!(
                 "{ctx}: terminal must be non-empty"
             )));
+        }
+        if piece.endpoints.is_empty() {
+            return Err(InterfaceError::Malformed(format!(
+                "{ctx}: endpoints must be non-empty"
+            )));
+        }
+        for (j, ep) in piece.endpoints.iter().enumerate() {
+            if ep.is_empty() {
+                return Err(InterfaceError::Malformed(format!(
+                    "{ctx}: endpoints[{j}] must be non-empty"
+                )));
+            }
+            if j > 0 && piece.endpoints[j - 1] >= *ep {
+                return Err(InterfaceError::Malformed(format!(
+                    "{ctx}: endpoints must be strictly sorted and unique ({:?} >= {:?})",
+                    piece.endpoints[j - 1],
+                    ep
+                )));
+            }
         }
         check_shape_reference(
             &geom.shapes,

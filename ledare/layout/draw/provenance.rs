@@ -340,28 +340,43 @@ impl DrawingProvenance {
 
     /// Records a single pre-union lowered shape pushed at `shape_index`,
     /// preserving distinct contributions even when shapes overlap at identical
-    /// coordinates.
+    /// coordinates and recording the ordered contributing routing-graph segment
+    /// handles for lowered wire runs.
+    #[allow(clippy::too_many_arguments)]
     pub fn record_lowered_shape(
         &mut self,
         shape_index: u32,
         shape: &Shape,
         owner: &str,
         run_id: Option<&str>,
+        segment_handles: &[String],
         is_cut: bool,
         is_via_owner: bool,
     ) {
-        let (kind, resolved_run_id, is_via_cut, is_via_pad, via_name) = if is_cut {
+        let (kind, resolved_run_id, resolved_segments, is_via_cut, is_via_pad, via_name) = if is_cut
+        {
             (
                 ContributionKind::CONTRIBUTION_VIA_CUT,
                 String::new(),
+                Vec::new(),
                 true,
                 false,
                 owner.to_string(),
             )
         } else if let Some(run) = run_id {
+            let mut segs: Vec<String> = Vec::new();
+            for s in segment_handles {
+                if !s.is_empty() && !segs.contains(s) {
+                    segs.push(s.clone());
+                }
+            }
+            if segs.is_empty() && !run.is_empty() {
+                segs.push(run.to_string());
+            }
             (
                 ContributionKind::CONTRIBUTION_WIRE,
                 run.to_string(),
+                segs,
                 false,
                 false,
                 String::new(),
@@ -370,6 +385,7 @@ impl DrawingProvenance {
             (
                 ContributionKind::CONTRIBUTION_VIA_PAD,
                 String::new(),
+                Vec::new(),
                 false,
                 true,
                 owner.to_string(),
@@ -378,14 +394,25 @@ impl DrawingProvenance {
             (
                 ContributionKind::CONTRIBUTION_NOTCH_FILL,
                 String::new(),
+                Vec::new(),
                 false,
                 false,
                 String::new(),
             )
         } else {
+            let mut segs: Vec<String> = Vec::new();
+            for s in segment_handles {
+                if !s.is_empty() && !segs.contains(s) {
+                    segs.push(s.clone());
+                }
+            }
+            if segs.is_empty() && !owner.is_empty() {
+                segs.push(owner.to_string());
+            }
             (
                 ContributionKind::CONTRIBUTION_WIRE,
                 owner.to_string(),
+                segs,
                 false,
                 false,
                 String::new(),
@@ -402,6 +429,7 @@ impl DrawingProvenance {
             rect: shape.rect.clone(),
             shape_index,
             kind: EnumValue::from(kind),
+            segment_handles: resolved_segments,
             ..Default::default()
         });
         self.layer_ownership.push(LayerOwnership {
@@ -700,7 +728,8 @@ impl DrawingProvenance {
         });
     }
 
-    /// Records a device/row terminal shape classified by `DeviceTerminalMatcher`.
+    /// Records a device/row terminal shape classified by `DeviceTerminalMatcher`,
+    /// together with its sorted unique logical endpoint identities.
     #[allow(clippy::too_many_arguments)]
     pub fn record_terminal_piece(
         &mut self,
@@ -711,6 +740,7 @@ impl DrawingProvenance {
         layer: &str,
         net: &str,
         rect: &Rect,
+        endpoints: Vec<String>,
         add_contribution: bool,
     ) {
         let piece_id = self.next_piece_id();
@@ -723,6 +753,7 @@ impl DrawingProvenance {
             net: net.to_string(),
             rect: proto_rect(rect),
             shape_index,
+            endpoints,
             ..Default::default()
         });
         if add_contribution {

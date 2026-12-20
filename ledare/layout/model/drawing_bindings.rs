@@ -701,6 +701,7 @@ pub fn merge_flattened_subcell(
             rect: moved(rc.rect.as_option())?,
             shape_index: shift_idx(rc.shape_index)?,
             kind: rc.kind,
+            segment_handles: rc.segment_handles.iter().map(|s| ns(s)).collect(),
             ..Default::default()
         });
     }
@@ -720,7 +721,22 @@ pub fn merge_flattened_subcell(
         });
     }
 
+    let ns_endpoint = |ep: &str| -> String {
+        if let Some(rest) = ep.strip_prefix("tap:") {
+            format!("tap:{path}/{rest}")
+        } else if let Some(rest) = ep.strip_prefix("dummy:") {
+            format!("dummy:{path}/{rest}")
+        } else {
+            // Schematic device endpoints (e.g. `M1.s`, `R1.a`, `C1.a`, `D1.c`)
+            // belong to the owning block's module namespace across private
+            // subcell flattening.
+            ep.to_string()
+        }
+    };
     for tp in &sub_bindings.terminal_pieces {
+        let mut endpoints: Vec<String> = tp.endpoints.iter().map(|ep| ns_endpoint(ep)).collect();
+        endpoints.sort();
+        endpoints.dedup();
         target.terminal_pieces.push(TerminalPiece {
             piece_id: ns(&tp.piece_id),
             scope: scope_rewrite(&tp.scope),
@@ -730,6 +746,7 @@ pub fn merge_flattened_subcell(
             net: tp.net.clone(),
             rect: moved(tp.rect.as_option())?,
             shape_index: shift_idx(tp.shape_index)?,
+            endpoints,
             ..Default::default()
         });
     }

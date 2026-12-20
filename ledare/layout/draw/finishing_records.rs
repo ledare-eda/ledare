@@ -1005,6 +1005,123 @@ fn build_native_via_stacks(
     by_shape
 }
 
+/// Whether two rectangles overlap in interior area or share a positive-length
+/// edge (excluding corner-only contact).
+fn shares_edge_or_overlaps(a: &Rect, b: &Rect) -> bool {
+    if a.overlaps(b) {
+        return true;
+    }
+    let touch_x = (a.x1 == b.x0 || b.x1 == a.x0) && a.y0 < b.y1 && b.y0 < a.y1;
+    let touch_y = (a.y1 == b.y0 || b.y1 == a.y0) && a.x0 < b.x1 && b.x0 < a.x1;
+    touch_x || touch_y
+}
+
+/// Groups physical shapes `(shape_idx, owner, net, rect)` into connected
+/// components under `shares_edge_or_overlaps` within each `net` and assigns
+/// each component a stable logical endpoint ID (`"<prefix>:<owner>:<net>"` or
+/// `"<prefix>:<owner>:<net>:<k>"` when multiple disconnected components share
+/// the same canonical owner and net).
+fn assign_connected_physical_endpoints(
+    prefix: &str,
+    items: &[(usize, String, String, Rect)],
+) -> HashMap<usize, String> {
+    if items.is_empty() {
+        return HashMap::new();
+    }
+    let n = items.len();
+    let mut parent: Vec<usize> = (0..n).collect();
+    fn find(parent: &mut [usize], mut x: usize) -> usize {
+        while parent[x] != x {
+            parent[x] = parent[parent[x]];
+            x = parent[x];
+        }
+        x
+    }
+    for i in 0..n {
+        for j in (i + 1)..n {
+            if items[i].2 == items[j].2 && shares_edge_or_overlaps(&items[i].3, &items[j].3) {
+                let ra = find(&mut parent, i);
+                let rb = find(&mut parent, j);
+                if ra != rb {
+                    parent[rb] = ra;
+                }
+            }
+        }
+    }
+    let mut by_root: HashMap<usize, Vec<usize>> = HashMap::new();
+    for i in 0..n {
+        by_root.entry(find(&mut parent, i)).or_default().push(i);
+    }
+    // Group components by `(canonical_owner, net)` so disconnected components
+    // sharing the same owner get deterministic sorted `:0`, `:1`, ... suffixes.
+    type CompEntry = ((i64, i64, i64, i64), Vec<usize>);
+    let mut grouped: BTreeMap<(String, String), Vec<CompEntry>> = BTreeMap::new();
+    for members in by_root.into_values() {
+        let net = items[members[0]].2.clone();
+        let mut preferred_owner: Option<&str> = None;
+        let mut fallback_owner: Option<&str> = None;
+        let mut min_key = (i64::MAX, i64::MAX, i64::MAX, i64::MAX);
+        for &m in &members {
+            let (_, ref owner, _, r) = items[m];
+            min_key = min_key.min((r.y0, r.x0, r.y1, r.x1));
+            if !owner.is_empty() {
+                if owner != "rows" {
+                    preferred_owner = match preferred_owner {
+                        Some(cur) if cur <= owner.as_str() => Some(cur),
+                        _ => Some(owner.as_str()),
+                    };
+                } else {
+                    fallback_owner.get_or_insert(owner.as_str());
+                }
+            }
+        }
+        let canon_owner = preferred_owner
+            .or(fallback_owner)
+            .unwrap_or("unowned")
+            .to_string();
+        grouped
+            .entry((canon_owner, net))
+            .or_default()
+            .push((min_key, members));
+    }
+    let mut result: HashMap<usize, String> = HashMap::with_capacity(n);
+    for ((canon_owner, net), mut comps) in grouped {
+        comps.sort_by_key(|(k, _)| *k);
+        let multiple = comps.len() > 1;
+        for (comp_idx, (_, members)) in comps.into_iter().enumerate() {
+            let label = if multiple {
+                format!("{prefix}:{canon_owner}:{net}:{comp_idx}")
+            } else {
+                format!("{prefix}:{canon_owner}:{net}")
+            };
+            for m in members {
+                result.insert(items[m].0, label.clone());
+            }
+        }
+    }
+    result
+}
+
+/// Schematic & placed-row device metadata used to resolve logical endpoint
+/// identities (`"<device>.<terminal>"`, `"tap:..."`, `"dummy:..."`) for each
+/// `TerminalPiece` recorded in `record_native_shapes_provenance`.
+struct TerminalEndpointContext<'a> {
+    mosfets: Vec<(String, circuit_rust_proto::ledare::Mosfet)>,
+    resistors: HashMap<String, &'a circuit_rust_proto::ledare::PdkResistor>,
+    capacitors: HashMap<String, &'a circuit_rust_proto::ledare::PdkCapacitor>,
+    diodes: HashMap<String, &'a circuit_rust_proto::ledare::PdkDiode>,
+    passive_units: Vec<(String, Rect)>,
+    /// Placed row contacts carrying explicit `(device, terminal)`:
+    /// `(row_name, device, terminal, net, rect)`.
+    placed_contacts: Vec<(String, String, String, String, Rect)>,
+    /// Expanded left-to-right real MOSFET finger sequences per transistor row
+    /// name, used as a tie-breaker when parallel identical MOSFETs cannot be
+    /// distinguished by `fingers::channels` alone.
+    transistor_rows: HashMap<String, Vec<String>>,
+    /// Diode device names declared in each `Diodes` row.
+    diode_rows: HashMap<String, Vec<String>>,
+}
+
 /// Records provenance for a slice of unrecorded native/row shapes belonging to
 /// this cell before subcell flattening.
 #[allow(clippy::too_many_arguments)]
@@ -1016,6 +1133,7 @@ fn record_native_shapes_provenance(
     recorded_owners: &HashSet<u32>,
     owner_for: impl Fn(usize) -> String,
     excluded_rail_rects: &HashSet<(String, String, Rect)>,
+    endpoint_ctx: &TerminalEndpointContext<'_>,
 ) -> Result<(), Stop> {
     let spacing_shapes: Vec<spacing::Shape<'_>> = shapes
         .iter()
@@ -1026,6 +1144,290 @@ fn record_native_shapes_provenance(
         })
         .collect();
     let matcher = connectivity::DeviceTerminalMatcher::new(&spacing_shapes, tech);
+
+    // Resolve MOSFET finger channels via `fingers::channels`, supplemented by
+    // declared transistor-row patterns for parallel identical MOSFETs.
+    let mosfets_by_name: HashMap<&str, &circuit_rust_proto::ledare::Mosfet> = endpoint_ctx
+        .mosfets
+        .iter()
+        .map(|(n, m)| (n.as_str(), m))
+        .collect();
+    let mut channel_device_by_idx: HashMap<usize, String> =
+        fingers::channels_at(&spacing_shapes, &endpoint_ctx.mosfets)
+            .into_iter()
+            .map(|(dev, at)| (at, dev))
+            .collect();
+    if !endpoint_ctx.transistor_rows.is_empty() {
+        let mut channels_by_row: HashMap<String, Vec<(i64, usize)>> = HashMap::new();
+        for (idx, layer, net, rect, _) in shapes {
+            if layer == "diff" && net.is_empty() {
+                let row = owner_for(*idx);
+                if endpoint_ctx.transistor_rows.contains_key(&row) {
+                    channels_by_row
+                        .entry(row)
+                        .or_default()
+                        .push((rect.x0, *idx));
+                }
+            }
+        }
+        for (row_name, mut chs) in channels_by_row {
+            let Some(seq) = endpoint_ctx.transistor_rows.get(&row_name) else {
+                continue;
+            };
+            chs.sort_by_key(|(x0, idx)| (*x0, *idx));
+            if chs.len() < seq.len() || (chs.len() - seq.len()) % 2 != 0 {
+                continue;
+            }
+            let side_dummies = (chs.len() - seq.len()) / 2;
+            let interior = &chs[side_dummies..side_dummies + seq.len()];
+            let consistent = interior.iter().zip(seq.iter()).all(|((_, idx), dev)| {
+                channel_device_by_idx
+                    .get(idx)
+                    .is_none_or(|found| found == dev)
+            });
+            if consistent {
+                for ((_, idx), dev) in interior.iter().zip(seq.iter()) {
+                    channel_device_by_idx
+                        .entry(*idx)
+                        .or_insert_with(|| dev.clone());
+                }
+            }
+        }
+    }
+    let mosfet_channels: Vec<(String, Rect)> = channel_device_by_idx
+        .iter()
+        .map(|(&idx, dev)| (dev.clone(), shapes[idx].3))
+        .collect();
+
+    // First pass over terminal pieces to classify and identify physical-only
+    // groups (taps, dummy gates, dummy diffusions) so touching subdivisions of
+    // one physical tap or guard ring receive one shared logical endpoint.
+    let mut classified_terminals: Vec<(usize, connectivity::DeviceTerminalKind, String)> =
+        Vec::new();
+    let mut resolved_endpoints: HashMap<usize, Vec<String>> = HashMap::new();
+    let mut non_diode_taps: Vec<(usize, String, String, Rect)> = Vec::new();
+    let mut dummy_gates: Vec<(usize, String, String, Rect)> = Vec::new();
+    let mut dummy_diffs: Vec<(usize, String, String, Rect)> = Vec::new();
+
+    for (idx, layer, net, rect, _) in shapes {
+        if net.is_empty() || tech.is_cut(layer) || !tech.is_conductor(layer) {
+            continue;
+        }
+        let Some(term_kind) = matcher.terminal_kind(layer, rect) else {
+            continue;
+        };
+        let owner = owner_for(*idx);
+        classified_terminals.push((*idx, term_kind, owner.clone()));
+        let mut eps: Vec<String> = Vec::new();
+        match term_kind {
+            connectivity::DeviceTerminalKind::Gate => {
+                for (dev, ch) in &mosfet_channels {
+                    if ch.overlaps(rect)
+                        && mosfets_by_name
+                            .get(dev.as_str())
+                            .is_some_and(|m| m.g == *net)
+                    {
+                        eps.push(format!("{dev}.g"));
+                    }
+                }
+                if eps.is_empty() {
+                    dummy_gates.push((*idx, owner, net.clone(), *rect));
+                }
+            }
+            connectivity::DeviceTerminalKind::Diff => {
+                for (dev, ch) in &mosfet_channels {
+                    if shares_edge_or_overlaps(ch, rect)
+                        && let Some(m) = mosfets_by_name.get(dev.as_str())
+                    {
+                        if m.d == *net {
+                            eps.push(format!("{dev}.d"));
+                        }
+                        if m.s == *net {
+                            eps.push(format!("{dev}.s"));
+                        }
+                    }
+                }
+                if eps.is_empty() {
+                    for (_, dev, term, c_net, c_rect) in &endpoint_ctx.placed_contacts {
+                        if endpoint_ctx.diodes.contains_key(dev)
+                            && c_net == net
+                            && c_rect.overlaps(rect)
+                        {
+                            eps.push(format!("{dev}.{term}"));
+                        }
+                    }
+                }
+                if eps.is_empty()
+                    && let Some(row_diodes) = endpoint_ctx.diode_rows.get(&owner)
+                {
+                    for dev in row_diodes {
+                        if let Some(d) = endpoint_ctx.diodes.get(dev) {
+                            if d.a == *net {
+                                eps.push(format!("{dev}.a"));
+                            }
+                            if d.c == *net {
+                                eps.push(format!("{dev}.c"));
+                            }
+                        }
+                    }
+                }
+                if eps.is_empty() && endpoint_ctx.diode_rows.is_empty() {
+                    let matching: Vec<String> = endpoint_ctx
+                        .diodes
+                        .iter()
+                        .flat_map(|(dev, d)| {
+                            let mut out = Vec::new();
+                            if d.a == *net {
+                                out.push(format!("{dev}.a"));
+                            }
+                            if d.c == *net {
+                                out.push(format!("{dev}.c"));
+                            }
+                            out
+                        })
+                        .collect();
+                    if matching.len() == 1 {
+                        eps.extend(matching);
+                    }
+                }
+                if eps.is_empty() {
+                    dummy_diffs.push((*idx, owner, net.clone(), *rect));
+                }
+            }
+            connectivity::DeviceTerminalKind::ResistorHead => {
+                let mut contact_devices: HashSet<&str> = HashSet::new();
+                for (_, dev, term, c_net, c_rect) in &endpoint_ctx.placed_contacts {
+                    if endpoint_ctx.resistors.contains_key(dev)
+                        && c_net == net
+                        && c_rect.overlaps(rect)
+                    {
+                        contact_devices.insert(dev.as_str());
+                        eps.push(format!("{dev}.{term}"));
+                    }
+                }
+                for (dev, body_rect) in &endpoint_ctx.passive_units {
+                    if let Some(r) = endpoint_ctx.resistors.get(dev)
+                        && shares_edge_or_overlaps(body_rect, rect)
+                    {
+                        if r.a == *net && r.b != *net {
+                            eps.push(format!("{dev}.a"));
+                        } else if r.b == *net && r.a != *net {
+                            eps.push(format!("{dev}.b"));
+                        } else if r.a == *net && r.b == *net {
+                            if !contact_devices.contains(dev.as_str()) {
+                                eps.push(format!("{dev}.a"));
+                                eps.push(format!("{dev}.b"));
+                            }
+                        } else {
+                            eps.push(format!("{dev}:internal:{net}"));
+                        }
+                    }
+                }
+                if eps.is_empty() {
+                    for (dev, r) in &endpoint_ctx.resistors {
+                        if r.a == *net {
+                            eps.push(format!("{dev}.a"));
+                        }
+                        if r.b == *net {
+                            eps.push(format!("{dev}.b"));
+                        }
+                    }
+                }
+                if eps.is_empty() {
+                    let lbl = if owner.is_empty() { "unowned" } else { &owner };
+                    eps.push(format!("resistor_head:{lbl}:{net}"));
+                }
+            }
+            connectivity::DeviceTerminalKind::CapacitorTopPlate
+            | connectivity::DeviceTerminalKind::CapacitorBottomPlate => {
+                let is_top = matches!(
+                    term_kind,
+                    connectivity::DeviceTerminalKind::CapacitorTopPlate
+                );
+                for (dev, plate_rect) in &endpoint_ctx.passive_units {
+                    if let Some(c) = endpoint_ctx.capacitors.get(dev)
+                        && plate_rect.overlaps(rect)
+                    {
+                        if is_top && c.a == *net {
+                            eps.push(format!("{dev}.a"));
+                        } else if !is_top && c.b == *net {
+                            eps.push(format!("{dev}.b"));
+                        } else if c.a == *net {
+                            eps.push(format!("{dev}.a"));
+                        } else if c.b == *net {
+                            eps.push(format!("{dev}.b"));
+                        }
+                    }
+                }
+                if eps.is_empty() {
+                    for (_, dev, term, c_net, c_rect) in &endpoint_ctx.placed_contacts {
+                        if endpoint_ctx.capacitors.contains_key(dev)
+                            && c_net == net
+                            && c_rect.overlaps(rect)
+                        {
+                            eps.push(format!("{dev}.{term}"));
+                        }
+                    }
+                }
+                if eps.is_empty() {
+                    for (dev, c) in &endpoint_ctx.capacitors {
+                        if is_top && c.a == *net {
+                            eps.push(format!("{dev}.a"));
+                        } else if !is_top && c.b == *net {
+                            eps.push(format!("{dev}.b"));
+                        }
+                    }
+                }
+                if eps.is_empty() {
+                    let lbl = if owner.is_empty() { "unowned" } else { &owner };
+                    eps.push(format!("{}:{lbl}:{net}", term_kind.as_str()));
+                }
+            }
+            connectivity::DeviceTerminalKind::Tap => {
+                if let Some(row_diodes) = endpoint_ctx.diode_rows.get(&owner) {
+                    for dev in row_diodes {
+                        if let Some(d) = endpoint_ctx.diodes.get(dev) {
+                            let inner_term = endpoint_ctx
+                                .placed_contacts
+                                .iter()
+                                .find(|(r, cd, _, _, _)| r == &owner && cd == dev)
+                                .map(|(_, _, t, _, _)| t.as_str());
+                            match inner_term {
+                                Some("a") if d.c == *net => eps.push(format!("{dev}.c")),
+                                Some("c") if d.a == *net => eps.push(format!("{dev}.a")),
+                                _ => {
+                                    if d.a == *net {
+                                        eps.push(format!("{dev}.a"));
+                                    }
+                                    if d.c == *net {
+                                        eps.push(format!("{dev}.c"));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if eps.is_empty() {
+                    non_diode_taps.push((*idx, owner, net.clone(), *rect));
+                }
+            }
+        }
+        if !eps.is_empty() {
+            eps.sort();
+            eps.dedup();
+            resolved_endpoints.insert(*idx, eps);
+        }
+    }
+    for (idx, ep) in assign_connected_physical_endpoints("tap", &non_diode_taps) {
+        resolved_endpoints.insert(idx, vec![ep]);
+    }
+    for (idx, ep) in assign_connected_physical_endpoints("dummy:gate", &dummy_gates) {
+        resolved_endpoints.insert(idx, vec![ep]);
+    }
+    for (idx, ep) in assign_connected_physical_endpoints("dummy:diff", &dummy_diffs) {
+        resolved_endpoints.insert(idx, vec![ep]);
+    }
+    let _ = classified_terminals;
 
     let mut tap_spans: HashSet<(String, String, i64, i64)> = HashSet::new();
     let mut native_cuts: Vec<(usize, &str, &str, Rect, &str)> = Vec::new();
@@ -1076,6 +1478,9 @@ fn record_native_shapes_provenance(
         let need_owner = !recorded_owners.contains(&shape_index);
 
         if is_conductor && let Some(term_kind) = matcher.terminal_kind(layer, rect) {
+            let endpoints = resolved_endpoints
+                .remove(idx)
+                .unwrap_or_else(|| vec![format!("{}:{}:{net}", term_kind.as_str(), owner)]);
             provenance.record_terminal_piece(
                 shape_index,
                 scope,
@@ -1084,6 +1489,7 @@ fn record_native_shapes_provenance(
                 layer,
                 net,
                 rect,
+                endpoints,
                 need_contrib,
             );
             if need_owner {
@@ -1913,8 +2319,18 @@ impl<'t> Finishing<'_, 't> {
     fn record_own_rows_and_instances(&mut self) -> Result<(), Stop> {
         let mut owner_by_shape: HashMap<usize, String> = HashMap::new();
         let mut excluded_rail_rects: HashSet<(String, String, Rect)> = HashSet::new();
+        let mut passive_units: Vec<(String, Rect)> = Vec::new();
+        let mut placed_contacts: Vec<(String, String, String, String, Rect)> = Vec::new();
+        let mut transistor_rows: HashMap<String, Vec<String>> = HashMap::new();
+        let mut diode_rows: HashMap<String, Vec<String>> = HashMap::new();
+        let mosfets = self.mosfets();
+        let mosfets_by_name: HashMap<&str, &circuit_rust_proto::ledare::Mosfet> =
+            mosfets.iter().map(|(n, m)| (n.as_str(), m)).collect();
         let native_range = if let Some(view) = RowsView::of(self)? {
             let [start, end, _] = self.drawing.rows.native_at;
+            for u in &view.placed.passives {
+                passive_units.push((u.device.clone(), cell_tree::rect(u.rect.as_option())));
+            }
             if let Some(rows) = view.placed.rows.as_option() {
                 for o in &rows.owners {
                     if let Ok(k) = usize::try_from(o.shape) {
@@ -1931,11 +2347,104 @@ impl<'t> Finishing<'_, 't> {
                             cell_tree::rect(shape.rect.as_option()),
                         ));
                     }
+                    for contact in &row.contacts {
+                        if !contact.device.is_empty()
+                            && !contact.terminal.is_empty()
+                            && let Some(shape) = contact.shape.as_option()
+                        {
+                            placed_contacts.push((
+                                row.name.clone(),
+                                contact.device.clone(),
+                                contact.terminal.clone(),
+                                shape.net.clone(),
+                                cell_tree::rect(shape.rect.as_option()),
+                            ));
+                        }
+                    }
+                }
+            }
+            // Count occurrences of each MOSFET across declared transistor rows
+            // so each token expands to its exact per-occurrence finger count.
+            let mut token_counts: HashMap<String, usize> = HashMap::new();
+            let mut declared_mos_rows: Vec<(String, Vec<String>)> = Vec::new();
+            for row in &view.rows {
+                let Some(declared) = row.declaration.as_ref() else {
+                    continue;
+                };
+                match rows::messages::native_of(declared) {
+                    Native::Cell(CellRow::Transistors(t)) => {
+                        let names: Vec<String> = t
+                            .names()
+                            .filter(|n| mosfets_by_name.contains_key(n.as_str()))
+                            .cloned()
+                            .collect();
+                        for n in &names {
+                            *token_counts.entry(n.clone()).or_default() += 1;
+                        }
+                        declared_mos_rows.push((row.name.clone(), names));
+                    }
+                    Native::Diodes(d) => {
+                        diode_rows.insert(row.name.clone(), d.names.clone());
+                    }
+                    _ => {}
+                }
+            }
+            for (row_name, names) in declared_mos_rows {
+                let mut expanded: Vec<String> = Vec::new();
+                let mut ok = true;
+                for n in &names {
+                    let Some(m) = mosfets_by_name.get(n.as_str()) else {
+                        ok = false;
+                        break;
+                    };
+                    let total = usize::try_from(m.fingers.max(1))
+                        .unwrap_or(1)
+                        .saturating_mul(usize::try_from(m.multiplier.max(1)).unwrap_or(1));
+                    let occ = token_counts.get(n).copied().unwrap_or(1).max(1);
+                    if total % occ != 0 {
+                        ok = false;
+                        break;
+                    }
+                    for _ in 0..(total / occ) {
+                        expanded.push(n.clone());
+                    }
+                }
+                if ok && !expanded.is_empty() {
+                    transistor_rows.insert(row_name, expanded);
                 }
             }
             Some(start..end)
         } else {
             None
+        };
+        let mut resistors: HashMap<String, &circuit_rust_proto::ledare::PdkResistor> =
+            HashMap::new();
+        let mut capacitors: HashMap<String, &circuit_rust_proto::ledare::PdkCapacitor> =
+            HashMap::new();
+        let mut diodes: HashMap<String, &circuit_rust_proto::ledare::PdkDiode> = HashMap::new();
+        for dev in crate::devices(self.module) {
+            match &dev.kind {
+                Some(device::Kind::PdkResistor(r)) => {
+                    resistors.insert(dev.name.clone(), r);
+                }
+                Some(device::Kind::PdkCapacitor(c)) => {
+                    capacitors.insert(dev.name.clone(), c);
+                }
+                Some(device::Kind::PdkDiode(d)) => {
+                    diodes.insert(dev.name.clone(), d);
+                }
+                _ => {}
+            }
+        }
+        let endpoint_ctx = TerminalEndpointContext {
+            mosfets: mosfets.clone(),
+            resistors,
+            capacitors,
+            diodes,
+            passive_units,
+            placed_contacts,
+            transistor_rows,
+            diode_rows,
         };
         for ring in &self.drawing.cell.guard_rings {
             for r in [
@@ -2002,6 +2511,7 @@ impl<'t> Finishing<'_, 't> {
                 })
             },
             &excluded_rail_rects,
+            &endpoint_ctx,
         )?;
         self.drawing.provenance.resolve_finishing_origins();
 

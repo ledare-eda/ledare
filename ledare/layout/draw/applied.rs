@@ -292,11 +292,14 @@ impl Apply for Applying<'_> {
     }
 
     fn shapes(&mut self) -> Result<(), Refusal> {
-        let mut segment_to_run: HashMap<&str, &str> = HashMap::new();
+        let mut segment_to_run: HashMap<&str, (&str, &[String])> = HashMap::new();
         for run in &self.drawn.runs {
             for seg in &run.segments {
-                segment_to_run.insert(seg.as_str(), run.name.as_str());
+                segment_to_run.insert(seg.as_str(), (run.name.as_str(), run.segments.as_slice()));
             }
+            segment_to_run
+                .entry(run.name.as_str())
+                .or_insert((run.name.as_str(), run.segments.as_slice()));
         }
         let mut via_owners: HashSet<&str> = HashSet::new();
         for owned in &self.drawn.shapes {
@@ -314,13 +317,17 @@ impl Apply for Applying<'_> {
             let pushed = &self.drawing.cell.shapes[shape_index as usize];
             let owner = owned.owner.as_str();
             let is_cut = self.tech.is_cut(&pushed.layer);
-            let run_id = segment_to_run.get(owner).copied();
+            let (run_id, segment_handles) = match segment_to_run.get(owner) {
+                Some(&(run_name, segs)) => (Some(run_name), segs),
+                None => (None, &[][..]),
+            };
             let is_via_owner = via_owners.contains(owner);
             self.drawing.provenance.record_lowered_shape(
                 shape_index,
                 pushed,
                 owner,
                 run_id,
+                segment_handles,
                 is_cut,
                 is_via_owner,
             );
