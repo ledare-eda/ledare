@@ -12637,3 +12637,294 @@ fn stacked_checked_sites_reuse_one_to_one_cell_pin_matches_in_routing_correspond
     assert!(corr.pairs[0].first.contains("XS.s.solo"));
     assert!(corr.pairs[0].second.contains("XV.s.solo"));
 }
+
+#[test]
+fn filtered_track_wires_reconcile_whole_row_and_cross_track_cell_pin_matches() {
+    use buffa::MessageField;
+    use cell_rust_proto::ledare::Rect as ProtoRect;
+    use physical_interface_rust_proto::ledare::{CanonicalRegion, RegionSlab, YInterval};
+    use std::collections::BTreeSet;
+
+    let messages = |found: Vec<stick_frontend::Diagnostic>| -> Vec<String> {
+        found.into_iter().map(|d| d.message).collect()
+    };
+    let pool = Arc::new(DescriptorPool::decode(&runfile("EXPANSION_TEST_DESCRIPTORS")).unwrap());
+    let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
+    let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
+    let circuit = runfile("FIXTURE_CIRCUIT");
+    let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers)
+        .unwrap()
+        .without_port_pin_check();
+    let pdk = Pdk::new("gf180mcuD");
+    let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).unwrap();
+    let parameters = DynamicMessage::new_by_name(pool.clone(), MESSAGE).unwrap();
+    let circuit_pkg = Package::decode_from_slice(&circuit).unwrap();
+    let pdk_desc = PdkDescriptor::decode_from_slice(&runfile("GF180MCUD")).unwrap();
+    let fixture_cells = Library::decode_from_slice(&runfile("FIXTURE_CELLS")).unwrap();
+
+    let run_case = |doc: &str,
+                    top_sites: &[(&str, i64, i64, i64, i64, bool)],
+                    bot_sites: &[(&str, i64, i64, i64, i64, bool)]| {
+        let document = read(doc, &schema).unwrap();
+        let values = evaluate(&document, &parameters, pdk.clone()).unwrap();
+        let sw = switches(&document, &parameters, pdk.clone());
+        let variant = resolve(&document, &sw, &values, &facts).unwrap();
+        let declarations = crate::declarations(&variant, "test.stk", doc).unwrap();
+        let mut placed_rows =
+            stick_expansion_testing::placed(declarations, &circuit_pkg, &pdk_desc, &fixture_cells)
+                .unwrap();
+        for (row_name, device, specs) in [("r_top", "XS", top_sites), ("r_bot", "XV", bot_sites)] {
+            let row = placed_rows
+                .rows
+                .iter_mut()
+                .find(|r| r.name == row_name)
+                .expect("row");
+            let base = row
+                .contacts
+                .iter()
+                .find(|c| c.device == device && c.terminal == "s")
+                .expect("s contact")
+                .clone();
+            row.contacts
+                .retain(|c| !(c.device == device && c.terminal == "s"));
+            for &(site_key, x0, x1, y0, y1, optional) in specs {
+                let mut c = base.clone();
+                c.name = format!("{row_name}.{device}.s.{site_key}");
+                c.site_key = site_key.into();
+                c.checked_site = true;
+                c.optional_site = optional;
+                c.site_region = MessageField::some(CanonicalRegion {
+                    slabs: vec![RegionSlab {
+                        x0,
+                        x1,
+                        y_intervals: vec![YInterval {
+                            y0,
+                            y1,
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                });
+                if let Some(s) = c.shape.as_option_mut() {
+                    s.layer = "m3".into();
+                    s.rect = MessageField::some(ProtoRect {
+                        x0,
+                        y0,
+                        x1,
+                        y1,
+                        ..Default::default()
+                    });
+                }
+                row.contacts.push(c);
+            }
+        }
+        crate::expand(&variant, &placed_rows, &facts)
+            .map_err(messages)
+            .unwrap_or_else(|e| panic!("expansion failed: {e:?}"))
+    };
+
+    // 1. Two stacked default sites (`normal`, `bus`) on each row, mirrored m4
+    //    track wires selecting `only_sites = ["normal"]`. Unrouted whole-row
+    //    defaults must not mark `normal` unpaired or erase the automatic centre.
+    let single_filtered_doc = r#"layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(r_top, r_bot),
+                right_end(r_top, r_bot),
+            ],
+            rows = [
+                t_top := track(
+                    wire("vss", end(), contacts(r_top, "vss", only_sites = ["normal"]), end(), layer = "m4"),
+                ),
+                r_top := cells("XS"),
+                r_bot := cells("XV"),
+                t_bot := track(
+                    wire("vss", end(), contacts(r_bot, "vss", only_sites = ["normal"]), end(), layer = "m4"),
+                ),
+            ],
+            symmetry = [
+                mirror_y(),
+            ],
+        ),
+    ],
+)
+"#;
+    let out1 = run_case(
+        single_filtered_doc,
+        &[
+            ("normal", 200, 1000, 4000, 4400, false),
+            ("bus", 200, 1000, 4800, 5200, false),
+        ],
+        &[
+            ("normal", 200, 1000, 200, 600, false),
+            ("bus", 200, 1000, 1000, 1400, false),
+        ],
+    );
+    let corr1 = out1
+        .graph
+        .as_option()
+        .unwrap()
+        .correspondences
+        .first()
+        .expect("mirror_y correspondence");
+    let about1 = corr1.about.as_option().expect("automatic about");
+    assert_eq!(about1.first, "r_top.XS.s.normal");
+    assert_eq!(about1.second, "r_bot.XV.s.normal");
+    assert!(
+        out1.unpaired.is_empty(),
+        "expected zero unpaired contacts, got: {:?}",
+        out1.unpaired
+    );
+    let s_pairs1: Vec<(&str, &str)> = out1
+        .cell_pin_pairs
+        .iter()
+        .flat_map(|c| c.pins.iter())
+        .map(|p| (p.first.as_str(), p.second.as_str()))
+        .filter(|(a, b)| a.contains(".s.") || b.contains(".s."))
+        .collect();
+    assert_eq!(s_pairs1, vec![("r_top.XS.s.normal", "r_bot.XV.s.normal")]);
+
+    // 2. `normal` default + `bus` optional; upper track selects `normal` and
+    //    lower track selects `bus`. Expansion must record ONLY the single
+    //    one-to-one pair `XS.s.normal <-> XV.s.bus` and never assign two
+    //    partners to `XS.s.normal`.
+    let asymmetric_filtered_doc = r#"layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(r_top, r_bot),
+                right_end(r_top, r_bot),
+            ],
+            rows = [
+                t_top := track(
+                    wire("vss", end(), contacts(r_top, "vss", only_sites = ["normal"]), end(), layer = "m4"),
+                ),
+                r_top := cells("XS"),
+                r_bot := cells("XV"),
+                t_bot := track(
+                    wire("vss", end(), contacts(r_bot, "vss", only_sites = ["bus"]), end(), layer = "m4"),
+                ),
+            ],
+            symmetry = [
+                mirror_y(),
+            ],
+        ),
+    ],
+)
+"#;
+    let out2 = run_case(
+        asymmetric_filtered_doc,
+        &[
+            ("normal", 200, 1000, 4000, 4400, false),
+            ("bus", 200, 1000, 4800, 5200, true),
+        ],
+        &[
+            ("normal", 200, 1000, 200, 600, false),
+            ("bus", 200, 1000, 1000, 1400, true),
+        ],
+    );
+    let corr2 = out2
+        .graph
+        .as_option()
+        .unwrap()
+        .correspondences
+        .first()
+        .expect("mirror_y correspondence");
+    let about2 = corr2.about.as_option().expect("automatic about");
+    assert_eq!(about2.first, "r_top.XS.s.normal");
+    assert_eq!(about2.second, "r_bot.XV.s.bus");
+    assert!(
+        out2.unpaired.is_empty(),
+        "expected zero unpaired contacts, got: {:?}",
+        out2.unpaired
+    );
+    let s_pairs2: Vec<(&str, &str)> = out2
+        .cell_pin_pairs
+        .iter()
+        .flat_map(|c| c.pins.iter())
+        .map(|p| (p.first.as_str(), p.second.as_str()))
+        .filter(|(a, b)| a.contains(".s.") || b.contains(".s."))
+        .collect();
+    assert_eq!(s_pairs2, vec![("r_top.XS.s.normal", "r_bot.XV.s.bus")]);
+
+    // 3. Cross-track conflict: track pair 1 maps `normal <-> bus` while track
+    //    pair 2 maps `normal <-> normal`, alongside an unambiguous `solo` pair.
+    //    Reconciliation must drop both conflicting `normal` pairs, list all
+    //    three conflicting contacts unpaired, and keep `solo` as the centre.
+    let conflicting_tracks_doc = r#"layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(r_top, r_bot),
+                right_end(r_top, r_bot),
+            ],
+            rows = [
+                t1_top := track(
+                    wire("vss", end(), contacts(r_top, "vss", only_sites = ["normal"]), end(), layer = "m4"),
+                ),
+                t2_top := track(
+                    wire("vss", end(), contacts(r_top, "vss", only_sites = ["normal"]), end(), layer = "m5"),
+                ),
+                t3_top := track(
+                    wire("vss", end(), contacts(r_top, "vss", only_sites = ["solo"]), end(), layer = "m4"),
+                ),
+                r_top := cells("XS"),
+                r_bot := cells("XV"),
+                t3_bot := track(
+                    wire("vss", end(), contacts(r_bot, "vss", only_sites = ["solo"]), end(), layer = "m4"),
+                ),
+                t2_bot := track(
+                    wire("vss", end(), contacts(r_bot, "vss", only_sites = ["normal"]), end(), layer = "m5"),
+                ),
+                t1_bot := track(
+                    wire("vss", end(), contacts(r_bot, "vss", only_sites = ["bus"]), end(), layer = "m4"),
+                ),
+            ],
+            symmetry = [
+                mirror_y(),
+            ],
+        ),
+    ],
+)
+"#;
+    let out3 = run_case(
+        conflicting_tracks_doc,
+        &[
+            ("normal", 200, 1000, 4000, 4400, false),
+            ("bus", 200, 1000, 4800, 5200, true),
+            ("solo", 1600, 2400, 4400, 4800, false),
+        ],
+        &[
+            ("normal", 200, 1000, 200, 600, false),
+            ("bus", 200, 1000, 1000, 1400, true),
+            ("solo", 1600, 2400, 600, 1000, false),
+        ],
+    );
+    let corr3 = out3
+        .graph
+        .as_option()
+        .unwrap()
+        .correspondences
+        .first()
+        .expect("mirror_y correspondence");
+    let about3 = corr3.about.as_option().expect("automatic about");
+    assert_eq!(about3.first, "r_top.XS.s.solo");
+    assert_eq!(about3.second, "r_bot.XV.s.solo");
+    let s_pairs3: Vec<(&str, &str)> = out3
+        .cell_pin_pairs
+        .iter()
+        .flat_map(|c| c.pins.iter())
+        .map(|p| (p.first.as_str(), p.second.as_str()))
+        .filter(|(a, b)| a.contains(".s.") || b.contains(".s."))
+        .collect();
+    assert_eq!(s_pairs3, vec![("r_top.XS.s.solo", "r_bot.XV.s.solo")]);
+    let unpaired3: BTreeSet<&str> = out3.unpaired.iter().map(|u| u.contact.as_str()).collect();
+    for expected in ["r_top.XS.s.normal", "r_bot.XV.s.normal", "r_bot.XV.s.bus"] {
+        assert!(
+            unpaired3.contains(expected),
+            "expected {expected} in unpaired, got: {unpaired3:?}"
+        );
+    }
+}

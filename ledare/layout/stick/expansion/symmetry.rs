@@ -1132,7 +1132,428 @@ impl Expander<'_> {
         let mut unpaired: Vec<(String, String, Span, &'static str)> = Vec::new();
         let mut missed: Option<Missed> = None;
         let mut links: Vec<(Mapped, Mapped)> = Vec::new();
+        // Reconcile whole-row and track-level cell-pin matches across the entire
+        // statement before emitting `cell_pin_pairs`, routing `pairs`, and
+        // `Expanded.unpaired`:
+        // 1. When a cell-set pair has filtered track joins and neither an
+        //    unfiltered join nor `pass_through`, the unrouted whole-row entry
+        //    must not pull in unreferenced default sites (only unrouted
+        //    explicitly authored exports participate).
+        // 2. Across all entries of `s`, every cell pin may hold at most one
+        //    symmetry partner and cannot be simultaneously paired and unpaired.
+        let is_cell_band = |band: Id| matches!(self.variant.thing(band).def, Def::Cells(_));
+        type CellSetKey = (Id, Option<Half>, String);
+        let cell_set_key = |set: &Set| -> CellSetKey {
+            (self.lines.band(set.of.band), set.of.half, set.net.clone())
+        };
+        let canonical_set_pair = |a: &CellSetKey, b: &CellSetKey| -> (CellSetKey, CellSetKey) {
+            if a <= b {
+                (a.clone(), b.clone())
+            } else {
+                (b.clone(), a.clone())
+            }
+        };
+        #[derive(Default)]
+        struct CellSetPairUsage {
+            has_filtered_routed: bool,
+            has_unfiltered_routed: bool,
+            has_pass_through: bool,
+        }
+        let mut set_pair_usage: BTreeMap<(CellSetKey, CellSetKey), CellSetPairUsage> =
+            BTreeMap::new();
+        let mut routed_contacts_by_set: BTreeMap<CellSetKey, BTreeSet<String>> = BTreeMap::new();
         for (a, b) in &s.judged.images {
+            let (Place::Set(set), Place::Set(other)) = (&a.place, &b.place) else {
+                continue;
+            };
+            let band_a = self.lines.band(set.of.band);
+            let band_b = self.lines.band(other.of.band);
+            if !is_cell_band(band_a) || !is_cell_band(band_b) {
+                continue;
+            }
+            let key_a = cell_set_key(set);
+            let key_b = cell_set_key(other);
+            let usage = set_pair_usage
+                .entry(canonical_set_pair(&key_a, &key_b))
+                .or_default();
+            if self.has_pass_through_statement(band_a, &set.net)
+                || self.has_pass_through_statement(band_b, &other.net)
+            {
+                usage.has_pass_through = true;
+            }
+            for (pt, set_key) in [(a, &key_a), (b, &key_b)] {
+                if let Some(made) = self.points.get(pt) {
+                    if made.filtered {
+                        usage.has_filtered_routed = true;
+                    } else {
+                        usage.has_unfiltered_routed = true;
+                    }
+                    let routed = routed_contacts_by_set.entry(set_key.clone()).or_default();
+                    for node in &made.nodes {
+                        if !node.contact.is_empty() {
+                            routed.insert(node.contact.clone());
+                        }
+                    }
+                }
+            }
+        }
+        struct EntryCellMatch {
+            paired: Vec<(String, String)>,
+            unpaired: Vec<(String, String, Span, &'static str)>,
+            net_a: String,
+            net_b: String,
+            range_a: Span,
+            range_b: Span,
+        }
+        let mut entry_matches: Vec<Option<EntryCellMatch>> =
+            Vec::with_capacity(s.judged.images.len());
+        for (a, b) in &s.judged.images {
+            let (Place::Set(set), Place::Set(other)) = (&a.place, &b.place) else {
+                entry_matches.push(None);
+                continue;
+            };
+            let band_a = self.lines.band(set.of.band);
+            let band_b = self.lines.band(other.of.band);
+            if !is_cell_band(band_a) || !is_cell_band(band_b) {
+                entry_matches.push(None);
+                continue;
+            }
+            let mirror = Mirror {
+                kind: s.kind,
+                centre: if s.kind.swaps_x() {
+                    centre.or_else(|| self.axis(set).map(|axis| 4 * axis))
+                } else {
+                    None
+                },
+                level: s.kind == SymmetryKind::MirrorX,
+            };
+            let centre_y = self.written_centre_y(s, band_a, band_b);
+            let is_row_line =
+                a.line == Line::Line(set.of.band) && b.line == Line::Line(other.of.band);
+            let point_a = self.points.get(a);
+            let point_b = self.points.get(b);
+            let key_a = cell_set_key(set);
+            let key_b = cell_set_key(other);
+            let usage = &set_pair_usage[&canonical_set_pair(&key_a, &key_b)];
+            let entry = if is_row_line && point_a.is_none() && point_b.is_none() {
+                if usage.has_filtered_routed
+                    && !usage.has_unfiltered_routed
+                    && !usage.has_pass_through
+                {
+                    let exp_a = self.authored_exported_contacts(band_a, &set.net, set.of.half);
+                    let exp_b = self.authored_exported_contacts(band_b, &other.net, other.of.half);
+                    let routed_a = routed_contacts_by_set.get(&key_a);
+                    let routed_b = routed_contacts_by_set.get(&key_b);
+                    let all_covered = exp_a
+                        .iter()
+                        .all(|c| routed_a.is_some_and(|r| r.contains(&c.name)))
+                        && exp_b
+                            .iter()
+                            .all(|c| routed_b.is_some_and(|r| r.contains(&c.name)));
+                    if (exp_a.is_empty() && exp_b.is_empty()) || all_covered {
+                        None
+                    } else {
+                        let a_cands: Vec<CellPinCandidate<'_>> = exp_a
+                            .iter()
+                            .map(|p| CellPinCandidate {
+                                name: p.name.as_str(),
+                                window: window(p),
+                                site_region: contact_region(p),
+                                layer: contacts::layer_of(p),
+                            })
+                            .collect();
+                        let b_cands: Vec<CellPinCandidate<'_>> = exp_b
+                            .iter()
+                            .map(|q| CellPinCandidate {
+                                name: q.name.as_str(),
+                                window: window(q),
+                                site_region: contact_region(q),
+                                layer: contacts::layer_of(q),
+                            })
+                            .collect();
+                        let found = match_cell_pins(&a_cands, &b_cands, mirror, centre_y, s.kind);
+                        let mut entry_unpaired = Vec::new();
+                        for (p, reason) in found.unpaired_a {
+                            let contact = exp_a.iter().find(|c| c.name == p).copied();
+                            let range = self
+                                .pass_through_span(band_a, &set.net, contact)
+                                .unwrap_or(s.range);
+                            entry_unpaired.push((p.to_string(), set.net.clone(), range, reason));
+                        }
+                        for (q, reason) in found.unpaired_b {
+                            let contact = exp_b.iter().find(|c| c.name == q).copied();
+                            let range = self
+                                .pass_through_span(band_b, &other.net, contact)
+                                .unwrap_or(s.range);
+                            entry_unpaired.push((q.to_string(), other.net.clone(), range, reason));
+                        }
+                        Some(EntryCellMatch {
+                            paired: found
+                                .paired
+                                .into_iter()
+                                .map(|(p, q)| (p.to_string(), q.to_string()))
+                                .collect(),
+                            unpaired: entry_unpaired,
+                            net_a: set.net.clone(),
+                            net_b: other.net.clone(),
+                            range_a: self
+                                .pass_through_span(band_a, &set.net, None)
+                                .unwrap_or(s.range),
+                            range_b: self
+                                .pass_through_span(band_b, &other.net, None)
+                                .unwrap_or(s.range),
+                        })
+                    }
+                } else {
+                    let ours = self.contacts_for_cell_pin_match(set);
+                    let theirs = self.contacts_for_cell_pin_match(other);
+                    let a_cands: Vec<CellPinCandidate<'_>> = ours
+                        .iter()
+                        .map(|p| CellPinCandidate {
+                            name: p.name.as_str(),
+                            window: window(p),
+                            site_region: contact_region(p),
+                            layer: contacts::layer_of(p),
+                        })
+                        .collect();
+                    let b_cands: Vec<CellPinCandidate<'_>> = theirs
+                        .iter()
+                        .map(|q| CellPinCandidate {
+                            name: q.name.as_str(),
+                            window: window(q),
+                            site_region: contact_region(q),
+                            layer: contacts::layer_of(q),
+                        })
+                        .collect();
+                    let found = match_cell_pins(&a_cands, &b_cands, mirror, centre_y, s.kind);
+                    let mut entry_unpaired = Vec::new();
+                    for (p, reason) in found.unpaired_a {
+                        let contact = ours.iter().find(|c| c.name == p).copied();
+                        let range = self
+                            .pass_through_span(band_a, &set.net, contact)
+                            .unwrap_or(s.range);
+                        entry_unpaired.push((p.to_string(), set.net.clone(), range, reason));
+                    }
+                    for (q, reason) in found.unpaired_b {
+                        let contact = theirs.iter().find(|c| c.name == q).copied();
+                        let range = self
+                            .pass_through_span(band_b, &other.net, contact)
+                            .unwrap_or(s.range);
+                        entry_unpaired.push((q.to_string(), other.net.clone(), range, reason));
+                    }
+                    Some(EntryCellMatch {
+                        paired: found
+                            .paired
+                            .into_iter()
+                            .map(|(p, q)| (p.to_string(), q.to_string()))
+                            .collect(),
+                        unpaired: entry_unpaired,
+                        net_a: set.net.clone(),
+                        net_b: other.net.clone(),
+                        range_a: self
+                            .pass_through_span(band_a, &set.net, None)
+                            .unwrap_or(s.range),
+                        range_b: self
+                            .pass_through_span(band_b, &other.net, None)
+                            .unwrap_or(s.range),
+                    })
+                }
+            } else if is_row_line
+                && !point_a.is_some_and(|m| m.filtered)
+                && !point_b.is_some_and(|m| m.filtered)
+            {
+                let ours = self.contacts_for_cell_pin_match(set);
+                let theirs = self.contacts_for_cell_pin_match(other);
+                let a_cands: Vec<CellPinCandidate<'_>> = ours
+                    .iter()
+                    .map(|p| CellPinCandidate {
+                        name: p.name.as_str(),
+                        window: window(p),
+                        site_region: contact_region(p),
+                        layer: contacts::layer_of(p),
+                    })
+                    .collect();
+                let b_cands: Vec<CellPinCandidate<'_>> = theirs
+                    .iter()
+                    .map(|q| CellPinCandidate {
+                        name: q.name.as_str(),
+                        window: window(q),
+                        site_region: contact_region(q),
+                        layer: contacts::layer_of(q),
+                    })
+                    .collect();
+                let found = match_cell_pins(&a_cands, &b_cands, mirror, centre_y, s.kind);
+                let point_a_range = point_a.map(|m| m.range);
+                let point_b_range = point_b.map(|m| m.range);
+                let mut entry_unpaired = Vec::new();
+                for (p, reason) in found.unpaired_a {
+                    let contact = ours.iter().find(|c| c.name == p).copied();
+                    let range = point_a_range
+                        .or_else(|| self.pass_through_span(band_a, &set.net, contact))
+                        .unwrap_or(s.range);
+                    entry_unpaired.push((p.to_string(), set.net.clone(), range, reason));
+                }
+                for (q, reason) in found.unpaired_b {
+                    let contact = theirs.iter().find(|c| c.name == q).copied();
+                    let range = point_b_range
+                        .or_else(|| self.pass_through_span(band_b, &other.net, contact))
+                        .unwrap_or(s.range);
+                    entry_unpaired.push((q.to_string(), other.net.clone(), range, reason));
+                }
+                Some(EntryCellMatch {
+                    paired: found
+                        .paired
+                        .into_iter()
+                        .map(|(p, q)| (p.to_string(), q.to_string()))
+                        .collect(),
+                    unpaired: entry_unpaired,
+                    net_a: set.net.clone(),
+                    net_b: other.net.clone(),
+                    range_a: point_a_range.unwrap_or(s.range),
+                    range_b: point_b_range.unwrap_or(s.range),
+                })
+            } else if let (Some(x), Some(y)) = (point_a, point_b) {
+                let mut a_cands: Vec<CellPinCandidate<'_>> = x
+                    .nodes
+                    .iter()
+                    .map(|p| CellPinCandidate {
+                        name: p.contact.as_str(),
+                        window: p.window.clone(),
+                        site_region: p.site_region.clone(),
+                        layer: p.layer.as_str(),
+                    })
+                    .collect();
+                let mut b_cands: Vec<CellPinCandidate<'_>> = y
+                    .nodes
+                    .iter()
+                    .map(|q| CellPinCandidate {
+                        name: q.contact.as_str(),
+                        window: q.window.clone(),
+                        site_region: q.site_region.clone(),
+                        layer: q.layer.as_str(),
+                    })
+                    .collect();
+                let mut extra_a: Vec<&Contact> = Vec::new();
+                let mut extra_b: Vec<&Contact> = Vec::new();
+                if is_row_line {
+                    let seen_a: BTreeSet<&str> =
+                        x.nodes.iter().map(|n| n.contact.as_str()).collect();
+                    for c in self.authored_exported_contacts(band_a, &set.net, set.of.half) {
+                        if !seen_a.contains(c.name.as_str()) {
+                            extra_a.push(c);
+                            a_cands.push(CellPinCandidate {
+                                name: c.name.as_str(),
+                                window: window(c),
+                                site_region: contact_region(c),
+                                layer: contacts::layer_of(c),
+                            });
+                        }
+                    }
+                    let seen_b: BTreeSet<&str> =
+                        y.nodes.iter().map(|n| n.contact.as_str()).collect();
+                    for c in self.authored_exported_contacts(band_b, &other.net, other.of.half) {
+                        if !seen_b.contains(c.name.as_str()) {
+                            extra_b.push(c);
+                            b_cands.push(CellPinCandidate {
+                                name: c.name.as_str(),
+                                window: window(c),
+                                site_region: contact_region(c),
+                                layer: contacts::layer_of(c),
+                            });
+                        }
+                    }
+                }
+                let found = match_cell_pins(&a_cands, &b_cands, mirror, centre_y, s.kind);
+                let mut entry_unpaired = Vec::new();
+                for (p, reason) in found.unpaired_a {
+                    let range = extra_a
+                        .iter()
+                        .find(|c| c.name == p)
+                        .and_then(|c| self.pass_through_span(band_a, &set.net, Some(c)))
+                        .unwrap_or(x.range);
+                    entry_unpaired.push((p.to_string(), set.net.clone(), range, reason));
+                }
+                for (q, reason) in found.unpaired_b {
+                    let range = extra_b
+                        .iter()
+                        .find(|c| c.name == q)
+                        .and_then(|c| self.pass_through_span(band_b, &other.net, Some(c)))
+                        .unwrap_or(y.range);
+                    entry_unpaired.push((q.to_string(), other.net.clone(), range, reason));
+                }
+                Some(EntryCellMatch {
+                    paired: found
+                        .paired
+                        .into_iter()
+                        .map(|(p, q)| (p.to_string(), q.to_string()))
+                        .collect(),
+                    unpaired: entry_unpaired,
+                    net_a: set.net.clone(),
+                    net_b: other.net.clone(),
+                    range_a: x.range,
+                    range_b: y.range,
+                })
+            } else if let (Some(x), None) = (point_a, point_b)
+                && x.filtered
+            {
+                Some(EntryCellMatch {
+                    paired: Vec::new(),
+                    unpaired: x
+                        .nodes
+                        .iter()
+                        .map(|p| (p.contact.clone(), set.net.clone(), x.range, ""))
+                        .collect(),
+                    net_a: set.net.clone(),
+                    net_b: other.net.clone(),
+                    range_a: x.range,
+                    range_b: s.range,
+                })
+            } else if let (None, Some(y)) = (point_a, point_b)
+                && y.filtered
+            {
+                Some(EntryCellMatch {
+                    paired: Vec::new(),
+                    unpaired: y
+                        .nodes
+                        .iter()
+                        .map(|q| (q.contact.clone(), other.net.clone(), y.range, ""))
+                        .collect(),
+                    net_a: set.net.clone(),
+                    net_b: other.net.clone(),
+                    range_a: s.range,
+                    range_b: y.range,
+                })
+            } else {
+                None
+            };
+            entry_matches.push(entry);
+        }
+        // Statement-wide reconciliation: any pin assigned multiple distinct
+        // partners across points of `s`, or left unpaired by any point of `s`,
+        // cannot hold a valid partner anywhere in `s`.
+        let mut partners: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        let mut globally_unpaired: BTreeSet<String> = BTreeSet::new();
+        for entry in entry_matches.iter().flatten() {
+            for (p, q) in &entry.paired {
+                partners.entry(p.clone()).or_default().insert(q.clone());
+                partners.entry(q.clone()).or_default().insert(p.clone());
+            }
+            for (c, ..) in &entry.unpaired {
+                globally_unpaired.insert(c.clone());
+            }
+        }
+        let conflicting_partners: BTreeSet<String> = partners
+            .iter()
+            .filter(|(_, set)| set.len() > 1)
+            .map(|(k, _)| k.clone())
+            .collect();
+        let invalid_contacts: BTreeSet<String> = globally_unpaired
+            .union(&conflicting_partners)
+            .cloned()
+            .collect();
+        const CONFLICT_REASON: &str =
+            "different joins pair this pin with conflicting mirror partners";
+        for (idx, (a, b)) in s.judged.images.iter().enumerate() {
             match (&a.place, &b.place) {
                 (Place::Set(set), Place::Set(other)) => {
                     let mirror = Mirror {
@@ -1177,161 +1598,45 @@ impl Expander<'_> {
                             }
                         }
                     }
-                    // Two sets of rows of cells that it pairs: match their pins
-                    // one-to-one at their mirror places on their layer as
-                    // placed (`match_cell_pins`), pairing stacked pins only
-                    // when a written `about` on these same two rows rigidly
-                    // establishes the vertical centre at expansion, and listing
-                    // any leftover candidates in `Expanded.unpaired` rather
-                    // than guessing or refusing (`Expanded.cell_pin_pairs`).
-                    let band_a = self.lines.band(set.of.band);
-                    let band_b = self.lines.band(other.of.band);
-                    let is_cell_band =
-                        |band: Id| matches!(self.variant.thing(band).def, Def::Cells(_));
                     let mut resolved_cell_pairs: Option<BTreeMap<String, String>> = None;
                     let mut cell_pin_unpaired: BTreeSet<String> = BTreeSet::new();
-                    if is_cell_band(band_a) && is_cell_band(band_b) {
-                        let centre_y = self.written_centre_y(s, band_a, band_b);
-                        if a.line == Line::Line(set.of.band)
-                            && b.line == Line::Line(other.of.band)
-                            && !self.points.get(a).is_some_and(|m| m.filtered)
-                            && !self.points.get(b).is_some_and(|m| m.filtered)
-                        {
-                            let ours = self.contacts_for_cell_pin_match(set);
-                            let theirs = self.contacts_for_cell_pin_match(other);
-                            let a_cands: Vec<CellPinCandidate<'_>> = ours
-                                .iter()
-                                .map(|p| CellPinCandidate {
-                                    name: p.name.as_str(),
-                                    window: window(p),
-                                    site_region: contact_region(p),
-                                    layer: contacts::layer_of(p),
-                                })
-                                .collect();
-                            let b_cands: Vec<CellPinCandidate<'_>> = theirs
-                                .iter()
-                                .map(|q| CellPinCandidate {
-                                    name: q.name.as_str(),
-                                    window: window(q),
-                                    site_region: contact_region(q),
-                                    layer: contacts::layer_of(q),
-                                })
-                                .collect();
-                            let found =
-                                match_cell_pins(&a_cands, &b_cands, mirror, centre_y, s.kind);
-                            let mut map = BTreeMap::new();
-                            for (p, q) in found.paired {
-                                push_cell_pin(p, q);
-                                map.insert(p.to_string(), q.to_string());
-                            }
-                            resolved_cell_pairs = Some(map);
-                            let point_a_range = self.points.get(a).map(|m| m.range);
-                            let point_b_range = self.points.get(b).map(|m| m.range);
-                            for (p, reason) in found.unpaired_a {
-                                let contact = ours.iter().find(|c| c.name == p).copied();
-                                let range = point_a_range
-                                    .or_else(|| self.pass_through_span(band_a, &set.net, contact))
-                                    .unwrap_or(s.range);
-                                cell_pin_unpaired.insert(p.to_string());
-                                unpaired.push((p.to_string(), set.net.clone(), range, reason));
-                            }
-                            for (q, reason) in found.unpaired_b {
-                                let contact = theirs.iter().find(|c| c.name == q).copied();
-                                let range = point_b_range
-                                    .or_else(|| self.pass_through_span(band_b, &other.net, contact))
-                                    .unwrap_or(s.range);
-                                cell_pin_unpaired.insert(q.to_string());
-                                unpaired.push((q.to_string(), other.net.clone(), range, reason));
-                            }
-                        } else if let (Some(x), Some(y)) = (self.points.get(a), self.points.get(b))
-                        {
-                            let mut a_cands: Vec<CellPinCandidate<'_>> = x
-                                .nodes
-                                .iter()
-                                .map(|p| CellPinCandidate {
-                                    name: p.contact.as_str(),
-                                    window: p.window.clone(),
-                                    site_region: p.site_region.clone(),
-                                    layer: p.layer.as_str(),
-                                })
-                                .collect();
-                            let mut b_cands: Vec<CellPinCandidate<'_>> = y
-                                .nodes
-                                .iter()
-                                .map(|q| CellPinCandidate {
-                                    name: q.contact.as_str(),
-                                    window: q.window.clone(),
-                                    site_region: q.site_region.clone(),
-                                    layer: q.layer.as_str(),
-                                })
-                                .collect();
-                            let mut extra_a: Vec<&Contact> = Vec::new();
-                            let mut extra_b: Vec<&Contact> = Vec::new();
-                            if a.line == Line::Line(set.of.band)
-                                && b.line == Line::Line(other.of.band)
-                            {
-                                let seen_a: BTreeSet<&str> =
-                                    x.nodes.iter().map(|n| n.contact.as_str()).collect();
-                                for c in
-                                    self.authored_exported_contacts(band_a, &set.net, set.of.half)
+                    if let Some(entry) = &entry_matches[idx] {
+                        let mut map = BTreeMap::new();
+                        for (c, net, range, reason) in &entry.unpaired {
+                            cell_pin_unpaired.insert(c.clone());
+                            unpaired.push((c.clone(), net.clone(), *range, *reason));
+                        }
+                        for (p, q) in &entry.paired {
+                            if invalid_contacts.contains(p) || invalid_contacts.contains(q) {
+                                let reason = if conflicting_partners.contains(p)
+                                    || conflicting_partners.contains(q)
                                 {
-                                    if !seen_a.contains(c.name.as_str()) {
-                                        extra_a.push(c);
-                                        a_cands.push(CellPinCandidate {
-                                            name: c.name.as_str(),
-                                            window: window(c),
-                                            site_region: contact_region(c),
-                                            layer: contacts::layer_of(c),
-                                        });
-                                    }
+                                    CONFLICT_REASON
+                                } else {
+                                    ""
+                                };
+                                if cell_pin_unpaired.insert(p.clone()) {
+                                    unpaired.push((
+                                        p.clone(),
+                                        entry.net_a.clone(),
+                                        entry.range_a,
+                                        reason,
+                                    ));
                                 }
-                                let seen_b: BTreeSet<&str> =
-                                    y.nodes.iter().map(|n| n.contact.as_str()).collect();
-                                for c in self.authored_exported_contacts(
-                                    band_b,
-                                    &other.net,
-                                    other.of.half,
-                                ) {
-                                    if !seen_b.contains(c.name.as_str()) {
-                                        extra_b.push(c);
-                                        b_cands.push(CellPinCandidate {
-                                            name: c.name.as_str(),
-                                            window: window(c),
-                                            site_region: contact_region(c),
-                                            layer: contacts::layer_of(c),
-                                        });
-                                    }
+                                if cell_pin_unpaired.insert(q.clone()) {
+                                    unpaired.push((
+                                        q.clone(),
+                                        entry.net_b.clone(),
+                                        entry.range_b,
+                                        reason,
+                                    ));
                                 }
-                            }
-                            let found =
-                                match_cell_pins(&a_cands, &b_cands, mirror, centre_y, s.kind);
-                            let mut map = BTreeMap::new();
-                            for (p, q) in found.paired {
+                            } else {
                                 push_cell_pin(p, q);
-                                map.insert(p.to_string(), q.to_string());
-                            }
-                            resolved_cell_pairs = Some(map);
-                            for (p, reason) in found.unpaired_a {
-                                let range = extra_a
-                                    .iter()
-                                    .find(|c| c.name == p)
-                                    .and_then(|c| self.pass_through_span(band_a, &set.net, Some(c)))
-                                    .unwrap_or(x.range);
-                                cell_pin_unpaired.insert(p.to_string());
-                                unpaired.push((p.to_string(), set.net.clone(), range, reason));
-                            }
-                            for (q, reason) in found.unpaired_b {
-                                let range = extra_b
-                                    .iter()
-                                    .find(|c| c.name == q)
-                                    .and_then(|c| {
-                                        self.pass_through_span(band_b, &other.net, Some(c))
-                                    })
-                                    .unwrap_or(y.range);
-                                cell_pin_unpaired.insert(q.to_string());
-                                unpaired.push((q.to_string(), other.net.clone(), range, reason));
+                                map.insert(p.clone(), q.clone());
                             }
                         }
+                        resolved_cell_pairs = Some(map);
                     }
                     let (x, y) = match (self.points.get(a), self.points.get(b)) {
                         (Some(x), Some(y)) => (x, y),
@@ -1341,13 +1646,27 @@ impl Expander<'_> {
                         // unpaired rather than silently dropping them.
                         (Some(x), None) if x.filtered => {
                             for p in &x.nodes {
-                                unpaired.push((p.contact.clone(), set.net.clone(), x.range, ""));
+                                if !cell_pin_unpaired.contains(p.contact.as_str()) {
+                                    unpaired.push((
+                                        p.contact.clone(),
+                                        set.net.clone(),
+                                        x.range,
+                                        "",
+                                    ));
+                                }
                             }
                             continue;
                         }
                         (None, Some(y)) if y.filtered => {
                             for q in &y.nodes {
-                                unpaired.push((q.contact.clone(), other.net.clone(), y.range, ""));
+                                if !cell_pin_unpaired.contains(q.contact.as_str()) {
+                                    unpaired.push((
+                                        q.contact.clone(),
+                                        other.net.clone(),
+                                        y.range,
+                                        "",
+                                    ));
+                                }
                             }
                             continue;
                         }
@@ -1487,6 +1806,18 @@ impl Expander<'_> {
             links,
             missed,
         }
+    }
+
+    /// Whether a legacy `pass_through` statement explicitly passes `net` on
+    /// `band` (distinct from authored `interface` child-site exports).
+    fn has_pass_through_statement(&self, band: Id, net: &str) -> bool {
+        self.variant.statements.iter().any(|st| {
+            matches!(
+                &st.kind,
+                StatementKind::PassThrough { rows, ports }
+                    if rows.contains(&band) && ports.iter().any(|p| p == net)
+            )
+        })
     }
 
     /// The text range of the `pass_through` statement or authored interface
