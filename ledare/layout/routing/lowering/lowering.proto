@@ -813,6 +813,12 @@ message ToEdge {
 message Meeting {
   ledare.Port.Edge side = 1;
   ledare.Shape shape = 2;
+  // True when this boundary-reaching wire is an unexported local meeting wire
+  // (such as an unexported tap rail meeting a neighbour) rather than an
+  // exported segment, run, part, or continued exported rail. Defaults to false
+  // so exported meetings keep wire-compatible serialization and omitted fields
+  // fail closed on checked blocks.
+  bool unexported = 3;
 }
 
 message CutKept {

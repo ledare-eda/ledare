@@ -5148,6 +5148,7 @@ mod program_wiring {
                 [lowering::Meeting {
                     side: edge.into(),
                     shape: wire.clone(),
+                    unexported: false,
                     ..Default::default()
                 }]
             );

@@ -1656,6 +1656,7 @@ fn unmap_drawn(drawn: &mut lowering::Drawn, ctx: &UnmapContext) -> Result<(), St
         let lowering::Meeting {
             side: _,
             shape,
+            unexported: _,
             __buffa_unknown_fields: _,
         } = m;
         if let Some(s) = shape.as_option() {

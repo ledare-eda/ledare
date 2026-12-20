@@ -2027,6 +2027,137 @@ impl<'a> Builder<'a> {
                         range: g.range,
                     });
                 }
+                doc::GuaranteeKind::Reaches {
+                    port,
+                    to,
+                    site,
+                    along,
+                } => {
+                    let Some(raw_edges) = self.value(to) else {
+                        continue;
+                    };
+                    if raw_edges.is_empty() {
+                        self.fail(
+                            to.node.range,
+                            format!(
+                                "`reaches({:?})`'s `to` must name at least one outline edge: \
+                                 \"left\", \"right\", \"top\", or \"bottom\"",
+                                port.value
+                            ),
+                        );
+                        continue;
+                    }
+                    let mut resolved_edges = Vec::with_capacity(raw_edges.len());
+                    let mut dup_edge = false;
+                    for word in &raw_edges {
+                        if let Some(e) = Edge::new(word) {
+                            if resolved_edges.contains(&e) {
+                                self.fail(
+                                    to.node.range,
+                                    format!(
+                                        "`reaches({:?})`'s `to` names edge {word:?} more than once",
+                                        port.value
+                                    ),
+                                );
+                                dup_edge = true;
+                            } else {
+                                resolved_edges.push(e);
+                            }
+                        }
+                    }
+                    if dup_edge || resolved_edges.is_empty() {
+                        continue;
+                    }
+                    let along_resolved = match along {
+                        Some(access) => match self.access_expr(access) {
+                            Some(expr) => Some(Box::new(expr)),
+                            None => continue,
+                        },
+                        None => None,
+                    };
+                    guarantees.push(GuaranteeDecl {
+                        kind: GuaranteeKind::Reaches {
+                            port: port.value.clone(),
+                            to: resolved_edges,
+                            site: site.as_ref().map(|s| s.value.clone()),
+                            along: along_resolved,
+                            from_group: None,
+                        },
+                        range: g.range,
+                    });
+                }
+                doc::GuaranteeKind::ReachesGroup { group, to } => {
+                    if self.facts.cut {
+                        self.fail(
+                            g.range,
+                            format!(
+                                "`reaches_group({:?})` cannot be used in a private subcell: \
+                                 private subcells have no local schematic port groups; declare \
+                                 `reaches(...)` individually instead",
+                                group.value
+                            ),
+                        );
+                        continue;
+                    }
+                    let Some(raw_edges) = self.value(to) else {
+                        continue;
+                    };
+                    if raw_edges.is_empty() {
+                        self.fail(
+                            to.node.range,
+                            format!(
+                                "`reaches_group({:?})`'s `to` must name at least one outline \
+                                 edge: \"left\", \"right\", \"top\", or \"bottom\"",
+                                group.value
+                            ),
+                        );
+                        continue;
+                    }
+                    let mut resolved_edges = Vec::with_capacity(raw_edges.len());
+                    let mut dup_edge = false;
+                    for word in &raw_edges {
+                        if let Some(e) = Edge::new(word) {
+                            if resolved_edges.contains(&e) {
+                                self.fail(
+                                    to.node.range,
+                                    format!(
+                                        "`reaches_group({:?})`'s `to` names edge {word:?} more \
+                                         than once",
+                                        group.value
+                                    ),
+                                );
+                                dup_edge = true;
+                            } else {
+                                resolved_edges.push(e);
+                            }
+                        }
+                    }
+                    if dup_edge || resolved_edges.is_empty() {
+                        continue;
+                    }
+                    let members = match self.facts.port_group(&group.value) {
+                        Ok(members) => members,
+                        Err(err) => {
+                            self.fail(
+                                group.range,
+                                format!("`reaches_group({:?})`: {err}", group.value),
+                            );
+                            continue;
+                        }
+                    };
+                    for member in members {
+                        guarantees.push(GuaranteeDecl {
+                            kind: GuaranteeKind::Reaches {
+                                port: member.name.clone(),
+                                to: resolved_edges.clone(),
+                                site: None,
+                                along: None,
+                                from_group: Some(group.value.clone()),
+                            },
+                            range: g.range,
+                        });
+                    }
+                }
             }
         }
         let mut requires_from_parent = Vec::new();

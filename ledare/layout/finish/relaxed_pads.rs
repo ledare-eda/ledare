@@ -26,9 +26,11 @@ use std::convert::Infallible;
 use geometry::Rect;
 use joined::Joined;
 use meeting::spanned;
+#[cfg(test)]
+use relaxed_fill::pad_blocker;
 use relaxed_fill::{
     COVERED, Drawn, Reading, draws_end, end_pad_reach, end_pad_window, has_end, landings_in_layers,
-    notch_fill, notched_with_space, on_pin, pad_blocker, same_near,
+    notch_fill, notched_with_space, on_pin, same_near,
 };
 use relaxed_room::{
     Explained, Failure, Kept, Metal, Near, PLATE_SPACE, Room, WIDE_STUB_SPACE, narrow_corner,
@@ -1718,8 +1720,14 @@ fn run_rounds<E>(
             // A pad that the metal there already covers needs no drawing, and
             // leaves its mirror image's to its own room.
             let mut whys: Vec<String> = Vec::new();
-            for (_, _, _, p) in &group {
-                whys.push(pad_blocker(room_tech, room, p.shape.metal(), &state.near)?);
+            for (_, _, l, p) in &group {
+                whys.push(relaxed_fill::pad_blocker_with_origin(
+                    room_tech,
+                    room,
+                    l.shape.rect,
+                    p.shape.metal(),
+                    &state.near,
+                )?);
             }
             let blocked = |whys: &[String]| whys.iter().any(|w| !w.is_empty() && w != COVERED);
             if !blocked(&whys) {
@@ -2272,14 +2280,21 @@ fn reconcile_surviving<E>(
         );
         if outcome.why == COVERED {
             ensure_read(outcome.cut, &mut read_cache, candidates)?;
-            if let Some((_, found_pad)) = read_cache[&outcome.cut]
+            if let Some((found_line, found_pad)) = read_cache[&outcome.cut]
                 .iter()
                 .find(|(l, _)| (l.shape.layer.as_str(), vertical(&l.shape)) == want)
             {
                 let near = surviving_near
                     .as_ref()
                     .expect("near built when shapes_dropped");
-                if pad_blocker(room_tech, room, found_pad.shape.metal(), near)? == COVERED {
+                if relaxed_fill::pad_blocker_with_origin(
+                    room_tech,
+                    room,
+                    found_line.shape.rect,
+                    found_pad.shape.metal(),
+                    near,
+                )? == COVERED
+                {
                     kept.push(outcome.clone());
                 }
             } else if cuts[outcome.cut].own {
@@ -2310,7 +2325,13 @@ fn reconcile_surviving<E>(
                     let near = surviving_near
                         .as_ref()
                         .expect("near built when shapes_dropped");
-                    let current_why = pad_blocker(room_tech, room, surviving.metal(), near)?;
+                    let current_why = relaxed_fill::pad_blocker_with_origin(
+                        room_tech,
+                        room,
+                        surviving_line.shape.rect,
+                        surviving.metal(),
+                        near,
+                    )?;
                     let still_blocked = if !current_why.is_empty() {
                         current_why == outcome.why
                     } else if outcome.why == PLATE_SPACE {
@@ -2641,7 +2662,14 @@ pub fn enclosure_findings<E>(
         let cut_tech = cut_view.as_ref().unwrap_or(tech);
         for (line, pad) in candidates.read(cut_tech, number, cut, shapes)? {
             let pad = pad.shape;
-            if !pad_blocker(room_tech, room, pad.metal(), &near)?.is_empty()
+            if !relaxed_fill::pad_blocker_with_origin(
+                room_tech,
+                room,
+                line.shape.rect,
+                pad.metal(),
+                &near,
+            )?
+            .is_empty()
                 || near_plate(room_tech, room, &pad.layer, &[pad.rect], &near)?
                 || near_wide_stub(room_tech, room, pad.metal(), &[pad.rect], &near)?
             {

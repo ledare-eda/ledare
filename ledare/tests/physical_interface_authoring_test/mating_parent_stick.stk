@@ -1,0 +1,56 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Checked Stick parent stacking two mating leaves with exact facing-end meet and re-offered
+    forwards.
+"""
+
+layout(
+    interface = interface(
+        ports = [
+            forward("X1.a"),
+            forward("X2.y"),
+            port("vdd", c_vdd),
+            port("vss", c_vss),
+        ],
+        landmarks = {
+            "a_x": landmark_of("X1", "a_col"),
+            "mid_x": landmark_of("X1", "y_col"),
+            "x2_a_x": landmark_of("X2", "a_col"),
+            "y_x": landmark_of("X2", "y_col"),
+            "supply_mid": midline(c_vdd, c_vss),
+        },
+        guarantees = [
+            reaches("a", to = "top"),
+            reaches("y", to = "bottom"),
+            reaches("vdd", to = ["top", "bottom"]),
+            reaches("vss", to = ["top", "bottom"]),
+            line_at(landmark("supply_mid"), x = 0),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                c_vdd := column("vdd", layer = "m2", to = ["top", "bottom"]),
+                left_end(upper, lower),
+                right_end(upper, lower),
+                c_vss := column("vss", layer = "m2", to = ["top", "bottom"]),
+            ],
+            rows = [
+                upper := cells("X1"),
+                lower := cells("X2"),
+            ],
+            straps = [
+                strap("vdd", c_vdd, contacts(upper, "vdd", continues = True), layer = "m1"),
+                strap("vdd", c_vdd, contacts(lower, "vdd", continues = True), layer = "m1"),
+                strap("vss", contacts(upper, "vss", continues = True), c_vss, layer = "m1"),
+                strap("vss", contacts(lower, "vss", continues = True), c_vss, layer = "m1"),
+            ],
+        ),
+    ],
+    statements = [
+        exact_gap(upper, lower, 0),
+        meet(contact_set(upper, "mid"), contact_set(lower, "mid")),
+    ],
+)

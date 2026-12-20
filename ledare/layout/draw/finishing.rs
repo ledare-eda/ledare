@@ -50,7 +50,7 @@ mod tests;
 
 pub use cells::{Flat, PinAt};
 pub use files::Written;
-pub use relaxed_room::KeepOff;
+pub use relaxed_room::{CheckedAbutment, EligibleEnd, KeepOff};
 
 /// A cut or obstacle shape as `Finishing::relax` passes it to
 /// `relaxed_pads::end_pads`: its layer, rectangle, net, drawing scope ("" for
@@ -189,10 +189,30 @@ pub fn transform_of(p: &Placement) -> Transform {
 /// where they found a problem, and where it stopped; and the failure of a
 /// step that failed as the Python's raised, after which no step ran.
 pub fn checked(drawing: &mut Drawing, inputs: &mut Inputs) -> (Checked, Option<Failure>) {
-    match checking(drawing, inputs, false) {
+    checked_with_abutment(drawing, inputs, None)
+}
+
+/// Like [`checked`], enforcing an explicit checked-interface abutting-edge
+/// exemption policy when `checked_abutment` is `Some`.
+pub fn checked_with_abutment(
+    drawing: &mut Drawing,
+    inputs: &mut Inputs,
+    checked_abutment: Option<CheckedAbutment>,
+) -> (Checked, Option<Failure>) {
+    match checking(drawing, inputs, false, checked_abutment) {
         Ok((checked, failure, _)) => (checked, failure),
         Err(failure) => (Checked::default(), Some(failure)),
     }
+}
+
+/// Computes the cell's pre-finishing bounding box before G13 relaxation runs,
+/// returning `Ok(None)` when no shapes exist yet.
+pub fn pre_relax_bbox(drawing: &mut Drawing, inputs: &mut Inputs) -> Result<Option<Rect>, Failure> {
+    with_finishing(drawing, inputs, None, |steps| match steps.bbox() {
+        Ok(rect) => Ok(Some(rect)),
+        Err(Stop::Failed(failure)) => Err(failure),
+        Err(Stop::RaisedAs(_, _)) | Err(Stop::Refused(_)) => Ok(None),
+    })
 }
 
 /// Like [`checked`], also returning the scoped cuts and obstacles passed into
@@ -203,7 +223,7 @@ pub fn checked_pad_passes(
     drawing: &mut Drawing,
     inputs: &mut Inputs,
 ) -> (Checked, Option<Failure>, Vec<PadPass>) {
-    match checking(drawing, inputs, true) {
+    match checking(drawing, inputs, true, None) {
         Ok(found) => found,
         Err(failure) => (Checked::default(), Some(failure), Vec::new()),
     }
@@ -214,6 +234,7 @@ pub fn checked_pad_passes(
 fn with_finishing<T>(
     drawing: &mut Drawing,
     inputs: &mut Inputs,
+    checked_abutment: Option<CheckedAbutment>,
     run: impl FnOnce(&mut Finishing<'_, '_>) -> Result<T, Failure>,
 ) -> Result<T, Failure> {
     let module = top(inputs)?.clone();
@@ -311,6 +332,8 @@ fn with_finishing<T>(
         clearance_checks: 0,
         drawn_units: Vec::new(),
         plated: Vec::new(),
+        checked_abutment,
+        relaxed_origins: HashMap::new(),
     };
     run(&mut steps)
 }
@@ -320,8 +343,9 @@ fn checking(
     drawing: &mut Drawing,
     inputs: &mut Inputs,
     record_pads: bool,
+    checked_abutment: Option<CheckedAbutment>,
 ) -> Result<(Checked, Option<Failure>, Vec<PadPass>), Failure> {
-    with_finishing(drawing, inputs, |steps| {
+    with_finishing(drawing, inputs, checked_abutment, |steps| {
         if record_pads {
             steps.pad_passes = Some(Vec::new());
         }
@@ -395,6 +419,13 @@ pub struct Finishing<'a, 't> {
     /// (`Own::drawn`) holds of them, for the golden drawing, in place of its
     /// rows' patterns' and its subcells' parts'.
     plated: Vec<(String, i64)>,
+    /// When `Some`, gates the abutting-edge margin exemption for checked
+    /// blocks and checked private subcells on offered mating ends and
+    /// unexported local meeting wires.
+    pub(crate) checked_abutment: Option<CheckedAbutment>,
+    /// Originating pre-finishing conductor rectangles for G13 additions
+    /// (`relaxed_strip == true`), keyed by `(layer, added_rect, net)`.
+    pub(crate) relaxed_origins: HashMap<(String, Rect, String), Vec<Rect>>,
 }
 
 impl Finishing<'_, '_> {
@@ -1420,6 +1451,8 @@ fn record_steps(
         clearance_checks: 0,
         drawn_units: Vec::new(),
         plated: Vec::new(),
+        checked_abutment: None,
+        relaxed_origins: HashMap::new(),
     };
     for step in record_names {
         steps.record(step).map_err(|stop| match stop {
@@ -1454,7 +1487,7 @@ pub fn gaps_alike_record(drawing: &mut Drawing, inputs: &Inputs) -> Result<(), F
 /// requiring a PDK with `relaxed_line_width_percent` set: for tests that hold
 /// the keep-off list directly (matching `Layout._kept_off_gates`).
 pub fn kept_off_gates(drawing: &mut Drawing, inputs: &mut Inputs) -> Result<Vec<KeepOff>, Failure> {
-    with_finishing(drawing, inputs, |steps| {
+    with_finishing(drawing, inputs, None, |steps| {
         steps.kept_off_gates().map_err(|stop| match stop {
             Stop::Failed(failure) => failure,
             Stop::RaisedAs(_, words) | Stop::Refused(words) => Failure::Refused(words),
@@ -1467,7 +1500,7 @@ pub fn kept_off_gates(drawing: &mut Drawing, inputs: &mut Inputs) -> Result<Vec<
 /// fill_exclusion.py's `over_reserved` of `layout._assembled()`: for lowering
 /// tests that check reserved metal before a full block's connectivity finishes.
 pub fn over_reserved(drawing: &mut Drawing, inputs: &mut Inputs) -> Result<Vec<String>, Failure> {
-    with_finishing(drawing, inputs, |steps| {
+    with_finishing(drawing, inputs, None, |steps| {
         steps.over_reserved().map_err(|stop| match stop {
             Stop::Failed(failure) => failure,
             Stop::RaisedAs(_, words) | Stop::Refused(words) => Failure::Refused(words),

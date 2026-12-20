@@ -28,11 +28,11 @@ use circuit_rust_proto::ledare::{Module, port};
 use draw_inputs::Inputs;
 use draw_rows::Drawing;
 use expansion_rust_proto::ledare::stick::{
-    AuthoredAccessLeaf, AuthoredContinuable, AuthoredInterface, AuthoredLine, AuthoredLineSource,
-    AuthoredSegments, AuthoredSite, Expanded, authored_access_leaf, authored_connect,
-    authored_line, authored_line_source,
+    AuthoredAccessLeaf, AuthoredInterface, AuthoredLine, AuthoredLineSource, AuthoredSegments,
+    AuthoredSite, Expanded, authored_access_leaf, authored_connect, authored_line,
+    authored_line_source,
 };
-use geometry::Rect;
+use geometry::{Rect, Side};
 use graph_rust_proto::ledare::routing::{
     Graph, Node, Segment, correspondence, node, segment::Direction,
 };
@@ -48,7 +48,7 @@ use physical_interface_rust_proto::ledare::{
     SiteOrigin, WholeForwardRequirement, guarantee, requirement, requirement_origin,
 };
 use placed_rust_proto::ledare::rows::{Contact, Row, Rows, contact::Kind as ContactKind};
-use placement_rust_proto::ledare::rows::Placed;
+use relaxed_room::{CheckedAbutment, EligibleEnd};
 
 /// PDK grid and minimum-width rules required to validate `continuable` offers
 /// against router support limits at the child's boundary.
@@ -386,6 +386,7 @@ impl<'a> EvalContext<'a> {
                     }
                     let (_, _, rects) =
                         self.segment_shapes(seg_name, segs.expand_whole_run, None)?;
+                    let mut spans: Vec<(i64, i64)> = Vec::with_capacity(rects.len());
                     for r in rects {
                         let q = match axis {
                             Axis::AXIS_HORIZONTAL => 2 * (i128::from(r.y0) + i128::from(r.y1)),
@@ -406,6 +407,56 @@ impl<'a> EvalContext<'a> {
                                 ));
                             }
                             Some(_) => {}
+                        }
+                        let (s_lo, s_hi) = match axis {
+                            Axis::AXIS_HORIZONTAL => (r.x0, r.x1),
+                            Axis::AXIS_VERTICAL => (r.y0, r.y1),
+                            Axis::AXIS_UNSPECIFIED => (0, 0),
+                        };
+                        spans.push((s_lo, s_hi));
+                    }
+                    if !self.points.is_empty()
+                        && let Some(seg) = self.segments.get(seg_name.as_str()).copied()
+                    {
+                        let (sx, sy) = *self.points.get(seg.start.as_str()).ok_or_else(|| {
+                            format!(
+                                "{label}: lowered points omit start `{}` of segment `{seg_name}`",
+                                seg.start
+                            )
+                        })?;
+                        let (ex, ey) = *self.points.get(seg.end.as_str()).ok_or_else(|| {
+                            format!(
+                                "{label}: lowered points omit end `{}` of segment `{seg_name}`",
+                                seg.end
+                            )
+                        })?;
+                        let (lo_along, hi_along) = match axis {
+                            Axis::AXIS_HORIZONTAL => (sx.min(ex), sx.max(ex)),
+                            Axis::AXIS_VERTICAL => (sy.min(ey), sy.max(ey)),
+                            Axis::AXIS_UNSPECIFIED => (0, 0),
+                        };
+                        spans.sort_unstable();
+                        let mut merged: Vec<(i64, i64)> = Vec::with_capacity(spans.len());
+                        for (s_lo, s_hi) in spans {
+                            if let Some((_, prev_hi)) = merged.last_mut()
+                                && s_lo <= *prev_hi
+                            {
+                                if s_hi > *prev_hi {
+                                    *prev_hi = s_hi;
+                                }
+                            } else {
+                                merged.push((s_lo, s_hi));
+                            }
+                        }
+                        if !merged
+                            .iter()
+                            .any(|&(m_lo, m_hi)| m_lo <= lo_along && hi_along <= m_hi)
+                        {
+                            return Err(format!(
+                                "{label}: drawn shapes for segment `{seg_name}` on layer {:?} do \
+                                 not continuously cover longitudinal span [{lo_along}, {hi_along}]",
+                                seg.layer
+                            ));
                         }
                     }
                 }
@@ -791,6 +842,20 @@ impl<'a> EvalContext<'a> {
         resolved: &mut HashMap<String, (Axis, i128)>,
         visiting: &mut BTreeSet<String>,
     ) -> Result<(Axis, i128), String> {
+        self.eval_line_checked(line, landmark_defs, resolved, visiting)
+            .map_err(|err| match err {
+                LineEvalError::MissingSupport(msg)
+                | LineEvalError::NonQuarterMidpoint { detail: msg, .. } => msg,
+            })
+    }
+
+    fn eval_line_checked(
+        &self,
+        line: &AuthoredLine,
+        landmark_defs: &HashMap<&str, &AuthoredLine>,
+        resolved: &mut HashMap<String, (Axis, i128)>,
+        visiting: &mut BTreeSet<String>,
+    ) -> Result<(Axis, i128), LineEvalError> {
         let mut cur = line;
         let mut chain: Vec<&str> = Vec::new();
         while let Some(authored_line::Kind::LocalLandmark(name)) = &cur.kind {
@@ -805,14 +870,18 @@ impl<'a> EvalContext<'a> {
                 for alias in chain {
                     visiting.remove(alias);
                 }
-                return Err(format!("cyclic landmark reference involving {name:?}"));
+                return Err(LineEvalError::MissingSupport(format!(
+                    "cyclic landmark reference involving {name:?}"
+                )));
             }
             chain.push(name.as_str());
             let Some(&def) = landmark_defs.get(name.as_str()) else {
                 for alias in chain {
                     visiting.remove(alias);
                 }
-                return Err(format!("unknown local landmark {name:?}"));
+                return Err(LineEvalError::MissingSupport(format!(
+                    "unknown local landmark {name:?}"
+                )));
             };
             cur = def;
         }
@@ -822,43 +891,61 @@ impl<'a> EvalContext<'a> {
             cur.label.as_str()
         };
         let hint = cur.axis.as_known().unwrap_or(Axis::AXIS_UNSPECIFIED);
-        let result = (|| -> Result<(Axis, i128), String> {
+        let result = (|| -> Result<(Axis, i128), LineEvalError> {
             match &cur.kind {
                 Some(authored_line::Kind::LocalLandmark(_)) => {
                     unreachable!("local landmarks resolved iteratively above")
                 }
-                Some(authored_line::Kind::Single(src)) => self.eval_line_source(src),
+                Some(authored_line::Kind::Single(src)) => self
+                    .eval_line_source(src)
+                    .map_err(LineEvalError::MissingSupport),
                 Some(authored_line::Kind::Midpoint(mp)) => {
-                    let first = mp
-                        .first
-                        .as_option()
-                        .ok_or_else(|| format!("{label}: missing first midpoint source"))?;
-                    let second = mp
-                        .second
-                        .as_option()
-                        .ok_or_else(|| format!("{label}: missing second midpoint source"))?;
-                    let (a1, q1) = self.eval_line_source(first)?;
-                    let (a2, q2) = self.eval_line_source(second)?;
+                    let first = mp.first.as_option().ok_or_else(|| {
+                        LineEvalError::MissingSupport(format!(
+                            "{label}: missing first midpoint source"
+                        ))
+                    })?;
+                    let second = mp.second.as_option().ok_or_else(|| {
+                        LineEvalError::MissingSupport(format!(
+                            "{label}: missing second midpoint source"
+                        ))
+                    })?;
+                    let (a1, q1) = self
+                        .eval_line_source(first)
+                        .map_err(LineEvalError::MissingSupport)?;
+                    let (a2, q2) = self
+                        .eval_line_source(second)
+                        .map_err(LineEvalError::MissingSupport)?;
                     if a1 != a2 {
-                        return Err(format!(
+                        return Err(LineEvalError::MissingSupport(format!(
                             "{label}: midpoint combines perpendicular lines ({a1:?} and {a2:?})"
-                        ));
+                        )));
                     }
-                    let sum = q1
-                        .checked_add(q2)
-                        .ok_or_else(|| format!("{label}: quarter-nm midpoint overflow"))?;
+                    let sum = q1.checked_add(q2).ok_or_else(|| {
+                        LineEvalError::MissingSupport(format!(
+                            "{label}: quarter-nm midpoint overflow"
+                        ))
+                    })?;
                     if sum % 2 != 0 {
-                        return Err(format!(
-                            "{label}: midpoint of {} and {} is not representable in exact \
-                             quarter-nm",
-                            format_quarter_nm(q1),
-                            format_quarter_nm(q2)
-                        ));
+                        return Err(LineEvalError::NonQuarterMidpoint {
+                            axis: a1,
+                            eighth_nm: sum,
+                            detail: format!(
+                                "{label}: midpoint of {} and {} is not representable in exact \
+                                 quarter-nm",
+                                format_quarter_nm(q1),
+                                format_quarter_nm(q2)
+                            ),
+                        });
                     }
                     Ok((a1, sum / 2))
                 }
-                Some(authored_line::Kind::Mirror(mirror)) => self.eval_mirror(hint, mirror),
-                None => Err(format!("{label}: missing authored line definition")),
+                Some(authored_line::Kind::Mirror(mirror)) => self
+                    .eval_mirror(hint, mirror)
+                    .map_err(LineEvalError::MissingSupport),
+                None => Err(LineEvalError::MissingSupport(format!(
+                    "{label}: missing authored line definition"
+                ))),
             }
         })();
         for alias in chain {
@@ -1319,7 +1406,7 @@ impl<'a> EvalContext<'a> {
 
     /// Resolves an explicit `along = ...` source against the leaves that
     /// actually contributed to `assembly`, returning its straight `(axis,
-    /// seed_rect)`. Shared across `continuable(...)` and downstream mating
+    /// seed_rect)`. Shared across `continuable(...)` and `reaches(...)`
     /// offers so whole rails, rail extensions, straight segments/runs, and
     /// placed child sites resolve uniformly.
     fn resolve_along_contribution<'b>(
@@ -1329,6 +1416,7 @@ impl<'a> EvalContext<'a> {
         site_desc: &str,
         along: &'b AuthoredAccessLeaf,
         assembly: &SiteAssembly,
+        to_axis: Option<Axis>,
     ) -> Result<(Axis, Rect, &'b str), String> {
         let along_label = if along.label.is_empty() {
             "along source"
@@ -1531,6 +1619,11 @@ impl<'a> EvalContext<'a> {
                             (*d_axis, *d_rect)
                         } else if *is_rectangle && *orientation != Axis::AXIS_UNSPECIFIED {
                             (*orientation, *bounds)
+                        } else if *is_rectangle
+                            && *orientation == Axis::AXIS_UNSPECIFIED
+                            && let Some(axis) = to_axis
+                        {
+                            (axis, *bounds)
                         } else {
                             return Err(format!(
                                 "{offer_kind} on {site_desc}: `along = {along_label}` has no \
@@ -1552,47 +1645,66 @@ impl<'a> EvalContext<'a> {
         }
     }
 
-    /// Resolves `(axis, seed_rect)` for a `continuable(...)` offer following the
-    /// common strip designation rule (explicit `along`, intact forward reuse,
-    /// directed straight source, or undirected rectangular edge span).
-    fn resolve_continuable_seed(
+    /// Resolves `(axis, seed_rect)` for a mating or continuation offer
+    /// (`reaches(...)` or `continuable(...)`) following the common strip
+    /// designation rule: explicit `along`, intact forward reuse, directed
+    /// straight source, or undirected rectangular edge span.
+    #[allow(clippy::too_many_arguments)]
+    fn resolve_offer_seed(
         &self,
-        ac: &AuthoredContinuable,
+        decl_label: &str,
+        port: &str,
+        site_key: &str,
+        along: Option<&AuthoredAccessLeaf>,
         assembly: &SiteAssembly,
-        to_edge: Option<port::Edge>,
+        to_edges: &[port::Edge],
         outline: Rect,
     ) -> Result<(Axis, Rect), String> {
-        let site_desc = if ac.site_key.is_empty() {
-            format!("port {:?}", ac.port)
+        let site_desc = if site_key.is_empty() {
+            format!("port {port:?}")
         } else {
-            format!("port {:?} site {:?}", ac.port, ac.site_key)
+            format!("port {port:?} site {site_key:?}")
         };
         let axis_word = |a: Axis| match a {
             Axis::AXIS_HORIZONTAL => "horizontally",
             Axis::AXIS_VERTICAL => "vertically",
             Axis::AXIS_UNSPECIFIED => "undirected",
         };
+        let mut to_axis: Option<Axis> = None;
+        for &edge in to_edges {
+            let ea = edge_axis(edge);
+            if ea == Axis::AXIS_UNSPECIFIED {
+                continue;
+            }
+            match to_axis {
+                None => to_axis = Some(ea),
+                Some(prev) if prev != ea => {
+                    return Err(format!(
+                        "{decl_label} on {site_desc}: requested sides mix horizontal and \
+                         vertical edges; one site's designated strip can only run along a single \
+                         axis"
+                    ));
+                }
+                Some(_) => {}
+            }
+        }
         let check_to = |axis: Axis, what: &str| -> Result<(), String> {
-            if let Some(edge) = to_edge
-                && edge_axis(edge) != axis
-            {
-                return Err(format!(
-                    "`continuable` on {site_desc}: {what} runs {}, which is perpendicular to \
-                     `to = {:?}`",
-                    axis_word(axis),
-                    edge_word(edge)
-                ));
+            for &edge in to_edges {
+                if edge_axis(edge) != axis {
+                    return Err(format!(
+                        "{decl_label} on {site_desc}: {what} runs {}, which is perpendicular to \
+                         `to = {:?}`",
+                        axis_word(axis),
+                        edge_word(edge)
+                    ));
+                }
             }
             Ok(())
         };
 
-        if let Some(along) = ac.along.as_option() {
+        if let Some(along) = along {
             let (axis, seed_rect, along_label) = self.resolve_along_contribution(
-                "`continuable`",
-                &ac.port,
-                &site_desc,
-                along,
-                assembly,
+                decl_label, port, &site_desc, along, assembly, to_axis,
             )?;
             check_to(axis, &format!("`along = {along_label}`"))?;
             return Ok((axis, seed_rect));
@@ -1607,7 +1719,7 @@ impl<'a> EvalContext<'a> {
         // Otherwise require a single rectangular locally assembled site.
         if !assembly.region.is_rectangle() {
             return Err(format!(
-                "`continuable` on {site_desc}: locally assembled site on layer {:?} is not a \
+                "{decl_label} on {site_desc}: locally assembled site on layer {:?} is not a \
                  single rectangle (branched or bent); pass `along = ...` to designate the strip",
                 assembly.site.layer
             ));
@@ -1615,7 +1727,7 @@ impl<'a> EvalContext<'a> {
         let rect = assembly
             .region
             .bounds()
-            .ok_or_else(|| format!("`continuable` on {site_desc}: site metal region is empty"))?;
+            .ok_or_else(|| format!("{decl_label} on {site_desc}: site metal region is empty"))?;
 
         // Check direction evidence from contributing leaves.
         let mut directed: Option<Axis> = None;
@@ -1627,7 +1739,7 @@ impl<'a> EvalContext<'a> {
                 None => directed = Some(c.orientation),
                 Some(prev) if prev != c.orientation => {
                     return Err(format!(
-                        "`continuable` on {site_desc}: contributing sources disagree on \
+                        "{decl_label} on {site_desc}: contributing sources disagree on \
                          orientation ({} vs {}); pass `along = ...` to designate the strip",
                         axis_word(prev),
                         axis_word(c.orientation)
@@ -1637,9 +1749,6 @@ impl<'a> EvalContext<'a> {
             }
         }
         if let Some(axis) = directed {
-            // Every directed contribution must share the full transverse bounds
-            // of the rectangle (reject offset parallel runs assembled into one
-            // rectangle without `along`).
             let all_collinear =
                 assembly
                     .contribs
@@ -1652,8 +1761,8 @@ impl<'a> EvalContext<'a> {
                     });
             if !all_collinear {
                 return Err(format!(
-                    "`continuable` on {site_desc}: contributing runs are offset or stepped \
-                     across the rectangle; pass `along = ...` to designate one strip"
+                    "{decl_label} on {site_desc}: contributing runs are offset or stepped across \
+                     the rectangle; pass `along = ...` to designate one strip"
                 ));
             }
             check_to(axis, "conductor")?;
@@ -1662,8 +1771,8 @@ impl<'a> EvalContext<'a> {
 
         // Undirected rectangle: `to` fixes the normal axis; without `to`,
         // require exactly one axis spanning both opposite outline edges.
-        if let Some(edge) = to_edge {
-            return Ok((edge_axis(edge), rect));
+        if let Some(axis) = to_axis {
+            return Ok((axis, rect));
         }
         let spans_h = rect.x0 == outline.x0 && rect.x1 == outline.x1;
         let spans_v = rect.y0 == outline.y0 && rect.y1 == outline.y1;
@@ -1671,12 +1780,12 @@ impl<'a> EvalContext<'a> {
             (true, false) => Ok((Axis::AXIS_HORIZONTAL, rect)),
             (false, true) => Ok((Axis::AXIS_VERTICAL, rect)),
             (true, true) => Err(format!(
-                "`continuable` on {site_desc}: undirected rectangular site spans both opposite \
+                "{decl_label} on {site_desc}: undirected rectangular site spans both opposite \
                  horizontal and vertical outline edges; pass `to = ...` or `along = ...` with a \
                  directed source"
             )),
             (false, false) => Err(format!(
-                "`continuable` on {site_desc}: undirected rectangular site has no direction \
+                "{decl_label} on {site_desc}: undirected rectangular site has no direction \
                  evidence and does not span either pair of opposite outline edges; pass `to = \
                  ...` or `along = ...` with a directed source"
             )),
@@ -1810,6 +1919,32 @@ fn netted_row_box(rows: &Rows, row_name: &str) -> Option<Rect> {
     Rect::bounding(rects)
 }
 
+enum LineEvalError {
+    MissingSupport(String),
+    NonQuarterMidpoint {
+        axis: Axis,
+        eighth_nm: i128,
+        detail: String,
+    },
+}
+
+fn format_eighth_nm(eighth_nm: i128) -> String {
+    let sign = if eighth_nm < 0 { "-" } else { "" };
+    let mag = eighth_nm.unsigned_abs();
+    let whole = mag / 8;
+    let frac = match mag % 8 {
+        0 => "",
+        1 => ".125",
+        2 => ".25",
+        3 => ".375",
+        4 => ".5",
+        5 => ".625",
+        6 => ".75",
+        _ => ".875",
+    };
+    format!("{sign}{whole}{frac} nm")
+}
+
 fn parse_edge(word: &str) -> Result<port::Edge, String> {
     match word {
         "top" => Ok(port::Edge::TOP),
@@ -1888,7 +2023,7 @@ pub fn check_and_emit(
         .and_then(|native| native.placed())
         .transpose()
         .map_err(|e| format!("failed to decode finalized placed rows: {e}"))?
-        .unwrap_or_else(Placed::default);
+        .unwrap_or_default();
     let empty_rows = Rows::default();
     let rows = placed_res.rows.as_option().unwrap_or(&empty_rows);
 
@@ -1998,17 +2133,74 @@ pub fn check_and_emit_with_rules(
     }
 
     // 2. Verify every `line_at` (both local and guaranteed) in exact quarter-nm.
+    let frame_desc = match part {
+        Some(p) => format!("subcell `{}` frame", p.name),
+        None => format!("block `{}` frame", top_module.name),
+    };
     for la in &authored.line_positions {
-        let line = la
-            .line
-            .as_option()
-            .ok_or_else(|| format!("`line_at` ({}) has no line definition", la.label))?;
+        let line = la.line.as_option().ok_or_else(|| {
+            format!(
+                "`line_at` on {} in {frame_desc} failed (missing support): no line definition",
+                la.label
+            )
+        })?;
         let want_axis = la.axis.as_known().unwrap_or(Axis::AXIS_UNSPECIFIED);
-        let (actual_axis, actual_q) =
-            ctx.eval_line(line, &landmark_defs, &mut resolved_landmarks, &mut visiting)?;
+        if let Some(r) = rules
+            && r.grid_nm > 0
+            && la.at_nm % r.grid_nm != 0
+        {
+            let coord = if want_axis == Axis::AXIS_VERTICAL {
+                "x"
+            } else {
+                "y"
+            };
+            return Err(format!(
+                "`line_at` on {} in {frame_desc} failed: requested {coord} = {} nm is off the {} \
+                 nm manufacturing grid",
+                la.label, la.at_nm, r.grid_nm
+            ));
+        }
+        let (actual_axis, actual_q) = match ctx.eval_line_checked(
+            line,
+            &landmark_defs,
+            &mut resolved_landmarks,
+            &mut visiting,
+        ) {
+            Ok(v) => v,
+            Err(LineEvalError::MissingSupport(detail)) => {
+                return Err(format!(
+                    "`line_at` on {} in {frame_desc} failed (missing support): {detail}",
+                    la.label
+                ));
+            }
+            Err(LineEvalError::NonQuarterMidpoint {
+                axis, eighth_nm, ..
+            }) => {
+                if want_axis != Axis::AXIS_UNSPECIFIED && axis != want_axis {
+                    return Err(format!(
+                        "`line_at` on {} in {frame_desc}: orientation mismatch (expected \
+                         {want_axis:?}, got {axis:?})",
+                        la.label
+                    ));
+                }
+                let coord = if axis == Axis::AXIS_VERTICAL {
+                    "x"
+                } else {
+                    "y"
+                };
+                return Err(format!(
+                    "`line_at` on {} in {frame_desc} failed (wrong coordinate): requested \
+                     {coord} = {} nm, measured {coord} = {}",
+                    la.label,
+                    la.at_nm,
+                    format_eighth_nm(eighth_nm)
+                ));
+            }
+        };
         if want_axis != Axis::AXIS_UNSPECIFIED && actual_axis != want_axis {
             return Err(format!(
-                "`line_at` on {}: orientation mismatch (expected {want_axis:?}, got {actual_axis:?})",
+                "`line_at` on {} in {frame_desc}: orientation mismatch (expected {want_axis:?}, \
+                 got {actual_axis:?})",
                 la.label
             ));
         }
@@ -2020,7 +2212,8 @@ pub fn check_and_emit_with_rules(
                 "y"
             };
             return Err(format!(
-                "`line_at` on {} failed: requested {coord} = {} nm, actual {coord} = {}",
+                "`line_at` on {} in {frame_desc} failed (wrong coordinate): requested {coord} = \
+                 {} nm, measured {coord} = {}",
                 la.label,
                 la.at_nm,
                 format_quarter_nm(actual_q)
@@ -2087,17 +2280,38 @@ pub fn check_and_emit_with_rules(
         assemblies_by_port.insert(ap.name.clone(), (single_unnamed_site, assemblies));
     }
 
-    // 3b. Resolve `continuable(...)` offers: designate strip, compute maximal
-    //     full-width interval, check edge coverage and router support (grid
-    //     parity and half-width depth), and populate `Site.designated` +
-    //     `MatingOfferGuarantee`.
+    // 3b. Resolve and reconcile all active `continuable(...)` and `reaches(...)`
+    //     offers per `(port, site)`: designate the single straight strip,
+    //     compute its maximal continuous full-width interval, verify edge
+    //     coverage (and router-support rules for `continuable` only), enforce
+    //     single-designation agreement across declarations on the same site,
+    //     reject duplicate explicit `reaches` offers on the same `(port, site,
+    //     side)`, and populate `Site.designated` + `MatingOfferGuarantee`.
+    struct SiteOfferState {
+        strip: (Axis, Rect),
+        first_label: String,
+        merged_ends: BTreeMap<i32, (port::Edge, bool)>,
+        explicit_reaches: BTreeMap<i32, String>,
+    }
+    let mut offer_states: BTreeMap<(String, String), SiteOfferState> = BTreeMap::new();
     let mut seen_continuables: BTreeSet<(String, String)> = BTreeSet::new();
-    let mut mating_guarantees: Vec<Guarantee> = Vec::new();
+
+    let format_axis = |axis: Axis| match axis {
+        Axis::AXIS_HORIZONTAL => "horizontal",
+        Axis::AXIS_VERTICAL => "vertical",
+        Axis::AXIS_UNSPECIFIED => "unspecified",
+    };
+
     for ac in &authored.continuables {
         let site_desc = if ac.site_key.is_empty() {
             format!("port {:?}", ac.port)
         } else {
             format!("port {:?} site {:?}", ac.port, ac.site_key)
+        };
+        let decl_label = if ac.label.is_empty() {
+            format!("`continuable` on {site_desc}")
+        } else {
+            format!("`{}`", ac.label)
         };
         if !seen_continuables.insert((ac.port.clone(), ac.site_key.clone())) {
             return Err(format!(
@@ -2105,27 +2319,32 @@ pub fn check_and_emit_with_rules(
                  one continuable conductor"
             ));
         }
-        let Some((_, port_assemblies)) = assemblies_by_port.get_mut(&ac.port) else {
+        let Some((_, port_assemblies)) = assemblies_by_port.get(&ac.port) else {
             return Err(format!(
                 "`continuable` references unknown port {:?}",
                 ac.port
             ));
         };
-        let Some(assembly) = port_assemblies
-            .iter_mut()
-            .find(|a| a.site.key == ac.site_key)
-        else {
+        let Some(assembly) = port_assemblies.iter().find(|a| a.site.key == ac.site_key) else {
             return Err(format!(
                 "`continuable` on port {:?} references unknown site {:?}",
                 ac.port, ac.site_key
             ));
         };
-        let to_edge = if ac.to_edge.is_empty() {
-            None
+        let to_edges: Vec<port::Edge> = if ac.to_edge.is_empty() {
+            Vec::new()
         } else {
-            Some(parse_edge(&ac.to_edge)?)
+            vec![parse_edge(&ac.to_edge)?]
         };
-        let (axis, seed_rect) = ctx.resolve_continuable_seed(ac, assembly, to_edge, outline)?;
+        let (axis, seed_rect) = ctx.resolve_offer_seed(
+            "`continuable`",
+            &ac.port,
+            &ac.site_key,
+            ac.along.as_option(),
+            assembly,
+            &to_edges,
+            outline,
+        )?;
         let strip = assembly
             .region
             .maximal_strip(axis, &seed_rect)
@@ -2146,17 +2365,19 @@ pub fn check_and_emit_with_rules(
             Axis::AXIS_HORIZONTAL => (
                 strip.y1 - strip.y0,
                 strip.x1 - strip.x0,
-                match to_edge {
-                    Some(e) => vec![e],
-                    None => vec![port::Edge::LEFT, port::Edge::RIGHT],
+                if to_edges.is_empty() {
+                    vec![port::Edge::LEFT, port::Edge::RIGHT]
+                } else {
+                    to_edges.clone()
                 },
             ),
             Axis::AXIS_VERTICAL => (
                 strip.x1 - strip.x0,
                 strip.y1 - strip.y0,
-                match to_edge {
-                    Some(e) => vec![e],
-                    None => vec![port::Edge::BOTTOM, port::Edge::TOP],
+                if to_edges.is_empty() {
+                    vec![port::Edge::BOTTOM, port::Edge::TOP]
+                } else {
+                    to_edges.clone()
                 },
             ),
             Axis::AXIS_UNSPECIFIED => {
@@ -2165,7 +2386,6 @@ pub fn check_and_emit_with_rules(
                 ));
             }
         };
-        // Require full-width coverage to every promised local outline edge.
         for &edge in &promised_edges {
             let (actual, expected) = match edge {
                 port::Edge::LEFT => (strip.x0, outline.x0),
@@ -2188,8 +2408,9 @@ pub fn check_and_emit_with_rules(
                 ));
             }
         }
-        // Check router support at the offer: legal grid, legal width, even grid
-        // steps across the strip (centre on grid), and half-width depth (d >= w/2).
+        // Router-support checks apply only to `continuable`: legal grid, legal
+        // width, even grid steps across the strip (centre on grid), and
+        // half-width depth (d >= w/2).
         if let Some(offer_rules) = rules {
             let g = offer_rules.grid_nm;
             if g > 0 {
@@ -2242,15 +2463,196 @@ pub fn check_and_emit_with_rules(
             ));
         }
 
-        let mut mating_ends: Vec<MatingEnd> = promised_edges
-            .iter()
-            .map(|&side| MatingEnd {
+        let key = (ac.port.clone(), ac.site_key.clone());
+        let state = offer_states.entry(key).or_insert_with(|| SiteOfferState {
+            strip: (axis, strip),
+            first_label: decl_label.clone(),
+            merged_ends: BTreeMap::new(),
+            explicit_reaches: BTreeMap::new(),
+        });
+        for &side in &promised_edges {
+            state
+                .merged_ends
+                .insert(EnumValue::from(side).to_i32(), (side, true));
+        }
+    }
+
+    for ar in &authored.reaches {
+        let site_desc = if ar.site_key.is_empty() {
+            format!("port {:?}", ar.port)
+        } else {
+            format!("port {:?} site {:?}", ar.port, ar.site_key)
+        };
+        let decl_label = if !ar.label.is_empty() {
+            format!("`{}`", ar.label)
+        } else if !ar.from_group.is_empty() {
+            format!(
+                "`reaches_group({:?})` (member {:?})",
+                ar.from_group, ar.port
+            )
+        } else {
+            format!("`reaches` on {site_desc}")
+        };
+        let Some((_, port_assemblies)) = assemblies_by_port.get(&ar.port) else {
+            return Err(format!(
+                "{decl_label} references unknown port {:?}",
+                ar.port
+            ));
+        };
+        let Some(assembly) = port_assemblies.iter().find(|a| a.site.key == ar.site_key) else {
+            return Err(format!(
+                "{decl_label} references unknown site {:?}",
+                ar.site_key
+            ));
+        };
+        if ar.to_edges.is_empty() {
+            return Err(format!(
+                "{decl_label} on {site_desc}: `to` must name at least one outline edge"
+            ));
+        }
+        let mut to_edges = Vec::with_capacity(ar.to_edges.len());
+        for word in &ar.to_edges {
+            let e = parse_edge(word)?;
+            if to_edges.contains(&e) {
+                return Err(format!(
+                    "{decl_label} on {site_desc}: `to` names edge {word:?} more than once"
+                ));
+            }
+            to_edges.push(e);
+        }
+        let (axis, seed_rect) = ctx.resolve_offer_seed(
+            &decl_label,
+            &ar.port,
+            &ar.site_key,
+            ar.along.as_option(),
+            assembly,
+            &to_edges,
+            outline,
+        )?;
+        let strip = assembly
+            .region
+            .maximal_strip(axis, &seed_rect)
+            .ok_or_else(|| {
+                format!(
+                    "{decl_label} on {site_desc} (layer {:?}): selected strip ({}, {})-({}, {}) \
+                     nm is not contained in the site's metal region",
+                    assembly.site.layer, seed_rect.x0, seed_rect.y0, seed_rect.x1, seed_rect.y1
+                )
+            })?;
+        if strip.x0 >= strip.x1 || strip.y0 >= strip.y1 {
+            return Err(format!(
+                "{decl_label} on {site_desc} (layer {:?}): designated strip has zero area",
+                assembly.site.layer
+            ));
+        }
+        // Geometric mating check: full-width coverage by the site up to and
+        // including every offered local outline edge, with positive depth.
+        // Router-support depth/grid checks do NOT apply to plain `reaches`.
+        for &edge in &to_edges {
+            let (actual, expected) = match edge {
+                port::Edge::LEFT => (strip.x0, outline.x0),
+                port::Edge::RIGHT => (strip.x1, outline.x1),
+                port::Edge::BOTTOM => (strip.y0, outline.y0),
+                port::Edge::TOP => (strip.y1, outline.y1),
+                port::Edge::EDGE_UNSPECIFIED => continue,
+            };
+            if actual != expected {
+                return Err(format!(
+                    "{decl_label} on {site_desc} (layer {:?}): strip ({}, {})-({}, {}) nm does \
+                     not reach offered {:?} outline edge (strip ends at {actual} nm, outline edge \
+                     is {expected} nm)",
+                    assembly.site.layer,
+                    strip.x0,
+                    strip.y0,
+                    strip.x1,
+                    strip.y1,
+                    edge_word(edge)
+                ));
+            }
+        }
+
+        let key = (ar.port.clone(), ar.site_key.clone());
+        match offer_states.get_mut(&key) {
+            Some(state) => {
+                // Reject duplicate explicit `reaches` offers on the same `(port, site, side)`.
+                for &edge in &to_edges {
+                    let code = EnumValue::from(edge).to_i32();
+                    if let Some(prev_label) = state.explicit_reaches.get(&code) {
+                        return Err(format!(
+                            "duplicate explicit mating offer on {site_desc} side {:?}: \
+                             {decl_label} conflicts with earlier {prev_label}",
+                            edge_word(edge)
+                        ));
+                    }
+                }
+                // Enforce single straight strip designation per site across all
+                // active `continuable` and `reaches` declarations.
+                if state.strip != (axis, strip) {
+                    let (prev_axis, prev_strip) = state.strip;
+                    return Err(format!(
+                        "conflicting strip designations on {site_desc} (layer {:?}): {} \
+                         designates {} strip ({}, {})-({}, {}) nm, whereas {decl_label} \
+                         designates {} strip ({}, {})-({}, {}) nm: one site can designate at most \
+                         one straight strip",
+                        assembly.site.layer,
+                        state.first_label,
+                        format_axis(prev_axis),
+                        prev_strip.x0,
+                        prev_strip.y0,
+                        prev_strip.x1,
+                        prev_strip.y1,
+                        format_axis(axis),
+                        strip.x0,
+                        strip.y0,
+                        strip.x1,
+                        strip.y1
+                    ));
+                }
+                for &edge in &to_edges {
+                    let code = EnumValue::from(edge).to_i32();
+                    state.explicit_reaches.insert(code, decl_label.clone());
+                    state.merged_ends.entry(code).or_insert((edge, false));
+                }
+            }
+            None => {
+                let mut merged_ends = BTreeMap::new();
+                let mut explicit_reaches = BTreeMap::new();
+                for &edge in &to_edges {
+                    let code = EnumValue::from(edge).to_i32();
+                    merged_ends.insert(code, (edge, false));
+                    explicit_reaches.insert(code, decl_label.clone());
+                }
+                offer_states.insert(
+                    key,
+                    SiteOfferState {
+                        strip: (axis, strip),
+                        first_label: decl_label,
+                        merged_ends,
+                        explicit_reaches,
+                    },
+                );
+            }
+        }
+    }
+
+    let mut mating_guarantees: Vec<Guarantee> = Vec::new();
+    for ((port_name, site_key), state) in offer_states {
+        let Some((_, port_assemblies)) = assemblies_by_port.get_mut(&port_name) else {
+            continue;
+        };
+        let Some(assembly) = port_assemblies.iter_mut().find(|a| a.site.key == site_key) else {
+            continue;
+        };
+        let (axis, strip) = state.strip;
+        let mating_ends: Vec<MatingEnd> = state
+            .merged_ends
+            .values()
+            .map(|&(side, continuable)| MatingEnd {
                 side: EnumValue::from(side),
-                continuable: true,
+                continuable,
                 ..Default::default()
             })
             .collect();
-        mating_ends.sort_by_key(|e| e.side.to_i32());
         assembly.site.designated = MessageField::some(DesignatedConductor {
             x0: strip.x0,
             y0: strip.y0,
@@ -2260,14 +2662,14 @@ pub fn check_and_emit_with_rules(
             mating_ends,
             ..Default::default()
         });
-        for &side in &promised_edges {
+        for &(side, continuable) in state.merged_ends.values() {
             mating_guarantees.push(Guarantee {
                 kind: Some(guarantee::Kind::MatingOffer(Box::new(
                     MatingOfferGuarantee {
-                        port: ac.port.clone(),
-                        site_key: ac.site_key.clone(),
+                        port: port_name.clone(),
+                        site_key: site_key.clone(),
                         side: EnumValue::from(side),
-                        continuable: true,
+                        continuable,
                         ..Default::default()
                     },
                 ))),
@@ -2474,6 +2876,236 @@ pub fn check_and_emit_with_rules(
     }))
 }
 
+fn port_edge_to_side(edge: port::Edge) -> Option<Side> {
+    match edge {
+        port::Edge::TOP => Some(Side::Top),
+        port::Edge::BOTTOM => Some(Side::Bottom),
+        port::Edge::LEFT => Some(Side::Left),
+        port::Edge::RIGHT => Some(Side::Right),
+        port::Edge::EDGE_UNSPECIFIED => None,
+    }
+}
+
+fn along_side(rect: &Rect, side: Side) -> (i64, i64) {
+    match side {
+        Side::Top | Side::Bottom => (rect.x0, rect.x1),
+        Side::Left | Side::Right => (rect.y0, rect.y1),
+    }
+}
+
+/// Builds the pre-finishing [`CheckedAbutment`] policy for a layout with an
+/// explicit `interface(...)`, binding each active `reaches(...)` and
+/// `continuable(...)` offer whose designated strip reaches `pre_relax_bbox`
+/// on that side to its contributing shapes before G13 relaxation runs.
+///
+/// Offers that fail to resolve or do not reach `pre_relax_bbox` before
+/// finishing are omitted so G13 additions cannot manufacture missing original
+/// support and `finish`'s `abutment` check rejects unoffered edge metal.
+pub fn checked_abutment_policy(
+    drawing: &Drawing,
+    expanded: &Expanded,
+    lowered_drawn: &Drawn,
+    pre_relax_bbox: Rect,
+) -> CheckedAbutment {
+    let Some(authored) = expanded.authored_interface.as_option() else {
+        return CheckedAbutment::default();
+    };
+    if !authored.explicit_interface {
+        return CheckedAbutment::default();
+    }
+    let empty_graph = Graph::default();
+    let graph = expanded.graph.as_option().unwrap_or(&empty_graph);
+    let placed_res = drawing
+        .rows
+        .native
+        .as_ref()
+        .and_then(|native| native.placed())
+        .and_then(Result::ok)
+        .unwrap_or_default();
+    let empty_rows = Rows::default();
+    let rows = placed_res.rows.as_option().unwrap_or(&empty_rows);
+    checked_abutment_policy_inner(authored, graph, lowered_drawn, rows, pre_relax_bbox)
+}
+
+/// Pure core of [`checked_abutment_policy`] taking decoded protos directly
+/// (also used by unit tests).
+pub fn checked_abutment_policy_inner(
+    authored: &AuthoredInterface,
+    graph: &Graph,
+    lowered_drawn: &Drawn,
+    rows: &Rows,
+    pre_relax_bbox: Rect,
+) -> CheckedAbutment {
+    let ctx = EvalContext::new(graph, lowered_drawn, rows);
+    let mut assemblies_by_port: BTreeMap<String, Vec<SiteAssembly>> = BTreeMap::new();
+    for ap in &authored.ports {
+        let mut sites = Vec::new();
+        for asite in &ap.sites {
+            if let Ok(assembly) = ctx.assemble_site(&ap.name, asite) {
+                sites.push(assembly);
+            }
+        }
+        assemblies_by_port.insert(ap.name.clone(), sites);
+    }
+
+    let side_idx = |side: Side| match side {
+        Side::Top => 0,
+        Side::Bottom => 1,
+        Side::Left => 2,
+        Side::Right => 3,
+    };
+    let mut by_side: [Vec<EligibleEnd>; 4] = Default::default();
+
+    let mut register_offer =
+        |port: &str, assembly: &SiteAssembly, axis: Axis, strip: Rect, edges: &[port::Edge]| {
+            if strip.x0 >= strip.x1 || strip.y0 >= strip.y1 {
+                return;
+            }
+            let layer = &assembly.site.layer;
+            for &edge in edges {
+                let Some(side) = port_edge_to_side(edge) else {
+                    continue;
+                };
+                if edge_axis(edge) != axis {
+                    continue;
+                }
+                if strip.reach(side) != pre_relax_bbox.reach(side) {
+                    continue;
+                }
+                let (strip_lo, strip_hi) = along_side(&strip, side);
+                let mut contributors = vec![strip];
+                let push_if_in_span = |contributors: &mut Vec<Rect>, r: Rect| {
+                    let (lo, hi) = along_side(&r, side);
+                    if strip_lo <= lo && hi <= strip_hi && !contributors.contains(&r) {
+                        contributors.push(r);
+                    }
+                };
+                for c in &assembly.contribs {
+                    for &r in &c.rects {
+                        push_if_in_span(&mut contributors, r);
+                    }
+                    // For routed segment leaves (e.g. `edge_part(col, "top")`),
+                    // segments belonging to the SAME straight run (`Drawn.runs`)
+                    // within the strip's transverse span are part of the same
+                    // continuous conductor (avoiding false margin failures on the
+                    // immediately adjacent collinear segment behind a join).
+                    let seg_names: Vec<&str> = match &c.identity {
+                        LeafIdentity::Segments {
+                            expanded_segments, ..
+                        } => expanded_segments.iter().map(String::as_str).collect(),
+                        LeafIdentity::Rail { extra_segments, .. } => {
+                            extra_segments.iter().map(String::as_str).collect()
+                        }
+                        _ => Vec::new(),
+                    };
+                    for seg_name in seg_names {
+                        if let Ok((seg_layer, seg_net, seg_rects)) =
+                            ctx.segment_shapes(seg_name, true, Some(port))
+                            && seg_layer == *layer
+                            && (seg_net.is_empty() || seg_net == port)
+                        {
+                            for r in seg_rects {
+                                push_if_in_span(&mut contributors, r);
+                            }
+                        }
+                    }
+                }
+                by_side[side_idx(side)].push(EligibleEnd {
+                    layer: layer.clone(),
+                    net: port.to_string(),
+                    strip,
+                    contributors,
+                });
+            }
+        };
+
+    for ac in &authored.continuables {
+        let Some(assembly) = assemblies_by_port
+            .get(&ac.port)
+            .and_then(|sites| sites.iter().find(|a| a.site.key == ac.site_key))
+        else {
+            continue;
+        };
+        let to_edges: Vec<port::Edge> = if ac.to_edge.is_empty() {
+            Vec::new()
+        } else if let Ok(e) = parse_edge(&ac.to_edge) {
+            vec![e]
+        } else {
+            continue;
+        };
+        let Ok((axis, seed_rect)) = ctx.resolve_offer_seed(
+            "`continuable`",
+            &ac.port,
+            &ac.site_key,
+            ac.along.as_option(),
+            assembly,
+            &to_edges,
+            pre_relax_bbox,
+        ) else {
+            continue;
+        };
+        let Some(strip) = assembly.region.maximal_strip(axis, &seed_rect) else {
+            continue;
+        };
+        let promised = match axis {
+            Axis::AXIS_HORIZONTAL if to_edges.is_empty() => {
+                vec![port::Edge::LEFT, port::Edge::RIGHT]
+            }
+            Axis::AXIS_VERTICAL if to_edges.is_empty() => {
+                vec![port::Edge::BOTTOM, port::Edge::TOP]
+            }
+            Axis::AXIS_HORIZONTAL | Axis::AXIS_VERTICAL => to_edges,
+            Axis::AXIS_UNSPECIFIED => continue,
+        };
+        register_offer(&ac.port, assembly, axis, strip, &promised);
+    }
+
+    for ar in &authored.reaches {
+        let Some(assembly) = assemblies_by_port
+            .get(&ar.port)
+            .and_then(|sites| sites.iter().find(|a| a.site.key == ar.site_key))
+        else {
+            continue;
+        };
+        let mut to_edges = Vec::with_capacity(ar.to_edges.len());
+        let mut ok = !ar.to_edges.is_empty();
+        for word in &ar.to_edges {
+            if let Ok(e) = parse_edge(word) {
+                if !to_edges.contains(&e) {
+                    to_edges.push(e);
+                }
+            } else {
+                ok = false;
+                break;
+            }
+        }
+        if !ok {
+            continue;
+        }
+        let Ok((axis, seed_rect)) = ctx.resolve_offer_seed(
+            "`reaches`",
+            &ar.port,
+            &ar.site_key,
+            ar.along.as_option(),
+            assembly,
+            &to_edges,
+            pre_relax_bbox,
+        ) else {
+            continue;
+        };
+        let Some(strip) = assembly.region.maximal_strip(axis, &seed_rect) else {
+            continue;
+        };
+        register_offer(&ar.port, assembly, axis, strip, &to_edges);
+    }
+
+    let sides = [Side::Top, Side::Bottom, Side::Left, Side::Right]
+        .into_iter()
+        .zip(by_side)
+        .collect();
+    CheckedAbutment { sides }
+}
+
 /// Verifies every drawn continuation (`Pin.continues = true`) in `expanded`
 /// against its offered strip and full-width join using the finalized placed
 /// rows and the run's own drawn metal contributions (independent of via pads
@@ -2502,7 +3134,7 @@ pub fn verify_drawn_continuations(
         .and_then(|native| native.placed())
         .transpose()
         .map_err(|e| format!("failed to decode finalized placed rows: {e}"))?
-        .unwrap_or_else(Placed::default);
+        .unwrap_or_default();
     let empty_rows = Rows::default();
     let rows = placed_res.rows.as_option().unwrap_or(&empty_rows);
     verify_drawn_continuations_inner(graph, lowered_drawn, rows)

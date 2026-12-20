@@ -1092,8 +1092,12 @@ def _drawn_message(drawn: Drawn) -> lowering_pb2.Drawn:
             for g, side, s in drawn.to_edges
         ],
         meeting=[
-            lowering_pb2.Meeting(side=number_of(_SIDES, side, "side"), shape=shape(s))
-            for side, s in drawn.meeting
+            lowering_pb2.Meeting(
+                side=number_of(_SIDES, side, "side"),
+                shape=shape(s),
+                unexported=not exported,
+            )
+            for side, s, exported in drawn.meeting
         ],
         kept=[statements_messages.message_of(s) for s in drawn.kept],
         cuts_kept=[lowering_pb2.CutKept(choice=c, why=w) for c, w in drawn.cuts_kept],
@@ -1190,6 +1194,7 @@ def _drawn_of(message: lowering_pb2.Drawn, field: str) -> Drawn:
             (
                 value_of(_EDGES, m.side, f"{field}.meeting[{i}].side"),
                 held(m, f"{field}.meeting[{i}]"),
+                not m.unexported,
             )
             for i, m in enumerate(message.meeting)
         ),

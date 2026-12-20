@@ -1672,6 +1672,16 @@ fn met(
         .map_err(|error| os_unread(said.path, said.path, &error))?;
     let flat = flat_shapes(drawing, said.block)?;
     let pins_of = pins(rows);
+    let contacts_by_name: HashMap<&str, (usize, &Contact)> = rows
+        .rows
+        .iter()
+        .enumerate()
+        .flat_map(|(row_idx, row)| {
+            row.contacts
+                .iter()
+                .map(move |c| (c.name.as_str(), (row_idx, c)))
+        })
+        .collect();
     for meet in &expanded.meets {
         let pin_of = |name: &String| -> Result<(String, Shape), Failure> {
             pins_of
@@ -1711,6 +1721,145 @@ fn met(
                 ledare_literals::quoted(&meet.net),
                 wrong.join("; ")
             )));
+        }
+        // Independent offered-end seam check for checked sites: extra metal on
+        // the net cannot rescue a short or missing offered-end overlap.
+        let contact_info = |name: &str| contacts_by_name.get(name).copied();
+        let has_checked = meet
+            .a
+            .iter()
+            .chain(&meet.b)
+            .any(|name| contact_info(name).is_some_and(|(_, c)| c.checked_site));
+        if has_checked {
+            let row_idx_a = meet.a.first().and_then(|n| contact_info(n).map(|(r, _)| r));
+            let row_idx_b = meet.b.first().and_then(|n| contact_info(n).map(|(r, _)| r));
+            let a_is_upper = match (row_idx_a, row_idx_b) {
+                (Some(ra), Some(rb)) if ra != rb => ra < rb,
+                _ => {
+                    let ya = a.first().map_or(0, |(_, s)| rect(s).y0);
+                    let yb = b.first().map_or(0, |(_, s)| rect(s).y0);
+                    ya >= yb
+                }
+            };
+            let (upper_set, lower_set) = if a_is_upper { (&a, &b) } else { (&b, &a) };
+            let mut end_problems: Vec<String> = Vec::new();
+            let occ_label = |name: &str, c: Option<&Contact>| -> String {
+                match c {
+                    Some(c) if !c.device.is_empty() && !c.terminal.is_empty() => {
+                        if c.site_key.is_empty() {
+                            format!("{}.{}", c.device, c.terminal)
+                        } else {
+                            format!("{}.{} (site {:?})", c.device, c.terminal, c.site_key)
+                        }
+                    }
+                    _ => name.to_string(),
+                }
+            };
+            let resolve_side = |set: &[(String, Shape)],
+                                facing: port::Edge,
+                                side_word: &str,
+                                problems: &mut Vec<String>|
+             -> Vec<(String, String, Rect)> {
+                let mut resolved = Vec::with_capacity(set.len());
+                for (name, shape) in set {
+                    let c = contact_info(name).map(|(_, c)| c);
+                    let label = occ_label(name, c);
+                    if let Some(c) = c
+                        && c.checked_site
+                    {
+                        let has_offer = c
+                            .site_mating_ends
+                            .iter()
+                            .any(|e| e.side.as_known() == Some(facing));
+                        if !has_offer {
+                            problems.push(format!(
+                                "{label} ({side_word}, layer {:?}) has no offered mating end on \
+                                 side {side_word:?}",
+                                shape.layer
+                            ));
+                            continue;
+                        }
+                        let end_rect = c
+                            .site_designated_rect
+                            .as_option()
+                            .map(|r| cell_tree::rect(Some(r)))
+                            .unwrap_or_else(|| rect(shape));
+                        resolved.push((label, shape.layer.clone(), end_rect));
+                    } else {
+                        resolved.push((label, shape.layer.clone(), rect(shape)));
+                    }
+                }
+                resolved.sort_by_key(|(label, layer, r)| {
+                    (
+                        i128::from(r.x0) + i128::from(r.x1),
+                        layer.clone(),
+                        label.clone(),
+                    )
+                });
+                resolved
+            };
+            let upper_ends =
+                resolve_side(upper_set, port::Edge::BOTTOM, "bottom", &mut end_problems);
+            let lower_ends = resolve_side(lower_set, port::Edge::TOP, "top", &mut end_problems);
+            if end_problems.is_empty() && upper_ends.len() != lower_ends.len() {
+                end_problems.push(format!(
+                    "mismatched offered-end counts: {} on upper (bottom) vs {} on lower (top)",
+                    upper_ends.len(),
+                    lower_ends.len()
+                ));
+            } else if end_problems.is_empty() {
+                for ((up_occ, up_layer, up_rect), (lo_occ, lo_layer, lo_rect)) in
+                    upper_ends.iter().zip(&lower_ends)
+                {
+                    let min_width = inputs
+                        .tech
+                        .layer(up_layer)
+                        .map(|l| l.min_width_nm)
+                        .unwrap_or_default();
+                    if up_layer != lo_layer {
+                        end_problems.push(format!(
+                            "{up_occ} (bottom, layer {up_layer:?}, x=[{}, {}] at y={} nm) and \
+                             {lo_occ} (top, layer {lo_layer:?}, x=[{}, {}] at y={} nm) are on \
+                             different layers (measured width: 0 nm)",
+                            up_rect.x0, up_rect.x1, up_rect.y0, lo_rect.x0, lo_rect.x1, lo_rect.y1,
+                        ));
+                        continue;
+                    }
+                    if up_rect.y0 != lo_rect.y1 {
+                        let gap = i128::from(up_rect.y0) - i128::from(lo_rect.y1);
+                        end_problems.push(format!(
+                            "{up_occ} (bottom, layer {up_layer:?}, x=[{}, {}] at y={} nm) and \
+                             {lo_occ} (top, layer {lo_layer:?}, x=[{}, {}] at y={} nm) have \
+                             vertical seam offset {gap} nm (measured shared width: 0 nm, requires \
+                             at least {min_width} nm)",
+                            up_rect.x0, up_rect.x1, up_rect.y0, lo_rect.x0, lo_rect.x1, lo_rect.y1,
+                        ));
+                        continue;
+                    }
+                    let overlap = (i128::from(up_rect.x1.min(lo_rect.x1))
+                        - i128::from(up_rect.x0.max(lo_rect.x0)))
+                    .max(0);
+                    if overlap < i128::from(min_width) {
+                        end_problems.push(format!(
+                            "{up_occ} (bottom, layer {up_layer:?}, x=[{}, {}] at y={} nm) and \
+                             {lo_occ} (top, layer {lo_layer:?}, x=[{}, {}] at y={} nm) share only \
+                             {overlap} nm on the finished seam, under {up_layer}'s minimum width \
+                             of {min_width} nm (extra net metal cannot substitute for offered-end \
+                             overlap)",
+                            up_rect.x0, up_rect.x1, up_rect.y0, lo_rect.x0, lo_rect.x1, lo_rect.y1,
+                        ));
+                    }
+                }
+            }
+            if !end_problems.is_empty() {
+                return Err(Failure::Refused(format!(
+                    "{}: {}: {}: offered mating ends fail on the finished seam: {}",
+                    said.block,
+                    place()?,
+                    meet.name,
+                    end_problems.join("; ")
+                )));
+            }
         }
         let mut narrow: Vec<String> = Vec::new();
         for (name, pin) in &a {
