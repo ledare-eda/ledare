@@ -860,6 +860,7 @@ struct Shared {
     keep_off: Vec<KeepOff>,
     least: tech::LeastRows,
     spaces: Vec<Relaxation>,
+    checked_sites: Vec<relaxed_room::CheckedSite>,
 }
 
 /// A rooms' failure of the layout `name` as the old relaxed_rules.py raised it: the
@@ -1160,6 +1161,7 @@ impl Finishing<'_, '_> {
             deck_plates: plates.into(),
             plate_metal: plate_metal.into(),
             wide_metal: wide_metal.into(),
+            checked_sites: shared.checked_sites.clone(),
         })
     }
 
@@ -1600,6 +1602,33 @@ impl Finishing<'_, '_> {
             }
         }
         let checked_abutment = self.checked_eligible_abutment()?;
+        let mut checked_sites: Vec<relaxed_room::CheckedSite> = Vec::new();
+        if let Some(view) = crate::checks::RowsView::of(self)?
+            && let Some(rows) = view.placed.rows.as_option()
+        {
+            for row in &rows.rows {
+                for contact in &row.contacts {
+                    if !contact.checked_site {
+                        continue;
+                    }
+                    let (Some(shape), Some(proto_region)) =
+                        (contact.shape.as_option(), contact.site_region.as_option())
+                    else {
+                        continue;
+                    };
+                    if let Ok(region) =
+                        physical_interface::Region::from_proto_normalized(proto_region)
+                        && !region.is_empty()
+                    {
+                        checked_sites.push(relaxed_room::CheckedSite {
+                            layer: shape.layer.clone(),
+                            net: shape.net.clone(),
+                            region,
+                        });
+                    }
+                }
+            }
+        }
         let shared = Shared {
             pins,
             abutting,
@@ -1609,6 +1638,7 @@ impl Finishing<'_, '_> {
             keep_off,
             least: self.least_rows(),
             spaces,
+            checked_sites,
         };
         // The width pass, on the cell's own lines among its shapes and its
         // children's, in the canonical order; its room the cell's own box.

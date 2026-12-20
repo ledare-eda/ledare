@@ -356,6 +356,10 @@ struct Contact<'t> {
     enclosures: Enclosures,
     around: (i64, i64),
     layers: (String, String),
+    /// Exact rectilinear site region and its layer when this via stands at a
+    /// nonrectangular checked site, used to clip cuts, verify cut enclosure,
+    /// and bound added matched metal to the exact region.
+    site_region: Option<(String, physical_interface::Region)>,
 }
 
 /// The cuts that `contact_cuts` fills, by contact, in the contacts' order,
@@ -435,6 +439,7 @@ pub fn contact_cuts(
     spaced: Option<&Asked>,
     shields: &[Shielded],
     windows: &Ordered<String, Shape>,
+    pin_regions: &Ordered<String, physical_interface::Region>,
 ) -> Result<Vec<Footprint>, Error> {
     let mut base: HashMap<&str, Vec<&Shape>> = HashMap::new();
     for shape in base_shapes {
@@ -469,7 +474,17 @@ pub fn contact_cuts(
         let [single] = own[..] else {
             continue;
         };
-        match contact(&given, via, cut, single, nets, around, &landings, windows)? {
+        match contact(
+            &given,
+            via,
+            cut,
+            single,
+            nets,
+            around,
+            &landings,
+            windows,
+            pin_regions,
+        )? {
             Some(contact) => {
                 places.insert(&via.name, contacts.len());
                 contacts.push(contact);
@@ -684,6 +699,29 @@ pub fn pin_windows(
     found
 }
 
+/// Exact nonrectangular site regions by via name for vias standing at checked
+/// nonrectangular pins, in final translated coordinates (`pin_sites`).
+pub fn pin_site_regions(
+    graph: &Graph,
+    pin_sites: &Ordered<String, lowered_rows::SiteInfo>,
+) -> Ordered<String, physical_interface::Region> {
+    let mut found = Ordered::new();
+    for node in &graph.nodes {
+        let Some(Kind::Via(via)) = &node.kind else {
+            continue;
+        };
+        let Some(at) = via.at.as_deref() else {
+            continue;
+        };
+        if let Some(site) = pin_sites.get(at)
+            && !site.region.is_rectangle()
+        {
+            found.insert(via.name.clone(), site.region.clone());
+        }
+    }
+    found
+}
+
 /// `via`'s first cut, between its bottom layer and the next, and the places
 /// of its own footprints on that cut's layer.
 fn first_cuts<'t>(given: &Given<'t>, via: &Via) -> Result<(&'t Cut, Vec<usize>), Error> {
@@ -718,6 +756,7 @@ fn contact<'t>(
     around: &Ordered<String, Around>,
     landings: &BTreeSet<&str>,
     windows: &Ordered<String, Shape>,
+    pin_regions: &Ordered<String, physical_interface::Region>,
 ) -> Result<Option<Contact<'t>>, Error> {
     let tech = given.tech;
     // `proofs::checked` derives a net for every via before cuts are filled.
@@ -733,6 +772,13 @@ fn contact<'t>(
     {
         return Ok(None);
     }
+    let window = windows.get(via.name.as_str());
+    let region_on = |layer: &str| -> Option<&physical_interface::Region> {
+        let win = window?;
+        (win.layer == layer)
+            .then(|| pin_regions.get(via.name.as_str()))
+            .flatten()
+    };
     let landed = |layer: &str| -> Result<Vec<Rect>, Error> {
         let mut routes = Vec::new();
         for &k in given.routed_on(layer) {
@@ -740,15 +786,20 @@ fn contact<'t>(
                 routes.push(given.at(k)?);
             }
         }
+        let site_reg = region_on(layer);
         let native = given
             .base_on(layer)
             .iter()
-            .filter(|s| s.net == *net)
+            .filter(|s| {
+                s.net == *net
+                    && (s.rect.overlaps(&r)
+                        || site_reg.is_some_and(|reg| reg.overlaps_interior_rect(&s.rect)))
+            })
             .map(|s| s.rect);
         let found: BTreeSet<Rect> = routes
             .into_iter()
-            .chain(native)
             .filter(|d| d.overlaps(&r))
+            .chain(native)
             .collect();
         Ok(found.into_iter().collect())
     };
@@ -770,10 +821,20 @@ fn contact<'t>(
     let mut above = sides_and_ends(tech, &cut.above, &cut.name)?;
     let (mut lows, mut highs) = (landed(&via.bottom)?, landed(&cut.above)?);
     // At a pin that holds the via, the metal on the pin's layer within the
-    // pin's window alone, below the cut or above it, so that every cut and
-    // its enclosure there stands within the pin.
-    if let Some(window) = windows.get(via.name.as_str()) {
-        if window.layer == via.bottom {
+    // pin's window (or exact site region when nonrectangular) alone, below the
+    // cut or above it, so that every cut and its enclosure stands within the
+    // site.
+    let mut site_region = None;
+    if let Some(window) = window {
+        if let Some(reg) = pin_regions.get(via.name.as_str()) {
+            if window.layer == via.bottom {
+                lows = within_region(&lows, reg);
+                site_region = Some((via.bottom.clone(), reg.clone()));
+            } else if window.layer == cut.above {
+                highs = within_region(&highs, reg);
+                site_region = Some((cut.above.clone(), reg.clone()));
+            }
+        } else if window.layer == via.bottom {
             lows = within(&lows, &window.rect);
         } else if window.layer == cut.above {
             highs = within(&highs, &window.rect);
@@ -797,6 +858,7 @@ fn contact<'t>(
         enclosures: Enclosures { below, above },
         around: least,
         layers: (via.bottom.clone(), cut.above.clone()),
+        site_region,
     }))
 }
 
@@ -825,6 +887,52 @@ fn within(shapes: &[Rect], window: &Rect) -> Vec<Rect> {
     found.into_iter().collect()
 }
 
+/// `shapes` clipped to exact rectilinear `site_region`, returned as the
+/// deterministic maximal rectangles of `(union of shapes) ∩ site_region`.
+fn within_region(shapes: &[Rect], site_region: &physical_interface::Region) -> Vec<Rect> {
+    let valid: Vec<Rect> = shapes
+        .iter()
+        .copied()
+        .filter(|r| r.x0 < r.x1 && r.y0 < r.y1)
+        .collect();
+    if valid.is_empty() || site_region.is_empty() {
+        return Vec::new();
+    }
+    let union = physical_interface::Region::from_rects(valid).expect("valid non-empty rectangles");
+    let clipped = union.intersect(site_region);
+    let found: BTreeSet<Rect> = clipped.maximal_rectangles().into_iter().collect();
+    found.into_iter().collect()
+}
+
+/// Checks that a placed cut of `size` at `(x, y)` lies strictly inside `region`
+/// and admits a valid `(sides, ends)` or `(ends, sides)` enclosure inside
+/// `region`.
+fn cut_enclosed_in_region(
+    region: &physical_interface::Region,
+    (x, y): (i128, i128),
+    size: i64,
+    enclosure: (i64, i64),
+) -> bool {
+    let size = i128::from(size);
+    let (sides, ends) = (i128::from(enclosure.0), i128::from(enclosure.1));
+    let make = |ex: i128, ey: i128| -> Option<Rect> {
+        let x0 = i64::try_from(x - ex).ok()?;
+        let y0 = i64::try_from(y - ey).ok()?;
+        let x1 = i64::try_from(x + size + ex).ok()?;
+        let y1 = i64::try_from(y + size + ey).ok()?;
+        Rect::checked(x0, y0, x1, y1).ok()
+    };
+    let Some(cut_rect) = make(0, 0) else {
+        return false;
+    };
+    if !region.contains_rect(&cut_rect) {
+        return false;
+    }
+    [(sides, ends), (ends, sides)]
+        .into_iter()
+        .any(|(ex, ey)| make(ex, ey).is_some_and(|r| region.contains_rect(&r)))
+}
+
 /// Whether `a` and `b`, each sorted, share a rectangle.
 fn share(a: &[Rect], b: &[Rect]) -> bool {
     a.iter().any(|r| b.binary_search(r).is_ok())
@@ -840,6 +948,9 @@ fn fitting_cuts(given: &Given<'_>, contacts: &[Contact<'_>]) -> Result<Filled, E
     let tech = given.tech;
     let mut filled = Filled::new();
     for (i, c) in contacts.iter().enumerate() {
+        if c.lows.is_empty() || c.highs.is_empty() {
+            continue;
+        }
         let (size, space) = (c.cut.size_nm, c.cut.space_nm);
         // The shapes grown by the pitch: refused where a pitch below 0
         // leaves nothing of them, as the cuts would stand on each other.
@@ -889,7 +1000,7 @@ fn fitting_cuts(given: &Given<'_>, contacts: &[Contact<'_>]) -> Result<Filled, E
             .map(|(_, o)| o.rect)
             .collect();
         let bounds = halfway(tech, &c.rect, &sharing, size, space)?;
-        let found = cut_room::places(
+        let mut found = cut_room::places(
             &c.lows,
             &c.highs,
             &others,
@@ -903,6 +1014,14 @@ fn fitting_cuts(given: &Given<'_>, contacts: &[Contact<'_>]) -> Result<Filled, E
             c.cut.array_cuts.into(),
         )
         .map_err(|error| Error::Layout(error.to_string()))?;
+        if let Some((site_layer, region)) = &c.site_region {
+            let enclosure = if *site_layer == c.layers.0 {
+                c.enclosures.below
+            } else {
+                c.enclosures.above
+            };
+            found.retain(|&place| cut_enclosed_in_region(region, place, size, enclosure));
+        }
         if found.len() >= 2 {
             let size = i128::from(size);
             filled.insert(
@@ -1213,6 +1332,13 @@ fn matched_metal(
             drawn = enclosing(c, &cuts);
             let mut keeps = true;
             for shape in &drawn {
+                if let Some((site_layer, region)) = &c.site_region
+                    && shape.layer == *site_layer
+                    && !region.contains_rect(&shape.rect)
+                {
+                    keeps = false;
+                    break;
+                }
                 if !keeps_space(given, shape, spaced)? {
                     keeps = false;
                     break;

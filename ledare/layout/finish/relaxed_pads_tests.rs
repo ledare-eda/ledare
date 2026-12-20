@@ -66,6 +66,7 @@ fn room(bbox: Rect) -> Room {
         deck_plates: DeckPlates::default(),
         plate_metal: PlateMetal::default(),
         wide_metal: Default::default(),
+        checked_sites: Vec::new(),
     }
 }
 
@@ -4999,5 +5000,160 @@ fn contested_pads_preserve_earlier_round_bridge_connectivity_under_reflection() 
             [(false, CONTESTED_PAD), (false, CONTESTED_PAD)],
             "unbridged reflect={reflect}"
         );
+    }
+}
+
+fn sky() -> Tech {
+    let runfiles = runfiles::Runfiles::create().expect("the test's runfiles");
+    let path = std::env::var("SKY130A").expect("the descriptor's rlocation path");
+    let file = runfiles
+        .rlocation(&path)
+        .unwrap_or_else(|| panic!("{path} is not in the runfiles"));
+    let pdk = Pdk::decode_from_slice(&std::fs::read(file).expect("the descriptor's bytes"))
+        .expect("the descriptor decodes");
+    Tech::new(pdk).expect("it has layout rules")
+}
+
+#[test]
+fn nonrectangular_checked_site_blocks_overhanging_pads_and_notch_fills_both_pdks() {
+    for (name, tech) in [("gf180mcuD", gf()), ("sky130A", sky())] {
+        let grid = tech.grid();
+        let snap = |v: i64| ((v + grid - 1) / grid) * grid;
+        let cut_spec = tech
+            .pdk()
+            .layout
+            .cuts
+            .iter()
+            .find(|c| c.name == "via2")
+            .expect("via2");
+        let size = cut_spec.size_nm;
+        let enc = tech.enclosure("m2", "via2").expect("m2 via2 enclosure");
+        let width = tech.width("m2").expect("m2 width");
+        let arm = snap((size + 2 * enc.sides).max(width));
+
+        // L-shaped checked site on m2:
+        //   horizontal bottom arm: [0, 2000] × [0, arm + 200]
+        //   vertical left arm:     [0, arm + 200] × [0, 2000]
+        // Empty corner inside bounding box: (arm + 200, 2000] × (arm + 200, 2000].
+        // Drawn wire `line` occupies [0, 2000] × [0, arm], leaving 200 nm of
+        // uncovered site metal above it inside the horizontal arm.
+        let site_arm = snap(arm + 200);
+        let l_region = physical_interface::Region::from_rects([
+            r(0, 0, 2000, site_arm),
+            r(0, 0, site_arm, 2000),
+        ])
+        .expect("valid L-shape");
+        let l_room = Room {
+            checked_sites: vec![relaxed_room::CheckedSite {
+                layer: "m2".into(),
+                net: "a".into(),
+                region: l_region.clone(),
+            }],
+            ..room(r(-4000, -4000, 6000, 6000))
+        };
+
+        // 1. Cut in the horizontal arm whose candidate pad extends upward past
+        //    `site_arm` into the empty corner MUST be blocked by `CHECKED_SITE`,
+        //    and `enclosure_findings` must report zero unexplained findings.
+        let cx = snap(site_arm + 400);
+        let cy = snap((arm - size) / 2);
+        let cut = s("via2", cx, cy, cx + size, cy + size, "a");
+        let line = s("m2", 0, 0, 2000, arm, "a");
+        let overhanging_pad = s(
+            "m2",
+            cx - enc.sides,
+            cy - enc.sides,
+            cx + size + enc.sides,
+            site_arm + 60,
+            "a",
+        );
+        assert!(l_region.contains_rect(&cut.rect));
+        assert!(
+            !l_region.contains_rect(&overhanging_pad.rect),
+            "{name}: overhanging pad must exit L-shape"
+        );
+        let obstacles = vec![
+            own(line.clone()),
+            own(s("m2", 0, 0, arm, 2000, "a")),
+            own(cut.clone()),
+        ];
+        let mut given = GivenCut(vec![(cut.rect, line.clone(), overhanging_pad.clone())]);
+        let images = HashMap::new();
+        let outcomes = end_pads(
+            &tech,
+            &tech,
+            &l_room,
+            &[own(cut.clone())],
+            &obstacles,
+            &options(&images, &[]),
+            &mut given,
+        )
+        .expect("blocked by checked site");
+        assert_eq!(outcomes.len(), 1, "{name}: {outcomes:?}");
+        assert!(outcomes[0].pad.is_none(), "{name}: pad must be withheld");
+        assert_eq!(outcomes[0].why, CHECKED_SITE, "{name}");
+
+        // `enclosure_findings` independently skips the pad because it exits the
+        // exact checked site region.
+        let mut findings_given = GivenCut(vec![(cut.rect, line.clone(), overhanging_pad)]);
+        let findings = enclosure_findings(
+            &tech,
+            &tech,
+            &l_room,
+            &[own(cut.clone())],
+            &obstacles,
+            &[(cut.clone(), "m2".into(), CHECKED_SITE.into())],
+            &[],
+            &mut findings_given,
+        )
+        .expect("enclosure findings");
+        assert!(
+            findings.is_empty(),
+            "{name}: blocked overhanging pad must not emit unexplained finding: {findings:?}"
+        );
+
+        // 2. Candidate pad extending upward within `[0, site_arm]` stays strictly
+        //    inside the exact L-shape (and extends beyond `line` so it isn't
+        //    already covered) and IS drawn.
+        let in_arm_pad = s(
+            "m2",
+            cx - enc.sides,
+            0,
+            cx + size + enc.sides,
+            arm + 80,
+            "a",
+        );
+        assert!(l_region.contains_rect(&in_arm_pad.rect));
+        let mut ok_given = GivenCut(vec![(cut.rect, line.clone(), in_arm_pad.clone())]);
+        let ok_outcomes = end_pads(
+            &tech,
+            &tech,
+            &l_room,
+            &[own(cut.clone())],
+            &obstacles,
+            &options(&images, &[]),
+            &mut ok_given,
+        )
+        .expect("in-arm pad");
+        assert_eq!(ok_outcomes.len(), 1, "{name}");
+        assert_eq!(
+            ok_outcomes[0].pad.as_ref().map(|p| p.shape.rect),
+            Some(in_arm_pad.rect),
+            "{name}: pad inside exact L-shape must be drawn"
+        );
+
+        // 3. `checked_site_blocks` directly blocks any notch fill overhanging the
+        //    empty corner of the L-shape while allowing fills strictly inside it.
+        let bad_fill = s(
+            "m2",
+            site_arm,
+            site_arm,
+            site_arm + 200,
+            site_arm + 200,
+            "a",
+        );
+        let good_fill = s("m2", 0, 0, site_arm, site_arm, "a");
+        assert!(checked_site_blocks(&l_room, &cut, &bad_fill), "{name}");
+        assert!(!checked_site_blocks(&l_room, &cut, &good_fill), "{name}");
     }
 }

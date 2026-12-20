@@ -408,6 +408,8 @@ fn contact_of(m: &view::Contact, field: &str) -> Result<Contact, String> {
             quoted(&m.name)
         ));
     }
+    let shape = shape_of_message(&m.shape, &format!("{field}.shape"))?;
+    let region = rect_of(&m.region, &format!("{field}.region"))?;
     let continuable = if m.checked_site {
         let offered_ends: Vec<_> = m
             .site_mating_ends
@@ -475,10 +477,29 @@ fn contact_of(m: &view::Contact, field: &str) -> Result<Contact, String> {
     } else {
         None
     };
+    let checked_site = if m.checked_site || m.site_region.as_option().is_some() {
+        let site_region = match m.site_region.as_option() {
+            Some(proto) => physical_interface::Region::from_proto_normalized(proto)
+                .map_err(|e| format!("{field}.site_region: {e}"))?,
+            None => physical_interface::Region::from_rects([shape.rect])
+                .map_err(|e| format!("{field}.shape: {e}"))?,
+        };
+        if site_region.is_empty() {
+            return Err(format!("{field}.site_region: site region is empty"));
+        }
+        Some(lowered_rows::SiteInfo {
+            instance: m.device.clone(),
+            port: m.terminal.clone(),
+            site_key: m.site_key.clone(),
+            region: site_region,
+        })
+    } else {
+        None
+    };
     Ok(Contact {
         name: m.name.clone(),
-        shape: shape_of_message(&m.shape, &format!("{field}.shape"))?,
-        region: rect_of(&m.region, &format!("{field}.region"))?,
+        shape,
+        region,
         kind,
         up: m.up,
         matched: m.matched,
@@ -488,7 +509,7 @@ fn contact_of(m: &view::Contact, field: &str) -> Result<Contact, String> {
             .iter()
             .map(|n| (n.cut.clone(), n.why.clone()))
             .collect(),
-        checked_site: m.checked_site,
+        checked_site,
         continuable,
     })
 }

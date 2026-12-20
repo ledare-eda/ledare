@@ -77,6 +77,7 @@ use work::Pass;
 pub enum Error {
     Layout(String),
     Geometry(String),
+    Budget(String),
     Constraint {
         error: metric::Error,
         orders: Vec<SpatialOrder>,
@@ -144,6 +145,7 @@ impl From<graph_footprints::Error> for Error {
         match error {
             graph_footprints::Error::Layout(text) => Error::Layout(text),
             graph_footprints::Error::Geometry(text) => Error::Geometry(text),
+            graph_footprints::Error::Budget(text) => Error::Budget(text),
             graph_footprints::Error::Constraint(error) => Error::from(error),
             graph_footprints::Error::Rules(error) => Error::Rules(error),
         }
@@ -199,6 +201,7 @@ impl From<via_rows::Error> for Error {
         match error {
             via_rows::Error::Layout(text) => Error::Layout(text),
             via_rows::Error::Geometry(text) => Error::Geometry(text),
+            via_rows::Error::Budget(text) => Error::Budget(text),
             via_rows::Error::Constraint(error) => Error::from(error),
             via_rows::Error::Rules(error) => Error::Rules(error),
         }
@@ -1068,6 +1071,7 @@ fn solve_choices(
         frame_sides: chosen(Chooses::FrameSide),
         same_metal: chosen(Chooses::SameMetal),
         latch_up_steps: chosen(Chooses::LatchUpStep),
+        site_rects: chosen(Chooses::SiteRect),
         ..OpenChoices::default()
     }
 }
@@ -2183,6 +2187,7 @@ fn moved_rect(rect: &Rect, (dx, dy): (i128, i128), what: &str) -> Result<Rect, E
 struct Moved {
     base_shapes: Vec<Shape>,
     terminals: Ordered<String, Shape>,
+    pin_sites: Ordered<String, lowered_rows::SiteInfo>,
     objects: Ordered<String, Object>,
 }
 
@@ -2201,6 +2206,7 @@ fn moved_with_rows(
     let mut found = Moved {
         base_shapes: read.base_shapes.clone(),
         terminals: read.terminals.clone(),
+        pin_sites: read.pin_sites.clone(),
         objects: read.objects.clone(),
     };
     if !(dry && !held_rows.free_rows.is_empty()) {
@@ -2240,6 +2246,7 @@ fn moved_with_rows(
         s.rect = rect;
     }
     let mut terminals = Ordered::new();
+    let mut pin_sites = Ordered::new();
     for (n, t) in found.terminals.iter() {
         let by = moves(
             &moved,
@@ -2249,8 +2256,19 @@ fn moved_with_rows(
         let mut t = t.clone();
         t.rect = moved_rect(&t.rect, by, &format!("pin {n}"))?;
         terminals.insert(n.clone(), t);
+        if let Some(site) = found.pin_sites.get(n) {
+            let mut moved_site = site.clone();
+            moved_site.region = site.region.translate(by.0, by.1).map_err(|_| {
+                Error::Layout(format!(
+                    "pin {n}: moved site region with its row by ({}, {}) nm past 64 bits",
+                    by.0, by.1
+                ))
+            })?;
+            pin_sites.insert(n.clone(), moved_site);
+        }
     }
     found.terminals = terminals;
+    found.pin_sites = pin_sites;
     let mut objects = Ordered::new();
     for (n, o) in found.objects.iter() {
         let by = moves(
@@ -2470,6 +2488,7 @@ fn realized<S: Solver + Clone>(
         Some(&read.spaced),
         &shields_of(&read.request.stated),
         &cuts::pin_windows(read.request, &read.graph, &moved.terminals),
+        &cuts::pin_site_regions(&read.graph, &moved.pin_sites),
     )?;
     clusters_checked(tech, &footprints, &moved.base_shapes, &coordinates)?;
     declared_checked(read, assembled, &moved, &footprints, &coordinates, &one)?;

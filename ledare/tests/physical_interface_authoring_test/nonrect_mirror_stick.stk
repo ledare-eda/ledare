@@ -1,0 +1,66 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    interface = interface(
+        ports = [
+            port("al", al_col),
+            port("ar", ar_col),
+            port("yl", yl_col),
+            port("yr", yr_col),
+            port("vdd", w_vdd),
+            port("vss", w_vss),
+        ],
+        landmarks = {"rails_mid": landmark_of("XL", "rails_mid")},
+    ),
+    frames = [
+        frame(
+            columns = [
+                al_col := column("al", to = ["top", "bottom"]),
+                yl_col := column("yl", to = ["top", "bottom"]),
+                left_end(stages),
+                right_end(stages),
+                yr_col := column("yr", to = ["top", "bottom"]),
+                ar_col := column("ar", to = ["top", "bottom"]),
+            ],
+            rows = [
+                stages := cells(
+                    "XL | XR",
+                    mirrored = ["XR"],
+                    above = [
+                        t_vdd := track(
+                            w_vdd := wire(
+                                "vdd",
+                                contacts(stages, "vdd"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                            ),
+                        ),
+                        t_a := track(
+                            wire("al", al_col, contacts(stages, "al"), layer = "m4"),
+                            wire("ar", contacts(stages, "ar"), ar_col, layer = "m4"),
+                        ),
+                        t_y := track(
+                            wire("yl", yl_col, contacts(stages, "yl"), layer = "m4"),
+                            wire("yr", contacts(stages, "yr"), yr_col, layer = "m4"),
+                        ),
+                        t_vss := track(
+                            w_vss := wire(
+                                "vss",
+                                contacts(stages, "vss"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                            ),
+                        ),
+                    ],
+                ),
+            ],
+            symmetry = [
+                mirror_x(
+                    nets = {"al": "ar", "yl": "yr"},
+                    columns = {al_col: ar_col, yl_col: yr_col},
+                ),
+            ],
+        ),
+    ],
+)

@@ -1230,6 +1230,11 @@ pub fn left_open(open: &OpenChoices) -> String {
             "latch-up step choice",
             "latch-up step choices",
         ),
+        (
+            open.site_rects,
+            "site rectangle choice",
+            "site rectangle choices",
+        ),
     ] {
         if n != 0 {
             said.push(counted(n, one, more));

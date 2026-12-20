@@ -3052,6 +3052,7 @@ fn a_work_limit_the_budget_run_out_and_a_fault_are_failures_of_their_own() {
         frame_sides: 6,
         same_metal: 7,
         latch_up_steps: 8,
+        site_rects: 0,
     };
     for pass in [Pass::SingleCut, Pass::Decide, Pass::Draw, Pass::Room] {
         assert_eq!(

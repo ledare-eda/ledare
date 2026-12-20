@@ -1215,23 +1215,99 @@ enum Relating {
 /// other the way that the transform turns it, and a ConstraintError of a
 /// reflection off the grid; a total narrows to the 64 bits of the
 /// Constraints.
+/// Whether the exact canonical site regions of two terminals match under
+/// `transform` (`"mirror_x"`, `"mirror_y"`, or `"half_turn"`). Returns `true`
+/// immediately when neither terminal carries a checked site in `pin_sites`.
+fn site_regions_mirror(
+    ta: &Shape,
+    sa: Option<&lowered_rows::SiteInfo>,
+    tb: &Shape,
+    sb: Option<&lowered_rows::SiteInfo>,
+    transform: &str,
+    same_frame: bool,
+    same_row: bool,
+) -> bool {
+    if sa.is_none() && sb.is_none() {
+        return true;
+    }
+    if ta.layer != tb.layer {
+        return false;
+    }
+    let wa = i128::from(ta.rect.x1) - i128::from(ta.rect.x0);
+    let wb = i128::from(tb.rect.x1) - i128::from(tb.rect.x0);
+    let ha = i128::from(ta.rect.y1) - i128::from(ta.rect.y0);
+    let hb = i128::from(tb.rect.y1) - i128::from(tb.rect.y0);
+    if wa != wb || ha != hb {
+        return false;
+    }
+    let reflects_x = matches!(transform, "mirror_x" | "half_turn");
+    let reflects_y = matches!(transform, "mirror_y" | "half_turn");
+    if !reflects_x && same_frame && (ta.rect.x0 != tb.rect.x0 || ta.rect.x1 != tb.rect.x1) {
+        return false;
+    }
+    if !reflects_y && same_row && (ta.rect.y0 != tb.rect.y0 || ta.rect.y1 != tb.rect.y1) {
+        return false;
+    }
+    let reg_a = match sa {
+        Some(s) => s.region.clone(),
+        None => match physical_interface::Region::from_bounds(
+            ta.rect.x0, ta.rect.y0, ta.rect.x1, ta.rect.y1,
+        ) {
+            Ok(r) => r,
+            Err(_) => return false,
+        },
+    };
+    let reg_b = match sb {
+        Some(s) => s.region.clone(),
+        None => match physical_interface::Region::from_bounds(
+            tb.rect.x0, tb.rect.y0, tb.rect.x1, tb.rect.y1,
+        ) {
+            Ok(r) => r,
+            Err(_) => return false,
+        },
+    };
+    let sum_x = reflects_x.then(|| i128::from(ta.rect.x0) + i128::from(tb.rect.x1));
+    let sum_y = reflects_y.then(|| i128::from(ta.rect.y0) + i128::from(tb.rect.y1));
+    let dx = if reflects_x {
+        0
+    } else {
+        i128::from(tb.rect.x0) - i128::from(ta.rect.x0)
+    };
+    let dy = if reflects_y {
+        0
+    } else {
+        i128::from(tb.rect.y0) - i128::from(ta.rect.y0)
+    };
+    reg_a
+        .reflect(sum_x, sum_y)
+        .and_then(|r| r.translate(dx, dy))
+        .ok()
+        .as_ref()
+        == Some(&reg_b)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn correspondences<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     graph: &Graph,
     nodes: &Ordered<String, Node>,
     terminals: &Ordered<String, Shape>,
+    pin_sites: &Ordered<String, lowered_rows::SiteInfo>,
     pin_rows: &Ordered<String, String>,
     pin_frames: &Ordered<String, String>,
     rows_at: &Ordered<String, i64>,
     overhangs: &[OverhangEnd],
 ) -> Result<(), Error> {
-    // A node's point, a via at a pin or a junction being at it.
+    // A node's point, following `Via.at` chains to any underlying pin or junction.
     let point = |name: &str| -> String {
-        match nodes.get(name).and_then(|n| n.kind.as_ref()) {
-            Some(Kind::Via(v)) => v.at.clone().unwrap_or_else(|| name.to_string()),
-            _ => name.to_string(),
+        let mut cur = name;
+        while let Some(Kind::Via(v)) = nodes.get(cur).and_then(|n| n.kind.as_ref()) {
+            match v.at.as_deref() {
+                Some(next) if next != cur => cur = next,
+                _ => break,
+            }
         }
+        cur.to_string()
     };
     let names: HashSet<&str> = graph
         .correspondences
@@ -1253,13 +1329,28 @@ pub fn correspondences<S: Solver + Clone>(
         // names, which no terminal has.
         let about = c.about.as_option().cloned().unwrap_or_default();
         let (p, q) = (about.first.as_str(), about.second.as_str());
-        let (Some(first), Some(second)) = (terminals.get(p), terminals.get(q)) else {
+        let (Some(first_shape), Some(second_shape)) = (terminals.get(p), terminals.get(q)) else {
             return Err(Error::Layout(format!(
                 "{}: about must name two native pins",
                 c.name
             )));
         };
-        let (first, second) = (first.rect, second.rect);
+        if !site_regions_mirror(
+            first_shape,
+            pin_sites.get(p),
+            second_shape,
+            pin_sites.get(q),
+            transform,
+            pin_frames.get(p) == pin_frames.get(q),
+            pin_rows.get(p) == pin_rows.get(q),
+        ) {
+            return Err(Error::Layout(format!(
+                "{}: about pins {p} and {q} have exact site regions that are not {transform} \
+                 images of each other",
+                c.name
+            )));
+        }
+        let (first, second) = (first_shape.rect, second_shape.rect);
         // The rows that the centre moves with across them: those of its
         // pins; and across the frames, their frames.
         let about_rows: Vec<String> = [p, q]
@@ -1304,6 +1395,24 @@ pub fn correspondences<S: Solver + Clone>(
                 return Err(Error::Layout(format!(
                     "{}: {a} and {b}: a boundary's counterpart under {transform} is a \
                      boundary on the side it mirrors to",
+                    c.name
+                )));
+            }
+            let (pa, pb) = (point(a), point(b));
+            if let (Some(ta), Some(tb)) = (terminals.get(&pa), terminals.get(&pb))
+                && !site_regions_mirror(
+                    ta,
+                    pin_sites.get(&pa),
+                    tb,
+                    pin_sites.get(&pb),
+                    transform,
+                    pin_frames.get(&pa) == pin_frames.get(&pb),
+                    pin_rows.get(&pa) == pin_rows.get(&pb),
+                )
+            {
+                return Err(Error::Layout(format!(
+                    "{}: {a} and {b} have exact site regions that are not {transform} images of \
+                     each other",
                     c.name
                 )));
             }

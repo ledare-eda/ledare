@@ -1,0 +1,54 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    interface = interface(
+        ports = [
+            port("a", site("X1.a")),
+            port("y", site("X2.y")),
+            port(
+                "vdd",
+                sites = {"left": site("X1.vdd"), "right": site("X2.vdd"), "bus": w_vdd},
+                optional_sites = ["bus"],
+            ),
+            port("vss", sites = {"left": site("X1.vss"), "right": site("X2.vss")}),
+        ],
+        landmarks = {"rails_mid": landmark_of("X1", "rails_mid"), "vdd_bus": midline(w_vdd)},
+        requires_from_parent = [
+            connect("vdd", all_of = ["left", "right"]),
+            connect("vss", any_of = ["left", "right"]),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(stages),
+                right_end(stages),
+            ],
+            rows = [
+                stages := cells(
+                    "X1 X2",
+                    above = [
+                        t_vdd := track(
+                            w_vdd := wire(
+                                "vdd",
+                                contacts(stages, "vdd"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                            ),
+                        ),
+                        t_mid := track(wire("mid", contacts(stages, "mid"), layer = "m4")),
+                        t_vss := track(
+                            wire(
+                                "vss",
+                                contacts(stages, "vss"),
+                                layer = "m4",
+                                to = ["left", "right"],
+                            ),
+                        ),
+                    ],
+                ),
+            ],
+        ),
+    ],
+)

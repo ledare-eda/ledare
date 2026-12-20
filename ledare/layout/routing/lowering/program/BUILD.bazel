@@ -303,6 +303,7 @@ native_clippy(
 rust_library(
     name = "passes_rust",
     srcs = [
+        "nonrectangular_site_tests.rs",
         "passes.rs",
         "passes_tests.rs",
         "sites_tests.rs",
@@ -363,8 +364,11 @@ rust_test(
     target_compatible_with = NATIVE,
     deps = REQUEST_TESTING_DEPS + [
         "//ledare:parameters_rust_proto",
+        "//ledare/layout:physical_interface_rust_proto",
+        "//ledare/layout/model:physical_interface_rust",
         "//ledare/layout/routing/lowering:trace_rust_proto",
         "//ledare/layout/routing/lowering/solve:cpsat_rust",
+        "//ledare/layout/routing/lowering/values:placing_rust",
         "@crates//:num-bigint",
     ],
 )

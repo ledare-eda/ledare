@@ -22,7 +22,7 @@
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 
-use constraints::Constraints;
+use constraints::{Chooses, Constraints};
 use devices::primitives::{self, Around, Stack};
 use exact::{Ordered, floor_div_wide};
 use geometry::Rect;
@@ -40,16 +40,28 @@ use results::{AccessBound, Clusters, CutChoice, Way, way};
 use routing_ir::horizontal;
 use shapes::Shape;
 use tech::{LeastRows, Tech};
-use via_rows::{Leaving, OptionRows, Pick};
+use via_rows::{GuardedSiteChoice, Leaving, OptionRows, Pick};
+
+/// Maximum number of maximal rectangles permitted in a single nonrectangular
+/// site cover before refusing with an explicit budget-exhaustion diagnostic.
+/// The cover is never truncated or relaxed to its bounding box.
+pub const MAX_SITE_MAXIMAL_RECTS: usize = 64;
+
+/// Maximum total number of site-rectangle choice options emitted across all
+/// footprints at a single nonrectangular contact before refusing with an
+/// explicit budget-exhaustion diagnostic.
+pub const MAX_SITE_CONTAINMENT_OPTIONS: usize = 256;
 
 /// Why the graph's relations can't be assembled: the lowering's refusal,
-/// in its own words (`LayoutError`); an UnspecifiedGeometry; the
-/// relations' own failure, a ConstraintError (a reflection off the grid);
+/// in its own words (`LayoutError`); an UnspecifiedGeometry; a containment
+/// cover/choice budget exhaustion (never swallowed as geometric infeasibility);
+/// the relations' own failure, a ConstraintError (a reflection off the grid);
 /// or the rules' (`TechError`).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Error {
     Layout(String),
     Geometry(String),
+    Budget(String),
     Constraint(metric::Error),
     Rules(tech::Error),
 }
@@ -104,6 +116,7 @@ impl From<via_rows::Error> for Error {
         match error {
             via_rows::Error::Layout(text) => Error::Layout(text),
             via_rows::Error::Geometry(text) => Error::Geometry(text),
+            via_rows::Error::Budget(text) => Error::Budget(text),
             via_rows::Error::Constraint(error) => Error::Constraint(error),
             via_rows::Error::Rules(error) => Error::Rules(error),
         }
@@ -929,9 +942,15 @@ fn via_pads(read: &Read, pad_sets: &mut Pads, n: &Via, padded: &Padded) -> Resul
     let landed: Vec<String> = landed.into_iter().collect();
     // The pin that it stands at, which holds its pads on its layer.
     let pin = n.at.as_deref().and_then(|at| read.terminals.get(at));
+    let nonrect_cover: Option<Vec<Rect>> =
+        n.at.as_deref()
+            .and_then(|at| read.nonrectangular_site(at))
+            .map(|site| site.region.maximal_rectangles());
+    let grid = i128::from(tech.grid());
     // Each way's pads, one cut or two along either axis: as their layers
     // run, else, at a pin that they don't fit as their layer runs, on the
-    // pin's layer along the pin, where only so they fit (`fits_pin`).
+    // pin's layer along the pin, where only so they fit (`fits_pin` /
+    // `fits_pin_region`).
     let drawn = |regions: &Ordered<String, Region>| -> Result<Vec<Shape>, Error> {
         let regions = regions_held(n, regions)?;
         pads_held(tech, n, &regions, around)?;
@@ -952,7 +971,11 @@ fn via_pads(read: &Read, pad_sets: &mut Pads, n: &Via, padded: &Padded) -> Resul
         let Some(pin) = pin else {
             return Ok(pads);
         };
-        if fits_pin(&pads, pin) {
+        let fits = |candidate: &[Shape]| match &nonrect_cover {
+            Some(rects) => fits_pin_region(candidate, pin, rects, grid),
+            None => fits_pin(candidate, pin),
+        };
+        if fits(&pads) {
             return Ok(pads);
         }
         let turned = vec![(
@@ -960,7 +983,7 @@ fn via_pads(read: &Read, pad_sets: &mut Pads, n: &Via, padded: &Padded) -> Resul
             !primitives::default_horizontal(tech, &pin.layer),
         )];
         let along = draw(turned)?;
-        Ok(if fits_pin(&along, pin) { along } else { pads })
+        Ok(if fits(&along) { along } else { pads })
     };
     let mut pads = drawn(&regions)?;
     if let Some((choice, mine)) = pad_sets.chosen_of.get(n.name.as_str()).cloned() {
@@ -1023,6 +1046,43 @@ fn fits_pin(pads: &[Shape], pin: &Shape) -> bool {
     pads.iter()
         .filter(|p| p.layer == pin.layer)
         .all(|p| span(p.rect.x0, p.rect.x1) <= width && span(p.rect.y0, p.rect.y1) <= height)
+}
+
+/// Returns the valid contact-point bounds `(low_x, high_x, low_y, high_y)` for
+/// footprint `fp` inside maximal rectangle `rect`, or `None` if no grid point
+/// `(x, y)` relative to `(frame_at, row_at)` satisfies exact containment when
+/// snapped inward to `grid`. Keeps exact equality (`dx_lo + dx_hi == 0`).
+fn rect_bounds_for_footprint(
+    rect: &Rect,
+    fp: Region,
+    frame_at: i128,
+    row_at: i128,
+    grid: i128,
+) -> Option<(i128, i128, i128, i128)> {
+    let low_x = i128::from(rect.x0) - fp.x0;
+    let high_x = i128::from(rect.x1) - fp.x1;
+    let low_y = i128::from(rect.y0) - fp.y0;
+    let high_y = i128::from(rect.y1) - fp.y1;
+    let ceil_div = |n: i128| -floor_div_wide(-n, grid);
+    let dx_lo = ceil_div(low_x - frame_at);
+    let dx_hi = ceil_div(frame_at - high_x);
+    let dy_lo = ceil_div(low_y - row_at);
+    let dy_hi = ceil_div(row_at - high_y);
+    if dx_lo + dx_hi > 0 || dy_lo + dy_hi > 0 {
+        return None;
+    }
+    Some((low_x, high_x, low_y, high_y))
+}
+
+/// Whether every pad of `pads` on `pin.layer` fits inside at least one maximal
+/// rectangle of `rects` on `grid`.
+fn fits_pin_region(pads: &[Shape], pin: &Shape, rects: &[Rect], grid: i128) -> bool {
+    pads.iter().filter(|p| p.layer == pin.layer).all(|p| {
+        let fp = Region::of(&p.rect);
+        rects
+            .iter()
+            .any(|r| rect_bounds_for_footprint(r, fp, 0, 0, grid).is_some())
+    })
 }
 
 /// The area of `r`, exact: the product of its two spans, each below 2^64,
@@ -3142,8 +3202,30 @@ fn windows<S: Solver + Clone>(
             window(tech, held_rows, name, terminal, &native, centred, rail)
         };
     let landings = |name: &str| pad_sets.choices_at(&[name]);
+    let has_nonrect = terminals
+        .iter()
+        .any(|(name, _)| read.nonrectangular_site(name).is_some());
+    if !has_nonrect {
+        via_rows::pin_windows(
+            terminals,
+            &landings,
+            &pad_sets.caps,
+            &exported,
+            rails,
+            &window_of,
+            option_rows,
+            constraints,
+        )?;
+        return Ok(());
+    }
+    let mut rect_terminals: Ordered<String, Shape> = Ordered::new();
+    for (name, terminal) in terminals.iter() {
+        if read.nonrectangular_site(name).is_none() {
+            rect_terminals.insert(name.clone(), terminal.clone());
+        }
+    }
     via_rows::pin_windows(
-        terminals,
+        &rect_terminals,
         &landings,
         &pad_sets.caps,
         &exported,
@@ -3152,6 +3234,647 @@ fn windows<S: Solver + Clone>(
         option_rows,
         constraints,
     )?;
+    for (name, terminal) in terminals.iter() {
+        let Some(site) = read.nonrectangular_site(name) else {
+            continue;
+        };
+        nonrectangular_window(
+            tech,
+            held_rows,
+            name,
+            terminal,
+            site,
+            continuation_outward.get(name.as_str()).copied(),
+            pad_sets,
+            within,
+            &exported,
+            option_rows,
+            constraints,
+        )?;
+    }
+    Ok(())
+}
+
+fn site_way_label(w: Way) -> &'static str {
+    match w {
+        Way::X => "two cuts along x",
+        Way::Y => "two cuts along y",
+        Way::One => "single cut",
+    }
+}
+
+fn site_budget_error(
+    site_desc: &str,
+    fp_width: i128,
+    fp_height: i128,
+    total_rects: usize,
+    surviving_or_total_options: usize,
+    limit_kind: &str,
+    limit: usize,
+) -> Error {
+    Error::Budget(format!(
+        "{site_desc}: nonrectangular site containment budget exhausted for {} um x {} um \
+         ({fp_width} x {fp_height} nm) footprint: {total_rects} maximal rectangles \
+         ({surviving_or_total_options} options) exceeds {limit_kind} limit of {limit} \
+         (cover is never truncated or relaxed to bounding box)",
+        um(fp_width),
+        um(fp_height),
+    ))
+}
+
+/// Constrains a single fixed footprint `fp` at nonrectangular pin `name` to lie
+/// inside at least one maximal rectangle of `rects`. Emits 4 plain differences
+/// when exactly one rectangle survives, or tight outer bounding differences
+/// plus a `Constraints::one_of` (`Chooses::SiteRect`) choice when 2 or more
+/// survive.
+#[allow(clippy::too_many_arguments)]
+fn constrain_fixed_footprint<S: Solver + Clone>(
+    name: &str,
+    layer: &str,
+    site_desc: &str,
+    rects: &[Rect],
+    fp: Region,
+    frame: &str,
+    frame_at: i128,
+    row: &str,
+    row_at: i128,
+    grid: i128,
+    total_options: &mut usize,
+    constraints: &mut Constraints<S>,
+) -> Result<(), Error> {
+    if rects.len() > MAX_SITE_MAXIMAL_RECTS {
+        return Err(site_budget_error(
+            site_desc,
+            fp.width(),
+            fp.height(),
+            rects.len(),
+            rects.len(),
+            "maximal-rectangle cover",
+            MAX_SITE_MAXIMAL_RECTS,
+        ));
+    }
+    let mut surviving: Vec<(i128, i128, i128, i128)> = Vec::new();
+    for r in rects {
+        if let Some(bounds) = rect_bounds_for_footprint(r, fp, frame_at, row_at, grid) {
+            surviving.push(bounds);
+        }
+    }
+    if surviving.is_empty() {
+        return Err(Error::Layout(format!(
+            "{site_desc}: required {} um x {} um ({} x {} nm) footprint on {layer} fits no \
+             maximal rectangle of the nonrectangular site ({} maximal rectangles)",
+            um(fp.width()),
+            um(fp.height()),
+            fp.width(),
+            fp.height(),
+            rects.len(),
+        )));
+    }
+    let make_diffs = |(low_x, high_x, low_y, high_y): (i128, i128, i128, i128), tag: &str| {
+        vec![
+            Wide::new(
+                frame,
+                &format!("{name}.x"),
+                low_x - frame_at,
+                &format!("{site_desc}: {tag} lower x"),
+                &[name],
+            ),
+            Wide::new(
+                &format!("{name}.x"),
+                frame,
+                frame_at - high_x,
+                &format!("{site_desc}: {tag} upper x"),
+                &[name],
+            ),
+            Wide::new(
+                row,
+                &format!("{name}.y"),
+                low_y - row_at,
+                &format!("{site_desc}: {tag} lower y"),
+                &[name],
+            ),
+            Wide::new(
+                &format!("{name}.y"),
+                row,
+                row_at - high_y,
+                &format!("{site_desc}: {tag} upper y"),
+                &[name],
+            ),
+        ]
+    };
+    if let [only] = surviving.as_slice() {
+        for d in make_diffs(*only, "site containment") {
+            add(constraints, &d)?;
+        }
+        return Ok(());
+    }
+    *total_options += surviving.len();
+    if *total_options > MAX_SITE_CONTAINMENT_OPTIONS {
+        return Err(site_budget_error(
+            site_desc,
+            fp.width(),
+            fp.height(),
+            rects.len(),
+            *total_options,
+            "site-containment options",
+            MAX_SITE_CONTAINMENT_OPTIONS,
+        ));
+    }
+    let min_lx = surviving.iter().map(|b| b.0).min().expect("surviving");
+    let max_hx = surviving.iter().map(|b| b.1).max().expect("surviving");
+    let min_ly = surviving.iter().map(|b| b.2).min().expect("surviving");
+    let max_hy = surviving.iter().map(|b| b.3).max().expect("surviving");
+    for d in make_diffs(
+        (min_lx, max_hx, min_ly, max_hy),
+        "site containment outer bounds",
+    ) {
+        add(constraints, &d)?;
+    }
+    let options: Vec<Vec<Wide>> = surviving
+        .iter()
+        .enumerate()
+        .map(|(j, &b)| make_diffs(b, &format!("site rectangle {}", j + 1)))
+        .collect();
+    let span = (max_hx - min_lx).max(max_hy - min_ly);
+    let big = (span + 2 * grid).max(grid);
+    let choice_name = format!("site_rect.{name}.{}_{}_{}_{}", fp.x0, fp.y0, fp.x1, fp.y1);
+    let reason = format!(
+        "{site_desc}: {} um x {} um footprint within a maximal rectangle of the site",
+        um(fp.width()),
+        um(fp.height()),
+    );
+    constraints.one_of(
+        &choice_name,
+        Chooses::SiteRect,
+        &options,
+        &reason,
+        &[name.to_string()],
+        big,
+        None,
+    )?;
+    Ok(())
+}
+
+/// Exact nonrectangular site containment for pin `name` whose checked child
+/// site `site` has a nonrectangular canonical region. Constrains each required
+/// rectangular footprint at `name` separately (never collapsing distinct
+/// footprints into their bounding box) and lets the solver choose via
+/// construction and landing rectangle jointly without enumerating static pairs.
+#[allow(clippy::too_many_arguments)]
+fn nonrectangular_window<S: Solver + Clone>(
+    tech: &Tech,
+    held_rows: &RowsHeld,
+    name: &str,
+    terminal: &Shape,
+    site: &lowered_rows::SiteInfo,
+    outward: Option<&str>,
+    pad_sets: &Pads,
+    within: &Ordered<String, Vec<Region>>,
+    exported: &BTreeSet<String>,
+    option_rows: &mut OptionRows,
+    constraints: &mut Constraints<S>,
+) -> Result<(), Error> {
+    let pads = pad_sets.caps.get(name).expect("a node's pads");
+    if !exported.contains(name) && !pads.iter().any(|s| s.layer == terminal.layer) {
+        return Err(Error::Layout(format!(
+            "{name}: terminal has no incident segment or via on its layer"
+        )));
+    }
+    let rects = site.region.maximal_rectangles();
+    let site_desc = site.describe(name, &terminal.layer);
+    let frame = held_rows
+        .pin_frames
+        .get(name)
+        .map_or("$zero", String::as_str);
+    let row = held_rows.pin_rows.get(name).map_or("$zero", String::as_str);
+    let frame_at = i128::from(held_rows.rows_at.get(frame).copied().unwrap_or(0));
+    let row_at = i128::from(held_rows.rows_at.get(row).copied().unwrap_or(0));
+    let grid = i128::from(tech.grid());
+    let mut total_options: usize = 0;
+
+    // 1. Fixed footprints at this contact (each constrained separately, never
+    //    merged into a bounding box; deduplicated only when identical).
+    let mut fixed: Vec<Region> = Vec::new();
+    let mut push_fixed = |fp: Region| {
+        if !fixed.contains(&fp) {
+            fixed.push(fp);
+        }
+    };
+    for s in pad_sets
+        .unchosen(name)
+        .filter(|s| s.layer == terminal.layer)
+    {
+        let mut r = Region::of(&s.rect);
+        // A continuation segment leaves its anchor pin in `outward`
+        // direction; do not shrink the landing window against the
+        // outward half of the cap so short strips (`w/2 <= d < w`,
+        // including `d = w/2` with inset 0) stay feasible.
+        match outward {
+            Some("right") => r.x1 = r.x1.min(0),
+            Some("left") => r.x0 = r.x0.max(0),
+            Some("up") => r.y1 = r.y1.min(0),
+            Some("down") => r.y0 = r.y0.max(0),
+            _ => {}
+        }
+        push_fixed(r);
+    }
+    for &w in within.get(name).into_iter().flatten() {
+        push_fixed(w);
+    }
+
+    // 2. Choice vias landing at this contact.
+    let choice_vias = pad_sets.choice_at.get(name).map_or(&[][..], Vec::as_slice);
+    let mut any_choice_on_layer = false;
+    let round_out = |fp: Region| -> Region {
+        Region {
+            x0: floor_div_wide(fp.x0, grid) * grid,
+            y0: floor_div_wide(fp.y0, grid) * grid,
+            x1: -floor_div_wide(-fp.x1, grid) * grid,
+            y1: -floor_div_wide(-fp.y1, grid) * grid,
+        }
+    };
+    for v in choice_vias {
+        let (choice, _) = pad_sets.chosen_of.get(v.as_str()).expect("a via's choice");
+        let opt_pads = pad_sets
+            .option_pads
+            .get(v.as_str())
+            .expect("a via's pads by option");
+        let layer_pads_by_opt: Vec<Vec<Region>> = opt_pads
+            .iter()
+            .map(|shapes| {
+                shapes
+                    .iter()
+                    .filter(|s| s.layer == terminal.layer)
+                    .map(|s| Region::of(&s.rect))
+                    .collect()
+            })
+            .collect();
+        if layer_pads_by_opt.iter().any(|p| !p.is_empty()) {
+            any_choice_on_layer = true;
+            if layer_pads_by_opt.iter().all(|p| *p == layer_pads_by_opt[0]) {
+                // Identical across all cut options (including single-option draw pass):
+                // treat each pad as a fixed footprint.
+                for &fp in &layer_pads_by_opt[0] {
+                    push_fixed(fp);
+                }
+            } else {
+                // Pad edges vary across cut options: fix pad edges via `$pad.*`
+                // (`choice_fps`) and constrain those edges to fit one surviving
+                // maximal rectangle so construction and position are chosen jointly.
+                let opt_boxes: Vec<Region> = layer_pads_by_opt
+                    .iter()
+                    .map(|ps| {
+                        let raw = ps
+                            .iter()
+                            .copied()
+                            .reduce(|a, b| Region {
+                                x0: a.x0.min(b.x0),
+                                y0: a.y0.min(b.y0),
+                                x1: a.x1.max(b.x1),
+                                y1: a.y1.max(b.y1),
+                            })
+                            .expect("pad on pin layer");
+                        round_out(raw)
+                    })
+                    .collect();
+                if rects.len() > MAX_SITE_MAXIMAL_RECTS {
+                    return Err(site_budget_error(
+                        &site_desc,
+                        opt_boxes[0].width(),
+                        opt_boxes[0].height(),
+                        rects.len(),
+                        rects.len(),
+                        "maximal-rectangle cover",
+                        MAX_SITE_MAXIMAL_RECTS,
+                    ));
+                }
+                let mut usable_opts: Vec<usize> = Vec::new();
+                for (k, &fp_grid) in opt_boxes.iter().enumerate() {
+                    let fits_any = rects.iter().any(|r| {
+                        rect_bounds_for_footprint(r, fp_grid, frame_at, row_at, grid).is_some()
+                    });
+                    if !fits_any {
+                        let raw = layer_pads_by_opt[k]
+                            .iter()
+                            .copied()
+                            .reduce(|a, b| Region {
+                                x0: a.x0.min(b.x0),
+                                y0: a.y0.min(b.y0),
+                                x1: a.x1.max(b.x1),
+                                y1: a.y1.max(b.y1),
+                            })
+                            .expect("pad on pin layer");
+                        let w_label = site_way_label(way(&choice.options[k]));
+                        option_rows.drop(
+                            &vec![(choice.name.clone(), k)],
+                            &format!(
+                                "{site_desc}: {w_label} ({} um x {} um / {} x {} nm) fits no \
+                                 maximal rectangle of the nonrectangular site",
+                                um(raw.width()),
+                                um(raw.height()),
+                                raw.width(),
+                                raw.height(),
+                            ),
+                        );
+                    } else if !choice.left_out.contains(&way(&choice.options[k]))
+                        && !option_rows
+                            .dropped
+                            .get(choice.name.as_str())
+                            .is_some_and(|d| d.contains_key(&k))
+                    {
+                        usable_opts.push(k);
+                    }
+                }
+                if usable_opts.is_empty() {
+                    // Every option of this choice was dropped via `option_rows.drop`
+                    // above; keep `(name.x, name.y)` anchored to the site's bounds
+                    // during discovery before `choose_cuts` reports the refusal.
+                    if let Some(b) = site.region.bounds() {
+                        for d in [
+                            Wide::new(
+                                frame,
+                                &format!("{name}.x"),
+                                i128::from(b.x0) - frame_at,
+                                &format!("{site_desc}: site outer lower x"),
+                                &[name],
+                            ),
+                            Wide::new(
+                                &format!("{name}.x"),
+                                frame,
+                                frame_at - i128::from(b.x1),
+                                &format!("{site_desc}: site outer upper x"),
+                                &[name],
+                            ),
+                            Wide::new(
+                                row,
+                                &format!("{name}.y"),
+                                i128::from(b.y0) - row_at,
+                                &format!("{site_desc}: site outer lower y"),
+                                &[name],
+                            ),
+                            Wide::new(
+                                &format!("{name}.y"),
+                                row,
+                                row_at - i128::from(b.y1),
+                                &format!("{site_desc}: site outer upper y"),
+                                &[name],
+                            ),
+                        ] {
+                            add(constraints, &d)?;
+                        }
+                    }
+                } else {
+                    let surviving_rects: Vec<Rect> = rects
+                        .iter()
+                        .copied()
+                        .filter(|r| {
+                            usable_opts.iter().any(|&k| {
+                                rect_bounds_for_footprint(r, opt_boxes[k], frame_at, row_at, grid)
+                                    .is_some()
+                            })
+                        })
+                        .collect();
+                    let fp_vars = pad_sets
+                        .choice_fps
+                        .get(v.as_str())
+                        .expect("choice footprints")
+                        .iter()
+                        .find(|f| f.layer == terminal.layer)
+                        .expect("choice footprint on pin layer");
+                    let make_edge_diffs = |r: &Rect, tag: &str| {
+                        vec![
+                            Wide::new(
+                                frame,
+                                &fp_vars.x0.variable,
+                                i128::from(r.x0) - frame_at - fp_vars.x0.offset,
+                                &format!("{site_desc}: {v} {tag} lower x"),
+                                &[name, v.as_str()],
+                            ),
+                            Wide::new(
+                                &fp_vars.x1.variable,
+                                frame,
+                                frame_at - i128::from(r.x1) + fp_vars.x1.offset,
+                                &format!("{site_desc}: {v} {tag} upper x"),
+                                &[name, v.as_str()],
+                            ),
+                            Wide::new(
+                                row,
+                                &fp_vars.y0.variable,
+                                i128::from(r.y0) - row_at - fp_vars.y0.offset,
+                                &format!("{site_desc}: {v} {tag} lower y"),
+                                &[name, v.as_str()],
+                            ),
+                            Wide::new(
+                                &fp_vars.y1.variable,
+                                row,
+                                row_at - i128::from(r.y1) + fp_vars.y1.offset,
+                                &format!("{site_desc}: {v} {tag} upper y"),
+                                &[name, v.as_str()],
+                            ),
+                        ]
+                    };
+                    if let [only] = surviving_rects.as_slice() {
+                        for d in make_edge_diffs(only, "site containment") {
+                            add(constraints, &d)?;
+                        }
+                    } else if surviving_rects.len() >= 2 {
+                        total_options += surviving_rects.len();
+                        if total_options > MAX_SITE_CONTAINMENT_OPTIONS {
+                            return Err(site_budget_error(
+                                &site_desc,
+                                opt_boxes[usable_opts[0]].width(),
+                                opt_boxes[usable_opts[0]].height(),
+                                rects.len(),
+                                total_options,
+                                "site-containment options",
+                                MAX_SITE_CONTAINMENT_OPTIONS,
+                            ));
+                        }
+                        let outer = Rect::bounding(surviving_rects.iter().copied())
+                            .expect("surviving rects");
+                        for d in make_edge_diffs(&outer, "site containment outer bounds") {
+                            add(constraints, &d)?;
+                        }
+                        let options: Vec<Vec<Wide>> = surviving_rects
+                            .iter()
+                            .enumerate()
+                            .map(|(j, r)| make_edge_diffs(r, &format!("site rectangle {}", j + 1)))
+                            .collect();
+                        let span = (i128::from(outer.x1) - i128::from(outer.x0))
+                            .max(i128::from(outer.y1) - i128::from(outer.y0));
+                        let big = (span + 2 * grid).max(grid);
+                        let reason =
+                            format!("{site_desc}: {v} pad within a maximal rectangle of the site");
+                        constraints.one_of(
+                            &format!("site_pad.{name}.{v}"),
+                            Chooses::SiteRect,
+                            &options,
+                            &reason,
+                            &[name.to_string(), v.clone()],
+                            big,
+                            None,
+                        )?;
+                    }
+                }
+            }
+        }
+
+        // 3. Optional matched-device cut enclosure footprints (`option_within`)
+        //    guarded by the cut-choice option that introduces them.
+        let opt_within = pad_sets
+            .option_within
+            .get(v.as_str())
+            .expect("a via's squares");
+        if choice.options.len() == 1 {
+            if let Some(sq) = opt_within[0] {
+                push_fixed(sq);
+            }
+        } else {
+            for (k, maybe_sq) in opt_within.iter().enumerate() {
+                let Some(sq) = *maybe_sq else {
+                    continue;
+                };
+                if rects.len() > MAX_SITE_MAXIMAL_RECTS {
+                    return Err(site_budget_error(
+                        &site_desc,
+                        sq.width(),
+                        sq.height(),
+                        rects.len(),
+                        rects.len(),
+                        "maximal-rectangle cover",
+                        MAX_SITE_MAXIMAL_RECTS,
+                    ));
+                }
+                let surviving: Vec<(i128, i128, i128, i128)> = rects
+                    .iter()
+                    .filter_map(|r| rect_bounds_for_footprint(r, sq, frame_at, row_at, grid))
+                    .collect();
+                if surviving.is_empty() {
+                    let w_label = site_way_label(way(&choice.options[k]));
+                    option_rows.drop(
+                        &vec![(choice.name.clone(), k)],
+                        &format!(
+                            "{site_desc}: matched via {w_label} enclosure ({} um x {} um / \
+                             {} x {} nm) fits no maximal rectangle of the nonrectangular site",
+                            um(sq.width()),
+                            um(sq.height()),
+                            sq.width(),
+                            sq.height(),
+                        ),
+                    );
+                    continue;
+                }
+                let make_sq_diffs = |(low_x, high_x, low_y, high_y): (i128, i128, i128, i128),
+                                     tag: &str| {
+                    vec![
+                        Wide::new(
+                            frame,
+                            &format!("{name}.x"),
+                            low_x - frame_at,
+                            &format!("{site_desc}: {v} {tag} lower x"),
+                            &[name, v.as_str()],
+                        ),
+                        Wide::new(
+                            &format!("{name}.x"),
+                            frame,
+                            frame_at - high_x,
+                            &format!("{site_desc}: {v} {tag} upper x"),
+                            &[name, v.as_str()],
+                        ),
+                        Wide::new(
+                            row,
+                            &format!("{name}.y"),
+                            low_y - row_at,
+                            &format!("{site_desc}: {v} {tag} lower y"),
+                            &[name, v.as_str()],
+                        ),
+                        Wide::new(
+                            &format!("{name}.y"),
+                            row,
+                            row_at - high_y,
+                            &format!("{site_desc}: {v} {tag} upper y"),
+                            &[name, v.as_str()],
+                        ),
+                    ]
+                };
+                if let [only] = surviving.as_slice() {
+                    option_rows
+                        .of(&vec![(choice.name.clone(), k)])
+                        .extend(make_sq_diffs(*only, "matched site containment"));
+                } else {
+                    total_options += surviving.len();
+                    if total_options > MAX_SITE_CONTAINMENT_OPTIONS {
+                        return Err(site_budget_error(
+                            &site_desc,
+                            sq.width(),
+                            sq.height(),
+                            rects.len(),
+                            total_options,
+                            "site-containment options",
+                            MAX_SITE_CONTAINMENT_OPTIONS,
+                        ));
+                    }
+                    let min_lx = surviving.iter().map(|b| b.0).min().expect("surviving");
+                    let max_hx = surviving.iter().map(|b| b.1).max().expect("surviving");
+                    let min_ly = surviving.iter().map(|b| b.2).min().expect("surviving");
+                    let max_hy = surviving.iter().map(|b| b.3).max().expect("surviving");
+                    option_rows
+                        .of(&vec![(choice.name.clone(), k)])
+                        .extend(make_sq_diffs(
+                            (min_lx, max_hx, min_ly, max_hy),
+                            "matched site containment outer bounds",
+                        ));
+                    let options: Vec<Vec<Wide>> = surviving
+                        .iter()
+                        .enumerate()
+                        .map(|(j, &b)| {
+                            make_sq_diffs(b, &format!("matched site rectangle {}", j + 1))
+                        })
+                        .collect();
+                    option_rows.site_choices.push(GuardedSiteChoice {
+                        choice: choice.name.clone(),
+                        option: k,
+                        name: format!("site_within.{name}.{v}.{k}"),
+                        options,
+                        reason: format!(
+                            "{site_desc}: {v} matched enclosure ({} um x {} um) within a maximal \
+                             rectangle of the site",
+                            um(sq.width()),
+                            um(sq.height()),
+                        ),
+                        names: vec![name.to_string(), v.clone()],
+                    });
+                }
+            }
+        }
+    }
+
+    if fixed.is_empty() && !any_choice_on_layer {
+        // Exported pin with no incident segment/via on its layer: still keep
+        // the contact point inside the exact nonrectangular site region.
+        fixed.push(Region {
+            x0: 0,
+            y0: 0,
+            x1: 0,
+            y1: 0,
+        });
+    }
+    for fp in fixed {
+        constrain_fixed_footprint(
+            name,
+            &terminal.layer,
+            &site_desc,
+            &rects,
+            fp,
+            frame,
+            frame_at,
+            row,
+            row_at,
+            grid,
+            &mut total_options,
+            constraints,
+        )?;
+    }
     Ok(())
 }
 
@@ -4216,6 +4939,7 @@ fn orders<'a, S: Solver + Clone>(
         &read.graph,
         &read.nodes,
         &read.terminals,
+        &read.pin_sites,
         &held_rows.pin_rows,
         &held_rows.pin_frames,
         &held_rows.rows_at,

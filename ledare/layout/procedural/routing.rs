@@ -363,38 +363,6 @@ fn at_cell(placed: &Placed, declared: &[Declared], source: &str) -> bool {
         .is_some_and(|d| matches!(d.row, Native::Instances(_)))
 }
 
-/// Refuses routing landings (`contacts` / `terminal`) to a checked child site
-/// whose exact `CanonicalRegion` is nonrectangular.
-fn check_rectangular_contact(
-    call: &Call,
-    contact: &placed_rust_proto::ledare::rows::Contact,
-) -> starlark::Result<()> {
-    if !contact.checked_site {
-        return Ok(());
-    }
-    let Some(region) = contact.site_region.as_option() else {
-        return Ok(());
-    };
-    let Ok(parsed) = physical_interface::Region::from_proto_normalized(region) else {
-        return Ok(());
-    };
-    if !parsed.is_rectangle() {
-        let site_desc = if contact.site_key.is_empty() {
-            format!("{}.{}", contact.device, contact.terminal)
-        } else {
-            format!(
-                "{}.{} (site {:?})",
-                contact.device, contact.terminal, contact.site_key
-            )
-        };
-        return Err(call.fail(format!(
-            "cannot route to nonrectangular site {site_desc}: routing landings currently require \
-             rectangular sites"
-        )));
-    }
-    Ok(())
-}
-
 /// Extract the exact canonical region of a checked placed contact (or `None`
 /// for legacy/device contacts).
 fn checked_site_region_of(
@@ -409,23 +377,7 @@ fn checked_site_region_of(
         return Some(region);
     }
     let rect = contact.shape.as_option()?.rect.as_option()?;
-    if rect.x0 >= rect.x1 || rect.y0 >= rect.y1 {
-        return None;
-    }
-    let proto = physical_interface_rust_proto::ledare::CanonicalRegion {
-        slabs: vec![physical_interface_rust_proto::ledare::RegionSlab {
-            x0: rect.x0,
-            x1: rect.x1,
-            y_intervals: vec![physical_interface_rust_proto::ledare::YInterval {
-                y0: rect.y0,
-                y1: rect.y1,
-                ..Default::default()
-            }],
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
-    physical_interface::Region::from_proto_normalized(&proto).ok()
+    physical_interface::Region::from_bounds(rect.x0, rect.y0, rect.x1, rect.y1).ok()
 }
 
 /// Parses optional `only`, `without`, `only_sites`, or `without_sites`
@@ -701,9 +653,6 @@ fn contact_terminals<'v>(
                 "the {what} of `{}` on {net:?} are none as the rows are placed{hint}",
                 placed.name
             )));
-        }
-        for c in &found {
-            check_rectangular_contact(&call, c)?;
         }
         let entries: Vec<(String, String, bool, Option<physical_interface::Region>)> = found
             .iter()
@@ -1089,17 +1038,10 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
             let source_val = required(&call, "terminal", &keywords, "source")?;
             let (source_name, site_key, optional_site, site_region) =
                 if let Some(site) = PlacedSiteValue::from_value(source_val) {
-                    if continues {
-                        if !site.has_continuable {
-                            return Err(call.fail(format!(
-                                "`terminal({name:?}, ..., continues = True)`: {site} does not \
-                                 offer a `continuable` strip"
-                            )));
-                        }
-                    } else if !site.is_rectangle {
+                    if continues && !site.has_continuable {
                         return Err(call.fail(format!(
-                            "cannot route to nonrectangular site {site}: routing landings \
-                             currently require rectangular sites"
+                            "`terminal({name:?}, ..., continues = True)`: {site} does not \
+                             offer a `continuable` strip"
                         )));
                     }
                     let matched = rows
@@ -1147,8 +1089,6 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                                      does not offer a `continuable` strip"
                                 )));
                             }
-                        } else {
-                            check_rectangular_contact(&call, c)?;
                         }
                         (
                             s.to_string(),

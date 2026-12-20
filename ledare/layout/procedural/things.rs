@@ -250,7 +250,8 @@ pub(crate) struct Terminal {
     pub site_key: String,
     /// Whether this contact comes from an `optional_sites` entry on a checked child.
     pub optional_site: bool,
-    /// Exact canonical region when this terminal stands at a checked child site.
+    /// Exact canonical site region in parent coordinates when this terminal
+    /// comes from a checked child access site.
     pub site_region: Option<physical_interface::Region>,
     /// True when this terminal explicitly requests a continuation (`continues = True`).
     pub continues: bool,
