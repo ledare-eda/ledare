@@ -1711,6 +1711,23 @@ fn flattened_subcell_transforms_odd_height_extraction_point_without_midpoint_rec
         },
         ..Default::default()
     };
+    top_drawing.provenance.record_forwarded_copy(
+        0,
+        0,
+        "pair",
+        "pair",
+        "outn",
+        "outn",
+        "m3",
+        &moved_rect,
+        &[draw_rows::provenance::ForwardedSite {
+            child_site_key: String::new(),
+            rect: moved_rect,
+            region: Region::from_rects([moved_rect]).ok(),
+            extraction_points: Vec::new(),
+            child_pin_index: Some(0),
+        }],
+    );
     let (top_checked, top_fail) = draw_finishing::checked(&mut top_drawing, &mut top_inputs);
     assert!(top_fail.is_none(), "{top_fail:?}");
     assert!(top_checked.refusal.is_none(), "{:?}", top_checked.refusal);
@@ -2669,4 +2686,301 @@ fn native_stacked_via_pads_and_cuts_share_stack_specific_via_name() {
     assert_eq!(owner(3).via_name, owner(4).via_name);
     assert_eq!(owner(5).via_name, owner(4).via_name);
     assert_ne!(owner(1).via_name, owner(4).via_name);
+}
+
+#[test]
+fn independently_routed_parent_pin_preserves_its_own_extraction_point_after_flattening() {
+    use buffa::MessageField;
+    use cell_rust_proto::ledare::Library;
+    use physical_interface::drawing_bindings::merge_drawing_bindings;
+    use physical_interface_rust_proto::ledare::{
+        DrawingBindings, ExtractionPoint, FlattenedSubcell, InterfaceIdentity, SiteBacking,
+    };
+
+    // Private subcell exports a shorter `outn` pin with extraction point (2400, 747).
+    let sub_rect = Rect::new(2260, 0, 2540, 1495);
+    let sub_bindings = DrawingBindings {
+        format_version: 1,
+        site_backings: vec![SiteBacking {
+            port: "outn".to_string(),
+            site_key: String::new(),
+            pin_indices: vec![0],
+            layer: "m3".to_string(),
+            region: MessageField::some(Region::from_rects([sub_rect]).unwrap().to_proto()),
+            extraction_points: vec![ExtractionPoint {
+                layer: "m3".to_string(),
+                x_nm: 2400,
+                y_nm: 747,
+                weight: 1.0,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    // Parent independently routes an upward `m3` segment from (2260, 0) to
+    // (2540, 3805) (NO ForwardedCopy!) whose own midpoint is (2400, 1902).
+    let parent_rect = Rect::new(2260, 0, 2540, 3805);
+    let top_local = DrawingBindings {
+        format_version: 1,
+        identity: MessageField::some(InterfaceIdentity {
+            pdk: "gf180mcuD".to_string(),
+            top_cell: "top".to_string(),
+            ..Default::default()
+        }),
+        flattened_subcells: vec![FlattenedSubcell {
+            instance: "inner".to_string(),
+            subcell_name: "inner".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let top_lib = Library {
+        top: "top".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![Cell {
+            name: "top".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes: vec![make_shape(
+                    "m3",
+                    "outn",
+                    parent_rect.x0,
+                    parent_rect.y0,
+                    parent_rect.x1,
+                    parent_rect.y1,
+                    "",
+                )],
+                pins: vec![make_pin(
+                    "m3",
+                    "outn",
+                    parent_rect.x0,
+                    parent_rect.y0,
+                    parent_rect.x1,
+                    parent_rect.y1,
+                    "",
+                )],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let top_bytes = top_lib.encode_to_vec();
+    let top_tree = cell_tree::Tree::of(top_lib, top_bytes).expect("top tree");
+
+    let merged = merge_drawing_bindings(&top_local, top_tree.geometry(0), &|level, name| match (
+        level, name,
+    ) {
+        (0, "inner") => Ok(sub_bindings.clone()),
+        _ => Err(format!("unexpected lookup level={level} name={name}")),
+    })
+    .expect("merge with independently routed parent pin");
+    validate_drawing_bindings(&merged, &top_tree).expect("merged bindings must validate");
+
+    assert_eq!(merged.site_backings.len(), 1);
+    let ep = &merged.site_backings[0].extraction_points[0];
+    assert_eq!(
+        (ep.x_nm, ep.y_nm),
+        (2400, 1902),
+        "independently routed parent pin must retain its own extraction point rather than \
+         inheriting the shorter private subcell pin's point"
+    );
+}
+
+#[test]
+fn private_subcell_flattening_preserves_schematic_child_port_and_site_origin() {
+    use buffa::MessageField;
+    use cell_rust_proto::ledare::Library;
+    use physical_interface::drawing_bindings::merge_drawing_bindings;
+    use physical_interface_rust_proto::ledare::{
+        DrawingBindings, ExtractionPoint, FlattenedSubcell, ForwardedCopy, InterfaceIdentity,
+        SiteBacking,
+    };
+
+    // Private `inner` wraps schematic child `X1` forwarding `(X1, outn, pin_1)`
+    // on pin 0 and `(X1, outp, "")` on pin 1 onto `inner`'s crossing port `q`.
+    let r_outn = Rect::new(0, 0, 280, 1000);
+    let r_outp = Rect::new(600, 0, 880, 1000);
+    let proto_r = |r: Rect| {
+        MessageField::some(cell_rust_proto::ledare::Rect {
+            x0: r.x0,
+            y0: r.y0,
+            x1: r.x1,
+            y1: r.y1,
+            ..Default::default()
+        })
+    };
+    let inner_bindings = DrawingBindings {
+        format_version: 1,
+        forwarded_copies: vec![
+            ForwardedCopy {
+                scope: "X1".to_string(),
+                instance: "X1".to_string(),
+                child_port: "outn".to_string(),
+                child_site_key: "pin_1".to_string(),
+                parent_port: "q".to_string(),
+                layer: "m3".to_string(),
+                rect: proto_r(r_outn),
+                region: MessageField::some(Region::from_rects([r_outn]).unwrap().to_proto()),
+                pin_index: 0,
+                ..Default::default()
+            },
+            ForwardedCopy {
+                scope: "X1".to_string(),
+                instance: "X1".to_string(),
+                child_port: "outp".to_string(),
+                child_site_key: String::new(),
+                parent_port: "q".to_string(),
+                layer: "m3".to_string(),
+                rect: proto_r(r_outp),
+                region: MessageField::some(Region::from_rects([r_outp]).unwrap().to_proto()),
+                pin_index: 1,
+                ..Default::default()
+            },
+        ],
+        site_backings: vec![
+            SiteBacking {
+                port: "q".to_string(),
+                site_key: "pin_1".to_string(),
+                pin_indices: vec![0],
+                layer: "m3".to_string(),
+                region: MessageField::some(Region::from_rects([r_outn]).unwrap().to_proto()),
+                extraction_points: vec![ExtractionPoint {
+                    layer: "m3".to_string(),
+                    x_nm: 140,
+                    y_nm: 500,
+                    weight: 1.0,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            SiteBacking {
+                port: "q".to_string(),
+                site_key: "pin_1_0".to_string(),
+                pin_indices: vec![1],
+                layer: "m3".to_string(),
+                region: MessageField::some(Region::from_rects([r_outp]).unwrap().to_proto()),
+                extraction_points: vec![ExtractionPoint {
+                    layer: "m3".to_string(),
+                    x_nm: 740,
+                    y_nm: 500,
+                    weight: 1.0,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    let top_local = DrawingBindings {
+        format_version: 1,
+        identity: MessageField::some(InterfaceIdentity {
+            pdk: "gf180mcuD".to_string(),
+            top_cell: "top".to_string(),
+            ..Default::default()
+        }),
+        flattened_subcells: vec![FlattenedSubcell {
+            instance: "inner".to_string(),
+            subcell_name: "inner".to_string(),
+            block_instances: vec!["X1".to_string()],
+            ..Default::default()
+        }],
+        forwarded_copies: vec![
+            ForwardedCopy {
+                scope: "X1".to_string(),
+                instance: "inner".to_string(),
+                child_port: "q".to_string(),
+                parent_port: "q".to_string(),
+                layer: "m3".to_string(),
+                rect: proto_r(r_outn),
+                region: MessageField::some(Region::from_rects([r_outn]).unwrap().to_proto()),
+                pin_index: 0,
+                child_pin_index: Some(0),
+                ..Default::default()
+            },
+            ForwardedCopy {
+                scope: "X1".to_string(),
+                instance: "inner".to_string(),
+                child_port: "q".to_string(),
+                parent_port: "q".to_string(),
+                layer: "m3".to_string(),
+                rect: proto_r(r_outp),
+                region: MessageField::some(Region::from_rects([r_outp]).unwrap().to_proto()),
+                pin_index: 1,
+                child_pin_index: Some(1),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    let top_lib = Library {
+        top: "top".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![Cell {
+            name: "top".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes: vec![
+                    make_shape("m3", "q", r_outn.x0, r_outn.y0, r_outn.x1, r_outn.y1, "X1"),
+                    make_shape("m3", "q", r_outp.x0, r_outp.y0, r_outp.x1, r_outp.y1, "X1"),
+                ],
+                pins: vec![
+                    make_pin("m3", "q", r_outn.x0, r_outn.y0, r_outn.x1, r_outn.y1, "X1"),
+                    make_pin("m3", "q", r_outp.x0, r_outp.y0, r_outp.x1, r_outp.y1, "X1"),
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let top_bytes = top_lib.encode_to_vec();
+    let top_tree = cell_tree::Tree::of(top_lib, top_bytes).expect("top tree");
+
+    let merged = merge_drawing_bindings(&top_local, top_tree.geometry(0), &|level, name| match (
+        level, name,
+    ) {
+        (0, "inner") => Ok(inner_bindings.clone()),
+        _ => Err(format!("unexpected lookup level={level} name={name}")),
+    })
+    .expect("merge wrapped schematic child forwards");
+    validate_drawing_bindings(&merged, &top_tree).expect("merged bindings must validate");
+
+    let origins: Vec<(u32, &str, &str, &str)> = merged
+        .forwarded_copies
+        .iter()
+        .map(|fc| {
+            (
+                fc.pin_index,
+                fc.instance.as_str(),
+                fc.child_port.as_str(),
+                fc.child_site_key.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        origins,
+        vec![(0, "X1", "outn", "pin_1"), (1, "X1", "outp", "")],
+        "flattening must preserve direct schematic child instance, port, and site key"
+    );
+
+    let q_backings: Vec<_> = merged
+        .site_backings
+        .iter()
+        .filter(|sb| sb.port == "q")
+        .collect();
+    assert_eq!(q_backings.len(), 2);
+    let pin1 = q_backings
+        .iter()
+        .find(|sb| sb.site_key == "pin_1")
+        .expect("authored pin_1 preserved");
+    assert_eq!(pin1.pin_indices, vec![0]);
+    let other = q_backings
+        .iter()
+        .find(|sb| sb.site_key != "pin_1")
+        .expect("collision-free second backing");
+    assert_eq!(other.pin_indices, vec![1]);
 }

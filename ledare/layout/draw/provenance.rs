@@ -672,7 +672,6 @@ impl DrawingProvenance {
             &self.forwarded_copies,
             &self.run_contributions,
             &self.forwarded_extraction_points,
-            &[],
         )
     }
 

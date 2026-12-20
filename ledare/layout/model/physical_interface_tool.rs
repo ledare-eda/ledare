@@ -31,7 +31,9 @@ use cell_tree::Tree;
 use circuit_rust_proto::ledare::{Device, Module, Package, device, module, port};
 use declarations_rust_proto::ledare::procedural::SchematicBindings;
 use geometry::{Rect, Transform};
-use physical_interface::drawing_bindings::merge_drawing_bindings_from_dirs;
+use physical_interface::drawing_bindings::{
+    bind_authored_sites_to_drawing_bindings, merge_drawing_bindings_from_dirs,
+};
 use physical_interface::{
     FORMAT_VERSION, PlacedChildInstances, Region, SEMANTICS_VERSION, canonical_bytes,
     clear_unknown_fields_interface, expected_identity_of, interface_digest, normalize,
@@ -1702,6 +1704,7 @@ fn run_emit(args: &[String]) -> Result<(), String> {
             | "--pdk"
             | "--bindings"
             | "--drawing-bindings"
+            | "--bound-drawing-bindings"
             | "--authored-interface"
             | "--candidate"
             | "--report" => {
@@ -1845,24 +1848,38 @@ fn run_emit(args: &[String]) -> Result<(), String> {
 
     // Validate optional `--drawing-bindings` sidecar against the drawn cell
     // tree without copying any drawing provenance into `PhysicalInterface`.
+    let mut validated_raw_db: Option<DrawingBindings> = None;
+    let mut raw_db_bytes_opt: Option<Vec<u8>> = None;
     if let Some(db_path) = flags.get("--drawing-bindings") {
         let db_bytes = read_bytes(db_path)?;
+        raw_db_bytes_opt = Some(db_bytes.clone());
         let validation = build_decode::decode::<DrawingBindings>(&db_bytes)
             .map_err(|e| format!("{db_path}: {e}"))
-            .and_then(|db| validate_drawing_bindings(&db, &tree).map_err(|e| e.to_string()));
-        if let Err(err) = validation {
-            if checked_mode {
-                drawing_bindings_ok = false;
-                entries.push(violated_entry(
-                    "drawing_bindings:validate",
-                    InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
-                    "drawing_bindings",
-                    format!("drawing bindings validation failed: {err}"),
-                ));
-            } else {
-                return Err(format!("--drawing-bindings: {err}"));
+            .and_then(|db| {
+                validate_drawing_bindings(&db, &tree)
+                    .map(|()| db)
+                    .map_err(|e| e.to_string())
+            });
+        match validation {
+            Ok(db) => {
+                validated_raw_db = Some(db);
+            }
+            Err(err) => {
+                if checked_mode {
+                    drawing_bindings_ok = false;
+                    entries.push(violated_entry(
+                        "drawing_bindings:validate",
+                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+                        "drawing_bindings",
+                        format!("drawing bindings validation failed: {err}"),
+                    ));
+                } else {
+                    return Err(format!("--drawing-bindings: {err}"));
+                }
             }
         }
+    } else if flags.contains_key("--bound-drawing-bindings") {
+        return Err("--bound-drawing-bindings requires --drawing-bindings".to_string());
     }
 
     // Determine consumed `placed_fields` from placed/bound occurrences FIRST so
@@ -2509,6 +2526,18 @@ fn run_emit(args: &[String]) -> Result<(), String> {
 
     write_bytes(candidate_path, &candidate.encode_to_vec())?;
     write_bytes(report_path, &report.encode_to_vec())?;
+    if let Some(bound_path) = flags.get("--bound-drawing-bindings") {
+        if let Some(raw_db) = validated_raw_db.as_ref() {
+            let bound_db = if checked_mode {
+                bind_authored_sites_to_drawing_bindings(raw_db, &candidate, &tree)
+            } else {
+                raw_db.clone()
+            };
+            write_bytes(bound_path, &bound_db.encode_to_vec())?;
+        } else if let Some(raw_bytes) = raw_db_bytes_opt.as_ref() {
+            write_bytes(bound_path, raw_bytes)?;
+        }
+    }
     Ok(())
 }
 

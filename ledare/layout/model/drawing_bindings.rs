@@ -15,14 +15,16 @@ use std::path::PathBuf;
 
 use buffa::{EnumValue, MessageField};
 use cell_rust_proto::ledare::{Geometry, Rect as ProtoRect, Shape};
+use cell_tree::Tree;
 use geometry::{Rect, Transform};
 use physical_interface_rust_proto::ledare::{
     Axis, DrawingBindings, ExtractionPoint, FinishingProvenance, FlattenedSubcell, ForwardedCopy,
-    LayerOwnership, PlacedInstanceBinding, RunContribution, SiteBacking, SourceHandle,
-    TerminalPiece,
+    LayerOwnership, PhysicalInterface, PlacedInstanceBinding, RunContribution, SiteBacking,
+    SourceHandle, TerminalPiece,
 };
 
 use crate::region::Region;
+use crate::validate_drawing_bindings;
 
 /// Full origin identity key for preserved forwarded extraction points:
 /// `(pin_index, instance, child_port, child_site_key)`.
@@ -169,7 +171,6 @@ pub fn build_site_backings(
     forwarded_copies: &[ForwardedCopy],
     run_contributions: &[RunContribution],
     forwarded_extraction_points: &HashMap<ForwardedOriginKey, Vec<ExtractionPoint>>,
-    flattened_extraction_points: &[(String, String, ExtractionPoint)],
 ) -> Vec<SiteBacking> {
     let mut pins: Vec<PinInfo> = Vec::with_capacity(cell.pins.len());
     for (idx, pin) in cell.pins.iter().enumerate() {
@@ -191,7 +192,6 @@ pub fn build_site_backings(
         forwarded_copies,
         run_contributions,
         forwarded_extraction_points,
-        flattened_extraction_points,
     )
 }
 
@@ -201,7 +201,6 @@ fn build_site_backings_from_pins(
     forwarded_copies: &[ForwardedCopy],
     run_contributions: &[RunContribution],
     forwarded_extraction_points: &HashMap<ForwardedOriginKey, Vec<ExtractionPoint>>,
-    flattened_extraction_points: &[(String, String, ExtractionPoint)],
 ) -> Vec<SiteBacking> {
     let mut pins_by_port: BTreeMap<&str, Vec<&PinInfo>> = BTreeMap::new();
     for pin in pins {
@@ -447,20 +446,7 @@ fn build_site_backings_from_pins(
                     }
                     continue;
                 }
-                let flattened: Vec<&ExtractionPoint> = flattened_extraction_points
-                    .iter()
-                    .filter(|(fp_port, _, fp_ep)| {
-                        fp_port == port
-                            && fp_ep.layer == s.layer
-                            && s.region.contains_point(fp_ep.x_nm, fp_ep.y_nm)
-                    })
-                    .map(|(_, _, ep)| ep)
-                    .collect();
-                if !flattened.is_empty() {
-                    for ep in flattened {
-                        push_ep(ep.clone());
-                    }
-                } else if let Some(ep) = region_extraction_point(s.layer, &s.region) {
+                if let Some(ep) = region_extraction_point(s.layer, &s.region) {
                     push_ep(ep);
                 }
             }
@@ -501,7 +487,6 @@ pub fn merge_flattened_subcell(
     flat: &FlattenedSubcell,
     sub_bindings: &DrawingBindings,
     forwarded_extraction_points: &mut HashMap<ForwardedOriginKey, Vec<ExtractionPoint>>,
-    flattened_extraction_points: &mut Vec<(String, String, ExtractionPoint)>,
 ) -> Result<(), String> {
     let path = flat.instance.as_str();
     let tf = Transform::checked(flat.x, flat.y, i64::from(flat.rotation), flat.mirror)
@@ -637,17 +622,9 @@ pub fn merge_flattened_subcell(
         });
     }
 
-    for sb in &sub_bindings.site_backings {
-        for ep in &sb.extraction_points {
-            let moved_ep = transform_extraction_point(&tf, ep)
-                .ok_or_else(|| format!("extraction point overflow flattening subcell {path}"))?;
-            flattened_extraction_points.push((sb.port.clone(), sb.site_key.clone(), moved_ep));
-        }
-    }
-
     // Expand caller `ForwardedCopy` placeholders targeting `flat.instance`
-    // against `sub_bindings.site_backings` so named sites, clipped regions,
-    // and transformed extraction points survive private subcell boundaries.
+    // so schematic child origins, named sites, clipped regions, and
+    // transformed extraction points survive private subcell boundaries.
     let existing = std::mem::take(&mut target.forwarded_copies);
     let mut updated: Vec<ForwardedCopy> = Vec::with_capacity(existing.len());
     for fwd in existing {
@@ -661,51 +638,51 @@ pub fn merge_flattened_subcell(
             .map_err(|e| format!("transforming forwarded region for subcell {path}: {e}"))?;
 
         let mut expanded: Vec<(ForwardedCopy, Vec<ExtractionPoint>)> = Vec::new();
-        for sb in &sub_bindings.site_backings {
-            if sb.port != fwd.child_port {
+        // When the flattened subcell itself forwarded this pin from an
+        // underlying schematic child (directly or through deeper private cuts),
+        // carry forward that original `(instance, child_port, child_site_key)`
+        // rather than substituting the flattened private subcell identity.
+        for sub_fwd in &sub_bindings.forwarded_copies {
+            if sub_fwd.parent_port != fwd.child_port || sub_fwd.layer != fwd.layer {
                 continue;
             }
             if let Some(target_pin_idx) = fwd.child_pin_index
-                && !sb.pin_indices.contains(&target_pin_idx)
+                && sub_fwd.pin_index != target_pin_idx
             {
                 continue;
             }
-            if !sb.layer.is_empty() {
-                if sb.layer != fwd.layer {
-                    continue;
-                }
-            } else if !sb.extraction_points.is_empty()
-                && !sb.extraction_points.iter().any(|ep| ep.layer == fwd.layer)
-            {
-                continue;
-            }
-            let sb_region = site_backing_region(sb, sub_bindings, &fwd.layer);
-            let local_clipped = sb_region.intersect(&local_region);
+            let sub_region = forwarded_copy_region(sub_fwd);
+            let local_clipped = sub_region.intersect(&local_region);
             if local_clipped.is_empty() {
                 continue;
             }
             let parent_region = local_clipped
                 .transform(&tf)
-                .map_err(|e| format!("transforming clipped subcell site for {path}: {e}"))?;
+                .map_err(|e| format!("transforming clipped subcell forward for {path}: {e}"))?;
             let Some(parent_bounds) = parent_region.bounds() else {
                 continue;
             };
 
             let mut seen_eps: HashSet<(String, i64, i64, u64)> = HashSet::new();
             let mut moved_eps: Vec<ExtractionPoint> = Vec::new();
-            for ep in &sb.extraction_points {
-                if ep.layer == fwd.layer && local_clipped.contains_point(ep.x_nm, ep.y_nm) {
-                    let moved_ep = transform_extraction_point(&tf, ep).ok_or_else(|| {
-                        format!("extraction point overflow forwarding subcell {path}")
-                    })?;
-                    let key = (
-                        moved_ep.layer.clone(),
-                        moved_ep.x_nm,
-                        moved_ep.y_nm,
-                        moved_ep.weight.to_bits(),
-                    );
-                    if seen_eps.insert(key) {
-                        moved_eps.push(moved_ep);
+            for sb in &sub_bindings.site_backings {
+                if sb.port != sub_fwd.parent_port || !sb.pin_indices.contains(&sub_fwd.pin_index) {
+                    continue;
+                }
+                for ep in &sb.extraction_points {
+                    if ep.layer == fwd.layer && local_clipped.contains_point(ep.x_nm, ep.y_nm) {
+                        let moved_ep = transform_extraction_point(&tf, ep).ok_or_else(|| {
+                            format!("extraction point overflow forwarding subcell {path}")
+                        })?;
+                        let key = (
+                            moved_ep.layer.clone(),
+                            moved_ep.x_nm,
+                            moved_ep.y_nm,
+                            moved_ep.weight.to_bits(),
+                        );
+                        if seen_eps.insert(key) {
+                            moved_eps.push(moved_ep);
+                        }
                     }
                 }
             }
@@ -721,9 +698,9 @@ pub fn merge_flattened_subcell(
             expanded.push((
                 ForwardedCopy {
                     scope: fwd.scope.clone(),
-                    instance: fwd.instance.clone(),
-                    child_port: fwd.child_port.clone(),
-                    child_site_key: sb.site_key.clone(),
+                    instance: sub_fwd.instance.clone(),
+                    child_port: sub_fwd.child_port.clone(),
+                    child_site_key: sub_fwd.child_site_key.clone(),
                     parent_port: fwd.parent_port.clone(),
                     parent_site_key: fwd.parent_site_key.clone(),
                     layer: fwd.layer.clone(),
@@ -735,6 +712,87 @@ pub fn merge_flattened_subcell(
                 },
                 moved_eps,
             ));
+        }
+
+        if expanded.is_empty() {
+            // Subcell drew this pin natively (not forwarded from a child):
+            // expand against `sub_bindings.site_backings` restricted to
+            // `child_pin_index`.
+            for sb in &sub_bindings.site_backings {
+                if sb.port != fwd.child_port {
+                    continue;
+                }
+                if let Some(target_pin_idx) = fwd.child_pin_index
+                    && !sb.pin_indices.contains(&target_pin_idx)
+                {
+                    continue;
+                }
+                if !sb.layer.is_empty() {
+                    if sb.layer != fwd.layer {
+                        continue;
+                    }
+                } else if !sb.extraction_points.is_empty()
+                    && !sb.extraction_points.iter().any(|ep| ep.layer == fwd.layer)
+                {
+                    continue;
+                }
+                let sb_region = site_backing_region(sb, sub_bindings, &fwd.layer);
+                let local_clipped = sb_region.intersect(&local_region);
+                if local_clipped.is_empty() {
+                    continue;
+                }
+                let parent_region = local_clipped
+                    .transform(&tf)
+                    .map_err(|e| format!("transforming clipped subcell site for {path}: {e}"))?;
+                let Some(parent_bounds) = parent_region.bounds() else {
+                    continue;
+                };
+
+                let mut seen_eps: HashSet<(String, i64, i64, u64)> = HashSet::new();
+                let mut moved_eps: Vec<ExtractionPoint> = Vec::new();
+                for ep in &sb.extraction_points {
+                    if ep.layer == fwd.layer && local_clipped.contains_point(ep.x_nm, ep.y_nm) {
+                        let moved_ep = transform_extraction_point(&tf, ep).ok_or_else(|| {
+                            format!("extraction point overflow forwarding subcell {path}")
+                        })?;
+                        let key = (
+                            moved_ep.layer.clone(),
+                            moved_ep.x_nm,
+                            moved_ep.y_nm,
+                            moved_ep.weight.to_bits(),
+                        );
+                        if seen_eps.insert(key) {
+                            moved_eps.push(moved_ep);
+                        }
+                    }
+                }
+                if moved_eps.is_empty()
+                    && let Some(local_ep) = region_extraction_point(&fwd.layer, &local_clipped)
+                {
+                    let moved_ep = transform_extraction_point(&tf, &local_ep).ok_or_else(|| {
+                        format!("extraction point overflow forwarding subcell {path}")
+                    })?;
+                    moved_eps.push(moved_ep);
+                }
+
+                expanded.push((
+                    ForwardedCopy {
+                        scope: fwd.scope.clone(),
+                        instance: fwd.instance.clone(),
+                        child_port: fwd.child_port.clone(),
+                        child_site_key: sb.site_key.clone(),
+                        parent_port: fwd.parent_port.clone(),
+                        parent_site_key: fwd.parent_site_key.clone(),
+                        layer: fwd.layer.clone(),
+                        rect: proto_rect_inline(&parent_bounds),
+                        region: MessageField::some(parent_region.to_proto()),
+                        pin_index: fwd.pin_index,
+                        child_pin_index: None,
+                        ..Default::default()
+                    },
+                    moved_eps,
+                ));
+            }
         }
 
         if expanded.is_empty() {
@@ -761,8 +819,16 @@ pub fn merge_flattened_subcell(
             expanded.sort_by(|(a, _), (b, _)| {
                 let ra = cell_tree::rect(a.rect.as_option());
                 let rb = cell_tree::rect(b.rect.as_option());
-                a.child_site_key
-                    .cmp(&b.child_site_key)
+                (
+                    a.instance.as_str(),
+                    a.child_port.as_str(),
+                    a.child_site_key.as_str(),
+                )
+                    .cmp(&(
+                        b.instance.as_str(),
+                        b.child_port.as_str(),
+                        b.child_site_key.as_str(),
+                    ))
                     .then_with(|| (ra.x0, ra.y0, ra.x1, ra.y1).cmp(&(rb.x0, rb.y0, rb.x1, rb.y1)))
             });
             for (exp_fwd, eps) in expanded {
@@ -898,7 +964,6 @@ where
         .collect();
     let mut forwarded_extraction_points =
         recover_direct_forwarded_extraction_points(local, &flattened_instances);
-    let mut flattened_extraction_points: Vec<(String, String, ExtractionPoint)> = Vec::new();
 
     let mut merged = local.clone();
     merged.flattened_subcells.clear();
@@ -919,7 +984,6 @@ where
             flat,
             &resolved_sub,
             &mut forwarded_extraction_points,
-            &mut flattened_extraction_points,
         )?;
     }
 
@@ -929,7 +993,6 @@ where
             &merged.forwarded_copies,
             &merged.run_contributions,
             &forwarded_extraction_points,
-            &flattened_extraction_points,
         ),
         None => {
             let pins = reconstruct_pins_from_local(local);
@@ -939,12 +1002,190 @@ where
                 &merged.forwarded_copies,
                 &merged.run_contributions,
                 &forwarded_extraction_points,
-                &flattened_extraction_points,
             )
         }
     };
 
     Ok(merged)
+}
+
+/// Binds each authored port's declared sites from a resolved checked
+/// [`PhysicalInterface`] onto `raw_db.site_backings` during post-draw
+/// interface emission, without modifying drawn cell pins or electrical
+/// extraction semantics.
+///
+/// Each valid authored site receives its exact canonical `Region`, `layer`,
+/// authored `site_key`, overlapping `pin_indices`, `shape_indices`,
+/// `contribution_ids`, and interior `extraction_points` (preserving existing
+/// raw/transformed extraction points that lie inside the site and falling back
+/// to [`region_extraction_point`] only when the raw whole-pin point lies
+/// outside an L-shaped notch or sub-site split). Ports with malformed or
+/// unnormalized authored declarations retain their raw `SiteBacking`s so
+/// inspection remains valid even on failing interface checks.
+pub fn bind_authored_sites_to_drawing_bindings(
+    raw_db: &DrawingBindings,
+    interface: &PhysicalInterface,
+    tree: &Tree,
+) -> DrawingBindings {
+    let geom = tree.geometry(0);
+    let mut raw_by_port: BTreeMap<&str, Vec<&SiteBacking>> = BTreeMap::new();
+    for sb in &raw_db.site_backings {
+        raw_by_port.entry(sb.port.as_str()).or_default().push(sb);
+    }
+
+    let mut handled_ports: HashSet<&str> = HashSet::new();
+    let mut bound_backings: Vec<SiteBacking> = Vec::new();
+
+    for port in &interface.ports {
+        if port.name.is_empty() {
+            continue;
+        }
+        handled_ports.insert(port.name.as_str());
+
+        let mut parsed_sites: Vec<(&str, &str, Region)> = Vec::with_capacity(port.sites.len());
+        let mut seen_keys: HashSet<&str> = HashSet::new();
+        let mut port_valid = !port.sites.is_empty();
+        for site in &port.sites {
+            if site.layer.is_empty()
+                || !seen_keys.insert(site.key.as_str())
+                || (port.sites.len() > 1 && site.key.is_empty())
+            {
+                port_valid = false;
+                break;
+            }
+            let Some(proto_reg) = site.region.as_option() else {
+                port_valid = false;
+                break;
+            };
+            let Ok(reg) = Region::from_proto_normalized(proto_reg) else {
+                port_valid = false;
+                break;
+            };
+            if reg.is_empty() {
+                port_valid = false;
+                break;
+            }
+            parsed_sites.push((site.key.as_str(), site.layer.as_str(), reg));
+        }
+
+        if !port_valid {
+            if let Some(raw_list) = raw_by_port.get(port.name.as_str()) {
+                for &sb in raw_list {
+                    bound_backings.push(sb.clone());
+                }
+            }
+            continue;
+        }
+
+        let raw_port_backings = raw_by_port
+            .get(port.name.as_str())
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+
+        for (site_key, site_layer, site_region) in parsed_sites {
+            let mut pin_indices: Vec<u32> = Vec::new();
+            for (idx, pin) in geom.pins.iter().enumerate() {
+                if pin.net != port.name || pin.layer != site_layer {
+                    continue;
+                }
+                let pin_rect = cell_tree::rect(pin.rect.as_option());
+                if site_region.overlaps_interior_rect(&pin_rect)
+                    && let Ok(pin_idx) = u32::try_from(idx)
+                {
+                    pin_indices.push(pin_idx);
+                }
+            }
+
+            let mut seen_shapes: HashSet<u32> = HashSet::new();
+            let mut shape_indices: Vec<u32> = Vec::new();
+            let mut seen_contribs: HashSet<&str> = HashSet::new();
+            let mut contribution_ids: Vec<String> = Vec::new();
+
+            for rc in &raw_db.run_contributions {
+                if rc.net != port.name || rc.layer != site_layer {
+                    continue;
+                }
+                let rc_rect = cell_tree::rect(rc.rect.as_option());
+                if site_region.overlaps_interior_rect(&rc_rect) {
+                    if seen_contribs.insert(rc.contribution_id.as_str()) {
+                        contribution_ids.push(rc.contribution_id.clone());
+                    }
+                    if seen_shapes.insert(rc.shape_index) {
+                        shape_indices.push(rc.shape_index);
+                    }
+                }
+            }
+            for (idx, shape) in geom.shapes.iter().enumerate() {
+                if shape.net != port.name || shape.layer != site_layer {
+                    continue;
+                }
+                let Ok(shape_idx) = u32::try_from(idx) else {
+                    continue;
+                };
+                if seen_shapes.contains(&shape_idx) {
+                    continue;
+                }
+                let shape_rect = cell_tree::rect(shape.rect.as_option());
+                if site_region.overlaps_interior_rect(&shape_rect) {
+                    seen_shapes.insert(shape_idx);
+                    shape_indices.push(shape_idx);
+                }
+            }
+
+            let mut seen_eps: HashSet<(String, i64, i64, u64)> = HashSet::new();
+            let mut extraction_points: Vec<ExtractionPoint> = Vec::new();
+            for raw_sb in raw_port_backings {
+                for ep in &raw_sb.extraction_points {
+                    if ep.layer == site_layer && site_region.contains_point(ep.x_nm, ep.y_nm) {
+                        let key = (ep.layer.clone(), ep.x_nm, ep.y_nm, ep.weight.to_bits());
+                        if seen_eps.insert(key) {
+                            extraction_points.push(ep.clone());
+                        }
+                    }
+                }
+            }
+            if extraction_points.is_empty()
+                && let Some(ep) = region_extraction_point(site_layer, &site_region)
+            {
+                extraction_points.push(ep);
+            }
+
+            bound_backings.push(SiteBacking {
+                port: port.name.clone(),
+                site_key: site_key.to_string(),
+                pin_indices,
+                shape_indices,
+                contribution_ids,
+                extraction_points,
+                region: MessageField::some(site_region.to_proto()),
+                layer: site_layer.to_string(),
+                ..Default::default()
+            });
+        }
+    }
+
+    // Retain raw backings for any drawn port omitted by a failing declaration.
+    for (port_name, raw_list) in raw_by_port {
+        if !handled_ports.contains(port_name) {
+            for sb in raw_list {
+                bound_backings.push(sb.clone());
+            }
+        }
+    }
+
+    bound_backings.sort_by(|a, b| {
+        a.port
+            .cmp(&b.port)
+            .then_with(|| a.site_key.cmp(&b.site_key))
+    });
+
+    let mut bound = raw_db.clone();
+    bound.site_backings = bound_backings;
+    if validate_drawing_bindings(&bound, tree).is_ok() {
+        bound
+    } else {
+        raw_db.clone()
+    }
 }
 
 /// Recursively resolves all `flattened_subcells` bottom-up into `local`,

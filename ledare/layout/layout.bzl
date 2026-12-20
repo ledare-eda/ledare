@@ -1285,7 +1285,7 @@ def _require_layout_tool(ctx, pdk_info, kind):
         ))
     return tool
 
-def _physical_interface_actions(ctx, info, pdk, descriptor, children, bindings, drawing_bindings, authored, candidate, report, physical_interface, interface_identity):
+def _physical_interface_actions(ctx, info, pdk, descriptor, children, bindings, raw_drawing_bindings, bound_drawing_bindings, authored, candidate, report, physical_interface, interface_identity):
     """Emits the candidate physical interface + report and (when checked) gates publication.
 
     Action 1 (`LedarePhysicalInterfaceEmit`) always writes `candidate` and
@@ -1328,6 +1328,7 @@ def _physical_interface_actions(ctx, info, pdk, descriptor, children, bindings, 
         "--report=" + report.path,
     ]
     emit_inputs = [ctx.outputs.cells, ctx.outputs.circuit, descriptor] + child_inputs
+    emit_outputs = [candidate, report]
     if authored != None:
         emit_args.append("--checked")
         emit_args.append("--authored-interface=" + authored.path)
@@ -1335,15 +1336,18 @@ def _physical_interface_actions(ctx, info, pdk, descriptor, children, bindings, 
     if bindings != None:
         emit_args.append("--bindings=" + bindings.path)
         emit_inputs.append(bindings)
-    if drawing_bindings != None:
-        emit_args.append("--drawing-bindings=" + drawing_bindings.path)
-        emit_inputs.append(drawing_bindings)
+    if raw_drawing_bindings != None:
+        emit_args.append("--drawing-bindings=" + raw_drawing_bindings.path)
+        emit_inputs.append(raw_drawing_bindings)
+    if bound_drawing_bindings != None:
+        emit_args.append("--bound-drawing-bindings=" + bound_drawing_bindings.path)
+        emit_outputs.append(bound_drawing_bindings)
     emit_args += child_args
     ctx.actions.run(
         executable = tool,
         arguments = emit_args,
         inputs = emit_inputs,
-        outputs = [candidate, report],
+        outputs = emit_outputs,
         mnemonic = "LedarePhysicalInterfaceEmit",
         progress_message = "Emitting the physical interface candidate and report of %{label}",
     )
@@ -1425,6 +1429,8 @@ def _block_layout_impl(ctx):
     # `LedareLayoutInfo.drawing_bindings` or passed to interface emission.
     if info.layout_edit:
         unedited_stem = stem + "_unedited"
+        raw_drawing_bindings = None
+        bound_drawing_bindings = None
         drawing_bindings = None
         edited = struct(gds = drawn, cells = ctx.outputs.cells, drawing = ctx.outputs.drawing, drawn_circuit = drawn_circuit, drawing_bindings = None)
         made = struct(
@@ -1434,9 +1440,17 @@ def _block_layout_impl(ctx):
             drawn_circuit = drawn_circuit,
             drawing_bindings = ctx.actions.declare_file(unedited_stem + "_drawing_bindings.binpb"),
         )
+    elif authored != None:
+        raw_drawing_bindings = ctx.actions.declare_file(stem + "_raw_drawing_bindings.binpb")
+        bound_drawing_bindings = ctx.actions.declare_file(stem + "_drawing_bindings.binpb")
+        drawing_bindings = bound_drawing_bindings
+        made = struct(gds = drawn, cells = ctx.outputs.cells, drawing = ctx.outputs.drawing, drawn_circuit = drawn_circuit, drawing_bindings = raw_drawing_bindings)
+        edited = made
     else:
-        drawing_bindings = ctx.actions.declare_file(stem + "_drawing_bindings.binpb")
-        made = struct(gds = drawn, cells = ctx.outputs.cells, drawing = ctx.outputs.drawing, drawn_circuit = drawn_circuit, drawing_bindings = drawing_bindings)
+        raw_drawing_bindings = ctx.actions.declare_file(stem + "_drawing_bindings.binpb")
+        bound_drawing_bindings = None
+        drawing_bindings = raw_drawing_bindings
+        made = struct(gds = drawn, cells = ctx.outputs.cells, drawing = ctx.outputs.drawing, drawn_circuit = drawn_circuit, drawing_bindings = raw_drawing_bindings)
         edited = made
     stick, choices, stick_view, stick_lines = _stick_actions(ctx, info, pdk, descriptor, made) if info.diagram else ([], [], None, None)
     script, script_view, script_lines = _script_actions(ctx, info, pdk, descriptor, made) if info.layout_script else ([], None, None)
@@ -1453,7 +1467,8 @@ def _block_layout_impl(ctx):
         descriptor,
         children,
         _schematic_bindings(ctx),
-        drawing_bindings,
+        raw_drawing_bindings,
+        bound_drawing_bindings,
         authored,
         interface_candidate,
         interface_report,
