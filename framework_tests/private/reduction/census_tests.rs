@@ -83,3 +83,27 @@ fn breaks_are_found() {
         assert!(names.contains(&name), "{name} not in {broken:?}");
     }
 }
+
+#[test]
+fn rejects_wrong_partitions_and_missing_devices_or_nodes() {
+    let input = cards(CHAIN);
+    let ports = ports();
+    let threshold = Policy::Threshold(10.0);
+    let bounded = Policy::Bounded(10.0);
+    let mut joined = rc_reduction::reduce(&input, &ports, threshold).unwrap();
+    let split = rc_reduction::reduce(&input, &ports, bounded).unwrap();
+    let catches = |policy, result: &Reduced, name: &str| {
+        let (_, broken) = check("trial", &input, &ports, policy, result).unwrap();
+        assert!(
+            broken.iter().any(|line| line.starts_with(name)),
+            "{broken:?}"
+        );
+    };
+    catches(bounded, &joined, "bound:");
+    catches(threshold, &split, "maximal:");
+    joined.cards.cards.remove(0);
+    catches(threshold, &joined, "devices:");
+    catches(Policy::Identity, &joined, "cards:");
+    joined.representatives.remove("m1");
+    catches(threshold, &joined, "keys:");
+}

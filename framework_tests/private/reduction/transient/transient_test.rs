@@ -152,14 +152,14 @@ fn compare(
         "{pdk} {} at tt, -40 C, common mode VDD/2, VDD={} V, {pass}",
         original.simulations[0].invocation, clock.pulsed
     );
-    for policy in [
-        Policy::Identity,
-        Policy::Threshold(10.0),
-        Policy::Bounded(10.0),
+    for (label, policy) in [
+        ("identity", Policy::Identity),
+        ("threshold", Policy::Threshold(10.0)),
+        ("bounded", Policy::Bounded(10.0)),
     ] {
         let mut stage = original.clone();
         let count = candidate(&mut stage, policy);
-        let root = directory(&format!("strongarm_{pdk}_{pass}_{policy:?}"));
+        let root = directory(&format!("strongarm_{pdk}_{pass}_{label}"));
         let start = Instant::now();
         let (stages, _, sessions) = compiled_and_solved(args, pdk, &stage, &root);
         let elapsed = start.elapsed();
@@ -196,7 +196,7 @@ fn main() {
     let args = arguments();
     for pdk in &args["pdk"] {
         let mut stage = decisions(&of(&args, "stage", pdk));
-        compare(&args, pdk, "as planned", &stage);
+        compare(&args, pdk, "planned", &stage);
 
         let sim = stage.simulations[0].simulation.get_or_insert_default();
         let Some(analysis::Kind::Tran(tran)) = &mut sim.analyses[0].kind else {
@@ -204,6 +204,6 @@ fn main() {
         };
         let step = tran.max_step.get_or_insert_default();
         *step.value.as_mut().expect("a planned maximum step") /= 4.0;
-        compare(&args, pdk, "quarter max step", &stage);
+        compare(&args, pdk, "quarter_step", &stage);
     }
 }

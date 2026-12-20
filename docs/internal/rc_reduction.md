@@ -67,11 +67,12 @@ or device terminals disappear under the threshold rule.
 | strongarm | sky130A | 127 | 107 | 107 | 4 |
 
 For the sky130A power switch, all 199 removed nodes are internal to the wiring.
-For the sky130A CDAC, 54 of 78 are at device terminals. A method that keeps
-every terminal distinct has at most 24 nodes to remove on that array. The
-largest minimum spanning tree of any group under threshold on the power switch
-is 141 Ω. This is the sum of tree edges. It tells us neither the worst path
-resistance nor the switch's on-resistance error.
+For the sky130A CDAC, 54 of 78 are at device terminals. The array starts with 72
+of 96 nodes at ports or device terminals. A method that keeps every terminal
+distinct can remove at most 24 nodes. The largest minimum spanning tree of any
+group under threshold on the power switch is 141 Ω. This is the sum of tree
+edges. It tells us neither the worst path resistance nor the switch's
+on-resistance error.
 
 ### Do the comparator decisions change?
 

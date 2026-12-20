@@ -52,7 +52,7 @@ def comparison_test(name, block, size):
     """
     for pdk in _PDKS:
         _first_stage(
-            name = "stage_" + pdk,
+            name = name + "_stage_" + pdk,
             pool = "//blocks/%s:%s_%s_postlayout_simulations" % (block, block, pdk),
             tags = ["manual"],
         )
@@ -67,7 +67,7 @@ def comparison_test(name, block, size):
             "--pdk=" + pdk
             for pdk in _PDKS
         ] + [
-            "--stage=%s=$(rlocationpath :stage_%s)" % (pdk, pdk)
+            "--stage=%s=$(rlocationpath :%s_stage_%s)" % (pdk, name, pdk)
             for pdk in _PDKS
         ] + [
             "--%s=%s=$(rlocationpath %s)" % (
@@ -86,7 +86,7 @@ def comparison_test(name, block, size):
             "//ledare/toolbox/ngspice/compile:ngspice_compile",
             "//ledare/toolbox/ngspice/solver:kernel",
             "//third_party/ngspice",
-        ] + [":stage_" + pdk for pdk in _PDKS] + [
+        ] + [":" + name + "_stage_" + pdk for pdk in _PDKS] + [
             pdk_target(pdk, kind)
             for pdk in _PDKS
             for kind in _FILES.values()

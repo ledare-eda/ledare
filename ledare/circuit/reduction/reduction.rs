@@ -46,7 +46,8 @@ pub struct Reduced {
 /// Contract a validated block's extracted cards. Distinct ports always
 /// remain distinct. Consider resistors in increasing order and skip a join
 /// that would merge ports. Keep coupling between distinct representatives
-/// and combine parallel capacitors after contraction.
+/// and combine parallel capacitors after contraction. If no join is
+/// accepted, return the original cards including any parallel capacitors.
 ///
 /// # Errors
 ///
