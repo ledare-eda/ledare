@@ -2984,3 +2984,372 @@ fn private_subcell_flattening_preserves_schematic_child_port_and_site_origin() {
         .expect("collision-free second backing");
     assert_eq!(other.pin_indices, vec![1]);
 }
+
+#[test]
+fn forwarding_wide_l_shaped_leaf_matches_leaf_extraction_point_under_translation_and_mirror() {
+    use buffa::MessageField;
+    use cell_rust_proto::ledare::Library;
+    use physical_interface::drawing_bindings::{
+        bind_authored_sites_to_drawing_bindings, transform_extraction_point,
+    };
+    use physical_interface_rust_proto::ledare::{
+        DrawingBindings, ExtractionPoint, InterfaceIdentity, InterfacePort, PhysicalInterface,
+        Site, SiteBacking,
+    };
+
+    // Wide L-shape (slab boundary at 4100 nm) contains the raw pin midpoint
+    // (4055, 1842) of full pin (3915, 40)-(4195, 3645).
+    let (tech, pdk_digest) = load_tech("GF180MCUD");
+    let full_pin = Rect::new(3915, 40, 4195, 3645);
+    let wide_l = Region::from_rects([
+        Rect::new(3915, 40, 4100, 3645),
+        Rect::new(4100, 40, 4195, 500),
+    ])
+    .unwrap();
+    assert!(wide_l.contains_point(4055, 1842));
+
+    let child_lib = Library {
+        top: "wide_l_leaf".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![Cell {
+            name: "wide_l_leaf".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes: vec![make_shape("m3", "vss", 3915, 40, 4195, 3645, "")],
+                pins: vec![make_pin("m3", "vss", 3915, 40, 4195, 3645, "")],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let child_bytes = child_lib.encode_to_vec();
+    let child_tree = cell_tree::Tree::of(child_lib.clone(), child_bytes.clone()).expect("leaf");
+
+    let leaf_iface = PhysicalInterface {
+        format_version: physical_interface::FORMAT_VERSION,
+        semantics_version: physical_interface::SEMANTICS_VERSION,
+        identity: MessageField::some(InterfaceIdentity {
+            target_label: "@@//test:wide_l_leaf".to_string(),
+            pdk: "gf180mcuD".to_string(),
+            pdk_rules_digest: pdk_digest.clone(),
+            top_cell: "wide_l_leaf".to_string(),
+            cell_fingerprint: physical_interface::top_cell_fingerprint(&child_tree).unwrap(),
+            ..Default::default()
+        }),
+        outline: MessageField::some(physical_interface::proto_rect(full_pin)),
+        ports: vec![InterfacePort {
+            name: "vss".to_string(),
+            single_unnamed_site: true,
+            sites: vec![Site {
+                key: String::new(),
+                layer: "m3".to_string(),
+                region: MessageField::some(wide_l.to_proto()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let leaf_iface = physical_interface::normalize(&leaf_iface).expect("normalize");
+    let expected_identity = expected_identity_of(&leaf_iface).expect("expected identity");
+
+    // Leaf bound drawing_bindings preserves raw pin midpoint (4055, 1842).
+    let leaf_raw_db = DrawingBindings {
+        format_version: 1,
+        identity: MessageField::some(InterfaceIdentity {
+            top_cell: "wide_l_leaf".to_string(),
+            pdk: "gf180mcuD".to_string(),
+            ..Default::default()
+        }),
+        site_backings: vec![SiteBacking {
+            port: "vss".to_string(),
+            site_key: String::new(),
+            pin_indices: vec![0],
+            shape_indices: vec![0],
+            layer: "m3".to_string(),
+            region: MessageField::some(Region::from_rects([full_pin]).unwrap().to_proto()),
+            extraction_points: vec![ExtractionPoint {
+                layer: "m3".to_string(),
+                x_nm: 4055,
+                y_nm: 1842,
+                weight: 1.0,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let leaf_bound_db =
+        bind_authored_sites_to_drawing_bindings(&leaf_raw_db, &leaf_iface, &child_tree);
+    let leaf_ep = &leaf_bound_db.site_backings[0].extraction_points[0];
+    assert_eq!((leaf_ep.x_nm, leaf_ep.y_nm), (4055, 1842));
+
+    // Parent forwards X1 (horizontally mirrored at x=-3810, y=160) on `vss_l`
+    // and X2 (unmirrored at x=3810, y=160) on `vss_r`.
+    let tf_x1 = Transform {
+        x: -3810,
+        y: 160,
+        rotation: 180,
+        mirror: true,
+    };
+    let tf_x2 = Transform {
+        x: 3810,
+        y: 160,
+        rotation: 0,
+        mirror: false,
+    };
+    let pin_x1 = tf_x1.checked_rect(&full_pin).expect("x1 rect");
+    let pin_x2 = tf_x2.checked_rect(&full_pin).expect("x2 rect");
+
+    let parent_module = Module {
+        name: "wide_l_parent".to_string(),
+        ports: vec![
+            Port {
+                name: "vss_l".to_string(),
+                ..Default::default()
+            },
+            Port {
+                name: "vss_r".to_string(),
+                ..Default::default()
+            },
+        ],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: vec!["vss_l".to_string(), "vss_r".to_string()],
+            instances: vec![
+                Instance {
+                    name: "X1".to_string(),
+                    module: "wide_l_leaf".to_string(),
+                    connections: vec![Connection {
+                        port: "vss".to_string(),
+                        net: "vss_l".to_string(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                Instance {
+                    name: "X2".to_string(),
+                    module: "wide_l_leaf".to_string(),
+                    connections: vec![Connection {
+                        port: "vss".to_string(),
+                        net: "vss_r".to_string(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let child_module = Module {
+        name: "wide_l_leaf".to_string(),
+        ports: vec![Port {
+            name: "vss".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let parent_package = Package {
+        top: "wide_l_parent".to_string(),
+        modules: vec![parent_module, child_module],
+        ..Default::default()
+    };
+    let child_entry = Child::with_binding(
+        child_lib,
+        child_bytes,
+        "@@//test:wide_l_leaf's layout".to_string(),
+        ChildBinding {
+            field: "leaf".to_string(),
+            target_label: "@@//test:wide_l_leaf".to_string(),
+            interface: Some(leaf_iface),
+            expected: Some(expected_identity),
+        },
+    );
+    let mut children = Children::new([child_entry]);
+    children.set_pdk_rules_digest(pdk_digest);
+    let bindings = SchematicBindings {
+        module: "wide_l_parent".to_string(),
+        instances: vec![
+            InstanceBinding {
+                name: "X1".to_string(),
+                child_field: "leaf".to_string(),
+                ..Default::default()
+            },
+            InstanceBinding {
+                name: "X2".to_string(),
+                child_field: "leaf".to_string(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    let placed_rows = Placed {
+        rows: MessageField::some(Rows {
+            rows: vec![Row {
+                name: "r".to_string(),
+                contacts: vec![
+                    Contact {
+                        name: "r.X1.vss".to_string(),
+                        shape: MessageField::some(make_shape(
+                            "m3", "vss_l", pin_x1.x0, pin_x1.y0, pin_x1.x1, pin_x1.y1, "",
+                        )),
+                        kind: EnumValue::from(contact::Kind::TERMINAL),
+                        device: "X1".to_string(),
+                        terminal: "vss".to_string(),
+                        ..Default::default()
+                    },
+                    Contact {
+                        name: "r.X2.vss".to_string(),
+                        shape: MessageField::some(make_shape(
+                            "m3", "vss_r", pin_x2.x0, pin_x2.y0, pin_x2.x1, pin_x2.y1, "",
+                        )),
+                        kind: EnumValue::from(contact::Kind::TERMINAL),
+                        device: "X2".to_string(),
+                        terminal: "vss".to_string(),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            pins: vec![
+                RowPin {
+                    name: "r.X1.vss".to_string(),
+                    shape: MessageField::some(make_shape(
+                        "m3", "vss_l", pin_x1.x0, pin_x1.y0, pin_x1.x1, pin_x1.y1, "",
+                    )),
+                    ..Default::default()
+                },
+                RowPin {
+                    name: "r.X2.vss".to_string(),
+                    shape: MessageField::some(make_shape(
+                        "m3", "vss_r", pin_x2.x0, pin_x2.y0, pin_x2.x1, pin_x2.y1, "",
+                    )),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        placed_rows: vec![PlacedRow {
+            placements: vec![
+                Placement {
+                    name: "X1".to_string(),
+                    cell: "wide_l_leaf".to_string(),
+                    x: tf_x1.x,
+                    y: tf_x1.y,
+                    rotation: tf_x1.rotation,
+                    mirror: tf_x1.mirror,
+                    ..Default::default()
+                },
+                Placement {
+                    name: "X2".to_string(),
+                    cell: "wide_l_leaf".to_string(),
+                    x: tf_x2.x,
+                    y: tf_x2.y,
+                    rotation: tf_x2.rotation,
+                    mirror: tf_x2.mirror,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let mut parent_drawing = Drawing {
+        cell: Geometry {
+            placements: vec![
+                Placement {
+                    name: "X1".to_string(),
+                    cell: "wide_l_leaf".to_string(),
+                    x: tf_x1.x,
+                    y: tf_x1.y,
+                    rotation: tf_x1.rotation,
+                    mirror: tf_x1.mirror,
+                    ..Default::default()
+                },
+                Placement {
+                    name: "X2".to_string(),
+                    cell: "wide_l_leaf".to_string(),
+                    x: tf_x2.x,
+                    y: tf_x2.y,
+                    rotation: tf_x2.rotation,
+                    mirror: tf_x2.mirror,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    parent_drawing.rows.native = Some(draw_state::Native {
+        rows: draw_rows::Object::Rows(Box::default()),
+        placed: Some(placed_rows.encode_to_vec().into()),
+    });
+    let expanded = Expanded {
+        passed: vec![
+            PassedPin {
+                port: "vss_l".to_string(),
+                contacts: vec!["r.X1.vss".to_string()],
+                ..Default::default()
+            },
+            PassedPin {
+                port: "vss_r".to_string(),
+                contacts: vec!["r.X2.vss".to_string()],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let mut parent_inputs =
+        make_inputs(tech, parent_package, Some(bindings), children, vec![], None);
+    let said_ctx = draw_lowering::Said {
+        block: "//test:wide_l_parent",
+        name: "test.stk",
+        path: std::ffi::OsStr::new("test.stk"),
+        script: false,
+    };
+    assert!(
+        draw_lowering::applied::said(&mut parent_drawing, &parent_inputs, &expanded, &said_ctx)
+            .is_ok()
+    );
+
+    let (checked, failure) = draw_finishing::checked(&mut parent_drawing, &mut parent_inputs);
+    assert!(failure.is_none(), "{failure:?}");
+    assert!(checked.refusal.is_none(), "{:?}", checked.refusal);
+    let (parent_tree, parent_bindings) = extract_written_cells_and_bindings(&checked);
+    validate_drawing_bindings(&parent_bindings, &parent_tree)
+        .expect("parent bindings must validate");
+
+    let expected_x1 = transform_extraction_point(&tf_x1, leaf_ep).expect("x1 ep");
+    let expected_x2 = transform_extraction_point(&tf_x2, leaf_ep).expect("x2 ep");
+    assert_eq!((expected_x1.x_nm, expected_x1.y_nm), (-7865, 2002));
+    assert_eq!((expected_x2.x_nm, expected_x2.y_nm), (7865, 2002));
+
+    let x1_sb = parent_bindings
+        .site_backings
+        .iter()
+        .find(|sb| sb.port == "vss_l")
+        .expect("vss_l backing");
+    let x2_sb = parent_bindings
+        .site_backings
+        .iter()
+        .find(|sb| sb.port == "vss_r")
+        .expect("vss_r backing");
+    assert_eq!(
+        (
+            x1_sb.extraction_points[0].x_nm,
+            x1_sb.extraction_points[0].y_nm
+        ),
+        (expected_x1.x_nm, expected_x1.y_nm),
+        "mirrored X1 forwarding must match transformed leaf extraction point with 0 nm discrepancy"
+    );
+    assert_eq!(
+        (
+            x2_sb.extraction_points[0].x_nm,
+            x2_sb.extraction_points[0].y_nm
+        ),
+        (expected_x2.x_nm, expected_x2.y_nm),
+        "unmirrored X2 forwarding must match transformed leaf extraction point with 0 nm discrepancy"
+    );
+}

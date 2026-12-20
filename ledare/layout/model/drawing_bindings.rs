@@ -20,7 +20,7 @@ use geometry::{Rect, Transform};
 use physical_interface_rust_proto::ledare::{
     Axis, DrawingBindings, ExtractionPoint, FinishingProvenance, FlattenedSubcell, ForwardedCopy,
     LayerOwnership, PhysicalInterface, PlacedInstanceBinding, RunContribution, SiteBacking,
-    SourceHandle, TerminalPiece,
+    SiteOrigin, SourceHandle, TerminalPiece,
 };
 
 use crate::region::Region;
@@ -78,6 +78,24 @@ pub fn region_extraction_point(layer: &str, region: &Region) -> Option<Extractio
         weight: 1.0,
         ..Default::default()
     })
+}
+
+/// Selects a consistent child-local extraction point for `site_region` carved
+/// from an underlying pin rectangle `pin_rect`: preserves the pin's electrical
+/// midpoint whenever `site_region` covers it, and falls back to
+/// [`region_extraction_point`] only when the pin midpoint lies outside (such
+/// as in an L/U notch or sub-site split).
+pub fn site_extraction_point_for_pin(
+    layer: &str,
+    site_region: &Region,
+    pin_rect: &Rect,
+) -> Option<ExtractionPoint> {
+    let pin_ep = midpoint_extraction_point(layer, pin_rect);
+    if site_region.contains_point(pin_ep.x_nm, pin_ep.y_nm) {
+        Some(pin_ep)
+    } else {
+        region_extraction_point(layer, site_region)
+    }
 }
 
 /// Transforms an [`ExtractionPoint`] by `tf`, returning `None` on 64-bit
@@ -1033,8 +1051,16 @@ pub fn bind_authored_sites_to_drawing_bindings(
         raw_by_port.entry(sb.port.as_str()).or_default().push(sb);
     }
 
+    struct AuthoredSiteRef<'a> {
+        key: &'a str,
+        layer: &'a str,
+        region: Region,
+        origins: &'a [SiteOrigin],
+    }
+
     let mut handled_ports: HashSet<&str> = HashSet::new();
     let mut bound_backings: Vec<SiteBacking> = Vec::new();
+    let mut authored_sites_by_port: BTreeMap<&str, Vec<AuthoredSiteRef<'_>>> = BTreeMap::new();
 
     for port in &interface.ports {
         if port.name.is_empty() {
@@ -1042,7 +1068,7 @@ pub fn bind_authored_sites_to_drawing_bindings(
         }
         handled_ports.insert(port.name.as_str());
 
-        let mut parsed_sites: Vec<(&str, &str, Region)> = Vec::with_capacity(port.sites.len());
+        let mut parsed_sites: Vec<AuthoredSiteRef<'_>> = Vec::with_capacity(port.sites.len());
         let mut seen_keys: HashSet<&str> = HashSet::new();
         let mut port_valid = !port.sites.is_empty();
         for site in &port.sites {
@@ -1065,7 +1091,12 @@ pub fn bind_authored_sites_to_drawing_bindings(
                 port_valid = false;
                 break;
             }
-            parsed_sites.push((site.key.as_str(), site.layer.as_str(), reg));
+            parsed_sites.push(AuthoredSiteRef {
+                key: site.key.as_str(),
+                layer: site.layer.as_str(),
+                region: reg,
+                origins: site.origins.as_slice(),
+            });
         }
 
         if !port_valid {
@@ -1082,7 +1113,10 @@ pub fn bind_authored_sites_to_drawing_bindings(
             .map(Vec::as_slice)
             .unwrap_or(&[]);
 
-        for (site_key, site_layer, site_region) in parsed_sites {
+        for site in &parsed_sites {
+            let site_key = site.key;
+            let site_layer = site.layer;
+            let site_region = &site.region;
             let mut pin_indices: Vec<u32> = Vec::new();
             for (idx, pin) in geom.pins.iter().enumerate() {
                 if pin.net != port.name || pin.layer != site_layer {
@@ -1145,7 +1179,7 @@ pub fn bind_authored_sites_to_drawing_bindings(
                 }
             }
             if extraction_points.is_empty()
-                && let Some(ep) = region_extraction_point(site_layer, &site_region)
+                && let Some(ep) = region_extraction_point(site_layer, site_region)
             {
                 extraction_points.push(ep);
             }
@@ -1162,6 +1196,7 @@ pub fn bind_authored_sites_to_drawing_bindings(
                 ..Default::default()
             });
         }
+        authored_sites_by_port.insert(port.name.as_str(), parsed_sites);
     }
 
     // Retain raw backings for any drawn port omitted by a failing declaration.
@@ -1179,8 +1214,72 @@ pub fn bind_authored_sites_to_drawing_bindings(
             .then_with(|| a.site_key.cmp(&b.site_key))
     });
 
+    // Bind explicit authored `parent_site_key`s (and exact clipped site
+    // regions) onto `forwarded_copies` so forwarded provenance agrees with the
+    // checked parent's declared site names.
+    let mut bound_forwarded: Vec<ForwardedCopy> = Vec::with_capacity(raw_db.forwarded_copies.len());
+    for fwd in &raw_db.forwarded_copies {
+        let Some(port_sites) = authored_sites_by_port.get(fwd.parent_port.as_str()) else {
+            bound_forwarded.push(fwd.clone());
+            continue;
+        };
+        let fwd_region = forwarded_copy_region(fwd);
+        let mut matched: Vec<(&str, Region)> = Vec::new();
+        for site in port_sites {
+            if site.layer != fwd.layer {
+                continue;
+            }
+            let origin_matches = site.origins.iter().any(|o| {
+                o.instance == fwd.instance
+                    && o.port == fwd.child_port
+                    && o.site_key == fwd.child_site_key
+            });
+            if !origin_matches {
+                continue;
+            }
+            let clipped = fwd_region.intersect(&site.region);
+            if !clipped.is_empty() {
+                matched.push((site.key, clipped));
+            }
+        }
+        if matched.is_empty() {
+            for site in port_sites {
+                if site.layer != fwd.layer {
+                    continue;
+                }
+                let clipped = fwd_region.intersect(&site.region);
+                if !clipped.is_empty() {
+                    matched.push((site.key, clipped));
+                }
+            }
+        }
+        if matched.is_empty() {
+            bound_forwarded.push(fwd.clone());
+        } else {
+            matched.sort_by(|(ka, ra), (kb, rb)| {
+                ka.cmp(kb).then_with(|| {
+                    let ba = ra.bounds();
+                    let bb = rb.bounds();
+                    ba.map(|r| (r.x0, r.y0, r.x1, r.y1))
+                        .cmp(&bb.map(|r| (r.x0, r.y0, r.x1, r.y1)))
+                })
+            });
+            for (site_key, clipped) in matched {
+                let Some(bounds) = clipped.bounds() else {
+                    continue;
+                };
+                let mut updated = fwd.clone();
+                updated.parent_site_key = site_key.to_string();
+                updated.rect = proto_rect_inline(&bounds);
+                updated.region = MessageField::some(clipped.to_proto());
+                bound_forwarded.push(updated);
+            }
+        }
+    }
+
     let mut bound = raw_db.clone();
     bound.site_backings = bound_backings;
+    bound.forwarded_copies = bound_forwarded;
     if validate_drawing_bindings(&bound, tree).is_ok() {
         bound
     } else {
