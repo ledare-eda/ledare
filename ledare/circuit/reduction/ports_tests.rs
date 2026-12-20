@@ -28,6 +28,50 @@ fn no_loss_needs_no_internal_node() {
 }
 
 #[test]
+fn reciprocal_noise_on_uncoupled_plates_does_not_create_a_card() {
+    let ports = ["a".into(), "b".into()];
+    for (a, b) in [(1e-28, -1e-28), (0.0, -1e-28), (-1e-110, -1e-110)] {
+        let c = [vec![1e-15, a], vec![b, 1e-12]];
+        let result = model(&ports, "ref", &c, &[0.0, 0.0]).unwrap();
+        assert_eq!(result, cards("C0 a ref 1e-15\nC1 b ref 1e-12"));
+    }
+
+    // Significant for the smaller plate, even if negligible for the larger.
+    let c = [vec![1e-15, -1e-25], vec![-1e-25, 1e-12]];
+    let result = model(&ports, "ref", &c, &[0.0, 0.0]).unwrap();
+    assert_eq!(result.cards.len(), 3);
+}
+
+#[test]
+fn a_lossless_plate_can_drive_a_lossy_neighbour() {
+    let result = model(
+        &["a".into(), "b".into()],
+        "ref",
+        &[vec![3.0, -1.0], vec![-1.0, 3.0]],
+        &[1.0, 9.0],
+    )
+    .unwrap();
+    let resistor = &result.cards[0];
+    assert_eq!(resistor.name, "R0");
+    assert_eq!(circuit_cards::nets(resistor), ["b", "b.rc"]);
+    let value = circuit_cards::value(resistor).unwrap();
+    assert!((circuit_cards::number(value, 0).unwrap() - 9.0).abs() < 1e-12);
+    assert_eq!(
+        result.cards[1..],
+        cards("C1 a ref 2.0\nC2 b.rc ref 2.0\nC3 b.rc a 1.0").cards
+    );
+}
+
+#[test]
+fn shunt_roundoff_cannot_resolve_a_floating_pair() {
+    for mutual in [1.0 - 5e-13, 1.0 + 5e-13] {
+        let c = [vec![1.0, -mutual], vec![-mutual, 1.0]];
+        let err = model(&["a".into(), "b".into()], "ref", &c, &[2.0, 2.0]).unwrap_err();
+        assert!(err.contains("independently"), "{err}");
+    }
+}
+
+#[test]
 fn refuses_a_non_unique_split_and_negative_series_resistance() {
     let ports = ["a".into(), "b".into()];
     assert!(

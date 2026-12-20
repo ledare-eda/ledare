@@ -20,7 +20,6 @@ use waveforms_read::{Values, Waveforms};
 const PORTS: [&str; 7] = ["top", "b0", "b1", "b2", "b3", "b4", "bd"];
 const N: usize = PORTS.len();
 const GROUND: &str = "vss";
-const HIGHER: f64 = 1000.0;
 
 #[derive(Clone, Copy, Default)]
 struct Admittance {
@@ -46,8 +45,7 @@ fn dut(stage: &mut StageSimulations) -> &mut Module {
         .unwrap()
 }
 
-/// Keep the ordinary AC call, without the mismatch samples. Add a second
-/// one-point analysis for checking the model away from its fit frequency.
+/// Keep the ordinary AC call, without the mismatch samples.
 fn weighing(path: &Path) -> (StageSimulations, f64) {
     let mut stage: StageSimulations = build_decode::decode(&fs::read(path).unwrap()).unwrap();
     stage
@@ -59,6 +57,10 @@ fn weighing(path: &Path) -> (StageSimulations, f64) {
     assert_eq!(call.condition.sample, 0);
     assert!(call.estimates.is_empty() && call.condition.gradient.as_option().is_none());
     let fixture = stage.fixtures.swap_remove(call.fixture as usize);
+    assert!(
+        fixture.annotated.iter().all(|m| m.pins.is_empty()),
+        "placed child pins require remapping their node weights"
+    );
     let package = fixture.testbench.as_option().unwrap();
     let top = package
         .modules
@@ -112,16 +114,12 @@ fn weighing(path: &Path) -> (StageSimulations, f64) {
         "only ordinary measurements at testbench ports"
     );
     assert_eq!(sim.analyses.len(), 1);
-    let mut higher = sim.analyses[0].clone();
-    let Some(analysis::Kind::Ac(ac)) = &mut higher.kind else {
+    let Some(analysis::Kind::Ac(ac)) = &sim.analyses[0].kind else {
         panic!("an AC analysis")
     };
     assert_eq!(ac.start, ac.stop);
     assert_eq!(ac.start.unit.as_deref(), Some("Hz"));
     let hz = ac.start.value.unwrap();
-    ac.start.get_or_insert_default().value = Some(hz * HIGHER);
-    ac.stop = ac.start.clone();
-    sim.analyses.push(higher);
     stage.simulations = (0..N)
         .map(|j| {
             let mut drive = call.clone();
@@ -135,19 +133,36 @@ fn weighing(path: &Path) -> (StageSimulations, f64) {
     (stage, hz)
 }
 
-fn measure(
+fn measure<const F: usize>(
     args: &BTreeMap<String, Vec<String>>,
     pdk: &str,
     stage: &StageSimulations,
     name: &str,
-    hz: f64,
-) -> [Matrix; 2] {
+    frequencies: [f64; F],
+) -> [Matrix; F] {
+    let mut stage = stage.clone();
+    for call in &mut stage.simulations {
+        let sim = call.simulation.get_or_insert_default();
+        let original = sim.analyses[0].clone();
+        sim.analyses = frequencies
+            .iter()
+            .map(|&hz| {
+                let mut point = original.clone();
+                let Some(analysis::Kind::Ac(ac)) = &mut point.kind else {
+                    panic!("an AC analysis")
+                };
+                ac.start.get_or_insert_default().value = Some(hz);
+                ac.stop = ac.start.clone();
+                point
+            })
+            .collect();
+    }
     let root = directory(&format!("cdac_{pdk}_{name}"));
-    let (stages, _, _) = compiled_and_solved(args, pdk, stage, &root);
-    let mut matrices = [Matrix::default(); 2];
+    let (stages, _, _) = compiled_and_solved(args, pdk, &stage, &root);
+    let mut matrices = [Matrix::default(); F];
     for (j, call) in stage.simulations.iter().enumerate() {
         let found = result(&stages, j as u32);
-        assert_eq!(found.analyses.len(), 2);
+        assert_eq!(found.analyses.len(), F);
         for (k, ac) in found.analyses.iter().enumerate() {
             let plot = ac.plot.as_option().expect("an AC plot");
             let path = root
@@ -164,7 +179,7 @@ fn measure(
                 assert_eq!(real.len(), 1);
                 (real.to_vec()[0], imaginary.to_vec()[0])
             };
-            assert_eq!(point(ac.sweep.vector.unwrap()).0, [hz, hz * HIGHER][k]);
+            assert_eq!(point(ac.sweep.vector.unwrap()).0, frequencies[k]);
             for (i, drive) in call.simulation.drives.iter().enumerate() {
                 let current = ac.currents.iter().find(|v| v.name == drive.source).unwrap();
                 let (re, im) = point(current.values.vector.unwrap());
@@ -214,7 +229,10 @@ fn main() {
     let args = arguments();
     for pdk in &args["pdk"] {
         let (mut stage, hz) = weighing(&of(&args, "stage", pdk));
-        let full = measure(&args, pdk, &stage, "full", hz);
+        // Check the sensitivity of the driving resistance to cancellation
+        // at low frequency and distributed wiring effects at high frequency.
+        let frequencies = [hz, hz * 10.0, hz * 100.0, hz * 1000.0];
+        let full = measure(&args, pdk, &stage, "full", frequencies);
         let module = dut(&mut stage);
         let ports: Vec<_> = module.ports.iter().map(|p| p.name.clone()).collect();
         let Some(module::Body::Cards(cards)) = &mut module.body else {
@@ -230,7 +248,13 @@ fn main() {
                 .iter()
                 .any(|card| matches!(card.element, Some(Element::Resistor(_))))
         );
-        let [shorted, _] = measure(&args, pdk, &stage, "shorted", hz);
+        let [shorted] = measure(&args, pdk, &stage, "shorted", [hz]);
+        let loss_ratio = shorted
+            .iter()
+            .enumerate()
+            .map(|(i, row)| (row[i].re / row[i].im).abs())
+            .fold(0.0, f64::max);
+        println!("{pdk} at {hz} Hz, shorted max |Re(Yii) / Im(Yii)| {loss_ratio:.6e}");
         println!("{pdk} at {hz} Hz, K (fF) in order {PORTS:?}");
         let k: Vec<Vec<_>> = shorted
             .iter()
@@ -239,9 +263,13 @@ fn main() {
         for row in &k {
             println!("{:?}", row.iter().map(|v| v * 1e15).collect::<Vec<_>>());
         }
-        let ohms: Vec<_> = (0..N).map(|i| full[0][i][i].driving_ohms()).collect();
-        println!("Driving resistance (ohms) {ohms:?}");
-        let fitted = model(&PORTS.map(String::from), GROUND, &k, &ohms)
+        let ohms = full
+            .each_ref()
+            .map(|y| (0..N).map(|i| y[i][i].driving_ohms()).collect::<Vec<_>>());
+        for (f, values) in frequencies.iter().zip(&ohms) {
+            println!("{f} Hz, full driving resistance (ohms) {values:?}");
+        }
+        let fitted = model(&PORTS.map(String::from), GROUND, &k, &ohms[0])
             .unwrap_or_else(|error| panic!("{pdk} cannot fit a passive network: {error}"));
         println!("Fitted network {} cards", fitted.cards.len());
         for card in &fitted.cards {
@@ -254,8 +282,9 @@ fn main() {
         stage.fixtures[0].annotated.clear();
         stage.estimates.clear();
         dut(&mut stage).body = Some(module::Body::Cards(Box::new(fitted)));
-        let candidate = measure(&args, pdk, &stage, "fitted", hz);
-        compare(hz, &full[0], &candidate[0]);
-        compare(hz * HIGHER, &full[1], &candidate[1]);
+        let candidate = measure(&args, pdk, &stage, "fitted", frequencies);
+        for (i, f) in frequencies.iter().enumerate() {
+            compare(*f, &full[i], &candidate[i]);
+        }
     }
 }

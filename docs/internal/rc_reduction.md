@@ -169,24 +169,51 @@ currents satisfy `I = s K (V − R I)`. Expanding at low frequency gives
 `Y = s K − s² K R K + O(s³)`. The leading real term of `1 / Yii` is therefore
 the sum over j of `(Kij / Kii)² Rjj`. This is a small linear system for the
 series resistors. A single capacitor between two ports with no shunts determines
-only the sum of their resistances. The fitter refuses an undetermined split or a
-negative resistor.
+only the sum of their resistances. The fitter refuses an undetermined split,
+negative resistance or a nonzero resistor below the 1 mΩ deck limit. The
+reference has no series resistor. Losses in a shared return can therefore appear
+in several fitted branches or prevent a passive fit.
+
+The fitter treats a mutual or shunt as zero when its magnitude is at most 10⁻¹²
+times the plate's total capacitance. For mutuals use the smaller plate. The
+fitter rebuilds the diagonal from the surviving capacitors so a residual shunt
+cannot hide an undetermined split. For a series resistance below the deck limit
+it allows roundoff up to 10⁻¹² times that port's measured driving resistance.
+
+### Measuring small losses
+
+For a simple series RC driven with 1 V, the in-phase voltage drop across R is
+approximately `(ωRC)²` volts at low frequency. Subtracting nearly equal voltages
+can lose most of the significant digits in the in-phase current. Even small
+device leakage can also distort the apparent resistance. The gf180mcuD array
+draws an in-phase current even with the wires shorted.
+
+Check the full extraction at several frequencies. For the sky130A dummy plate,
+the real part of `1 / Yii` is 7.069 Ω at 1 MHz, 7.0153 Ω at 10 MHz and 7.0147 Ω
+at 100 MHz. The change from 1 to 10 MHz alone exceeds the 1 MHz fitting error
+below by two orders of magnitude. Retain the original 1 MHz fit for this
+comparison. A future fit could measure resistance in a more stable frequency
+range independently of the capacitance measurement.
 
 ### What the fit preserves
 
 The two five-bit arrays each go from 264 cards to 35 (seven resistors, seven
 shunts and 21 mutual capacitors). Compare all entries of Y at the fitting
-frequency and at 1 GHz, which was left out of the fit. For a drive at j,
-normalize each absolute complex current error by the magnitude of the full
-extraction's input current at j. The table gives the maximum over all ports and
-drives. Resistance error is the largest absolute change in the real part of the
+frequency and three frequencies left out of the fit. For a drive at j, normalize
+each absolute complex current error by the magnitude of the full extraction's
+input current at j. The table gives the maximum over all ports and drives.
+Resistance error is the largest absolute change in the real part of the
 driving-point impedance.
 
 | PDK | Frequency | Max current error | Max resistance error |
 | -- | -: | -: | -: |
 | gf180mcuD | 1 MHz | 0.00104% | 0.000071 Ω |
+| gf180mcuD | 10 MHz | 0.0104% | 0.00028 Ω |
+| gf180mcuD | 100 MHz | 0.104% | 0.00036 Ω |
 | gf180mcuD | 1 GHz | 1.04% | 0.0081 Ω |
 | sky130A | 1 MHz | 0.000094% | 0.00030 Ω |
+| sky130A | 10 MHz | 0.00094% | 0.053 Ω |
+| sky130A | 100 MHz | 0.0094% | 0.054 Ω |
 | sky130A | 1 GHz | 0.094% | 0.054 Ω |
 
 Even at 1 GHz the change in gain is under one part per million in absolute terms
@@ -194,9 +221,9 @@ on both arrays. Gain alone would miss the larger errors in individual currents.
 The fit targets driving-point losses and leaves the off-diagonal losses and
 higher moments unconstrained.
 
-This experiment assumes no DC path between ports and uses a single operating
-point. The model loses voltage dependence, device identity, mismatch and access
-to internal nodes. The test removes the physical device annotations from its
-private copy. Neither the fit nor the comparison establishes that the model
-works for another array, corner or input bandwidth. For runtime, count the AC
-solves needed to fit the array once as well as the transients that reuse it.
+This experiment neglects leakage and uses a single operating point. The model
+loses voltage dependence, device identity, mismatch and access to internal
+nodes. The test removes the physical device annotations from its private copy.
+Neither the fit nor the comparison establishes that the model works for another
+array, corner or input bandwidth. For runtime, count the AC solves needed to fit
+the array once as well as the transients that reuse it.

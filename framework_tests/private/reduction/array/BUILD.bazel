@@ -9,8 +9,9 @@ package(
     default_testonly = True,
 )
 
-# Three networks per PDK, seven drives per network, each at two frequencies.
-# Medium, 37 s on 2026-12-20. The array runs in the test's own solver sessions.
+# Seven drives per network per PDK. Four frequencies for the full and
+# fitted arrays, one for the shorted array. Medium, 30 s on 2026-12-20
+# in the test's own solver sessions.
 comparison_test(
     name = "array_test",
     size = "medium",

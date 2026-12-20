@@ -15,6 +15,10 @@ use circuit_rust_proto::ledare::cards::{Card, Ideal, card::Element};
 #[path = "ports_tests.rs"]
 mod tests;
 
+// Relative to a plate's own measurement. A nearly absent mutual,
+// shunt or series resistor cannot supply its own relative scale.
+const ROUNDOFF: f64 = 1e-12;
+
 /// Construct a candidate from the low-frequency response of a linear
 /// capacitive block. The caller supplies validated port names, excluding
 /// the reference, in measurement order. With other ports at AC ground,
@@ -25,10 +29,13 @@ mod tests;
 ///   Entries are in F. A mutual capacitor contributes negatively off
 ///   diagonal and positively to both diagonals.
 /// * `driving_ohms[j]` is the real part of the driving-point impedance
-///   at j in the full extraction, in Ω.
+///   at j in the full extraction, in Ω. Check it at nearby frequencies.
+///   At very low frequency cancellation in a voltage-driven solve can
+///   hide the small in-phase current.
 ///
-/// Use only for arrays whose distinct ports have no DC path between
-/// them. No internal probes, mismatch or nonlinear devices survive.
+/// Use only for arrays with negligible leakage over the intended
+/// time scale. The model omits leakage, internal probes, mismatch
+/// and voltage dependence.
 /// Fitting the diagonal losses does not fit every transfer impedance.
 ///
 /// # Errors
@@ -70,7 +77,16 @@ pub fn model(
         // mutual in the equations and in the two-terminal realization.
         for j in 0..i {
             let (a, b) = (row[j], capacitance[j][i]);
-            if a > 0.0 || b > 0.0 || (a - b).abs() > 1e-10 * a.abs().max(b.abs()) {
+            // Use the smaller diagonal so a large plate cannot hide
+            // significant coupling to a small one.
+            let noise = ROUNDOFF * row[i].min(capacitance[j][j]);
+            let magnitude = a.abs().max(b.abs());
+            if magnitude <= noise {
+                c[i][j] = 0.0;
+                c[j][i] = 0.0;
+                continue;
+            }
+            if a > 0.0 || b > 0.0 || (a - b).abs() > noise.max(1e-10 * magnitude) {
                 return Err(format!(
                     "invalid mutual between {} and {}",
                     ports[i], ports[j]
@@ -80,19 +96,32 @@ pub fn model(
             c[j][i] = c[i][j];
         }
     }
-    for (i, row) in c.iter().enumerate() {
-        let sum: f64 = row.iter().sum();
-        if sum < -1e-12 * row[i] {
+    for (i, row) in c.iter_mut().enumerate() {
+        let mutual: f64 = row[..i].iter().chain(&row[i + 1..]).map(|v| -v).sum();
+        let shunt = row[i] - mutual;
+        let noise = ROUNDOFF * row[i];
+        if shunt < -noise {
             return Err(format!("negative shunt at {}", ports[i]));
         }
-        shunts.push(sum.max(0.0));
+        if shunt.abs() <= noise {
+            // Fit the exact diagonal that the surviving capacitors
+            // realize. A residual shunt can mask a singular system.
+            row[i] = mutual;
+            shunts.push(0.0);
+        } else {
+            shunts.push(shunt);
+        }
     }
 
     let resistances = series(&c, driving_ohms)?;
     let mut plates = ports.to_vec();
     let mut cards = Cards::default();
     for (i, &ohms) in resistances.iter().enumerate() {
-        if ohms == 0.0 {
+        // A lossless plate can still have a nonzero driving resistance
+        // through its neighbours. Allow cancellation in that equation,
+        // without dropping a representable wire or borrowing the scale
+        // of an unrelated plate.
+        if ohms.abs() < magic_netlist::LEAST_OHMS && ohms.abs() <= ROUNDOFF * driving_ohms[i] {
             continue;
         }
         if !ohms.is_finite() || ohms < magic_netlist::LEAST_OHMS {
