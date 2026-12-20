@@ -67,6 +67,7 @@ target: "union_unbridged_script"
 target: "nonrect_child"
 target: "nonrect_parent_stick"
 target: "nonrect_parent_script"
+target: "nonrect_parent_access_script"
 target: "nonrect_mirror_stick"
 
 unchecked {

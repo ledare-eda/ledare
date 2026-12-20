@@ -30,8 +30,10 @@ use circuit_rust_proto::ledare::{module, port};
 use constraints::{Chooses, Constraints};
 use geometry::Rect;
 use graph_rust_proto::ledare::routing as graph;
-use graph_rust_proto::ledare::routing::correspondence::Transform;
+use graph_rust_proto::ledare::routing::correspondence::{Axis as CorrAxis, Transform};
+use graph_rust_proto::ledare::routing::native_access::Side as AccessSide;
 use graph_rust_proto::ledare::routing::segment::Direction;
+use graph_rust_proto::ledare::routing::within::End as WithinEnd;
 use lowering_rust_proto::ledare::lowering;
 use physical_interface::Region as ExactRegion;
 use placed_rust_proto::ledare::rows as placed;
@@ -256,6 +258,20 @@ fn add_two_cuts(m: &mut lowering::Request, via: &str, axis: CutsAxis) {
             along: EnumValue::from(axis),
             ..Default::default()
         }))),
+        ..Default::default()
+    });
+}
+
+fn add_single_cuts(m: &mut lowering::Request, net: &str, via: &str) {
+    m.stated.push(Statement {
+        kind: Some(StatementKind::SingleCuts(Box::new(
+            parameters_rust_proto::ledare::SingleCuts {
+                nets: vec![net.into()],
+                at: vec![via.into()],
+                why: Some("test single cut".into()),
+                ..Default::default()
+            },
+        ))),
         ..Default::default()
     });
 }
@@ -1295,4 +1311,790 @@ fn heavily_notched_site_solves_and_exceeding_cover_budget_reports_limit() {
             && text.contains("nm"),
         "budget exhaustion diagnostic must name site, footprint, counts, and limit; got:\n{text}"
     );
+}
+
+#[test]
+fn l_shaped_site_retains_rotated_pad_orientation_when_default_fits_wider_leg() {
+    // L-shaped m3 site on gf180mcuD:
+    //   vertical leg:   [0, 820]  × [0, 1200] (accepts default 800 × 380 two_x pad
+    //                                          and default 280 × 380 single-cut pad)
+    //   horizontal arm: [0, 2200] × [0, 300]  (rejects 380 nm tall default pads,
+    //                                          accepts rotated 900 × 280 two_x pad
+    //                                          and rotated 380 × 280 single-cut pad)
+    // Foreign m3 metal sits in the empty upper-right corner [1100, 2200] × [580, 1200].
+    let l_site = ExactRegion::from_rects([Rect::new(0, 0, 820, 1200), Rect::new(0, 0, 2200, 300)])
+        .expect("L-shape");
+    let arm_rect = Rect::new(0, 0, 2200, 300);
+    let empty_corner = Rect::new(820, 300, 2200, 1200);
+
+    let build_case = |cuts: Option<Option<CutsAxis>>, end: WithinEnd, points: bool| {
+        let mut m = empty_request("gf180mcuD");
+        add_checked_site_pin(
+            &mut m, "l_row", "p_l", "XL", "out", "elbow", "sig", "m3", &l_site,
+        );
+        // Foreign m3 metal inside the empty upper-right corner, clear of both arms.
+        add_drawn(&mut m, "m3", "other", Rect::new(1200, 620, 2200, 1200));
+        m.graph
+            .get_or_insert_default()
+            .nodes
+            .push(request_testing::via("v_arm", "m3", "m4", Some("p_l"), None));
+        match cuts {
+            Some(Some(axis)) => add_two_cuts(&mut m, "v_arm", axis),
+            Some(None) => add_single_cuts(&mut m, "sig", "v_arm"),
+            None => {}
+        }
+        add_rect_pin(&mut m, "dst", "sig", "m4", Rect::new(2800, 0, 3400, 400));
+        m.graph
+            .get_or_insert_default()
+            .segments
+            .push(request_testing::segment(
+                "s_out",
+                "m4",
+                "v_arm",
+                "dst",
+                Direction::RIGHT,
+                0,
+                false,
+            ));
+        // Constrain `v_arm` into the horizontal arm's right end [1200, 2200].
+        m.objects
+            .get_or_insert_default()
+            .objects
+            .push(request_testing::object(
+                "arm_right",
+                request_testing::rect(1200, 0, 2200, 300),
+            ));
+        m.graph.get_or_insert_default().withins.push(graph::Within {
+            name: "in_arm_right".into(),
+            item: "v_arm".into(),
+            object: "arm_right".into(),
+            end: EnumValue::from(end),
+            points,
+            ..Default::default()
+        });
+        m
+    };
+
+    // Stated two_x constrained to arm's right end must retain and choose the
+    // rotated 900 × 280 nm m3 pad instead of prematurely pruning it in favor of
+    // the default 800 × 380 nm pad that fits only the wider vertical leg.
+    for (label, cuts, end, points, expected_cuts, expected_w, expected_h, flush_right) in [
+        (
+            "stated two_x",
+            Some(Some(CutsAxis::X)),
+            WithinEnd::NEITHER,
+            true,
+            2usize,
+            900_i64,
+            280_i64,
+            false,
+        ),
+        (
+            "free cut choice",
+            None,
+            WithinEnd::NEITHER,
+            true,
+            2usize,
+            900_i64,
+            280_i64,
+            false,
+        ),
+        (
+            "stated two_x flush right",
+            Some(Some(CutsAxis::X)),
+            WithinEnd::RIGHT,
+            false,
+            2usize,
+            900_i64,
+            280_i64,
+            true,
+        ),
+        (
+            "stated single cut",
+            Some(None),
+            WithinEnd::NEITHER,
+            true,
+            1usize,
+            380_i64,
+            280_i64,
+            false,
+        ),
+    ] {
+        let drawn = lower_and_replay(&build_case(cuts, end, points))
+            .unwrap_or_else(|e| panic!("{label}: rotated pad on L-shape arm must solve: {e:?}"));
+        let cuts_drawn: Vec<Rect> = drawn
+            .shapes
+            .iter()
+            .filter(|(_, s)| s.layer == "via3")
+            .map(|(_, s)| s.rect)
+            .collect();
+        assert_eq!(
+            cuts_drawn.len(),
+            expected_cuts,
+            "{label}: expected {expected_cuts} via3 cuts, got {cuts_drawn:?}"
+        );
+        let m3_pads: Vec<Rect> = drawn
+            .shapes
+            .iter()
+            .filter(|(_, s)| s.layer == "m3")
+            .map(|(_, s)| s.rect)
+            .collect();
+        assert!(!m3_pads.is_empty(), "{label}: expected drawn m3 pad on arm");
+        for r in &m3_pads {
+            assert!(
+                arm_rect.contains(r) && l_site.contains_rect(r) && !r.overlaps(&empty_corner),
+                "{label}: m3 pad {r:?} must lie strictly inside horizontal arm {arm_rect:?}"
+            );
+            assert_eq!(
+                (r.x1 - r.x0, r.y1 - r.y0),
+                (expected_w, expected_h),
+                "{label}: expected rotated {expected_w}×{expected_h} nm m3 pad, got {r:?}"
+            );
+            if flush_right {
+                assert_eq!(
+                    r.x1, 2200,
+                    "{label}: flush-right rotated pad must align x1=2200, got {r:?}"
+                );
+            }
+        }
+        for r in &cuts_drawn {
+            assert!(
+                arm_rect.contains(r) && l_site.contains_rect(r),
+                "{label}: via3 cut {r:?} exited horizontal arm"
+            );
+        }
+    }
+}
+
+#[test]
+fn exact_region_symmetry_free_axis_cannot_certify_shifted_axis() {
+    // Two mirrored inverted-U m3 sites at [-5700, -2820] and [2820, 5700] nm
+    // (width 2880, height 1400, arm thickness 440): exact reflection requires
+    // axis x = 0 nm. Constraining both vias to their respective left legs
+    // (midpoint near -1300 nm) MUST NOT succeed under mirror_x(free = ["x"]).
+    let u_left = inverted_u(-5700, 0, 2880, 1400, 440);
+    let u_right = inverted_u(2820, 0, 2880, 1400, 440);
+
+    let build_mirror_x = |right_band: (i64, i64)| -> lowering::Request {
+        let mut m = empty_request("gf180mcuD");
+        add_checked_site_pin(
+            &mut m, "u_row", "pl", "XL", "out", "u", "left_sig", "m3", &u_left,
+        );
+        add_checked_site_pin(
+            &mut m,
+            "u_row",
+            "pr",
+            "XR",
+            "out",
+            "u",
+            "right_sig",
+            "m3",
+            &u_right,
+        );
+        m.graph
+            .get_or_insert_default()
+            .nodes
+            .push(request_testing::via("vl", "m3", "m4", Some("pl"), None));
+        m.graph
+            .get_or_insert_default()
+            .nodes
+            .push(request_testing::via("vr", "m3", "m4", Some("pr"), None));
+        add_rect_pin(
+            &mut m,
+            "dst_l",
+            "left_sig",
+            "m4",
+            Rect::new(-6000, 2200, -2600, 2600),
+        );
+        add_rect_pin(
+            &mut m,
+            "dst_r",
+            "right_sig",
+            "m4",
+            Rect::new(2600, 2200, 6000, 2600),
+        );
+        m.graph
+            .get_or_insert_default()
+            .segments
+            .push(request_testing::segment(
+                "sl_up",
+                "m4",
+                "vl",
+                "dst_l",
+                Direction::UP,
+                0,
+                false,
+            ));
+        m.graph
+            .get_or_insert_default()
+            .segments
+            .push(request_testing::segment(
+                "sr_up",
+                "m4",
+                "vr",
+                "dst_r",
+                Direction::UP,
+                0,
+                false,
+            ));
+        m.graph
+            .get_or_insert_default()
+            .correspondences
+            .push(graph::Correspondence {
+                name: "u_sym".into(),
+                transform: EnumValue::from(Transform::MIRROR_X),
+                about: MessageField::some(graph::Pair {
+                    first: "pl".into(),
+                    second: "pr".into(),
+                    ..Default::default()
+                }),
+                free: vec![EnumValue::from(CorrAxis::X)],
+                pairs: vec![graph::Pair {
+                    first: "vl".into(),
+                    second: "vr".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            });
+        // Constrain `vl` to `u_left`'s left leg [-5700, -5200].
+        m.objects
+            .get_or_insert_default()
+            .objects
+            .push(request_testing::object(
+                "left_leg_l",
+                request_testing::rect(-5700, 0, -5200, 1400),
+            ));
+        m.objects
+            .get_or_insert_default()
+            .objects
+            .push(request_testing::object(
+                "target_r",
+                request_testing::rect(right_band.0, 0, right_band.1, 1400),
+            ));
+        m.graph.get_or_insert_default().withins.push(graph::Within {
+            name: "vl_on_left".into(),
+            item: "vl".into(),
+            object: "left_leg_l".into(),
+            end: EnumValue::from(WithinEnd::NEITHER),
+            points: true,
+            ..Default::default()
+        });
+        m.graph.get_or_insert_default().withins.push(graph::Within {
+            name: "vr_in_band".into(),
+            item: "vr".into(),
+            object: "target_r".into(),
+            end: EnumValue::from(WithinEnd::NEITHER),
+            points: true,
+            ..Default::default()
+        });
+        m
+    };
+
+    // Both vias constrained to their respective left ends: would yield a bogus
+    // reflection axis around -1200..-1300 nm even though the paired regions
+    // reflect only about x = 0 nm. Must be rejected!
+    let err = lower_and_replay(&build_mirror_x((2820, 3320)))
+        .expect_err("mirror_x(free=[\"x\"]) must reject shifted axis off exact site symmetry");
+    let Stopped::Failed(failure) = err;
+    assert!(
+        matches!(
+            failure.as_ref(),
+            Failure::Constraint(_) | Failure::Refused { .. }
+        ),
+        "expected Constraint/Refused failure on shifted free axis, got {failure:?}"
+    );
+
+    // Mirrored legs (left leg of left U, right leg of right U): reflects cleanly
+    // about x = 0 nm.
+    let drawn = lower_and_replay(&build_mirror_x((5200, 5700)))
+        .unwrap_or_else(|e| panic!("mirrored legs about x = 0 must succeed: {e:?}"));
+    let (lx, ly) = point_xy(&drawn, "pl");
+    let (rx, ry) = point_xy(&drawn, "pr");
+    assert_eq!(lx + rx, 0, "free mirror_x axis must be x = 0: ({lx}, {rx})");
+    assert_eq!(ly, ry, "mirror_x y coordinates must match: ({ly}, {ry})");
+
+    // Vertical mirror_y(free = ["y"]) on vertically mirrored U sites at
+    // y in [-5700, -2820] and y in [2820, 5700] (requiring y = 0 nm):
+    // constraining both vias near their respective bottom ends must fail, while
+    // mirrored bottom/top ends must succeed with ly + ry == 0.
+    let u_bot = upright_u(0, -5700, 1600, 2880, 440);
+    let u_top = inverted_u(0, 2820, 1600, 2880, 440);
+    let build_mirror_y = |top_y_band: (i64, i64)| -> lowering::Request {
+        let mut m = empty_request("gf180mcuD");
+        add_checked_site_pin(
+            &mut m, "u_row", "pb", "XB", "out", "u", "bot_sig", "m3", &u_bot,
+        );
+        add_checked_site_pin(
+            &mut m, "u_row", "pt", "XT", "out", "u", "top_sig", "m3", &u_top,
+        );
+        m.graph
+            .get_or_insert_default()
+            .nodes
+            .push(request_testing::via("vb", "m3", "m4", Some("pb"), None));
+        m.graph
+            .get_or_insert_default()
+            .nodes
+            .push(request_testing::via("vt", "m3", "m4", Some("pt"), None));
+        add_rect_pin(
+            &mut m,
+            "dst_b",
+            "bot_sig",
+            "m4",
+            Rect::new(2400, -5700, 3000, -2820),
+        );
+        add_rect_pin(
+            &mut m,
+            "dst_t",
+            "top_sig",
+            "m4",
+            Rect::new(2400, 2820, 3000, 5700),
+        );
+        m.graph
+            .get_or_insert_default()
+            .segments
+            .push(request_testing::segment(
+                "sb_r",
+                "m4",
+                "vb",
+                "dst_b",
+                Direction::RIGHT,
+                0,
+                false,
+            ));
+        m.graph
+            .get_or_insert_default()
+            .segments
+            .push(request_testing::segment(
+                "st_r",
+                "m4",
+                "vt",
+                "dst_t",
+                Direction::RIGHT,
+                0,
+                false,
+            ));
+        m.graph
+            .get_or_insert_default()
+            .correspondences
+            .push(graph::Correspondence {
+                name: "uy_sym".into(),
+                transform: EnumValue::from(Transform::MIRROR_Y),
+                about: MessageField::some(graph::Pair {
+                    first: "pb".into(),
+                    second: "pt".into(),
+                    ..Default::default()
+                }),
+                free: vec![EnumValue::from(CorrAxis::Y)],
+                pairs: vec![graph::Pair {
+                    first: "vb".into(),
+                    second: "vt".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            });
+        // Hold `vb` in [-5700, -5200] (bottom bar of `u_bot`) via an object ceiling
+        // above y = -5200, and hold `vt` in `top_y_band`.
+        m.objects
+            .get_or_insert_default()
+            .objects
+            .push(request_testing::object(
+                "bot_ceil",
+                request_testing::rect(0, -4900, 1600, -4500),
+            ));
+        m.graph
+            .get_or_insert_default()
+            .orders
+            .push(graph::SpatialOrder {
+                name: "vb_below_ceil".into(),
+                direction: EnumValue::from(graph::spatial_order::Direction::BOTTOM_TO_TOP),
+                items: vec!["vb".into(), "bot_ceil".into()],
+                layers: vec!["m4".into()],
+                ..Default::default()
+            });
+        if top_y_band.1 < 4000 {
+            m.objects
+                .get_or_insert_default()
+                .objects
+                .push(request_testing::object(
+                    "top_ceil",
+                    request_testing::rect(0, top_y_band.1 + 300, 1600, top_y_band.1 + 700),
+                ));
+            m.graph
+                .get_or_insert_default()
+                .orders
+                .push(graph::SpatialOrder {
+                    name: "vt_below_ceil".into(),
+                    direction: EnumValue::from(graph::spatial_order::Direction::BOTTOM_TO_TOP),
+                    items: vec!["vt".into(), "top_ceil".into()],
+                    layers: vec!["m4".into()],
+                    ..Default::default()
+                });
+        } else {
+            m.objects
+                .get_or_insert_default()
+                .objects
+                .push(request_testing::object(
+                    "top_floor",
+                    request_testing::rect(0, top_y_band.0 - 700, 1600, top_y_band.0 - 300),
+                ));
+            m.graph
+                .get_or_insert_default()
+                .orders
+                .push(graph::SpatialOrder {
+                    name: "vt_above_floor".into(),
+                    direction: EnumValue::from(graph::spatial_order::Direction::BOTTOM_TO_TOP),
+                    items: vec!["top_floor".into(), "vt".into()],
+                    layers: vec!["m4".into()],
+                    ..Default::default()
+                });
+        }
+        m
+    };
+
+    assert!(
+        lower_and_replay(&build_mirror_y((2820, 3400))).is_err(),
+        "mirror_y(free=[\"y\"]) must reject shifted y axis off exact site symmetry"
+    );
+    let drawn_y = lower_and_replay(&build_mirror_y((5200, 5700)))
+        .unwrap_or_else(|e| panic!("mirrored y bars about y = 0 must succeed: {e:?}"));
+    let (bx, by) = point_xy(&drawn_y, "pb");
+    let (tx, ty) = point_xy(&drawn_y, "pt");
+    assert_eq!(bx, tx, "mirror_y x coordinates must match: ({bx}, {tx})");
+    assert_eq!(by + ty, 0, "free mirror_y axis must be y = 0: ({by}, {ty})");
+}
+
+#[test]
+fn nonrectangular_access_landing_supports_l_and_u_sites_both_pdks() {
+    for pdk in PDKS {
+        // 1. Downward access() on an L-shaped m3 site with foreign m3 metal
+        //    sitting inside the upper-right cavity (above the horizontal arm,
+        //    right of the vertical leg).
+        let l_site =
+            ExactRegion::from_rects([Rect::new(0, 0, 440, 2200), Rect::new(0, 0, 2200, 440)])
+                .expect("L-shape");
+        let cavity_metal = Rect::new(900, 900, 1400, 2200);
+
+        for (label, dst_rect) in [
+            (
+                "L-shape downward access to lower destination",
+                Rect::new(2800, -1400, 3400, -800),
+            ),
+            (
+                "L-shape downward access forced onto upper vertical leg",
+                Rect::new(2800, 1000, 3400, 1600),
+            ),
+        ] {
+            let mut m = empty_request(pdk);
+            add_checked_site_pin(
+                &mut m, "l_row", "p_l", "XL", "y", "l_site", "sig", "m3", &l_site,
+            );
+            add_drawn(&mut m, "m3", "other", cavity_metal);
+            m.graph
+                .get_or_insert_default()
+                .nodes
+                .push(request_testing::via("acc_v", "m3", "m4", None, None));
+            m.graph
+                .get_or_insert_default()
+                .segments
+                .push(request_testing::segment(
+                    "acc_esc",
+                    "m3",
+                    "p_l",
+                    "acc_v",
+                    Direction::DOWN,
+                    0,
+                    false,
+                ));
+            m.graph
+                .get_or_insert_default()
+                .accesses
+                .push(graph::NativeAccess {
+                    name: "acc_l".into(),
+                    pin: "p_l".into(),
+                    landing: "acc_v".into(),
+                    side: EnumValue::from(AccessSide::DOWN),
+                    ..Default::default()
+                });
+            add_rect_pin(&mut m, "dst", "sig", "m4", dst_rect);
+            m.graph
+                .get_or_insert_default()
+                .segments
+                .push(request_testing::segment(
+                    "s_out",
+                    "m4",
+                    "acc_v",
+                    "dst",
+                    Direction::RIGHT,
+                    0,
+                    false,
+                ));
+
+            let drawn = lower_and_replay(&m)
+                .unwrap_or_else(|e| panic!("{pdk}/{label}: access() must succeed: {e:?}"));
+            let (px, py) = point_xy(&drawn, "p_l");
+            assert!(
+                l_site.contains_point(px, py),
+                "{pdk}/{label}: access pin ({px}, {py}) exited exact L-shape"
+            );
+            assert!(
+                drawn.shapes.iter().any(|(_, s)| s.layer == "via3"),
+                "{pdk}/{label}: expected via3 cuts at access landing"
+            );
+            for (_, s) in &drawn.shapes {
+                if s.layer == "m3" {
+                    assert!(
+                        !s.rect.overlaps(&cavity_metal),
+                        "{pdk}/{label}: drawn m3 {s:?} overlapped cavity foreign metal"
+                    );
+                }
+            }
+        }
+
+        // 2. Upward access() on an inverted-U m3 site with foreign m3 metal in
+        //    the lower cavity.
+        let u_site = inverted_u(0, 0, 2200, 1600, 440);
+        let u_cavity_metal = Rect::new(800, 0, 1400, 700);
+        let mut m_u = empty_request(pdk);
+        add_checked_site_pin(
+            &mut m_u, "u_row", "p_u", "XU", "a", "u_site", "sig", "m3", &u_site,
+        );
+        add_drawn(&mut m_u, "m3", "other", u_cavity_metal);
+        m_u.graph
+            .get_or_insert_default()
+            .nodes
+            .push(request_testing::via("acc_vu", "m3", "m4", None, None));
+        m_u.graph
+            .get_or_insert_default()
+            .segments
+            .push(request_testing::segment(
+                "acc_escu",
+                "m3",
+                "p_u",
+                "acc_vu",
+                Direction::UP,
+                0,
+                false,
+            ));
+        m_u.graph
+            .get_or_insert_default()
+            .accesses
+            .push(graph::NativeAccess {
+                name: "acc_u".into(),
+                pin: "p_u".into(),
+                landing: "acc_vu".into(),
+                side: EnumValue::from(AccessSide::UP),
+                ..Default::default()
+            });
+        add_rect_pin(
+            &mut m_u,
+            "dst_u",
+            "sig",
+            "m4",
+            Rect::new(2800, 2200, 3400, 2800),
+        );
+        m_u.graph
+            .get_or_insert_default()
+            .segments
+            .push(request_testing::segment(
+                "s_u",
+                "m4",
+                "acc_vu",
+                "dst_u",
+                Direction::RIGHT,
+                0,
+                false,
+            ));
+        let drawn_u = lower_and_replay(&m_u)
+            .unwrap_or_else(|e| panic!("{pdk}: upward access() on inverted-U must succeed: {e:?}"));
+        let (ux, uy) = point_xy(&drawn_u, "p_u");
+        assert!(
+            u_site.contains_point(ux, uy),
+            "{pdk}: upward access pin ({ux}, {uy}) exited exact inverted-U"
+        );
+
+        // 3. Removing one arm's backing metal must still refuse the access as
+        //    uncovered by existing same-net metal.
+        let mut m_missing = empty_request(pdk);
+        add_checked_site_pin(
+            &mut m_missing,
+            "l_row",
+            "p_l",
+            "XL",
+            "y",
+            "l_site",
+            "sig",
+            "m3",
+            &l_site,
+        );
+        // Drop the last drawn rectangle of the L-shape so union coverage fails.
+        m_missing.placed.get_or_insert_default().shapes.pop();
+        m_missing
+            .graph
+            .get_or_insert_default()
+            .nodes
+            .push(request_testing::via("acc_v", "m3", "m4", None, None));
+        m_missing
+            .graph
+            .get_or_insert_default()
+            .segments
+            .push(request_testing::segment(
+                "acc_esc",
+                "m3",
+                "p_l",
+                "acc_v",
+                Direction::DOWN,
+                0,
+                false,
+            ));
+        m_missing
+            .graph
+            .get_or_insert_default()
+            .accesses
+            .push(graph::NativeAccess {
+                name: "acc_l".into(),
+                pin: "p_l".into(),
+                landing: "acc_v".into(),
+                side: EnumValue::from(AccessSide::DOWN),
+                ..Default::default()
+            });
+        add_rect_pin(
+            &mut m_missing,
+            "dst",
+            "sig",
+            "m4",
+            Rect::new(2800, -1400, 3400, -800),
+        );
+        m_missing
+            .graph
+            .get_or_insert_default()
+            .segments
+            .push(request_testing::segment(
+                "s_out",
+                "m4",
+                "acc_v",
+                "dst",
+                Direction::RIGHT,
+                0,
+                false,
+            ));
+        let err = lower_and_replay(&m_missing)
+            .expect_err("incomplete metal coverage under nonrectangular site must be refused");
+        let Stopped::Failed(failure) = err;
+        let Failure::Refused { text, .. } = failure.as_ref() else {
+            panic!("{pdk}: expected Failure::Refused for uncovered site, got {failure:?}");
+        };
+        assert!(
+            text.contains("native access window is not covered by existing same-net metal"),
+            "{pdk}: unexpected refusal text: {text}"
+        );
+    }
+}
+
+#[test]
+fn dotted_names_generate_distinct_nonrectangular_site_choice_binaries() {
+    for pdk in PDKS {
+        // Two independent nonrectangular U-shaped sites and two distinct landings
+        // `(p, a.v)` and `(p.a, v)` whose naive `.`-concatenation would both be
+        // `site_pad.p.a.v`. Constrain `(p, a.v)` to its left leg and `(p.a, v)`
+        // to its rightmost leg so aliasing their site-choice binaries would force
+        // the two landings onto the same rectangle index and fail.
+        let u1 = inverted_u(0, 0, 2200, 1600, 440);
+        let u2 = inverted_u(3200, 0, 2200, 1600, 440);
+
+        let mut m = empty_request(pdk);
+        add_checked_site_pin(&mut m, "u_row", "p", "X1", "out", "u1", "sig1", "m3", &u1);
+        add_checked_site_pin(&mut m, "u_row", "p.a", "X2", "out", "u2", "sig2", "m3", &u2);
+        m.graph
+            .get_or_insert_default()
+            .nodes
+            .push(request_testing::via("a.v", "m3", "m4", Some("p"), None));
+        m.graph
+            .get_or_insert_default()
+            .nodes
+            .push(request_testing::via("v", "m3", "m4", Some("p.a"), None));
+        add_rect_pin(
+            &mut m,
+            "dst1",
+            "sig1",
+            "m4",
+            Rect::new(-1200, 200, -600, 800),
+        );
+        add_rect_pin(
+            &mut m,
+            "dst2",
+            "sig2",
+            "m4",
+            Rect::new(6000, 200, 6600, 800),
+        );
+        m.graph
+            .get_or_insert_default()
+            .segments
+            .push(request_testing::segment(
+                "s1",
+                "m4",
+                "a.v",
+                "dst1",
+                Direction::LEFT,
+                0,
+                false,
+            ));
+        m.graph
+            .get_or_insert_default()
+            .segments
+            .push(request_testing::segment(
+                "s2",
+                "m4",
+                "v",
+                "dst2",
+                Direction::RIGHT,
+                0,
+                false,
+            ));
+        // Pin `(p, a.v)` into `u1`'s left leg [0, 440] and `(p.a, v)` into
+        // `u2`'s rightmost leg [4960, 5400].
+        m.objects
+            .get_or_insert_default()
+            .objects
+            .push(request_testing::object(
+                "u1_left",
+                request_testing::rect(0, 0, 440, 1000),
+            ));
+        m.objects
+            .get_or_insert_default()
+            .objects
+            .push(request_testing::object(
+                "u2_right",
+                request_testing::rect(4960, 0, 5400, 1000),
+            ));
+        m.graph.get_or_insert_default().withins.push(graph::Within {
+            name: "w_left".into(),
+            item: "a.v".into(),
+            object: "u1_left".into(),
+            end: EnumValue::from(WithinEnd::NEITHER),
+            points: true,
+            ..Default::default()
+        });
+        m.graph.get_or_insert_default().withins.push(graph::Within {
+            name: "w_right".into(),
+            item: "v".into(),
+            object: "u2_right".into(),
+            end: EnumValue::from(WithinEnd::NEITHER),
+            points: true,
+            ..Default::default()
+        });
+
+        let drawn = lower_and_replay(&m).unwrap_or_else(|e| {
+            panic!("{pdk}: dotted names (p, a.v) and (p.a, v) must solve independently: {e:?}")
+        });
+        let (x1, y1) = point_xy(&drawn, "p");
+        let (x2, y2) = point_xy(&drawn, "p.a");
+        assert!(
+            (0..=440).contains(&x1) && u1.contains_point(x1, y1),
+            "{pdk}: (p, a.v) at ({x1}, {y1}) must sit in u1's left leg"
+        );
+        assert!(
+            (4960..=5400).contains(&x2) && u2.contains_point(x2, y2),
+            "{pdk}: (p.a, v) at ({x2}, {y2}) must sit in u2's rightmost leg"
+        );
+    }
 }
