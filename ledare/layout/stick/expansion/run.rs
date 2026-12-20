@@ -2700,18 +2700,17 @@ impl<'a> Expander<'a> {
         if t.of.half.is_some() || !halves {
             return vec![(t.of.band, t.of)];
         }
-        let (kinds, _) = super::kinds(def, &t.net, t.gate);
         let name = variant.thing(t.of.band).label.clone().unwrap_or_default();
         let Some(row) = self.placed.row(&name) else {
             return Vec::new();
         };
+        let axis = self.placed.axis(row);
+        let w = window(t.contact);
         [Half::Left, Half::Right]
             .into_iter()
-            .filter(|&half| {
-                self.placed
-                    .select(row, kinds, &t.net, Some(half), None)
-                    .iter()
-                    .any(|c| c.name == t.contact.name)
+            .filter(|&half| match half {
+                Half::Left => w.x0 <= axis,
+                Half::Right => w.x1 >= axis,
             })
             .map(|half| {
                 (

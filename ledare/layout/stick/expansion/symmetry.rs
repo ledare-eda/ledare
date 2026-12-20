@@ -112,6 +112,15 @@ pub(super) struct Landed {
     pub site: Option<SiteEnd>,
 }
 
+/// Failure when resolving an explicit `half_turn(about = ...)` contact set.
+enum AboutContactsError {
+    /// An `inner`/`outer` part asked for more contacts than placed.
+    Part(Part, usize),
+    /// A pin or site filter (`only`/`without`/`only_sites`/`without_sites`)
+    /// named an unknown or invalid target.
+    Filter(String),
+}
+
 /// Decodes a placed contact's canonical site region when present and nonempty.
 fn contact_region(contact: &Contact) -> Option<physical_interface::Region> {
     contact
@@ -1893,8 +1902,8 @@ impl Expander<'_> {
         }
         for candidate in &s.judged.centres {
             let (a, b) = (
-                self.contacts_of(&candidate.a),
-                self.contacts_of(&candidate.b),
+                self.centre_contacts_of(&candidate.a),
+                self.centre_contacts_of(&candidate.b),
             );
             let mirror = Mirror {
                 kind: s.kind,
@@ -2250,29 +2259,36 @@ impl Expander<'_> {
         None
     }
 
-    /// Whether each part that a written `about` takes of its sets takes no
-    /// more contacts than it is given as the rows are placed: refused at
-    /// the part otherwise.
+    /// Whether each part or site filter that a written `about` takes of its
+    /// sets is valid and takes no more contacts than it is given as the rows
+    /// are placed: refused at the part or set otherwise.
     fn about_parts(&mut self, s: &Symmetry) -> bool {
         let (Some((x, y)), Some(centre)) = (&s.about, s.judged.centres.first()) else {
             return true;
         };
         let mut taken = true;
         for (set, written) in [(&centre.a, x), (&centre.b, y)] {
-            let Err((part, given)) = self.about_contacts(set, written).map(|_| ()) else {
-                continue;
-            };
-            let words = self.set_words(&set.of, "contacts", &set.net, written.pins.as_ref());
-            self.fail(
-                part.range,
-                format!(
-                    "`{}` takes {} of {words}, of which it is given {given} as the rows are \
-                     placed",
-                    part.end.word(),
-                    part.words()
-                ),
-            );
-            taken = false;
+            match self.about_contacts(set, written) {
+                Ok(_) => {}
+                Err(AboutContactsError::Part(part, given)) => {
+                    let words =
+                        self.set_words(&set.of, "contacts", &set.net, written.pins.as_ref());
+                    self.fail(
+                        part.range,
+                        format!(
+                            "`{}` takes {} of {words}, of which it is given {given} as the rows \
+                             are placed",
+                            part.end.word(),
+                            part.words()
+                        ),
+                    );
+                    taken = false;
+                }
+                Err(AboutContactsError::Filter(message)) => {
+                    self.fail(written.range, message);
+                    taken = false;
+                }
+            }
         }
         taken
     }
@@ -2288,19 +2304,34 @@ impl Expander<'_> {
     }
 
     /// The contacts of `set`, which `about` names as `written`, as placed,
-    /// left to right: of its part where `written` names one; or the first
-    /// part that takes more than it is given, with how many it is given.
+    /// left to right: evaluated with the checked pin/site filter machinery and
+    /// any written `inner`/`outer` parts.
     fn about_contacts(
         &self,
         set: &Set,
         written: &stick_frontend::variant::ContactSet,
-    ) -> Result<Vec<&Contact>, (Part, usize)> {
-        let mut members = self.contacts_of(set);
-        if let Some(filter) = &written.pins {
-            members.retain(|c| filter.matches(&c.device, &c.terminal));
-        }
+    ) -> Result<Vec<&Contact>, AboutContactsError> {
+        let band = self.lines.band(set.of.band);
+        let (kinds, _) = super::kinds(&self.variant.thing(band).def, &set.net, set.gate);
+        let name = self.variant.thing(band).label.clone().unwrap_or_default();
+        let Some(row) = self.placed.row(&name) else {
+            return Ok(Vec::new());
+        };
+        let is_device_row = !matches!(self.variant.thing(band).def, Def::Cells(_));
+        let members = self
+            .placed
+            .select_checked(
+                row,
+                kinds,
+                &set.net,
+                set.of.half,
+                written.pins.as_ref(),
+                is_device_row,
+            )
+            .map_err(AboutContactsError::Filter)?;
         match set.of.half.filter(|_| !written.parts.is_empty()) {
-            Some(half) => contacts::part(&members, half, &written.parts),
+            Some(half) => contacts::part(&members, half, &written.parts)
+                .map_err(|(part, given)| AboutContactsError::Part(part, given)),
             None => Ok(members),
         }
     }
@@ -2451,6 +2482,47 @@ impl Expander<'_> {
             Some(row) => self.placed.select(row, kinds, &set.net, set.of.half, None),
             None => Vec::new(),
         }
+    }
+
+    /// Candidate contacts of `set` for automatic symmetry centre discovery:
+    /// default contacts first, followed by any optional site contacts on the
+    /// same row, half, kind, and net that are already graph pins.
+    fn centre_contacts_of(&self, set: &Set) -> Vec<&Contact> {
+        let mut out = self.contacts_of(set);
+        let band = self.lines.band(set.of.band);
+        let (kinds, _) = super::kinds(&self.variant.thing(band).def, &set.net, set.gate);
+        let name = self.variant.thing(band).label.clone().unwrap_or_default();
+        let Some(row) = self.placed.row(&name) else {
+            return out;
+        };
+        let axis = self.placed.axis(row);
+        let mut seen: BTreeSet<&str> = out.iter().map(|c| c.name.as_str()).collect();
+        let mut extras: Vec<&Contact> = row
+            .contacts
+            .iter()
+            .filter(|c| {
+                c.optional_site
+                    && self.pin_nodes.contains_key(&c.name)
+                    && c.kind.as_known().is_some_and(|k| kinds.contains(&k))
+                    && contacts::net_of(c) == set.net
+                    && match set.of.half {
+                        None => true,
+                        Some(Half::Left) => window(c).x0 <= axis,
+                        Some(Half::Right) => window(c).x1 >= axis,
+                    }
+                    && !seen.contains(c.name.as_str())
+            })
+            .collect();
+        extras.sort_by_key(|c| {
+            let w = window(c);
+            w.x0 + w.x1
+        });
+        for c in extras {
+            if seen.insert(c.name.as_str()) {
+                out.push(c);
+            }
+        }
+        out
     }
 
     /// The gaps that the symmetry statements keep each other's images, each

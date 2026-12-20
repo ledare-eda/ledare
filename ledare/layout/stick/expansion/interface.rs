@@ -15,7 +15,7 @@ use expansion_rust_proto::ledare::stick::{
     AuthoredSiteKeys, PassedPin, authored_access_leaf, authored_connect, authored_line,
     authored_line_source,
 };
-use graph_rust_proto::ledare::routing::segment;
+use graph_rust_proto::ledare::routing::{node, segment};
 use lowering_rust_proto::ledare::lowering::{
     BoundLine, LineAxis, LineMidpoint, LineTerm, MirrorAxis, MirrorSource, PassiveRowPair,
     PlacedLine, bound_line, line_term, mirror_source,
@@ -23,9 +23,9 @@ use lowering_rust_proto::ledare::lowering::{
 use physical_interface_rust_proto::ledare::Axis;
 use placed_rust_proto::ledare::rows::{Contact, Row, Rows};
 use stick_frontend::variant::{
-    AccessExpr, ConnectDecl, ConnectKind, ContactSet, Def, Edge, GuaranteeKind, Id, Item, Join,
-    JoinEndpoint, LandmarkDecl, LandmarkTarget, LineAtSpec, LineCoord, LineExpr, MidlineSource,
-    PinEntry, PortBody, PortDecl, RailJoin, StatementKind, StrapJoin, SymmetryKind,
+    AccessExpr, ConnectDecl, ConnectKind, Def, Edge, GuaranteeKind, Id, Item, JoinEndpoint,
+    LandmarkDecl, LandmarkTarget, LineAtSpec, LineCoord, LineExpr, MidlineSource, PinEntry,
+    PortBody, PortDecl, StatementKind, StrapJoin, SymmetryKind,
 };
 use stick_frontend::{Facts, Span};
 
@@ -3007,13 +3007,14 @@ fn rows_strap_chains<'b>(
 }
 
 impl Expander<'_> {
-    /// Verifies shield grounding using exact post-placement contacts so
-    /// position-dependent `inner`/`outer` part selectors and pin/site filters
+    /// Verifies shield grounding over the actual expanded routing graph so
+    /// position-dependent `inner`/`outer` part selectors, pin/site filters,
+    /// independent vertical strap arms, and partial `between_joins` exports
     /// cannot falsely ground an unconnected shield conductor.
     pub(super) fn check_shield_grounding(&mut self, facts: &Facts, passed: &[PassedPin]) {
         #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
         enum GroundNode {
-            Thing(Id),
+            GraphNode(String),
             Contact(String),
         }
 
@@ -3029,144 +3030,142 @@ impl Expander<'_> {
         if shields.is_empty() {
             return;
         }
+
+        let mut base_edges: BTreeMap<GroundNode, BTreeSet<GroundNode>> = BTreeMap::new();
+        let add_edge = |edges: &mut BTreeMap<GroundNode, BTreeSet<GroundNode>>,
+                        a: GroundNode,
+                        b: GroundNode| {
+            edges.entry(a.clone()).or_default().insert(b.clone());
+            edges.entry(b).or_default().insert(a);
+        };
+        let mut seg_endpoints: BTreeMap<&str, (&str, &str)> = BTreeMap::new();
+        for seg in &self.graph.segments {
+            seg_endpoints.insert(seg.name.as_str(), (seg.start.as_str(), seg.end.as_str()));
+            add_edge(
+                &mut base_edges,
+                GroundNode::GraphNode(seg.start.clone()),
+                GroundNode::GraphNode(seg.end.clone()),
+            );
+        }
+        let mut graph_nodes: BTreeSet<&str> = BTreeSet::new();
+        for n in &self.graph.nodes {
+            match &n.kind {
+                Some(node::Kind::Pin(p)) => {
+                    graph_nodes.insert(p.name.as_str());
+                    if !p.source.is_empty() {
+                        add_edge(
+                            &mut base_edges,
+                            GroundNode::GraphNode(p.name.clone()),
+                            GroundNode::Contact(p.source.clone()),
+                        );
+                    }
+                }
+                Some(node::Kind::Via(v)) => {
+                    graph_nodes.insert(v.name.as_str());
+                    if let Some(at) = v.at.as_deref().filter(|s| !s.is_empty()) {
+                        add_edge(
+                            &mut base_edges,
+                            GroundNode::GraphNode(v.name.clone()),
+                            GroundNode::GraphNode(at.to_string()),
+                        );
+                    }
+                    if let Some(on) = v.on.as_option() {
+                        if !on.first.is_empty() {
+                            add_edge(
+                                &mut base_edges,
+                                GroundNode::GraphNode(v.name.clone()),
+                                GroundNode::GraphNode(on.first.clone()),
+                            );
+                        }
+                        if !on.second.is_empty() {
+                            add_edge(
+                                &mut base_edges,
+                                GroundNode::GraphNode(v.name.clone()),
+                                GroundNode::GraphNode(on.second.clone()),
+                            );
+                        }
+                    }
+                }
+                Some(node::Kind::Junction(j)) => {
+                    graph_nodes.insert(j.name.as_str());
+                }
+                Some(node::Kind::Boundary(b)) => {
+                    graph_nodes.insert(b.name.as_str());
+                }
+                None => {}
+            }
+        }
+        for opp in &self.opposing {
+            let upper = GroundNode::Contact(opp.upper.pin.clone());
+            let lower = GroundNode::Contact(opp.lower.pin.clone());
+            add_edge(&mut base_edges, upper.clone(), lower);
+            if let Some((left, right)) = &opp.track {
+                add_edge(
+                    &mut base_edges,
+                    upper.clone(),
+                    GroundNode::GraphNode(left.clone()),
+                );
+                add_edge(&mut base_edges, upper, GroundNode::GraphNode(right.clone()));
+            }
+        }
+        for step in &self.stepped {
+            let pin = GroundNode::Contact(step.pin.clone());
+            add_edge(
+                &mut base_edges,
+                pin.clone(),
+                GroundNode::GraphNode(step.track.0.clone()),
+            );
+            add_edge(
+                &mut base_edges,
+                pin,
+                GroundNode::GraphNode(step.track.1.clone()),
+            );
+        }
+
         let v = self.variant;
+        let mut failures: Vec<(Span, String)> = Vec::new();
         for (net, by, range) in shields {
             let guards = stick_frontend::shield_guards(v, facts, &net, &by);
             if guards.is_empty() {
                 continue;
             }
-            let mut edges: BTreeMap<GroundNode, BTreeSet<GroundNode>> = BTreeMap::new();
-            let mut link = |a: GroundNode, b: GroundNode| {
-                edges.entry(a.clone()).or_default().insert(b.clone());
-                edges.entry(b).or_default().insert(a);
-            };
             let mut roots: BTreeSet<GroundNode> = BTreeSet::new();
+            let insert_target = |roots: &mut BTreeSet<GroundNode>, target: &str| {
+                if let Some(&(start, end)) = seg_endpoints.get(target) {
+                    roots.insert(GroundNode::GraphNode(start.to_string()));
+                    roots.insert(GroundNode::GraphNode(end.to_string()));
+                } else if graph_nodes.contains(target) {
+                    roots.insert(GroundNode::GraphNode(target.to_string()));
+                }
+            };
 
             for (index, thing) in v.things.iter().enumerate() {
                 let id = Id(index as u32);
-                let node = GroundNode::Thing(id);
-                match &thing.def {
-                    Def::Wire(wire) if wire.net == by => {
-                        if wire.pin.is_some() || v.is_interface_exported(id) {
-                            roots.insert(node.clone());
+                if let Def::Rail(rail) = &thing.def
+                    && rail.net == by
+                {
+                    if let Some(rail_made) = self.rails_made.get(&id) {
+                        roots.insert(GroundNode::Contact(rail_made.source_contact.clone()));
+                        for pin in &rail_made.pins {
+                            roots.insert(GroundNode::GraphNode(pin.clone()));
                         }
-                        for join in wire.joins.iter().flat_map(Item::joins) {
-                            match join {
-                                Join::Via(via) => {
-                                    link(node.clone(), GroundNode::Thing(v.via(*via).column));
-                                }
-                                Join::Contacts(c) => {
-                                    let cs = ContactSet {
-                                        of: c.of,
-                                        net: c.net.clone(),
-                                        parts: c.parts.clone(),
-                                        pins: c.pins.clone(),
-                                        range: c.range,
-                                    };
-                                    for contact in self.resolve_contact_set_readonly(&cs) {
-                                        link(
-                                            node.clone(),
-                                            GroundNode::Contact(contact.name.clone()),
-                                        );
-                                    }
-                                }
-                                Join::Gate(g) => {
-                                    for contact in
-                                        self.resolve_gate_readonly(g.of, &g.net, &g.parts)
-                                    {
-                                        link(
-                                            node.clone(),
-                                            GroundNode::Contact(contact.name.clone()),
-                                        );
-                                    }
-                                }
-                                Join::End(_) => {}
-                            }
+                        for end in rail_made.ends.values() {
+                            roots.insert(GroundNode::GraphNode(end.clone()));
                         }
-                    }
-                    Def::Rail(rail) if rail.net == by => {
-                        roots.insert(node.clone());
-                        for join in &rail.joins {
-                            match join {
-                                RailJoin::Via(via) => {
-                                    link(node.clone(), GroundNode::Thing(v.via(*via).column));
-                                }
-                                RailJoin::Contacts(c) => {
-                                    let cs = ContactSet {
-                                        of: c.of,
-                                        net: c.net.clone(),
-                                        parts: c.parts.clone(),
-                                        pins: c.pins.clone(),
-                                        range: c.range,
-                                    };
-                                    for contact in self.resolve_contact_set_readonly(&cs) {
-                                        link(
-                                            node.clone(),
-                                            GroundNode::Contact(contact.name.clone()),
-                                        );
-                                    }
-                                }
-                                RailJoin::Gate(g) => {
-                                    for contact in
-                                        self.resolve_gate_readonly(g.of, &g.net, &g.parts)
-                                    {
-                                        link(
-                                            node.clone(),
-                                            GroundNode::Contact(contact.name.clone()),
-                                        );
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Def::Column(column)
-                        if column.net == by
-                            && (column.pin.is_some() || v.is_interface_exported(id)) =>
+                    } else if let Some(rc) = self
+                        .placed
+                        .row(&self.label(self.lines.band(id)))
+                        .and_then(|r| r.rail.as_option())
                     {
-                        roots.insert(node);
+                        roots.insert(GroundNode::Contact(rc.name.clone()));
                     }
-                    _ => {}
                 }
             }
 
-            for strap in v
-                .frames
-                .iter()
-                .flat_map(|&f| v.frame(f).straps.iter())
-                .chain(&v.straps)
-            {
-                if strap.net != by {
-                    continue;
-                }
-                let mut nodes: Vec<GroundNode> = Vec::new();
-                for join in strap.joins.iter().flat_map(Item::joins) {
-                    match join {
-                        StrapJoin::Rail(l) => nodes.push(GroundNode::Thing(l.rail)),
-                        StrapJoin::Via(via) => nodes.push(GroundNode::Thing(v.via(*via).column)),
-                        StrapJoin::Contacts(c) => {
-                            let cs = ContactSet {
-                                of: c.of,
-                                net: c.net.clone(),
-                                parts: c.parts.clone(),
-                                pins: c.pins.clone(),
-                                range: c.range,
-                            };
-                            for contact in self.resolve_contact_set_readonly(&cs) {
-                                nodes.push(GroundNode::Contact(contact.name.clone()));
-                            }
-                        }
-                        StrapJoin::Gate(g) => {
-                            for contact in self.resolve_gate_readonly(g.of, &g.net, &g.parts) {
-                                nodes.push(GroundNode::Contact(contact.name.clone()));
-                            }
-                        }
-                    }
-                }
-                for pair in nodes.windows(2) {
-                    link(pair[0].clone(), pair[1].clone());
-                }
-                if strap.pin.is_some() || v.is_interface_strap_exported(strap) {
-                    roots.extend(nodes);
+            for export in self.graph.exports.iter().filter(|e| e.net == by) {
+                insert_target(&mut roots, &export.segment);
+                for part in &export.parts {
+                    insert_target(&mut roots, part);
                 }
             }
 
@@ -3179,8 +3178,29 @@ impl Expander<'_> {
                 for port in authored.ports.iter().filter(|p| p.name == by) {
                     for site in &port.sites {
                         for leaf in &site.leaves {
-                            if let Some(authored_access_leaf::Kind::ChildSite(cs)) = &leaf.kind {
-                                roots.insert(GroundNode::Contact(cs.contact.clone()));
+                            match &leaf.kind {
+                                Some(authored_access_leaf::Kind::ChildSite(cs)) => {
+                                    roots.insert(GroundNode::Contact(cs.contact.clone()));
+                                }
+                                Some(authored_access_leaf::Kind::Rail(r)) => {
+                                    if let Some(rc) =
+                                        self.placed.row(&r.row).and_then(|row| row.rail.as_option())
+                                    {
+                                        roots.insert(GroundNode::Contact(rc.name.clone()));
+                                    }
+                                    for seg in &r.extra_segments {
+                                        insert_target(&mut roots, seg);
+                                    }
+                                }
+                                Some(authored_access_leaf::Kind::Segments(s)) => {
+                                    for seg in &s.segments {
+                                        insert_target(&mut roots, seg);
+                                    }
+                                }
+                                Some(authored_access_leaf::Kind::PinNode(node)) => {
+                                    insert_target(&mut roots, node);
+                                }
+                                None => {}
                             }
                         }
                     }
@@ -3190,24 +3210,39 @@ impl Expander<'_> {
             let mut reached = roots.clone();
             let mut stack: Vec<GroundNode> = roots.into_iter().collect();
             while let Some(node) = stack.pop() {
-                for next in edges.get(&node).into_iter().flatten() {
+                for next in base_edges.get(&node).into_iter().flatten() {
                     if reached.insert(next.clone()) {
                         stack.push(next.clone());
                     }
                 }
             }
-            let grounded: BTreeSet<Id> = reached
-                .into_iter()
-                .filter_map(|n| match n {
-                    GroundNode::Thing(id) => Some(id),
-                    GroundNode::Contact(_) => None,
-                })
-                .collect();
+
+            let thing_grounded = |id: Id| -> bool {
+                match &v.thing(id).def {
+                    Def::Rail(_) => true,
+                    Def::Column(_) => {
+                        self.columns_made.get(&id).is_some_and(|col| {
+                            col.chain
+                                .iter()
+                                .any(|(n, _)| reached.contains(&GroundNode::GraphNode(n.clone())))
+                        }) || self.stations.iter().any(|((col, _), s)| {
+                            *col == id && reached.contains(&GroundNode::GraphNode(s.name.clone()))
+                        })
+                    }
+                    Def::Wire(_) => self.wires_made.get(&id).is_some_and(|made| {
+                        made.stops
+                            .iter()
+                            .chain(&made.metal)
+                            .any(|n| reached.contains(&GroundNode::GraphNode(n.clone())))
+                    }),
+                    _ => false,
+                }
+            };
 
             let mut reported: BTreeSet<(Id, &'static str)> = BTreeSet::new();
             for guard in guards {
-                if !grounded.contains(&guard.thing) && reported.insert((guard.column, guard.side)) {
-                    self.fail(
+                if !thing_grounded(guard.thing) && reported.insert((guard.column, guard.side)) {
+                    failures.push((
                         range,
                         format!(
                             "{by:?} doesn't shield {}: {} at its {} at {} joins no rail of \
@@ -3217,9 +3252,12 @@ impl Expander<'_> {
                             guard.side,
                             guard.line
                         ),
-                    );
+                    ));
                 }
             }
+        }
+        for (range, msg) in failures {
+            self.fail(range, msg);
         }
     }
 }

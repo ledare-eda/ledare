@@ -1072,9 +1072,22 @@ impl<'a> Expander<'a> {
         match &contacts.pins {
             None => base,
             Some(filter) => {
-                let pins: Vec<String> =
-                    filter.sorted_pins().into_iter().map(|p| p.name()).collect();
-                format!("{base}.{}.{}", filter.kind.word(), pins.join(","))
+                let items: Vec<String> = if filter.kind.is_site_list() {
+                    let mut sites: Vec<&str> =
+                        filter.sites.iter().map(|s| s.value.as_str()).collect();
+                    sites.sort_unstable();
+                    sites.into_iter().map(str::to_string).collect()
+                } else {
+                    filter
+                        .sorted_pins()
+                        .into_iter()
+                        .map(|p| match &p.site {
+                            None => p.name(),
+                            Some(site) => format!("{}.{}", p.name(), site.value),
+                        })
+                        .collect()
+                };
+                format!("{base}.{}.{}", filter.kind.word(), items.join(","))
             }
         }
     }
@@ -1420,27 +1433,6 @@ impl<'a> Expander<'a> {
         };
         match set.of.half.filter(|_| !set.parts.is_empty()) {
             Some(half) => contacts::part(&members, half, &set.parts).unwrap_or_default(),
-            None => members,
-        }
-    }
-
-    /// Resolves a `gate(of, net)` join's placed contacts (respecting half and
-    /// `inner`/`outer` parts) without emitting diagnostics.
-    pub(super) fn resolve_gate_readonly(
-        &self,
-        of: Of,
-        net: &str,
-        parts: &[Part],
-    ) -> Vec<&'a Contact> {
-        let band = self.lines.band(of.band);
-        let (kinds, _) = kinds(&self.variant.thing(band).def, net, true);
-        let name = self.variant.thing(band).label.clone().unwrap_or_default();
-        let Some(row) = self.placed.row(&name) else {
-            return Vec::new();
-        };
-        let members = self.placed.select(row, kinds, net, of.half, None);
-        match of.half.filter(|_| !parts.is_empty()) {
-            Some(half) => contacts::part(&members, half, parts).unwrap_or_default(),
             None => members,
         }
     }
