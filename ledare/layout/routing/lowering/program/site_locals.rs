@@ -650,6 +650,7 @@ fn diff_key(d: &Wide) -> DiffKey {
 /// variables, its differences by their two variables, its rows as they
 /// stand, its wire length's and extent's terms, its ties, its shapes, and
 /// its base `OptionRows`.
+#[cfg_attr(test, derive(Default))]
 pub struct Uncond {
     pub variables: BTreeSet<String>,
     pub edges: HashMap<(String, String), i64>,
@@ -1235,6 +1236,7 @@ pub(crate) fn local<S: Solver + Clone>(
             joined: &read.joined,
             object_joints: &asm.object_joints,
             explain: None,
+            keep_open: None,
         };
         match offered_pairs(&mut asm.constraints, &opening, &owned_open) {
             Ok(found) => found,

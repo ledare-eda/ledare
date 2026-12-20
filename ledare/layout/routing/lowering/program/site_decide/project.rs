@@ -594,3 +594,7 @@ pub(super) fn project_solution<S: Solver + Clone>(
         stated: projected.stated,
     })
 }
+
+#[cfg(test)]
+#[path = "project_tests.rs"]
+mod tests;

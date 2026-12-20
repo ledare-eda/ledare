@@ -922,11 +922,12 @@ fn open_orders<S: Solver + Clone>(
         &with_bounds,
         big,
         choose,
+        None,
         explain,
     )
 }
 
-#[allow(clippy::type_complexity)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn open_orders_with<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     forced: &[SpatialOrder],
@@ -934,6 +935,7 @@ fn open_orders_with<S: Solver + Clone>(
     differences: &dyn Fn(&SpatialOrder, bool) -> Result<(Vec<Wide>, Vec<OrderBound>), Error>,
     big: i128,
     choose: bool,
+    keep_open: Option<&BTreeSet<String>>,
     explain: &dyn Fn(&[SpatialOrder]) -> bool,
 ) -> Result<Completed, Error> {
     let grid = i128::from(constraints.grid);
@@ -978,6 +980,10 @@ fn open_orders_with<S: Solver + Clone>(
         opened.stated.push(order.clone());
     }
     for (i, options) in pairs.iter().enumerate() {
+        let keep = choose
+            && options.first().is_some_and(|o| {
+                keep_open.is_some_and(|ks| o.items.iter().any(|it| ks.contains(it)))
+            });
         let mut taken: Vec<(String, SpatialOrder, Vec<Wide>, Vec<OrderBound>)> = Vec::new();
         let mut rows_of: Vec<WideRow> = Vec::new();
         let mut holds: Option<(&SpatialOrder, Vec<Wide>)> = None;
@@ -1016,7 +1022,7 @@ fn open_orders_with<S: Solver + Clone>(
                     ));
                 }
             }
-            if rows_k.is_empty() {
+            if rows_k.is_empty() && !keep {
                 holds = Some((order, found));
                 break;
             }
@@ -1047,7 +1053,7 @@ fn open_orders_with<S: Solver + Clone>(
             opened.rows.push(WideRow::new(
                 taken.iter().map(|(z, _, _, _)| (z.clone(), 1)).collect(),
                 1,
-                None,
+                keep.then_some(1),
                 &format!(
                     "the orders of {}: one of the relations that keep them apart",
                     items.join(" and ")
@@ -1710,6 +1716,11 @@ pub struct Opening<'a> {
     /// The two objects of a pair whose rows a proof that lacks it asks
     /// for, as it names them (`How.explain`); none where none does.
     pub explain: Option<(&'a str, &'a str)>,
+    /// Base items whose footprints are modified by at least one live site
+    /// alternative (`How.keep_open`), preventing `D_uncond` from collapsing a
+    /// multi-option pair into a forced single direction when its relaxed or
+    /// single-cut footprints satisfy one direction trivially.
+    pub keep_open: Option<&'a BTreeSet<String>>,
 }
 
 /// The orders that the graph leaves open, by the rule that the request
@@ -1941,6 +1952,7 @@ fn opened_found<S: Solver + Clone>(
         &differences,
         given.big,
         !given.dry,
+        given.keep_open,
         &explain,
     )
     .and_then(|completed| {

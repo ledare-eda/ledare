@@ -26,7 +26,7 @@ use super::reconcile::Reconciled;
 use super::{Context, State};
 use crate::site_locals::{BaseOrder, Local, Uncond};
 use crate::site_orders::{
-    Boxed, CrossClusters, Inactive, Ordering, Side, Spacing, cross_clusters, cross_held,
+    Boxed, CrossClusters, Inactive, Ordering, Side, Spacing, Taken, cross_clusters, cross_held,
     cross_orbit_relations, offered_held, precompute_boxes,
 };
 use crate::site_symmetry::both;
@@ -43,12 +43,30 @@ fn order_label(order: &SpatialOrder) -> String {
     }
 }
 
-fn canonical_pair(o: &SpatialOrder) -> (Vec<String>, Vec<String>) {
+fn canonical_items(o: &SpatialOrder) -> Vec<String> {
     let mut items = o.items.clone();
     items.sort();
-    let mut layers = o.layers.clone();
-    layers.sort();
-    (items, layers)
+    items
+}
+
+fn layers_overlap(a: &[String], b: &[String]) -> bool {
+    a.is_empty() || b.is_empty() || a.iter().any(|l| b.contains(l))
+}
+
+fn layers_cover(outer: &[String], inner: &[String]) -> bool {
+    outer.is_empty() || (!inner.is_empty() && inner.iter().all(|l| outer.contains(l)))
+}
+
+fn orders_overlap(a: &SpatialOrder, b: &SpatialOrder) -> bool {
+    canonical_items(a) == canonical_items(b) && layers_overlap(&a.layers, &b.layers)
+}
+
+fn same_direction_side(a: &SpatialOrder, b: &SpatialOrder) -> bool {
+    let strip = |o: &SpatialOrder| SpatialOrder {
+        layers: Vec::new(),
+        ..o.clone()
+    };
+    open_orders::same_side(&strip(a), &strip(b))
 }
 
 fn rebuild_offered_layers(
@@ -128,6 +146,7 @@ pub(super) fn discover_cond_offered<S: Solver + Clone>(
         joined: &tokens.joined_always,
         object_joints: &found.object_joints,
         explain: None,
+        keep_open: None,
     };
     let found_cond = offered_pairs(
         cond_probe.as_mut().expect("cond_probe"),
@@ -245,26 +264,51 @@ fn rebuild_for_local<S: Solver + Clone>(
     rebuild_offered_layers(&spaces, src, layers)
 }
 
+/// Synchronize any overlapping base order (stated or open choice) on the same
+/// item pair with `l`'s local offered order `rels`, returning `true` when at
+/// least one base order overlapped `rels`.
+///
+/// Matching by overlapping layers (rather than exact layer-set equality) keeps
+/// base orders and widened local orders on one direction when `l` introduces
+/// additional cut layers (e.g., `["m4", "m5"]` in base vs.
+/// `["m4", "m5", "via3", "via4"]` in `l`), projecting the broader order via
+/// `ordering.taken` when `rels` adds layers beyond the base order.
 fn sync_base_order<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     ordering: &mut Ordering,
     orders: &Orders,
     l: &Local<S>,
-    pair: &(Vec<String>, Vec<String>),
     rels: &Offered,
-) -> Result<(), Error> {
+    synced_choices: &mut HashSet<usize>,
+) -> Result<bool, Error> {
+    let Some((first_o, _)) = rels.first() else {
+        return Ok(false);
+    };
+    let touched = first_o
+        .items
+        .iter()
+        .any(|item| l.changed_base_vias.contains(item));
+    let mut matched = false;
     for base_o in orders
         .opened
         .stated
         .iter()
-        .filter(|o| canonical_pair(o) == *pair)
+        .filter(|o| orders_overlap(o, first_o))
     {
-        if let Some((_, edges)) = rels
-            .iter()
-            .find(|(ro, _)| open_orders::same_side(ro, base_o))
-        {
+        matched = true;
+        let covered = layers_cover(&base_o.layers, &first_o.layers);
+        if !touched && covered {
+            continue;
+        }
+        if let Some((ro, edges)) = rels.iter().find(|(ro, _)| same_direction_side(ro, base_o)) {
             for d in edges {
                 add_guarded_wide_row(constraints, &l.guard, false, d)?;
+            }
+            if !covered {
+                ordering.taken.push(Taken {
+                    guards: vec![l.guard.clone()],
+                    order: ro.clone(),
+                });
             }
         } else {
             constraints.add_row(row(
@@ -283,15 +327,21 @@ fn sync_base_order<S: Solver + Clone>(
             )?);
         }
     }
-    for opts in &orders.opened.choices {
-        if opts.first().is_none_or(|(_, o)| canonical_pair(o) != *pair) {
+    for (idx, opts) in orders.opened.choices.iter().enumerate() {
+        let Some((_, base_first)) = opts.first() else {
+            continue;
+        };
+        if !orders_overlap(base_first, first_o) {
+            continue;
+        }
+        matched = true;
+        synced_choices.insert(idx);
+        let covered = layers_cover(&base_first.layers, &first_o.layers);
+        if !touched && covered {
             continue;
         }
         for (b_dir, base_o) in opts {
-            if let Some((_, edges)) = rels
-                .iter()
-                .find(|(ro, _)| open_orders::same_side(ro, base_o))
-            {
+            if let Some((ro, edges)) = rels.iter().find(|(ro, _)| same_direction_side(ro, base_o)) {
                 let lit = both(
                     constraints,
                     &mut ordering.boths,
@@ -301,6 +351,12 @@ fn sync_base_order<S: Solver + Clone>(
                 )?;
                 for d in edges {
                     add_guarded_wide_row(constraints, &lit, false, d)?;
+                }
+                if !covered {
+                    ordering.taken.push(Taken {
+                        guards: vec![l.guard.clone(), b_dir.clone()],
+                        order: ro.clone(),
+                    });
                 }
             } else {
                 constraints.add_row(row(
@@ -320,7 +376,7 @@ fn sync_base_order<S: Solver + Clone>(
             }
         }
     }
-    Ok(())
+    Ok(matched)
 }
 
 fn apply_cond_offered<S: Solver + Clone>(
@@ -433,19 +489,11 @@ fn apply_local_offered<S: Solver + Clone>(
     joins: &SiteJoins,
     cross_runs: &CrossRunJoins<'_>,
 ) -> Result<(), Error> {
-    let mut base_ordered_pairs: HashSet<(Vec<String>, Vec<String>)> = HashSet::new();
-    for o in &orders.opened.stated {
-        base_ordered_pairs.insert(canonical_pair(o));
-    }
-    for opts in &orders.opened.choices {
-        if let Some((_, o)) = opts.first() {
-            base_ordered_pairs.insert(canonical_pair(o));
-        }
-    }
     for &n in ctx.live {
         let l = &ctx.locals[n];
         let mut filtered = Vec::new();
         let mut cond_extra: Vec<(String, Offered)> = Vec::new();
+        let mut synced_choices: HashSet<usize> = HashSet::new();
         for raw_rels in &l.offered {
             let Some((raw_first, _)) = raw_rels.first() else {
                 filtered.push(raw_rels.clone());
@@ -507,13 +555,7 @@ fn apply_local_offered<S: Solver + Clone>(
                         .filter(|m| !cond_ms.contains(m))
                         .cloned()
                         .collect();
-                    if is_pair_base
-                        && !non_cond.is_empty()
-                        && cur_first
-                            .items
-                            .iter()
-                            .any(|item| l.changed_base_vias.contains(item))
-                    {
+                    if is_pair_base && !non_cond.is_empty() {
                         let rels_base = rebuild_for_local(
                             ctx,
                             &state.found,
@@ -522,17 +564,14 @@ fn apply_local_offered<S: Solver + Clone>(
                             cur,
                             &non_cond,
                         )?;
-                        let base_pair = canonical_pair(&rels_base[0].0);
-                        if base_ordered_pairs.contains(&base_pair) {
-                            sync_base_order(
-                                &mut state.found.constraints,
-                                &mut state.ordering,
-                                orders,
-                                l,
-                                &base_pair,
-                                &rels_base,
-                            )?;
-                        }
+                        sync_base_order(
+                            &mut state.found.constraints,
+                            &mut state.ordering,
+                            orders,
+                            l,
+                            &rels_base,
+                            &mut synced_choices,
+                        )?;
                     }
                     let mut g_lits = vec![l.guard.clone()];
                     for m in &cond_ms {
@@ -564,26 +603,51 @@ fn apply_local_offered<S: Solver + Clone>(
                 }
             }
             let rels = rels_owned.as_ref().unwrap_or(raw_rels);
-            let first_o = &rels[0].0;
-            let pair = canonical_pair(first_o);
-            if !base_ordered_pairs.contains(&pair) {
+            if !sync_base_order(
+                &mut state.found.constraints,
+                &mut state.ordering,
+                orders,
+                l,
+                rels,
+                &mut synced_choices,
+            )? {
                 filtered.push(rels.clone());
+            }
+        }
+        // Any remaining base open-order choice touching a via widened by `l`
+        // (even if `l.offered` had no overlapping entry because `l`'s own
+        // constraints already proved those layers apart) must still enforce
+        // `l`'s widened footprints on whichever base direction Decide picks.
+        for (idx, opts) in orders.opened.choices.iter().enumerate() {
+            if synced_choices.contains(&idx) {
                 continue;
             }
-            if !first_o
+            let Some((_, base_first)) = opts.first() else {
+                continue;
+            };
+            if !base_first
                 .items
                 .iter()
                 .any(|item| l.changed_base_vias.contains(item))
             {
                 continue;
             }
+            let src: Offered = opts.iter().map(|(_, o)| (o.clone(), Vec::new())).collect();
+            let rebuilt = rebuild_for_local(
+                ctx,
+                &state.found,
+                l,
+                &base_first.items,
+                &src,
+                &base_first.layers,
+            )?;
             sync_base_order(
                 &mut state.found.constraints,
                 &mut state.ordering,
                 orders,
                 l,
-                &pair,
-                rels,
+                &rebuilt,
+                &mut synced_choices,
             )?;
         }
         offered_held(
@@ -860,3 +924,7 @@ pub(super) fn apply_orders_and_cross_separations<S: Solver + Clone>(
     apply_cross_orbit_separations(ctx, state, keep_off, joins, cross_runs, &cross_cl)?;
     Ok(cross_cl)
 }
+
+#[cfg(test)]
+#[path = "orders_tests.rs"]
+mod tests;

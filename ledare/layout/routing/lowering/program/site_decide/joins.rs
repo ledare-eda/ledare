@@ -515,3 +515,7 @@ pub fn canonicalize_merged_runs(
         })
         .collect();
 }
+
+#[cfg(test)]
+#[path = "joins_tests.rs"]
+mod tests;

@@ -7,7 +7,7 @@
 //! connected components, and independently stated model-size limits.
 
 #[path = "../testing/request_testing.rs"]
-mod request_testing;
+pub(crate) mod request_testing;
 
 use request_testing::graph::segment::Direction::{RIGHT, UP};
 use request_testing::{junction, request, rich, segment};

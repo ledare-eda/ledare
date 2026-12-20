@@ -7324,4 +7324,176 @@ mod dead_zones {
         assert_eq!(via3_total, 44);
         assert_eq!(via4_total, 44);
     }
+
+    #[test]
+    fn collapsed_always_site_via_near_unheld_existing_geometry_draws_cleanly() {
+        // Round 5 Finding 1: two wide m3 pins (0..2800) and (3100..5900),
+        // m3-m5 vias, width 2500 on all three layers, one site offering m4 or
+        // m5 rightward segment v0-v1, plus a pre-existing unheld via3 cut on
+        // net `obs` at (6600, 1200, 6860, 1460). Both plain alternatives draw;
+        // sited lowering must never project an invalid `SpatialOrder` naming
+        // `"existing geometry"` nor lose orbit-hull pin-window bounds.
+        let pins = [(0, 0, 2800, 4000), (3100, 0, 5900, 4000)];
+        let mut m = gf180_terminal_pins_base(&pins, "m5", 2500, &["m3", "m4", "m5"]);
+        m.placed.get_or_insert_default().shapes.push(shape(
+            "via3",
+            "obs",
+            (6600, 1200, 6860, 1460),
+        ));
+        the_graph(&mut m).sites.push(graph::Site {
+            name: "s0".into(),
+            family: "seg0".into(),
+            alternatives: vec![
+                graph::Alternative {
+                    name: "m4".into(),
+                    preference_tier: 0,
+                    segments: vec![seg("s0.m4", "m4", "v0", "v1", Direction::RIGHT)],
+                    ..Default::default()
+                },
+                graph::Alternative {
+                    name: "m5".into(),
+                    preference_tier: 1,
+                    segments: vec![seg("s0.m5", "m5", "v0", "v1", Direction::RIGHT)],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        });
+        let plain_m4 =
+            lowered_plain(&m, &[("s0".into(), "m4".into())]).expect("plain m4 must draw");
+        let plain_m5 =
+            lowered_plain(&m, &[("s0".into(), "m5".into())]).expect("plain m5 must draw");
+        assert_eq!(plain_m4.objective.wire_length, 2600);
+        assert_eq!(plain_m5.objective.wire_length, 2520);
+        let d_sited = lowered(&m)
+            .unwrap_or_else(|e| panic!("sited lowering must draw against unheld cut: {e}"));
+        assert_eq!(d_sited.choices.sites, vec![("s0".into(), "m5".into())]);
+        assert_eq!(
+            d_sited.objective.wire_length,
+            plain_m5.objective.wire_length
+        );
+    }
+
+    #[test]
+    fn widened_local_order_adding_cut_layers_syncs_base_order_without_conflict() {
+        // Round 5 Finding 2: four 900 x 4000 nm m3 pins at x = 0, 1200, 2400,
+        // 3600, m3-m5 vias, width 900 on all three layers, one site offering
+        // m4 or m5 with rightward segments v0-v1 and v2-v3. Base discovers an
+        // open order on [v1, v2] covering [m4, m5], while local widens them
+        // into 2x2 arrays forming a 16-cut cluster on [m4, m5, via3, via4].
+        // Sited lowering must synchronize the overlapping base order with the
+        // widened local order instead of projecting a stale `v1 left of v2`.
+        let pins = [
+            (0, 0, 900, 4000),
+            (1200, 0, 2100, 4000),
+            (2400, 0, 3300, 4000),
+            (3600, 0, 4500, 4000),
+        ];
+        let mut m = gf180_terminal_pins_base(&pins, "m5", 900, &["m3", "m4", "m5"]);
+        the_graph(&mut m).sites.push(graph::Site {
+            name: "s0".into(),
+            family: "seg0".into(),
+            alternatives: vec![
+                graph::Alternative {
+                    name: "m4".into(),
+                    preference_tier: 0,
+                    segments: vec![
+                        seg("s0.m4a", "m4", "v0", "v1", Direction::RIGHT),
+                        seg("s0.m4b", "m4", "v2", "v3", Direction::RIGHT),
+                    ],
+                    ..Default::default()
+                },
+                graph::Alternative {
+                    name: "m5".into(),
+                    preference_tier: 1,
+                    segments: vec![
+                        seg("s0.m5a", "m5", "v0", "v1", Direction::RIGHT),
+                        seg("s0.m5b", "m5", "v2", "v3", Direction::RIGHT),
+                    ],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        });
+        let plain_m4 =
+            lowered_plain(&m, &[("s0".into(), "m4".into())]).expect("plain m4 must draw");
+        let plain_m5 =
+            lowered_plain(&m, &[("s0".into(), "m5".into())]).expect("plain m5 must draw");
+        assert_eq!(plain_m4.objective.wire_length, 2520);
+        assert_eq!(plain_m5.objective.wire_length, 2370);
+        let d_sited = lowered(&m)
+            .unwrap_or_else(|e| panic!("sited m4/m5 must sync base order and draw: {e}"));
+        assert_eq!(d_sited.choices.sites, vec![("s0".into(), "m5".into())]);
+        assert_eq!(
+            d_sited.objective.wire_length,
+            plain_m5.objective.wire_length
+        );
+
+        // Single m4 alternative must also draw and match plain m4 exactly.
+        let mut m_m4 = m.clone();
+        the_graph(&mut m_m4).sites[0].alternatives.remove(1);
+        let d_m4 = lowered(&m_m4)
+            .unwrap_or_else(|e| panic!("single m4 alternative must sync base order and draw: {e}"));
+        assert_eq!(d_m4.objective.wire_length, plain_m4.objective.wire_length);
+
+        // Single m5 alternative must also draw and match plain m5 exactly.
+        let mut m_m5 = m.clone();
+        the_graph(&mut m_m5).sites[0].alternatives.remove(0);
+        let d_m5 = lowered(&m_m5)
+            .unwrap_or_else(|e| panic!("single m5 alternative must sync base order and draw: {e}"));
+        assert_eq!(d_m5.objective.wire_length, plain_m5.objective.wire_length);
+    }
+
+    #[test]
+    fn collapsed_always_site_preserves_common_local_separation_proofs() {
+        // Round 5 Finding 3: four 900 x 4000 nm m3 pins at x = 0, 1180, 2580,
+        // 3760 (500 nm middle gap > 400 nm reach), m3-m5 vias, width 900 on
+        // all three layers, one site offering m4 or m5 with rightward segments
+        // v0-v1 and v2-v3. Both alternatives prove v1 and v2 > 400 nm apart,
+        // so collapsing their identical 2x2 array overrides must preserve those
+        // common local proofs instead of forming a spurious 16-cut cluster
+        // that worsens wire length from 2360 nm to 2370 nm.
+        let pins = [
+            (0, 0, 900, 4000),
+            (1180, 0, 2080, 4000),
+            (2580, 0, 3480, 4000),
+            (3760, 0, 4660, 4000),
+        ];
+        let mut m = gf180_terminal_pins_base(&pins, "m5", 900, &["m3", "m4", "m5"]);
+        the_graph(&mut m).sites.push(graph::Site {
+            name: "s0".into(),
+            family: "seg0".into(),
+            alternatives: vec![
+                graph::Alternative {
+                    name: "m5".into(),
+                    preference_tier: 0,
+                    segments: vec![
+                        seg("s0.m5a", "m5", "v0", "v1", Direction::RIGHT),
+                        seg("s0.m5b", "m5", "v2", "v3", Direction::RIGHT),
+                    ],
+                    ..Default::default()
+                },
+                graph::Alternative {
+                    name: "m4".into(),
+                    preference_tier: 1,
+                    segments: vec![
+                        seg("s0.m4a", "m4", "v0", "v1", Direction::RIGHT),
+                        seg("s0.m4b", "m4", "v2", "v3", Direction::RIGHT),
+                    ],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        });
+        let plain_m5 =
+            lowered_plain(&m, &[("s0".into(), "m5".into())]).expect("plain m5 must draw");
+        assert_eq!(plain_m5.objective.wire_length, 2360);
+        let d_sited = lowered(&m)
+            .unwrap_or_else(|e| panic!("sited lowering must draw without spurious cluster: {e}"));
+        assert_eq!(d_sited.choices.sites, vec![("s0".into(), "m5".into())]);
+        assert_eq!(
+            d_sited.objective.wire_length,
+            plain_m5.objective.wire_length
+        );
+    }
 }

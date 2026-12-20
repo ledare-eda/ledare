@@ -474,3 +474,7 @@ pub(super) fn anchor_shared_alt_vars<S: Solver + Clone>(
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "guards_tests.rs"]
+mod tests;

@@ -687,3 +687,7 @@ pub fn merge_coupled_choices(
         choices.push(merged);
     }
 }
+
+#[cfg(test)]
+#[path = "choices_tests.rs"]
+mod tests;

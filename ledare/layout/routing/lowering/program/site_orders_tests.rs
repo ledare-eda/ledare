@@ -1689,3 +1689,100 @@ fn cross_clusters_selects_single_cut_bridging_two_orbit_blocks() {
         projected.pairs
     );
 }
+
+#[test]
+fn separate_bbox_guarded_never_emits_order_for_unheld_existing_geometry() {
+    let mut c = Constraints::new(5, &[], metric::Native);
+    let via_fp = pad("v1", "via3", "vref", "v1.x", "v1.y", 100, 100);
+    let unheld_fp = pad(UNHELD, "via3", "obs", "$zero", "$zero", 100, 100);
+    let named_fp = pad("obj0", "via3", "obs", "$zero", "$zero", 100, 100);
+    let open_box: Boxed = [(None, None); 4];
+    let fixed_box: Boxed = [
+        (Some(-100), Some(-100)),
+        (Some(-100), Some(-100)),
+        (Some(100), Some(100)),
+        (Some(100), Some(100)),
+    ];
+
+    let mut out_unheld = Ordering::default();
+    separate_bbox_guarded(
+        &mut c,
+        &via_fp,
+        &open_box,
+        &unheld_fp,
+        &fixed_box,
+        405,
+        None,
+        &[],
+        &["v1".into(), UNHELD.into()],
+        &mut out_unheld,
+    )
+    .expect("separate against unheld");
+    // Separation rows are enforced (4 sides + 1 one-hot), but no `SpatialOrder`
+    // naming `"existing geometry"` is emitted into `out.taken`.
+    assert_eq!(c.sums().len(), 5);
+    assert!(out_unheld.taken.is_empty());
+
+    let mut out_named = Ordering::default();
+    separate_bbox_guarded(
+        &mut c,
+        &via_fp,
+        &open_box,
+        &named_fp,
+        &fixed_box,
+        405,
+        None,
+        &[],
+        &["v1".into(), "obj0".into()],
+        &mut out_named,
+    )
+    .expect("separate against named object");
+    assert_eq!(out_named.taken.len(), 4);
+    assert!(
+        out_named
+            .taken
+            .iter()
+            .all(|t| t.order.items.contains(&"obj0".to_string()))
+    );
+}
+
+#[test]
+fn hull_and_intersect_boxed_and_anchor_rel_combine_orbit_bounds() {
+    let a: Boxed = [
+        (Some(100), Some(200)),
+        (Some(0), None),
+        (Some(300), Some(400)),
+        (None, Some(500)),
+    ];
+    let b: Boxed = [
+        (Some(150), Some(250)),
+        (Some(50), Some(80)),
+        (Some(280), Some(350)),
+        (Some(10), Some(600)),
+    ];
+    assert_eq!(
+        hull_boxed(&a, &b),
+        [
+            (Some(100), Some(250)),
+            (Some(0), None),
+            (Some(280), Some(400)),
+            (None, Some(600)),
+        ]
+    );
+    assert_eq!(
+        intersect_boxed(&a, &b),
+        [
+            (Some(150), Some(200)),
+            (Some(50), Some(80)),
+            (Some(300), Some(350)),
+            (Some(10), Some(500)),
+        ]
+    );
+
+    let ra = vec![(0, Some(10), Some(50)), (1, Some(0), None)];
+    let rb = vec![(0, Some(20), Some(40)), (2, Some(-5), Some(5))];
+    assert_eq!(hull_anchor_rel(&ra, &rb), vec![(0, Some(10), Some(50))]);
+    let mut dst = vec![(0, Some(10), Some(60))];
+    intersect_anchor_rel(&mut dst, &[(0, Some(15), Some(55)), (2, Some(-5), Some(5))]);
+    assert_eq!(dst, vec![(0, Some(15), Some(55)), (2, Some(-5), Some(5))]);
+}

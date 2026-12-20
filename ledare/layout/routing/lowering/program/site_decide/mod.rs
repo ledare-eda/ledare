@@ -349,12 +349,17 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
             in_solve,
         };
         let tokens = joins::CondJoinTokens::inject(read, &mut state.found, &joins);
+        let changed_vias: BTreeSet<String> = live
+            .iter()
+            .flat_map(|&n| locals[n].changed_base_vias.iter().cloned())
+            .collect();
         let how = How {
             choices: given.every,
             free_gaps: true,
             alike: given.alike,
             completing: true,
             joined: Some(&tokens.joined_all),
+            keep_open: (!changed_vias.is_empty()).then_some(&changed_vias),
             ..How::default()
         };
         let mut uncond_clusters = state.found.constraints.copy_of_differences();
@@ -463,3 +468,7 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
         Err(error) => Err(error),
     }
 }
+
+#[cfg(test)]
+#[path = "mod_tests.rs"]
+mod tests;

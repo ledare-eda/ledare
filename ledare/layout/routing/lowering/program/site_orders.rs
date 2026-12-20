@@ -23,6 +23,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use buffa::EnumValue;
 use constraints::{Constraints, row};
 use exact::{Ordered, floor_div_wide};
+use graph_order::UNHELD;
 use graph_rows::OrderSpaces;
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::segment::Direction as SegDirection;
@@ -1255,6 +1256,9 @@ struct ClusterVia {
     /// clusters involving an `always_site` via are not already enforced by
     /// `D_uncond`.
     always_site: bool,
+    /// Orbits whose every live alternative overrides this base via's cuts on
+    /// `layer` with identical geometry (non-empty iff `always_site`).
+    always_orbits: Vec<usize>,
     is_before: bool,
     before_holders: BTreeSet<String>,
     before_crowded: bool,
@@ -1333,6 +1337,74 @@ fn boxes_near(ab: &Boxed, bb: &Boxed, space: i128) -> bool {
         || bb[1].0.zip(ab[3].1).is_some_and(|(h, l)| h - l >= space)
         || ab[1].0.zip(bb[3].1).is_some_and(|(h, l)| h - l >= space);
     !apart
+}
+
+/// Union (conservative hull) of two coordinate intervals `a` and `b`.
+fn hull_interval(a: Bounds, b: Bounds) -> Bounds {
+    (
+        a.0.zip(b.0).map(|(x, y)| x.min(y)),
+        a.1.zip(b.1).map(|(x, y)| x.max(y)),
+    )
+}
+
+/// Intersection (tighter bound) of two coordinate intervals `a` and `b`.
+fn intersect_interval(a: Bounds, b: Bounds) -> Bounds {
+    let lo = match (a.0, b.0) {
+        (Some(x), Some(y)) => Some(x.max(y)),
+        (x, None) | (None, x) => x,
+    };
+    let hi = match (a.1, b.1) {
+        (Some(x), Some(y)) => Some(x.min(y)),
+        (x, None) | (None, x) => x,
+    };
+    (lo, hi)
+}
+
+fn hull_boxed(a: &Boxed, b: &Boxed) -> Boxed {
+    [
+        hull_interval(a[0], b[0]),
+        hull_interval(a[1], b[1]),
+        hull_interval(a[2], b[2]),
+        hull_interval(a[3], b[3]),
+    ]
+}
+
+fn intersect_boxed(a: &Boxed, b: &Boxed) -> Boxed {
+    [
+        intersect_interval(a[0], b[0]),
+        intersect_interval(a[1], b[1]),
+        intersect_interval(a[2], b[2]),
+        intersect_interval(a[3], b[3]),
+    ]
+}
+
+/// Conservative union of relative anchor bounds across two alternatives of one
+/// orbit: retains only bounds valid in both `a` and `b`.
+fn hull_anchor_rel(a: &[AnchorRel], b: &[AnchorRel]) -> Vec<AnchorRel> {
+    let mut out = Vec::new();
+    for &(idx, a_lo, a_hi) in a {
+        if let Some(&(_, b_lo, b_hi)) = b.iter().find(|&&(j, _, _)| j == idx) {
+            let (lo, hi) = hull_interval((a_lo, a_hi), (b_lo, b_hi));
+            if lo.is_some() || hi.is_some() {
+                out.push((idx, lo, hi));
+            }
+        }
+    }
+    out
+}
+
+/// Tighten `dst` with anchor bounds from `more` (valid across another
+/// guaranteed orbit).
+fn intersect_anchor_rel(dst: &mut Vec<AnchorRel>, more: &[AnchorRel]) {
+    for &(idx, m_lo, m_hi) in more {
+        if let Some(entry) = dst.iter_mut().find(|(j, _, _)| *j == idx) {
+            let (lo, hi) = intersect_interval((entry.1, entry.2), (m_lo, m_hi));
+            entry.1 = lo;
+            entry.2 = hi;
+        } else {
+            dst.push((idx, m_lo, m_hi));
+        }
+    }
 }
 
 /// Whether the pure difference graph of `constraints` proves `a` and `b` at
@@ -1523,16 +1595,20 @@ fn separate_bbox_guarded<S: Solver + Clone>(
             guards.push(z_lit.clone());
             one.push((z_lit, 1));
         }
-        out.taken.push(Taken {
-            guards,
-            order: SpatialOrder {
-                direction: EnumValue::from(*direction),
-                items,
-                layers: vec![a.layer.clone()],
-                own: true,
-                ..Default::default()
-            },
-        });
+        // `SpatialOrder` only names graph items or placed objects, never the
+        // reserved `"existing geometry"` holder of unheld pre-existing shapes.
+        if a.object() != UNHELD && b.object() != UNHELD {
+            out.taken.push(Taken {
+                guards,
+                order: SpatialOrder {
+                    direction: EnumValue::from(*direction),
+                    items,
+                    layers: vec![a.layer.clone()],
+                    own: true,
+                    ..Default::default()
+                },
+            });
+        }
     }
     if one.len() > 1 {
         out.ties
@@ -1681,9 +1757,10 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
         for &n in live {
             live_by_orbit.setdefault(locals[n].orbit, Vec::new).push(n);
         }
-        let mut always_base_override: HashMap<String, (CutSig, Vec<Footprint>)> = HashMap::new();
+        type AlwaysOverride = (CutSig, Vec<Footprint>, Vec<usize>);
+        let mut always_base_override: HashMap<String, AlwaysOverride> = HashMap::new();
         let mut conflicted_base_override: HashSet<String> = HashSet::new();
-        for (_, orb_alts) in live_by_orbit.iter() {
+        for (&orb, orb_alts) in live_by_orbit.iter() {
             let first = &locals[orb_alts[0]];
             for (name, fs) in first.changed_base_cuts.iter() {
                 if !base_by_via.contains_key(name.as_str())
@@ -1710,12 +1787,15 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                 if !all_match {
                     continue;
                 }
-                if let Some((prev_sig, _)) = always_base_override.get(name.as_str()) {
+                if let Some((prev_sig, _, prev_orbs)) = always_base_override.get_mut(name.as_str())
+                {
                     if prev_sig != &sig {
                         conflicted_base_override.insert(name.clone());
+                    } else if !prev_orbs.contains(&orb) {
+                        prev_orbs.push(orb);
                     }
                 } else {
-                    always_base_override.insert(name.clone(), (sig, on_layer));
+                    always_base_override.insert(name.clone(), (sig, on_layer, vec![orb]));
                 }
             }
         }
@@ -1724,18 +1804,18 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
         }
         let mut base_boxes_req: Vec<(Footprint, bool)> = Vec::new();
         let mut base_grown_req: Vec<(Footprint, bool)> = Vec::new();
-        let mut base_meta: Vec<(String, Vec<Footprint>, bool)> = Vec::new();
+        let mut base_meta: Vec<(String, Vec<Footprint>, Vec<usize>)> = Vec::new();
         for (name, orig_fs) in base_by_via.iter() {
-            let (fs, always_site) =
-                if let Some((_, ov_fs)) = always_base_override.get(name.as_str()) {
-                    (ov_fs.clone(), true)
+            let (fs, always_orbits) =
+                if let Some((_, ov_fs, orbs)) = always_base_override.get(name.as_str()) {
+                    (ov_fs.clone(), orbs.clone())
                 } else {
-                    (orig_fs.clone(), false)
+                    (orig_fs.clone(), Vec::new())
                 };
             let grow = if fs.len() == 1 { single_grow } else { 0 };
             base_boxes_req.push((cuts_bbox(&fs, 0), false));
             base_grown_req.push((cuts_bbox(&fs, grow), false));
-            base_meta.push((name.clone(), fs, always_site));
+            base_meta.push((name.clone(), fs, always_orbits));
         }
         let drawn = array_rule::drawn_groups(tech, &layer, base_before)?;
         for g in &drawn {
@@ -1744,7 +1824,61 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
         }
         let base_bb = precompute_boxes(uncond_probe, &base_boxes_req)?;
         let base_gb = precompute_boxes(uncond_probe, &base_grown_req)?;
-        for (idx, (name, fs, always_site)) in base_meta.into_iter().enumerate() {
+        for (idx, (name, fs, always_orbits)) in base_meta.into_iter().enumerate() {
+            let always_site = !always_orbits.is_empty();
+            let bbox = base_boxes_req[idx].0.clone();
+            let grown_bbox = base_grown_req[idx].0.clone();
+            let mut bbox_bounds = base_bb[idx];
+            let mut grown_bounds = base_gb[idx];
+            let mut x_rel = Vec::new();
+            let mut y_rel = Vec::new();
+            // For a collapsed `always_site` via, preserve bounds that hold in
+            // every live alternative of each overriding orbit (hull across an
+            // orbit's alternatives, intersected across orbits and `uncond_probe`).
+            for &orb in &always_orbits {
+                let orb_alts = live_by_orbit.get(&orb).expect("live orbit");
+                let mut orb_bb: Option<Boxed> = None;
+                let mut orb_gb: Option<Boxed> = None;
+                let mut orb_x_rel: Option<Vec<AnchorRel>> = None;
+                let mut orb_y_rel: Option<Vec<AnchorRel>> = None;
+                let bb_req = [(bbox.clone(), false)];
+                let gb_req = [(grown_bbox.clone(), false)];
+                for &a in orb_alts {
+                    let probe = &mut probes[probe_of[&a]];
+                    let a_bb = precompute_boxes(probe, &bb_req)?[0];
+                    let a_gb = precompute_boxes(probe, &gb_req)?[0];
+                    let a_xr = anchor_rel(probe, &x_anchors, &grown_bbox.x0, &grown_bbox.x1)?;
+                    let a_yr = anchor_rel(probe, &y_anchors, &grown_bbox.y0, &grown_bbox.y1)?;
+                    orb_bb = Some(match orb_bb {
+                        None => a_bb,
+                        Some(acc) => hull_boxed(&acc, &a_bb),
+                    });
+                    orb_gb = Some(match orb_gb {
+                        None => a_gb,
+                        Some(acc) => hull_boxed(&acc, &a_gb),
+                    });
+                    orb_x_rel = Some(match orb_x_rel {
+                        None => a_xr,
+                        Some(acc) => hull_anchor_rel(&acc, &a_xr),
+                    });
+                    orb_y_rel = Some(match orb_y_rel {
+                        None => a_yr,
+                        Some(acc) => hull_anchor_rel(&acc, &a_yr),
+                    });
+                }
+                if let Some(obb) = orb_bb {
+                    bbox_bounds = intersect_boxed(&bbox_bounds, &obb);
+                }
+                if let Some(ogb) = orb_gb {
+                    grown_bounds = intersect_boxed(&grown_bounds, &ogb);
+                }
+                if let Some(oxr) = orb_x_rel {
+                    intersect_anchor_rel(&mut x_rel, &oxr);
+                }
+                if let Some(oyr) = orb_y_rel {
+                    intersect_anchor_rel(&mut y_rel, &oyr);
+                }
+            }
             let fixed_tight = array_rule::tight(&fs, array_space);
             let can_be_tight = fixed_tight
                 || (fs.len() == 1 && choice_can_two.contains(&(name.clone(), layer.clone())));
@@ -1753,6 +1887,7 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                 owner_alt: None,
                 orbit: None,
                 always_site,
+                always_orbits,
                 is_before: false,
                 before_holders: BTreeSet::new(),
                 before_crowded: false,
@@ -1761,12 +1896,12 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                 is_array: array_rule::is_array_on(tech, &layer, &fs),
                 fixed_tight,
                 can_be_tight,
-                bbox: base_boxes_req[idx].0.clone(),
-                grown_bbox: base_grown_req[idx].0.clone(),
-                bbox_bounds: base_bb[idx],
-                grown_bounds: base_gb[idx],
-                x_rel: Vec::new(),
-                y_rel: Vec::new(),
+                bbox,
+                grown_bbox,
+                bbox_bounds,
+                grown_bounds,
+                x_rel,
+                y_rel,
             });
         }
         let drawn_offset = vias.len();
@@ -1778,6 +1913,7 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                 owner_alt: None,
                 orbit: None,
                 always_site: false,
+                always_orbits: Vec::new(),
                 is_before: true,
                 before_holders: g.holders,
                 before_crowded: g.crowded,
@@ -1811,7 +1947,7 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                 if on_layer.is_empty() {
                     continue;
                 }
-                if let Some((always_sig, _)) = always_base_override.get(name.as_str())
+                if let Some((always_sig, _, _)) = always_base_override.get(name.as_str())
                     && &cut_sig(&on_layer) == always_sig
                 {
                     continue;
@@ -1845,6 +1981,7 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                     owner_alt: Some(n),
                     orbit: Some(l.orbit),
                     always_site: false,
+                    always_orbits: Vec::new(),
                     is_before: false,
                     before_holders: BTreeSet::new(),
                     before_crowded: false,
@@ -1883,24 +2020,65 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                 return Ok(false);
             }
             match (va.owner_alt, vb.owner_alt) {
-                (None, None) => Ok(!separated_by_diffs(
-                    uncond_probe,
-                    &va.grown_bbox,
-                    &vb.grown_bbox,
-                    dist,
-                )?),
+                (None, None) => {
+                    if separated_by_diffs(uncond_probe, &va.grown_bbox, &vb.grown_bbox, dist)? {
+                        return Ok(false);
+                    }
+                    if va.always_site || vb.always_site {
+                        if anchors_apart(&va.x_rel, &vb.x_rel, &x_anchor_diff, dist)
+                            || anchors_apart(&va.y_rel, &vb.y_rel, &y_anchor_diff, dist)
+                        {
+                            return Ok(false);
+                        }
+                        let check_orbs: Vec<usize> = match (va.always_site, vb.always_site) {
+                            (true, true) => va
+                                .always_orbits
+                                .iter()
+                                .copied()
+                                .filter(|o| vb.always_orbits.contains(o))
+                                .collect(),
+                            (true, false) => va.always_orbits.clone(),
+                            (false, true) => vb.always_orbits.clone(),
+                            (false, false) => Vec::new(),
+                        };
+                        for orb in check_orbs {
+                            let mut all_sep = true;
+                            for &a in live_by_orbit.get(&orb).expect("live orbit") {
+                                if !separated_by_diffs(
+                                    &mut probes[probe_of[&a]],
+                                    &va.grown_bbox,
+                                    &vb.grown_bbox,
+                                    dist,
+                                )? {
+                                    all_sep = false;
+                                    break;
+                                }
+                            }
+                            if all_sep {
+                                return Ok(false);
+                            }
+                        }
+                    }
+                    Ok(true)
+                }
                 (Some(a), Some(b)) if a == b => Ok(!separated_by_diffs(
                     &mut probes[probe_of[&a]],
                     &va.grown_bbox,
                     &vb.grown_bbox,
                     dist,
                 )?),
-                (None, Some(a)) | (Some(a), None) => Ok(!separated_by_diffs(
-                    &mut probes[probe_of[&a]],
-                    &va.grown_bbox,
-                    &vb.grown_bbox,
-                    dist,
-                )?),
+                (None, Some(a)) | (Some(a), None) => {
+                    if separated_by_diffs(
+                        &mut probes[probe_of[&a]],
+                        &va.grown_bbox,
+                        &vb.grown_bbox,
+                        dist,
+                    )? {
+                        return Ok(false);
+                    }
+                    Ok(!(anchors_apart(&va.x_rel, &vb.x_rel, &x_anchor_diff, dist)
+                        || anchors_apart(&va.y_rel, &vb.y_rel, &y_anchor_diff, dist)))
+                }
                 (Some(_), Some(_)) => {
                     Ok(!(anchors_apart(&va.x_rel, &vb.x_rel, &x_anchor_diff, dist)
                         || anchors_apart(&va.y_rel, &vb.y_rel, &y_anchor_diff, dist)))

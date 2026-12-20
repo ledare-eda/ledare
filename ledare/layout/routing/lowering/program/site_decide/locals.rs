@@ -593,3 +593,7 @@ pub(super) fn apply_keep_off<S: Solver + Clone>(
         kept,
     })
 }
+
+#[cfg(test)]
+#[path = "locals_tests.rs"]
+mod tests;

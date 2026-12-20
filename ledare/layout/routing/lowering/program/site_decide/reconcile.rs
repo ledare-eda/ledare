@@ -1068,3 +1068,7 @@ pub(super) fn check_unused_widths<S: Solver + Clone>(
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "reconcile_tests.rs"]
+mod tests;

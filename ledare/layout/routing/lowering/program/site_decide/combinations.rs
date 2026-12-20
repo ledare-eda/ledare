@@ -607,6 +607,18 @@ fn collect_rules_bcd<'a, S: Solver + Clone>(
     }
 }
 
+fn maximal_orbit_sets(sets: impl IntoIterator<Item = BTreeSet<usize>>) -> Vec<BTreeSet<usize>> {
+    let mut maximal_sets: Vec<BTreeSet<usize>> = Vec::new();
+    for set in sets {
+        if set.len() < 2 || maximal_sets.iter().any(|other| set.is_subset(other)) {
+            continue;
+        }
+        maximal_sets.retain(|other| !other.is_subset(&set));
+        maximal_sets.push(set);
+    }
+    maximal_sets
+}
+
 fn find_interacting_orbit_sets<S: Solver + Clone>(
     ctx: &Context<'_, S>,
 ) -> Result<Vec<BTreeSet<usize>>, Error> {
@@ -655,18 +667,11 @@ fn find_interacting_orbit_sets<S: Solver + Clone>(
     }
     collect_rules_bcd(ctx, &graph, &mut by_base_choice);
 
-    let mut maximal_sets: Vec<BTreeSet<usize>> = Vec::new();
-    for set in rule_a_sets
-        .into_iter()
-        .chain(by_base_choice.iter().map(|(_, s)| s.clone()))
-    {
-        if set.len() < 2 || maximal_sets.iter().any(|other| set.is_subset(other)) {
-            continue;
-        }
-        maximal_sets.retain(|other| !other.is_subset(&set));
-        maximal_sets.push(set);
-    }
-    Ok(maximal_sets)
+    Ok(maximal_orbit_sets(
+        rule_a_sets
+            .into_iter()
+            .chain(by_base_choice.iter().map(|(_, s)| s.clone())),
+    ))
 }
 
 struct ComboOk {
@@ -1121,3 +1126,7 @@ fn combo_base_option_rows<S: Solver + Clone>(
         base_orders: held,
     }))
 }
+
+#[cfg(test)]
+#[path = "combinations_tests.rs"]
+mod tests;
