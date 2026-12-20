@@ -8,8 +8,9 @@
 //! in the configuration that names the pool's round
 //! (ledare/spec/simulation.bzl, `_compiled_stage` and `_solve`).
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use index_rust_proto::ledare::sim::Compiled;
@@ -248,42 +249,133 @@ pub fn outcome(session: &Path) -> String {
     format!("result, {}", said.join("; "))
 }
 
+/// How a stage's index (`compiled_<stage>.binpb`) fared on disk.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StageIndex {
+    /// Decoded cleanly.
+    Read,
+    /// Absent from disk (`ErrorKind::NotFound`).
+    Missing,
+    /// Present, or failed with an I/O error other than `NotFound`, or failed to decode.
+    Unread,
+}
+
+/// What a pool's indexes and simulations on disk say of its sessions.
+#[derive(Debug, Default)]
+pub struct PoolIndexes {
+    /// The simulations of each session that the readable indexes name, by its digest.
+    pub named: BTreeMap<String, Vec<String>>,
+    /// Each stage discovered in the pool and how its `compiled_<stage>.binpb` fared.
+    pub stages: BTreeMap<u32, StageIndex>,
+    /// What of the pool's indexes or simulations was missing or didn't read.
+    pub problems: Vec<String>,
+    /// Whether any `compiled_<stage>.binpb` or `simulations_<stage>.binpb` wasn't on disk.
+    pub missing_on_disk: bool,
+}
+
+/// The stage of a compiled index's file name, `compiled_<stage>.binpb`.
+fn compiled_stage(name: &str) -> Option<u32> {
+    let stage = name.strip_prefix("compiled_")?.strip_suffix(".binpb")?;
+    let parsed = stage.parse::<u32>().ok()?;
+    (parsed.to_string() == stage).then_some(parsed)
+}
+
+/// Records `file` (`simulations_<stage>.binpb`) as missing on disk without
+/// reading or decoding it when its stage's `compiled_<stage>.binpb` didn't
+/// read.
+fn note_missing_simulations(file: &Path, indexes: &mut PoolIndexes) {
+    if matches!(fs::metadata(file), Err(error) if error.kind() == ErrorKind::NotFound) {
+        indexes.missing_on_disk = true;
+        indexes
+            .problems
+            .push(format!("{}: not on disk", file.display()));
+    }
+}
+
 /// The simulations of each session that a pool's indexes name, by its
-/// digest: of each stage's index, `compiled_<stage>.binpb`, and its
-/// simulations, `simulations_<stage>.binpb`, each simulation by its name,
-/// where its type named it, its invocation and its position among the
-/// invocation's simulations of the stage, and its Monte Carlo sample; and
-/// what of them doesn't read.
-pub fn simulations(pool: &Path) -> (BTreeMap<String, Vec<String>>, Vec<String>) {
-    let mut named: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    let mut problems = Vec::new();
+/// digest: of each stage discovered from `<set>_requests_<stage>`
+/// directories or `compiled_<stage>.binpb` files, its index
+/// (`compiled_<stage>.binpb`) and its simulations
+/// (`simulations_<stage>.binpb`), each simulation by its name where its type
+/// named it, its invocation and its position among the invocation's
+/// simulations of the stage, and its Monte Carlo sample; and what of them
+/// was missing or didn't read.
+///
+/// Stages are not inferred from `simulations_<stage>.binpb`, because a
+/// pool's final planning round writes `simulations_<stages>.binpb` without
+/// running a compile action or writing `compiled_<stages>.binpb`.
+pub fn simulations(pool: &Path) -> PoolIndexes {
+    let mut stages = BTreeSet::new();
     for path in entries(pool) {
-        let Some(stage) = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .and_then(|name| name.strip_prefix("compiled_"))
-            .and_then(|name| name.strip_suffix(".binpb"))
-            .and_then(|stage| stage.parse::<u32>().ok())
-        else {
+        let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
             continue;
         };
-        let compiled = match fs::read(&path)
-            .map_err(|error| error.to_string())
-            .and_then(|bytes| build_decode::decode::<Compiled>(&bytes).map_err(|e| e.to_string()))
+        if let Some(stage) = compiled_stage(name) {
+            stages.insert(stage);
+        } else if path.is_dir()
+            && let Some((_, stage)) = requests_directory(name)
         {
-            Ok(compiled) => compiled,
+            stages.insert(stage);
+        }
+    }
+    let mut indexes = PoolIndexes::default();
+    for stage in stages {
+        let path = pool.join(format!("compiled_{stage}.binpb"));
+        let file = pool.join(format!("simulations_{stage}.binpb"));
+        let compiled = match fs::read(&path) {
+            Ok(bytes) => match build_decode::decode::<Compiled>(&bytes) {
+                Ok(compiled) => compiled,
+                Err(error) => {
+                    indexes.stages.insert(stage, StageIndex::Unread);
+                    indexes
+                        .problems
+                        .push(format!("{}: {error}", path.display()));
+                    note_missing_simulations(&file, &mut indexes);
+                    continue;
+                }
+            },
             Err(error) => {
-                problems.push(format!("{}: {error}", path.display()));
+                if error.kind() == ErrorKind::NotFound {
+                    indexes.stages.insert(stage, StageIndex::Missing);
+                    indexes.missing_on_disk = true;
+                    indexes
+                        .problems
+                        .push(format!("{}: not on disk", path.display()));
+                } else {
+                    indexes.stages.insert(stage, StageIndex::Unread);
+                    indexes
+                        .problems
+                        .push(format!("{}: {error}", path.display()));
+                }
+                note_missing_simulations(&file, &mut indexes);
                 continue;
             }
         };
-        let file = pool.join(format!("simulations_{stage}.binpb"));
-        let given = fs::read(&file)
-            .ok()
-            .and_then(|bytes| build_decode::decode::<StageSimulations>(&bytes).ok());
-        if given.is_none() {
-            problems.push(format!("{}: not on disk or doesn't read", file.display()));
-        }
+        indexes.stages.insert(stage, StageIndex::Read);
+        let given = match fs::read(&file) {
+            Ok(bytes) => match build_decode::decode::<StageSimulations>(&bytes) {
+                Ok(given) => Some(given),
+                Err(error) => {
+                    indexes
+                        .problems
+                        .push(format!("{}: {error}", file.display()));
+                    None
+                }
+            },
+            Err(error) => {
+                if error.kind() == ErrorKind::NotFound {
+                    indexes.missing_on_disk = true;
+                    indexes
+                        .problems
+                        .push(format!("{}: not on disk", file.display()));
+                } else {
+                    indexes
+                        .problems
+                        .push(format!("{}: {error}", file.display()));
+                }
+                None
+            }
+        };
         for (position, located) in compiled.simulations.iter().enumerate() {
             let Some(member) = compiled.members.get(located.member as usize) else {
                 continue;
@@ -307,8 +399,12 @@ pub fn simulations(pool: &Path) -> (BTreeMap<String, Vec<String>>, Vec<String>) 
             if member.stage != stage {
                 said.push_str(&format!(", of stage {stage}"));
             }
-            named.entry(member.session.clone()).or_default().push(said);
+            indexes
+                .named
+                .entry(member.session.clone())
+                .or_default()
+                .push(said);
         }
     }
-    (named, problems)
+    indexes
 }

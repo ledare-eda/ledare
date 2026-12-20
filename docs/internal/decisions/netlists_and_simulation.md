@@ -1508,10 +1508,11 @@ header ties to their vectors, rather than put a value in another vector's
 column. The program is built per PDK by `ngspice_simulator`
 (ledare/toolbox/ngspice/defs.bzl), with the runfiles paths of the bundled
 ngspice and the PDK's sets of models, so that building it brings the models to
-disk however a cache answered the pools; a pool's requests that a cache answered
-come to disk by the pool's build with `--remote_download_regex`, which the tool
-prints. It links the kernel's crates of protobufs, words and writing as they are
-and changes none, so no solver action's key holds it
+disk however a cache answered the pools; a pool's requests, indexes and
+simulations that a cache left off disk come to disk by the pool's build with
+`--remote_download_regex`, which the tool prints when requests, indexes or
+simulations are missing. It links the kernel's crates of protobufs, words and
+writing as they are and changes none, so no solver action's key holds it
 (//ledare/toolbox/ngspice:kernel_closure_test), and nothing reads or caches what
 it writes: its results find a cause and are no evidence for a spec or sign-off.
 *Rejected:* loosening the kernel to run an edited deck (the kernel is in every

@@ -155,6 +155,25 @@ class SessionDeckTest(unittest.TestCase):
             names[digest] = match.group(2).strip()
         self.assertEqual(sorted(names.values()), ['"a step" (rc #0)', "rc #1"])
 
+    def test_list_reports_missing_indexes_and_download_command(self) -> None:
+        pool = self.scratch / "pool"
+        requests_dir = pool / "ordinary_requests_0"
+        requests_dir.mkdir(parents=True)
+        for source in _requests():
+            (requests_dir / source.name).write_bytes(source.read_bytes())
+        listed = _run(["list", str(self.scratch)])
+        self.assertEqual(listed.returncode, 0, listed.stderr)
+        self.assertIn(
+            f"  index: {pool / 'compiled_0.binpb'}: not on disk\n",
+            listed.stdout,
+        )
+        self.assertIn(
+            f"  index: {pool / 'simulations_0.binpb'}: not on disk\n",
+            listed.stdout,
+        )
+        self.assertIn("      stage 0's index is not on disk\n", listed.stdout)
+        self.assertIn("bazel build --remote_download_regex=", listed.stdout)
+
     def test_an_unedited_deck_gives_its_sessions_plots_bit_for_bit(self) -> None:
         results = _main() / "sim/sessions/solve/ordinary_results"
         compared = 0
