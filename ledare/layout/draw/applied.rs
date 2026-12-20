@@ -17,7 +17,8 @@ use cell_rust_proto::ledare::{Geometry, Pin, Shape, cell, shape::Source};
 use circuit_rust_proto::ledare::{Module, module, port};
 use draw_inputs::{Failure, Inputs, os_unread, raised};
 use draw_rows::provenance::{
-    ForwardedSite, midpoint_extraction_point, site_extraction_point_for_pin,
+    ForwardedSite, midpoint_extraction_point, originating_cell_transform,
+    originating_cell_transform_in_library, originating_site_extraction_point,
     transform_extraction_point,
 };
 use draw_rows::{Drawing, Object};
@@ -857,6 +858,7 @@ fn cells(
                 module,
                 &instance,
                 &child_port,
+                &scope,
                 &shape.layer,
                 &pin_rect,
                 is_subcell,
@@ -955,6 +957,7 @@ fn forwarded_child_sites(
     module: &Module,
     instance: &str,
     child_port: &str,
+    child_pin_scope: &str,
     layer: &str,
     pin_rect: &Rect,
     is_subcell: bool,
@@ -989,20 +992,50 @@ fn forwarded_child_sites(
         return fallback_unnamed(Vec::new(), None);
     };
 
-    if let Some(module_name) = match &module.body {
+    let resolved_child = match &module.body {
         Some(circuit_rust_proto::ledare::module::Body::Netlist(netlist)) => netlist
             .instances
             .iter()
             .find(|i| i.name == instance)
             .map(|i| i.module.as_str()),
         _ => None,
-    } && let Ok(at) = draw_rows::row_cells::resolve_child_instance_readonly(
-        instance,
-        module_name,
-        inputs.tech.name(),
-        inputs.bindings.as_ref(),
-        &inputs.children,
-    ) && let Some(iface) = inputs.children.child(at).interface()
+    }
+    .and_then(|module_name| {
+        draw_rows::row_cells::resolve_child_instance_readonly(
+            instance,
+            module_name,
+            inputs.tech.name(),
+            inputs.bindings.as_ref(),
+            &inputs.children,
+        )
+        .ok()
+    });
+
+    // Resolve the placement transform from the originating descendant cell
+    // inside `child`'s `cells.binpb` (`child_pin_scope`) into `child`'s top
+    // cell so extraction-point selection stays invariant across arbitrary
+    // chains of checked and unchecked wrappers without reading any child's
+    // private `DrawingBindings`.
+    let identity = Transform {
+        x: 0,
+        y: 0,
+        rotation: 0,
+        mirror: false,
+    };
+    let origin_to_child = resolved_child
+        .map(|at| {
+            if let Some(tree) = inputs.children.made(at) {
+                originating_cell_transform(tree, child_pin_scope)
+            } else if let Some(lib) = inputs.children.child(at).library() {
+                originating_cell_transform_in_library(lib, child_pin_scope)
+            } else {
+                identity
+            }
+        })
+        .unwrap_or(identity);
+
+    if let Some(at) = resolved_child
+        && let Some(iface) = inputs.children.child(at).interface()
         && let Some(port_iface) = iface.ports.iter().find(|p| p.name == child_port)
     {
         let mut matched: Vec<ForwardedSite> = Vec::new();
@@ -1027,11 +1060,15 @@ fn forwarded_child_sites(
             let Some(parent_bounds) = parent_region.bounds() else {
                 continue;
             };
-            let extraction_points =
-                site_extraction_point_for_pin(layer, &local_clipped_region, &local_rect)
-                    .and_then(|local_ep| transform_extraction_point(&tf, &local_ep))
-                    .into_iter()
-                    .collect();
+            let extraction_points = originating_site_extraction_point(
+                &origin_to_child,
+                layer,
+                &local_clipped_region,
+                &local_rect,
+            )
+            .and_then(|local_ep| transform_extraction_point(&tf, &local_ep))
+            .into_iter()
+            .collect();
             matched.push(ForwardedSite {
                 child_site_key: site.key.clone(),
                 rect: parent_bounds,
@@ -1051,9 +1088,15 @@ fn forwarded_child_sites(
         }
     }
 
-    // Unchecked direct child: transform the child-local pin midpoint into
-    // parent coordinates so 1 nm parity is preserved under rotation/mirror.
-    let local_ep = midpoint_extraction_point(layer, &local_rect);
+    // Unchecked direct child: select the point in the originating descendant
+    // cell's frame and transform into parent coordinates so 1 nm parity is
+    // preserved across arbitrary chains of rotations and mirrors.
+    let local_ep = physical_interface::Region::from_rects([local_rect])
+        .ok()
+        .and_then(|reg| {
+            originating_site_extraction_point(&origin_to_child, layer, &reg, &local_rect)
+        })
+        .unwrap_or_else(|| midpoint_extraction_point(layer, &local_rect));
     let transformed_eps = transform_extraction_point(&tf, &local_ep)
         .into_iter()
         .collect();

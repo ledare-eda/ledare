@@ -3353,3 +3353,636 @@ fn forwarding_wide_l_shaped_leaf_matches_leaf_extraction_point_under_translation
         "unmirrored X2 forwarding must match transformed leaf extraction point with 0 nm discrepancy"
     );
 }
+
+#[test]
+fn successive_checked_wrappers_preserve_mirrored_u_and_narrow_l_extraction_points() {
+    use buffa::MessageField;
+    use cell_rust_proto::ledare::Library;
+    use physical_interface::drawing_bindings::{
+        bind_authored_sites_to_drawing_bindings, transform_extraction_point,
+    };
+    use physical_interface_rust_proto::ledare::{
+        DrawingBindings, ExtractionPoint, InterfaceIdentity, InterfacePort, PhysicalInterface,
+        Site, SiteBacking, SiteOrigin,
+    };
+
+    let full_pin = Rect::new(3915, 40, 4195, 3645);
+    let u_region = Region::from_rects([
+        Rect::new(3915, 40, 3995, 3645),
+        Rect::new(3995, 40, 4115, 500),
+        Rect::new(4115, 40, 4195, 3645),
+    ])
+    .unwrap();
+    let narrow_l_region = Region::from_rects([
+        Rect::new(3915, 40, 4000, 3645),
+        Rect::new(4000, 40, 4195, 500),
+    ])
+    .unwrap();
+
+    // Exercise both the symmetric U-shape (where reflection flips the left/right
+    // equal-area legs by 200 nm) and the narrow L-shape (odd 85 nm leg width,
+    // where recomputation shifts by 1 nm) through Leaf -> Wrapper 1 (mirrored
+    // X1 + unmirrored X2) -> Wrapper 2 (identity placement).
+    let cases = [
+        ("u_leaf", &u_region, (3955, 1842), (-7765, 2002)),
+        (
+            "narrow_l_leaf",
+            &narrow_l_region,
+            (3957, 1842),
+            (-7767, 2002),
+        ),
+    ];
+
+    for (leaf_name, leaf_region, expected_leaf_pt, expected_w1_left_pt) in cases {
+        let (tech, pdk_digest) = load_tech("GF180MCUD");
+        let leaf_lib = Library {
+            top: leaf_name.to_string(),
+            pdk: "gf180mcuD".to_string(),
+            cells: vec![Cell {
+                name: leaf_name.to_string(),
+                body: Some(cell::Body::Geometry(Box::new(Geometry {
+                    shapes: vec![make_shape("m3", "vss", 3915, 40, 4195, 3645, "")],
+                    pins: vec![make_pin("m3", "vss", 3915, 40, 4195, 3645, "")],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let leaf_bytes = leaf_lib.encode_to_vec();
+        let leaf_tree = Tree::of(leaf_lib.clone(), leaf_bytes.clone()).expect("leaf tree");
+        let leaf_iface = physical_interface::normalize(&PhysicalInterface {
+            format_version: FORMAT_VERSION,
+            semantics_version: SEMANTICS_VERSION,
+            identity: MessageField::some(InterfaceIdentity {
+                target_label: format!("@@//test:{leaf_name}"),
+                pdk: "gf180mcuD".to_string(),
+                pdk_rules_digest: pdk_digest.clone(),
+                top_cell: leaf_name.to_string(),
+                cell_fingerprint: physical_interface::top_cell_fingerprint(&leaf_tree).unwrap(),
+                ..Default::default()
+            }),
+            outline: MessageField::some(physical_interface::proto_rect(full_pin)),
+            ports: vec![InterfacePort {
+                name: "vss".to_string(),
+                single_unnamed_site: true,
+                sites: vec![Site {
+                    key: String::new(),
+                    layer: "m3".to_string(),
+                    region: MessageField::some(leaf_region.to_proto()),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        })
+        .expect("normalize leaf");
+        let leaf_expected = expected_identity_of(&leaf_iface).expect("leaf expected");
+
+        // Verify leaf's own bound extraction point.
+        let leaf_raw_db = DrawingBindings {
+            format_version: 1,
+            identity: MessageField::some(InterfaceIdentity {
+                top_cell: leaf_name.to_string(),
+                pdk: "gf180mcuD".to_string(),
+                ..Default::default()
+            }),
+            site_backings: vec![SiteBacking {
+                port: "vss".to_string(),
+                site_key: String::new(),
+                pin_indices: vec![0],
+                shape_indices: vec![0],
+                layer: "m3".to_string(),
+                region: MessageField::some(Region::from_rects([full_pin]).unwrap().to_proto()),
+                extraction_points: vec![ExtractionPoint {
+                    layer: "m3".to_string(),
+                    x_nm: 4055,
+                    y_nm: 1842,
+                    weight: 1.0,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let leaf_bound_db =
+            bind_authored_sites_to_drawing_bindings(&leaf_raw_db, &leaf_iface, &leaf_tree);
+        let leaf_ep = &leaf_bound_db.site_backings[0].extraction_points[0];
+        assert_eq!(
+            (leaf_ep.x_nm, leaf_ep.y_nm),
+            expected_leaf_pt,
+            "{leaf_name}"
+        );
+
+        // Wrapper 1: places horizontally mirrored X1 at (-3810, 160) on `left`
+        // and unmirrored X2 at (3810, 160) on `right` (connected across vss_l/vss_r).
+        let tf_x1 = Transform {
+            x: -3810,
+            y: 160,
+            rotation: 180,
+            mirror: true,
+        };
+        let tf_x2 = Transform {
+            x: 3810,
+            y: 160,
+            rotation: 0,
+            mirror: false,
+        };
+        let pin_x1 = tf_x1.checked_rect(&full_pin).expect("x1 rect");
+        let pin_x2 = tf_x2.checked_rect(&full_pin).expect("x2 rect");
+        let left_reg = leaf_region.transform(&tf_x1).expect("x1 reg");
+        let right_reg = leaf_region.transform(&tf_x2).expect("x2 reg");
+
+        let w1_name = format!("{leaf_name}_w1");
+        let w1_module = Module {
+            name: w1_name.clone(),
+            ports: vec![
+                Port {
+                    name: "vss_l".to_string(),
+                    ..Default::default()
+                },
+                Port {
+                    name: "vss_r".to_string(),
+                    ..Default::default()
+                },
+            ],
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: vec!["vss_l".to_string(), "vss_r".to_string()],
+                instances: vec![
+                    Instance {
+                        name: "X1".to_string(),
+                        module: leaf_name.to_string(),
+                        connections: vec![Connection {
+                            port: "vss".to_string(),
+                            net: "vss_l".to_string(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                    Instance {
+                        name: "X2".to_string(),
+                        module: leaf_name.to_string(),
+                        connections: vec![Connection {
+                            port: "vss".to_string(),
+                            net: "vss_r".to_string(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let leaf_mod = Module {
+            name: leaf_name.to_string(),
+            ports: vec![Port {
+                name: "vss".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let w1_pkg = Package {
+            top: w1_name.clone(),
+            modules: vec![w1_module.clone(), leaf_mod.clone()],
+            ..Default::default()
+        };
+        let mut w1_children = Children::new([Child::with_binding(
+            leaf_lib.clone(),
+            leaf_bytes.clone(),
+            format!("@@//test:{leaf_name}'s layout"),
+            ChildBinding {
+                field: "leaf".to_string(),
+                target_label: format!("@@//test:{leaf_name}"),
+                interface: Some(leaf_iface.clone()),
+                expected: Some(leaf_expected.clone()),
+            },
+        )]);
+        w1_children.set_pdk_rules_digest(pdk_digest.clone());
+        let w1_sb = SchematicBindings {
+            module: w1_name.clone(),
+            instances: vec![
+                InstanceBinding {
+                    name: "X1".to_string(),
+                    child_field: "leaf".to_string(),
+                    ..Default::default()
+                },
+                InstanceBinding {
+                    name: "X2".to_string(),
+                    child_field: "leaf".to_string(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let w1_placed = Placed {
+            rows: MessageField::some(Rows {
+                rows: vec![Row {
+                    name: "r".to_string(),
+                    contacts: vec![
+                        Contact {
+                            name: "r.X1.vss".to_string(),
+                            shape: MessageField::some(make_shape(
+                                "m3", "vss_l", pin_x1.x0, pin_x1.y0, pin_x1.x1, pin_x1.y1, "",
+                            )),
+                            kind: EnumValue::from(contact::Kind::TERMINAL),
+                            device: "X1".to_string(),
+                            terminal: "vss".to_string(),
+                            ..Default::default()
+                        },
+                        Contact {
+                            name: "r.X2.vss".to_string(),
+                            shape: MessageField::some(make_shape(
+                                "m3", "vss_r", pin_x2.x0, pin_x2.y0, pin_x2.x1, pin_x2.y1, "",
+                            )),
+                            kind: EnumValue::from(contact::Kind::TERMINAL),
+                            device: "X2".to_string(),
+                            terminal: "vss".to_string(),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }],
+                pins: vec![
+                    RowPin {
+                        name: "r.X1.vss".to_string(),
+                        shape: MessageField::some(make_shape(
+                            "m3", "vss_l", pin_x1.x0, pin_x1.y0, pin_x1.x1, pin_x1.y1, "",
+                        )),
+                        ..Default::default()
+                    },
+                    RowPin {
+                        name: "r.X2.vss".to_string(),
+                        shape: MessageField::some(make_shape(
+                            "m3", "vss_r", pin_x2.x0, pin_x2.y0, pin_x2.x1, pin_x2.y1, "",
+                        )),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }),
+            placed_rows: vec![PlacedRow {
+                placements: vec![
+                    Placement {
+                        name: "X1".to_string(),
+                        cell: leaf_name.to_string(),
+                        x: tf_x1.x,
+                        y: tf_x1.y,
+                        rotation: tf_x1.rotation,
+                        mirror: tf_x1.mirror,
+                        ..Default::default()
+                    },
+                    Placement {
+                        name: "X2".to_string(),
+                        cell: leaf_name.to_string(),
+                        x: tf_x2.x,
+                        y: tf_x2.y,
+                        rotation: tf_x2.rotation,
+                        mirror: tf_x2.mirror,
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let mut w1_drawing = Drawing {
+            cell: Geometry {
+                placements: vec![
+                    Placement {
+                        name: "X1".to_string(),
+                        cell: leaf_name.to_string(),
+                        x: tf_x1.x,
+                        y: tf_x1.y,
+                        rotation: tf_x1.rotation,
+                        mirror: tf_x1.mirror,
+                        ..Default::default()
+                    },
+                    Placement {
+                        name: "X2".to_string(),
+                        cell: leaf_name.to_string(),
+                        x: tf_x2.x,
+                        y: tf_x2.y,
+                        rotation: tf_x2.rotation,
+                        mirror: tf_x2.mirror,
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        w1_drawing.rows.native = Some(draw_state::Native {
+            rows: draw_rows::Object::Rows(Box::default()),
+            placed: Some(w1_placed.encode_to_vec().into()),
+        });
+        let w1_expanded = Expanded {
+            passed: vec![
+                PassedPin {
+                    port: "vss_l".to_string(),
+                    contacts: vec!["r.X1.vss".to_string()],
+                    ..Default::default()
+                },
+                PassedPin {
+                    port: "vss_r".to_string(),
+                    contacts: vec!["r.X2.vss".to_string()],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let mut w1_inputs = make_inputs(tech, w1_pkg, Some(w1_sb), w1_children, vec![], None);
+        let w1_said = draw_lowering::Said {
+            block: "//test:w1",
+            name: "w1.stk",
+            path: std::ffi::OsStr::new("w1.stk"),
+            script: false,
+        };
+        assert!(
+            draw_lowering::applied::said(&mut w1_drawing, &w1_inputs, &w1_expanded, &w1_said)
+                .is_ok()
+        );
+        let (w1_checked, w1_fail) = draw_finishing::checked(&mut w1_drawing, &mut w1_inputs);
+        assert!(w1_fail.is_none(), "{w1_fail:?}");
+        assert!(w1_checked.refusal.is_none(), "{:?}", w1_checked.refusal);
+        let (w1_tree, w1_raw_bindings) = extract_written_cells_and_bindings(&w1_checked);
+        let w1_outline = Rect::bounding([pin_x1, pin_x2]).unwrap();
+        let w1_iface = physical_interface::normalize(&PhysicalInterface {
+            format_version: FORMAT_VERSION,
+            semantics_version: SEMANTICS_VERSION,
+            identity: MessageField::some(InterfaceIdentity {
+                target_label: format!("@@//test:{w1_name}"),
+                pdk: "gf180mcuD".to_string(),
+                pdk_rules_digest: pdk_digest.clone(),
+                top_cell: w1_name.clone(),
+                cell_fingerprint: physical_interface::top_cell_fingerprint(&w1_tree).unwrap(),
+                ..Default::default()
+            }),
+            outline: MessageField::some(physical_interface::proto_rect(w1_outline)),
+            ports: vec![
+                InterfacePort {
+                    name: "vss_l".to_string(),
+                    sites: vec![Site {
+                        key: "left".to_string(),
+                        layer: "m3".to_string(),
+                        region: MessageField::some(left_reg.to_proto()),
+                        origins: vec![SiteOrigin {
+                            instance: "X1".to_string(),
+                            port: "vss".to_string(),
+                            site_key: String::new(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                InterfacePort {
+                    name: "vss_r".to_string(),
+                    sites: vec![Site {
+                        key: "right".to_string(),
+                        layer: "m3".to_string(),
+                        region: MessageField::some(right_reg.to_proto()),
+                        origins: vec![SiteOrigin {
+                            instance: "X2".to_string(),
+                            port: "vss".to_string(),
+                            site_key: String::new(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        })
+        .expect("normalize w1");
+        let w1_expected = expected_identity_of(&w1_iface).expect("w1 expected");
+        let w1_bound =
+            bind_authored_sites_to_drawing_bindings(&w1_raw_bindings, &w1_iface, &w1_tree);
+        validate_drawing_bindings(&w1_bound, &w1_tree).expect("w1 bound must validate");
+        let w1_left_ep = &w1_bound
+            .site_backings
+            .iter()
+            .find(|sb| sb.port == "vss_l" && sb.site_key == "left")
+            .expect("w1 left")
+            .extraction_points[0];
+        let w1_right_ep = &w1_bound
+            .site_backings
+            .iter()
+            .find(|sb| sb.port == "vss_r" && sb.site_key == "right")
+            .expect("w1 right")
+            .extraction_points[0];
+        assert_eq!(
+            (w1_left_ep.x_nm, w1_left_ep.y_nm),
+            expected_w1_left_pt,
+            "{leaf_name} w1 left"
+        );
+        let expected_w1_right = transform_extraction_point(&tf_x2, leaf_ep).unwrap();
+        assert_eq!(
+            (w1_right_ep.x_nm, w1_right_ep.y_nm),
+            (expected_w1_right.x_nm, expected_w1_right.y_nm),
+            "{leaf_name} w1 right"
+        );
+
+        // Wrapper 2: places checked Wrapper 1 (`W1`) at identity (using ONLY
+        // Wrapper 1's public `(cells, PhysicalInterface)`, NEVER Wrapper 1's
+        // private `DrawingBindings`!) and forwards both pins again.
+        let (tech2, _) = load_tech("GF180MCUD");
+        let w2_name = format!("{leaf_name}_w2");
+        let w2_module = Module {
+            name: w2_name.clone(),
+            ports: vec![
+                Port {
+                    name: "vss_l".to_string(),
+                    ..Default::default()
+                },
+                Port {
+                    name: "vss_r".to_string(),
+                    ..Default::default()
+                },
+            ],
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: vec!["vss_l".to_string(), "vss_r".to_string()],
+                instances: vec![Instance {
+                    name: "W1".to_string(),
+                    module: w1_name.clone(),
+                    connections: vec![
+                        Connection {
+                            port: "vss_l".to_string(),
+                            net: "vss_l".to_string(),
+                            ..Default::default()
+                        },
+                        Connection {
+                            port: "vss_r".to_string(),
+                            net: "vss_r".to_string(),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let w2_pkg = Package {
+            top: w2_name.clone(),
+            modules: vec![w2_module, w1_module, leaf_mod],
+            ..Default::default()
+        };
+        let w1_lib = w1_tree.library().clone();
+        let w1_lib_bytes = w1_lib.encode_to_vec();
+        let mut w2_children = Children::new([Child::with_binding(
+            w1_lib,
+            w1_lib_bytes,
+            format!("@@//test:{w1_name}'s layout"),
+            ChildBinding {
+                field: "wrap".to_string(),
+                target_label: format!("@@//test:{w1_name}"),
+                interface: Some(w1_iface),
+                expected: Some(w1_expected),
+            },
+        )]);
+        w2_children.set_pdk_rules_digest(pdk_digest.clone());
+        let w2_sb = SchematicBindings {
+            module: w2_name.clone(),
+            instances: vec![InstanceBinding {
+                name: "W1".to_string(),
+                child_field: "wrap".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let w1_geom = w1_tree.geometry(0);
+        let w1_pin_l = w1_geom.pins.iter().find(|p| p.net == "vss_l").unwrap();
+        let w1_pin_r = w1_geom.pins.iter().find(|p| p.net == "vss_r").unwrap();
+        assert_eq!(w1_pin_l.scope, "X1");
+        assert_eq!(w1_pin_r.scope, "X2");
+        let w2_placed = Placed {
+            rows: MessageField::some(Rows {
+                rows: vec![Row {
+                    name: "r".to_string(),
+                    contacts: vec![
+                        Contact {
+                            name: "r.W1.vss_l".to_string(),
+                            shape: MessageField::some(make_shape(
+                                "m3", "vss_l", pin_x1.x0, pin_x1.y0, pin_x1.x1, pin_x1.y1, "",
+                            )),
+                            kind: EnumValue::from(contact::Kind::TERMINAL),
+                            device: "W1".to_string(),
+                            terminal: "vss_l".to_string(),
+                            scope: w1_pin_l.scope.clone(),
+                            ..Default::default()
+                        },
+                        Contact {
+                            name: "r.W1.vss_r".to_string(),
+                            shape: MessageField::some(make_shape(
+                                "m3", "vss_r", pin_x2.x0, pin_x2.y0, pin_x2.x1, pin_x2.y1, "",
+                            )),
+                            kind: EnumValue::from(contact::Kind::TERMINAL),
+                            device: "W1".to_string(),
+                            terminal: "vss_r".to_string(),
+                            scope: w1_pin_r.scope.clone(),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }],
+                pins: vec![
+                    RowPin {
+                        name: "r.W1.vss_l".to_string(),
+                        shape: MessageField::some(make_shape(
+                            "m3", "vss_l", pin_x1.x0, pin_x1.y0, pin_x1.x1, pin_x1.y1, "",
+                        )),
+                        ..Default::default()
+                    },
+                    RowPin {
+                        name: "r.W1.vss_r".to_string(),
+                        shape: MessageField::some(make_shape(
+                            "m3", "vss_r", pin_x2.x0, pin_x2.y0, pin_x2.x1, pin_x2.y1, "",
+                        )),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }),
+            placed_rows: vec![PlacedRow {
+                placements: vec![Placement {
+                    name: "W1".to_string(),
+                    cell: w1_name.clone(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let mut w2_drawing = Drawing {
+            cell: Geometry {
+                placements: vec![Placement {
+                    name: "W1".to_string(),
+                    cell: w1_name.clone(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        w2_drawing.rows.native = Some(draw_state::Native {
+            rows: draw_rows::Object::Rows(Box::default()),
+            placed: Some(w2_placed.encode_to_vec().into()),
+        });
+        let w2_expanded = Expanded {
+            passed: vec![
+                PassedPin {
+                    port: "vss_l".to_string(),
+                    contacts: vec!["r.W1.vss_l".to_string()],
+                    ..Default::default()
+                },
+                PassedPin {
+                    port: "vss_r".to_string(),
+                    contacts: vec!["r.W1.vss_r".to_string()],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let mut w2_inputs = make_inputs(tech2, w2_pkg, Some(w2_sb), w2_children, vec![], None);
+        let w2_said = draw_lowering::Said {
+            block: "//test:w2",
+            name: "w2.stk",
+            path: std::ffi::OsStr::new("w2.stk"),
+            script: false,
+        };
+        assert!(
+            draw_lowering::applied::said(&mut w2_drawing, &w2_inputs, &w2_expanded, &w2_said)
+                .is_ok()
+        );
+        let (w2_checked, w2_fail) = draw_finishing::checked(&mut w2_drawing, &mut w2_inputs);
+        assert!(w2_fail.is_none(), "{w2_fail:?}");
+        assert!(w2_checked.refusal.is_none(), "{:?}", w2_checked.refusal);
+        let (w2_tree, w2_bindings) = extract_written_cells_and_bindings(&w2_checked);
+        validate_drawing_bindings(&w2_bindings, &w2_tree).expect("w2 bindings must validate");
+
+        let w2_left_ep = &w2_bindings
+            .site_backings
+            .iter()
+            .find(|sb| sb.port == "vss_l" && sb.site_key == "left")
+            .expect("w2 left")
+            .extraction_points[0];
+        let w2_right_ep = &w2_bindings
+            .site_backings
+            .iter()
+            .find(|sb| sb.port == "vss_r" && sb.site_key == "right")
+            .expect("w2 right")
+            .extraction_points[0];
+        assert_eq!(
+            (w2_left_ep.x_nm, w2_left_ep.y_nm),
+            expected_w1_left_pt,
+            "{leaf_name} w2 left must preserve mirrored extraction point with 0 nm drift"
+        );
+        assert_eq!(
+            (w2_right_ep.x_nm, w2_right_ep.y_nm),
+            (expected_w1_right.x_nm, expected_w1_right.y_nm),
+            "{leaf_name} w2 right must preserve unmirrored extraction point with 0 nm drift"
+        );
+    }
+}
