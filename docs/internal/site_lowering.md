@@ -44,7 +44,7 @@ unchanged `passes::first` path. When `Graph.sites` is non-empty,
    stated order of two base items, each model keeps its differences as its own
    shapes stand them, whole and of the items' own shapes (`base_orders`,
    `BaseOrder`). The decide pass holds them in step 4.
-4. **Joint single-pass decide (`program/site_decide.rs`):** Merges all live
+4. **Joint single-pass decide (`program/site_decide/`):** Merges all live
    alternatives into one CP-SAT solve:
    - Orbit one-hot, orbit-linked equality, and self-mirrored elimination
      (`site_symmetry`).
@@ -53,13 +53,13 @@ unchanged `passes::first` path. When `Graph.sites` is non-empty,
      bounds (`$site_length`, `$site_extent`). A side of a private coordinate
      that the alternative's probe leaves open, such as a via's height on a track
      between rows whose gap is free, is held at `reach`
-     (`site_decide::reach_of`: `placing::big` plus any stated row/frame gap and
-     latch-up margins, past the farthest edge from the origin of the shapes,
-     terminals, placed objects, and row/frame envelopes, in grid steps), so that
-     `g == 0` still pins the coordinate at 0 and the relaxation sees its bound.
-     An enforced `v == 0` alone, a row of one variable under a literal, is one
-     that CP-SAT's relaxation drops; it is left only where a bound exceeds
-     CP-SAT's `2^62` row-activity guard (`MAX_LP_BOUND`).
+     (`site_decide/locals.rs`'s `reach_of`: `placing::big` plus any stated
+     row/frame gap and latch-up margins, past the farthest edge from the origin
+     of the shapes, terminals, placed objects, and row/frame envelopes, in grid
+     steps), so that `g == 0` still pins the coordinate at 0 and the relaxation
+     sees its bound. An enforced `v == 0` alone, a row of one variable under a
+     literal, is one that CP-SAT's relaxation drops; it is left only where a
+     bound exceeds CP-SAT's `2^62` row-activity guard (`MAX_LP_BOUND`).
    - Authored `width` statements unused by `D_uncond` get a coverage row
      `sum_{g uses w} g >= 1` (or fail immediately if no live alternative uses
      them).

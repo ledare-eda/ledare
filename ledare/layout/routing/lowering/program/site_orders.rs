@@ -1249,6 +1249,12 @@ struct ClusterVia {
     name: String,
     owner_alt: Option<usize>,
     orbit: Option<usize>,
+    /// True when this unconditional (`owner_alt: None`) entry replaces a base
+    /// via whose cuts on `layer` are overridden identically by every live
+    /// alternative of at least one orbit. Unlike unchanged `D_uncond` vias,
+    /// clusters involving an `always_site` via are not already enforced by
+    /// `D_uncond`.
+    always_site: bool,
     is_before: bool,
     before_holders: BTreeSet<String>,
     before_crowded: bool,
@@ -1422,9 +1428,9 @@ fn anchor_rel<S: Solver + Clone>(
     Ok(out)
 }
 
-/// Emit a 4-side guarded separation disjunction between cut bboxes `a` and `b`
-/// at `gap` nm under `guard` (and `taken_guards`), recording taken `SpatialOrder`
-/// entries in `out`.
+/// Emit a 4-side separation disjunction between cut bboxes `a` and `b` at
+/// `gap` nm, optionally guarded by `guard` (and `taken_guards`), recording
+/// taken `SpatialOrder` entries in `out`.
 #[allow(clippy::too_many_arguments)]
 fn separate_bbox_guarded<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
@@ -1433,7 +1439,7 @@ fn separate_bbox_guarded<S: Solver + Clone>(
     b: &Footprint,
     bb: &Boxed,
     gap: i128,
-    guard: &str,
+    guard: Option<&str>,
     taken_guards: &[String],
     names: &[String],
     out: &mut Ordering,
@@ -1467,8 +1473,13 @@ fn separate_bbox_guarded<S: Solver + Clone>(
         .collect();
     let what = format!("{} and {} on {}", a.object(), b.object(), a.layer);
     if open.is_empty() {
+        let Some(g) = guard else {
+            return Err(Error::Layout(format!(
+                "{what}: no array-spaced order keeps them apart"
+            )));
+        };
         constraints.add_row(row(
-            vec![(guard.to_string(), 1)],
+            vec![(g.to_string(), 1)],
             0,
             Some(0),
             &format!("{what}: no array-spaced order keeps them apart"),
@@ -1483,9 +1494,9 @@ fn separate_bbox_guarded<S: Solver + Clone>(
     let mut one: Vec<(String, i128)> = Vec::new();
     for (k, (low, high, direction, forward)) in open.iter().enumerate() {
         let z = if open.len() == 1 {
-            guard.to_string()
+            guard.map(str::to_string)
         } else {
-            format!("{OWN}array.{n}.{k}")
+            Some(format!("{OWN}array.{n}.{k}"))
         };
         let d = Wide::new(
             &low.variable,
@@ -1496,10 +1507,11 @@ fn separate_bbox_guarded<S: Solver + Clone>(
         );
         let (x, y, units) = constraints.unpinned(&d.before, &d.after, d.distance);
         let terms = diff_terms(&x, &y);
-        constraints.add_row(
-            row(terms, units, None, &d.reason, &d.names, "", "")?
-                .with_enforcement(z.clone(), false),
-        );
+        let mut r = row(terms, units, None, &d.reason, &d.names, "", "")?;
+        if let Some(ref z_lit) = z {
+            r = r.with_enforcement(z_lit.clone(), false);
+        }
+        constraints.add_row(r);
         let items = if *forward {
             vec![a.object().to_string(), b.object().to_string()]
         } else {
@@ -1507,8 +1519,9 @@ fn separate_bbox_guarded<S: Solver + Clone>(
         };
         let mut guards = taken_guards.to_vec();
         if open.len() > 1 {
-            guards.push(z.clone());
-            one.push((z, 1));
+            let z_lit = z.expect("disjunction indicator");
+            guards.push(z_lit.clone());
+            one.push((z_lit, 1));
         }
         out.taken.push(Taken {
             guards,
@@ -1524,16 +1537,28 @@ fn separate_bbox_guarded<S: Solver + Clone>(
     if one.len() > 1 {
         out.ties
             .extend(one[1..].iter().rev().map(|(z, _)| z.clone()));
-        one.push((guard.to_string(), -1));
-        constraints.add_row(row(
-            one,
-            0,
-            Some(0),
-            &format!("{what}: one array-spaced order where active"),
-            names,
-            "",
-            "",
-        )?);
+        if let Some(g) = guard {
+            one.push((g.to_string(), -1));
+            constraints.add_row(row(
+                one,
+                0,
+                Some(0),
+                &format!("{what}: one array-spaced order where active"),
+                names,
+                "",
+                "",
+            )?);
+        } else {
+            constraints.add_row(row(
+                one,
+                1,
+                Some(1),
+                &format!("{what}: one array-spaced order"),
+                names,
+                "",
+                "",
+            )?);
+        }
     }
     Ok(())
 }
@@ -1626,14 +1651,91 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                     .push(f.clone());
             }
         }
+        // Collapse base vias whose cuts on `layer` are overridden with the
+        // exact same cut geometry by every live alternative of at least one
+        // orbit (e.g., dense chains of M4/M5 sites that all form identical
+        // `via3`/`via4` arrays) into unconditional `always_site` entries so
+        // identical per-orbit cut states never expand the Cartesian product.
+        type CutSig = Vec<(
+            (String, i128),
+            (String, i128),
+            (String, i128),
+            (String, i128),
+        )>;
+        let cut_sig = |fs: &[Footprint]| -> CutSig {
+            let mut key: CutSig = fs
+                .iter()
+                .map(|f| {
+                    (
+                        (f.x0.variable.clone(), f.x0.offset),
+                        (f.y0.variable.clone(), f.y0.offset),
+                        (f.x1.variable.clone(), f.x1.offset),
+                        (f.y1.variable.clone(), f.y1.offset),
+                    )
+                })
+                .collect();
+            key.sort();
+            key
+        };
+        let mut live_by_orbit: Ordered<usize, Vec<usize>> = Ordered::new();
+        for &n in live {
+            live_by_orbit.setdefault(locals[n].orbit, Vec::new).push(n);
+        }
+        let mut always_base_override: HashMap<String, (CutSig, Vec<Footprint>)> = HashMap::new();
+        let mut conflicted_base_override: HashSet<String> = HashSet::new();
+        for (_, orb_alts) in live_by_orbit.iter() {
+            let first = &locals[orb_alts[0]];
+            for (name, fs) in first.changed_base_cuts.iter() {
+                if !base_by_via.contains_key(name.as_str())
+                    || conflicted_base_override.contains(name.as_str())
+                {
+                    continue;
+                }
+                let on_layer: Vec<Footprint> =
+                    fs.iter().filter(|f| f.layer == layer).cloned().collect();
+                if on_layer.is_empty() {
+                    continue;
+                }
+                let sig = cut_sig(&on_layer);
+                let all_match = orb_alts[1..].iter().all(|&m| {
+                    locals[m]
+                        .changed_base_cuts
+                        .get(name.as_str())
+                        .is_some_and(|other| {
+                            let other_on: Vec<Footprint> =
+                                other.iter().filter(|f| f.layer == layer).cloned().collect();
+                            !other_on.is_empty() && cut_sig(&other_on) == sig
+                        })
+                });
+                if !all_match {
+                    continue;
+                }
+                if let Some((prev_sig, _)) = always_base_override.get(name.as_str()) {
+                    if prev_sig != &sig {
+                        conflicted_base_override.insert(name.clone());
+                    }
+                } else {
+                    always_base_override.insert(name.clone(), (sig, on_layer));
+                }
+            }
+        }
+        for name in &conflicted_base_override {
+            always_base_override.remove(name.as_str());
+        }
         let mut base_boxes_req: Vec<(Footprint, bool)> = Vec::new();
         let mut base_grown_req: Vec<(Footprint, bool)> = Vec::new();
-        let mut base_meta: Vec<(String, Vec<Footprint>)> = Vec::new();
-        for (name, fs) in base_by_via.iter() {
+        let mut base_meta: Vec<(String, Vec<Footprint>, bool)> = Vec::new();
+        for (name, orig_fs) in base_by_via.iter() {
+            let (fs, always_site) =
+                if let Some((_, ov_fs)) = always_base_override.get(name.as_str()) {
+                    (ov_fs.clone(), true)
+                } else {
+                    (orig_fs.clone(), false)
+                };
             let grow = if fs.len() == 1 { single_grow } else { 0 };
-            base_boxes_req.push((cuts_bbox(fs, 0), false));
-            base_grown_req.push((cuts_bbox(fs, grow), false));
-            base_meta.push((name.clone(), fs.clone()));
+            base_boxes_req.push((cuts_bbox(&fs, 0), false));
+            base_grown_req.push((cuts_bbox(&fs, grow), false));
+            base_meta.push((name.clone(), fs, always_site));
         }
         let drawn = array_rule::drawn_groups(tech, &layer, base_before)?;
         for g in &drawn {
@@ -1642,14 +1744,15 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
         }
         let base_bb = precompute_boxes(uncond_probe, &base_boxes_req)?;
         let base_gb = precompute_boxes(uncond_probe, &base_grown_req)?;
-        for (idx, (name, fs)) in base_meta.into_iter().enumerate() {
+        for (idx, (name, fs, always_site)) in base_meta.into_iter().enumerate() {
             let fixed_tight = array_rule::tight(&fs, array_space);
-            let can_be_tight =
-                fixed_tight || choice_can_two.contains(&(name.clone(), layer.clone()));
+            let can_be_tight = fixed_tight
+                || (fs.len() == 1 && choice_can_two.contains(&(name.clone(), layer.clone())));
             vias.push(ClusterVia {
                 name,
                 owner_alt: None,
                 orbit: None,
+                always_site,
                 is_before: false,
                 before_holders: BTreeSet::new(),
                 before_crowded: false,
@@ -1674,6 +1777,7 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                 name: format!("$before:{k}"),
                 owner_alt: None,
                 orbit: None,
+                always_site: false,
                 is_before: true,
                 before_holders: g.holders,
                 before_crowded: g.crowded,
@@ -1704,9 +1808,15 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
             for (name, fs) in l.changed_base_cuts.iter() {
                 let on_layer: Vec<Footprint> =
                     fs.iter().filter(|f| f.layer == layer).cloned().collect();
-                if !on_layer.is_empty() {
-                    by_via.insert(name.clone(), on_layer);
+                if on_layer.is_empty() {
+                    continue;
                 }
+                if let Some((always_sig, _)) = always_base_override.get(name.as_str())
+                    && &cut_sig(&on_layer) == always_sig
+                {
+                    continue;
+                }
+                by_via.insert(name.clone(), on_layer);
             }
             if by_via.is_empty() {
                 continue;
@@ -1725,8 +1835,8 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
             let gb = precompute_boxes(probe, &req_gb)?;
             for (idx, (name, fs)) in meta.into_iter().enumerate() {
                 let fixed_tight = array_rule::tight(&fs, array_space);
-                let can_be_tight =
-                    fixed_tight || choice_can_two.contains(&(name.clone(), layer.clone()));
+                let can_be_tight = fixed_tight
+                    || (fs.len() == 1 && choice_can_two.contains(&(name.clone(), layer.clone())));
                 let grown = &req_gb[idx].0;
                 let x_rel = anchor_rel(probe, &x_anchors, &grown.x0, &grown.x1)?;
                 let y_rel = anchor_rel(probe, &y_anchors, &grown.y0, &grown.y1)?;
@@ -1734,6 +1844,7 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                     name,
                     owner_alt: Some(n),
                     orbit: Some(l.orbit),
+                    always_site: false,
                     is_before: false,
                     before_holders: BTreeSet::new(),
                     before_crowded: false,
@@ -1797,20 +1908,37 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
             }
         };
 
-        let mut witnesses: Ordered<(usize, usize), Vec<BTreeSet<usize>>> = Ordered::new();
-        let record_witness = |witnesses: &mut Ordered<(usize, usize), Vec<BTreeSet<usize>>>,
+        // Per pair `(i, j)`: `(always_new, witnesses)` where `always_new` is
+        // true when an unconditional cluster involving at least one
+        // `always_site` via triggers `(i, j)` (not already held by `D_uncond`).
+        type PairWitnesses = Ordered<(usize, usize), (bool, Vec<BTreeSet<usize>>)>;
+        let mut witnesses: PairWitnesses = Ordered::new();
+        let record_witness = |witnesses: &mut PairWitnesses,
                               a: usize,
                               b: usize,
-                              w: BTreeSet<usize>| {
+                              w: BTreeSet<usize>,
+                              uses_always_site: bool| {
             let key = if a < b { (a, b) } else { (b, a) };
-            // An empty witness whose pair is NOT in `D_uncond`'s
-            // `base_clusters` is unenforced in base lowering; never record it,
-            // lest `∅ ⊆ W` subsume real non-empty bridge witnesses before
-            // projection discards empty witnesses.
-            if w.is_empty() && !in_base_clusters(&vias[key.0], &vias[key.1]) {
+            let entry = witnesses.setdefault(key, || (false, Vec::new()));
+            if entry.0 {
                 return;
             }
-            let list = witnesses.setdefault(key, Vec::new);
+            if w.is_empty() {
+                if uses_always_site {
+                    entry.0 = true;
+                    entry.1.clear();
+                    return;
+                }
+                // An empty witness whose pair is NOT in `D_uncond`'s
+                // `base_clusters` (and involves no `always_site` via) is
+                // unenforced in base lowering; never record it, lest
+                // `∅ ⊆ W` subsume real non-empty bridge witnesses before
+                // projection discards empty witnesses.
+                if !in_base_clusters(&vias[key.0], &vias[key.1]) {
+                    return;
+                }
+            }
+            let list = &mut entry.1;
             if list.iter().any(|existing| existing.is_subset(&w)) {
                 return;
             }
@@ -1827,8 +1955,10 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                 if i == j || (vias[i].is_before && vias[j].is_before) {
                     continue;
                 }
+                let uses_always = vias[i].always_site || vias[j].always_site;
                 if vias[i].owner_alt.is_none()
                     && vias[j].owner_alt.is_none()
+                    && !uses_always
                     && !in_base_clusters(&vias[i], &vias[j])
                 {
                     continue;
@@ -1841,7 +1971,7 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                     if let Some(b) = vias[j].owner_alt {
                         w.insert(b);
                     }
-                    record_witness(&mut witnesses, i, j, w);
+                    record_witness(&mut witnesses, i, j, w, uses_always);
                 }
             }
         }
@@ -2102,32 +2232,34 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                             w.insert(a);
                         }
                     }
+                    let ac_has_always = ac.iter().any(|&bi| vias[blocks[bi]].always_site)
+                        || ac_bridges.iter().any(|&br| vias[br].always_site);
                     let ac_set: HashSet<usize> = ac.iter().copied().collect();
-                    let record_ac =
-                        |witnesses: &mut Ordered<(usize, usize), Vec<BTreeSet<usize>>>,
-                         wit: &BTreeSet<usize>| {
-                            for &bi in &ac {
-                                for &bj in &adj[bi] {
-                                    if bi < bj && ac_set.contains(&bj) {
-                                        let (vi, vj) = (blocks[bi], blocks[bj]);
-                                        if vias[vi].name != vias[vj].name
-                                            && !(vias[vi].is_before && vias[vj].is_before)
-                                        {
-                                            record_witness(witnesses, vi, vj, wit.clone());
-                                        }
+                    let record_ac = |witnesses: &mut PairWitnesses,
+                                     wit: &BTreeSet<usize>,
+                                     uses_always: bool| {
+                        for &bi in &ac {
+                            for &bj in &adj[bi] {
+                                if bi < bj && ac_set.contains(&bj) {
+                                    let (vi, vj) = (blocks[bi], blocks[bj]);
+                                    if vias[vi].name != vias[vj].name
+                                        && !(vias[vi].is_before && vias[vj].is_before)
+                                    {
+                                        record_witness(witnesses, vi, vj, wit.clone(), uses_always);
                                     }
                                 }
                             }
-                            for &(vi, br) in &ac_bridge_edges {
-                                if vias[vi].name != vias[br].name
-                                    && !(vias[vi].is_before && vias[br].is_before)
-                                {
-                                    record_witness(witnesses, vi, br, wit.clone());
-                                }
+                        }
+                        for &(vi, br) in &ac_bridge_edges {
+                            if vias[vi].name != vias[br].name
+                                && !(vias[vi].is_before && vias[br].is_before)
+                            {
+                                record_witness(witnesses, vi, br, wit.clone(), uses_always);
                             }
-                        };
+                        }
+                    };
                     if cut_sum >= threshold {
-                        record_ac(&mut witnesses, &w);
+                        record_ac(&mut witnesses, &w, ac_has_always);
                         continue;
                     }
                     // Near-completion on bridged block components (mirroring
@@ -2170,10 +2302,11 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                             if let Some(au) = vu.owner_alt {
                                 w_u.insert(au);
                             }
-                            record_ac(&mut witnesses, &w_u);
+                            let uses_always = ac_has_always || vu.always_site;
+                            record_ac(&mut witnesses, &w_u, uses_always);
                             for &vi in hits {
                                 if !(vias[vi].is_before && vu.is_before) {
-                                    record_witness(&mut witnesses, vi, u, w_u.clone());
+                                    record_witness(&mut witnesses, vi, u, w_u.clone(), uses_always);
                                 }
                             }
                         }
@@ -2189,13 +2322,21 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                         }
                     }
                     let in_state_cap: i128 = in_state_cap_by_name.values().sum();
+                    let in_state_has_always =
+                        ac_has_always || in_state_u.iter().any(|&u| vias[u].always_site);
                     if cut_sum + in_state_cap >= threshold {
-                        record_ac(&mut witnesses, &w);
+                        record_ac(&mut witnesses, &w, in_state_has_always);
                         for &u in &in_state_u {
                             if let Some(hits) = near_u.get(&u) {
                                 for &vi in hits {
                                     if !(vias[vi].is_before && vias[u].is_before) {
-                                        record_witness(&mut witnesses, vi, u, w.clone());
+                                        record_witness(
+                                            &mut witnesses,
+                                            vi,
+                                            u,
+                                            w.clone(),
+                                            in_state_has_always,
+                                        );
                                     }
                                 }
                             }
@@ -2245,7 +2386,9 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                                             w_ext.insert(au);
                                         }
                                     }
-                                    record_ac(&mut witnesses, &w_ext);
+                                    let uses_always = in_state_has_always
+                                        || chosen_u.iter().any(|&u| vias[u].always_site);
+                                    record_ac(&mut witnesses, &w_ext, uses_always);
                                     for &u in in_state_u.iter().chain(chosen_u.iter()) {
                                         if let Some(hits) = near_u.get(&u) {
                                             for &vi in hits {
@@ -2255,6 +2398,7 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                                                         vi,
                                                         u,
                                                         w_ext.clone(),
+                                                        uses_always,
                                                     );
                                                 }
                                             }
@@ -2270,7 +2414,7 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
 
         let mut held_vias: HashSet<String> = HashSet::new();
         let mut projected_witnesses: Vec<(usize, usize, Vec<BTreeSet<usize>>)> = Vec::new();
-        for (&(i, j), wlist) in witnesses.iter() {
+        for (&(i, j), (always_enforced, wlist)) in witnesses.iter() {
             let (va, vb) = (&vias[i], &vias[j]);
             let req_gap =
                 if va.can_be_tight || vb.can_be_tight || va.before_crowded || vb.before_crowded {
@@ -2278,6 +2422,26 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                 } else {
                     i128::from(array_space)
                 };
+            if *always_enforced {
+                let already = !va.always_site && !vb.always_site && in_base_clusters(va, vb);
+                if !already {
+                    let pair_names = vec![va.name.clone(), vb.name.clone()];
+                    separate_bbox_guarded(
+                        constraints,
+                        &va.bbox,
+                        &va.bbox_bounds,
+                        &vb.bbox,
+                        &vb.bbox_bounds,
+                        req_gap,
+                        None,
+                        &[],
+                        &pair_names,
+                        out,
+                    )?;
+                }
+                projected_witnesses.push((i, j, vec![BTreeSet::new()]));
+                continue;
+            }
             let mut non_empty: Vec<BTreeSet<usize>> = Vec::new();
             for w in wlist {
                 if w.is_empty() {
@@ -2288,7 +2452,7 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                 // Check if already enforced in `D_uncond` or in a single local's
                 // own clusters (so we never duplicate an existing array order).
                 let already = match (va.owner_alt, vb.owner_alt) {
-                    (None, None) => in_base_clusters(va, vb),
+                    (None, None) => !va.always_site && !vb.always_site && in_base_clusters(va, vb),
                     (None, Some(a1)) | (Some(a1), None) => {
                         let (base_v, priv_v) = if va.owner_alt.is_none() {
                             (va, vb)
@@ -2302,10 +2466,11 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                                 .get(&(priv_v.name.clone(), layer.clone()))
                                 .is_some_and(|b| base_v.before_holders.is_subset(&b.holders))
                         } else {
-                            locals[a1].clusters.pairs.contains(&(
-                                layer.clone(),
-                                BTreeSet::from([base_v.name.clone(), priv_v.name.clone()]),
-                            ))
+                            !base_v.always_site
+                                && locals[a1].clusters.pairs.contains(&(
+                                    layer.clone(),
+                                    BTreeSet::from([base_v.name.clone(), priv_v.name.clone()]),
+                                ))
                         }
                     }
                     (Some(a1), Some(a2)) if a1 == a2 => locals[a1].clusters.pairs.contains(&(
@@ -2395,7 +2560,7 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                     &vb.bbox,
                     &vb.bbox_bounds,
                     req_gap,
-                    &trigger,
+                    Some(&trigger),
                     &w_guards,
                     &w_names,
                     out,

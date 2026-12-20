@@ -7258,4 +7258,70 @@ mod dead_zones {
             }
         }
     }
+
+    #[test]
+    fn ten_site_dense_chain_collapses_identical_array_overrides_in_cross_clusters() {
+        // Eleven 1420 x 10000 nm m3 pins at 1720 nm pitch, m3-m5 base vias,
+        // 900 nm width on m3/m4/m5, and ten consecutive m4/m5 sites. Every
+        // alternative forms identical 2x2 via3 and via4 cut arrays, so
+        // `cross_clusters` must collapse identical per-orbit base-via cut
+        // overrides instead of hitting the 512-state Cartesian limit (2^10).
+        let pins: Vec<(i64, i64, i64, i64)> = (0..11)
+            .map(|i| (i * 1720, 0, i * 1720 + 1420, 10000))
+            .collect();
+        let mut m = gf180_terminal_pins_base(&pins, "m5", 900, &["m3", "m4", "m5"]);
+        for i in 0..10 {
+            the_graph(&mut m).sites.push(graph::Site {
+                name: format!("s{i}"),
+                family: format!("seg{i}"),
+                alternatives: vec![
+                    graph::Alternative {
+                        name: "m4".into(),
+                        preference_tier: 0,
+                        segments: vec![seg(
+                            &format!("s{i}.m4"),
+                            "m4",
+                            &format!("v{i}"),
+                            &format!("v{}", i + 1),
+                            Direction::RIGHT,
+                        )],
+                        ..Default::default()
+                    },
+                    graph::Alternative {
+                        name: "m5".into(),
+                        preference_tier: 1,
+                        segments: vec![seg(
+                            &format!("s{i}.m5"),
+                            "m5",
+                            &format!("v{i}"),
+                            &format!("v{}", i + 1),
+                            Direction::RIGHT,
+                        )],
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            });
+        }
+        let d_sited = lowered(&m)
+            .unwrap_or_else(|e| panic!("10-site dense m4/m5 chain must draw without blowup: {e}"));
+        let all_m4: Vec<(String, String)> =
+            (0..10).map(|i| (format!("s{i}"), "m4".into())).collect();
+        let d_plain = lowered_plain(&m, &all_m4).expect("all-m4 plain chain must draw");
+        assert_eq!(d_sited.choices.sites, all_m4);
+        assert_eq!(d_sited.objective.wire_length, d_plain.objective.wire_length);
+        assert_eq!(d_sited.objective.wire_length, 16580);
+        let via3_total = d_sited
+            .shapes
+            .iter()
+            .filter(|(_, s)| s.layer == "via3")
+            .count();
+        let via4_total = d_sited
+            .shapes
+            .iter()
+            .filter(|(_, s)| s.layer == "via4")
+            .count();
+        assert_eq!(via3_total, 44);
+        assert_eq!(via4_total, 44);
+    }
 }
