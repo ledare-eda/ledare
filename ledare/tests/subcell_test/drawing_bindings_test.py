@@ -14,7 +14,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare.layout import physical_interface_pb2
+from ledare.layout import cell_pb2, physical_interface_pb2
 from ledare.layout.model import _physical_interface
 
 
@@ -24,6 +24,50 @@ def _read_rlocation(env_var: str) -> bytes:
     path = found.Rlocation(os.environ[env_var])
     assert path is not None, env_var
     return Path(path).read_bytes()
+
+
+def _assert_finishing_origins_resolved(
+    test: unittest.TestCase,
+    db: physical_interface_pb2.DrawingBindings,
+    cells_bytes: bytes,
+) -> None:
+    lib = cell_pb2.Library.FromString(cells_bytes)
+    top = next(c for c in lib.cells if c.name == lib.top)
+    shapes = top.geometry.shapes
+    contrib_by_id = {c.contribution_id: c for c in db.run_contributions}
+    contrib_by_shape = {c.shape_index: c for c in db.run_contributions}
+    for fp in db.finishing_provenance:
+        test.assertTrue(
+            fp.HasField("origin_shape_index"),
+            f"finishing shape {fp.shape_index} ({fp.reason}) missing origin_shape_index",
+        )
+        test.assertNotEqual(
+            fp.owner_id,
+            fp.reason,
+            f"finishing shape {fp.shape_index} retained generic owner {fp.owner_id!r}",
+        )
+        test.assertFalse(
+            fp.owner_id.endswith(f"/{fp.reason}"),
+            f"finishing shape {fp.shape_index} retained namespaced generic owner {fp.owner_id!r}",
+        )
+        if fp.origin_shape_index in contrib_by_shape:
+            test.assertTrue(
+                fp.origin_contribution_id,
+                f"finishing shape {fp.shape_index} missing origin_contribution_id for origin shape {fp.origin_shape_index}",
+            )
+            test.assertEqual(
+                contrib_by_id[fp.origin_contribution_id].shape_index,
+                fp.origin_shape_index,
+            )
+        fin_r = shapes[fp.shape_index].rect
+        orig_r = shapes[fp.origin_shape_index].rect
+        dx = max(0, fin_r.x0 - orig_r.x1, orig_r.x0 - fin_r.x1)
+        dy = max(0, fin_r.y0 - orig_r.y1, orig_r.y0 - fin_r.y1)
+        test.assertLessEqual(
+            dx + dy,
+            200,
+            f"finishing shape {fp.shape_index} too far ({dx + dy} nm) from origin shape {fp.origin_shape_index}",
+        )
 
 
 class SubcellDrawingBindingsTest(unittest.TestCase):
@@ -49,6 +93,7 @@ class SubcellDrawingBindingsTest(unittest.TestCase):
             "expected subcell-scoped terminal pieces",
         )
         self.assertTrue(db.finishing_provenance)
+        _assert_finishing_origins_resolved(self, db, cells_bytes)
         self.assertTrue(db.site_backings)
 
     def test_nested_stick_subcells_flatten_multi_level_scopes_and_ids(self) -> None:
@@ -136,6 +181,7 @@ class SubcellDrawingBindingsTest(unittest.TestCase):
             f"expected turned subcell scopes ringed/first/second, got {sorted(scopes)}",
         )
         self.assertTrue(db.terminal_pieces)
+        _assert_finishing_origins_resolved(self, db, cells_bytes)
         self.assertTrue(db.site_backings)
 
 
