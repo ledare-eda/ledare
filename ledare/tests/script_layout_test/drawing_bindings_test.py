@@ -323,6 +323,22 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
             by_key["X1:south"].extraction_points[0].y_nm,
             by_key["X2:south"].extraction_points[0].y_nm,
         )
+        # Flattening the private subcell must preserve the direct schematic
+        # child origins `(X1|X2, vss, north|south)` on `forwarded_copies`.
+        vss_fwds = sorted(
+            (fc.instance, fc.child_port, fc.child_site_key)
+            for fc in db.forwarded_copies
+            if fc.parent_port == "vss"
+        )
+        self.assertEqual(
+            vss_fwds,
+            [
+                ("X1", "vss", "north"),
+                ("X1", "vss", "south"),
+                ("X2", "vss", "north"),
+                ("X2", "vss", "south"),
+            ],
+        )
 
     def test_authored_pin_1_site_key_never_collides_with_unnamed_pin(self) -> None:
         db_bytes = _read_rlocation("STACKED_PIN1_BINDINGS")
@@ -409,6 +425,48 @@ class ScriptLayoutDrawingBindingsTest(unittest.TestCase):
             lo.via_name for lo in native_pads if lo.via_name.startswith("native:pair:")
         }
         self.assertGreaterEqual(len(pair_stack_names), 2)
+
+    def test_checked_leaves_bind_authored_l_and_named_sites_to_backings(
+        self,
+    ) -> None:
+        # Checked L-shaped leaf binds exact 2-slab L region and interior point
+        # (never the bounding-box midpoint (4055, 1842) in the empty notch).
+        l_db_bytes = _read_rlocation("CHECKED_L_BINDINGS")
+        l_cells_bytes = _read_rlocation("CHECKED_L_CELLS")
+        _physical_interface.validate_drawing_bindings(l_db_bytes, l_cells_bytes)
+
+        l_db = physical_interface_pb2.DrawingBindings.FromString(l_db_bytes)
+        l_vss = [sb for sb in l_db.site_backings if sb.port == "vss"]
+        self.assertEqual(len(l_vss), 1)
+        self.assertEqual(l_vss[0].site_key, "")
+        self.assertEqual(l_vss[0].layer, "m3")
+        self.assertEqual(len(l_vss[0].region.slabs), 2)
+        self.assertEqual(len(l_vss[0].extraction_points), 1)
+        l_ep = l_vss[0].extraction_points[0]
+        self.assertNotEqual((l_ep.x_nm, l_ep.y_nm), (4055, 1842))
+        self.assertTrue(_region_contains_point(l_vss[0].region, l_ep.x_nm, l_ep.y_nm))
+
+        # Checked two-site leaf binds distinct `north` and `south` SiteBackings
+        # with exact regions and interior extraction points.
+        two_db_bytes = _read_rlocation("CHECKED_TWO_SITE_BINDINGS")
+        two_cells_bytes = _read_rlocation("CHECKED_TWO_SITE_CELLS")
+        _physical_interface.validate_drawing_bindings(two_db_bytes, two_cells_bytes)
+
+        two_db = physical_interface_pb2.DrawingBindings.FromString(two_db_bytes)
+        two_vss = [sb for sb in two_db.site_backings if sb.port == "vss"]
+        self.assertEqual([sb.site_key for sb in two_vss], ["north", "south"])
+        by_key = {sb.site_key: sb for sb in two_vss}
+        for key, sb in by_key.items():
+            self.assertEqual(sb.layer, "m3")
+            self.assertEqual(list(sb.pin_indices), [4])
+            self.assertEqual(len(sb.extraction_points), 1)
+            ep = sb.extraction_points[0]
+            self.assertNotEqual((ep.x_nm, ep.y_nm), (4055, 1842))
+            self.assertTrue(_region_contains_point(sb.region, ep.x_nm, ep.y_nm))
+            bx0, by0, bx1, by1 = _region_bounds(sb.region)
+            expected_y = (2000, 3645) if key == "north" else (40, 1000)
+            self.assertEqual((by0, by1), expected_y)
+            self.assertEqual((bx0, bx1), (3915, 4195))
 
 
 if __name__ == "__main__":

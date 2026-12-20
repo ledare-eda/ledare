@@ -4323,21 +4323,30 @@ extraction points by the subcell `Transform`, shifting every `shape_index` by
 `run_id`, `piece_id`, `owner_id`, `via_name`) by subcell path, rotating handle
 orientations on quarter turns, composing `PlacedInstanceBinding` transforms via
 `child_tf.checked_then(&subcell_tf)`, expanding caller `ForwardedCopy`
-placeholders against resolved subcell `SiteBacking`s (preserving named forwarded
-sites, exact clipped regions, and transformed interior extraction points across
-arbitrarily many nested private subcells), rebuilding final `site_backings`,
-clearing `flattened_subcells`, and validating against the drawn cell tree.
-Editing a subcell's `why` note or comment (which shifts `SourceHandle` locations
-without changing `cells.binpb` or `part.binpb`) therefore reruns neither
-ancestor `LedareSubcellsLevel*` nor `LedareLayout` CP-SAT solves. `block_layout`
-exposes `drawing_bindings` on `LedareLayoutInfo` and
-`OutputGroupInfo(drawing_bindings)` and passes `--drawing-bindings` to
-`LedarePhysicalInterfaceEmit` (for a test fixture with `layout_edit`, whose edit
-mutates shapes and pins after `draw`, the pre-edit bindings remain under
-`<stem>_unedited_drawing_bindings.binpb` in the `edit` output group while
-`LedareLayoutInfo.drawing_bindings` is `None` and `--drawing-bindings` is
-omitted), where `physical_interface::validate_drawing_bindings` rejects any
-unmerged `flattened_subcells` and verifies every `shape_index`, `pin_index`,
+placeholders against the subcell's `forwarded_copies` first (so direct schematic
+child `(instance, child_port, child_site_key)` origins survive flattening
+through arbitrarily many private subcells) and otherwise against the originating
+pin's `SiteBacking`s (restricted by `child_pin_index` so overlapping subcell
+pins never multiply sites, and preserving exact clipped regions and transformed
+interior extraction points without overwriting independently routed parent
+pins), rebuilding final `site_backings`, clearing `flattened_subcells`, and
+validating against the drawn cell tree. Editing a subcell's `why` note or
+comment (which shifts `SourceHandle` locations without changing `cells.binpb` or
+`part.binpb`) therefore reruns neither ancestor `LedareSubcellsLevel*` nor
+`LedareLayout` CP-SAT solves. For checked layouts with `interface_declarations`,
+`LedarePhysicalInterfaceEmit` additionally takes `--bound-drawing-bindings` to
+bind authored site regions and names onto `DrawingBindings.site_backings` in
+post-draw processing (preserving drawn cell pins and electrical extraction
+semantics, and keeping `draw` and `LedareMergeDrawingBindings` uncoupled from
+`interface_declarations`). `block_layout` exposes `drawing_bindings` on
+`LedareLayoutInfo` and `OutputGroupInfo(drawing_bindings)` and passes
+`--drawing-bindings` to `LedarePhysicalInterfaceEmit` (for a test fixture with
+`layout_edit`, whose edit mutates shapes and pins after `draw`, the pre-edit
+bindings remain under `<stem>_unedited_drawing_bindings.binpb` in the `edit`
+output group while `LedareLayoutInfo.drawing_bindings` is `None` and
+`--drawing-bindings` is omitted), where
+`physical_interface::validate_drawing_bindings` rejects any unmerged
+`flattened_subcells` and verifies every `shape_index`, `pin_index`,
 `(layer, net, rect, scope)`, `ForwardedCopy` rect and strict canonical `region`
 containment and uniqueness, `SiteBacking` `(port, site_key)` uniqueness, strict
 canonical `region`, extraction-point containment inside `region`,

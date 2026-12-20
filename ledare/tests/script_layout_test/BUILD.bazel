@@ -1872,6 +1872,8 @@ ledare_variant(
         output_group = "drawing_bindings",
     )
     for block in (
+        "checked_drawn_l",
+        "checked_drawn_two_site",
         "drawn",
         "paired",
         "paired_l_child",
@@ -1895,6 +1897,10 @@ py_test(
     size = "small",
     srcs = ["drawing_bindings_test.py"],
     data = [
+        ":checked_drawn_l_gf180mcuD_cells.binpb",
+        ":checked_drawn_l_gf180mcuD_drawing_bindings",
+        ":checked_drawn_two_site_gf180mcuD_cells.binpb",
+        ":checked_drawn_two_site_gf180mcuD_drawing_bindings",
         ":drawn_gf180mcuD_cells.binpb",
         ":drawn_gf180mcuD_drawing_bindings",
         ":drawn_nested_gf180mcuD_cells.binpb",
@@ -1919,6 +1925,10 @@ py_test(
         ":stacked_pin1_child_gf180mcuD_drawing_bindings",
     ],
     env = {
+        "CHECKED_L_BINDINGS": "$(rlocationpath :checked_drawn_l_gf180mcuD_drawing_bindings)",
+        "CHECKED_L_CELLS": "$(rlocationpath :checked_drawn_l_gf180mcuD_cells.binpb)",
+        "CHECKED_TWO_SITE_BINDINGS": "$(rlocationpath :checked_drawn_two_site_gf180mcuD_drawing_bindings)",
+        "CHECKED_TWO_SITE_CELLS": "$(rlocationpath :checked_drawn_two_site_gf180mcuD_cells.binpb)",
         "DRAWN_BINDINGS": "$(rlocationpath :drawn_gf180mcuD_drawing_bindings)",
         "DRAWN_CELLS": "$(rlocationpath :drawn_gf180mcuD_cells.binpb)",
         "DRAWN_SKY130_BINDINGS": "$(rlocationpath :drawn_sky130A_drawing_bindings)",

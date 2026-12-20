@@ -95,19 +95,40 @@ def _physical_interface_actions_test_impl(ctx):
     asserts.equals(env, expected_validates, len(validates), "%s has %d LedarePhysicalInterfaceValidate action(s)" % (target.label, expected_validates))
     if len(emits) == 1:
         emit = emits[0]
+        expected_emit_outputs = [ctx.attr.candidate, ctx.attr.report]
+        if checked and layout.drawing_bindings != None:
+            expected_emit_outputs.append(layout.drawing_bindings.short_path)
         asserts.equals(
             env,
-            sorted([ctx.attr.candidate, ctx.attr.report]),
+            sorted(expected_emit_outputs),
             sorted([f.short_path for f in emit.outputs.to_list()]),
-            "emit writes candidate and report only",
+            "emit writes candidate, report, and (for checked non-edited layouts) bound drawing_bindings",
         )
         emit_inputs = [f.short_path for f in emit.inputs.to_list()]
         if layout.drawing_bindings != None:
-            asserts.true(
-                env,
-                layout.drawing_bindings.short_path in emit_inputs,
-                "emit reads drawing_bindings %s" % layout.drawing_bindings.short_path,
-            )
+            if checked:
+                expected_raw_db = layout.drawing_bindings.short_path.removesuffix("_drawing_bindings.binpb") + "_raw_drawing_bindings.binpb"
+                asserts.true(
+                    env,
+                    expected_raw_db in emit_inputs,
+                    "checked emit reads raw drawing_bindings %s" % expected_raw_db,
+                )
+                asserts.true(
+                    env,
+                    any([a.startswith("--bound-drawing-bindings=") for a in emit.argv]),
+                    "checked emit passes --bound-drawing-bindings",
+                )
+            else:
+                asserts.true(
+                    env,
+                    layout.drawing_bindings.short_path in emit_inputs,
+                    "emit reads drawing_bindings %s" % layout.drawing_bindings.short_path,
+                )
+                asserts.false(
+                    env,
+                    any([a.startswith("--bound-drawing-bindings=") for a in emit.argv]),
+                    "legacy emit must not pass --bound-drawing-bindings",
+                )
             asserts.true(
                 env,
                 any([a.startswith("--drawing-bindings=") for a in emit.argv]),
@@ -118,6 +139,11 @@ def _physical_interface_actions_test_impl(ctx):
                 env,
                 any([a.startswith("--drawing-bindings=") for a in emit.argv]),
                 "edited fixture emit must not pass invalidated --drawing-bindings",
+            )
+            asserts.false(
+                env,
+                any([a.startswith("--bound-drawing-bindings=") for a in emit.argv]),
+                "edited fixture emit must not pass --bound-drawing-bindings",
             )
         if ctx.attr.bindings:
             asserts.true(env, ctx.attr.bindings in emit_inputs, "emit reads bindings %s" % ctx.attr.bindings)
@@ -418,14 +444,19 @@ def _subcell_bindings_caching_test_impl(ctx):
             )
 
     # `LedareMergeDrawingBindings` merges all levels' `bindings` directories
-    # (in level order `level_1`..`level_N`) into `layout.drawing_bindings`.
+    # (in level order `level_1`..`level_N`) into raw merged bindings (which for
+    # unchecked layouts is `layout.drawing_bindings` directly, and for checked
+    # layouts is fed into `LedarePhysicalInterfaceEmit` to bind authored sites).
     if len(merge_actions) == 1:
         merge = merge_actions[0]
+        expected_merge_out = (
+            layout.drawing_bindings.short_path.removesuffix("_drawing_bindings.binpb") + "_raw_drawing_bindings.binpb" if layout.physical_interface != None else layout.drawing_bindings.short_path
+        )
         asserts.equals(
             env,
-            [layout.drawing_bindings.short_path],
+            [expected_merge_out],
             [f.short_path for f in merge.outputs.to_list()],
-            "LedareMergeDrawingBindings writes layout.drawing_bindings",
+            "LedareMergeDrawingBindings writes expected merged drawing_bindings",
         )
         merge_inputs = [f.short_path for f in merge.inputs.to_list()]
         asserts.true(
