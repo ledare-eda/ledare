@@ -496,7 +496,9 @@ fn canonical_line_source(source: &LineSource, rows: Option<&Rows>) -> CanonicalL
         LineSource::Midpoint { first, second } => {
             let a = canonical_term(first, rows);
             let b = canonical_term(second, rows);
-            if a <= b {
+            if a == b {
+                CanonicalLineSource::Single(a)
+            } else if a < b {
                 CanonicalLineSource::Midpoint(a, b)
             } else {
                 CanonicalLineSource::Midpoint(b, a)

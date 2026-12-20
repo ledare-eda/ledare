@@ -720,78 +720,6 @@ impl Variant {
                 _ => None,
             })
             .collect();
-        if axis_statements.is_empty() && !line_statements.is_empty() {
-            // Resolve rail-to-rail alignments stated by `align_lines(...)`
-            // (resolving local landmarks when present).
-            let resolve_rail = |start: &LineExpr| -> Option<(usize, Id)> {
-                let mut cur = start;
-                let mut seen: BTreeSet<&str> = BTreeSet::new();
-                while let LineExpr::Landmark { name, .. } = cur {
-                    if !seen.insert(name.as_str()) {
-                        return None;
-                    }
-                    let iface = self.interface.as_ref()?;
-                    cur = &iface.landmarks.iter().find(|l| l.name == *name)?.line;
-                }
-                match cur {
-                    LineExpr::Midline {
-                        first,
-                        second: None,
-                        ..
-                    } => match first.as_ref() {
-                        MidlineSource::Conductor(id, _)
-                            if matches!(self.thing(*id).def, Def::Rail(_)) =>
-                        {
-                            self.thing(*id).frame.map(|f| (f, *id))
-                        }
-                        _ => None,
-                    },
-                    LineExpr::Axis { mirror, .. } => {
-                        let (f, sym) = self.mirror_of(*mirror);
-                        if sym.kind == SymmetryKind::MirrorY && sym.within.is_none() {
-                            let (single_rows, _) = self.frame_axis_anchors(self.frames[f]);
-                            if single_rows.len() == 1
-                                && matches!(self.thing(single_rows[0]).def, Def::Rail(_))
-                            {
-                                return Some((f, single_rows[0]));
-                            }
-                        }
-                        None
-                    }
-                    _ => None,
-                }
-            };
-            let mut groups: Vec<BTreeMap<usize, Id>> = Vec::new();
-            for lines in &line_statements {
-                let mut own: BTreeMap<usize, Id> = BTreeMap::new();
-                for line in *lines {
-                    if let Some((f, rail)) = resolve_rail(line) {
-                        own.insert(f, rail);
-                    }
-                }
-                if own.len() < 2 {
-                    continue;
-                }
-                let (meeting, apart): (Vec<_>, Vec<_>) = groups
-                    .into_iter()
-                    .partition(|g| own.keys().any(|f| g.contains_key(f)));
-                let mut merged = BTreeMap::new();
-                for g in meeting {
-                    merged.extend(g);
-                }
-                merged.extend(own);
-                groups = apart;
-                groups.push(merged);
-            }
-            return groups
-                .into_iter()
-                .filter(|g| g.len() >= 2)
-                .map(|g| AlignedRails {
-                    rails: g.into_values().collect(),
-                    by: AlignedBy::AlignLines,
-                })
-                .collect();
-        }
         let strap_groups = || -> Vec<BTreeMap<usize, Id>> {
             let mut raw: Vec<BTreeSet<Id>> = Vec::new();
             for strap in &self.straps {
@@ -829,6 +757,277 @@ impl Variant {
                 })
                 .collect()
         };
+        if axis_statements.is_empty() && !line_statements.is_empty() {
+            // Merge connected `align_lines(...)` groups across ALL frame anchors
+            // (including non-rail anchors such as `midline(g3, g4)`, `axis(...)`,
+            // and `landmark_of(...)`) before projecting rail members, and
+            // combine partial `align_lines` with inter-frame rail straps.
+            #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+            enum AlignSourceKey {
+                Rail(Id),
+                Site(String, String, String),
+            }
+            #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+            enum AlignAnchorKey {
+                Rail(Id),
+                AxisRow(Id),
+                LandmarkOfInstance(String, String),
+                LandmarkOfRow(Id, String),
+                Site(String, String, String),
+                Midpoint(AlignSourceKey, AlignSourceKey),
+            }
+            let instance_frame = |inst: &str| -> Option<usize> {
+                let mut found = None;
+                for thing in &self.things {
+                    if let Def::Cells(cells) = &thing.def
+                        && cells.subcell.is_none()
+                        && cells.pattern.half(None).iter().any(|name| *name == inst)
+                        && let Some(frame) = thing.frame
+                        && found.replace(frame).is_some()
+                    {
+                        return None;
+                    }
+                }
+                found
+            };
+            let source_frame_and_key = |src: &MidlineSource| -> Option<(usize, AlignSourceKey)> {
+                match src {
+                    MidlineSource::Conductor(id, _) => match &self.thing(*id).def {
+                        Def::Rail(_) => Some((self.thing(*id).frame?, AlignSourceKey::Rail(*id))),
+                        _ => None,
+                    },
+                    MidlineSource::Site { pin, .. } => Some((
+                        instance_frame(&pin.device)?,
+                        AlignSourceKey::Site(
+                            pin.device.clone(),
+                            pin.terminal.clone(),
+                            pin.site
+                                .as_ref()
+                                .map(|s| s.value.clone())
+                                .unwrap_or_default(),
+                        ),
+                    )),
+                    MidlineSource::ContactSet(_) => None,
+                }
+            };
+            let single_anchor = |key: AlignSourceKey| -> AlignAnchorKey {
+                match key {
+                    AlignSourceKey::Rail(id) => AlignAnchorKey::Rail(id),
+                    AlignSourceKey::Site(d, t, s) => AlignAnchorKey::Site(d, t, s),
+                }
+            };
+            let resolve_anchor = |start: &LineExpr| -> Option<(usize, AlignAnchorKey)> {
+                let mut cur = start;
+                let mut seen: BTreeSet<&str> = BTreeSet::new();
+                while let LineExpr::Landmark { name, .. } = cur {
+                    if !seen.insert(name.as_str()) {
+                        return None;
+                    }
+                    let iface = self.interface.as_ref()?;
+                    cur = &iface.landmarks.iter().find(|l| l.name == *name)?.line;
+                }
+                match cur {
+                    LineExpr::Midline {
+                        first,
+                        second: None,
+                        ..
+                    } => {
+                        let (f, key) = source_frame_and_key(first)?;
+                        Some((f, single_anchor(key)))
+                    }
+                    LineExpr::Midline {
+                        first,
+                        second: Some(second),
+                        ..
+                    } => {
+                        let (fa, ka) = source_frame_and_key(first)?;
+                        let (fb, kb) = source_frame_and_key(second)?;
+                        if fa != fb {
+                            return None;
+                        }
+                        let anchor = if ka == kb {
+                            single_anchor(ka)
+                        } else if ka < kb {
+                            AlignAnchorKey::Midpoint(ka, kb)
+                        } else {
+                            AlignAnchorKey::Midpoint(kb, ka)
+                        };
+                        Some((fa, anchor))
+                    }
+                    LineExpr::Axis { mirror, .. } => {
+                        let (f, sym) = self.mirror_of(*mirror);
+                        if sym.kind != SymmetryKind::MirrorY || sym.within.is_some() {
+                            return None;
+                        }
+                        let (single_rows, _) = self.frame_axis_anchors(self.frames[f]);
+                        let [only] = single_rows.as_slice() else {
+                            return None;
+                        };
+                        let anchor = if matches!(self.thing(*only).def, Def::Rail(_)) {
+                            AlignAnchorKey::Rail(*only)
+                        } else {
+                            AlignAnchorKey::AxisRow(*only)
+                        };
+                        Some((f, anchor))
+                    }
+                    LineExpr::LandmarkOf { target, name, .. } => match target {
+                        LandmarkTarget::Instance(inst, _) => Some((
+                            instance_frame(inst)?,
+                            AlignAnchorKey::LandmarkOfInstance(inst.clone(), name.clone()),
+                        )),
+                        LandmarkTarget::Row(row_id, _) => Some((
+                            self.thing(*row_id).frame?,
+                            AlignAnchorKey::LandmarkOfRow(*row_id, name.clone()),
+                        )),
+                    },
+                    LineExpr::Landmark { .. } => None,
+                }
+            };
+            let mut groups: Vec<BTreeMap<usize, AlignAnchorKey>> = Vec::new();
+            for lines in &line_statements {
+                let mut own: BTreeMap<usize, AlignAnchorKey> = BTreeMap::new();
+                for line in *lines {
+                    let Some((f, anchor)) = resolve_anchor(line) else {
+                        return Vec::new();
+                    };
+                    if own.insert(f, anchor).is_some() {
+                        return Vec::new();
+                    }
+                }
+                if own.len() < 2 {
+                    continue;
+                }
+                let (meeting, apart): (Vec<_>, Vec<_>) = groups
+                    .into_iter()
+                    .partition(|g| own.keys().any(|f| g.contains_key(f)));
+                let mut merged = BTreeMap::new();
+                for g in meeting {
+                    merged.extend(g);
+                }
+                for (f, anchor) in own {
+                    if let Some(earlier) = merged.get(&f)
+                        && *earlier != anchor
+                    {
+                        return Vec::new();
+                    }
+                    merged.insert(f, anchor);
+                }
+                groups = apart;
+                groups.push(merged);
+            }
+            if groups.len() != 1 {
+                return Vec::new();
+            }
+            let line_group = groups.into_iter().next().expect("one align_lines group");
+            if line_group.len() == n || self.align.is_some() {
+                if line_group.len() == n && self.align.is_some() {
+                    return Vec::new();
+                }
+                let rails: Vec<Id> = line_group
+                    .into_values()
+                    .filter_map(|a| match a {
+                        AlignAnchorKey::Rail(id) => Some(id),
+                        _ => None,
+                    })
+                    .collect();
+                return if rails.len() >= 2 {
+                    vec![AlignedRails {
+                        rails,
+                        by: AlignedBy::AlignLines,
+                    }]
+                } else {
+                    Vec::new()
+                };
+            }
+            // Partial `align_lines` without `layout(align = ...)`: combine with
+            // inter-frame rail straps via frame + anchor union-find.
+            let mut frame_uf: Vec<usize> = (0..n).collect();
+            let find_frame = |uf: &mut [usize], mut x: usize| -> usize {
+                while uf[x] != x {
+                    uf[x] = uf[uf[x]];
+                    x = uf[x];
+                }
+                x
+            };
+            let mut anchor_uf: BTreeMap<AlignAnchorKey, AlignAnchorKey> = BTreeMap::new();
+            let find_anchor = |uf: &BTreeMap<AlignAnchorKey, AlignAnchorKey>,
+                               mut x: AlignAnchorKey|
+             -> AlignAnchorKey {
+                while let Some(p) = uf.get(&x) {
+                    if *p == x {
+                        break;
+                    }
+                    x = p.clone();
+                }
+                x
+            };
+            let mut anchor_sources: BTreeMap<AlignAnchorKey, (bool, bool)> = BTreeMap::new();
+            let mut all_anchors: BTreeMap<AlignAnchorKey, usize> = BTreeMap::new();
+            let mut add_edge =
+                |u: usize, v: usize, bu: AlignAnchorKey, bv: AlignAnchorKey, from_line: bool| {
+                    let ru = find_frame(&mut frame_uf, u);
+                    let rv = find_frame(&mut frame_uf, v);
+                    let rbu = find_anchor(&anchor_uf, bu.clone());
+                    let rbv = find_anchor(&anchor_uf, bv.clone());
+                    if ru == rv {
+                        return;
+                    }
+                    frame_uf[rv] = ru;
+                    all_anchors.insert(bu, u);
+                    all_anchors.insert(bv, v);
+                    let (au, su) = anchor_sources.get(&rbu).copied().unwrap_or((false, false));
+                    let (av, sv) = anchor_sources.get(&rbv).copied().unwrap_or((false, false));
+                    if rbu != rbv {
+                        anchor_uf.insert(rbv, rbu.clone());
+                    }
+                    anchor_sources.insert(rbu, (au || av || from_line, su || sv || !from_line));
+                };
+            if let Some((&s_0, s_0_anchor)) = line_group.iter().next() {
+                for (&f, anchor) in line_group.iter().skip(1) {
+                    add_edge(s_0, f, s_0_anchor.clone(), anchor.clone(), true);
+                }
+            }
+            for group in strap_groups() {
+                if let Some((&g_0, &gb_0)) = group.iter().next() {
+                    for (&f, &gb) in group.iter().skip(1) {
+                        add_edge(
+                            g_0,
+                            f,
+                            AlignAnchorKey::Rail(gb_0),
+                            AlignAnchorKey::Rail(gb),
+                            false,
+                        );
+                    }
+                }
+            }
+            let mut by_root: BTreeMap<AlignAnchorKey, Vec<(usize, Id)>> = BTreeMap::new();
+            for (anchor, frame_idx) in all_anchors {
+                if let AlignAnchorKey::Rail(id) = anchor {
+                    let root = find_anchor(&anchor_uf, AlignAnchorKey::Rail(id));
+                    by_root.entry(root).or_default().push((frame_idx, id));
+                }
+            }
+            let mut result: Vec<AlignedRails> = Vec::new();
+            for (root, mut members) in by_root {
+                if members.len() < 2 {
+                    continue;
+                }
+                members.sort_by_key(|&(f, id)| (f, id));
+                let (has_line, has_strap) =
+                    anchor_sources.get(&root).copied().unwrap_or((false, false));
+                let by = match (has_line, has_strap) {
+                    (true, true) => AlignedBy::AlignLinesAndStrap,
+                    (true, false) => AlignedBy::AlignLines,
+                    (false, _) => AlignedBy::Strap,
+                };
+                result.push(AlignedRails {
+                    rails: members.into_iter().map(|(_, id)| id).collect(),
+                    by,
+                });
+            }
+            result.sort_by_key(|g| g.rails.first().copied());
+            return result;
+        }
 
         if axis_statements.is_empty() {
             if self.align.is_some() {
@@ -1482,6 +1681,8 @@ pub enum AlignedBy {
     Strap,
     /// Held level by `align_axes(...)` combined with inter-frame rail straps.
     AlignAxesAndStrap,
+    /// Held level by `align_lines(...)` combined with inter-frame rail straps.
+    AlignLinesAndStrap,
 }
 
 impl AlignedBy {
@@ -1492,6 +1693,7 @@ impl AlignedBy {
             AlignedBy::AlignLines => "`align_lines` holds",
             AlignedBy::Strap => "inter-frame rail straps hold",
             AlignedBy::AlignAxesAndStrap => "`align_axes` and inter-frame rail straps hold",
+            AlignedBy::AlignLinesAndStrap => "`align_lines` and inter-frame rail straps hold",
         }
     }
 
@@ -1502,6 +1704,7 @@ impl AlignedBy {
             AlignedBy::AlignLines => "`align_lines`",
             AlignedBy::Strap => "inter-frame rail straps",
             AlignedBy::AlignAxesAndStrap => "`align_axes` and inter-frame rail straps",
+            AlignedBy::AlignLinesAndStrap => "`align_lines` and inter-frame rail straps",
         }
     }
 }

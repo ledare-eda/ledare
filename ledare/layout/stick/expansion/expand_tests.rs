@@ -11769,3 +11769,72 @@ fn rail_end_construction_preserves_midline_bound_line_and_landmark_segments() {
     );
     assert!(has_segment(&found_lm, "strap.vss.u-g/u-g"));
 }
+
+#[test]
+fn transitive_align_lines_through_non_rail_anchor_merges_aligned_rail_station() {
+    // Splitting `align_lines(midline(g1), midline(g2), midline(g3, g4))` into
+    // two `align_lines` statements connected via the non-rail anchor
+    // `midline(g3, g4)` must still recognize `g1` and `g2` as one aligned rail
+    // group so a shared column joining both opposing rails merges into one
+    // station cleanly.
+    let doc = r#"layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(u1, g1, l1),
+                right_end(u1, g1, l1),
+                vss_c := column("vss", pin = [t_top, g2]),
+            ],
+            rows = [
+                t_top := track(wire("vss", vss_c, to = "left")),
+                u1 := row("ME", sd = "down"),
+                g1 := rail("vss", contacts(u1, "vss"), contacts(l1, "vss"), v1 := via(vss_c)),
+                l1 := row("MF", sd = "up"),
+            ],
+        ),
+        frame(
+            columns = [left_end(u2, g2, l2), right_end(u2, g2, l2)],
+            rows = [
+                u2 := row("MC", sd = "down"),
+                g2 := rail("vss", contacts(u2, "vss"), contacts(l2, "vss"), v2 := via(vss_c)),
+                l2 := row("MD", sd = "up"),
+                t_bot := track(wire("vss", vss_c, to = "right")),
+            ],
+        ),
+        frame(
+            columns = [left_end(g3, n3, g4), right_end(g3, n3, g4)],
+            rows = [
+                g3 := rail("vdd"),
+                n3 := row("M3", sd = "up"),
+                g4 := rail("vss"),
+            ],
+        ),
+    ],
+    statements = [
+        exact_gap(g3, n3, 2000),
+        exact_gap(n3, g4, 2000),
+        align_lines(midline(g1), midline(g3, g4)),
+        align_lines(midline(g2), midline(g4, g3)),
+        no_end_pads(at = [v1, v2], why = "merged station test"),
+    ],
+)
+"#;
+    let found = expanded(doc).unwrap_or_else(|e| {
+        panic!("transitive align_lines through midline(g3, g4) must merge g1/g2 station: {e:?}")
+    });
+    closed(&found);
+    let graph = found.graph.as_option().expect("a graph");
+    let vias: Vec<&str> = graph
+        .nodes
+        .iter()
+        .filter_map(|n| match &n.kind {
+            Some(node::Kind::Via(v)) if v.name == "v1" || v.name == "v2" => Some(v.name.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        vias,
+        ["v1"],
+        "transitively aligned rails g1 and g2 must share one station via: {vias:?}"
+    );
+}

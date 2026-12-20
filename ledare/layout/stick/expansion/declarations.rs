@@ -1520,14 +1520,32 @@ impl Expansion<'_> {
                     );
                     return None;
                 }
-                let row = aa.row.clone();
+                if aa == ab {
+                    return Some((fa, aa));
+                }
+                fn anchor_key(a: &message::AlignAnchor) -> (i32, &str, &str, &str, &str, &str) {
+                    (
+                        a.kind.to_i32(),
+                        a.row.as_str(),
+                        a.instance.as_str(),
+                        a.port.as_str(),
+                        a.site.as_str(),
+                        a.landmark.as_str(),
+                    )
+                }
+                let (first_anchor, second_anchor) = if anchor_key(&aa) <= anchor_key(&ab) {
+                    (aa, ab)
+                } else {
+                    (ab, aa)
+                };
+                let row = first_anchor.row.clone();
                 Some((
                     fa,
                     message::AlignAnchor {
                         kind: message::align_anchor::Kind::MIDLINE_PAIR.into(),
                         row,
-                        first: MessageField::some(aa),
-                        second: MessageField::some(ab),
+                        first: MessageField::some(first_anchor),
+                        second: MessageField::some(second_anchor),
                         ..Default::default()
                     },
                 ))
