@@ -45,7 +45,7 @@ use crate::recorder::{FillStated, LineUpStated, MeetStated};
 use crate::rows::{
     before_placement, declare, new_row_name, refused, row_before_placement, source, turns,
 };
-use crate::values::{HalfValue, PinSetValue, SubcellValue, pin_set_text};
+use crate::values::{HalfValue, PinSetValue, RowValue, SubcellValue, pin_set_text};
 
 /// The instances of the block's module, the schematic's, in its order.
 fn instances<'a>(call: &Call<'a, '_>) -> &'a [Instance] {
@@ -191,6 +191,30 @@ fn own_function<'v>(
         ))),
         Function::None => Err(call.fail(format!("`{argument}` is {}: {wanted}", described(value)))),
     }
+}
+
+/// Resolves a Starlark value that names a private subcell cut: either a
+/// `subcell(fn, ...)` call value or a parameterless top-level `def` function.
+/// Rejects parameterized functions with a hint to wrap them in `subcell(...)`.
+pub(crate) fn subcell_handle_name<'v>(
+    call: &Call,
+    argument: &str,
+    value: Value<'v>,
+    wanted: &str,
+    eval: &Evaluator<'v, '_, '_>,
+) -> starlark::Result<String> {
+    if let Some(given) = SubcellValue::from_value(value) {
+        return Ok(given.0.name.clone());
+    }
+    let defined = own_function(call, argument, value, wanted, eval)?;
+    if let Some(parameters) = &defined.parameters {
+        let name = &defined.name;
+        return Err(call.fail(format!(
+            "the subcell `{name}` takes parameters, `{name}({parameters})`: bind each call via \
+             `subcell({name}, ...)` and pass that handle instead of the bare function"
+        )));
+    }
+    Ok(defined.name)
 }
 
 /// The subcell's call that `value`, the argument `argument`, a row of
@@ -544,9 +568,31 @@ fn parse_pin_filter(
     value: Value<'_>,
 ) -> starlark::Result<PinFilter> {
     if !subcells.is_empty() {
+        let site_hint = {
+            let layout = Layout::of(call.host);
+            let mut keys = Vec::new();
+            for sub in subcells {
+                if let Some(sc) = layout.inputs.subcell(sub)
+                    && let Some(iface) = sc.interface.as_option()
+                    && let Some(port) = iface.ports.iter().find(|p| p.name == net)
+                {
+                    for site in &port.sites {
+                        if !site.key.is_empty() {
+                            keys.push(format!("{:?}", site.key));
+                        }
+                    }
+                }
+            }
+            if keys.is_empty() {
+                String::new()
+            } else {
+                format!(" (available site keys on {net:?}: {})", keys.join(", "))
+            }
+        };
         return Err(call.fail(format!(
             "`{row}` places subcells: `{keyword}` selects schematic instances' pins by \
-             \"instance.pin\" on a row of instances alone"
+             \"instance.pin\" on a row of instances alone; use `only_sites` or `without_sites` on \
+             `{row}` instead{site_hint}"
         )));
     }
     let Some(list) = ListRef::from_value(value) else {
@@ -577,9 +623,30 @@ fn parse_pin_filter(
         }
         if !names.iter().any(|n| n == &pin_ref.device) {
             let hint = if half != Half::Whole && all_names.iter().any(|n| n == &pin_ref.device) {
-                " (it stands in the other half)"
+                " (it stands in the other half)".to_string()
             } else {
-                ""
+                let layout = Layout::of(call.host);
+                let recorder = layout.recorder.borrow();
+                if let Some((sub_row, sub_name)) =
+                    crate::interface::intervening_subcell_for_instance(
+                        layout.inputs,
+                        &recorder,
+                        &pin_ref.device,
+                    )
+                {
+                    let keys_hint =
+                        crate::interface::subcell_site_keys_hint(layout.inputs, &sub_name, net)
+                            .map(|k| format!(" with site keys {k}"))
+                            .unwrap_or_default();
+                    format!(
+                        " (instance {:?} is inside private subcell `{sub_name}` placed in row \
+                         `{sub_row}`; address that private cut via `only_sites`/`without_sites` on \
+                         `{sub_row}`{keys_hint})",
+                        pin_ref.device
+                    )
+                } else {
+                    String::new()
+                }
             };
             return Err(call.fail(format!(
                 "`{keyword}` names {:?}, but `{}` is not in {whose}{hint}",
@@ -847,7 +914,10 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
     ) -> starlark::Result<Value<'v>> {
         let call = crate::words::layout_call(eval, "left")?;
         no_keywords(&call, "left", kwargs)?;
-        let row = str_of(&call, "row", row, "a mirrored row's name, a str")?.to_string();
+        let row = match RowValue::from_value(row) {
+            Some(given) => given.name.clone(),
+            None => str_of(&call, "row", row, "a mirrored row's name, a str")?.to_string(),
+        };
         Ok(eval.heap().alloc(HalfValue {
             row,
             half: Half::Left,
@@ -863,7 +933,10 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
     ) -> starlark::Result<Value<'v>> {
         let call = crate::words::layout_call(eval, "right")?;
         no_keywords(&call, "right", kwargs)?;
-        let row = str_of(&call, "row", row, "a mirrored row's name, a str")?.to_string();
+        let row = match RowValue::from_value(row) {
+            Some(given) => given.name.clone(),
+            None => str_of(&call, "row", row, "a mirrored row's name, a str")?.to_string(),
+        };
         Ok(eval.heap().alloc(HalfValue {
             row,
             half: Half::Right,
@@ -914,11 +987,14 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
         }
         let (name, half) = match HalfValue::from_value(row) {
             Some(given) => (given.row.clone(), given.half),
-            None => {
-                let wanted = "a row of cells' name, a str, or a half of a mirrored one, \
-                              `left(row)` or `right(row)`";
-                (str_of(&call, "row", row, wanted)?.to_string(), Half::Whole)
-            }
+            None => match RowValue::from_value(row) {
+                Some(given) => (given.name.clone(), Half::Whole),
+                None => {
+                    let wanted = "a row of cells' handle or name, or a half of a mirrored one, \
+                                  `left(row)` or `right(row)`";
+                    (str_of(&call, "row", row, wanted)?.to_string(), Half::Whole)
+                }
+            },
         };
         let net = str_of(&call, "net", net, "a net's name, a str")?.to_string();
         let (cells, _, subcells) = cells_row(

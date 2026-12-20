@@ -103,7 +103,7 @@ def drawn_by_program(
                 for name in diagram.callees_of(at)
             ]
             callees = [
-                f"--callee={path}|{below / path.parent.name / 'cells.binpb'}"
+                f"--callee={path}|{below / path.parent.name / 'cells.binpb'}|{below / path.parent.name / 'interface.binpb'}"
                 for path in parts
             ]
             part = part_pb2.Part.FromString((at / "part.binpb").read_bytes())
@@ -119,6 +119,7 @@ def drawn_by_program(
                 deadline=deadline,
             )
             drawn_cells = cells / part.name / "cells.binpb"
+            drawn_interface = cells / part.name / "interface.binpb"
             drawn_cells.parent.mkdir(parents=True)
             drawn_bindings = bindings_dir / part.name / "drawing_bindings.binpb"
             drawn_bindings.parent.mkdir(parents=True)
@@ -134,6 +135,7 @@ def drawn_by_program(
                     f"--rows={outputs.rows}",
                     f"--expanded={outputs.expanded}",
                     f"--cells={drawn_cells}",
+                    f"--subcell-interface-out={drawn_interface}",
                     f"--drawing={out / 'drawing.binpb'}",
                     f"--drawing-bindings={drawn_bindings}",
                     *callees,

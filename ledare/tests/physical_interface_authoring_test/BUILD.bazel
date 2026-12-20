@@ -43,6 +43,10 @@ ledare_exceptions(
         ":inv_script_rail_collision",
         ":diode_strap",
         ":subcell_axis",
+        ":grouped_buf_stick",
+        ":grouped_buf_script",
+        ":nested_private_stick",
+        ":nested_private_script",
     ],
 )
 
@@ -292,6 +296,78 @@ ledare_block(
     deps = [":authoring_py_pb2"],
 )
 
+# Checked grouped buffer children (Stick + Procedural) and two-level nested private subcell
+# parents (`outer -> mid -> inner`, `subcell_depth = 2`) on both gf180mcuD and sky130A.
+ledare_block(
+    name = "grouped_buf_stick",
+    checked_interface = True,
+    children = {"inv": ":inv_stick"},
+    exceptions = ":authoring_exceptions",
+    layout = "buf_stick.stk",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.BufParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "grouped_buf.schi.star",
+    verification = ":buf_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "grouped_buf_script",
+    checked_interface = True,
+    children = {"inv": ":inv_script"},
+    exceptions = ":authoring_exceptions",
+    layout = "buf_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.BufParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "grouped_buf.schi.star",
+    verification = ":buf_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "nested_private_stick",
+    checked_interface = True,
+    children = {"buf": ":grouped_buf_stick"},
+    exceptions = ":authoring_exceptions",
+    layout = "nested_private_stick.stk",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.CmpParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "nested_private.schi.star",
+    subcell_depth = 2,
+    verification = ":cmp_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "nested_private_script",
+    checked_interface = True,
+    children = {"buf": ":grouped_buf_script"},
+    exceptions = ":authoring_exceptions",
+    layout = "nested_private_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.CmpParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "nested_private.schi.star",
+    subcell_depth = 2,
+    verification = ":cmp_verification",
+    deps = [":authoring_py_pb2"],
+)
+
 _BLOCKS = [
     "inv_stick",
     "buf_stick",
@@ -305,6 +381,10 @@ _BLOCKS = [
     "inv_script_rail_collision",
     "diode_strap",
     "subcell_axis",
+    "grouped_buf_stick",
+    "grouped_buf_script",
+    "nested_private_stick",
+    "nested_private_script",
 ]
 
 _CELLS_INSPECT_BLOCKS = [

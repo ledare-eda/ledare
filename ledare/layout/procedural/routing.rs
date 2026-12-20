@@ -70,6 +70,7 @@ use crate::things::{
     Access, Area, Axis, Collector, Edge, Kind, On, Reach, Routing, Segment, Terminal, Thing, Via,
     Way, origin,
 };
+use crate::values::RowValue;
 use crate::words::{int_of, layout_call};
 
 /// The placed rows, `placed`, which `word` reads; refused before
@@ -302,7 +303,14 @@ pub(crate) fn placed_row<'r>(
     declared: &'r [Declared],
     value: Value,
 ) -> starlark::Result<(&'r placed_rust_proto::ledare::rows::Row, &'r Declared)> {
-    let name = str_of(call, "row", value, "a row's name, a str")?;
+    let owned_name;
+    let name: &str = match RowValue::from_value(value) {
+        Some(given) => {
+            owned_name = given.name.clone();
+            owned_name.as_str()
+        }
+        None => str_of(call, "row", value, "a row's name, a str")?,
+    };
     let row = placed.rows.rows.iter().find(|r| r.name == name);
     let declared = declared.iter().find(|d| d.name == name);
     match (row, declared) {
@@ -474,13 +482,93 @@ fn contact_terminals<'v>(
         let mut borrowed = layout.recorder.borrow_mut();
         let recorder = &mut *borrowed;
         let rows = rows_placed(&call, &recorder.placed, word)?;
-        let (placed, declared) = placed_row(&call, rows, &recorder.rows, row)?;
-        let declared = &declared.row;
+        let (placed, declared_row) = placed_row(&call, rows, &recorder.rows, row)?;
+        let declared = &declared_row.row;
         let net = str_of(&call, "net", net, "a net's name, a str")?;
         // A net that the schematic hasn't, before the row's contacts of
         // it, which it has none of, as Stick's front end holds a join's.
         if let Some(wrong) = layout.inputs.net_problem(net) {
             return Err(call.fail(wrong));
+        }
+        if !declared_row.subcells.is_empty()
+            && let Some(PinFilter::Only(_) | PinFilter::Without(_)) = &filter
+        {
+            let keyword = match &filter {
+                Some(PinFilter::Only(_)) => "only",
+                Some(PinFilter::Without(_)) => "without",
+                _ => unreachable!(),
+            };
+            let sub_names: Vec<&str> = declared_row
+                .subcells
+                .iter()
+                .map(|s| s.name.as_str())
+                .collect();
+            let mut site_keys: Vec<String> = Vec::new();
+            for pi in &placed.placed_instances {
+                if pi.is_subcell
+                    && let Some(port) = pi.ports.iter().find(|p| p.name == net)
+                {
+                    for cname in &port.contacts {
+                        if let Some(c) = placed.contacts.iter().find(|c| c.name == *cname)
+                            && !c.site_key.is_empty()
+                        {
+                            site_keys.push(format!("{:?}", c.site_key));
+                        }
+                    }
+                }
+            }
+            let site_hint = if site_keys.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    " (available site keys on {net:?}: {})",
+                    site_keys.join(", ")
+                )
+            };
+            return Err(call.fail(format!(
+                "`{}` places private subcell `{}`: `{keyword}` filters schematic instance pins, \
+                 not a subcell's row; use `only_sites` or `without_sites` on `{}` \
+                 instead{site_hint}",
+                placed.name,
+                sub_names.join(", "),
+                placed.name
+            )));
+        }
+        if declared_row.subcells.is_empty()
+            && let Some(PinFilter::Only(pins) | PinFilter::Without(pins)) = &filter
+        {
+            let keyword = match &filter {
+                Some(PinFilter::Only(_)) => "only",
+                Some(PinFilter::Without(_)) => "without",
+                _ => unreachable!(),
+            };
+            let row_devices: Vec<String> = match declared {
+                Native::Instances(insts) => insts.names(),
+                _ => Vec::new(),
+            };
+            for pin_ref in pins {
+                if !row_devices.iter().any(|d| d == &pin_ref.device)
+                    && !placed.contacts.iter().any(|c| c.device == pin_ref.device)
+                    && let Some((sub_row, sub_name)) =
+                        crate::interface::intervening_subcell_for_instance(
+                            layout.inputs,
+                            recorder,
+                            &pin_ref.device,
+                        )
+                {
+                    let keys_hint =
+                        crate::interface::subcell_site_keys_hint(layout.inputs, &sub_name, net)
+                            .map(|k| format!(" with site keys {k}"))
+                            .unwrap_or_default();
+                    return Err(call.fail(format!(
+                        "`{keyword}` names {:?}, but instance {:?} is inside private subcell \
+                         `{sub_name}` placed in row `{sub_row}`: address that private cut via \
+                         `only_sites`/`without_sites` on `{sub_row}`{keys_hint}",
+                        pin_ref.written(),
+                        pin_ref.device
+                    )));
+                }
+            }
         }
         let cells = matches!(declared, Native::Instances(_));
         let transistor = !passive(declared) && !cells;

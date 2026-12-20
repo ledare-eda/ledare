@@ -46,7 +46,7 @@ use ledare_literals::quoted;
 use physical_interface::{
     Region, format_quarter_nm, placed_site_strip_rect, rect_midline_quarter_nm,
 };
-use physical_interface_rust_proto::ledare::Axis;
+use physical_interface_rust_proto::ledare::{Axis, SiteOrigin};
 use placed::{
     Align, AlignLink, Apart, Edges, Gap, MatchedGroup, MatchedMember, PlacedChannels, Reach,
     StepReach, Stepped,
@@ -432,6 +432,11 @@ pub struct Contact {
     /// Transformed designated-conductor strip rectangle in layout coordinates
     /// when `Site.designated` is set.
     pub site_designated_rect: Option<Rect>,
+    /// Transformed designated-conductor orientation in layout coordinates when
+    /// `Site.designated` is set.
+    pub site_designated_orientation: Axis,
+    /// Direct schematic child `SiteOrigin`s carried by this placed site.
+    pub site_origins: Vec<SiteOrigin>,
     /// True iff this contact was projected from a checked `PhysicalInterface`.
     pub checked_site: bool,
 }
@@ -2647,6 +2652,8 @@ fn passive_row(
                     site_region: None,
                     site_orientation: Axis::AXIS_UNSPECIFIED,
                     site_designated_rect: None,
+                    site_designated_orientation: Axis::AXIS_UNSPECIFIED,
+                    site_origins: Vec::new(),
                     checked_site: false,
                 });
             }
@@ -2677,6 +2684,8 @@ fn passive_row(
             site_region: None,
             site_orientation: Axis::AXIS_UNSPECIFIED,
             site_designated_rect: None,
+            site_designated_orientation: Axis::AXIS_UNSPECIFIED,
+            site_origins: Vec::new(),
             checked_site: false,
         });
     }
@@ -2821,6 +2830,8 @@ fn instance_row(
                 site_region: pin.site_region.clone(),
                 site_orientation: pin.site_orientation,
                 site_designated_rect: pin.site_designated_rect,
+                site_designated_orientation: pin.site_designated_orientation,
+                site_origins: pin.site_origins.clone(),
                 checked_site: pin.checked_site,
             });
         }
@@ -5301,6 +5312,8 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
                 site_region: None,
                 site_orientation: Axis::AXIS_UNSPECIFIED,
                 site_designated_rect: None,
+                site_designated_orientation: Axis::AXIS_UNSPECIFIED,
+                site_origins: Vec::new(),
                 checked_site: false,
             };
             records.pins.insert(&key, contact.shape.clone());
@@ -5329,6 +5342,8 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
                 site_region: None,
                 site_orientation: Axis::AXIS_UNSPECIFIED,
                 site_designated_rect: None,
+                site_designated_orientation: Axis::AXIS_UNSPECIFIED,
+                site_origins: Vec::new(),
                 checked_site: false,
             };
             records.pins.insert(&key, contact.shape.clone());

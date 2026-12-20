@@ -25,7 +25,7 @@ mod tests;
 /// what its lowering drew is applied, and once `finish`'s checks ran; where it
 /// writes its failure record (`draw_failure.proto`); the request that placed
 /// its rows again, last; and the lowering's limits (`LIMITS`).
-const OWN: [&str; 14] = [
+const OWN: [&str; 15] = [
     "--read",
     "--placed",
     "--lowered",
@@ -36,6 +36,7 @@ const OWN: [&str; 14] = [
     "--child-binding",
     "--drawing-bindings",
     "--authored-interface-out",
+    "--subcell-interface-out",
     LIMITS[0],
     LIMITS[1],
     LIMITS[2],
@@ -75,6 +76,13 @@ pub fn parse(argv: &[std::ffi::OsString]) -> Result<Arguments, Refused> {
         return Err(Refused::Exit(
             "stick_layout draw: --callee without --part: a callee is given to the subcell that \
              calls it"
+                .to_string(),
+        ));
+    }
+    if found.get("--subcell-interface-out").is_some() && found.get("--part").is_none() {
+        return Err(Refused::Exit(
+            "stick_layout draw: --subcell-interface-out without --part: a subcell interface is \
+             written only for a subcell's drawing"
                 .to_string(),
         ));
     }

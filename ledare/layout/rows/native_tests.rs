@@ -1957,6 +1957,7 @@ mod rows_of_cells {
                             axis: false,
                             paired: false,
                             member: false,
+                            interface: None,
                         },
                     )
                 })
@@ -4294,6 +4295,9 @@ mod mirrored_cases {
                 site_region: None,
                 site_orientation: physical_interface_rust_proto::ledare::Axis::AXIS_UNSPECIFIED,
                 site_designated_rect: None,
+                site_designated_orientation:
+                    physical_interface_rust_proto::ledare::Axis::AXIS_UNSPECIFIED,
+                site_origins: Vec::new(),
                 checked_site: false,
             };
             let inputs = format!("(Contact({}),)", quoted(name));

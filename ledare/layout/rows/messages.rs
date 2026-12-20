@@ -599,6 +599,7 @@ fn subcells_of(
                 axis: part.axis,
                 paired: declared.iter().any(|(a, b)| owns(a) && owns(b)),
                 member: declared.iter().any(|(a, b)| owns(a) || owns(b)),
+                interface: subcell.interface.as_option().cloned(),
             },
         );
     }
@@ -1226,6 +1227,16 @@ fn contact_view(c: &native::Contact) -> view::Contact {
             Some(r) if c.checked_site => rect_message(&r),
             _ => MessageField::default(),
         },
+        site_origins: if c.checked_site {
+            c.site_origins.clone()
+        } else {
+            Vec::new()
+        },
+        site_designated_orientation: EnumValue::from(if c.checked_site {
+            c.site_designated_orientation
+        } else {
+            Axis::AXIS_UNSPECIFIED
+        }),
         ..Default::default()
     }
 }
@@ -1310,6 +1321,7 @@ fn placed_message(p: &Placement) -> message::Placed {
                     .map(|inst| view::PlacedInstance {
                         instance: inst.instance.clone(),
                         checked: true,
+                        is_subcell: inst.is_subcell,
                         landmarks: inst
                             .landmarks
                             .iter()
@@ -1341,6 +1353,10 @@ fn placed_message(p: &Placement) -> message::Placed {
                                         }
                                     })
                                     .collect(),
+                                whole_forward: match &p.whole_forward {
+                                    Some(wf) => MessageField::some(wf.clone()),
+                                    None => MessageField::default(),
+                                },
                                 ..Default::default()
                             })
                             .collect(),

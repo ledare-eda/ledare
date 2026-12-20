@@ -138,6 +138,8 @@ const WORDS: &[&str] = &[
     "line_at",
     "interface",
     "port",
+    "forward",
+    "forward_group",
     "union",
     "edge_part",
     "run_at_end",
@@ -1634,7 +1636,7 @@ impl<'t> Reader<'t> {
         self.unlabelled(&label, "interface");
         let args = self.bind(call, "interface", &SIG)?;
         let ports = self.each(args.keyword("ports"), "`interface`'s `ports`", |r, e| {
-            r.port_decl(e)
+            r.port_entry(e)
         });
         let (landmarks, landmarks_range) = match args.keyword("landmarks") {
             Some(dict_expr) => {
@@ -1790,7 +1792,24 @@ impl<'t> Reader<'t> {
         Some((out, range))
     }
 
-    fn port_decl(&mut self, expr: &Py) -> Option<PortDecl> {
+    fn port_entry(&mut self, expr: &Py) -> Option<PortEntry> {
+        let (label, call, word) = self.definition(
+            expr,
+            &["port", "forward", "forward_group"],
+            "`interface`'s `ports`",
+        )?;
+        self.unlabelled(&label, word);
+        match word {
+            "port" => self.port_decl_call(call).map(PortEntry::Port),
+            "forward" => self.forward_decl_call(call).map(PortEntry::Forward),
+            "forward_group" => self
+                .forward_group_decl_call(call)
+                .map(PortEntry::ForwardGroup),
+            _ => None,
+        }
+    }
+
+    fn port_decl_call(&mut self, call: &ExprCall) -> Option<PortDecl> {
         const SIG: Sig = Sig {
             required: 1,
             ..sig(
@@ -1800,8 +1819,6 @@ impl<'t> Reader<'t> {
                 true,
             )
         };
-        let (label, call, _) = self.definition(expr, &["port"], "`interface`'s `ports`")?;
-        self.unlabelled(&label, "port");
         let args = self.bind(call, "port", &SIG)?;
         let name = self.string(args.positional[0], "`port`'s `name`")?;
         let access_arg = args.positional.get(1).copied();
@@ -1857,6 +1874,107 @@ impl<'t> Reader<'t> {
             entry,
             range: args.range,
         })
+    }
+
+    fn forward_decl_call(&mut self, call: &ExprCall) -> Option<ForwardDecl> {
+        const SIG: Sig = sig(&["pin"], None, &[], true);
+        let args = self.bind(call, "forward", &SIG)?;
+        let pin = self.string(args.positional[0], "`forward`'s `pin`")?;
+        let (instance, child_port) = {
+            let Ok(Leaf::Pin(parsed)) = Leaf::parse(&pin.value) else {
+                return self.fail(
+                    pin.range,
+                    format!(
+                        "`forward({:?})` expects a pin reference `\"instance.port\"`",
+                        pin.value
+                    ),
+                );
+            };
+            (parsed.part.to_string(), parsed.pin.to_string())
+        };
+        let entry = self.entry(&args);
+        Some(ForwardDecl {
+            pin,
+            instance,
+            child_port,
+            entry,
+            range: args.range,
+        })
+    }
+
+    fn forward_group_decl_call(&mut self, call: &ExprCall) -> Option<ForwardGroupDecl> {
+        const SIG: Sig = sig(&["instance", "group"], None, &[("without", false)], true);
+        let args = self.bind(call, "forward_group", &SIG)?;
+        let instance = self.string(args.positional[0], "`forward_group`'s `instance`")?;
+        if instance.value.is_empty() {
+            return self.fail(
+                instance.range,
+                "`forward_group`'s `instance` must be a non-empty instance name",
+            );
+        }
+        let group = self.string(args.positional[1], "`forward_group`'s `group`")?;
+        if group.value.is_empty() {
+            return self.fail(
+                group.range,
+                "`forward_group`'s `group` must be a non-empty group name",
+            );
+        }
+        let (without, without_range) = match args.keyword("without") {
+            Some(expr) => {
+                let (list, range) = self.port_name_list(expr, "`forward_group`'s `without`")?;
+                (list, Some(range))
+            }
+            None => (Vec::new(), None),
+        };
+        let entry = self.entry(&args);
+        Some(ForwardGroupDecl {
+            instance,
+            group,
+            without,
+            without_range,
+            entry,
+            range: args.range,
+        })
+    }
+
+    fn port_name_list(&mut self, expr: &Py, what: &str) -> Option<(Vec<Spanned<String>>, Span)> {
+        let Py::List(list) = expr else {
+            return self.fail(
+                span(expr.range()),
+                format!("{what} must be a list of child port name strings"),
+            );
+        };
+        let range = span(list.range);
+        let mut out = Vec::with_capacity(list.elts.len());
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        let mut failed = false;
+        for elt in &list.elts {
+            let Some(s) = self.string(elt, &format!("an entry of {what}")) else {
+                failed = true;
+                continue;
+            };
+            if s.value.is_empty() {
+                self.error(s.range, format!("{what} entries must be non-empty strings"));
+                failed = true;
+                continue;
+            }
+            if !seen.insert(s.value.clone()) {
+                self.error(
+                    s.range,
+                    format!(
+                        "{what} names {:?} twice: name each excluded port once",
+                        s.value
+                    ),
+                );
+                failed = true;
+                continue;
+            }
+            out.push(s);
+        }
+        if failed {
+            return None;
+        }
+        Some((out, range))
     }
 
     fn site_call(&mut self, call: &ExprCall, what: &str, require_key: bool) -> Option<PinEntry> {

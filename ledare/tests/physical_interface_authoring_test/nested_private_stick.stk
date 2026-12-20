@@ -1,0 +1,200 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Two-level nested private subcell Stick fixture exercising multi-level whole forwards, explicit
+    private multi-site ports with optional sites, private landmarks, local wiring tapping a
+    forwarded pin, and exact-site forwarding without silent edge filtering.
+"""
+
+vdd_left_cuts = {"gf180mcuD": None, "sky130A": "one"}[pdk()]
+
+
+def leaf_cut():
+    """Depth-2 private subcell wrapping XB1 with mixed forwarding and rewritten y_l."""
+    return layout(
+        interface = interface(
+            ports = [
+                forward_group("XB1", "io", without = ["y"]),
+                port("y_l", w_yl),
+                forward("XB1.vdd"),
+                port(
+                    "vss",
+                    sites = {"left": site("XB1.vss", "left"), "right": site("XB1.vss", "right")},
+                    optional_sites = ["right"],
+                ),
+            ],
+            landmarks = {"inner_mid": landmark_of("XB1", "rails_mid")},
+        ),
+        frames = [
+            frame(
+                columns = [
+                    left_end(r_xb1),
+                    right_end(r_xb1),
+                ],
+                rows = [
+                    r_xb1 := cells(
+                        "XB1",
+                        below = [
+                            t_vdd_tap := track(
+                                wire(
+                                    "vdd",
+                                    contacts(r_xb1, "vdd", only_sites = ["right"]),
+                                    layer = "m4",
+                                    to = "right",
+                                ),
+                            ),
+                            t_yl := track(
+                                w_yl := wire(
+                                    "y_l",
+                                    contacts(r_xb1, "y_l"),
+                                    layer = "m4",
+                                    to = "right",
+                                ),
+                            ),
+                        ],
+                    ),
+                ],
+            ),
+        ],
+    )
+
+
+def mid_cut():
+    """Depth-1 private subcell wrapping leaf_cut() and propagating forwards and landmarks."""
+    return layout(
+        interface = interface(
+            ports = [
+                forward_group("XB1", "io", without = ["y"]),
+                port("y_l", contact_set(r_in, "y_l")),
+                forward("XB1.vdd"),
+                port(
+                    "vss",
+                    sites = {
+                        "main": contact_set(r_in, "vss", only_sites = ["left"]),
+                        "extra": contact_set(r_in, "vss", only_sites = ["right"]),
+                    },
+                    optional_sites = ["extra"],
+                ),
+            ],
+            landmarks = {"mid_rails": landmark_of(r_in, "inner_mid")},
+        ),
+        frames = [
+            frame(
+                columns = [
+                    left_end(r_in),
+                    right_end(r_in),
+                ],
+                rows = [
+                    r_in := cells(
+                        leaf_cut(),
+                        below = [
+                            t_vss_tap := track(
+                                wire("vss", contacts(r_in, "vss"), layer = "m4", to = "right"),
+                            ),
+                        ],
+                    ),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    interface = interface(
+        ports = [
+            forward_group("XB1", "io", without = ["y"]),
+            port("y_l", contact_set(r_mid, "y_l")),
+            forward_group("XB2", "io"),
+            forward("XB1.vdd"),
+            port(
+                "vss",
+                sites = {
+                    "b1": contact_set(r_mid, "vss", only_sites = ["main"]),
+                    "b2": site("XB2.vss", "left"),
+                },
+            ),
+        ],
+        landmarks = {
+            "propagated_mid": landmark_of(r_mid, "mid_rails"),
+            "right_mid": landmark_of("XB2", "rails_mid"),
+        },
+        requires_from_parent = [
+            connect("vss", all_sites = True),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(r_mid),
+                right_end(r_mid),
+                vdd_col := column("vdd", to = ["top", "bottom"]),
+                vss_col := column("vss", to = ["top", "bottom"]),
+            ],
+            rows = [
+                r_mid := cells(
+                    mid_cut(),
+                    above = [
+                        t_vdd_l := track(
+                            wire(
+                                "vdd",
+                                contacts(r_mid, "vdd", only_sites = ["left"], cuts = vdd_left_cuts),
+                                v_vdd_l := via(vdd_col),
+                                layer = "m4",
+                                to = "left",
+                            ),
+                        ),
+                    ],
+                    below = [
+                        t_vss_l := track(
+                            wire(
+                                "vss",
+                                contacts(r_mid, "vss", only_sites = ["extra"]),
+                                v_vss_l := via(vss_col),
+                                layer = "m4",
+                            ),
+                        ),
+                    ],
+                ),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(r_xb2),
+                right_end(r_xb2),
+            ],
+            rows = [
+                r_xb2 := cells(
+                    "XB2",
+                    above = [
+                        t_vdd_r := track(
+                            wire(
+                                "vdd",
+                                v_vdd_r := via(vdd_col),
+                                contacts(r_xb2, "vdd", without_sites = ["left"]),
+                                layer = "m4",
+                                to = "right",
+                            ),
+                        ),
+                    ],
+                    below = [
+                        t_vss_r := track(
+                            wire(
+                                "vss",
+                                v_vss_r := via(vss_col),
+                                contacts(r_xb2, "vss", only = [site("XB2.vss", "right")]),
+                                layer = "m4",
+                                to = "right",
+                            ),
+                        ),
+                    ],
+                ),
+            ],
+        ),
+    ],
+    statements = [
+        align_lines(landmark_of(r_mid, "mid_rails"), landmark_of("XB2", "rails_mid")),
+        above(v_vdd_l, v_vdd_r),
+        above(v_vss_r, v_vss_l),
+    ],
+)

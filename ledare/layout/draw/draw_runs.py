@@ -124,7 +124,7 @@ WRITTEN = (
 # Additive sidecar outputs redirected into `into` by `written_into` so build
 # command lines never attempt to write outside the test sandbox, without
 # altering `WRITTEN` expectations in `draw_test_expected.txtpb`.
-_SIDECAR_OUTPUTS = ("--drawing-bindings",)
+_SIDECAR_OUTPUTS = ("--drawing-bindings", "--subcell-interface-out")
 
 
 def written_into(argv: list[bytes], into: Path) -> list[bytes]:

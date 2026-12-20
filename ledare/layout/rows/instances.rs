@@ -89,7 +89,9 @@ use ledare_literals::quoted;
 use physical_interface::{
     Region, site_straight_orientation, transform_axis, transform_line_quarter_nm,
 };
-use physical_interface_rust_proto::ledare::{Axis, PhysicalInterface, guarantee};
+use physical_interface_rust_proto::ledare::{
+    Axis, PhysicalInterface, SiteOrigin, WholeForwardRequirement, guarantee, requirement,
+};
 use tech::{LeastRows, Tech};
 
 use crate::declarations::{
@@ -156,6 +158,9 @@ pub struct Subcell {
     pub axis: bool,
     pub paired: bool,
     pub member: bool,
+    /// Resolved private `PhysicalInterface` when the subcell authored an
+    /// explicit `interface(...)`; `None` for legacy subcells.
+    pub interface: Option<PhysicalInterface>,
 }
 
 impl Subcell {
@@ -183,7 +188,7 @@ impl Subcell {
 /// the cuts that no via of the routing may draw on its metal or on metal
 /// of its layer joined to it, each with why ([`no_cuts`]), which the row
 /// gives where its cells stand ([`bounded`]).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Pin {
     pub port: String,
     pub shape: Shape,
@@ -206,6 +211,11 @@ pub struct Pin {
     /// Transformed designated-conductor strip rectangle in parent coordinates
     /// when `Site.designated` is set.
     pub site_designated_rect: Option<Rect>,
+    /// Transformed designated-conductor orientation in parent coordinates when
+    /// `Site.designated` is set.
+    pub site_designated_orientation: Axis,
+    /// Direct schematic child `SiteOrigin`s carried by this placed site.
+    pub site_origins: Vec<SiteOrigin>,
     /// True iff this pin was projected from a checked `PhysicalInterface`.
     pub checked_site: bool,
 }
@@ -219,20 +229,23 @@ pub struct PlacedLandmark {
     pub coordinate_quarter_nm: i64,
 }
 
-/// Authored port metadata of a placed checked child instance.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Authored port metadata of a placed checked child instance or private subcell.
+#[derive(Clone, Debug, PartialEq)]
 pub struct PlacedPort {
     pub name: String,
     pub net: String,
     pub single_unnamed_site: bool,
     pub site_keys: Vec<String>,
+    pub whole_forward: Option<WholeForwardRequirement>,
 }
 
-/// Checked physical interface metadata carried alongside a placed child cell.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// Checked physical interface metadata carried alongside a placed child cell or
+/// private subcell.
+#[derive(Clone, Debug, PartialEq)]
 pub struct PlacedInstanceInfo {
     pub instance: String,
     pub cell: String,
+    pub is_subcell: bool,
     pub landmarks: Vec<PlacedLandmark>,
     pub ports: Vec<PlacedPort>,
 }
@@ -351,7 +364,7 @@ impl Side {
 /// ([`crate::matched`]): their matched groups that a lowering holds, each
 /// member's row unnamed until the row names it, and their channels by
 /// provenance, by the cell that holds them, unsorted.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Placed {
     pub instance: String,
     pub cell: String,
@@ -459,7 +472,7 @@ pub fn channels_moved(
 /// routing's layer, a metal or a cut ([`bound_spaces`]), and the spaces
 /// between a layer that its cells draw and one of the routing that the
 /// seam asks more of than the rules ([`crosses`]).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Drawn {
     pub cells: Vec<Placed>,
     pub axis: bool,
@@ -950,6 +963,8 @@ struct OwnPin {
     site_region: Option<Region>,
     site_orientation: Axis,
     site_designated_rect: Option<Rect>,
+    site_designated_orientation: Axis,
+    site_origins: Vec<SiteOrigin>,
     checked_site: bool,
 }
 
@@ -966,6 +981,7 @@ struct Own {
     matched: Vec<MatchedGroup>,
     channels: Vec<PlacedChannels>,
     has_checked_interface: bool,
+    is_subcell: bool,
     own_landmarks: Vec<PlacedLandmark>,
     own_ports: Vec<PlacedPort>,
     subcell_twice_axis_y: Option<i64>,
@@ -1340,10 +1356,14 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
             _ => None,
         })
         .expect("a cell that `flat` read");
-    let checked_interface = children
-        .child_interfaces
-        .and_then(|map| map.get(name))
-        .filter(|iface| !iface.identity.as_option().is_none_or(|id| id.unchecked));
+    let checked_interface = if let Some(sc) = subcell {
+        sc.interface.as_ref()
+    } else {
+        children
+            .child_interfaces
+            .and_then(|map| map.get(name))
+            .filter(|iface| !iface.identity.as_option().is_none_or(|id| id.unchecked))
+    };
 
     let mut abutting: BTreeSet<Side> = geometry
         .abutting
@@ -1351,125 +1371,177 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
         .filter_map(|e| e.as_known().and_then(Side::of))
         .collect();
 
-    let (pins, has_checked_interface, own_landmarks, own_ports) =
-        if let Some(iface) = checked_interface {
-            for g in &iface.guarantees {
-                if let Some(guarantee::Kind::Abutment(abut)) = &g.kind {
-                    for edge in &abut.edges {
-                        if let Some(side) = edge.as_known().and_then(Side::of) {
-                            abutting.insert(side);
-                        }
+    let (pins, has_checked_interface, own_landmarks, own_ports) = if let Some(iface) =
+        checked_interface
+    {
+        for g in &iface.guarantees {
+            if let Some(guarantee::Kind::Abutment(abut)) = &g.kind {
+                for edge in &abut.edges {
+                    if let Some(side) = edge.as_known().and_then(Side::of) {
+                        abutting.insert(side);
                     }
                 }
             }
-            let mut pins = Vec::new();
-            let mut own_ports = Vec::with_capacity(iface.ports.len());
-            for port in &iface.ports {
-                let outer = net(&port.name);
-                let mut site_keys = Vec::with_capacity(port.sites.len());
-                for site in &port.sites {
-                    let Some(proto_region) = site.region.as_option() else {
-                        return Err(format!(
-                            "its physical interface port {} site {} has no region",
-                            quoted(&port.name),
-                            quoted(&site.key)
-                        ));
-                    };
-                    let region = Region::from_proto_normalized(proto_region).map_err(|e| {
-                        format!(
-                            "its physical interface port {} site {} has an invalid region: {e}",
-                            quoted(&port.name),
-                            quoted(&site.key)
-                        )
-                    })?;
-                    let bounds = region.bounds().ok_or_else(|| {
-                        format!(
-                            "its physical interface port {} site {} has an empty region",
-                            quoted(&port.name),
-                            quoted(&site.key)
-                        )
-                    })?;
-                    let orientation = site_straight_orientation(site);
-                    let designated_rect = if let Some(des) = site.designated.as_option() {
+        }
+        let mut whole_forwards_by_port: BTreeMap<&str, WholeForwardRequirement> = BTreeMap::new();
+        for req in &iface.requirements {
+            if let Some(requirement::Kind::WholeForward(wf)) = &req.kind {
+                whole_forwards_by_port.insert(req.port.as_str(), (**wf).clone());
+            }
+        }
+        let mut pins = Vec::new();
+        let mut own_ports = Vec::with_capacity(iface.ports.len());
+        for port in &iface.ports {
+            let outer = net(&port.name);
+            let mut site_keys = Vec::with_capacity(port.sites.len());
+            for site in &port.sites {
+                let Some(proto_region) = site.region.as_option() else {
+                    return Err(format!(
+                        "its physical interface port {} site {} has no region",
+                        quoted(&port.name),
+                        quoted(&site.key)
+                    ));
+                };
+                let region = Region::from_proto_normalized(proto_region).map_err(|e| {
+                    format!(
+                        "its physical interface port {} site {} has an invalid region: {e}",
+                        quoted(&port.name),
+                        quoted(&site.key)
+                    )
+                })?;
+                let bounds = region.bounds().ok_or_else(|| {
+                    format!(
+                        "its physical interface port {} site {} has an empty region",
+                        quoted(&port.name),
+                        quoted(&site.key)
+                    )
+                })?;
+                let orientation = site_straight_orientation(site);
+                let (designated_rect, designated_orientation) =
+                    if let Some(des) = site.designated.as_option() {
                         if des.x0 >= des.x1 || des.y0 >= des.y1 {
                             return Err(format!(
-                                "its physical interface port {} site {} has an empty designated \
-                                 conductor",
+                                "its physical interface port {} site {} has an empty \
+                                     designated conductor",
                                 quoted(&port.name),
                                 quoted(&site.key)
                             ));
                         }
-                        Some(Rect::new(des.x0, des.y0, des.x1, des.y1))
+                        (
+                            Some(Rect::new(des.x0, des.y0, des.x1, des.y1)),
+                            des.orientation.as_known().unwrap_or(Axis::AXIS_UNSPECIFIED),
+                        )
                     } else {
-                        None
+                        (None, Axis::AXIS_UNSPECIFIED)
                     };
-                    site_keys.push(site.key.clone());
-                    pins.push(OwnPin {
-                        port: port.name.clone(),
-                        shape: Shape::new(&site.layer, bounds, &outer),
-                        scope: String::new(),
-                        site_key: site.key.clone(),
-                        optional_site: site.optional_site,
-                        site_region: Some(region),
-                        site_orientation: orientation,
-                        site_designated_rect: designated_rect,
-                        checked_site: true,
-                    });
-                }
-                own_ports.push(PlacedPort {
-                    name: port.name.clone(),
-                    net: outer,
-                    single_unnamed_site: port.single_unnamed_site,
-                    site_keys,
-                });
-            }
-            let mut own_landmarks = Vec::with_capacity(iface.landmarks.len());
-            for lm in &iface.landmarks {
-                let axis = lm.axis.as_known().unwrap_or(Axis::AXIS_UNSPECIFIED);
-                if axis == Axis::AXIS_UNSPECIFIED {
-                    return Err(format!(
-                        "its physical interface landmark {} has an unspecified axis",
-                        quoted(&lm.name)
-                    ));
-                }
-                own_landmarks.push(PlacedLandmark {
-                    name: lm.name.clone(),
-                    axis,
-                    coordinate_quarter_nm: lm.coordinate_quarter_nm,
-                });
-            }
-            (pins, true, own_landmarks, own_ports)
-        } else {
-            let mut pins = Vec::with_capacity(geometry.pins.len());
-            for (k, p) in geometry.pins.iter().enumerate() {
-                let Some(outer) = connections.get(p.net.as_str()) else {
-                    if subcell.is_some() {
-                        return Err(format!(
-                            "its cell has a pin of {}, which doesn't cross its cut: a subcell's \
-                             pins are of the nets that cross it, its part's ports",
-                            quoted(&p.net)
-                        ));
+                // Recover `Pin.scope` from the underlying drawn `geometry.pins`
+                // when every overlapping physical pin on `(port.name, site.layer)`
+                // shares one drawing scope (so relaxation/finish scope tracking
+                // stays exact across forwarded child pins and private subcells).
+                let mut common_scope: Option<&str> = None;
+                let mut mixed_scope = false;
+                for gp in &geometry.pins {
+                    if gp.net != port.name || gp.layer != site.layer {
+                        continue;
                     }
+                    if let Some(gr) = gp.rect.as_option()
+                        && let Ok(pin_rect) = Rect::checked(gr.x0, gr.y0, gr.x1, gr.y1)
+                        && region.overlaps_interior_rect(&pin_rect)
+                    {
+                        match common_scope {
+                            None => common_scope = Some(gp.scope.as_str()),
+                            Some(prev) if prev == gp.scope.as_str() => {}
+                            Some(_) => mixed_scope = true,
+                        }
+                    }
+                }
+                let scope = if mixed_scope {
+                    String::new()
+                } else {
+                    common_scope.unwrap_or("").to_string()
+                };
+                let site_origins = if subcell.is_some() {
+                    site.origins.clone()
+                } else {
+                    vec![SiteOrigin {
+                        instance: name.to_string(),
+                        port: port.name.clone(),
+                        site_key: site.key.clone(),
+                        ..Default::default()
+                    }]
+                };
+                site_keys.push(site.key.clone());
+                pins.push(OwnPin {
+                    port: port.name.clone(),
+                    shape: Shape::new(&site.layer, bounds, &outer),
+                    scope,
+                    site_key: site.key.clone(),
+                    optional_site: site.optional_site,
+                    site_region: Some(region),
+                    site_orientation: orientation,
+                    site_designated_rect: designated_rect,
+                    site_designated_orientation: designated_orientation,
+                    site_origins,
+                    checked_site: true,
+                });
+            }
+            own_ports.push(PlacedPort {
+                name: port.name.clone(),
+                net: outer,
+                single_unnamed_site: port.single_unnamed_site,
+                site_keys,
+                whole_forward: whole_forwards_by_port.get(port.name.as_str()).cloned(),
+            });
+        }
+        let mut own_landmarks = Vec::with_capacity(iface.landmarks.len());
+        for lm in &iface.landmarks {
+            let axis = lm.axis.as_known().unwrap_or(Axis::AXIS_UNSPECIFIED);
+            if axis == Axis::AXIS_UNSPECIFIED {
+                return Err(format!(
+                    "its physical interface landmark {} has an unspecified axis",
+                    quoted(&lm.name)
+                ));
+            }
+            own_landmarks.push(PlacedLandmark {
+                name: lm.name.clone(),
+                axis,
+                coordinate_quarter_nm: lm.coordinate_quarter_nm,
+            });
+        }
+        (pins, true, own_landmarks, own_ports)
+    } else {
+        let mut pins = Vec::with_capacity(geometry.pins.len());
+        for (k, p) in geometry.pins.iter().enumerate() {
+            let Some(outer) = connections.get(p.net.as_str()) else {
+                if subcell.is_some() {
                     return Err(format!(
-                        "its cell has a pin of {}, which is no port of its module, {module}",
+                        "its cell has a pin of {}, which doesn't cross its cut: a subcell's \
+                             pins are of the nets that cross it, its part's ports",
                         quoted(&p.net)
                     ));
-                };
-                let rect = rect_of(&p.rect, &format!("{module}'s pins[{k}]"))?;
-                pins.push(OwnPin {
-                    port: p.net.clone(),
-                    shape: Shape::new(&p.layer, rect, outer),
-                    scope: p.scope.clone(),
-                    site_key: String::new(),
-                    optional_site: false,
-                    site_region: None,
-                    site_orientation: Axis::AXIS_UNSPECIFIED,
-                    site_designated_rect: None,
-                    checked_site: false,
-                });
-            }
-            (pins, false, Vec::new(), Vec::new())
-        };
+                }
+                return Err(format!(
+                    "its cell has a pin of {}, which is no port of its module, {module}",
+                    quoted(&p.net)
+                ));
+            };
+            let rect = rect_of(&p.rect, &format!("{module}'s pins[{k}]"))?;
+            pins.push(OwnPin {
+                port: p.net.clone(),
+                shape: Shape::new(&p.layer, rect, outer),
+                scope: p.scope.clone(),
+                site_key: String::new(),
+                optional_site: false,
+                site_region: None,
+                site_orientation: Axis::AXIS_UNSPECIFIED,
+                site_designated_rect: None,
+                site_designated_orientation: Axis::AXIS_UNSPECIFIED,
+                site_origins: Vec::new(),
+                checked_site: false,
+            });
+        }
+        (pins, false, Vec::new(), Vec::new())
+    };
     if subcell.is_some() {
         drawn_blocks(children, library, module, geometry)?;
     }
@@ -1488,6 +1560,7 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
         channels: records.placed_channels(),
         matched: records.groups,
         has_checked_interface,
+        is_subcell: subcell.is_some(),
         own_landmarks,
         own_ports,
         subcell_twice_axis_y,
@@ -1624,6 +1697,9 @@ impl Standing {
                     let site_orientation = transform_axis(p.site_orientation, &transform)
                         .expect("valid placement rotation");
                     let site_designated_rect = p.site_designated_rect.map(|r| transform.rect(&r));
+                    let site_designated_orientation =
+                        transform_axis(p.site_designated_orientation, &transform)
+                            .expect("valid placement rotation");
                     Pin {
                         port: p.port.clone(),
                         shape: Shape::new(&p.shape.layer, rect, &p.shape.net),
@@ -1636,6 +1712,8 @@ impl Standing {
                         site_region: transformed_region,
                         site_orientation,
                         site_designated_rect,
+                        site_designated_orientation,
+                        site_origins: p.site_origins.clone(),
                         checked_site: true,
                     }
                 } else {
@@ -1656,6 +1734,8 @@ impl Standing {
                         site_region: None,
                         site_orientation: Axis::AXIS_UNSPECIFIED,
                         site_designated_rect: None,
+                        site_designated_orientation: Axis::AXIS_UNSPECIFIED,
+                        site_origins: Vec::new(),
                         checked_site: false,
                     }
                 }
@@ -1680,6 +1760,7 @@ impl Standing {
             PlacedInstanceInfo {
                 instance: self.name.clone(),
                 cell: own.cell.clone(),
+                is_subcell: own.is_subcell,
                 landmarks,
                 ports: own.own_ports.clone(),
             }

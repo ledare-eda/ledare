@@ -216,6 +216,7 @@ impl Variant {
                         collect(&site.access, id, &mut out);
                     }
                 }
+                PortBody::Forward { .. } => {}
             }
         }
         out
@@ -2435,6 +2436,30 @@ pub struct PortDecl {
     pub range: Span,
 }
 
+impl PortDecl {
+    /// Human-readable description of the authoring source of this port entry
+    /// for duplicate-destination and requirement diagnostics.
+    pub fn source_desc(&self) -> String {
+        match &self.body {
+            PortBody::Single(_) | PortBody::Sites { .. } => {
+                format!("`port({:?}, ...)`", self.name)
+            }
+            PortBody::Forward {
+                instance,
+                child_port,
+                from_group: None,
+            } => format!("`forward(\"{instance}.{child_port}\")`"),
+            PortBody::Forward {
+                instance,
+                child_port,
+                from_group: Some(group),
+            } => format!(
+                "`forward_group({instance:?}, {group:?})` (member `{instance}.{child_port}`)"
+            ),
+        }
+    }
+}
+
 /// Resolved site body of a [`PortDecl`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PortBody {
@@ -2448,6 +2473,16 @@ pub enum PortBody {
         optional_sites: Vec<String>,
         /// Source span of the `sites` dictionary.
         range: Span,
+    },
+    /// Whole-pin forward (`forward("X.pin")` or one expanded member of
+    /// `forward_group("X", "group")`).
+    Forward {
+        /// Direct schematic instance name (`X`).
+        instance: String,
+        /// Child port name (`pin`).
+        child_port: String,
+        /// Originating port group name when expanded from `forward_group`.
+        from_group: Option<String>,
     },
 }
 

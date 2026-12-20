@@ -149,6 +149,12 @@ def placed_rows(
         if variant.bindings is not None
         else None,
         child_bindings=child_bindings,
+        subcell_interfaces=[
+            s.interface.SerializeToString(deterministic=True)
+            if s.HasField("interface")
+            else None
+            for s in subcells
+        ],
     )
     if isinstance(found, rows_inputs.RowsRefusal):
         raise rows_refused(found, diagram)
@@ -877,15 +883,21 @@ def drawn_by_program(
                 given.directory / f"level_{level + 1}" / name / "part.binpb"
                 for name in stick_diagram.callees_of(at)
             ]
-            called = [
-                placement_pb2.Subcell(
+            called: list[placement_pb2.Subcell] = []
+            for path in parts:
+                callee_dir = below / path.parent.name
+                entry = placement_pb2.Subcell(
                     part=part_pb2.Part.FromString(path.read_bytes()),
                     cells=cell_pb2.Library.FromString(
-                        (below / path.parent.name / "cells.binpb").read_bytes()
+                        (callee_dir / "cells.binpb").read_bytes()
                     ),
                 )
-                for path in parts
-            ]
+                iface_path = callee_dir / "interface.binpb"
+                if iface_path.is_file():
+                    iface_bytes = iface_path.read_bytes()
+                    if iface_bytes:
+                        entry.interface.ParseFromString(iface_bytes)
+                called.append(entry)
             part = part_pb2.Part.FromString((at / "part.binpb").read_bytes())
             rows = work / f"{part.name}_rows.binpb"
             placed_rows(
@@ -935,11 +947,12 @@ def drawn_by_program(
                     f"--rows={rows}",
                     f"--expanded={expanded}",
                     f"--cells={out['cells'] / 'cells.binpb'}",
+                    f"--subcell-interface-out={out['cells'] / 'interface.binpb'}",
                     f"--drawing={out['drawings'] / 'drawing.binpb'}",
                     f"--choices={out['choices'] / 'choices.txtpb'}",
                     f"--drawing-bindings={out['bindings'] / 'drawing_bindings.binpb'}",
                     *(
-                        f"--callee={path}|{below / path.parent.name / 'cells.binpb'}"
+                        f"--callee={path}|{below / path.parent.name / 'cells.binpb'}|{below / path.parent.name / 'interface.binpb'}"
                         for path in parts
                     ),
                     *limit_words(limits),

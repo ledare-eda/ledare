@@ -453,7 +453,7 @@ class DrawTest(unittest.TestCase):
                 outline=cell_pb2.Rect(x0=0, y0=0, x1=1000, y1=200),
                 ports=[
                     physical_interface_pb2.InterfacePort(
-                        name="d",
+                        name=port_name,
                         single_unnamed_site=True,
                         sites=[
                             physical_interface_pb2.Site(
@@ -462,8 +462,8 @@ class DrawTest(unittest.TestCase):
                                 region=physical_interface_pb2.CanonicalRegion(
                                     slabs=[
                                         physical_interface_pb2.RegionSlab(
-                                            x0=0,
-                                            x1=200,
+                                            x0=idx * 400,
+                                            x1=idx * 400 + 200,
                                             y_intervals=[
                                                 physical_interface_pb2.YInterval(
                                                     y0=0, y1=200
@@ -475,6 +475,7 @@ class DrawTest(unittest.TestCase):
                             )
                         ],
                     )
+                    for idx, port_name in enumerate(("d", "g", "s"))
                 ],
             )
             digest = _physical_interface.interface_digest(

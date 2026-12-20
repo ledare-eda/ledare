@@ -36,13 +36,15 @@ use graph_rust_proto::ledare::routing::{
     Graph, Node, Segment, correspondence, node, segment::Direction,
 };
 use lowering_rust_proto::ledare::lowering::{Drawn, MirrorAxis, MirrorSource, mirror_source};
+use part_rust_proto::ledare::stick::Part;
 use physical_interface::{
     FORMAT_VERSION, Region, SEMANTICS_VERSION, format_quarter_nm, proto_rect,
 };
 use physical_interface_rust_proto::ledare::{
-    AbutmentGuarantee, Axis, ConnectForm, ConnectRequirement, Guarantee, InterfacePort, Landmark,
-    PhysicalInterface, PortGroup, PublishedPositionGuarantee, Requirement, RequirementOrigin, Site,
-    SiteOrigin, guarantee, requirement, requirement_origin,
+    AbutmentGuarantee, Axis, ChildRequirementOrigin, ConnectForm, ConnectRequirement,
+    DesignatedConductor, Guarantee, InterfacePort, Landmark, PhysicalInterface, PortGroup,
+    PublishedPositionGuarantee, Requirement, RequirementOrigin, Site, SiteOrigin,
+    WholeForwardRequirement, guarantee, requirement, requirement_origin,
 };
 use placed_rust_proto::ledare::rows::{Contact, Row, Rows};
 use placement_rust_proto::ledare::rows::Placed;
@@ -58,6 +60,7 @@ struct EvalContext<'a> {
     nodes: HashMap<&'a str, &'a Node>,
     contacts: HashMap<&'a str, (&'a Row, &'a Contact)>,
     row_by_name: HashMap<&'a str, &'a Row>,
+    is_subcell: HashMap<(&'a str, &'a str), bool>,
     pins_by_name: HashMap<&'a str, &'a Shape>,
 }
 
@@ -97,8 +100,12 @@ impl<'a> EvalContext<'a> {
             .collect();
         let mut contacts = HashMap::new();
         let mut row_by_name = HashMap::new();
+        let mut is_subcell = HashMap::new();
         for row in &rows.rows {
             row_by_name.insert(row.name.as_str(), row);
+            for pi in &row.placed_instances {
+                is_subcell.insert((row.name.as_str(), pi.instance.as_str()), pi.is_subcell);
+            }
             for c in &row.contacts {
                 contacts.entry(c.name.as_str()).or_insert((row, c));
             }
@@ -123,6 +130,7 @@ impl<'a> EvalContext<'a> {
             nodes,
             contacts,
             row_by_name,
+            is_subcell,
             pins_by_name,
         }
     }
@@ -371,10 +379,23 @@ impl<'a> EvalContext<'a> {
                     .get(cs.contact.as_str())
                     .copied()
                     .ok_or_else(|| format!("{label}: placed contact `{}` not found", cs.contact))?;
-                let axis = contact
-                    .site_orientation
-                    .as_known()
-                    .unwrap_or(Axis::AXIS_UNSPECIFIED);
+                let axis = if contact.site_designated_rect.is_set() {
+                    contact
+                        .site_designated_orientation
+                        .as_known()
+                        .filter(|&a| a != Axis::AXIS_UNSPECIFIED)
+                        .unwrap_or_else(|| {
+                            contact
+                                .site_orientation
+                                .as_known()
+                                .unwrap_or(Axis::AXIS_UNSPECIFIED)
+                        })
+                } else {
+                    contact
+                        .site_orientation
+                        .as_known()
+                        .unwrap_or(Axis::AXIS_UNSPECIFIED)
+                };
                 let Some(q) = physical_interface::placed_site_midline_quarter_nm(
                     axis,
                     contact.site_designated_rect.as_option(),
@@ -830,19 +851,38 @@ impl<'a> EvalContext<'a> {
         // 4. Collect deterministic deduplicated checked direct-child origins.
         let mut origins: Vec<SiteOrigin> = Vec::new();
         for c in &contribs {
-            if let Some(orig) = &c.origin
-                && !origins.iter().any(|o| {
+            for orig in &c.origins {
+                if !origins.iter().any(|o| {
                     o.instance == orig.instance
                         && o.port == orig.port
                         && o.site_key == orig.site_key
-                })
-            {
-                origins.push(orig.clone());
+                }) {
+                    origins.push(orig.clone());
+                }
             }
         }
         origins.sort_by(|a, b| {
             (&a.instance, &a.port, &a.site_key).cmp(&(&b.instance, &b.port, &b.site_key))
         });
+
+        // 5. Preserve transformed designated conductor strip (without mating ends)
+        //    when the site copies a single checked child/subcell site carrying one.
+        let designated = if contribs.len() == 1
+            && let Some((d_axis, d_rect)) = contribs[0].designated
+            && region.contains_rect(&d_rect)
+        {
+            MessageField::some(DesignatedConductor {
+                x0: d_rect.x0,
+                y0: d_rect.y0,
+                x1: d_rect.x1,
+                y1: d_rect.y1,
+                orientation: EnumValue::from(d_axis),
+                mating_ends: Vec::new(),
+                ..Default::default()
+            })
+        } else {
+            MessageField::none()
+        };
 
         let emitted = Site {
             key: site.key.clone(),
@@ -851,6 +891,7 @@ impl<'a> EvalContext<'a> {
             straight_orientation: EnumValue::from(straight_orientation),
             optional_site: site.optional_site,
             origins,
+            designated,
             ..Default::default()
         };
         Ok((emitted, region))
@@ -910,7 +951,8 @@ impl<'a> EvalContext<'a> {
                     layer,
                     rects,
                     orientation: orient,
-                    origin: None,
+                    origins: Vec::new(),
+                    designated: None,
                 })
             }
             Some(authored_access_leaf::Kind::Rail(rail)) => {
@@ -964,11 +1006,12 @@ impl<'a> EvalContext<'a> {
                     layer: shape.layer.clone(),
                     rects,
                     orientation: Axis::AXIS_HORIZONTAL,
-                    origin: None,
+                    origins: Vec::new(),
+                    designated: None,
                 })
             }
             Some(authored_access_leaf::Kind::ChildSite(cs)) => {
-                let (_, contact) =
+                let (row, contact) =
                     self.contacts
                         .get(cs.contact.as_str())
                         .copied()
@@ -1014,18 +1057,42 @@ impl<'a> EvalContext<'a> {
                     .site_orientation
                     .as_known()
                     .unwrap_or(Axis::AXIS_UNSPECIFIED);
-                let origin = contact.checked_site.then(|| SiteOrigin {
-                    instance: cs.instance.clone(),
-                    port: cs.child_port.clone(),
-                    site_key: contact.site_key.clone(),
-                    ..Default::default()
-                });
+                let is_subcell = self
+                    .is_subcell
+                    .get(&(row.name.as_str(), cs.instance.as_str()))
+                    .copied()
+                    .unwrap_or(false);
+                let origins = if !contact.site_origins.is_empty() {
+                    contact.site_origins.clone()
+                } else if contact.checked_site && !is_subcell {
+                    vec![SiteOrigin {
+                        instance: cs.instance.clone(),
+                        port: cs.child_port.clone(),
+                        site_key: contact.site_key.clone(),
+                        ..Default::default()
+                    }]
+                } else {
+                    Vec::new()
+                };
+                let designated = if contact.checked_site
+                    && let Some(dr) = rect_of(contact.site_designated_rect.as_option())
+                {
+                    let d_axis = contact
+                        .site_designated_orientation
+                        .as_known()
+                        .filter(|&a| a != Axis::AXIS_UNSPECIFIED)
+                        .unwrap_or(orientation);
+                    (d_axis != Axis::AXIS_UNSPECIFIED).then_some((d_axis, dr))
+                } else {
+                    None
+                };
                 Ok(LeafContribData {
                     label: label.to_string(),
                     layer: shape.layer.clone(),
                     rects,
                     orientation,
-                    origin,
+                    origins,
+                    designated,
                 })
             }
             Some(authored_access_leaf::Kind::PinNode(node_name)) => {
@@ -1041,7 +1108,8 @@ impl<'a> EvalContext<'a> {
                         layer: shape.layer.clone(),
                         rects: vec![r],
                         orientation: Axis::AXIS_UNSPECIFIED,
-                        origin: None,
+                        origins: Vec::new(),
+                        designated: None,
                     });
                 }
                 let source = match self
@@ -1068,7 +1136,8 @@ impl<'a> EvalContext<'a> {
                     layer: shape.layer.clone(),
                     rects: vec![r],
                     orientation: Axis::AXIS_UNSPECIFIED,
-                    origin: None,
+                    origins: Vec::new(),
+                    designated: None,
                 })
             }
             None => Err(format!("{site_desc} ({label}): missing leaf kind")),
@@ -1081,7 +1150,8 @@ struct LeafContribData {
     layer: String,
     rects: Vec<Rect>,
     orientation: Axis,
-    origin: Option<SiteOrigin>,
+    origins: Vec<SiteOrigin>,
+    designated: Option<(Axis, Rect)>,
 }
 
 fn compute_straight_orientation(region: &Region, contribs: &[LeafContribData]) -> Axis {
@@ -1243,14 +1313,44 @@ pub fn check_and_emit(
     let empty_rows = Rows::default();
     let rows = placed_res.rows.as_option().unwrap_or(&empty_rows);
 
-    check_and_emit_inner(authored, top_module, graph, lowered_drawn, rows, outline)
+    check_and_emit_with_part(
+        authored,
+        top_module,
+        inputs.part.as_ref(),
+        graph,
+        lowered_drawn,
+        rows,
+        outline,
+    )
 }
 
-/// Pure core of [`check_and_emit`] taking decoded protos directly (also used
-/// by unit tests).
+/// Pure core of [`check_and_emit`] taking decoded protos directly for a block
+/// boundary (also used by unit tests).
 pub fn check_and_emit_inner(
     authored: &AuthoredInterface,
     top_module: &Module,
+    graph: &Graph,
+    lowered_drawn: &Drawn,
+    rows: &Rows,
+    outline: Rect,
+) -> Result<Option<PhysicalInterface>, String> {
+    check_and_emit_with_part(
+        authored,
+        top_module,
+        None,
+        graph,
+        lowered_drawn,
+        rows,
+        outline,
+    )
+}
+
+/// Pure core of [`check_and_emit`] supporting both block (`part == None`) and
+/// private subcell (`part == Some(part)`) boundaries.
+pub fn check_and_emit_with_part(
+    authored: &AuthoredInterface,
+    top_module: &Module,
+    part: Option<&Part>,
     graph: &Graph,
     lowered_drawn: &Drawn,
     rows: &Rows,
@@ -1325,9 +1425,18 @@ pub fn check_and_emit_inner(
         return Ok(None);
     }
 
+    if part.is_some() && !authored.connects.is_empty() {
+        return Err(
+            "private subcell interface cannot declare `requires_from_parent`: only blocks author \
+             parent wiring requirements"
+                .to_string(),
+        );
+    }
+
     // 3. Assemble every port and verify region invariants + same-layer interior
     //    disjointness across all sites (within one port and across ports).
     let mut assembled_by_port: BTreeMap<String, (bool, Vec<Site>)> = BTreeMap::new();
+    let mut whole_forwards_by_port: HashMap<String, (String, String, Vec<String>)> = HashMap::new();
     let mut sites_by_layer: HashMap<String, Vec<(String, String, Region)>> = HashMap::new();
     for ap in &authored.ports {
         let mut sites: Vec<Site> = Vec::with_capacity(ap.sites.len());
@@ -1354,39 +1463,83 @@ pub fn check_and_emit_inner(
             sites.push(site);
         }
         let single_unnamed_site = !ap.named_sites && sites.len() == 1 && sites[0].key.is_empty();
+        if let Some(wf) = ap.whole_forward.as_option() {
+            let all_keys: Vec<String> = sites.iter().map(|s| s.key.clone()).collect();
+            whole_forwards_by_port.insert(
+                ap.name.clone(),
+                (wf.instance.clone(), wf.child_port.clone(), all_keys),
+            );
+        }
         assembled_by_port.insert(ap.name.clone(), (single_unnamed_site, sites));
     }
 
-    // Emit ports in exact schematic port order (`top_module.ports`).
-    let mut emitted_ports: Vec<InterfacePort> = Vec::with_capacity(top_module.ports.len());
+    // Emit ports in exact cut order (`part.ports` for private subcells,
+    // `top_module.ports` for blocks).
+    let mut emitted_ports: Vec<InterfacePort> = Vec::new();
     let mut active_site_keys_by_port: HashMap<String, Vec<String>> = HashMap::new();
-    for mod_port in &top_module.ports {
-        let Some((single_unnamed_site, sites)) = assembled_by_port.remove(&mod_port.name) else {
+    if let Some(sub_part) = part {
+        emitted_ports.reserve(sub_part.ports.len());
+        for cut_port in &sub_part.ports {
+            let Some((single_unnamed_site, sites)) = assembled_by_port.remove(cut_port) else {
+                return Err(format!(
+                    "authored interface is missing crossing net {cut_port:?} of private subcell \
+                     {:?}",
+                    sub_part.name
+                ));
+            };
+            let active_keys: Vec<String> = sites
+                .iter()
+                .filter(|s| !s.optional_site)
+                .map(|s| s.key.clone())
+                .collect();
+            active_site_keys_by_port.insert(cut_port.clone(), active_keys);
+            emitted_ports.push(InterfacePort {
+                name: cut_port.clone(),
+                group: String::new(),
+                can_leave_open: false,
+                single_unnamed_site,
+                sites,
+                ..Default::default()
+            });
+        }
+        if let Some((extra, _)) = assembled_by_port.into_iter().next() {
             return Err(format!(
-                "authored interface is missing port {:?} declared by module {:?}",
-                mod_port.name, top_module.name
+                "authored interface declares net {extra:?} that does not cross private subcell \
+                 {:?}",
+                sub_part.name
             ));
-        };
-        let active_keys: Vec<String> = sites
-            .iter()
-            .filter(|s| !s.optional_site)
-            .map(|s| s.key.clone())
-            .collect();
-        active_site_keys_by_port.insert(mod_port.name.clone(), active_keys);
-        emitted_ports.push(InterfacePort {
-            name: mod_port.name.clone(),
-            group: mod_port.group.clone(),
-            can_leave_open: false,
-            single_unnamed_site,
-            sites,
-            ..Default::default()
-        });
-    }
-    if let Some((extra, _)) = assembled_by_port.into_iter().next() {
-        return Err(format!(
-            "authored interface declares unknown port {extra:?} not present on module {:?}",
-            top_module.name
-        ));
+        }
+    } else {
+        emitted_ports.reserve(top_module.ports.len());
+        for mod_port in &top_module.ports {
+            let Some((single_unnamed_site, sites)) = assembled_by_port.remove(&mod_port.name)
+            else {
+                return Err(format!(
+                    "authored interface is missing port {:?} declared by module {:?}",
+                    mod_port.name, top_module.name
+                ));
+            };
+            let active_keys: Vec<String> = sites
+                .iter()
+                .filter(|s| !s.optional_site)
+                .map(|s| s.key.clone())
+                .collect();
+            active_site_keys_by_port.insert(mod_port.name.clone(), active_keys);
+            emitted_ports.push(InterfacePort {
+                name: mod_port.name.clone(),
+                group: mod_port.group.clone(),
+                can_leave_open: false,
+                single_unnamed_site,
+                sites,
+                ..Default::default()
+            });
+        }
+        if let Some((extra, _)) = assembled_by_port.into_iter().next() {
+            return Err(format!(
+                "authored interface declares unknown port {extra:?} not present on module {:?}",
+                top_module.name
+            ));
+        }
     }
 
     // 4. Emit guarantees (`Abutment` + `PublishedPosition`).
@@ -1425,9 +1578,18 @@ pub fn check_and_emit_inner(
         });
     }
 
-    // 5. Emit `ConnectRequirement`s.
-    let mut requirements: Vec<Requirement> = Vec::with_capacity(authored.connects.len());
+    // 5. Emit `ConnectRequirement`s and `WholeForwardRequirement`s.
+    let mut requirements: Vec<Requirement> =
+        Vec::with_capacity(authored.connects.len() + whole_forwards_by_port.len());
     for ac in &authored.connects {
+        if let Some((inst, child_port, _)) = whole_forwards_by_port.get(&ac.port) {
+            return Err(format!(
+                "cannot attach local `connect(...)` requirement to whole-forwarded port {:?} \
+                 (forwarded from `{inst}.{child_port}`): whole-forwarded ports inherit child \
+                 requirements unchanged",
+                ac.port
+            ));
+        }
         let (form, site_keys) = match &ac.kind {
             Some(authored_connect::Kind::AllOf(keys)) => {
                 (ConnectForm::CONNECT_FORM_ALL_OF, keys.keys.clone())
@@ -1458,13 +1620,43 @@ pub fn check_and_emit_inner(
             ..Default::default()
         });
     }
+    for ep in &emitted_ports {
+        if let Some((instance, child_port, site_keys)) = whole_forwards_by_port.get(&ep.name) {
+            requirements.push(Requirement {
+                port: ep.name.clone(),
+                origin: MessageField::some(RequirementOrigin {
+                    source: Some(requirement_origin::Source::Child(Box::new(
+                        ChildRequirementOrigin {
+                            instance: instance.clone(),
+                            child_port: child_port.clone(),
+                            ..Default::default()
+                        },
+                    ))),
+                    ..Default::default()
+                }),
+                kind: Some(requirement::Kind::WholeForward(Box::new(
+                    WholeForwardRequirement {
+                        instance: instance.clone(),
+                        child_port: child_port.clone(),
+                        site_keys: site_keys.clone(),
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            });
+        }
+    }
 
     Ok(Some(PhysicalInterface {
         format_version: FORMAT_VERSION,
         semantics_version: SEMANTICS_VERSION,
         identity: MessageField::none(),
         outline: MessageField::some(proto_rect(outline)),
-        port_groups: build_port_groups(top_module),
+        port_groups: if part.is_some() {
+            Vec::new()
+        } else {
+            build_port_groups(top_module)
+        },
         landmarks: emitted_landmarks,
         ports: emitted_ports,
         guarantees,

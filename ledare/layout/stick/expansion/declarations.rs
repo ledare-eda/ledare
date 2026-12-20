@@ -1378,13 +1378,43 @@ impl Expansion<'_> {
             } => match target {
                 LandmarkTarget::Instance(inst, _) => {
                     let Some((f, band)) = find_instance_row(inst) else {
-                        self.fail(
-                            *range,
-                            format!(
-                                "`landmark_of({inst:?}, {name:?})` in `align_lines`: instance \
-                                 {inst:?} is not placed in any active row of cells"
-                            ),
-                        );
+                        if let Some((sub_row, sub)) =
+                            variant.things.iter().enumerate().find_map(|(i, thing)| {
+                                match &thing.def {
+                                    Def::Cells(c) => {
+                                        let sub = c.subcell.as_deref()?;
+                                        variant
+                                            .callees
+                                            .iter()
+                                            .any(|p| {
+                                                p.name == sub
+                                                    && p.instances.iter().any(|x| x == inst)
+                                            })
+                                            .then_some((Id(i as u32), sub))
+                                    }
+                                    _ => None,
+                                }
+                            })
+                        {
+                            let row_name = variant.name(sub_row);
+                            self.fail(
+                                *range,
+                                format!(
+                                    "`landmark_of({inst:?}, {name:?})` in `align_lines` cannot \
+                                     reach through private subcell `{sub}` placed in {row_name} \
+                                     to inner instance {inst:?}: use `landmark_of({row_name}, \
+                                     \"<landmark>\")`"
+                                ),
+                            );
+                        } else {
+                            self.fail(
+                                *range,
+                                format!(
+                                    "`landmark_of({inst:?}, {name:?})` in `align_lines`: instance \
+                                     {inst:?} is not placed in any active row of cells"
+                                ),
+                            );
+                        }
                         return None;
                     };
                     Some((
@@ -1409,12 +1439,47 @@ impl Expansion<'_> {
                         );
                         return None;
                     };
+                    let instance = match &variant.thing(*row_id).def {
+                        Def::Cells(c) => {
+                            if let Some(sub) = &c.subcell {
+                                sub.clone()
+                            } else {
+                                let names: Vec<&str> =
+                                    c.pattern.devices().map(String::as_str).collect();
+                                if names.len() == 1 {
+                                    names[0].to_string()
+                                } else {
+                                    self.fail(
+                                        *range,
+                                        format!(
+                                            "`landmark_of({}, {name:?})` in `align_lines`: row \
+                                             places {} instances; name the instance explicitly",
+                                            variant.name(*row_id),
+                                            names.len()
+                                        ),
+                                    );
+                                    return None;
+                                }
+                            }
+                        }
+                        _ => {
+                            self.fail(
+                                *range,
+                                format!(
+                                    "`landmark_of({}, {name:?})` in `align_lines` requires a row \
+                                     of cells",
+                                    variant.name(*row_id)
+                                ),
+                            );
+                            return None;
+                        }
+                    };
                     Some((
                         f,
                         message::AlignAnchor {
                             kind: message::align_anchor::Kind::LANDMARK.into(),
                             row: self.label(*row_id),
-                            instance: String::new(),
+                            instance,
                             landmark: name.clone(),
                             ..Default::default()
                         },
@@ -1471,15 +1536,49 @@ impl Expansion<'_> {
                             range: src_range,
                         } => {
                             let Some((f, band)) = find_instance_row(&pin.device) else {
-                                this.fail(
-                                    *src_range,
-                                    format!(
-                                        "`midline({})` in `align_lines`: instance {:?} is not \
+                                if let Some((sub_row, sub)) =
+                                    variant.things.iter().enumerate().find_map(|(i, thing)| {
+                                        match &thing.def {
+                                            Def::Cells(c) => {
+                                                let sub = c.subcell.as_deref()?;
+                                                variant
+                                                    .callees
+                                                    .iter()
+                                                    .any(|p| {
+                                                        p.name == sub
+                                                            && p.instances
+                                                                .iter()
+                                                                .any(|x| x == &pin.device)
+                                                    })
+                                                    .then_some((Id(i as u32), sub))
+                                            }
+                                            _ => None,
+                                        }
+                                    })
+                                {
+                                    let row_name = variant.name(sub_row);
+                                    this.fail(
+                                        *src_range,
+                                        format!(
+                                            "`midline({})` in `align_lines` cannot reach through \
+                                             private subcell `{sub}` placed in {row_name} to inner \
+                                             instance {:?}: use `landmark_of({row_name}, ...)` or \
+                                             `contact_set({row_name}, ...)`",
+                                            pin.code(),
+                                            pin.device
+                                        ),
+                                    );
+                                } else {
+                                    this.fail(
+                                        *src_range,
+                                        format!(
+                                            "`midline({})` in `align_lines`: instance {:?} is not \
                                              placed in any active row of cells",
-                                        pin.code(),
-                                        pin.device
-                                    ),
-                                );
+                                            pin.code(),
+                                            pin.device
+                                        ),
+                                    );
+                                }
                                 return None;
                             };
                             Some((
@@ -1499,10 +1598,42 @@ impl Expansion<'_> {
                             ))
                         }
                         MidlineSource::ContactSet(set) => {
+                            if let Def::Cells(c) = &variant.thing(set.of.band).def
+                                && let Some(sub) = &c.subcell
+                                && set.of.half.is_none()
+                                && let Some(f) = frame_of_band(set.of.band)
+                            {
+                                let site = match set.pins.as_ref() {
+                                    None => Some(String::new()),
+                                    Some(filter)
+                                        if filter.kind
+                                            == stick_frontend::variant::PinFilterKind::OnlySites
+                                            && filter.sites.len() == 1 =>
+                                    {
+                                        Some(filter.sites[0].value.clone())
+                                    }
+                                    _ => None,
+                                };
+                                if let Some(site) = site {
+                                    return Some((
+                                        f,
+                                        message::AlignAnchor {
+                                            kind: message::align_anchor::Kind::SITE.into(),
+                                            row: this.label(set.of.band),
+                                            instance: sub.clone(),
+                                            port: set.net.clone(),
+                                            site,
+                                            ..Default::default()
+                                        },
+                                    ));
+                                }
+                            }
                             this.fail(
                                 set.range,
                                 "`align_lines` does not accept `contact_set(...)` in \
-                                     `midline`: use `landmark_of(...)` or `site(...)`",
+                                     `midline`: use `landmark_of(...)`, `site(...)`, or a \
+                                     single-site private subcell `contact_set(row, net, \
+                                     only_sites = [\"<key>\"])`",
                             );
                             None
                         }
