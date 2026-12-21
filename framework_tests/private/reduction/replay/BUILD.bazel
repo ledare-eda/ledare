@@ -20,6 +20,7 @@ exports_files(
         "children.py",
         "compare.py",
         "sizing.rs",
+        "widths.py",
     ],
     visibility = ["//scratch:__subpackages__"],
 )
@@ -72,6 +73,20 @@ py_test(
         "//ledare/sim/compile:compile_py_pb2",
         "//ledare/spec/dut:dut_py_pb2",
     ],
+)
+
+# Synthetic width sweep. No block or simulator dependency.
+py_test(
+    name = "widths_test",
+    size = "small",
+    srcs = [
+        "compare.py",
+        "widths.py",
+        "widths_test.py",
+    ],
+    main = "widths_test.py",
+    python_version = PYTHON_VERSION,
+    deps = COMPARE_DEPS,
 )
 
 license_check(name = "license_query")
