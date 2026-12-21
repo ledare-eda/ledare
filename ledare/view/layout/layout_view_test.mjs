@@ -11311,12 +11311,12 @@ test("An item chosen in a mode that does not show it is shown in the nearest mod
     ["interface", "devices", "M1", "mask dissolve"],
     ["interface", "devices", "X1", "mask dissolve"],
     ["interface", "nets", "x", "mask dissolve"],
-    // A statement and a placed child's own ports and sites are the routing
-    // scene's: past Mask to Proportional, still at the camera it had.
+    // A statement and a placed child's own ports are the routing scene's:
+    // past Mask to Proportional, still at the camera it had. A child's port
+    // with one plain site is one row with its site.
     ["interface", "statements", "mirror_x", "prop dissolve"],
     ["interface", "interface", "X1", "prop dissolve"],
     ["interface", "interface", "y → x", "prop dissolve"],
-    ["interface", "interface", "y", "prop dissolve"],
     // What Interface draws stays.
     ["interface", "ports", "vdd", "interface stays"],
     ["interface", "interface", "mid", "interface stays"],
@@ -11360,7 +11360,7 @@ test("An item chosen in a mode that does not show it is shown in the nearest mod
   window.close();
 });
 
-test("Interface hover holds steady across 1 px steps over a mating seam and over overlapping sites on two layers", async () => {
+test("Interface hovers nothing across a mating seam or overlapping sites, where a click's site changes once, and a label's hover holds across 1 px steps", async () => {
   const data = interfaceBlockSceneData();
   data.initialMode = "interface";
   const { window, root } = await mountFixture(1000, 600, data);
@@ -11386,12 +11386,18 @@ test("Interface hover holds steady across 1 px steps over a mating seam and over
     }
     return first;
   };
+  // The site that a click at a point pins, the pointer having moved there.
+  const pins = (px, py) => {
+    assert.equal(rest(px, py), null, `no hover on metal at (${px}, ${py})`);
+    assert.equal(view.hoverHit, true, "metal shows a click's cursor");
+    return api.hitTest(px, py).sel.publicKey;
+  };
   const changes = (seq) => seq.filter((v, i) => i > 0 && v !== seq[i - 1]);
 
   // Across the seam between vdd.left and vdd.right, at its mid-height.
   const [seamX, seamY] = worldToCanvasPx(view, 0, 2600);
   const across = [];
-  for (let dx = -14; dx <= 14; dx++) across.push(rest(seamX + dx, seamY));
+  for (let dx = -14; dx <= 14; dx++) across.push(pins(seamX + dx, seamY));
   assert.equal(across[0], "vdd:left");
   assert.equal(across.at(-1), "vdd:right");
   assert.deepEqual(
@@ -11401,22 +11407,22 @@ test("Interface hover holds steady across 1 px steps over a mating seam and over
   );
   // And back: the same sites, changing once.
   const back = [];
-  for (let dx = 14; dx >= -14; dx--) back.push(rest(seamX + dx, seamY));
+  for (let dx = 14; dx >= -14; dx--) back.push(pins(seamX + dx, seamY));
   assert.deepEqual(changes(back), ["vdd:left"]);
   // Along the seam, up and down its marker: one site throughout.
-  moveTo(seamX - 3, seamY);
   const along = [];
-  for (let dy = -6; dy <= 6; dy++) along.push(rest(seamX - 3, seamY + dy));
+  for (let dy = -6; dy <= 6; dy++) along.push(pins(seamX - 3, seamY + dy));
   assert.deepEqual(changes(along), []);
   assert.equal(along[0], "vdd:left");
 
-  // Across `a` on m2 where it crosses vdd.left on m1: the smaller site is
-  // hovered wherever both lie under the pointer, whichever was drawn last.
-  const [aLeft] = worldToCanvasPx(view, -2000, 2600);
-  const [aRight] = worldToCanvasPx(view, -1700, 2600);
+  // Across `a` on m2 where it crosses vdd.left on m1, below vdd.left's
+  // label: the smaller site is pinned wherever both lie under the pointer,
+  // whichever was drawn last.
+  const [aLeft, crossY] = worldToCanvasPx(view, -2000, 2450);
+  const [aRight] = worldToCanvasPx(view, -1700, 2450);
   const overlap = [];
   for (let px = aLeft - 12; px <= aRight + 12; px++) {
-    overlap.push(rest(px, seamY));
+    overlap.push(pins(px, crossY));
   }
   assert.deepEqual(
     changes(overlap),
@@ -11426,8 +11432,34 @@ test("Interface hover holds steady across 1 px steps over a mating seam and over
   const inside = overlap.slice(16, overlap.length - 16);
   assert.ok(inside.length > 0 && inside.every((v) => v === "a"));
 
+  // Across vdd.left's label, which lies over `a` and vdd.left: the pointer
+  // hovers vdd.left from the label's one edge to its other, and nothing
+  // before or after. The label stays where it is while it is hovered.
+  const labelOf = (key) =>
+    view.hitTargets.find(
+      (ht) => !ht.hitType && !ht.clickOnly && ht.sel.publicKey === key,
+    );
+  const label = labelOf("vdd:left");
+  const labelBox = [label.x0, label.y0, label.x1, label.y1];
+  const labelY = Math.round((label.y0 + label.y1) / 2);
+  const over = [];
+  for (let px = Math.floor(label.x0) - 8; px <= Math.ceil(label.x1) + 8; px++) {
+    over.push(rest(px, labelY));
+    const now = labelOf("vdd:left");
+    assert.deepEqual([now.x0, now.y0, now.x1, now.y1], labelBox);
+  }
+  assert.deepEqual(
+    changes(over),
+    ["vdd:left", null],
+    `into the label and out of it, once each: ${over.join(" ")}`,
+  );
+  assert.ok(
+    over.filter((v) => v === "vdd:left").length >= label.x1 - label.x0 - 1,
+    "the label is hovered across its whole width",
+  );
+
   // The hit at a point is the same whichever site the scene lit last.
-  const [ox, oy] = worldToCanvasPx(view, -1850, 2600);
+  const [ox, oy] = worldToCanvasPx(view, -1950, 2450);
   for (const key of ["vdd:left", "vdd:right", "a"]) {
     api.select({ occurrencePath: "", resourceKind: "site", publicKey: key });
     assert.equal(api.hitTest(ox, oy).sel.publicKey, "a");
@@ -11629,27 +11661,48 @@ test("Beside the stage the Ports and Iface lists are trees: rows indent by depth
   await tick(window);
   assert.equal(shape().length, 7);
 
-  // Iface: Cell -> Port -> Site, beside top-level landmarks.
+  // Iface: Cell -> Port, beside top-level landmarks. A port with one plain
+  // site is one row with it: a leaf that carries the site's layer.
   root.querySelector('.tabs button[data-tab="interface"]').click();
   await tick(window);
-  assert.deepEqual(shape(), [
-    "0 mid",
-    "0 X1",
-    "1 y → x",
-    "2 y",
-    "0 X2",
-    "1 a → x",
-    "2 a",
-  ]);
+  assert.deepEqual(shape(), ["0 mid", "0 X1", "1 y → x", "0 X2", "1 a → x"]);
   const byText = new Map(rows().map((r) => [r.text, r]));
   assert.ok(byText.get("X1").toggle, "a cell is a parent");
-  assert.ok(byText.get("y → x").toggle, "a port with sites is a parent");
-  assert.ok(byText.get("y").leaf, "a site is a leaf");
+  assert.ok(byText.get("y → x").leaf, "a port with one plain site is a leaf");
+  assert.equal(byText.get("y → x").toggle, null);
+  assert.equal(
+    byText.get("y → x").li.querySelector(".row-btn .pill").textContent,
+    "m1",
+    "the port's row carries its site's layer",
+  );
   assert.ok(byText.get("mid").leaf, "a top-level landmark keeps the column");
   // Folding the cell folds everything under it.
   byText.get("X1").toggle.click();
   await tick(window);
-  assert.deepEqual(shape(), ["0 mid", "0 X1", "0 X2", "1 a → x", "2 a"]);
+  assert.deepEqual(shape(), ["0 mid", "0 X1", "0 X2", "1 a → x"]);
+
+  // The port's row is its site's too: a site pinned from the canvas marks
+  // the row, and a click on the row then unpins it.
+  const api = root._layoutView;
+  const portRow = () =>
+    rows()
+      .find((r) => r.text === "a → x")
+      .li.querySelector(".row-btn");
+  assert.equal(portRow().getAttribute("aria-pressed"), "false");
+  api.select({ occurrencePath: "X2", resourceKind: "site", publicKey: "a" });
+  await tick(window);
+  assert.equal(api.getSelection().resourceKind, "site");
+  assert.equal(portRow().getAttribute("aria-pressed"), "true");
+  assert.ok(portRow().classList.contains("pinned"));
+  portRow().click();
+  await tick(window);
+  assert.equal(api.getSelection(), null);
+  assert.equal(portRow().getAttribute("aria-pressed"), "false");
+  // A click on the row pins the port, which marks the row as well.
+  portRow().click();
+  await tick(window);
+  assert.equal(api.getSelection().resourceKind, "port");
+  assert.equal(portRow().getAttribute("aria-pressed"), "true");
   window.close();
 });
 
@@ -12413,7 +12466,9 @@ test("Metal is drawn from the stack's bottom to its top: a placed child's sites 
   assert.deepEqual(siteOrder(), ["vdd:left@1", "vdd:right@1", "a@2"]);
   // Where `a` crosses `vdd.left` the smaller site is hit, as before.
   api.select(null);
-  const [ox, oy] = worldToCanvasPx(view, -1850, 2600);
+  // The place is clear of `vdd.left`'s label, which a click would pin
+  // `vdd.left` on.
+  const [ox, oy] = worldToCanvasPx(view, -1950, 2450);
   assert.equal(api.hitTest(ox, oy).sel.publicKey, "a");
   window.close();
 });
@@ -12962,7 +13017,7 @@ test("Logical <-> Proportional carries a focused child's labels through every fr
   window.close();
 });
 
-test("Interface mode keeps its sites' labels at rest and hovers the site under the pointer", async () => {
+test("Interface mode keeps its sites' labels at rest, hovers a site at its label alone, and pins it by a click on its metal", async () => {
   const { data } = comparatorSceneData();
   data.initialMode = "interface";
   const { window, root } = await mountFixture(1000, 600, data);
@@ -12975,31 +13030,62 @@ test("Interface mode keeps its sites' labels at rest and hovers the site under t
   for (const label of ["vdd.left", "vdd.right", "a"]) {
     assert.ok(texts.includes(label), `Interface labels ${label} at rest`);
   }
-  assert.ok(
-    view.hitTargets.length > 0 && view.hitTargets.every((ht) => !ht.clickOnly),
-    "every target of Interface's is a hover target",
+  // What is drawn across the scene is a click's target, and a label a
+  // hover's.
+  assert.ok(view.hitTargets.length > 0);
+  for (const ht of view.hitTargets) {
+    assert.equal(
+      Boolean(ht.clickOnly),
+      ht.hitType === "site-loops" || ht.hitType === "segment",
+      `${ht.id}: ${ht.hitType || "label"}`,
+    );
+  }
+  const label = view.hitTargets.find(
+    (ht) => !ht.hitType && ht.sel.publicKey === "vdd:left",
   );
+  assert.ok(label, "vdd.left's label is a hover target");
+  const labelBox = [label.x0, label.y0, label.x1, label.y1];
   const scroller = root.querySelector(".scroller");
-  const point = worldToCanvasPx(view, -1000, 2600);
-  const [px, py] = point;
-  scroller.dispatchEvent(
-    new window.MouseEvent("mousemove", {
-      clientX: px,
-      clientY: py,
-      bubbles: true,
-    }),
+  const pointer = (type, [px, py]) =>
+    scroller.dispatchEvent(
+      new window.MouseEvent(type, { clientX: px, clientY: py, bubbles: true }),
+    );
+
+  // On vdd.left's metal, clear of its label: no hover, and a click's cursor.
+  const metal = worldToCanvasPx(view, -1000, 2600);
+  assert.ok(
+    metal[0] > label.x1 + 4 || metal[0] < label.x0 - 4,
+    "the place on the metal is clear of the label",
   );
+  const resting = canvasBytes(view);
+  pointer("mousemove", metal);
+  await tick(window);
+  assert.equal(view.hover, null);
+  assert.equal(view.hoverHit, true);
+  assert.ok(resting.equals(canvasBytes(view)), "the scene is as it was");
+
+  // On the label: the site is hovered, and the label stays where it is.
+  pointer("mousemove", [(label.x0 + label.x1) / 2, (label.y0 + label.y1) / 2]);
   await tick(window);
   assert.equal(view.hover?.sel?.publicKey, "vdd:left");
-  scroller.dispatchEvent(
-    new window.MouseEvent("click", { clientX: px, clientY: py, bubbles: true }),
+  const hovered = view.hitTargets.find(
+    (ht) => !ht.hitType && ht.sel.publicKey === "vdd:left",
   );
+  assert.deepEqual([hovered.x0, hovered.y0, hovered.x1, hovered.y1], labelBox);
+  assert.equal(resting.equals(canvasBytes(view)), false, "the hover is shown");
+
+  // A click on the metal pins the site, with no hover.
+  pointer("mousemove", metal);
+  await tick(window);
+  assert.equal(view.hover, null);
+  pointer("click", metal);
   await tick(window);
   assert.deepEqual(plainObj(api.getSelection()), {
     occurrencePath: "",
     resourceKind: "site",
     publicKey: "vdd:left",
   });
+  assert.equal(view.hover, null);
   window.close();
 });
 

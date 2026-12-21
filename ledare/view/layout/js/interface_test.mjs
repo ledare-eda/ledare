@@ -3,8 +3,9 @@
 
 // Fast pure-JS unit tests for Physical Interface nonrectangular polygon hit
 // testing (U-shapes, L-notches, hollow frames), shared SelectionIdentity
-// cross-view resolution, the order of hit targets under the pointer, and the
-// sidebar's tree rows (no jsdom needed).
+// cross-view resolution, the order of hit targets under the pointer, the
+// sidebar's tree rows, and Interface mode's labels: where they stand under a
+// focus and what the pointer hovers (no jsdom needed).
 
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -42,8 +43,14 @@ import {
   statusMeta,
 } from "./interface_model.mjs";
 import { MODE_ORDER, modeFrame } from "./camera.mjs";
-import { modeShowingFocus, modeShowsFocus, modeTransition } from "./chrome.mjs";
+import {
+  buildInspectorModel,
+  modeShowingFocus,
+  modeShowsFocus,
+  modeTransition,
+} from "./chrome.mjs";
 import { decode } from "./decode.mjs";
+import { drawInterface } from "./draw_interface.mjs";
 import { hitTest, morphOverlayAlpha } from "./draw_scene.mjs";
 import { interfaceLegendKeys, routingLegendKeys } from "./legend.mjs";
 
@@ -1895,6 +1902,21 @@ test("sidebar lists are trees of ports and placed children, without a row for th
               },
             ],
           },
+          {
+            childPort: "b",
+            parentNet: "x",
+            parentNetIndex: 0,
+            selectionKey: sel("X1", "port", "b"),
+            obligationStatus: "satisfied_locally",
+            sites: ["l", "r"].map((key) => ({
+              key,
+              displayName: `b.${key}`,
+              layer: "m1",
+              selectionKey: sel("X1", "site", `b:${key}`),
+              lBox: [1, 1, 2, 9],
+              status: "satisfied_locally",
+            })),
+          },
         ],
       },
     ],
@@ -1928,9 +1950,17 @@ test("sidebar lists are trees of ports and placed children, without a row for th
   assert.deepEqual(shape(folded), ["0 + vdd", "0 - bare"]);
   assert.equal(folded[0].collapsed, true);
 
-  // Iface: landmarks at the top level, then Cell -> Port -> Site.
+  // Iface: landmarks at the top level, then Cell -> Port -> Site. A port
+  // with one plain site is one row with it.
   const iface = buildInterfaceTabItems(view, {});
-  assert.deepEqual(shape(iface), ["0 - mid", "0 + X1", "1 + a → x", "2 - a"]);
+  assert.deepEqual(shape(iface), [
+    "0 - mid",
+    "0 + X1",
+    "1 - a → x",
+    "1 + b → x",
+    "2 - b.l",
+    "2 - b.r",
+  ]);
   assert.equal(
     iface.some((it) => it.sel && it.sel.resourceKind === "contract"),
     false,
@@ -1941,8 +1971,8 @@ test("sidebar lists are trees of ports and placed children, without a row for th
     false,
   );
   assert.deepEqual(
-    shape(buildInterfaceTabItems(view, { "child:X1:port:a": true })),
-    ["0 - mid", "0 + X1", "1 + a → x"],
+    shape(buildInterfaceTabItems(view, { "child:X1:port:b": true })),
+    ["0 - mid", "0 + X1", "1 - a → x", "1 + b → x"],
   );
   assert.deepEqual(shape(buildInterfaceTabItems(view, { "child:X1": true })), [
     "0 - mid",
@@ -2321,4 +2351,979 @@ test("metal is ordered from the stack's bottom to its top, whatever the order in
   );
   assert.equal(layerStackRank(null, "m1"), 4);
   assert.equal(layerStackRank(bare, ""), 11);
+});
+
+// A context that draws nothing and records the texts it is asked to fill, each
+// with the opacity it is filled at. A text is five pixels a character wide.
+function recordingContext() {
+  const state = { globalAlpha: 1 };
+  const stack = [];
+  const texts = [];
+  const methods = {
+    save: () => stack.push({ ...state }),
+    restore: () => Object.assign(state, stack.pop()),
+    measureText: (text) => ({ width: text.length * 5 }),
+    fillText: (text, x, y) =>
+      texts.push({ text, x, y, alpha: state.globalAlpha }),
+  };
+  const context = new Proxy(methods, {
+    get: (target, key) =>
+      key in target ? target[key] : key in state ? state[key] : () => {},
+    set: (_target, key, value) => {
+      state[key] = value;
+      return true;
+    },
+  });
+  return { context, texts };
+}
+
+const ifaceSel = (resourceKind, publicKey) => ({
+  occurrencePath: "",
+  resourceKind,
+  publicKey,
+});
+
+// A site that is a rectangle of metal, named at its middle.
+function rectSite(publicKey, displayName, rect, fields = {}) {
+  const [x0, y0, x1, y1] = rect;
+  return {
+    selectionKey: ifaceSel("site", publicKey),
+    displayName,
+    layer: "m1",
+    loops: [
+      [
+        [x0, y0],
+        [x1, y0],
+        [x1, y1],
+        [x0, y1],
+      ],
+    ],
+    hitRects: [rect],
+    bounds: rect,
+    anchor: [(x0 + x1) / 2, (y0 + y1) / 2],
+    status: "passed",
+    ...fields,
+  };
+}
+
+// An Interface scene of `ports` in a cell of 8 by 5 µm, a tenth of a pixel a
+// nanometre on a canvas of 1000 by 600: the world's (wx, wy) is drawn at
+// (50 + wx / 10, 550 - wy / 10).
+function interfaceView(ports, fields = {}) {
+  const { context, texts } = recordingContext();
+  const data = decode({
+    title: "block",
+    pdk: "demo",
+    hasInterface: true,
+    layers: [
+      [68, 20, "m1", "#3b82f6", "#7cb2ff", 1, null, 1, "", 0, 0, null, [0], 0],
+    ],
+    layerIndices: { m1: [0] },
+    interface: {
+      topCell: "block",
+      checked: true,
+      passed: true,
+      hasGeometry: true,
+      outline: [0, 0, 8000, 5000],
+      ports,
+      landmarks: [],
+      ...fields,
+    },
+  });
+  const view = {
+    mode: "interface",
+    canvas: { width: 1000, height: 600 },
+    context,
+    data,
+    ratio: 1,
+    scale: 0.1,
+    x: 50,
+    y: 550,
+    hover: null,
+    pinned: null,
+    focusedLayer: null,
+    hitTargets: [],
+  };
+  const at = (wx, wy) => [50 + wx / 10, 550 - wy / 10];
+  // Draws the scene anew, as a change of focus does.
+  const draw = () => {
+    texts.length = 0;
+    drawInterface(view);
+  };
+  // The box of each label that is a hover target, by what it selects.
+  const pills = () =>
+    new Map(
+      view.hitTargets
+        .filter((ht) => !ht.hitType && !ht.clickOnly)
+        .filter((ht) => texts.some((t) => inBox(ht, t.x, t.y)))
+        .map((ht) => [
+          `${ht.sel.resourceKind} ${ht.sel.publicKey}`,
+          [ht.x0, ht.y0, ht.x1, ht.y1],
+        ]),
+    );
+  const hovers = (px, py) => hitTest(view, px, py, view.hover, { hover: true });
+  const pins = (px, py) => hitTest(view, px, py, view.hover);
+  return { view, texts, at, draw, pills, hovers, pins };
+}
+
+function inBox(box, px, py) {
+  return px >= box.x0 && px <= box.x1 && py >= box.y0 && py <= box.y1;
+}
+
+const centre = ([x0, y0, x1, y1]) => [(x0 + x1) / 2, (y0 + y1) / 2];
+
+// Two columns side by side, as `miller_ota`'s `vss.left` and `vdd.left` are:
+// their names do not fit next to each other, so one of them is set off its
+// anchor. With them a site that reaches the right edge, an abutting edge, and
+// a landmark with a `line_at` tick.
+function twoColumnInterface() {
+  return interfaceView(
+    [
+      {
+        name: "vss",
+        sites: [rectSite("vss:left", "vss.left", [200, 0, 500, 5000])],
+      },
+      {
+        name: "vdd",
+        sites: [rectSite("vdd:left", "vdd.left", [600, 0, 900, 5000])],
+      },
+      {
+        name: "out",
+        sites: [
+          rectSite("out", "out", [5000, 1000, 8000, 1400], {
+            designated: {
+              rect: [5000, 1000, 8000, 1400],
+              matingEnds: [
+                {
+                  selectionKey: ifaceSel("mating_end", "out:right"),
+                  endSegment: [8000, 1000, 8000, 1400],
+                  outwardDirection: [1, 0],
+                  continuable: true,
+                  status: "passed",
+                },
+              ],
+            },
+          }),
+        ],
+      },
+    ],
+    {
+      abuttingEdges: [
+        {
+          selectionKey: ifaceSel("abutting_edge", "top"),
+          edge: "top",
+          line: [0, 5000, 8000, 5000],
+          status: "passed",
+        },
+      ],
+      landmarks: [
+        {
+          name: "mid",
+          selectionKey: ifaceSel("landmark", "mid"),
+          line: [2000, 3000, 7000, 3000],
+          publishedPosition: {
+            selectionKey: ifaceSel("line_at", "mid"),
+            tickPoint: [4000, 3000],
+            requestedNm: 3000,
+            actualNm: 3000,
+            status: "passed",
+          },
+        },
+      ],
+    },
+  );
+}
+
+test("Interface's labels stand where they stand at rest whichever site, landmark or edge is hovered or pinned", () => {
+  const { view, texts, draw, pills } = twoColumnInterface();
+  draw();
+  const rest = pills();
+  const restTexts = texts.map(({ text, x, y }) => ({ text, x, y }));
+  assert.deepEqual(
+    [...rest.keys()].sort(),
+    [
+      "abutting_edge top",
+      "landmark mid",
+      "line_at mid",
+      "site out",
+      "site vdd:left",
+      "site vss:left",
+    ],
+    "every label of the scene is a hover target",
+  );
+  // The two columns' names collide at their anchors, 40 px apart: the first
+  // keeps its anchor and the second is set a row above it.
+  const [vssX, vssY] = centre(rest.get("site vss:left"));
+  const [vddX, vddY] = centre(rest.get("site vdd:left"));
+  assert.deepEqual([vssX, vssY], [85, 300]);
+  assert.equal(vddX, 125);
+  assert.ok(vddY < vssY - 13.5, `vdd.left is a row above: ${vddY}`);
+
+  const focuses = [
+    ifaceSel("site", "vss:left"),
+    ifaceSel("site", "vdd:left"),
+    ifaceSel("site", "out"),
+    ifaceSel("mating_end", "out:right"),
+    ifaceSel("landmark", "mid"),
+    ifaceSel("line_at", "mid"),
+    ifaceSel("abutting_edge", "top"),
+  ].map(makeSelectionFocus);
+  const states = [];
+  for (const focus of focuses) {
+    states.push({ hover: focus, pinned: null });
+    states.push({ hover: null, pinned: focus });
+    // Another item hovered while this one is pinned.
+    states.push({ hover: focuses[1], pinned: focus });
+  }
+  for (const { hover, pinned } of states) {
+    view.hover = hover;
+    view.pinned = pinned;
+    draw();
+    const name = `hover ${hover?.id ?? "-"}, pinned ${pinned?.id ?? "-"}`;
+    // Compared as exact numbers: a label does not move by a part of a pixel.
+    assert.deepStrictEqual(pills(), rest, `the labels' boxes under ${name}`);
+    const now = texts.map(({ text, x, y }) => ({ text, x, y }));
+    for (const label of restTexts) {
+      assert.ok(
+        now.some(
+          (t) => t.text === label.text && t.x === label.x && t.y === label.y,
+        ),
+        `${label.text} is drawn where it was under ${name}`,
+      );
+    }
+  }
+});
+
+test("Interface's pointer hovers labels alone: metal, lines and mating ends are hit by a click, and a label by both", () => {
+  const { view, texts, at, draw, pills, hovers, pins } = twoColumnInterface();
+  draw();
+  const key = (hit) =>
+    hit ? `${hit.sel.resourceKind} ${hit.sel.publicKey}` : null;
+  const labels = pills();
+
+  // What is drawn across the scene: no hover, and a click pins it.
+  for (const [what, point, expected] of [
+    ["vss.left's metal", at(350, 4500), "site vss:left"],
+    ["vdd.left's metal", at(750, 500), "site vdd:left"],
+    ["out's metal", at(6000, 1200), "site out"],
+    ["out's mating end", at(8000, 1200), "mating_end out:right"],
+    ["the landmark's line", at(6000, 3000), "landmark mid"],
+    ["the abutting edge", [450, 50 - 4.5], "abutting_edge top"],
+  ]) {
+    assert.equal(key(hovers(...point)), null, `${what} is not hovered`);
+    assert.equal(key(pins(...point)), expected, `a click on ${what}`);
+  }
+  for (const ht of view.hitTargets) {
+    assert.equal(
+      Boolean(ht.clickOnly),
+      ht.hitType === "site-loops" || ht.hitType === "segment",
+      `a ${ht.hitType || "box"} of ${ht.id} is click-only where it is metal or a line`,
+    );
+  }
+
+  // Every label, at its middle and just inside each corner of its box, and
+  // the `line_at` tick: hovered, and pinned by a click.
+  for (const [name, [x0, y0, x1, y1]] of labels) {
+    for (const [px, py] of [
+      centre([x0, y0, x1, y1]),
+      [x0 + 0.5, y0 + 0.5],
+      [x1 - 0.5, y1 - 0.5],
+    ]) {
+      assert.equal(key(hovers(px, py)), name, `${name}'s label is hovered`);
+      assert.equal(key(pins(px, py)), name, `${name}'s label is clicked`);
+    }
+  }
+  assert.equal(key(hovers(...at(4000, 3000))), "line_at mid");
+  assert.equal(key(pins(...at(4000, 3000))), "line_at mid");
+  // The labels' boxes are the pills that are drawn: each holds its text.
+  for (const [text, name] of [
+    ["vss.left", "site vss:left"],
+    ["vdd.left", "site vdd:left"],
+    ["out", "site out"],
+    ["abut", "abutting_edge top"],
+    ["◇ mid", "landmark mid"],
+    ["line_at 3000 nm", "line_at mid"],
+  ]) {
+    const drawn = texts.filter((t) => t.text === text);
+    assert.equal(drawn.length, 1, `${text} is drawn once`);
+    const [x0, y0, x1, y1] = labels.get(name);
+    assert.equal(x1 - x0, text.length * 5 + 8, `${text}'s box is its pill's`);
+    assert.equal(y1 - y0, 13.5);
+    assert.deepEqual(
+      [drawn[0].x, drawn[0].y],
+      [(x0 + x1) / 2, (y0 + y1) / 2 + 0.3],
+    );
+  }
+
+  // Under a hovered label the scene is the same to the pointer: the metal
+  // beside it still hovers nothing, and the label holds.
+  view.hover = hovers(...centre(labels.get("site vss:left")));
+  draw();
+  assert.equal(
+    key(hovers(...centre(labels.get("site vss:left")))),
+    "site vss:left",
+  );
+  assert.equal(key(hovers(...at(350, 4500))), null);
+  // An abutting edge's label stays, dimmed, under another's focus.
+  const abut = texts.find((t) => t.text === "abut");
+  assert.equal(abut.alpha, 0.4);
+  assert.equal(key(hovers(abut.x, abut.y)), "abutting_edge top");
+});
+
+test("Interface keeps every site's label under a focus, dimmed and hovered, in a block of more than twelve sites", () => {
+  const names = Array.from(
+    { length: 14 },
+    (_, i) => `p${String(i).padStart(2, "0")}`,
+  );
+  const { view, texts, draw, pills, hovers } = interfaceView(
+    names.map((name, i) => ({
+      name,
+      sites: [rectSite(name, name, [200 + i * 550, 0, 500 + i * 550, 5000])],
+    })),
+  );
+  // The sites' labels in the order drawn, each with its opacity.
+  const drawnLabels = () =>
+    texts.filter((t) => names.includes(t.text)).map((t) => [t.text, t.alpha]);
+  draw();
+  const rest = pills();
+  assert.equal(rest.size, 14);
+  assert.deepEqual(
+    drawnLabels(),
+    names.map((name) => [name, 1]),
+  );
+
+  for (const pinned of [false, true]) {
+    const focus = makeSelectionFocus(ifaceSel("site", "p05"));
+    view.hover = pinned ? null : focus;
+    view.pinned = pinned ? focus : null;
+    draw();
+    assert.deepStrictEqual(pills(), rest);
+    // The unfocused labels dimmed, and the focused one drawn last, over them.
+    assert.deepEqual(drawnLabels(), [
+      ...names.filter((name) => name !== "p05").map((name) => [name, 0.45]),
+      ["p05", 1],
+    ]);
+    for (const name of names) {
+      const hit = hovers(...centre(rest.get(`site ${name}`)));
+      assert.equal(hit?.sel.publicKey, name, `${name}'s label is hovered`);
+    }
+  }
+});
+
+// A view of an interface for the sidebar's lists: `ports` of the block's own,
+// and `childPorts` of one placed child, `X1`. The block is checked, and its
+// ports may be left open unless they say otherwise.
+function sidebarView(ports, childPorts = [], fields = {}) {
+  const data = decode({
+    title: "block",
+    pdk: "demo",
+    hasInterface: true,
+    hasLogical: true,
+    hasProp: true,
+    layers: [
+      [68, 20, "m1", "#3b82f6", "#7cb2ff", 1, null, 1, "", 0, 0, null, [0], 0],
+    ],
+    layerIndices: { m1: [0] },
+    nets: [{ name: "x", role: "INT", devices: [], rules: [] }],
+    interface: {
+      topCell: "block",
+      checked: true,
+      passed: true,
+      hasGeometry: true,
+      outline: [0, 0, 1000, 400],
+      ports: ports.map((port) => ({
+        canLeaveOpen: true,
+        selectionKey: ifaceSel("port", port.name),
+        status: "passed",
+        policyRows: [],
+        ...port,
+      })),
+      landmarks: [],
+      ...fields,
+    },
+    childBoundaries:
+      childPorts.length === 0
+        ? []
+        : [
+            {
+              instance: "X1",
+              topCell: "inv",
+              lOutline: [0, 0, 10, 10],
+              pOutline: [0, 0, 500, 400],
+              selectionKey: {
+                occurrencePath: "X1",
+                resourceKind: "instance",
+                publicKey: "X1",
+              },
+              ports: childPorts.map((port) => ({
+                parentNet: "x",
+                parentNetIndex: 0,
+                obligationStatus: "satisfied_locally",
+                policyRows: [],
+                ...port,
+              })),
+            },
+          ],
+  });
+  return {
+    mode: "interface",
+    data,
+    hover: null,
+    pinned: null,
+    focusedLayer: null,
+  };
+}
+
+// A site of a port for the lists: on m3, with `key` as its name.
+const listSite = (port, key, fields = {}) => ({
+  key,
+  displayName: key ? `${port}.${key}` : port,
+  layer: "m3",
+  selectionKey: ifaceSel("site", key ? `${port}:${key}` : port),
+  status: "passed",
+  ...fields,
+});
+
+// A feed policy row of a port for the lists.
+const policyRow = (port, form, label, status, fields = {}) => ({
+  selectionKey: ifaceSel("requirement", `${port}:${form}:0`),
+  form,
+  label,
+  status,
+  ...fields,
+});
+
+// A list's rows as text: depth, `+` for a parent, the kind's badge, the
+// name, what stands beside it, and the status badge.
+const listRows = (items) =>
+  items
+    .filter((it) => !it.sectionHeading)
+    .map((it) =>
+      [
+        `${it.depth} ${it.isGroup ? "+" : "-"}`,
+        it.badge && `[${it.badge}]`,
+        it.mainText,
+        it.subText && `(${it.subText})`,
+        it.statusBadge && `<${it.statusBadge}>`,
+      ]
+        .filter(Boolean)
+        .join(" "),
+    );
+
+test("a port's rows leave out what its own row says: a passing `implicit_sole` row, a policy row's badge that is its port's, and the count of the sites listed under it", () => {
+  const forwarded = "covered_by_public_requirement";
+  const view = sidebarView(
+    [
+      // One site named apart from its port, so the port stays a parent: its
+      // `implicit_sole` row is left out.
+      {
+        name: "ibias",
+        status: forwarded,
+        sites: [listSite("ibias", "core")],
+        policyRows: [
+          policyRow("ibias", "implicit_sole", "sole site", forwarded),
+        ],
+      },
+      // The same, failing: the row is listed, with its badge.
+      {
+        name: "bad",
+        status: "violated",
+        sites: [listSite("bad", "core", { status: "violated" })],
+        policyRows: [
+          policyRow("bad", "implicit_sole", "sole site", "violated"),
+        ],
+      },
+      // The same, with unfed branches, and with a status that is not its
+      // port's: listed.
+      {
+        name: "unfed",
+        status: forwarded,
+        sites: [listSite("unfed", "core")],
+        policyRows: [
+          policyRow("unfed", "implicit_sole", "sole site", forwarded, {
+            counterexample: { unfedBranches: ["wing"] },
+          }),
+        ],
+      },
+      {
+        name: "mixed",
+        status: forwarded,
+        sites: [listSite("mixed", "core")],
+        policyRows: [
+          policyRow("mixed", "implicit_sole", "sole site", "satisfied_locally"),
+        ],
+      },
+      // Three sites and two policies: the row whose status is the port's has
+      // no badge, and the one that differs keeps its own.
+      {
+        name: "vdd",
+        status: forwarded,
+        sites: ["left", "right", "second"].map((key) => listSite("vdd", key)),
+        policyRows: [
+          policyRow("vdd", "any_of", "one of left, right, second", forwarded),
+          {
+            ...policyRow(
+              "vdd",
+              "all_of",
+              "left and right",
+              "satisfied_locally",
+            ),
+            selectionKey: ifaceSel("requirement", "vdd:all_of:1"),
+          },
+        ],
+      },
+      // A failing port: the row that fails says so, and so does the one that
+      // does not.
+      {
+        name: "vss",
+        status: "violated",
+        sites: ["left", "right"].map((key) => listSite("vss", key)),
+        policyRows: [
+          policyRow("vss", "any_of", "one of left, right", "violated"),
+          {
+            ...policyRow("vss", "all_sites", "all sites", "satisfied_locally"),
+            selectionKey: ifaceSel("requirement", "vss:all_sites:1"),
+          },
+        ],
+      },
+    ],
+    [
+      {
+        childPort: "in",
+        selectionKey: {
+          occurrencePath: "X1",
+          resourceKind: "port",
+          publicKey: "in",
+        },
+        sites: ["l", "r"].map((key) => ({
+          key,
+          displayName: `in.${key}`,
+          layer: "m1",
+          status: "satisfied_locally",
+        })),
+        policyRows: [
+          { form: "any_of", label: "one of l, r", status: "satisfied_locally" },
+          { form: "all_sites", label: "all sites", status: "violated" },
+        ],
+      },
+      {
+        childPort: "one",
+        sites: [
+          {
+            key: "core",
+            displayName: "one.core",
+            layer: "m1",
+            status: "passed",
+          },
+        ],
+        policyRows: [
+          {
+            form: "implicit_sole",
+            label: "sole site",
+            status: "satisfied_locally",
+          },
+        ],
+      },
+    ],
+  );
+  assert.deepEqual(listRows(buildInterfacePortListItems(view, {})), [
+    "0 + ibias <FWD>",
+    "1 - [m3] site core",
+    "0 + bad <FAIL>",
+    "1 - [m3] site core <FAIL>",
+    "1 - [sole] sole site <FAIL>",
+    "0 + unfed <FWD>",
+    "1 - [m3] site core",
+    "1 - [sole] sole site (unfed: wing)",
+    "0 + mixed <FWD>",
+    "1 - [m3] site core",
+    "1 - [sole] sole site <LOCAL>",
+    "0 + vdd <FWD>",
+    "1 - [m3] site left",
+    "1 - [m3] site right",
+    "1 - [m3] site second",
+    "1 - [any_of] one of left, right, second",
+    "1 - [all_of] left and right <LOCAL>",
+    "0 + vss <FAIL>",
+    "1 - [m3] site left",
+    "1 - [m3] site right",
+    "1 - [any_of] one of left, right <FAIL>",
+    "1 - [all_sites] all sites <LOCAL>",
+  ]);
+  // Folded, a port says how many sites it has; unfolded, its rows say it.
+  assert.deepEqual(
+    listRows(
+      buildInterfacePortListItems(view, {
+        "port:vdd": true,
+        "port:ibias": true,
+      }),
+    ).filter((row) => /ibias|vdd/.test(row)),
+    ["0 + ibias <FWD>", "0 + vdd (3 sites) <FWD>"],
+  );
+  // The rows that the list leaves out are still selections of the scene.
+  const hidden = ifaceSel("requirement", "ibias:implicit_sole:0");
+  assert.ok(view.data.ifaceIndex.byId.has(selectionKeyId(hidden)));
+
+  // A placed child's ports alike. A row that the list leaves out keeps its
+  // place among its port's rows, which names the others.
+  const child = (collapsed) =>
+    listRows(buildInterfaceTabItems(view, collapsed)).slice(1);
+  assert.deepEqual(child({}), [
+    "1 + [PORT] in → x <LOCAL>",
+    "2 - [m1] in.l",
+    "2 - [m1] in.r",
+    "2 - [any_of] one of l, r",
+    "2 - [all_sites] all sites <FAIL>",
+    "1 + [PORT] one → x <LOCAL>",
+    "2 - [m1] one.core",
+  ]);
+  assert.deepEqual(child({ "child:X1:port:in": true }).slice(0, 2), [
+    "1 + [PORT] in → x (2s) <LOCAL>",
+    "1 + [PORT] one → x <LOCAL>",
+  ]);
+  assert.deepEqual(
+    buildInterfaceTabItems(view, {})
+      .filter((it) => it.sel?.resourceKind === "requirement")
+      .map((it) => it.sel.publicKey),
+    ["in:any_of:0", "in:all_sites:1"],
+  );
+});
+
+test("a port with one plain site is one row with it, without a chevron; a port with more to say stays a parent", () => {
+  const view = sidebarView(
+    [
+      // Contracted: one required site with no name of its own.
+      {
+        name: "out",
+        status: "covered_by_public_requirement",
+        sites: [
+          listSite("out", "", {
+            designated: { matingEnds: [{ continuable: false }] },
+          }),
+        ],
+        policyRows: [
+          policyRow(
+            "out",
+            "implicit_sole",
+            "sole site",
+            "covered_by_public_requirement",
+          ),
+        ],
+      },
+      {
+        name: "clk",
+        sites: [
+          listSite("clk", "clk", {
+            layer: "m1",
+            designated: { matingEnds: [{ continuable: true }] },
+            attachments: [{ cutCount: 2 }, { cutCount: 1 }],
+          }),
+        ],
+      },
+      // Parents: two sites, an optional site, a site with a name of its own,
+      // a policy row that is listed, a port that must be bridged, unfed
+      // branches, and a site that fails under a port that does not.
+      {
+        name: "two",
+        sites: [listSite("two", "a"), listSite("two", "b")],
+      },
+      {
+        name: "opt",
+        sites: [listSite("opt", "", { optionalSite: true })],
+      },
+      { name: "named", sites: [listSite("named", "core")] },
+      {
+        name: "ruled",
+        sites: [listSite("ruled", "")],
+        policyRows: [
+          policyRow("ruled", "all_sites", "all sites", "satisfied_locally"),
+        ],
+      },
+      { name: "bridge", canLeaveOpen: false, sites: [listSite("bridge", "")] },
+      {
+        name: "branch",
+        unfedInternalBranches: ["wing"],
+        sites: [listSite("branch", "")],
+      },
+      {
+        name: "siteFails",
+        sites: [listSite("siteFails", "", { status: "violated" })],
+      },
+      // A port that fails with its site is one row, which says so.
+      {
+        name: "fails",
+        status: "violated",
+        sites: [listSite("fails", "", { status: "violated" })],
+      },
+    ],
+    [
+      {
+        childPort: "a",
+        sites: [
+          {
+            key: "",
+            displayName: "a",
+            layer: "m1",
+            status: "satisfied_locally",
+            attachments: [{ cutCount: 1 }],
+          },
+        ],
+        policyRows: [
+          {
+            form: "implicit_sole",
+            label: "sole site",
+            status: "satisfied_locally",
+          },
+        ],
+      },
+      {
+        childPort: "idle",
+        sites: [
+          {
+            key: "idle",
+            displayName: "idle",
+            layer: "m3",
+            status: "satisfied_locally",
+            unoccupiedMetalPresent: true,
+          },
+        ],
+      },
+      {
+        childPort: "pair",
+        sites: ["l", "r"].map((key) => ({
+          key,
+          displayName: `pair.${key}`,
+          layer: "m1",
+          status: "satisfied_locally",
+        })),
+      },
+      {
+        childPort: "spare",
+        sites: [
+          {
+            key: "",
+            displayName: "spare",
+            layer: "m1",
+            status: "satisfied_locally",
+            optionalSite: true,
+          },
+        ],
+      },
+    ],
+  );
+  const ports = buildInterfacePortListItems(view, {});
+  assert.deepEqual(listRows(ports), [
+    "0 - [m3] out (reaches) <FWD>",
+    "0 - [m1] clk (cont · 3 cuts) <PASS>",
+    "0 + two <PASS>",
+    "1 - [m3] site a",
+    "1 - [m3] site b",
+    "0 + opt <PASS>",
+    "1 - [m3] site opt (optional · extra) <OPT>",
+    "0 + named <PASS>",
+    "1 - [m3] site core",
+    "0 + ruled <PASS>",
+    "1 - [m3] site ruled",
+    "1 - [all_sites] all sites <LOCAL>",
+    "0 + [MUST BRIDGE] bridge <PASS>",
+    "1 - [m3] site bridge",
+    "0 + branch (1 unfed) <PASS>",
+    "1 - [m3] site branch",
+    "0 + siteFails <PASS>",
+    "1 - [m3] site siteFails <FAIL>",
+    "0 - [m3] fails <FAIL>",
+  ]);
+  // The one row is the port's, and stands for its site too.
+  const out = ports[0];
+  assert.deepEqual(out.sel, ifaceSel("port", "out"));
+  assert.equal(out.groupKey, "");
+  assert.deepEqual(out.altIds, [selectionKeyId(ifaceSel("site", "out"))]);
+  assert.deepEqual(ports[2].altIds, [], "a parent stands for itself alone");
+  assert.ok(
+    ports.every((it) => it.tree),
+    "every row keeps the chevron's column",
+  );
+  // A private cut's one row says so beside what its site says.
+  const cut = sidebarView(
+    [
+      {
+        name: "out",
+        sites: [listSite("out", "", { incidentalEdgeSides: ["left"] })],
+      },
+    ],
+    [],
+    { isPrivateSubcell: true },
+  );
+  assert.deepEqual(listRows(buildInterfacePortListItems(cut, {})), [
+    "0 - [m3] out (private cut · incidental) <PASS>",
+  ]);
+
+  // A placed child's ports alike: the site's layer stands where `PORT` did.
+  const iface = buildInterfaceTabItems(view, {});
+  assert.deepEqual(listRows(iface).slice(1), [
+    "1 - [m1] a → x (1 att) <LOCAL>",
+    "1 - [m3] idle → x (unoccupied) <LOCAL>",
+    "1 + [PORT] pair → x <LOCAL>",
+    "2 - [m1] pair.l",
+    "2 - [m1] pair.r",
+    "1 + [PORT] spare → x <LOCAL>",
+    "2 - [m1] spare (opt) <OPT>",
+  ]);
+  const a = iface.find((it) => it.mainText === "a → x");
+  assert.equal(a.sel.resourceKind, "port");
+  assert.deepEqual(a.altIds, [
+    selectionKeyId({
+      occurrencePath: "X1",
+      resourceKind: "site",
+      publicKey: "a",
+    }),
+  ]);
+  // The site that the row stands for is the one that the scene indexes.
+  assert.ok(view.data.ifaceIndex.byId.has(a.altIds[0]));
+});
+
+test("a clean interface carries no mark of a pass: no badge on a passing row, no row for a passing internal check, and no verdict on the canvas or in the idle inspector", () => {
+  const landmark = (name, status, tick) => ({
+    name,
+    axis: "horizontal",
+    coordinateNm: 200,
+    line: [0, 200, 1000, 200],
+    selectionKey: ifaceSel("landmark", name),
+    inspector: { status },
+    publishedPosition: tick
+      ? {
+          selectionKey: ifaceSel("line_at", name),
+          requestedNm: 200,
+          actualNm: 200,
+          status,
+        }
+      : null,
+  });
+  const scene = (failing) => {
+    const status = failing ? "violated" : "passed";
+    return {
+      passed: !failing,
+      hasGeometry: true,
+      outline: [0, 0, 8000, 5000],
+      landmarks: [landmark("mid", status, true), landmark("plain", status)],
+      abuttingEdges: [
+        {
+          selectionKey: ifaceSel("abutting_edge", "top"),
+          edge: "top",
+          line: [0, 5000, 8000, 5000],
+          status,
+        },
+      ],
+      guarantees: [
+        {
+          selectionKey: ifaceSel("guarantee", "g0"),
+          kind: "reaches",
+          label: "out reaches right",
+          status,
+        },
+        {
+          selectionKey: ifaceSel("guarantee", "g1"),
+          kind: "reaches",
+          label: "in reaches left",
+          status: "unchecked",
+        },
+      ],
+      internalChecks: [
+        { key: "int:a", net: "a", status: "satisfied_locally" },
+        { key: "int:b", net: "b", status: failing ? "violated" : "passed" },
+        { key: "int:c", net: "c", status: "open_obligation" },
+        {
+          key: "int:d",
+          net: "d",
+          status: "satisfied_locally",
+          counterexample: failing ? { description: "d is open" } : null,
+        },
+      ],
+    };
+  };
+  const rowsOf = (view) => {
+    const out = [];
+    for (const it of buildInterfaceTabItems(view, {})) {
+      out.push(
+        it.sectionHeading
+          ? `# ${it.mainText}`
+          : [
+              it.mainText,
+              it.subText && `(${it.subText})`,
+              it.statusBadge && `<${it.statusBadge}>`,
+            ]
+              .filter(Boolean)
+              .join(" "),
+      );
+    }
+    return out;
+  };
+
+  const clean = sidebarView([], [], scene(false));
+  assert.deepEqual(rowsOf(clean), [
+    "# Landmarks",
+    "mid (line_at 200 nm)",
+    "plain (200 nm)",
+    "# Abutting edges",
+    "top edge",
+    "# Guarantees",
+    "out reaches right",
+    "in reaches left <UNCK>",
+    "# Internal net checks",
+    "c (0 att) <OPEN>",
+  ]);
+  const failing = sidebarView([], [], scene(true));
+  assert.deepEqual(rowsOf(failing), [
+    "# Landmarks",
+    "mid (line_at 200 nm) <FAIL>",
+    "plain (200 nm)",
+    "# Abutting edges",
+    "top edge (violated) <FAIL>",
+    "# Guarantees",
+    "out reaches right <FAIL>",
+    "in reaches left <UNCK>",
+    "# Internal net checks",
+    "b (0 att) <FAIL>",
+    "c (0 att) <OPEN>",
+    "d (counterexample) <LOCAL>",
+  ]);
+  // Where every internal check passes the section is not listed, and the
+  // checks are still selections of the scene.
+  const quiet = sidebarView([], [], {
+    internalChecks: [
+      { key: "int:a", net: "a", status: "satisfied_locally" },
+      { key: "int:b", net: "b", status: "passed" },
+    ],
+  });
+  assert.deepEqual(rowsOf(quiet), []);
+  assert.ok(
+    quiet.data.ifaceIndex.byId.has(
+      selectionKeyId(ifaceSel("internal_check", "int:a")),
+    ),
+  );
+
+  // The verdict: on the canvas and in the idle inspector where it is a
+  // failure or a missing check, and nowhere where it is a pass.
+  for (const [fields, badge, tag] of [
+    [{ checked: true, passed: true }, null, null],
+    [{ checked: true, passed: false }, "CONTRACT: FAIL", "status: violated"],
+    [
+      { checked: false, passed: false },
+      "CONTRACT: UNCHECKED",
+      "status: unchecked",
+    ],
+  ]) {
+    const { view, texts, draw } = interfaceView([], fields);
+    draw();
+    assert.deepEqual(
+      texts.map((t) => t.text).filter((text) => text.startsWith("CONTRACT")),
+      badge ? [badge] : [],
+      `the canvas's badge for ${JSON.stringify(fields)}`,
+    );
+    assert.deepEqual(
+      buildInspectorModel(view).tags.filter((t) => t.startsWith("status")),
+      tag ? [tag] : [],
+      `the idle inspector's tag for ${JSON.stringify(fields)}`,
+    );
+  }
 });

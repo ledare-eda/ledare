@@ -8,6 +8,13 @@
 // (`reaches`) and outward-arrow `continuable` ends vs incidental edge metal,
 // a private subcell cut's attachments, per-side coverage badges, private
 // subcell cut indicator, and declaration-only failed-drawing state.
+//
+// The pointer hovers the scene's labels and its `line_at` ticks, and nothing
+// of what is drawn across it: a site's metal, its mating ends and seams, a
+// landmark's line and an abutting edge are hit by a click alone (`clickOnly`),
+// which pins what they belong to. A label stands where it stands at rest
+// whatever is focused: the focus changes a label's colours and which is drawn
+// on top, and neither its place nor its size.
 
 import * as G from "../gds/gds_render.mjs";
 import { BG, MONO } from "./constants.mjs";
@@ -598,17 +605,18 @@ export function drawInterface(view) {
 
     const mx = (sx0 + sx1) * 0.5 + (dx !== 0 ? Math.sign(dx) * 14 * r : 0);
     const my = (sy0 + sy1) * 0.5 + (dy !== 0 ? Math.sign(dy) * 10 * r : 0);
-    if (!hasFocus || selHi) {
-      drawPill(
-        ctx,
-        mx,
-        my,
-        abut.status === "violated" ? "abut !" : "abut",
-        color,
-        color,
-        r,
-      );
-    }
+    ctx.save();
+    ctx.globalAlpha = hasFocus && !selHi ? 0.4 : 1;
+    const pillBox = drawPill(
+      ctx,
+      mx,
+      my,
+      abut.status === "violated" ? "abut !" : "abut",
+      color,
+      color,
+      r,
+    );
+    ctx.restore();
 
     if (abut.selectionKey) {
       view.hitTargets.push({
@@ -622,18 +630,38 @@ export function drawInterface(view) {
         y1: sy1,
         tol: 6 * r,
         priority: 6,
+        clickOnly: true,
+      });
+      view.hitTargets.push({
+        kind: "selection",
+        sel: abut.selectionKey,
+        id: selectionKeyId(abut.selectionKey),
+        x0: pillBox.x0,
+        y0: pillBox.y0,
+        x1: pillBox.x1,
+        y1: pillBox.y1,
+        priority: 9,
       });
     }
   }
 
   // 3. Exact-region nonrectangular sites (background & highlighted passes).
-  const attachmentObstacles = [];
+  //    The attachment markers that the labels keep clear of are gathered for
+  //    each site and joined in the stack's order below: the focus changes the
+  //    order in which the sites are drawn, and must not change the labels'
+  //    places with it.
+  const siteObstacles = new Map();
   const drawsAttachments = interfaceDrawsAttachments(iface);
+  // A seam's marker is wider where its site is focused. The labels keep clear
+  // of the wider one, focused or not.
+  const seamCap = 3.5 * r;
 
   const drawSiteRecord = (rec, lifted) => {
     const { site, style, selHi, secHi } = rec;
     const loops = site._loops || [];
     if (loops.length === 0) return;
+    const attachmentObstacles = [];
+    siteObstacles.set(rec, attachmentObstacles);
 
     ctx.save();
     ctx.globalAlpha = lifted ? 1 : hasFocus ? 0.32 : 1;
@@ -696,6 +724,7 @@ export function drawInterface(view) {
           y1: geom.by,
           tol: 7 * r,
           priority: 9,
+          clickOnly: true,
         });
       }
     }
@@ -718,17 +747,25 @@ export function drawInterface(view) {
             selected: selHi,
           });
           if (!drawnBox) continue;
-          attachmentObstacles.push({
-            x0: drawnBox.x0,
-            y0: drawnBox.y0,
-            x1: drawnBox.x1,
-            y1: drawnBox.y1,
-          });
-          if (
-            site.selectionKey &&
-            (drawnBox.kind === "vertical_seam" ||
-              drawnBox.kind === "horizontal_seam")
-          ) {
+          const isSeam =
+            drawnBox.kind === "vertical_seam" ||
+            drawnBox.kind === "horizontal_seam";
+          attachmentObstacles.push(
+            isSeam
+              ? {
+                  x0: Math.min(drawnBox.ax, drawnBox.bx) - seamCap,
+                  y0: Math.min(drawnBox.ay, drawnBox.by) - seamCap,
+                  x1: Math.max(drawnBox.ax, drawnBox.bx) + seamCap,
+                  y1: Math.max(drawnBox.ay, drawnBox.by) + seamCap,
+                }
+              : {
+                  x0: drawnBox.x0,
+                  y0: drawnBox.y0,
+                  x1: drawnBox.x1,
+                  y1: drawnBox.y1,
+                },
+          );
+          if (site.selectionKey && isSeam) {
             // A seam is the attachment of both sites that mate at it: each
             // has a target on it, and the one whose own metal the pointer is
             // over is the one hit.
@@ -743,6 +780,7 @@ export function drawInterface(view) {
               y1: drawnBox.by,
               tol: 6 * r,
               priority: 8,
+              clickOnly: true,
               ownerLoops: loops,
               ownerRects: site.hitRects || [],
             });
@@ -782,6 +820,7 @@ export function drawInterface(view) {
         loops,
         hitRects: site.hitRects || [],
         priority: 7,
+        clickOnly: true,
         area: siteArea(site, loops),
         rank: style.index,
       });
@@ -799,6 +838,9 @@ export function drawInterface(view) {
       if (rec.active) drawSiteRecord(rec, true);
     }
   }
+  const attachmentObstacles = stacked.flatMap(
+    (rec) => siteObstacles.get(rec) || [],
+  );
 
   // 4. Named landmarks, `line_at` ticks, and DrawingBindings shared-source links.
   //    Each landmark's badge stands at its line's end, with a diamond prefix
@@ -925,6 +967,7 @@ export function drawInterface(view) {
         y1: ey1,
         tol: 6 * r,
         priority: 6,
+        clickOnly: true,
       });
       view.hitTargets.push({
         kind: "selection",
@@ -981,19 +1024,37 @@ export function drawInterface(view) {
       const callout = failed
         ? `line_at ${tick.actualNm}≠${tick.requestedNm} nm !`
         : `line_at ${tick.requestedNm} nm`;
-      drawPill(ctx, tx, ty - 14 * r, callout, tickCol, tickCol, r);
+      const calloutBox = drawPill(
+        ctx,
+        tx,
+        ty - 14 * r,
+        callout,
+        tickCol,
+        tickCol,
+        r,
+      );
 
       if (tick.selectionKey) {
-        view.hitTargets.push({
-          kind: "selection",
-          sel: tick.selectionKey,
-          id: selectionKeyId(tick.selectionKey),
-          x0: tx - 9 * r,
-          y0: ty - 9 * r,
-          x1: tx + 9 * r,
-          y1: ty + 9 * r,
-          priority: 10,
-        });
+        for (const box of [
+          {
+            x0: tx - 9 * r,
+            y0: ty - 9 * r,
+            x1: tx + 9 * r,
+            y1: ty + 9 * r,
+          },
+          calloutBox,
+        ]) {
+          view.hitTargets.push({
+            kind: "selection",
+            sel: tick.selectionKey,
+            id: selectionKeyId(tick.selectionKey),
+            x0: box.x0,
+            y0: box.y0,
+            x1: box.x1,
+            y1: box.y1,
+            priority: 10,
+          });
+        }
       }
     }
 
@@ -1070,8 +1131,10 @@ export function drawInterface(view) {
   }
 
   // 6. Deconflicted site labels anchored strictly inside metal (never in cavity).
-  ctx.save();
-  ctx.font = `600 ${9 * r}px ${MONO}`;
+  //    The labels are placed by what the scene holds alone: their texts, their
+  //    anchors, whether a site is violated, and the attachment markers. The
+  //    focus has no part in it, so a label that is hovered, and its
+  //    neighbours, stay where they are. Each label is a hover target.
   const labelCandidates = [];
   for (const rec of siteRecords) {
     const { port, site, selHi, secHi } = rec;
@@ -1080,19 +1143,17 @@ export function drawInterface(view) {
     const text = site.optionalSite
       ? `${site.displayName || port.name} (opt)`
       : site.displayName || port.name;
-    const w = ctx.measureText(text).width + 8 * r;
-    const h = 13 * r;
     labelCandidates.push({
       ax,
       ay,
-      w,
-      h,
+      ...pillSize(ctx, text, r),
       text,
+      site,
       selHi,
       secHi,
       optional: Boolean(site.optionalSite),
       violated: site.status === "violated",
-      priority: selHi ? 10 : secHi ? 9 : site.status === "violated" ? 8 : 5,
+      priority: site.status === "violated" ? 8 : 5,
     });
   }
   const placedLabels = repelLabels(
@@ -1102,10 +1163,21 @@ export function drawInterface(view) {
     r,
     attachmentObstacles,
   );
-  for (const lbl of placedLabels) {
-    if (hasFocus && !lbl.selHi && !lbl.secHi && placedLabels.length > 12) {
-      continue;
-    }
+  // A focused site whose label found no free place among the others is named
+  // at its anchor, over them: none of them moves for it.
+  const placedSites = new Set(placedLabels.map((lbl) => lbl.site));
+  for (const lbl of labelCandidates) {
+    if (!(lbl.selHi || lbl.secHi) || placedSites.has(lbl.site)) continue;
+    const hw = lbl.w * 0.5;
+    const hh = lbl.h * 0.5;
+    placedLabels.push({
+      ...lbl,
+      x: Math.max(hw, Math.min(canvas.width - hw, lbl.ax)),
+      y: Math.max(hh, Math.min(canvas.height - hh, lbl.ay)),
+    });
+  }
+  const drawSiteLabel = (lbl) => {
+    const lit = lbl.selHi || lbl.secHi;
     const stroke = lbl.selHi
       ? FOCUS_GOLD
       : lbl.secHi
@@ -1120,17 +1192,38 @@ export function drawInterface(view) {
       : lbl.violated
         ? VIOLATED_STROKE
         : "#e2e8f0";
-    ctx.globalAlpha = hasFocus && !lbl.selHi && !lbl.secHi ? 0.45 : 1;
-    drawPill(ctx, lbl.x, lbl.y, lbl.text, stroke, fillText, r);
+    ctx.save();
+    ctx.globalAlpha = hasFocus && !lit ? 0.45 : 1;
+    const pillBox = drawPill(ctx, lbl.x, lbl.y, lbl.text, stroke, fillText, r);
+    ctx.restore();
+    if (lbl.site.selectionKey) {
+      view.hitTargets.push({
+        kind: "selection",
+        sel: lbl.site.selectionKey,
+        id: selectionKeyId(lbl.site.selectionKey),
+        x0: pillBox.x0,
+        y0: pillBox.y0,
+        x1: pillBox.x1,
+        y1: pillBox.y1,
+        priority: 10,
+      });
+    }
+  };
+  // The focused labels are drawn last, over the dimmed ones.
+  for (const lbl of placedLabels) {
+    if (!(lbl.selHi || lbl.secHi)) drawSiteLabel(lbl);
   }
-  ctx.restore();
+  for (const lbl of placedLabels) {
+    if (lbl.selHi || lbl.secHi) drawSiteLabel(lbl);
+  }
 
   // 6b. Host set-focus box & point markers in Interface mode.
   if (isSetFocus) {
     drawSetMarkers(view, focus, focus.boxes || [], focus.points || []);
   }
 
-  // 7. Top corner badges: private subcell cut / external GDS / report verdict.
+  // 7. Top corner badges: private subcell cut / external GDS / a report
+  //    verdict that is not a pass.
   let badgeY = 14 * r;
   if (iface.isPrivateSubcell) {
     const label = iface.occurrencePath
@@ -1162,8 +1255,10 @@ export function drawInterface(view) {
       "left",
     );
   }
+  // The contract's verdict where it is not a pass: a failure or a missing
+  // check is marked, and a clean layout has no stamp over it.
   const verdictStatus = resolveInterfaceVerdict(iface);
-  if (verdictStatus) {
+  if (verdictStatus && verdictStatus !== "passed") {
     const vm = statusMeta(verdictStatus);
     drawPill(
       ctx,
