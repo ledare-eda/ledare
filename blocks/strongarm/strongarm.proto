@@ -43,8 +43,15 @@ message StrongArmParameters {
   // Where the inputs' pins stand along the bottom edge, for a parent that
   // abuts the cell, as a SAR ADC's DAC does below it (see README.md,
   // "Standing on the DAC"). Unset, the lowering places them, beside the
-  // tail's column.
+  // tail's column. Superseded by `input_offset` below; kept for wire
+  // compatibility until schema retirement.
   repeated ledare.EdgePin pins = 13;
+
+  // How far from the cell's axis each input's column midline stands at the
+  // bottom edge (`inp` at `-input_offset`, `inn` at `+input_offset`), for a
+  // parent that abuts the cell below it (see README.md, "Standing on the
+  // DAC"). Unset, the lowering places them beside the tail's column.
+  ledare.Length input_offset = 20;
 
   // How the outputs cross the axis above the PMOS row, from each one's
   // gates' column to its trunk (strongarm.stk, `three_levels` and

@@ -3,7 +3,7 @@
 
 """
     Top-to-bottom layout of the fully differential Miller OTA: eight frames side by side aligned on
-    one shared horizontal axis with `align_axes(...)`. The unmirrored `bias` frame holds M8, M9 and
+    one shared horizontal axis with `align_lines(...)`. The unmirrored `bias` frame holds M8, M9 and
     M10 directly with its `vss` rail `ground_b` on the shared axis, keeping the generator's own fill
     (R3). Each of the seven symmetric frames (`input`, `loads`, `output`, `resistors`, `cmfb`,
     `cmfb_loads`, `compensation`) holds one `mirror_y`-only subcell (no `|`) mirrored top to bottom
@@ -29,6 +29,18 @@ def input_stage():
         `cmfb` takes on sky130A.
     """
     return layout(
+        interface = interface(
+            ports = [
+                port("cmfb", cmfb_c, when = not gf180),
+                port("tail", tail_p, when = gf180),
+                port("ibias", ib_c),
+                port("vdd", vdd_l),
+                port("inp", edge_part(inp_p, "top")),
+                port("inn", edge_part(inn_p, "bottom")),
+                port("xa", edge_part(xa_p, "top")),
+                port("xb", edge_part(xb_p, "bottom")),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
@@ -36,28 +48,16 @@ def input_stage():
                         "cmfb",
                         min_width = two_cut_pin_width,
                         to = ["top", "bottom"],
-                        pin = True,
                         when = not gf180,
                     ),
                     tail_p := column(
                         "tail",
                         min_width = two_cut_pin_width,
                         to = ["top", "bottom"],
-                        pin = True,
                         when = gf180,
                     ),
-                    ib_c := column(
-                        "ibias",
-                        min_width = two_cut_pin_width,
-                        to = ["top", "bottom"],
-                        pin = True,
-                    ),
-                    vdd_l := column(
-                        "vdd",
-                        min_width = pin_width,
-                        to = ["top", "bottom"],
-                        pin = True,
-                    ),
+                    ib_c := column("ibias", min_width = two_cut_pin_width, to = ["top", "bottom"]),
+                    vdd_l := column("vdd", min_width = pin_width, to = ["top", "bottom"]),
                     tail_l := column("tail"),
                     inp_l := column("inp"),
                     inn_l := column("inn"),
@@ -77,15 +77,10 @@ def input_stage():
                         tail5_l,
                         bot_i,
                     ),
-                    inp_p := column("inp", to = "top", pin = "top"),
-                    inn_p := column("inn", to = "bottom", pin = "bottom"),
-                    xa_p := column("xa", min_width = two_cut_pin_width, to = "top", pin = "top"),
-                    xb_p := column(
-                        "xb",
-                        min_width = two_cut_pin_width,
-                        to = "bottom",
-                        pin = "bottom",
-                    ),
+                    inp_p := column("inp", to = "top"),
+                    inn_p := column("inn", to = "bottom"),
+                    xa_p := column("xa", min_width = two_cut_pin_width, to = "top"),
+                    xb_p := column("xb", min_width = two_cut_pin_width, to = "bottom"),
                     right_end(
                         top_i,
                         tail5_u,
@@ -272,6 +267,14 @@ def input_stage():
 def loads_stage():
     """First-stage NMOS loads M3/M4 as a 2D cross-coupled quad (mirror_y only)."""
     return layout(
+        interface = interface(
+            ports = [
+                port("xa", edge_part(xa_p, "top")),
+                port("xb", edge_part(xb_p, "bottom")),
+                port("vss", vss_r),
+                port("nbias", nb_r),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
@@ -280,28 +283,13 @@ def loads_stage():
                     xa_l := column("xa"),
                     xb_l := column("xb"),
                     left_end(top_l, load1, tie_l, load2, bot_l),
-                    xa_p := column("xa", min_width = two_cut_pin_width, to = "top", pin = "top"),
-                    xb_p := column(
-                        "xb",
-                        min_width = two_cut_pin_width,
-                        to = "bottom",
-                        pin = "bottom",
-                    ),
+                    xa_p := column("xa", min_width = two_cut_pin_width, to = "top"),
+                    xb_p := column("xb", min_width = two_cut_pin_width, to = "bottom"),
                     right_end(top_l, load1, tie_l, load2, bot_l),
                     xa_r := column("xa"),
                     xb_r := column("xb"),
-                    vss_r := column(
-                        "vss",
-                        min_width = two_cut_pin_width,
-                        to = ["top", "bottom"],
-                        pin = True,
-                    ),
-                    nb_r := column(
-                        "nbias",
-                        min_width = two_cut_pin_width,
-                        to = ["top", "bottom"],
-                        pin = True,
-                    ),
+                    vss_r := column("vss", min_width = two_cut_pin_width, to = ["top", "bottom"]),
+                    nb_r := column("nbias", min_width = two_cut_pin_width, to = ["top", "bottom"]),
                 ],
                 rows = [
                     x_top_1 := track(wire("xa", xa_l, xa_p, xa_r)),
@@ -339,23 +327,32 @@ def loads_stage():
 def output_stage():
     """Second stage: M6a/M6b across the axis tie, flanked by M7a above and M7b below."""
     return layout(
+        interface = interface(
+            ports = [
+                port("xa", edge_part(xa_p, "top")),
+                port("xb", edge_part(xb_p, "bottom")),
+                port("vdd", vdd_l),
+                port("vss", vss_l),
+                port("ibias", ib_o),
+                port("outp", edge_part(outp_o, "top")),
+                port("outn", edge_part(outn_o, "bottom")),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
-                    xa_p := column("xa", min_width = pin_width, to = "top", pin = "top"),
-                    xb_p := column("xb", min_width = pin_width, to = "bottom", pin = "bottom"),
+                    xa_p := column("xa", min_width = pin_width, to = "top"),
+                    xb_p := column("xb", min_width = pin_width, to = "bottom"),
                     vdd_l := column(
                         "vdd",
                         min_width = 1200 if gf180 else pin_width,
                         to = ["top", "bottom"],
-                        pin = True,
                     ),
                     vss_l := column(
                         "vss",
                         layer = "m4",
                         min_width = 1200 if gf180 else None,
                         to = ["top", "bottom"],
-                        pin = True,
                     ),
                     left_end(
                         top_o,
@@ -391,20 +388,14 @@ def output_stage():
                         src_b2,
                         bot_o,
                     ),
-                    ib_o := column("ibias", layer = "m4", to = ["top", "bottom"], pin = True),
+                    ib_o := column("ibias", layer = "m4", to = ["top", "bottom"]),
                     vdd_r := column("vdd"),
                     vss_r := column("vss"),
-                    outp_o := column(
-                        "outp",
-                        min_width = 600 if gf180 else pin_width,
-                        to = "top",
-                        pin = "top",
-                    ),
+                    outp_o := column("outp", min_width = 600 if gf180 else pin_width, to = "top"),
                     outn_o := column(
                         "outn",
                         min_width = 600 if gf180 else pin_width,
                         to = "bottom",
-                        pin = "bottom",
                     ),
                 ],
                 rows = [
@@ -480,29 +471,26 @@ def resistors_stage():
         lying across in one row, end to end.
     """
     return layout(
+        interface = interface(
+            ports = [
+                port("outp", edge_part(outp_r, "top")),
+                port("outn", edge_part(outn_r, "bottom")),
+                port("xa", edge_part(xa_r, "top")),
+                port("xb", edge_part(xb_r, "bottom")),
+                port("vss", vss_l),
+                port("cm", cm_r),
+                port("na", edge_part(na_r, "top")),
+                port("nb", edge_part(nb_r, "bottom")),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
-                    outp_r := column(
-                        "outp",
-                        min_width = two_cut_pin_width,
-                        to = "top",
-                        pin = "top",
-                    ),
-                    outn_r := column(
-                        "outn",
-                        min_width = two_cut_pin_width,
-                        to = "bottom",
-                        pin = "bottom",
-                    ),
-                    xa_r := column("xa", min_width = two_cut_pin_width, to = "top", pin = "top"),
-                    xb_r := column(
-                        "xb",
-                        min_width = two_cut_pin_width,
-                        to = "bottom",
-                        pin = "bottom",
-                    ),
-                    vss_l := column("vss", layer = "m4", to = ["top", "bottom"], pin = True),
+                    outp_r := column("outp", min_width = two_cut_pin_width, to = "top"),
+                    outn_r := column("outn", min_width = two_cut_pin_width, to = "bottom"),
+                    xa_r := column("xa", min_width = two_cut_pin_width, to = "top"),
+                    xb_r := column("xb", min_width = two_cut_pin_width, to = "bottom"),
+                    vss_l := column("vss", layer = "m4", to = ["top", "bottom"]),
                     left_end(
                         cs_a,
                         rz_a_body,
@@ -564,15 +552,9 @@ def resistors_stage():
                         layer = "m4",
                         min_width = 1000 if gf180 else None,
                         to = ["top", "bottom"],
-                        pin = True,
                     ),
-                    na_r := column("na", min_width = two_cut_pin_width, to = "top", pin = "top"),
-                    nb_r := column(
-                        "nb",
-                        min_width = two_cut_pin_width,
-                        to = "bottom",
-                        pin = "bottom",
-                    ),
+                    na_r := column("na", min_width = two_cut_pin_width, to = "top"),
+                    nb_r := column("nb", min_width = two_cut_pin_width, to = "bottom"),
                 ],
                 rows = [
                     cs_a := capacitors("CSa", contacts = "right", when = gf180),
@@ -644,16 +626,25 @@ def resistors_stage():
 def compensation_stage():
     """Miller capacitors CCa above and CCb below a substrate tie (mirror_y only)."""
     return layout(
+        interface = interface(
+            ports = [
+                port("na", edge_part(na_c, "top")),
+                port("nb", edge_part(nb_c, "bottom")),
+                port("outp", edge_part(outp_c, "top")),
+                port("outn", edge_part(outn_c, "bottom")),
+                port("vss", vss_c),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
-                    na_c := column("na", layer = "m4", to = "top", pin = "top"),
-                    nb_c := column("nb", layer = "m4", to = "bottom", pin = "bottom"),
+                    na_c := column("na", layer = "m4", to = "top"),
+                    nb_c := column("nb", layer = "m4", to = "bottom"),
                     left_end(c_a, tie_cc, c_b),
                     right_end(c_a, tie_cc, c_b),
-                    outp_c := column("outp", layer = "m4", to = "top", pin = "top"),
-                    outn_c := column("outn", layer = "m4", to = "bottom", pin = "bottom"),
-                    vss_c := column("vss", to = ["top", "bottom"], pin = True),
+                    outp_c := column("outp", layer = "m4", to = "top"),
+                    outn_c := column("outn", layer = "m4", to = "bottom"),
+                    vss_c := column("vss", to = ["top", "bottom"]),
                 ],
                 rows = [
                     c_a := capacitors(
@@ -697,11 +688,21 @@ def compensation_stage():
 def cmfb_stage():
     """CMFB amplifier NMOS quad M11/M12 and split tail M15 (mirror_y only)."""
     return layout(
+        interface = interface(
+            ports = [
+                port("nbias", nb_c),
+                port("vss", vss_l),
+                port("cm", edge_part(cm_p, "top")),
+                port("vcm", edge_part(vcm_p, "bottom")),
+                port("cmfb", edge_part(cmfb_p, "top")),
+                port("cmr", edge_part(cmr_p, "bottom")),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
-                    nb_c := column("nbias", layer = "m4", to = ["top", "bottom"], pin = True),
-                    vss_l := column("vss", layer = "m4", to = ["top", "bottom"], pin = True),
+                    nb_c := column("nbias", layer = "m4", to = ["top", "bottom"]),
+                    vss_l := column("vss", layer = "m4", to = ["top", "bottom"]),
                     ct_l := column("ct"),
                     cm_l := column("cm"),
                     vcm_l := column("vcm"),
@@ -731,8 +732,8 @@ def cmfb_stage():
                         bot_c,
                         when = not gf180,
                     ),
-                    cm_p := column("cm", to = "top", pin = "top"),
-                    vcm_p := column("vcm", to = "bottom", pin = "bottom"),
+                    cm_p := column("cm", to = "top"),
+                    vcm_p := column("vcm", to = "bottom"),
                     right_end(
                         top_c,
                         tail_cu,
@@ -763,18 +764,8 @@ def cmfb_stage():
                     vcm_r := column("vcm"),
                     ct_r := column("ct"),
                     vss_r := column("vss"),
-                    cmfb_p := column(
-                        "cmfb",
-                        min_width = two_cut_pin_width,
-                        to = "top",
-                        pin = "top",
-                    ),
-                    cmr_p := column(
-                        "cmr",
-                        min_width = two_cut_pin_width,
-                        to = "bottom",
-                        pin = "bottom",
-                    ),
+                    cmfb_p := column("cmfb", min_width = two_cut_pin_width, to = "top"),
+                    cmr_p := column("cmr", min_width = two_cut_pin_width, to = "bottom"),
                 ],
                 rows = [
                     g_top_1 := track(wire("cm", cm_l, cm_p, cm_r)),
@@ -869,21 +860,18 @@ def cmfb_stage():
 def cmfb_loads_stage():
     """CMFB PMOS diode loads M13/M14 in one well across a vdd axis tie (mirror_y only)."""
     return layout(
+        interface = interface(
+            ports = [
+                port("cmfb", edge_part(cmfb_o, "top")),
+                port("cmr", edge_part(cmr_o, "bottom")),
+                port("vdd", vdd_cl),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
-                    cmfb_o := column(
-                        "cmfb",
-                        min_width = two_cut_pin_width,
-                        to = "top",
-                        pin = "top",
-                    ),
-                    cmr_o := column(
-                        "cmr",
-                        min_width = two_cut_pin_width,
-                        to = "bottom",
-                        pin = "bottom",
-                    ),
+                    cmfb_o := column("cmfb", min_width = two_cut_pin_width, to = "top"),
+                    cmr_o := column("cmr", min_width = two_cut_pin_width, to = "bottom"),
                     left_end(top_cl, loads_u, tie_cl, loads_l, bot_cl, when = gf180),
                     left_end(
                         top2_cl,
@@ -910,12 +898,7 @@ def cmfb_loads_stage():
                         bot2_cl,
                         when = not gf180,
                     ),
-                    vdd_cl := column(
-                        "vdd",
-                        min_width = pin_width,
-                        to = ["top", "bottom"],
-                        pin = True,
-                    ),
+                    vdd_cl := column("vdd", min_width = pin_width, to = ["top", "bottom"]),
                 ],
                 rows = [
                     top2_cl := rail("vdd", vdd_cl, when = not gf180),
@@ -968,6 +951,18 @@ def cmfb_loads_stage():
 
 
 layout(
+    interface = interface(
+        ports = [
+            port("inp", contact_set(input_c, "inp")),
+            port("inn", contact_set(input_c, "inn")),
+            port("outp", outp_run),
+            port("outn", outn_run),
+            port("vcm", contact_set(cmfb_c, "vcm")),
+            port("ibias", edge_part(ibias_b, "top")),
+            port("vdd", vdd_pin),
+            port("vss", vss_pin),
+        ],
+    ),
     frames = [
         bias := frame(
             columns = [
@@ -975,17 +970,15 @@ layout(
                     "vdd",
                     min_width = 1600 if gf180 else None,
                     to = ["top", "bottom"],
-                    pin = True,
                 ),
                 vss_pin := column(
                     "vss",
                     layer = "m4",
                     min_width = 1600 if gf180 else None,
                     to = ["top", "bottom"],
-                    pin = True,
                 ),
                 left_end(top_b, pmos_b, well_b, substrate_b, nmos_b, ground_b),
-                ibias_b := column("ibias", to = "top", pin = "top"),
+                ibias_b := column("ibias", to = "top"),
                 nbias_b := column("nbias", unordered = [well_b, substrate_b, nmos_b]),
                 right_end(top_b, pmos_b, well_b, substrate_b, nmos_b, ground_b),
                 vdd_b := column("vdd"),
@@ -1047,12 +1040,11 @@ layout(
                     ),
                 ),
                 t_outp := track(
-                    wire(
+                    outp_run := wire(
                         "outp",
                         outp_o_t := via(outp_o_c),
                         outp_r_t := via(outp_r_c),
                         outp_cc_t := via(outp_cc_c),
-                        pin = True,
                     ),
                 ),
                 t_na := track(wire("na", na_r_t := via(na_r_c), na_cc_t := via(na_cc_c))),
@@ -1196,12 +1188,11 @@ layout(
                 ),
                 t_nb := track(wire("nb", nb_r_t := via(nb_r_c), nb_cc_t := via(nb_cc_c))),
                 t_outn := track(
-                    wire(
+                    outn_run := wire(
                         "outn",
                         outn_o_t := via(outn_o_c),
                         outn_r_t := via(outn_r_c),
                         outn_cc_t := via(outn_cc_c),
-                        pin = True,
                     ),
                 ),
                 t_xb := track(
@@ -1228,7 +1219,11 @@ layout(
                 strap("xb", [contacts(input_c, "xb"), xb_i_c], layer = "m3"),
             ],
             symmetry = [
-                mirror_y(nets = schematic(), columns = {xa_i_c: xb_i_c}, axis = input_c),
+                input_sym := mirror_y(
+                    nets = schematic(),
+                    columns = {xa_i_c: xb_i_c},
+                    axis = input_c,
+                ),
             ],
         ),
         loads := frame(
@@ -1270,7 +1265,11 @@ layout(
                 strap("nbias", [contacts(loads_c, "nbias"), nb_l_p := via(nb_l_c)], layer = "m4"),
             ],
             symmetry = [
-                mirror_y(nets = schematic(), columns = {xa_l_c: xb_l_c}, axis = loads_c),
+                loads_sym := mirror_y(
+                    nets = schematic(),
+                    columns = {xa_l_c: xb_l_c},
+                    axis = loads_c,
+                ),
             ],
         ),
         output := frame(
@@ -1328,7 +1327,7 @@ layout(
                 strap("ibias", [contacts(output_c, "ibias"), ib_o_p := via(ib_o_c)], layer = "m4"),
             ],
             symmetry = [
-                mirror_y(
+                output_sym := mirror_y(
                     nets = schematic(),
                     columns = {xa_o_c: xb_o_c, outp_o_c: outn_o_c},
                     axis = output_c,
@@ -1386,7 +1385,7 @@ layout(
                 strap("cm", [contacts(res_c, "cm"), cm_r_p := via(cm_r_c)], layer = "m4"),
             ],
             symmetry = [
-                mirror_y(
+                resistors_sym := mirror_y(
                     nets = schematic(),
                     columns = {outp_r_c: outn_r_c, xa_r_c: xb_r_c, na_r_c: nb_r_c},
                     axis = res_c,
@@ -1426,7 +1425,7 @@ layout(
                 strap("vss", [contacts(cmfb_c, "vss"), vss_cm1_p := via(vss_cm1_c)], layer = "m4"),
             ],
             symmetry = [
-                mirror_y(
+                cmfb_sym := mirror_y(
                     nets = {"cmfb": "cmr", "cm": "vcm"},
                     columns = {cmfb_cm_c: cmr_cm_c},
                     axis = cmfb_c,
@@ -1474,7 +1473,7 @@ layout(
                 ),
             ],
             symmetry = [
-                mirror_y(
+                cmfb_loads_sym := mirror_y(
                     nets = {"cmfb": "cmr"},
                     columns = {cmfb_cl_c: cmr_cl_c},
                     axis = cmfb_loads_c,
@@ -1566,7 +1565,7 @@ layout(
                 strap("vss", [contacts(comp_c, "vss"), vss_cc_p := via(vss_cc_c)], layer = "m3"),
             ],
             symmetry = [
-                mirror_y(
+                compensation_sym := mirror_y(
                     nets = schematic(),
                     columns = {na_cc_c: nb_cc_c, outp_cc_c: outn_cc_c},
                     axis = comp_c,
@@ -1575,8 +1574,16 @@ layout(
         ),
     ],
     statements = [
-        align_axes(ground_b, input, loads, output, resistors, cmfb, cmfb_loads, compensation),
-        pass_through(input_c, cmfb_c),
+        align_lines(
+            midline(ground_b),
+            axis(input_sym),
+            axis(loads_sym),
+            axis(output_sym),
+            axis(resistors_sym),
+            axis(cmfb_sym),
+            axis(cmfb_loads_sym),
+            axis(compensation_sym),
+        ),
         min_width(["vdd", "vss"], 1600 if gf180 else 600, layers = ["m2"]),
         min_width(["outp", "outn"], 600 if gf180 else 300, layers = ["m2"]),
         least_gap(bias, input, 7500 if gf180 else 6000),

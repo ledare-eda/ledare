@@ -16,18 +16,32 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("a", a_pin),
+            port("b", b_pin),
+            port("ya", ya_pin),
+            port("yb", yb_pin),
+            port("vdd", top),
+            port("vss", ground),
+        ],
+        guarantees = [
+            reaches("a", to = "top"),
+            reaches("b", to = "top"),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(top, pmos, nmos, ground),
-                a_pin := column("a", to = "top", pin = True),
-                ya_pin := column("ya", pin = True),
-                yb_pin := column("yb", pin = True),
-                b_pin := column("b", to = "top", pin = True),
+                a_pin := column("a", to = "top"),
+                ya_pin := column("ya"),
+                yb_pin := column("yb"),
+                b_pin := column("b", to = "top"),
                 right_end(top, pmos, nmos, ground),
             ],
             rows = [
-                top := rail("vdd", contacts(pmos, "vdd"), pin = True),
+                top := rail("vdd", contacts(pmos, "vdd")),
                 t_drains := track(
                     wire("ya", [contacts(pmos, "ya"), ya_pin]),
                     wire("yb", [contacts(pmos, "yb"), yb_pin]),
@@ -42,7 +56,7 @@ layout(
                     wire("ya", [contacts(nmos, "ya"), ya_pin]),
                     wire("yb", [contacts(nmos, "yb"), yb_pin]),
                 ),
-                ground := rail("vss", contacts(nmos, "vss"), pin = True),
+                ground := rail("vss", contacts(nmos, "vss")),
             ],
         ),
     ],

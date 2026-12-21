@@ -117,11 +117,10 @@ def _rail_on(name, rail, direction):
     landing = via(name + "_landing", bottom = "m1", top = "m3")
     segment(
         name + "_on",
-        terminal(name + "_end", source = rail + ".rail"),
+        terminal(name + "_end", source = rail + ".rail", continues = True),
         landing,
         layer = "m1",
         direction = direction,
-        continues = True,
     )
     return landing
 
@@ -141,6 +140,9 @@ def bit(i):
 
     Args:
       i: the bit's index, 0 for the LSB.
+
+    Returns:
+      The authored physical interface of the bit slice.
     """
     letter = LETTERS[i]
     drain = "x" + letter
@@ -158,8 +160,8 @@ def bit(i):
     )
 
     # The outputs, each from its switch's drains up to the top edge.
-    for net in ("outp", "outn"):
-        export(net, _edge(net + "_column", _foot(net, contacts("switches", net), "up"), "top", OUTPUT_WIDTH))
+    outp = _edge("outp_column", _foot("outp", contacts("switches", "outp"), "up"), "top", OUTPUT_WIDTH)
+    outn = _edge("outn_column", _foot("outn", contacts("switches", "outn"), "up"), "top", OUTPUT_WIDTH)
 
     # The source's drains, from the switches' sources straight down.
     segment(
@@ -185,7 +187,7 @@ def bit(i):
         "bottom",
     )
     gates = _feed("ibias", gate("source", "ibias"), "down", "left")
-    bias_low = _edge("ibias_low", gates, "bottom")
+    bias_low = _edge("ibias_low", gates, "bottom", PIN_WIDTH)
     bias_high = _edge("ibias_high", gates, "top", PIN_WIDTH)
     left_of(control, bias_low, layers = ["m3"], name = "control_bias")
     left_of(control, bias_high, layers = ["m3"], name = "control_bias_high")
@@ -195,14 +197,27 @@ def bit(i):
     left_of(bound("source"), complement, name = "source_complement")
     left_of(complement, ground, layers = ["m3"], name = "complement_ground")
 
-    export("vss", ground)
-    export(letter, control)
-    export(letter + "n", complement)
-    export("ibias", bias_low)
-    export("ibias", bias_high)
-
     if STATES_NONE:
         same_metal([source], coverage = "none")
+
+    return interface(
+        ports = [
+            port("outp", outp),
+            port("outn", outn),
+            port("vss", ground),
+            port(letter, control),
+            port(letter + "n", complement),
+            port("ibias", union(bias_low, bias_high)),
+        ],
+        guarantees = [
+            reaches("outp", to = "top"),
+            reaches("outn", to = "top"),
+            reaches("vss", to = "top"),
+            reaches(letter, to = "bottom"),
+            reaches(letter + "n", to = "bottom"),
+            reaches("ibias", to = ["bottom", "top"]),
+        ],
+    )
 
 def _track(net, pins, direction):
     """`pins`, the slices' of `net`, joined by a track on m3 in the block's channel.
@@ -230,15 +245,20 @@ def _track(net, pins, direction):
     return turn, first
 
 def layout():
-    """MD above M0 and the dummy LSB, above the bits' slices side by side."""
+    """MD above M0 and the dummy LSB, above the bits' slices side by side.
+
+    Returns:
+      The authored physical interface of the current DAC.
+    """
     bits = p().bits
     dummy = "M%d" % (bits + 1)
-    place_rows(
+    bit_cells = [subcell(bit, i) for i in range(bits)]
+    placed = place_rows(
         [
             row("switch", "MD", sd = "down"),
             rail("tap", "vss"),
             row("reference", "M0 %s M0" % dummy, sd = "up", dummies = 1, butted = True),
-            cells("bits", [subcell(bit, i) for i in range(bits)]),
+            cells("bits", bit_cells),
         ],
         gaps = [exact_gap("reference", "bits", REFERENCE_GAP)],
     )
@@ -257,14 +277,10 @@ def layout():
     )
 
     # The tracks in the channel above the slices: outp's and ibias's left to
-    # their columns, outn's and vss's right to theirs. Each slice's ibias
-    # pins are two, the upper one the block's to land on, the lower one
-    # passed through at the bottom edge.
-    ibias = contacts("bits", "ibias")
-    columns = {}
-    for pin in ibias:
-        columns.setdefault(pin.rect.cx, []).append(pin)
-    upper = [sorted(columns[x], key = lambda q: q.rect.cy)[-1] for x in sorted(columns)]
+    # their columns, outn's and vss's right to theirs. Each slice exports its
+    # full-height ibias column so the block can land on it above and forward
+    # it as an ibias access site at the bottom edge.
+    upper = contacts("bits", "ibias")
     outp_turn, outp_track = _track("outp", contacts("bits", "outp"), "left")
     outn_turn, outn_track = _track("outn", contacts("bits", "outn"), "right")
     vss_turn, vss_track = _track("vss", contacts("bits", "vss"), "right")
@@ -305,16 +321,37 @@ def layout():
     left_of(outn_low, vss, layers = ["m3"], name = "outn_vss")
     left_of(outn, vss, layers = ["m3"], name = "outn_column_vss")
 
-    export("outp", outp)
-    export("outn", outn)
-    export("vdd", vdd)
-    export("vss", vss)
-    lower = [pin for pin in ibias if pin not in upper]
-    for pin in lower:
-        export("ibias", pin)
-    for net in [letter + side for letter in LETTERS[:bits] for side in ("", "n")]:
-        for pin in contacts("bits", net):
-            export(net, pin)
-
     if STATES_NONE:
         same_metal(["M%d" % k for k in range(bits + 2)], coverage = "none")
+
+    return interface(
+        ports = [
+            port("outp", outp),
+            port("outn", outn),
+            port("vdd", vdd),
+            port("vss", vss),
+            port(
+                "ibias",
+                sites = {
+                    "bit%d" % i: placed.instance(bit_cells[i]).port("ibias").site()
+                    for i in range(bits)
+                },
+            ),
+        ] + [
+            port(net, placed.instance(bit_cells[i]).port(net).site())
+            for i in range(bits)
+            for net in (LETTERS[i], LETTERS[i] + "n")
+        ],
+        guarantees = [
+            reaches("outp", to = "top"),
+            reaches("outn", to = "top"),
+            reaches("vdd", to = "bottom"),
+            reaches_group("controls", to = "bottom"),
+        ] + [
+            reaches("ibias", to = "bottom", site = "bit%d" % i)
+            for i in range(bits)
+        ],
+        requires_from_parent = [
+            connect("ibias", any_of = ["bit%d" % i for i in range(bits)]),
+        ],
+    )

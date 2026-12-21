@@ -70,6 +70,7 @@ ledare_exceptions(
 
 ledare_block(
     name = "voltage_divider",
+    checked_interface = True,
     exceptions = ":voltage_divider_shared_exceptions",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "voltage_divider.stk",
@@ -106,6 +107,7 @@ _UNITS2_2 = {
 ledare_variant(
     name = "voltage_divider_units2_2",
     block = ":voltage_divider",
+    checked_interface = True,
     exceptions = ":voltage_divider_shared_exceptions",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout_golden = "voltage_divider_units2_2_layout_golden.txtpb",
@@ -145,6 +147,14 @@ py_test(
         for target in ("voltage_divider", "voltage_divider_units2_2")
         for pdk in ("gf180mcuD", "sky130A")
     ] + [
+        "--physical-interface=%s|%s|$(rlocationpath :%s_%s_physical_interface.binpb)" % (target, pdk, target, pdk)
+        for target in ("voltage_divider", "voltage_divider_units2_2")
+        for pdk in ("gf180mcuD", "sky130A")
+    ] + [
+        "--interface-identity=%s|%s|$(rlocationpath :%s_%s_interface_identity.binpb)" % (target, pdk, target, pdk)
+        for target in ("voltage_divider", "voltage_divider_units2_2")
+        for pdk in ("gf180mcuD", "sky130A")
+    ] + [
         "--drawing=%s|%s|$(rlocationpath :%s_%s_drawing.binpb)" % (target, pdk, target, pdk)
         for target in ("voltage_divider", "voltage_divider_units2_2")
         for pdk in ("gf180mcuD", "sky130A")
@@ -168,6 +178,14 @@ py_test(
         for target in ("voltage_divider", "voltage_divider_units2_2")
         for pdk in ("gf180mcuD", "sky130A")
     ] + [
+        ":%s_%s_physical_interface.binpb" % (target, pdk)
+        for target in ("voltage_divider", "voltage_divider_units2_2")
+        for pdk in ("gf180mcuD", "sky130A")
+    ] + [
+        ":%s_%s_interface_identity.binpb" % (target, pdk)
+        for target in ("voltage_divider", "voltage_divider_units2_2")
+        for pdk in ("gf180mcuD", "sky130A")
+    ] + [
         ":%s_%s_drawing.binpb" % (target, pdk)
         for target in ("voltage_divider", "voltage_divider_units2_2")
         for pdk in ("gf180mcuD", "sky130A")
@@ -186,6 +204,7 @@ py_test(
         "//ledare/layout:cells",
         "//ledare/layout:child_cells",
         "//ledare/layout:golden_py_pb2",
+        "//ledare/layout:physical_interface_py_pb2",
         "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/rows:placed_py_pb2",
         "//ledare/layout/stick:diagram",
@@ -214,6 +233,7 @@ py_test(
 # tests compare its drops.
 ledare_block(
     name = "voltage_divider_procedural",
+    checked_interface = True,
     exceptions = ":voltage_divider_shared_exceptions",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "voltage_divider.stk.star",

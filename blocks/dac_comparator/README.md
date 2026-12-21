@@ -81,30 +81,29 @@ before this one places it (see "Cells that abut their neighbours" in
   StrongARM's earlier layout, whose inputs fell from its pair's gates at ±3.06
   and ±2.32 µm, they would be 5.68 and 4.31 µm apart.
 - The comparator's rails go on across the arrays' tops, `m1` as tall as its
-  rails, to this cell's edges, where they are its supplies' pins, one each side
-  of the comparator. Between them is the comparator's rail, which no pin of this
-  cell covers, so a parent's rows read four pins and no rail to continue, and
-  land on each by a via. One pin for each supply, the two runs and the rail
-  between, is to be built for this block's first parent, the SAR ADC's top level
-  (docs/stick_format.md, "Rows of cells"). Each array's ground, its `vss` column
-  on `m2` at the cell's outer edge from the array's bottom edge to its top, goes
-  on up on `m2` from the array's top edge to the ground rail, which a via1 of
-  two cuts joins. On sky130A the rail's middle, where the via stands, is 0.40 µm
-  above the arrays, its lower edge 0.24, so only `m1` and a via1's pads stand
-  there: the array's ground column is on `m2` for it (its README, "Layout"),
-  where a via2's `m3` pad would stand too near the arrays' `m3`.
+  rails, to this cell's edges. The block's checked interface exports each supply
+  as one continuous rail site joining the left run, the comparator's rail site
+  (`XC.vdd` / `XC.vss`), and the right run, with a `continuable` guarantee so a
+  parent can either land on the rail or continue it straight out of the cell's
+  edges. Each array's ground, its `vss` column on `m2` at the cell's outer edge
+  from the array's bottom edge to its top, goes on up on `m2` from the array's
+  top edge to the ground rail, which a via1 of two cuts joins. On sky130A the
+  rail's middle, where the via stands, is 0.40 µm above the arrays, its lower
+  edge 0.24, so only `m1` and a via1's pads stand there: the array's ground
+  column is on `m2` for it (its README, "Layout"), where a via2's `m3` pad would
+  stand too near the arrays' `m3`.
 - The comparator's `clk`, `outp` and `outn` pins and its two `clkb` pins, at its
-  sides (its README, "Dummy switches"), are this cell's, and so are the arrays'
-  top plates' and bottom plates' pins (`pass_through`), each a copy of the
-  child's, metal and all, where a parent joins it: a pin must be on metal of
-  this cell, and the flat extraction names each net where the pins stand. Of a
-  port that the schematic places at an edge, the pins that reach it are passed:
-  `topp` and `topn` at the arrays' top plates' columns, at the bottom edge, and
-  not at the comparator's inputs, which the plates meet inside the cell. On
-  gf180mcuD the `clkb` columns end in a via of two cuts across them, whose
-  landings the comparator's routes draw and the copies cover. The comparator's
-  G13 pads both cuts, and fills the notch between their pads, so DMF.5 finds no
-  narrow end there.
+  sides (its README, "Dummy switches"), are forwarded in the block's interface
+  (`forward`), and so are the arrays' top plates' and bottom plates' pins
+  (`forward`, `forward_group`), each a copy of the child's metal where a parent
+  joins it: a pin must be on metal of this cell, and the flat extraction names
+  each net where the pins stand. `topp` and `topn` forward the arrays' top
+  plates' columns at the bottom edge (not the comparator's inputs, which the
+  plates meet inside the cell), with `reaches` / `reaches_group` guarantees at
+  their respective edges. On gf180mcuD the `clkb` columns end in a via of two
+  cuts across them, whose landings the comparator's routes draw and the copies
+  cover. The comparator's G13 pads both cuts, and fills the notch between their
+  pads, so DMF.5 finds no narrow end there.
 - On gf180mcuD, NDMY over the arrays and the gap between them merges theirs,
   which must be 20 µm apart or merged (DE.4): the diagram states the two arrays
   together (`exclude_fill`), which merges their own areas over the 0.62 µm gap

@@ -1381,6 +1381,7 @@ py_test(
 # its checks find of them is in folded_cascode_cut_exceptions.txtpb.
 ledare_block(
     name = "folded_cascode_cut",
+    checked_interface = True,
     exceptions = "folded_cascode_cut_exceptions.txtpb",
     golden_spdx = _GOLDEN_SPDX,
     layout = "folded_cascode_cut.stk",
@@ -1449,6 +1450,7 @@ py_test(
 # current_dac_bits_exceptions.txtpb.
 fixture_block(
     name = "current_dac_bits",
+    checked_interface = True,
     exceptions = "current_dac_bits_exceptions.txtpb",
     golden_spdx = _GOLDEN_SPDX,
     layout = "current_dac_bits.stk.star",
@@ -1575,6 +1577,7 @@ ledare_exceptions(
 [
     fixture_block(
         name = name,
+        checked_interface = True,
         exceptions = ":gates_reached_exceptions",
         layout = "gates_reached.stk.star",
         parameters = {
@@ -1606,6 +1609,7 @@ ledare_exceptions(
 [
     fixture_block(
         name = name,
+        checked_interface = True,
         exceptions = ":gates_reached_exceptions",
         layout = "gates_reached.stk",
         parameters = {
@@ -1711,6 +1715,7 @@ _DRAINS_REACHED_LB = {
 [
     fixture_block(
         name = name,
+        checked_interface = True,
         exceptions = ":drains_reached_exceptions",
         layout = "drains_reached.stk",
         parameters = {
@@ -1767,6 +1772,7 @@ _DRAINS_REACHED_LB = {
 # (under 1 s each, 2026-12-07) are their evidence.
 fixture_block(
     name = "stacked_pin_inverter",
+    checked_interface = True,
     exceptions = ":stacked_pin_inverter_exceptions",
     layout = "stacked_pin_inverter.stk",
     parameters = {"gf180mcuD": {}},
@@ -1801,6 +1807,7 @@ ledare_exceptions(
 
 fixture_block(
     name = "near_pin_inverter",
+    checked_interface = True,
     exceptions = ":stacked_pin_inverter_exceptions",
     layout = "near_pin_inverter.stk",
     parameters = {"gf180mcuD": {}},
@@ -1817,6 +1824,7 @@ fixture_block(
 
 fixture_block(
     name = "stacked_landing",
+    checked_interface = True,
     children = {
         "first": ":stacked_pin_inverter",
         "second": ":stacked_pin_inverter",
@@ -1831,6 +1839,7 @@ fixture_block(
 
 fixture_block(
     name = "near_landing",
+    checked_interface = True,
     children = {
         "first": ":near_pin_inverter",
         "second": ":near_pin_inverter",

@@ -116,11 +116,4 @@ internal_dummy_switches { numerator: 2 denominator: 1 }
 # them allows, a pitch of m3 from it at G13's relaxed space, so that the
 # arrays stand 0.74 um apart; at 0.56 um the three wires between them
 # stand at the least space, and at 0.5 um the lowering is infeasible.
-pins {
-  port: "inp"
-  at { nm: -590 }
-}
-pins {
-  port: "inn"
-  at { nm: 590 }
-}
+input_offset { nm: 590 }

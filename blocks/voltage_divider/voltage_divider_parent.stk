@@ -4,6 +4,13 @@
 two_below = p().bottom_units == 2
 
 layout(
+    interface = interface(
+        ports = [
+            port("vin", vin_run),
+            port("out", out_run),
+            port("vss", vss_run),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -14,15 +21,15 @@ layout(
                 right_end(divider),
             ],
             rows = [
-                t_vin := track(wire("vin", vin_up, layer = "m4", to = "left", pin = True)),
-                t_vss := track(wire("vss", vss_up, layer = "m4", to = "right", pin = True)),
+                t_vin := track(vin_run := wire("vin", vin_up, layer = "m4", to = "left")),
+                t_vss := track(vss_run := wire("vss", vss_up, layer = "m4", to = "right")),
                 t_out_top := track(
-                    wire("out", out_out, layer = "m4", to = "right", pin = True),
+                    out_run := wire("out", out_out, layer = "m4", to = "right"),
                     when = not two_below,
                 ),
                 divider := cells("X"),
                 t_out_bottom := track(
-                    wire("out", out_out, layer = "m4", to = "right", pin = True),
+                    out_run := wire("out", out_out, layer = "m4", to = "right"),
                     when = two_below,
                 ),
             ],

@@ -53,19 +53,24 @@ def _inverter(gate_net, output, outwards):
         left_of(gate_column, output_column, layers = ["m3"], name = gate_net + "_columns")
     else:
         left_of(output_column, gate_column, layers = ["m3"], name = gate_net + "_columns")
-    export(gate_net, gate_column)
-    export(output, output_column)
+    return gate_column, output_column
 
 def layout():
-    """The rows, the two inverters and the sources' straps."""
+    """The rows, the two inverters and the sources' straps.
+
+    Returns:
+      The authored physical interface of the fixture.
+    """
+    vdd_rail = rail("top", "vdd")
+    vss_rail = rail("ground", "vss")
     place_rows([
-        rail("top", "vdd"),
+        vdd_rail,
         row("pmos", "MPA MPB", sd = "up"),
         row("nmos", "MNA MNB", sd = "down"),
-        rail("ground", "vss"),
+        vss_rail,
     ])
-    _inverter("a", "ya", "left")
-    _inverter("b", "yb", "right")
+    a_col, ya_col = _inverter("a", "ya", "left")
+    b_col, yb_col = _inverter("b", "yb", "right")
 
     # Each row's sources strapped to its tap's rail.
     for devices, net, tap, way in (("pmos", "vdd", "top", "up"), ("nmos", "vss", "ground", "down")):
@@ -73,5 +78,17 @@ def layout():
             pin = terminal("%s_rail%d" % (net, i), source = tap + ".rail")
             segment("%s_strap%d" % (net, i), contact, pin, layer = "m1", direction = way)
 
-    export("vdd", terminal("vdd_pin", source = "top.rail"))
-    export("vss", terminal("vss_pin", source = "ground.rail"))
+    return interface(
+        ports = [
+            port("a", a_col),
+            port("b", b_col),
+            port("ya", ya_col),
+            port("yb", yb_col),
+            port("vdd", vdd_rail),
+            port("vss", vss_rail),
+        ],
+        guarantees = [
+            reaches("a", to = "top"),
+            reaches("b", to = "top"),
+        ],
+    )

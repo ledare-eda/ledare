@@ -81,7 +81,8 @@ class StrongArmLayoutTest(unittest.TestCase):
                 with self.subTest(pdk=pdk_name, variant=variant):
                     cell = _cell(pdk_name, variant)
                     box = cell.bbox
-                    stated = {pin.port: units.length_nm(pin.at) for pin in p.pins}
+                    offset = units.length_nm(p.input_offset)
+                    stated = {"inp": -offset, "inn": offset}
                     for port in ("inp", "inn"):
                         (pin,) = [q for q in cell.pins if q.net == port]
                         self.assertEqual(pin.rect.x0 + pin.rect.x1, 2 * stated[port])
