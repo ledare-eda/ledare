@@ -879,3 +879,125 @@ timeout -k 60 -s INT 5400 bazel test --test_output=all \
     //framework_tests/private/reduction/amplifier:fd_ota_test \
     //framework_tests/private/reduction/amplifier:ota_low_offset_test
 ```
+
+## 2026-12-21 — Replaying a block's own spec
+
+A sizing decision can depend on a fitted statistic, a worst corner or a limit
+applied to several readings. The
+[paired test](../../framework_tests/private/reduction/replay/replay.bzl) runs
+the block's own planning, measurements and checks on both copies of a candidate.
+One copy uses the sweep's ordinary post-layout simulation pool. The other starts
+with the same drawing, extraction and LVS result. A
+[private DUT action](../../framework_tests/private/reduction/replay/sizing.rs)
+runs the ordinary action and applies Automatic to a copy of the resulting
+circuit before planning. It recomputes wiring coupling when requested and adds a
+warning with both sizes to the trial report. Its LVS and extraction evidence
+describe the original layout. Use the ordinary report for sign-off.
+
+The [comparison](../../framework_tests/private/reduction/replay/compare.py)
+checks the plans, annotations, ordered devices and the compiled index, including
+bindings, simulator seeds, read-backs, estimates and outputs. A deck's hash
+changes and its slot can move within a simulator session. Compare the session
+grouping and the files assigned to each member after accounting for those names.
+Check device pin and port connectivity through resistors independently of tap
+positions and sum capacitance between each pair of resistor-connected
+components.
+
+The two reports must cover the same conditions and agree on every verdict. A
+worst case can move. Check the reported readings, limits, estimates, members and
+reductions for changes greater than 1% of the larger of the absolute reference
+reading and absolute finite limits. For intermediate condition reductions, which
+can have different units, use the magnitude of the reference item. This is a
+regression check on these examples. It has no special significance for an
+arbitrary measurement.
+
+The mirror bank used 3 × 9.2 µm units and its coupling, drift, gradient,
+matching, output range, output step and ratio tests. The power switch used a
+212.5 µm header and its drop, off-current and gate energy tests. These are
+selected tests, excluding the geometric area checks.
+
+| Specimen | Selection | Nodes | Cards | Simulations per side | Checks | Full failures | Changed decisions |
+| -- | -- | -- | -- | -- | -- | -- | -- |
+| mirror_bank sky130A | Hybrid | 331 → 151 | 1269 → 442 | 908 | 683 | 12 | 0 |
+| power_switch gf180mcuD | Matched | 176 → 14 | 444 → 77 | 100 | 200 | 2 | 0 |
+
+The mirror's 3σ ratio changed by at most 2.94 × 10⁻¹⁰ in absolute ratio, its
+bias kick by 0.564 µV and its 1% settling time by zero at the sampled
+resolution. One output's 0.2% settling time moved by 0.1 ns. The 45 DC sweeps
+reproduced all 12 output range failures. Both output range measures moved by at
+most 59 nV. The drift statistic moved by less than 2.19 × 10⁻¹⁰ in absolute
+ratio and the bias coupling was unchanged. The switch still failed the two
+voltage drop budget checks. The largest changes were 0.563 µV in drop and 0.684
+fJ in gate energy. A separate check of the actual simulator requests matched the
+active parameter overrides, seed and analysis command for each of the 1,008
+pairs.
+
+### Repeating the comparison
+
+Declare the two examples in scratch so their simulation pools stay outside the
+default scope of the simulation regression gate. The first call to `bazel test`
+checks the plans and compiled indices before spending time on the solver. The
+full tests repeat those checks after solving.
+
+```sh
+mkdir -p scratch
+d=$(mktemp -d scratch/rc_replay_XXXXXXXX)
+cat > "$d/BUILD.bazel" <<'BZL'
+load("//framework_tests/private/reduction/replay:replay.bzl", "sizing_examples")
+
+package(default_testonly = True)
+
+sizing_examples(name = "test")
+BZL
+timeout -k 60 -s INT 3600 bazel test --test_output=all \
+    "//$d:mirror_test_preflight" "//$d:switch_test_preflight"
+timeout -k 60 -s INT 7200 bazel test --test_output=all \
+    "//$d:mirror_test" "//$d:switch_test"
+```
+
+For another experiment, load `sizing_test` in the same way and copy an
+invocation from `sizing_examples`. Choose one geometry and one process on a
+block with a one-stage spec. The comparison requires a smaller deck, a flat
+extraction and observations at the testbench boundary. It assumes every wire
+holding coupling has a port or device terminal and only the generated testbench
+top changes name. A probe or break inside the DUT can fail during compilation.
+Building an intermediate trial report alone skips the checks.
+
+### More calls on the same layouts
+
+I also replayed the following selected test methods in scratch. These extend the
+coverage of the earlier sizing experiments on the same geometries. They do not
+supply independent layout samples. Widths are overrides in µm. Each amplifier
+ran frequency response, operating point and offset. The two GF180 amplifiers
+also ran slewing and the low-offset OTA ran gradient.
+
+| Block | Process | Widths | Simulations per side | Checks | Full failures |
+| -- | -- | -- | -- | -- | -- |
+| current_dac | sky130A | unit 3.4, steering 3 | 3088 | 7959 | 0 |
+| ota_low_offset | sky130A | defaults | 281 | 229 | 0 |
+| fd_ota | gf180mcuD | input 20.4, load 3 | 815 | 2162 | 0 |
+| miller_ota | gf180mcuD | input 40.8, driver 45 | 590 | 1712 | 0 |
+| buck_stage | gf180mcuD | high side 765, low side 228 | 110 | 300 | 1 |
+
+The DAC ran transfer, code transition, matching and gradient. The buck ran
+high-side drop, low-side drop and switching. The compiled requests again agreed
+on all 4884 pairs. All 12,362 readings and all 122 expectation summaries agreed
+on pass or fail. Three summaries picked a different worst condition. DAC code
+transition settling shifted by up to 1.047 ns and drive energy by up to 3.402
+fJ. The latter was as much as 0.926% of the comparison scale. A wider trial of
+the fully differential OTA hit the internal-observation check on a common-mode
+loop-gain measurement that breaks a gate connection. The original comparison ran
+this check only after solving. I also omitted the separate common-mode transient
+test here because 450 limits changed with its readings. The first harness
+required identical limits.
+
+One **passing** buck reading failed the 1% comparison. At ff, −40 °C and 2.97 V,
+undershoot changed from 655.86 to 644.48 mV against a limit of 1 V. On repeating
+this pair at `reltol=1e-6` in place of `1e-3`, the full result itself moved to
+642.36 mV. With the tighter tolerance and maximum time steps of 2500, 625,
+156.25 and 39.0625 ps the absolute differences were 0.581, 0.580, 0.566 and
+0.588 mV. Refining only the maximum step to 156.25 ps still gave a 10.59 mV
+difference. Even at the tighter tolerance, the maximum difference between the
+two switch node waveforms stayed at 25.27–25.28 mV. Keep the original warning. A
+single coarse replay does not separate solver sensitivity from the error of the
+reduced circuit.
