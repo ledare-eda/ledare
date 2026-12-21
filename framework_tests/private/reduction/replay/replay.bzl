@@ -43,16 +43,51 @@ _stage = rule(
     },
 )
 
-def sizing_test(name, block, pdk, parameters, tests, verification = None):
+def sizing_runner(name, plan = None):
+    """Build the private DUT adapter, optionally with a schematic stage.
+
+    Args:
+      name: The executable target.
+      plan: Optional schematic stage supplying the observation paths.
+    """
+    program = "//ledare/spec/dut:block_under_test"
+    source = "//framework_tests/private/reduction/replay:sizing.rs"
+    env = {"ORIGINAL_DUT": "$(rlocationpath %s)" % program}
+    if plan:
+        env["SCHEMATIC_PLAN"] = "$(rlocationpath %s)" % plan
+    rust_binary(
+        name = name,
+        srcs = [source],
+        crate_root = source,
+        data = [program] + ([plan] if plan else []),
+        edition = RUST_EDITION,
+        rustc_env = env,
+        tags = ["manual", "no-typecheck"],
+        testonly = True,
+        visibility = ["//scratch:__subpackages__"],
+        deps = [
+            "//framework_tests/private/reduction:observations",
+            "//framework_tests/private/reduction/replay:trial",
+            "//ledare:build_decode_rust",
+            "//ledare/sim:simulations_rust_proto",
+            "//ledare/spec/runner:dut_rust_proto",
+            "@crates//:buffa",
+            "@rules_rust//rust/runfiles",
+        ],
+    )
+
+def sizing_test(name, block, pdk, parameters, tests, verification = None, observations = False):
     """Compare every reading, with independent planning, solving and checks.
 
     Args:
       name: Test name. Also used as a prefix for the private targets.
-      block: A block with a one-stage spec and no internal observations.
+      block: A block with a one-stage spec.
       pdk: Process on which to draw the candidate.
       parameters: A single sweep variant's parameter overrides.
       tests: Spec methods to compare, including their test_ prefixes.
       verification: Optional sweep verification override.
+      observations: Protect and check voltage probes and loop breaks.
+        Other internal observations are unsupported.
     """
     if not tests:
         fail("Select the spec tests to compare")
@@ -68,13 +103,27 @@ def sizing_test(name, block, pdk, parameters, tests, verification = None):
     variant = ":" + sweep + "_size"
     prefix = variant + "_" + pdk
     reduced = name + "_reduced_pool"
+    dut = "//framework_tests/private/reduction/replay:sizing"
+    if observations:
+        # A schematic stage supplies paths without a second layout or
+        # extraction in the tool configuration.
+        stage = name + "_schematic_stage"
+        _stage(
+            name = stage,
+            part = "stage",
+            pool = prefix + "_simulations",
+            testonly = True,
+            tags = ["manual", "no-typecheck"],
+        )
+        sizing_runner(name = name + "_observed", plan = ":" + stage)
+        dut = ":" + name + "_observed"
     spec_pool(
         name = reduced,
         stages = 1,
         tags = ["manual"],
         block = variant,
         circuit = prefix + "_schematic_circuit",
-        dut = "//framework_tests/private/reduction/replay:sizing",
+        dut = dut,
         extraction = prefix + "_extraction",
         layout = prefix + "_layout",
         lvs = prefix + "_lvs_report.binpb",
@@ -87,6 +136,7 @@ def sizing_test(name, block, pdk, parameters, tests, verification = None):
         tests,
         prefix + "_postlayout_simulations",
         ":" + reduced,
+        observations = observations,
     )
 
 def reduced_splice(name, fields):
@@ -174,7 +224,7 @@ def child_test(name, block, pdk, child_forms, tests):
         )
     _compare(name, ":" + parent, tests, ":" + ref, ":" + trial, fields)
 
-def _compare(name, variant, tests, reference, candidate, fields = []):
+def _compare(name, variant, tests, reference, candidate, fields = [], observations = False):
     targets = []
     inputs = []
     parts = ["block", "stage", "compiled"] if fields else ["stage", "compiled"]
@@ -204,6 +254,8 @@ def _compare(name, variant, tests, reference, candidate, fields = []):
     folder = "//framework_tests/private/reduction/replay:"
     main = folder + ("children.py" if fields else "compare.py")
     extra = ["//ledare/sim/compile:compile_py_pb2", "//ledare/spec/dut:dut_py_pb2"] if fields else []
+    verifier = folder + "sizing"
+    flags = ["--observations", "$(rlocationpath %s)" % verifier] if observations else []
 
     # Both tests read files only. Simulations run as separate cached
     # actions. The preflight depends only on the two one-stage plans and
@@ -216,8 +268,8 @@ def _compare(name, variant, tests, reference, candidate, fields = []):
             name = title,
             size = "small",
             srcs = [folder + "compare.py"] + ([main] if fields else []),
-            args = ([",".join(fields)] if fields else []) + options + ["$(rlocationpath %s)" % target for target in files] + tail,
-            data = files,
+            args = ([",".join(fields)] if fields else flags) + options + ["$(rlocationpath %s)" % target for target in files] + tail,
+            data = files + ([verifier] if observations else []),
             main = main,
             python_version = PYTHON_VERSION,
             tags = ["manual", "no-typecheck"],

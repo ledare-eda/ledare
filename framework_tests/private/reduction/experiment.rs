@@ -4,7 +4,7 @@
 //! Prepare a private copy of a post-layout experiment. The DUT is flat.
 //! Preserve the testbench, placement, mismatch, stress and all stimuli.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use circuit_rust_proto::ledare::{SourceValue, device, module};
 use compile_rust_proto::ledare::sim::Fixture;
@@ -67,6 +67,16 @@ pub struct Stats {
 /// The same annotated extraction occurs in each fixture. Compute its
 /// replacement once and check this assumption before using it again.
 pub fn apply(stage: &mut StageSimulations, method: Method) -> Stats {
+    apply_observed(stage, method, &BTreeSet::new())
+}
+
+/// Hold additional extracted nodes when a caller has separately resolved
+/// the observations. The replacement alone cannot certify a loop break.
+pub fn apply_observed(
+    stage: &mut StageSimulations,
+    method: Method,
+    held: &BTreeSet<String>,
+) -> Stats {
     // These comparisons read the testbench. A probe inside the DUT
     // needs its own node resolution and breaking a terminal needs its
     // wiring checked again after reduction.
@@ -114,6 +124,7 @@ pub fn apply(stage: &mut StageSimulations, method: Method) -> Stats {
                 .flat_map(|p| &p.points)
                 .flat_map(|p| &p.nodes)
                 .map(|p| p.node.clone())
+                .chain(held.iter().cloned())
                 .collect();
             let source = wiring::Source {
                 schematic: annotated.schematic.as_option().unwrap(),

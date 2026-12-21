@@ -10,9 +10,24 @@ use std::{env, fs, process::Command};
 
 use buffa::Message;
 use dut_rust_proto::ledare::dut::BlockUnderTest;
+use simulations_rust_proto::ledare::sim::StageSimulations;
+
+fn plan(path: impl AsRef<std::path::Path>) -> StageSimulations {
+    build_decode::decode(&fs::read(path).unwrap()).unwrap()
+}
 
 fn main() {
     let args: Vec<_> = env::args().skip(1).collect();
+    if let [option, original, reduced] = args.as_slice()
+        && option == "--verify-observations"
+    {
+        // The extracted plans are authoritative. Recheck the measurement
+        // locations here even if their paths differ from the schematic's.
+        let held = observations::locate(&plan(original), None);
+        assert_eq!(held, observations::locate(&plan(reduced), None));
+        println!("{} observed wire nodes verified", held.nodes.len());
+        return;
+    }
     let mut paths = args.iter().filter_map(|s| s.strip_prefix("--out="));
     let out = paths.next().unwrap();
     assert!(paths.next().is_none());
@@ -22,6 +37,17 @@ fn main() {
     assert!(Command::new(binary).args(&args).status().unwrap().success());
     let mut block: BlockUnderTest = build_decode::decode(&fs::read(out).unwrap()).unwrap();
 
-    trial::reduce(&mut block, !args.iter().any(|a| a == "--no-coupling"));
+    let coupling = !args.iter().any(|a| a == "--no-coupling");
+    if let Some(name) = option_env!("SCHEMATIC_PLAN") {
+        let schematic = plan(runfiles::rlocation!(files, name).unwrap());
+        let before = observations::locate(&schematic, block.dut.as_option());
+        trial::reduce_holding(&mut block, coupling, &before.nodes);
+        assert_eq!(
+            before,
+            observations::locate(&schematic, block.dut.as_option())
+        );
+    } else {
+        trial::reduce(&mut block, coupling);
+    }
     fs::write(out, block.encode_to_vec()).unwrap();
 }
