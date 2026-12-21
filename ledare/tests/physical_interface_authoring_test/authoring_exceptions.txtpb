@@ -62,8 +62,11 @@ target: "inv_rail_stick"
 target: "inv_rail_script"
 target: "buf_adj_stick"
 target: "buf_adj_script"
+target: "bridged_private_rail_script"
+target: "cut_witness_script"
 target: "union_unbridged_stick"
 target: "union_unbridged_script"
+target: "nested_private_via_unbridged_script"
 
 unchecked {
   check: "electromigration"

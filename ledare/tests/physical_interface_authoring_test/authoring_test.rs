@@ -2057,3 +2057,181 @@ fn external_wiring_integrates_mating_seams_continuations_and_private_subcells_on
         }
     }
 }
+
+#[test]
+fn external_wiring_bridged_private_rail_cut_witness_and_nested_via_on_both_pdks() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        // 1. Cross-layer M2-bridged private M1 site via landing passes cleanly
+        //    on both PDKs and derives `can_leave_open = true` for `vdd`.
+        let (bridged_iface, _, bridged_rep) = load_published("bridged_private_rail_script", pdk);
+        assert!(
+            bridged_rep.checked && bridged_rep.passed,
+            "bridged_private_rail_script/{pdk}: bridged private-site via landing must pass: {:?}",
+            bridged_rep.entries
+        );
+        let bridged_vdd_port = bridged_iface
+            .ports
+            .iter()
+            .find(|p| p.name == "vdd")
+            .expect("bridged vdd port");
+        assert!(
+            bridged_vdd_port.can_leave_open,
+            "bridged_private_rail_script/{pdk}: vdd must derive can_leave_open=true"
+        );
+        assert!(
+            bridged_rep.entries.iter().any(|e| {
+                e.key == "external_wiring:net:vdd"
+                    && e.status.as_known()
+                        == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT)
+            }),
+            "bridged_private_rail_script/{pdk}: expected COVERED_BY_REQUIREMENT on vdd: {:?}",
+            bridged_rep.entries
+        );
+        assert!(
+            bridged_rep
+                .entries
+                .iter()
+                .all(|e| !e.key.starts_with("external_wiring:via_landing:")),
+            "bridged_private_rail_script/{pdk}: unexpected via_landing violation: {:?}",
+            bridged_rep.entries
+        );
+
+        // 2. Composite private-site via landing emits physically accurate cut
+        //    witnesses and edges on both PDKs:
+        //    - gf180mcuD (x = 0): two horizontal cuts split 1 on X1 and 1 on X2.
+        //    - sky130A (x = 260): pad overhangs X1 while both cuts lie strictly
+        //      on X2, so X1 has zero cut attachment events and its component
+        //      path traverses `via_cut:v:via1 -> site:X2.vdd@m1 -> site:X1.vdd@m1`.
+        let (_, _, cut_rep) = load_published("cut_witness_script", pdk);
+        assert!(
+            cut_rep.checked && cut_rep.passed,
+            "cut_witness_script/{pdk}: composite private-site landing must pass: {:?}",
+            cut_rep.entries
+        );
+        let cut_vdd = cut_rep
+            .entries
+            .iter()
+            .find(|e| e.key == "external_wiring:net:vdd")
+            .unwrap_or_else(|| panic!("cut_witness_script/{pdk}: missing external_wiring:net:vdd"));
+        let x1_cuts: Vec<u32> = cut_vdd
+            .attachment_events
+            .iter()
+            .filter(|a| a.instance == "X1" && a.port == "vdd" && a.cut_count > 0)
+            .map(|a| a.cut_count)
+            .collect();
+        let x2_cuts: Vec<u32> = cut_vdd
+            .attachment_events
+            .iter()
+            .filter(|a| a.instance == "X2" && a.port == "vdd" && a.cut_count > 0)
+            .map(|a| a.cut_count)
+            .collect();
+        if pdk == "gf180mcuD" {
+            assert_eq!(
+                x1_cuts,
+                vec![1],
+                "cut_witness_script/gf180mcuD: expected exactly 1 physical cut on X1, got {:?}",
+                cut_vdd.attachment_events
+            );
+            assert_eq!(
+                x2_cuts,
+                vec![1],
+                "cut_witness_script/gf180mcuD: expected exactly 1 physical cut on X2, got {:?}",
+                cut_vdd.attachment_events
+            );
+        } else {
+            assert!(
+                x1_cuts.is_empty(),
+                "cut_witness_script/sky130A: X1 has zero overlapping cuts and must emit no cut \
+                 event: {:?}",
+                cut_vdd.attachment_events
+            );
+            assert_eq!(
+                x2_cuts,
+                vec![2],
+                "cut_witness_script/sky130A: expected 2 physical cuts on X2, got {:?}",
+                cut_vdd.attachment_events
+            );
+            let x1_path = cut_vdd
+                .component_paths
+                .iter()
+                .find(|p| p.nodes.last().map(String::as_str) == Some("site:X1.vdd@m1"))
+                .unwrap_or_else(|| {
+                    panic!(
+                        "cut_witness_script/sky130A: missing component path ending at X1.vdd: {:?}",
+                        cut_vdd.component_paths
+                    )
+                });
+            let len = x1_path.nodes.len();
+            assert!(
+                len >= 3
+                    && x1_path.nodes[len - 3] == "via_cut:v:via1"
+                    && x1_path.nodes[len - 2] == "site:X2.vdd@m1"
+                    && x1_path.nodes[len - 1] == "site:X1.vdd@m1",
+                "cut_witness_script/sky130A: path to X1 must traverse via_cut -> X2 -> X1, got {:?}",
+                x1_path.nodes
+            );
+        }
+
+        // 3. Nested private via (`outer/v` inside depth-2 `outer -> inner`)
+        //    emits a non-duplicated `via_landing` entry key and points its
+        //    `using_location` to the exact `land("v", ...)` line inside `outer`.
+        let nested_rep: InterfaceReport = read_proto(&format!(
+            "NESTED_PRIVATE_VIA_UNBRIDGED_SCRIPT_CHECKED_{}_FAILED_REPORT",
+            pdk.to_uppercase()
+        ));
+        assert!(
+            nested_rep.checked,
+            "nested_private_via_unbridged_script/{pdk}"
+        );
+        assert!(
+            !nested_rep.passed,
+            "nested_private_via_unbridged_script/{pdk}: unbridged nested via must fail"
+        );
+        let via_entry = nested_rep
+            .entries
+            .iter()
+            .find(|e| e.key == "external_wiring:via_landing:vdd:m1:outer/v")
+            .unwrap_or_else(|| {
+                panic!(
+                    "nested_private_via_unbridged_script/{pdk}: missing non-duplicated key \
+                     external_wiring:via_landing:vdd:m1:outer/v in {:?}",
+                    nested_rep
+                        .entries
+                        .iter()
+                        .map(|e| &e.key)
+                        .collect::<Vec<_>>()
+                )
+            });
+        assert_eq!(
+            via_entry.status.as_known(),
+            Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
+            "nested_private_via_unbridged_script/{pdk}"
+        );
+        let via_diag = via_entry
+            .diagnostics
+            .iter()
+            .find(|d| d.rule == "via_landing")
+            .expect("via_landing diagnostic");
+        let decl_loc = via_diag
+            .declaring_location
+            .as_option()
+            .expect("declaring_location");
+        let use_loc = via_diag.using_location.as_option().expect("using_location");
+        assert!(
+            decl_loc
+                .file
+                .ends_with("nested_private_via_unbridged_script.stk.star")
+                && decl_loc.line == 12,
+            "nested_private_via_unbridged_script/{pdk}: expected declaring_location at line 12, \
+             got {decl_loc:?}"
+        );
+        assert!(
+            use_loc
+                .file
+                .ends_with("nested_private_via_unbridged_script.stk.star")
+                && use_loc.line == 34,
+            "nested_private_via_unbridged_script/{pdk}: expected using_location at line 34 \
+             (land(\"v\", ...)), got {use_loc:?}"
+        );
+    }
+}

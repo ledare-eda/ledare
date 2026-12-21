@@ -90,8 +90,11 @@ ledare_exceptions(
         ":inv_rail_script",
         ":buf_adj_stick",
         ":buf_adj_script",
+        ":bridged_private_rail_script",
+        ":cut_witness_script",
         ":union_unbridged_stick",
         ":union_unbridged_script",
+        ":nested_private_via_unbridged_script",
     ],
 )
 
@@ -927,6 +930,42 @@ ledare_block(
     deps = [":authoring_py_pb2"],
 )
 
+ledare_block(
+    name = "bridged_private_rail_script",
+    checked_interface = True,
+    children = {"buf": ":buf_adj_script"},
+    exceptions = ":authoring_exceptions",
+    layout = "bridged_private_rail_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.CmpParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "union_unbridged.schi.star",
+    subcell_depth = 1,
+    verification = ":cmp_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "cut_witness_script",
+    checked_interface = True,
+    children = {"inv": ":inv_rail_script"},
+    exceptions = ":authoring_exceptions",
+    layout = "cut_witness_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.BufParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "buf.schi.star",
+    subcell_depth = 1,
+    verification = ":buf_verification",
+    deps = [":authoring_py_pb2"],
+)
+
 # Deliberately failing checked interface fixtures: base blocks draw cleanly
 # (confirming ordinary opens/shorts pass), while manual checked `block_layout`s
 # emit inspectable failed reports and fail `LedarePhysicalInterfaceValidate`.
@@ -1090,6 +1129,23 @@ ledare_block(
     deps = [":authoring_py_pb2"],
 )
 
+ledare_block(
+    name = "nested_private_via_unbridged_script",
+    children = {"buf": ":buf_adj_script"},
+    exceptions = ":authoring_exceptions",
+    layout = "nested_private_via_unbridged_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.CmpParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "union_unbridged.schi.star",
+    subcell_depth = 2,
+    verification = ":cmp_verification",
+    deps = [":authoring_py_pb2"],
+)
+
 _FAILING_BASE_BLOCKS = [
     "cmp_stick_unfed",
     "cmp_script_unfed",
@@ -1101,6 +1157,7 @@ _FAILING_BASE_BLOCKS = [
     "private_opt_unfed_stick",
     "union_unbridged_stick",
     "union_unbridged_script",
+    "nested_private_via_unbridged_script",
 ]
 
 _FAILING_CHECKED_BLOCKS = [b + "_checked" for b in _FAILING_BASE_BLOCKS]
@@ -1154,6 +1211,8 @@ _BLOCKS = [
     "inv_rail_script",
     "buf_adj_stick",
     "buf_adj_script",
+    "bridged_private_rail_script",
+    "cut_witness_script",
 ]
 
 _CELLS_INSPECT_BLOCKS = [
