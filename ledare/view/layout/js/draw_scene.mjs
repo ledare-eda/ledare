@@ -785,12 +785,15 @@ function hitKey(ht) {
 }
 
 // The order of two targets under the pointer, the same whichever of them the
-// scene drew last: the higher priority (a marker over the site it sits on,
-// a site over a line through it), then the nearer, then a marker that stands
-// on its own site's metal under the pointer over one shared with a
-// neighbour, then the smaller site, then the site on the later layer, then
+// scene drew last: one that the pointer hovers over one that a click alone
+// reaches (`clickOnly`), then the higher priority (a marker over the site it
+// sits on, a site over a line through it), then the nearer, then a marker
+// that stands on its own site's metal under the pointer over one shared with
+// a neighbour, then the smaller site, then the site on the later layer, then
 // the one already hovered, then the earlier key.
 function betterHit(a, b) {
+  const aClick = Boolean(a.ht.clickOnly);
+  if (aClick !== Boolean(b.ht.clickOnly)) return !aClick;
   if (a.ht.priority !== b.ht.priority) return a.ht.priority > b.ht.priority;
   if (Math.abs(a.dist - b.dist) > 1e-6) return a.dist < b.dist;
   if (a.owns !== b.owns) return a.owns;
@@ -807,15 +810,24 @@ function betterHit(a, b) {
 // Hit-tests explicit screen-space targets only: vias / free ends / edge pins
 // inside the diagram, plus margin headers (or docked edge icons) and
 // interior-frame header pills. Rows, columns, and tracks are not hoverable
-// across their in-diagram geometry.
+// across their in-diagram geometry, and neither is what a placed child draws
+// across it: its sites' metal, their mating ends and seams, its landmarks'
+// lines, its abutting edges and its continued routes. Those targets are
+// marked `clickOnly`: the pointer passes over them without a hover, which
+// would dim the scene at every step of a sweep, and a click on one pins it.
 //
 // `held` is the focus the pointer hovers now, if any: its targets are hit a
 // little beyond their edges, so that the hover holds while the pointer stays
 // on them.
-export function hitTest(view, px, py, held = null) {
+//
+// By default the hit is what a click at the place pins: what the pointer
+// hovers there, and a `clickOnly` target where it hovers nothing. With
+// `hover` it is what the pointer hovers alone.
+export function hitTest(view, px, py, held = null, { hover = false } = {}) {
   const slack = HOVER_SLACK * (view.ratio || 1);
   let best = null;
   for (const ht of view.hitTargets) {
+    if (hover && ht.clickOnly) continue;
     const isHeld = sameHitFocus(ht, held);
     const dist = measureHit(view, ht, px, py, isHeld ? slack : 0);
     if (dist === null) continue;

@@ -1492,6 +1492,96 @@ test("hitTest orders the targets under the pointer the same whichever the scene 
   }
 });
 
+test("hitTest leaves a click-only target to a click: the pointer hovers nothing on it, and a click pins what the pointer hovers before it", () => {
+  const sel = (resourceKind, publicKey) => ({
+    occurrencePath: "XL",
+    resourceKind,
+    publicKey,
+  });
+  const selection = (resourceKind, publicKey, fields) => ({
+    kind: "selection",
+    sel: sel(resourceKind, publicKey),
+    id: selectionKeyId(sel(resourceKind, publicKey)),
+    ...fields,
+  });
+  // A placed child as the routing scene hits it, one pixel a unit: a site's
+  // metal and a landmark's line through it, which a click alone reaches; the
+  // child's name on the site's corner and a via on the site, which the
+  // pointer hovers though the name's priority is the lowest of all.
+  const targets = [
+    selection("site", "vdd:bus", {
+      x0: 0,
+      y0: 40,
+      x1: 200,
+      y1: 60,
+      priority: 7,
+      clickOnly: true,
+    }),
+    selection("landmark", "rails_mid", {
+      hitType: "segment",
+      x0: 0,
+      y0: 80,
+      x1: 200,
+      y1: 80,
+      tol: 5,
+      priority: 6,
+      clickOnly: true,
+    }),
+    selection("landmark", "y_col", {
+      hitType: "segment",
+      x0: 150,
+      y0: 0,
+      x1: 150,
+      y1: 100,
+      tol: 5,
+      priority: 6,
+      clickOnly: true,
+    }),
+    selection("instance", "XL", { x0: 0, y0: 30, x1: 40, y1: 46, priority: 5 }),
+    { kind: "entity", index: 3, x0: 90, y0: 43, x1: 104, y1: 57, priority: 10 },
+  ];
+  const name = (hit) =>
+    hit === null ? null : hit.kind === "entity" ? "via" : hit.sel.publicKey;
+  for (const hitTargets of [targets, [...targets].reverse()]) {
+    const view = { scale: 1, x: 0, y: 100, ratio: 1, hitTargets };
+    const hovers = (px, py, held = null) =>
+      name(hitTest(view, px, py, held, { hover: true }));
+    const pins = (px, py, held = null) => name(hitTest(view, px, py, held));
+
+    // On the site's metal, and on a line: no hover, and a click pins it.
+    assert.equal(hovers(60, 50), null);
+    assert.equal(pins(60, 50), "vdd:bus");
+    assert.equal(hovers(60, 82), null);
+    assert.equal(pins(60, 82), "rails_mid");
+    // Where a line crosses the site, the click pins the site.
+    assert.equal(hovers(150, 50), null);
+    assert.equal(pins(150, 50), "vdd:bus");
+    assert.equal(pins(150, 20), "y_col");
+    // Where the pointer hovers something, the click pins that: the via over
+    // the site, and the child's name too, whose priority is under the site's.
+    assert.equal(hovers(97, 50), "via");
+    assert.equal(pins(97, 50), "via");
+    assert.equal(hovers(20, 43), "XL");
+    assert.equal(pins(20, 43), "XL");
+    assert.equal(hovers(20, 35), "XL");
+    // Off every target: nothing.
+    assert.equal(hovers(60, 20), null);
+    assert.equal(pins(60, 20), null);
+
+    // The hovered via holds three pixels beyond its edge, where the site's
+    // metal lies: the click pins the via that the pointer still shows.
+    const via = { kind: "entity", index: 3 };
+    assert.equal(hovers(106, 50, via), "via");
+    assert.equal(pins(106, 50, via), "via");
+    assert.equal(hovers(108, 50, via), null);
+    assert.equal(pins(108, 50, via), "vdd:bus");
+    // A pinned site is no hover's target: the pointer holds nothing on it.
+    const site = makeSelectionFocus(sel("site", "vdd:bus"));
+    assert.equal(hovers(60, 50, site), null);
+    assert.equal(pins(60, 62, site), "vdd:bus", "held beyond its edge");
+  }
+});
+
 test("a transition's picture dissolves out of a morph's first frames, into its last, and across the whole of a switch within one frame", () => {
   const out = (progress) => morphOverlayAlpha("out", progress);
   const into = (progress) => morphOverlayAlpha("in", progress);

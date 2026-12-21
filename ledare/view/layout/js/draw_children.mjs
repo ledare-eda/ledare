@@ -13,8 +13,14 @@
 //   site metal;
 // - offered vs parent-used mating and continuable ends, plus continued-route
 //   width-constrained highlights up to their stopping terminal;
-// - deconflicted inline / leader / inspector labels distinguishing child-local
-//   pin names from parent nets, and physical-scale detail indicators.
+// - the labels of the sites that the focus lights, deconflicted, distinguishing
+//   child-local pin names from parent nets, and physical-scale detail
+//   indicators. Without a focus no site is labelled.
+//
+// What a child draws across the diagram (its sites' metal, their mating ends
+// and seams, its landmarks' lines, its abutting edges, its continued routes)
+// is hit by a click alone (`clickOnly`): the pointer hovers its name, its
+// `line_at` ticks and its `detail` badges.
 
 import { MONO, lerp } from "./constants.mjs";
 import {
@@ -36,7 +42,7 @@ import {
   traceInterfaceLoops,
 } from "./interface_geom.mjs";
 import { resolveSelectionFocus, selectionKeyId } from "./interface_model.mjs";
-import { FOCUS_GOLD, repelLabels } from "./labels.mjs";
+import { FOCUS_GOLD, portFocusNets, repelLabels } from "./labels.mjs";
 
 const CHILD_FILL = "rgba(25, 47, 70, 0.34)";
 const CHILD_STROKE = "#64748b";
@@ -77,6 +83,74 @@ function drawBadge(ctx, cx, cy, text, stroke, textColor, r) {
   return { x0: x, y0: y, x1: x + w, y1: y + h };
 }
 
+// The via, free end or edge pin that an entity focus is, as the scene's
+// entity: its net and the box it stands in in Logical. None for another focus.
+function focusedVia(data, focus) {
+  if (!focus || focus.kind !== "entity") return null;
+  if (!(data.vias || []).some((via) => via.entity === focus.index)) return null;
+  const ent = (data.entities || [])[focus.index];
+  return ent && Array.isArray(ent.lBox) && ent.lBox.length >= 4 ? ent : null;
+}
+
+// The nets whose every child site a focus takes: a net's own, and those of a
+// port of the block's or of a group of its ports, whose wires reach the
+// children's sites whether the port forwards one or not. A focus on a child,
+// on a child's port or on a site takes the sites of its selection alone,
+// though the net of one is lit with it.
+function focusedSiteNets(data, focus, resolved) {
+  if (focus.kind === "net") return [focus.index];
+  if (focus.kind === "port" || focus.kind === "port-group") {
+    return portFocusNets(focus, data);
+  }
+  const type = resolved.entry?.itemType;
+  return type === "port" || type === "port_group" ? resolved.netIndices : [];
+}
+
+// What a focus lights of the placed children's sites. `selected` are the sites
+// of the focus's selection and those on its nets (`focusedSiteNets`), which
+// take its gold. `landed` are the sites that a focused via lands on, each
+// holding an attachment of the via's net at the via's place: they keep their
+// own colours, as the via's wires do. `lit` is either: the sites that the
+// focus leaves undimmed, and names with a label.
+function childSiteFocus(data, focus) {
+  const hasFocus = Boolean(focus && focus.kind !== "layer");
+  const resolved = hasFocus ? resolveSelectionFocus(focus, data) : null;
+  const isSel = (sel) =>
+    Boolean(resolved && sel && resolved.selIds.has(selectionKeyId(sel)));
+  const nets = hasFocus ? focusedSiteNets(data, focus, resolved) : [];
+  const onNet = (port) => {
+    if (nets.length === 0) return false;
+    const net =
+      port.parentNetIndex ??
+      data.ifaceIndex?.netIdxByName.get(port.parentNet) ??
+      null;
+    return net !== null && nets.includes(net);
+  };
+  const via = hasFocus ? focusedVia(data, focus) : null;
+  const viaNet = via ? ((data.nets || [])[via.net]?.name ?? "") : "";
+  const selected = (port, site) =>
+    isSel(port.selectionKey) || isSel(site.selectionKey) || onNet(port);
+  const landed = (port, site) => {
+    if (!via) return false;
+    if (viaNet && port.parentNet && viaNet !== port.parentNet) return false;
+    const [x0, y0, x1, y1] = via.lBox;
+    return (site.attachments || []).some(
+      (att) =>
+        Array.isArray(att.lPoint) &&
+        att.lPoint[0] >= x0 &&
+        att.lPoint[0] <= x1 &&
+        att.lPoint[1] >= y0 &&
+        att.lPoint[1] <= y1,
+    );
+  };
+  return {
+    hasFocus,
+    isSel,
+    selected,
+    lit: (port, site) => selected(port, site) || landed(port, site),
+  };
+}
+
 // Backdrop pass: draws each placed child's boundary frame, abutting second
 // outline, transformed landmarks (`promisedCoincident` emphasized), and
 // `line_at` ticks behind parent routing wires.
@@ -87,13 +161,8 @@ export function drawChildBoundariesBackdrop(view, focus) {
   const ctx = view.context;
   const t = view.modeT;
   const r = view.ratio;
-  const resolved =
-    focus && focus.kind !== "layer"
-      ? resolveSelectionFocus(focus, view.data)
-      : null;
-  const hasFocus = Boolean(focus && focus.kind !== "layer");
-  const isSel = (sel) =>
-    Boolean(resolved && sel && resolved.selIds.has(selectionKeyId(sel)));
+  const siteFocus = childSiteFocus(view.data, focus);
+  const { hasFocus, isSel } = siteFocus;
 
   ctx.save();
   for (const cb of children) {
@@ -107,7 +176,7 @@ export function drawChildBoundariesBackdrop(view, focus) {
       (cb.ports || []).some(
         (cp) =>
           isSel(cp.selectionKey) ||
-          (cp.sites || []).some((cs) => isSel(cs.selectionKey)) ||
+          (cp.sites || []).some((cs) => siteFocus.lit(cp, cs)) ||
           (cp.policyRows || []).some((pr) => isSel(pr.selectionKey)),
       ) ||
       (cb.landmarks || []).some((lm) => isSel(lm.selectionKey)) ||
@@ -136,24 +205,31 @@ export function drawChildBoundariesBackdrop(view, focus) {
       orientParts.length > 0
         ? `${cb.instance} · ${orientParts.join(" ")}`
         : cb.instance;
-    if (x1 - x0 >= 32 * r && y1 - y0 >= 18 * r) {
+    const named = x1 - x0 >= 32 * r && y1 - y0 >= 18 * r;
+    let nameWidth = 0;
+    if (named) {
       ctx.font = `600 ${8.5 * r}px ${MONO}`;
       ctx.fillStyle = instHi ? FOCUS_GOLD : "#cbd5e1";
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
       ctx.fillText(caption, x0 + 4 * r, y0 + 3 * r);
+      nameWidth = ctx.measureText(caption).width;
     }
 
     if (cb.selectionKey) {
+      // The child's name is hovered where it is drawn, and no further into
+      // the child's metal. A child too small for its name keeps its corner
+      // for a click.
       view.hitTargets.push({
         kind: "selection",
         sel: cb.selectionKey,
         id: selectionKeyId(cb.selectionKey),
         x0,
         y0,
-        x1: Math.min(x1, x0 + 88 * r),
+        x1: Math.min(x1, x0 + (named ? nameWidth + 8 * r : 88 * r)),
         y1: Math.min(y1, y0 + 16 * r),
         priority: 5,
+        clickOnly: !named,
       });
     }
 
@@ -189,6 +265,7 @@ export function drawChildBoundariesBackdrop(view, focus) {
           y1: ay1 + dy,
           tol: 5 * r,
           priority: 6,
+          clickOnly: true,
         });
       }
     }
@@ -262,6 +339,7 @@ export function drawChildBoundariesBackdrop(view, focus) {
           y1: ly1,
           tol: 5 * r,
           priority: 6,
+          clickOnly: true,
         });
       }
     }
@@ -482,6 +560,7 @@ function drawSiteMetal(view, entry, dim) {
         loops: pLoops,
         hitRects: site.pHitRects || [],
         priority: 7,
+        clickOnly: true,
         area: siteArea(site),
         rank: style.index,
       });
@@ -497,6 +576,7 @@ function drawSiteMetal(view, entry, dim) {
         x1: hx1 + 2 * r,
         y1: hy1 + 2 * r,
         priority: 7,
+        clickOnly: true,
       });
     }
   } else {
@@ -531,6 +611,7 @@ function drawSiteMetal(view, entry, dim) {
         x1: bx + rw + 2 * r,
         y1: by + rh + 2 * r,
         priority: 7,
+        clickOnly: true,
       });
     }
   }
@@ -552,24 +633,18 @@ function drawSiteMetal(view, entry, dim) {
 // over the veil. Without one every site is drawn, as it is.
 export function childSiteMetal(view, focus) {
   const data = view.data;
-  const resolved =
-    focus && focus.kind !== "layer" ? resolveSelectionFocus(focus, data) : null;
-  const hasFocus = Boolean(focus && focus.kind !== "layer");
-  const isSel = (sel) =>
-    Boolean(resolved && sel && resolved.selIds.has(selectionKeyId(sel)));
+  const siteFocus = childSiteFocus(data, focus);
   const entries = [];
   for (const cb of data.childBoundaries || []) {
     for (const cp of cb.ports || []) {
-      const portHi = isSel(cp.selectionKey);
       for (const site of cp.sites || []) {
         const style = resolveSiteLayerStyle(data, site.layer);
         if (!style.visible) continue;
-        const siteHi = portHi || isSel(site.selectionKey);
         entries.push({
           site,
           style,
-          siteHi,
-          dimmed: hasFocus && !siteHi,
+          siteHi: siteFocus.selected(cp, site),
+          dimmed: siteFocus.hasFocus && !siteFocus.lit(cp, site),
           rank: layerStackRank(data, site.layer),
         });
       }
@@ -599,8 +674,9 @@ export function childSiteMetal(view, focus) {
 
 // Foreground pass: draws, over the sites' metal (`childSiteMetal`) and the
 // block's own shapes, the actual parent attachments (pads & cuts), mating and
-// continuable end marks, continued-route highlights, deconflicted site labels,
-// and physical-scale detail indicators. Between Logical and Proportional a
+// continuable end marks, continued-route highlights, the deconflicted labels
+// of the sites that the focus lights, and physical-scale detail indicators.
+// Without a focus no site is labelled. Between Logical and Proportional a
 // site's pads and cuts ride the site's own box from the one to the other, and
 // the marks that one end alone draws fade into the other's.
 export function drawChildBoundariesForeground(view, focus) {
@@ -617,13 +693,8 @@ export function drawChildBoundariesForeground(view, focus) {
   const mid = !atL && !atP;
   // The morph's progress as the eye sees it: 0 at Logical, 1 at physical.
   const w = atL ? 0 : atP ? 1 : visualFromModeT(view, t);
-  const resolved =
-    focus && focus.kind !== "layer"
-      ? resolveSelectionFocus(focus, view.data)
-      : null;
-  const hasFocus = Boolean(focus && focus.kind !== "layer");
-  const isSel = (sel) =>
-    Boolean(resolved && sel && resolved.selIds.has(selectionKeyId(sel)));
+  const siteFocus = childSiteFocus(view.data, focus);
+  const { hasFocus, isSel } = siteFocus;
 
   const inlineLabels = [];
   const morphLabels = [];
@@ -684,6 +755,7 @@ export function drawChildBoundariesForeground(view, focus) {
             x1: px0 + pw + 3 * r,
             y1: py0 + ph + 3 * r,
             priority: 7,
+            clickOnly: true,
           });
         }
       }
@@ -711,13 +783,13 @@ export function drawChildBoundariesForeground(view, focus) {
 
     // 2. Child ports, sites, attachments, mating ends, and labels.
     for (const cp of cb.ports || []) {
-      const portHi = isSel(cp.selectionKey);
       for (const site of cp.sites || []) {
         const style = resolveSiteLayerStyle(view.data, site.layer);
         if (!style.visible) continue;
-        const siteHi = portHi || isSel(site.selectionKey);
+        const siteHi = siteFocus.selected(cp, site);
+        const siteLit = siteFocus.lit(cp, site);
         const isViol = site.status === "violated";
-        const dim = hasFocus && !siteHi;
+        const dim = hasFocus && !siteLit;
         const pLoops = site._pLoops || [];
         const morph = mid ? siteMorph(site, t) : null;
         const exact = atP && pLoops.length > 0;
@@ -790,6 +862,7 @@ export function drawChildBoundariesForeground(view, focus) {
                   y1: drawnBox.by,
                   tol: 6 * r,
                   priority: 8,
+                  clickOnly: true,
                   ownerLoops: pLoops,
                   ownerRects: site.pHitRects || [],
                 });
@@ -977,13 +1050,18 @@ export function drawChildBoundariesForeground(view, focus) {
               y1: ey1,
               tol: 6 * r,
               priority: 8,
+              clickOnly: true,
             });
           }
         }
 
-        // Deconflicted site labels (`inline`, `leader`, or `inspector`). Each
-        // is anchored where its site's anchor stands now.
-        const anchorWorld = morphPoint(site.lAnchor, site.pAnchor, view);
+        // The label of a site that the focus lights (`inline` or `leader`),
+        // anchored where the site's anchor stands now. A child's interior
+        // holds no label at rest: its sites are named by the focus that
+        // lights them, in the lists and in Interface mode.
+        const anchorWorld = siteLit
+          ? morphPoint(site.lAnchor, site.pAnchor, view)
+          : null;
         if (anchorWorld && site.labelText) {
           const [ax, ay] = worldToDevice(view, anchorWorld[0], anchorWorld[1]);
           if (mid) {
@@ -1030,7 +1108,7 @@ export function drawChildBoundariesForeground(view, focus) {
               ay,
             });
             labelObstacles.push(box);
-          } else if (site.labelPlacement !== "inspector" || siteHi) {
+          } else {
             ctx.font = `600 ${8 * r}px ${MONO}`;
             inlineLabels.push({
               instance: cb.instance,
@@ -1043,7 +1121,7 @@ export function drawChildBoundariesForeground(view, focus) {
               text: site.labelText,
               siteHi,
               isViol,
-              priority: siteHi ? 10 : isViol ? 8 : 5,
+              priority: 10,
             });
           }
         }
@@ -1176,7 +1254,8 @@ export function drawChildBoundariesForeground(view, focus) {
   if (mid) {
     // Between the ends each label keeps to its anchor, at an offset between
     // the ones it is placed at where the morph starts and where it ends. A
-    // label that one end alone shows fades toward the other.
+    // label that one end alone shows fades toward the other. The ends are
+    // laid out under this focus, so that they hold the labels that it shows.
     const ends = childLabelEnds(view, focus);
     for (const lbl of morphLabels) {
       const key = labelKey(lbl.instance, lbl.port, lbl.siteKey);
@@ -1190,15 +1269,16 @@ export function drawChildBoundariesForeground(view, focus) {
         lbl,
         lbl.ax + lerp(from.dx, to.dx, w),
         lbl.ay + lerp(from.dy, to.dy, w),
-        (hasFocus && !lbl.siteHi ? 0.45 : 1) * shown,
+        shown,
       );
     }
     ctx.restore();
     return;
   }
 
-  // Place inline child site labels with 2D collision repulsion while keeping
-  // reserved attachment markers, missing-feed marks, and detail badges clear.
+  // Place the lit sites' inline labels with 2D collision repulsion while
+  // keeping reserved attachment markers, missing-feed marks, and detail badges
+  // clear.
   const placed = repelLabels(
     inlineLabels,
     view.canvas.width,
@@ -1206,10 +1286,7 @@ export function drawChildBoundariesForeground(view, focus) {
     r,
     labelObstacles,
   );
-  for (const lbl of placed) {
-    if (hasFocus && !lbl.siteHi && placed.length > 10) continue;
-    drawLabel(lbl, lbl.x, lbl.y, hasFocus && !lbl.siteHi ? 0.45 : 1);
-  }
+  for (const lbl of placed) drawLabel(lbl, lbl.x, lbl.y, 1);
   ctx.restore();
 }
 

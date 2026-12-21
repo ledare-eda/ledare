@@ -8497,7 +8497,7 @@ test("Interface mode host focus preserves mode, draws gold point marker, and fra
   window.close();
 });
 
-test("Hiding a layer hides placed child metal, overlays, and hit targets and keeps inline child labels clear of attachment markers", async () => {
+test("Hiding a layer hides placed child metal, overlays, and hit targets and keeps a selected child site's label clear of attachment markers", async () => {
   const data = sampleSceneData();
   data.layerIndices = { diff: [0], m1: [1], m2: [2] };
   data.nets = [
@@ -8729,14 +8729,32 @@ test("Hiding a layer hides placed child metal, overlays, and hit targets and kee
   const boxesOverlap = (a, b) =>
     a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
 
-  // 1. Verify inline label `top.u (topp)` never overlaps the attachment marker
-  //    at its Logical or Proportional anchor (both idle and selected).
-  const checkLabelAttachmentClearance = (modeLabel) => {
-    const lbl = view.childLabelBoxes.find((b) => b.text === "top.u (topp)");
-    const atts = view.childAttachmentBoxes.filter(
+  // 1. Verify inline label `top.u (topp)`, which the site's selection shows,
+  //    never overlaps the attachment marker at its Logical or Proportional
+  //    anchor, and that the idle scene labels no site.
+  const attachmentBoxes = () =>
+    view.childAttachmentBoxes.filter(
       (b) => b.instance === "XP" && b.siteKey === "u",
     );
-    assert.ok(lbl, `${modeLabel}: top.u (topp) label box recorded`);
+  const checkIdleHasNoLabel = (modeLabel) => {
+    assert.deepEqual(
+      Array.from(view.childLabelBoxes, (b) => b.text),
+      [],
+      `${modeLabel}: no child site is labelled without a focus`,
+    );
+    assert.ok(
+      attachmentBoxes().length > 0,
+      `${modeLabel}: XP.top.u attachment recorded`,
+    );
+  };
+  const checkLabelAttachmentClearance = (modeLabel) => {
+    assert.deepEqual(
+      Array.from(view.childLabelBoxes, (b) => b.text),
+      ["top.u (topp)"],
+      `${modeLabel}: the selected site alone is labelled`,
+    );
+    const lbl = view.childLabelBoxes[0];
+    const atts = attachmentBoxes();
     assert.ok(atts.length > 0, `${modeLabel}: XP.top.u attachment recorded`);
     for (const att of atts) {
       assert.equal(
@@ -8748,7 +8766,7 @@ test("Hiding a layer hides placed child metal, overlays, and hit targets and kee
   };
 
   assert.equal(view.mode, "logical");
-  checkLabelAttachmentClearance("Logical idle");
+  checkIdleHasNoLabel("Logical idle");
   api.select({
     occurrencePath: "XP",
     resourceKind: "site",
@@ -8759,7 +8777,7 @@ test("Hiding a layer hides placed child metal, overlays, and hit targets and kee
   api.setMode("prop", true);
   checkLabelAttachmentClearance("Proportional selected");
   api.select(null);
-  checkLabelAttachmentClearance("Proportional idle");
+  checkIdleHasNoLabel("Proportional idle");
 
   // 2. Uncheck M1 in the Layers tab and verify `XP.top.u` geometry, selection
   //    overlays, and hit testing are suppressed in both Logical and Proportional
@@ -8833,11 +8851,15 @@ test("Hiding a layer hides placed child metal, overlays, and hit targets and kee
     null,
     "Logical hitTest must ignore hidden M1 child site XP.top.u",
   );
-  assert.equal(
-    view.childLabelBoxes.some((b) => b.text === "top.u (topp)"),
-    false,
+  // The port's selection lights both of its sites: the one on the hidden
+  // layer gets no label, the one on M2 does.
+  api.select({ occurrencePath: "XP", resourceKind: "port", publicKey: "top" });
+  assert.deepEqual(
+    Array.from(view.childLabelBoxes, (b) => b.text),
+    ["top.alt (topp)"],
     "Logical hidden M1 child site suppresses its label",
   );
+  api.select(null);
   assert.deepEqual(
     plainObj(api.hitTest(...worldToCanvasPx(view, 5, 40))?.sel),
     { occurrencePath: "XP", resourceKind: "site", publicKey: "top:alt" },
@@ -10621,7 +10643,7 @@ test("Interface, Proportional and Mask share one camera: a switch among them kee
   window.close();
 });
 
-test("Logical <-> Proportional morphs placed children in place: no site outgrows its ends and each label travels from where it starts to where it ends", async () => {
+test("Logical <-> Proportional morphs placed children in place: no site outgrows its ends, each label of the focus travels from where it starts to where it ends, and no label appears without a focus", async () => {
   const { window, root } = await mountFixture(
     1000,
     600,
@@ -10660,13 +10682,39 @@ test("Logical <-> Proportional morphs placed children in place: no site outgrows
     labels: labels(),
   });
 
+  // Without a focus neither end labels a site, and no frame between them
+  // does: no label comes and goes on the way.
+  assert.equal(sample().labels.size, 0, "Logical at rest labels no site");
+  api.setMode("prop", true);
+  assert.equal(sample().labels.size, 0, "Proportional at rest labels no site");
+  const frames = manualFrames(window);
+  for (const target of ["logical", "prop"]) {
+    api.setMode(target, false);
+    assert.equal(view.animating, true);
+    frames.step(0);
+    for (const ms of [45, 135, 225, 315, 405, 440]) {
+      frames.step(ms);
+      assert.equal(
+        view.childLabelBoxes.length,
+        0,
+        `no label at ${ms} ms toward ${target} without a focus`,
+      );
+    }
+    frames.finish();
+    assert.equal(view.animating, false);
+    assert.equal(view.childLabelBoxes.length, 0);
+  }
+
+  // The net `x`, pinned, lights both children's sites: their labels are
+  // drawn at both ends and in every frame between them.
+  api.setMode("logical", true);
+  api.pin({ kind: "net", index: 0 });
   const atLogical = sample();
   api.setMode("prop", true);
   const atProp = sample();
   assert.equal(atLogical.labels.size, 2);
   assert.equal(atProp.labels.size, 2);
 
-  const frames = manualFrames(window);
   const between = (v, a, b, slack, what) =>
     assert.ok(
       v >= Math.min(a, b) - slack && v <= Math.max(a, b) + slack,
@@ -12368,4 +12416,667 @@ test("Metal is drawn from the stack's bottom to its top: a placed child's sites 
   const [ox, oy] = worldToCanvasPx(view, -1850, 2600);
   assert.equal(api.hitTest(ox, oy).sel.publicKey, "a");
   window.close();
+});
+
+// A comparator as its Logical and Proportional scene holds it: two placed
+// buffers, `XL` and `XR`, mirrored about the cell's centre line. Each has
+// vertical sites on m1 (`a`, `vdd.left`, `vdd.right`, and `vss.right`, which
+// is violated and unattached), a horizontal `vdd.bus` on m2 from its left edge
+// to its right, and a horizontal landmark `rails_mid` across it. A via of the
+// block's lands on `XL.vdd.left`. Each site's metal is among the scene's
+// shapes once, as its child's. The block's own `vdd.left` and `vdd.right`
+// forward `XL.vdd.left` and `XR.vdd.right`.
+function comparatorSceneData() {
+  const data = interfaceBlockSceneData();
+  const sel = (occurrencePath, resourceKind, publicKey) => ({
+    occurrencePath,
+    resourceKind,
+    publicKey,
+  });
+  const inspector = (rule, status) => ({
+    rule,
+    source: "",
+    owner: "cmp",
+    units: "nm",
+    status,
+    detail: "",
+  });
+  const net = (name) => ({
+    name,
+    role: "SIG",
+    dir: "",
+    edge: "",
+    color: "#38bdf8",
+    mate: "",
+    rules: [],
+    devices: ["XL", "XR"],
+  });
+  data.nets = [data.nets[0], net("vdd"), net("al"), net("ar"), net("vss")];
+  const netIndex = (name) => data.nets.findIndex((n) => n.name === name);
+  const device = (name, lBox) => ({
+    name,
+    kind: "CELL",
+    summary: "buf",
+    row: name === "XL" ? "left_buf" : "right_buf",
+    nets: ["vdd", "vss"],
+    mate: "",
+    matched: false,
+    lBox,
+    pBox: lBox.map((v) => v * 30),
+    detail: `Placed child ${name}.`,
+  });
+  data.devices = [
+    data.devices[0],
+    device("XL", [-95, 5, -5, 95]),
+    device("XR", [5, 5, 95, 95]),
+  ];
+  // Logical runs 30 nm a unit here, so a box is given once.
+  const physical = (box) => box.map((v) => v * 30);
+  const mirrored = ([x0, y0, x1, y1]) => [-x1, y0, -x0, y1];
+  const centre = ([x0, y0, x1, y1]) => [(x0 + x1) / 2, (y0 + y1) / 2];
+  const ring = ([x0, y0, x1, y1]) => [
+    [x0, y0],
+    [x1, y0],
+    [x1, y1],
+    [x0, y1],
+  ];
+  const flat = ([x0, y0, x1, y1]) => [x0, y0, x1, y0, x1, y1, x0, y1];
+  data.morph = [];
+  data.lPolys = [];
+  data.pPolys = [];
+  delete data.lMerged;
+  delete data.pMerged;
+  data.labels = [];
+  data.colHeaders = [];
+  data.trackHeaders = [];
+  data.rowHeaders = [];
+  // The via on `XL.vdd.left`, an entity of the routing scene.
+  const viaAt = [-67, 80];
+  data.entities.push({
+    name: "t_vdd_l.vdd/left_buf.XL.vdd.left.via",
+    kind: "via",
+    title: "Via `t_vdd_l.vdd/left_buf.XL.vdd.left.via` (m1 ↔ m2, vdd)",
+    source: "cmp.stk:41",
+    net: netIndex("vdd"),
+    device: null,
+    layer: 2,
+    anchored: true,
+    freedom: "anchored",
+    lBox: [viaAt[0] - 5, viaAt[1] - 5, viaAt[0] + 5, viaAt[1] + 5],
+    pBox: physical([viaAt[0] - 5, viaAt[1] - 5, viaAt[0] + 5, viaAt[1] + 5]),
+    detail: "Via onto XL.vdd.left.",
+    statements: [],
+    overlays: [],
+  });
+  const viaEntity = data.entities.length - 1;
+  data.vias = [
+    {
+      entity: viaEntity,
+      kind: "via",
+      freeX: false,
+      colVia: false,
+      way: "1",
+      noEndPad: false,
+      lx: viaAt[0],
+      ly: viaAt[1],
+      px: viaAt[0] * 30,
+      py: viaAt[1] * 30,
+      net: netIndex("vdd"),
+    },
+  ];
+  const child = (instance, deviceIndex, place) => {
+    const site = (port, key, parentNet, layer, box, extra = {}) => {
+      const lBox = place(box);
+      const pBounds = physical(lBox);
+      const layerIndex = data.layerIndices[layer][0];
+      // The site's metal, once among the scene's shapes, as its child's.
+      data.morph.push([
+        layerIndex,
+        ...lBox,
+        ...pBounds,
+        netIndex(parentNet),
+        deviceIndex,
+        null,
+      ]);
+      const poly = (b) => [
+        layerIndex,
+        [flat(b)],
+        netIndex(parentNet),
+        deviceIndex,
+        null,
+      ];
+      data.lPolys.push(poly(lBox));
+      data.pPolys.push(poly(pBounds));
+      return {
+        key,
+        displayName: key ? `${port}.${key}` : port,
+        layer,
+        optionalSite: false,
+        accessRole: "required_access",
+        straightOrientation: layer === "m2" ? "horizontal" : "vertical",
+        selectionKey: sel(instance, "site", key ? `${port}:${key}` : port),
+        pLoops: [ring(pBounds)],
+        pHitRects: [pBounds],
+        pBounds,
+        pAnchor: centre(pBounds),
+        lBox,
+        lAnchor: centre(lBox),
+        designated: null,
+        incidentalEdgeSides: [],
+        origins: [],
+        attachments: [],
+        unoccupiedMetalPresent: true,
+        labelText: key ? `${port}.${key}` : `${port} (${parentNet})`,
+        labelPlacement: "inline",
+        leaderL: null,
+        status: "covered_by_public_requirement",
+        inspector: inspector("site", "covered_by_public_requirement"),
+        ...extra,
+      };
+    };
+    const port = (childPort, parentNet, sites) => ({
+      childPort,
+      parentNet,
+      parentNetIndex: netIndex(parentNet),
+      group: "",
+      canLeaveOpen: false,
+      singleUnnamedSite: sites.length === 1 && sites[0].key === "",
+      selectionKey: sel(instance, "port", childPort),
+      obligationStatus: "covered_by_public_requirement",
+      sites,
+      policyRows: [],
+      inspector: inspector("child_port", "covered_by_public_requirement"),
+    });
+    const input = instance === "XL" ? "al" : "ar";
+    const attachment =
+      instance === "XL"
+        ? [
+            {
+              kind: "via",
+              layer: "m1",
+              parentNet: "vdd",
+              pRect: physical([-70, 78, -64, 82]),
+              lPoint: viaAt,
+              cutCount: 2,
+              padRects: [physical([-70, 78, -64, 82])],
+              cutRects: [],
+            },
+          ]
+        : [];
+    const lOutline = place([-95, 5, -5, 95]);
+    const lLine = place([-95, 60, -5, 60]);
+    return {
+      instance,
+      row: instance === "XL" ? "left_buf" : "right_buf",
+      targetLabel: "//blocks/buf:buf",
+      topCell: "buf",
+      x: lOutline[0] * 30,
+      y: lOutline[1] * 30,
+      rotation: 0,
+      mirror: instance === "XR",
+      lOutline,
+      pOutline: physical(lOutline),
+      selectionKey: sel(instance, "instance", instance),
+      abuttingEdges: [],
+      landmarks: [
+        {
+          name: "rails_mid",
+          axis: "horizontal",
+          lLine,
+          pLine: physical(lLine),
+          promisedCoincident: true,
+          selectionKey: sel(instance, "landmark", "rails_mid"),
+          publishedPosition: null,
+          inspector: inspector("landmark", "passed"),
+        },
+      ],
+      portGroups: [],
+      ports: [
+        port("a", input, [site("a", "", input, "m1", [-88, 5, -82, 95])]),
+        port("vdd", "vdd", [
+          site("vdd", "left", "vdd", "m1", [-70, 5, -64, 95], {
+            attachments: attachment,
+          }),
+          site("vdd", "right", "vdd", "m1", [-30, 5, -24, 95]),
+          site("vdd", "bus", "vdd", "m2", [-95, 40, -5, 46]),
+        ]),
+        port("vss", "vss", [
+          site("vss", "right", "vss", "m1", [-16, 5, -10, 95], {
+            status: "violated",
+            inspector: inspector("site", "violated"),
+          }),
+        ]),
+      ],
+      continuedRoutes: [],
+      detailIndicators: [],
+      hasWarning: false,
+      inspector: inspector("child_boundary", "satisfied_locally"),
+    };
+  };
+  data.childBoundaries = [
+    child("XL", 1, (box) => box),
+    child("XR", 2, mirrored),
+  ];
+  // XR is XL mirrored, so its sites' keys are mirrored too: its `left` lies
+  // on its right. The block's own sites forward the outer one of each child.
+  const [vddLeft, vddRight] = data.interface.ports[0].sites;
+  vddLeft.origins = [{ instance: "XL", port: "vdd", siteKey: "left" }];
+  vddRight.origins = [{ instance: "XR", port: "vdd", siteKey: "left" }];
+  return { data, viaEntity };
+}
+
+// The texts of the child site labels that the scene drew, each as
+// `<instance> <text>`, sorted.
+function childLabelTexts(view) {
+  return Array.from(
+    view.childLabelBoxes,
+    (b) => `${b.instance} ${b.text}`,
+  ).sort();
+}
+
+test("Sweeping the pointer across a placed child in Logical and Proportional hovers nothing and leaves the canvas as it is, and a click pins the site under it", async () => {
+  const { data, viaEntity } = comparatorSceneData();
+  const { window, root } = await mountFixture(1000, 600, data);
+  const api = root._layoutView;
+  const view = api.view;
+  const scroller = root.querySelector(".scroller");
+  const pointer = (type, [px, py]) =>
+    scroller.dispatchEvent(
+      new window.MouseEvent(type, { clientX: px, clientY: py, bubbles: true }),
+    );
+  const pinnedKey = () => {
+    const pinned = api.getSelection();
+    return pinned ? `${pinned.occurrencePath} ${pinned.publicKey}` : null;
+  };
+
+  for (const mode of ["logical", "prop"]) {
+    api.setMode(mode, true);
+    await tick(window);
+    // A point of the scene, given in Logical units.
+    const at = (lx, ly) =>
+      mode === "logical"
+        ? worldToCanvasPx(view, lx, ly)
+        : worldToCanvasPx(view, lx * 30, ly * 30);
+    const resting = canvasBytes(view);
+
+    // Across XL and XR at three heights: over the vertical sites and the
+    // gaps between them, along `vdd.bus`, and along `rails_mid`.
+    const [x0] = at(-98, 0);
+    const [x1] = at(98, 0);
+    for (const ly of [20, 43, 60]) {
+      const [, py] = at(0, ly);
+      for (let px = x0; px <= x1; px += 2) {
+        pointer("mousemove", [px, py]);
+        assert.equal(
+          view.hover,
+          null,
+          `${mode}: no hover at (${px}, ${py}) on the sweep at y = ${ly}`,
+        );
+      }
+    }
+    await tick(window);
+    assert.ok(
+      resting.equals(canvasBytes(view)),
+      `${mode}: the sweep leaves every pixel as it was`,
+    );
+    // The cursor still says that a click on a site does something.
+    pointer("mousemove", at(-50, 43));
+    assert.equal(view.hover, null);
+    assert.equal(view.hoverHit, true, `${mode}: a site shows a click's cursor`);
+    pointer("mousemove", at(-50, 20));
+    assert.equal(view.hoverHit, false, `${mode}: empty interior shows none`);
+
+    // A click pins the site under it, its mating metal or its line, with no
+    // hover on the way; a second click on it unpins it.
+    for (const [point, key, labels] of [
+      [at(-50, 43), "XL vdd:bus", ["XL vdd.bus"]],
+      [at(-85, 20), "XL a", ["XL a (al)"]],
+      [at(50, 43), "XR vdd:bus", ["XR vdd.bus"]],
+      [at(-50, 60), "XL rails_mid", []],
+    ]) {
+      pointer("mousemove", point);
+      pointer("click", point);
+      await tick(window);
+      assert.equal(pinnedKey(), key, `${mode}: a click pins ${key}`);
+      assert.equal(view.hover, null, `${mode}: pinning ${key} hovers nothing`);
+      assert.deepEqual(
+        childLabelTexts(view),
+        labels,
+        `${mode}: pinning ${key} labels what it pins`,
+      );
+      // The pointer moves on over the pinned site: still no hover.
+      pointer("mousemove", [point[0] + 2, point[1]]);
+      assert.equal(view.hover, null);
+      pointer("click", point);
+      await tick(window);
+      assert.equal(pinnedKey(), null, `${mode}: a second click unpins ${key}`);
+    }
+    assert.ok(
+      resting.equals(canvasBytes(view)),
+      `${mode}: unpinned, the scene is as it was at rest`,
+    );
+
+    // The explicit targets are hovered as before: the via on XL.vdd.left,
+    // which dims the scene, and the child's name in its corner.
+    pointer("mousemove", at(-67, 80));
+    await tick(window);
+    assert.deepEqual(plainObj(view.hover), {
+      kind: "entity",
+      index: viaEntity,
+    });
+    assert.equal(
+      resting.equals(canvasBytes(view)),
+      false,
+      `${mode}: hovering the via dims the scene`,
+    );
+    const name = view.hitTargets.find(
+      (ht) => ht.kind === "selection" && ht.sel.resourceKind === "instance",
+    );
+    assert.ok(name && !name.clickOnly, "the child's name is a hover target");
+    // It is hit where the name is drawn, a few letters wide, and no further
+    // over the child's sites.
+    assert.ok(
+      name.x1 - name.x0 < 40,
+      `${mode}: the name's target is the name's width: ${name.x1 - name.x0}`,
+    );
+    pointer("mousemove", [(name.x0 + name.x1) / 2, (name.y0 + name.y1) / 2]);
+    await tick(window);
+    assert.equal(view.hover?.sel?.resourceKind, "instance");
+    pointer("mousemove", at(-50, 20));
+    await tick(window);
+    assert.equal(view.hover, null);
+    assert.ok(resting.equals(canvasBytes(view)));
+  }
+  window.close();
+});
+
+test("A placed child's sites are labelled by the focus alone: none at rest in Logical and Proportional, and those that a child, a net, a port, a site or a via lights", async () => {
+  const { data, viaEntity } = comparatorSceneData();
+  const { window, root } = await mountFixture(1000, 600, data);
+  const api = root._layoutView;
+  const view = api.view;
+  const rec = recordCanvas(root);
+  const VIOLATED = "#f87171";
+  const allOf = (instance) => [
+    `${instance} a (${instance === "XL" ? "al" : "ar"})`,
+    `${instance} vdd.bus`,
+    `${instance} vdd.left`,
+    `${instance} vdd.right`,
+    `${instance} vss.right`,
+  ];
+  const siteLabel = /^(a \(a[lr]\)|vdd\.(left|right|bus)|vss\.right)$/;
+
+  for (const mode of ["logical", "prop"]) {
+    api.setMode(mode, true);
+    await tick(window);
+    rec.clear();
+    api.pin(null);
+    // At rest: each child's name in its corner, the mark on the violated
+    // site, and no site's label.
+    assert.deepEqual(childLabelTexts(view), [], `${mode}: no label at rest`);
+    const texts = rec.texts.map((t) => t.text);
+    assert.deepEqual(
+      texts.filter((t) => siteLabel.test(t)),
+      [],
+      `${mode}: no site's label is drawn at rest`,
+    );
+    assert.ok(texts.includes("XL"), `${mode}: XL's name is drawn`);
+    assert.ok(texts.includes("XR · mirrored"), `${mode}: XR's name is drawn`);
+    assert.ok(
+      rec.strokes.some((st) => st.style === VIOLATED),
+      `${mode}: the violated site keeps its mark at rest`,
+    );
+
+    // A child, pinned as a device: its sites, none of its sibling's.
+    api.pin({ kind: "device", index: 1 });
+    assert.deepEqual(childLabelTexts(view), allOf("XL"), `${mode}: device XL`);
+    // The labels stand clear of one another.
+    const boxes = view.childLabelBoxes;
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        const [a, b] = [boxes[i], boxes[j]];
+        assert.ok(
+          a.x1 <= b.x0 || b.x1 <= a.x0 || a.y1 <= b.y0 || b.y1 <= a.y0,
+          `${mode}: ${a.text} and ${b.text} do not overlap`,
+        );
+      }
+    }
+    // The child's own selection, as the Iface tab's row pins it.
+    api.select({
+      occurrencePath: "XR",
+      resourceKind: "instance",
+      publicKey: "XR",
+    });
+    assert.deepEqual(childLabelTexts(view), allOf("XR"), `${mode}: child XR`);
+    // A net: every child site on it, whether the net is a port of the
+    // block's (`vdd`, whose own sites forward two of the six) or not (`al`).
+    const netNamed = (name) => data.nets.findIndex((n) => n.name === name);
+    const onVdd = [
+      "XL vdd.bus",
+      "XL vdd.left",
+      "XL vdd.right",
+      "XR vdd.bus",
+      "XR vdd.left",
+      "XR vdd.right",
+    ];
+    api.pin({ kind: "net", index: netNamed("al") });
+    assert.deepEqual(childLabelTexts(view), ["XL a (al)"], `${mode}: net al`);
+    api.pin({ kind: "net", index: netNamed("vdd") });
+    assert.deepEqual(childLabelTexts(view), onVdd, `${mode}: net vdd`);
+    // A port of the block's: the child sites on its net.
+    api.select({ occurrencePath: "", resourceKind: "port", publicKey: "vdd" });
+    assert.deepEqual(childLabelTexts(view), onVdd, `${mode}: port vdd`);
+    // A site of the block's: the child site that it forwards.
+    api.select({
+      occurrencePath: "",
+      resourceKind: "site",
+      publicKey: "vdd:left",
+    });
+    assert.deepEqual(
+      childLabelTexts(view),
+      ["XL vdd.left"],
+      `${mode}: the block's site vdd.left`,
+    );
+    // A child's port, and one site of it.
+    api.select({
+      occurrencePath: "XL",
+      resourceKind: "port",
+      publicKey: "vdd",
+    });
+    assert.deepEqual(
+      childLabelTexts(view),
+      ["XL vdd.bus", "XL vdd.left", "XL vdd.right"],
+      `${mode}: child port XL.vdd`,
+    );
+    api.select({
+      occurrencePath: "XR",
+      resourceKind: "site",
+      publicKey: "vdd:bus",
+    });
+    assert.deepEqual(childLabelTexts(view), ["XR vdd.bus"], `${mode}: a site`);
+    // A via, hovered: the site it lands on, in the site's own colours.
+    api.select(null);
+    view.hover = { kind: "entity", index: viaEntity };
+    rec.clear();
+    api.pin(null);
+    assert.deepEqual(childLabelTexts(view), ["XL vdd.left"], `${mode}: a via`);
+    assert.deepEqual(
+      rec.texts.filter((t) => t.text === "vdd.left").map((t) => t.style),
+      ["#e2e8f0"],
+      `${mode}: the label of the site under a via is not gold`,
+    );
+    // A routing item that lands on no site labels none.
+    view.hover = { kind: "entity", index: 1 };
+    api.pin(null);
+    assert.deepEqual(childLabelTexts(view), [], `${mode}: a track`);
+    view.hover = null;
+    api.pin(null);
+    assert.deepEqual(childLabelTexts(view), [], `${mode}: at rest again`);
+  }
+
+  // The lists light what they name: a child's row in Devices shows the
+  // child's labels while the pointer is on it, and keeps them once clicked.
+  root.querySelector('.tabs button[data-tab="devices"]').click();
+  await tick(window);
+  const row = Array.from(root.querySelectorAll(".panel .row-btn")).find(
+    (b) => b.querySelector(".main-lbl")?.textContent === "XL",
+  );
+  assert.ok(row, "the Devices tab lists XL");
+  row.dispatchEvent(new window.MouseEvent("mouseenter"));
+  await tick(window);
+  assert.deepEqual(childLabelTexts(view), allOf("XL"), "Devices row hovered");
+  row.dispatchEvent(new window.MouseEvent("mouseleave"));
+  await tick(window);
+  assert.deepEqual(childLabelTexts(view), [], "Devices row left");
+  row.click();
+  await tick(window);
+  assert.deepEqual(childLabelTexts(view), allOf("XL"), "Devices row clicked");
+  window.close();
+});
+
+test("Logical <-> Proportional carries a focused child's labels through every frame", async () => {
+  const { data } = comparatorSceneData();
+  const { window, root } = await mountFixture(1000, 600, data);
+  const api = root._layoutView;
+  const view = api.view;
+  api.pin({ kind: "device", index: 1 });
+  const atLogical = childLabelTexts(view);
+  assert.equal(atLogical.length, 5);
+  const frames = manualFrames(window);
+  for (const target of ["prop", "logical"]) {
+    api.setMode(target, false);
+    assert.equal(view.animating, true);
+    frames.step(0);
+    for (const ms of [45, 135, 225, 315, 405, 440]) {
+      frames.step(ms);
+      assert.deepEqual(
+        childLabelTexts(view),
+        atLogical,
+        `XL's labels, and no other's, at ${ms} ms toward ${target}`,
+      );
+    }
+    frames.finish();
+    assert.equal(view.animating, false);
+    assert.deepEqual(childLabelTexts(view), atLogical);
+  }
+  window.close();
+});
+
+test("Interface mode keeps its sites' labels at rest and hovers the site under the pointer", async () => {
+  const { data } = comparatorSceneData();
+  data.initialMode = "interface";
+  const { window, root } = await mountFixture(1000, 600, data);
+  const api = root._layoutView;
+  const view = api.view;
+  const rec = recordCanvas(root);
+  api.pin(null);
+  assert.equal(view.mode, "interface");
+  const texts = rec.texts.map((t) => t.text);
+  for (const label of ["vdd.left", "vdd.right", "a"]) {
+    assert.ok(texts.includes(label), `Interface labels ${label} at rest`);
+  }
+  assert.ok(
+    view.hitTargets.length > 0 && view.hitTargets.every((ht) => !ht.clickOnly),
+    "every target of Interface's is a hover target",
+  );
+  const scroller = root.querySelector(".scroller");
+  const point = worldToCanvasPx(view, -1000, 2600);
+  const [px, py] = point;
+  scroller.dispatchEvent(
+    new window.MouseEvent("mousemove", {
+      clientX: px,
+      clientY: py,
+      bubbles: true,
+    }),
+  );
+  await tick(window);
+  assert.equal(view.hover?.sel?.publicKey, "vdd:left");
+  scroller.dispatchEvent(
+    new window.MouseEvent("click", { clientX: px, clientY: py, bubbles: true }),
+  );
+  await tick(window);
+  assert.deepEqual(plainObj(api.getSelection()), {
+    occurrencePath: "",
+    resourceKind: "site",
+    publicKey: "vdd:left",
+  });
+  window.close();
+});
+
+test("A comparator's Logical and Proportional views draw one horizontal vdd.bus bar in each child, where its site stands", async () => {
+  // The bars along a column of the canvas inside a child: the runs of rows,
+  // at least four pixels tall, whose pixel is not the child's empty
+  // interior's. A landmark's dashed line is thinner.
+  const barsIn = (view, mode, lx) => {
+    const at = (x, y) =>
+      mode === "logical"
+        ? worldToCanvasPx(view, x, y)
+        : worldToCanvasPx(view, x * 30, y * 30);
+    const [px, top] = at(lx, 93);
+    const [, bottom] = at(lx, 7);
+    const empty = readCanvasPixel(view, ...at(lx, 20));
+    const runs = [];
+    let start = null;
+    for (let py = top; py <= bottom + 1; py++) {
+      const pixel = py <= bottom ? readCanvasPixel(view, px, py) : empty;
+      const drawn = pixel.some((v, i) => v !== empty[i]);
+      if (drawn && start === null) start = py;
+      if (!drawn && start !== null) {
+        if (py - start >= 4) runs.push([start, py - 1]);
+        start = null;
+      }
+    }
+    return { runs, at };
+  };
+  const check = async (data, expected, what) => {
+    const { window, root } = await mountFixture(1000, 600, data);
+    const api = root._layoutView;
+    const view = api.view;
+    for (const mode of ["logical", "prop"]) {
+      api.setMode(mode, true);
+      await tick(window);
+      // A column between XL's `vdd.left` and `vdd.right`, and XR's.
+      for (const lx of [-50, 50]) {
+        const { runs, at } = barsIn(view, mode, lx);
+        assert.equal(
+          runs.length,
+          expected[mode],
+          `${what}, ${mode}, x = ${lx}: bars at rows ${JSON.stringify(runs)}`,
+        );
+        // The first bar from the bottom is the site's own.
+        const [, busTop] = at(lx, 46);
+        const [, busBottom] = at(lx, 40);
+        const [y0, y1] = runs.at(-1);
+        assert.ok(
+          Math.abs(y0 - busTop) <= 2 && Math.abs(y1 - busBottom) <= 2,
+          `${what}, ${mode}, x = ${lx}: the bar [${y0}, ${y1}] is the site's [${busTop}, ${busBottom}]`,
+        );
+      }
+    }
+    window.close();
+  };
+
+  const { data } = comparatorSceneData();
+  await check(data, { logical: 1, prop: 1 }, "each site once");
+
+  // The scene as it was given before: each bus a second time as a row
+  // contact's pad of no device, which Logical placed above the site and past
+  // the child's inner edge, and Proportional on the site itself.
+  const { data: ghosted } = comparatorSceneData();
+  const flat = ([x0, y0, x1, y1]) => [x0, y0, x1, y0, x1, y1, x0, y1];
+  for (const [lGhost, pBus] of [
+    [
+      [-95, 70, 1, 76],
+      [-2850, 1200, -150, 1380],
+    ],
+    [
+      [-1, 70, 95, 76],
+      [150, 1200, 2850, 1380],
+    ],
+  ]) {
+    ghosted.morph.push([2, ...lGhost, ...pBus, 1, null, null]);
+    ghosted.lPolys.push([2, [flat(lGhost)], 1, null, null]);
+    ghosted.pPolys.push([2, [flat(pBus)], 1, null, null]);
+  }
+  await check(ghosted, { logical: 2, prop: 1 }, "with a row contact's pad");
 });
