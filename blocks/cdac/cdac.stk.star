@@ -264,7 +264,7 @@ def _column(net, stops, layer, width = None):
 
     It runs from the cell's bottom edge to its top through `stops`, from the
     bottom up, `width` wide, or a via's pad where it is None. Gives its top
-    piece, which it exports.
+    piece.
     """
     points = [boundary(net + "_column.bottom", layer = layer, side = "bottom")] + stops
     points.append(boundary(net + "_column.top", layer = layer, side = "top"))
@@ -278,11 +278,14 @@ def _column(net, stops, layer, width = None):
             direction = "up",
             min_width = width or _column_width(layer),
         )
-    export(net, piece, run = True)
     return piece
 
 def layout():
-    """The rows of units, their channels, the columns and the tie's run to vss."""
+    """The rows of units, their channels, the columns and the tie's run to vss.
+
+    Returns:
+      The authored physical interface of the capacitor array.
+    """
     bottom_plates = [port.name for port in port_group("bottom_plates")]
     grid = _common_centroid(p().bits)
     rows = [r for r in reversed(range(len(grid)))]
@@ -347,13 +350,29 @@ def layout():
     # The bottom plates' columns right of the rows, in the order of their
     # nets, each through its drops from the bottom up, then vss's on m2,
     # which the tie's rail runs on to.
-    columns = [
-        _column(net, list(reversed(track_drops[net])), column)
+    plate_columns = {
+        net: _column(net, list(reversed(track_drops[net])), column)
         for net in sorted(track_drops)
-    ]
-    rail_end = terminal("tie.end", source = "tie.rail")
+    }
+    columns = [plate_columns[net] for net in sorted(track_drops)]
+    rail_end = terminal("tie.end", source = "tie.rail", continues = True)
     tie_drop = via("vss.tie", bottom = "m1", top = ground)
-    segment("vss.rail", rail_end, tie_drop, layer = "m1", direction = "right", continues = True)
-    columns.append(_column("vss", [tie_drop] + shield_drops, ground, p().vss_width))
+    segment("vss.rail", rail_end, tie_drop, layer = "m1", direction = "right")
+    vss_column = _column("vss", [tie_drop] + shield_drops, ground, p().vss_width)
+    columns.append(vss_column)
     for row in names:
         left_of(name = "columns." + row, *([bound(row)] + columns))
+
+    return interface(
+        ports = [
+            port("top", run(top_column)),
+        ] + [
+            port(net, run(plate_columns[net]))
+            for net in bottom_plates
+        ] + [
+            port("vss", run(vss_column)),
+        ],
+        guarantees = [
+            reaches("top", to = "top"),
+        ],
+    )

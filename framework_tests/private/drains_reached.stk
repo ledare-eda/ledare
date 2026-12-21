@@ -14,15 +14,29 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("ga", ga_pin),
+            port("gb", gb_pin),
+            port("out", out_pin),
+            port("vss", vss_pin),
+        ],
+        guarantees = [
+            reaches("ga", to = "top"),
+            reaches("gb", to = "top"),
+            reaches("out", to = "top"),
+            reaches("vss", to = ["top", "bottom"]),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                ga_pin := column("ga", to = "top", pin = True),
-                gb_pin := column("gb", to = "top", pin = True),
+                ga_pin := column("ga", to = "top"),
+                gb_pin := column("gb", to = "top"),
                 left_end(top, upper, lower, ground),
-                out_pin := column("out", to = "top", pin = True),
+                out_pin := column("out", to = "top"),
                 right_end(top, upper, lower, ground),
-                vss_pin := column("vss", to = ["top", "bottom"], pin = True),
+                vss_pin := column("vss", to = ["top", "bottom"]),
             ],
             rows = [
                 top := rail("vss", vss_pin, to = ["left", "right"]),
