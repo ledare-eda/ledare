@@ -2992,11 +2992,13 @@ fn collect_exported_conductors(
                     Some(authored_access_leaf::Kind::PinNode(node_name))
                         if !node_name.is_empty() =>
                     {
-                        exported_sources.insert(node_name.clone());
                         let src = ctx.pin_source_of(node_name);
-                        if !src.is_empty() {
-                            exported_sources.insert(src.to_string());
-                        }
+                        let resolved = if src.is_empty() {
+                            node_name.as_str()
+                        } else {
+                            src
+                        };
+                        exported_sources.insert(resolved.to_string());
                     }
                     Some(
                         authored_access_leaf::Kind::ChildSite(_)

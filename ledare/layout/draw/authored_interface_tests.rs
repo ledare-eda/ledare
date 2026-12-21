@@ -4153,4 +4153,51 @@ fn checked_abutment_policy_excludes_continuations_of_forwarded_and_exported_sour
             .contains(&Rect::new(400, 200, 1600, 500)),
         "unexported tap-rail continuation must recover its in-span tap rail body"
     );
+
+    // An exported PinNode whose terminal *name* collides with an unrelated
+    // unexported rail's source (`"vss.rail"`), while its own `Pin.source` is
+    // `"body.X1.vdd"`, must suppress ONLY `"body.X1.vdd"` and leave
+    // `"vss.rail"`'s unexported continuation exempted.
+    let mut graph_alias = graph.clone();
+    graph_alias.nodes.push(Node {
+        kind: Some(node::Kind::Pin(Box::new(Pin {
+            name: "vss.rail".into(),
+            source: "body.X1.vdd".into(),
+            continues: false,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    let authored_pin_node = AuthoredInterface {
+        explicit_interface: true,
+        ports: vec![AuthoredPort {
+            name: "vdd".into(),
+            sites: vec![AuthoredSite {
+                leaves: vec![AuthoredAccessLeaf {
+                    label: "terminal(\"vss.rail\")".into(),
+                    kind: Some(authored_access_leaf::Kind::PinNode("vss.rail".into())),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let policy_alias =
+        checked_abutment_policy_inner(&authored_pin_node, &graph_alias, &drawn, &rows, outline);
+    let left_ends_alias = policy_alias
+        .sides
+        .iter()
+        .find(|(s, _)| *s == Side::Left)
+        .map(|(_, ends)| ends.as_slice())
+        .unwrap_or(&[]);
+    assert_eq!(
+        left_ends_alias.len(),
+        1,
+        "exporting a PinNode named `vss.rail` with source `body.X1.vdd` must suppress only \
+         `body.X1.vdd`, leaving unrelated unexported `vss.rail` continuation exempted: \
+         {left_ends_alias:?}"
+    );
+    assert_eq!(left_ends_alias[0].net, "vss");
 }
