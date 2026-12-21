@@ -289,7 +289,7 @@ function mount(root) {
     focus: (spec, options) => applyFocus(view, spec, options),
     configure: (options) => applyHostOptions(view, options),
     panBounds: () => panBounds(view),
-    hitTest: (px, py) => hitTest(view, px, py),
+    hitTest: (px, py, options) => hitTest(view, px, py, null, options),
     zoom: (factor, px, py) => {
       if (view.destroyed) return false;
       const ok = zoom(view, factor, px, py);
@@ -429,7 +429,8 @@ function mount(root) {
     const box = view.canvas.getBoundingClientRect();
     const px = (clientX - box.left) * view.ratio;
     const py = (clientY - box.top) * view.ratio;
-    // What a click pins is what the pointer shows hovered.
+    // What a click pins is what the pointer shows hovered, and where it
+    // shows nothing, the click-only target under it.
     const hit = hitTest(view, px, py, view.hover);
     const wasSet = view.pinned?.kind === "set";
     if (hit && sameFocus(view.pinned, hit)) {
@@ -581,8 +582,9 @@ function mount(root) {
       return;
     }
     const [px, py] = devicePoint(view, event);
-    const hit = hitTest(view, px, py, view.hover);
-    view.hoverHit = hit !== null;
+    const hit = hitTest(view, px, py, view.hover, { hover: true });
+    // The cursor says what a click would pin, a click-only target too.
+    view.hoverHit = hit !== null || hitTest(view, px, py, view.hover) !== null;
     syncControls(view);
     const same =
       (hit === null && view.hover === null) ||

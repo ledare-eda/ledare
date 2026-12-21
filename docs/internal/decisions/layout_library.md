@@ -5348,11 +5348,12 @@ in nanometres alone: they are carried by the map that takes the site's physical
 bounds onto its box as it stands between the Logical box and those bounds. What
 one end alone draws (Logical's square at an attachment, its `detail` badge;
 Proportional's pads and its box around a detail) fades into the other's. A
-site's label is anchored where its anchor stands, at an offset between the ones
-it is placed at, clear of its neighbours, at the morph's two ends; the two
-placements are laid out once for a morph, through a context that measures and
-draws nothing. A selection's outlines and a host focus's markers, given in one
-frame alone and tied to no site, are drawn at that frame's end only. *Rejected:*
+site's label, which the focus that lights the site shows, is anchored where its
+anchor stands, at an offset between the ones it is placed at, clear of its
+neighbours, at the morph's two ends; the two placements are laid out once for a
+morph, under the morph's focus, through a context that measures and draws
+nothing. A selection's outlines and a host focus's markers, given in one frame
+alone and tied to no site, are drawn at that frame's end only. *Rejected:*
 choosing an end's coordinates by which end the morph is nearer (halfway there
 the physical polygons were drawn at twice their size, and the labels gathered at
 the Logical anchors' place under a nearly physical camera, then jumped); placing
@@ -5360,18 +5361,63 @@ the labels anew in every frame (they hop a row as neighbours pass).
 
 **The pointer's target in the layout view is chosen in an order that does not
 depend on what the scene drew last, and the hovered target holds a little beyond
-its edge.** Of the targets under the pointer the one hit has the higher priority
-(a marker over the site it sits on, a site over a line through it), then is the
-nearer, then is a marker on its own site's metal under the pointer (a mating
-seam is the attachment of both sites that meet at it, and has a target for
-each), then is the smaller site, then the site on the later layer, then the one
-already hovered, then has the earlier key. The hovered target is hit three CSS
-pixels beyond its edge. A click pins what the pointer shows hovered (the user,
-2026-12-21: the hover over a seam, and over sites that cross on two layers,
-changed at every pixel). *Rejected:* the first target in the scene's list among
+its edge.** Of the targets under the pointer the one hit is one that the pointer
+hovers before one that a click alone reaches ("In Logical and Proportional the
+pointer hovers nothing of what a placed child draws across the diagram ...",
+below), then has the higher priority (a marker over the site it sits on, a site
+over a line through it), then is the nearer, then is a marker on its own site's
+metal under the pointer (a mating seam is the attachment of both sites that meet
+at it, and has a target for each), then is the smaller site, then the site on
+the later layer, then the one already hovered, then has the earlier key. The
+hovered target is hit three CSS pixels beyond its edge. A click pins what the
+pointer shows hovered (the user, 2026-12-21: the hover over a seam, and over
+sites that cross on two layers, changed at every pixel), and a click-only target
+where it shows nothing. *Rejected:* the first target in the scene's list among
 equals (the focused site is drawn last, so the hover changed the order that
 chose it); holding the hovered target against any other of its priority (a small
 site inside a large one could not be reached).
+
+**In Logical and Proportional the pointer hovers nothing of what a placed child
+draws across the diagram, which a click pins, and a child's sites are named by
+the focus alone.** A hover dims the whole scene about what it lights. A child's
+sites, their mating ends and seams, its landmarks' lines, its abutting edges and
+its continued routes cover most of the child, so a pointer on its way across one
+changed the hover at every site and line, and the canvas dimmed and cleared with
+it (the user, 2026-12-21). The same holds for the block's own rows, columns and
+tracks, which are hovered at their headers and not across the diagram. Those
+targets of a child are marked `clickOnly` (js/draw_children.mjs): `hitTest`
+passes them over for the pointer's hover and hits them for a click
+(js/draw_scene.mjs). A click pins what the pointer hovers at its place, and
+where the pointer hovers nothing, the click-only target under it; over one the
+cursor is the hand that a hover target shows. The child's name in its corner,
+its `line_at` ticks and its `detail` badges are small marks that the pointer
+reaches on purpose, and are hovered as the block's vias, free ends and edge pins
+are. The name is hit where it is drawn, and a child too small to draw it keeps
+its corner for a click.
+
+At rest no site of a child is labelled: the child shows its name in its corner,
+and a violated site that nothing feeds keeps its mark. A comparator's two
+buffers held seven boxed labels each, over the sites and the wires that land on
+them. A site is labelled where the focus lights it: the sites of a child, a
+child's port or a site that is hovered in a list or pinned; every child site on
+a net, or on the net of a port of the block's, whether the port forwards the
+site or reaches it by the block's wires (a comparator's `vdd` is the block's own
+column, and forwards no site); and the site that a hovered via lands on, which
+holds an attachment of the via's net at the via's place. A site, or a child's
+port, names its own sites alone, though its net is lit with it. The labels are
+placed clear of one another and of the attachments, as before. A site under a
+hovered via keeps its own colours and its label the plain one, as the via's
+focus is white and the site is not the focus ("The layout view marks what is
+focused in one colour ...", above). A switch between Logical and Proportional
+lays the labels out under its focus, so none appears on the way without one.
+Interface mode is unchanged: its scene is the block's own boundary, drawn to be
+read, with every site labelled and hovered under the pointer. *Rejected:* a
+hover on a child's site that lights the site without dimming the scene (a focus
+reads alike wherever it comes from, and the lists dim the scene for the same
+site); a delay before the hover (the sweep is slower than any delay that still
+feels direct); the labels dimmed at rest (they covered the metal that they
+name); the labels of every site of a child whose one site is focused (the others
+crowd the one asked for).
 
 **A focus dims the layout view's scene only where the scene lights something for
 it, and an item chosen in a mode that does not show it is shown in the nearest
