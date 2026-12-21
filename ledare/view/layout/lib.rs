@@ -497,6 +497,7 @@ pub fn render_all(
                 &scene::InterfaceBuildOptions {
                     interface: physical_interface.as_ref(),
                     drawing_bindings: drawing_bindings.as_ref(),
+                    authored_interface: None,
                     report: interface_report.as_ref(),
                     occurrence_path: raw.private_subcell.unwrap_or(""),
                     is_private_subcell: raw.private_subcell.is_some(),

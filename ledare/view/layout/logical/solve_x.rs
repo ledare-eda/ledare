@@ -960,7 +960,7 @@ pub(super) fn assign_nodes_and_contacts(
         let cr = x_of(&format!("child.{}:R", ch.instance));
         let ly0 = y_in_row(&ch.row, ch.outline_nm[1] as f64);
         let ly1 = y_in_row(&ch.row, ch.outline_nm[3] as f64);
-        let l_outline = [cl.min(cr), ly0.min(ly1), cl.max(cr), ly0.max(ly1)];
+        let mut l_outline = [cl.min(cr), ly0.min(ly1), cl.max(cr), ly0.max(ly1)];
 
         let mut feature_l_box: BTreeMap<String, [f64; 4]> = BTreeMap::new();
         let mut v_landmark_lx: BTreeMap<String, f64> = BTreeMap::new();
@@ -968,18 +968,7 @@ pub(super) fn assign_nodes_and_contacts(
         let mut site_features: Vec<(&super::ChildFeatureInput, [f64; 4])> = Vec::new();
 
         for f in &ch.features {
-            if f.is_vertical_landmark {
-                let key = format!("child.{}:lm:{}", ch.instance, f.landmark);
-                let lx = x_of(&key);
-                v_landmark_lx.insert(f.landmark.clone(), lx);
-                feature_l_box.insert(f.id.clone(), [lx, l_outline[1], lx, l_outline[3]]);
-                continue;
-            }
-            if f.is_horizontal_landmark {
-                let py = f.landmark_qnm.unwrap_or(0) as f64 / 4.0;
-                let ly = y_in_row(&ch.row, py);
-                h_landmark_ly.insert(f.landmark.clone(), ly);
-                feature_l_box.insert(f.id.clone(), [l_outline[0], ly, l_outline[2], ly]);
+            if f.is_vertical_landmark || f.is_horizontal_landmark {
                 continue;
             }
 
@@ -988,6 +977,10 @@ pub(super) fn assign_nodes_and_contacts(
             // pin is never independently rescaled away from its attached wire.
             let mut fy0 = y_in_row(&ch.row, f.rect_nm[1] as f64);
             let mut fy1 = y_in_row(&ch.row, f.rect_nm[3] as f64);
+            if f.spans_y {
+                fy0 = fy0.min(l_outline[1]);
+                fy1 = fy1.max(l_outline[3]);
+            }
             let mut attached_node_ys: Vec<f64> = Vec::new();
             let mut attached_node_xs: Vec<f64> = Vec::new();
             for cname in &f.attached_contacts {
@@ -1018,12 +1011,8 @@ pub(super) fn assign_nodes_and_contacts(
                 fy0 = mid - 2.5;
                 fy1 = mid + 2.5;
             }
-            if f.spans_y {
-                fy0 = l_outline[1];
-                fy1 = l_outline[3];
-            }
 
-            let (fx0, fx1) = if f.spans_x {
+            let (mut fx0, mut fx1) = if f.spans_x {
                 (l_outline[0], l_outline[2])
             } else if !attached_node_xs.is_empty() {
                 let min_nx = attached_node_xs
@@ -1034,7 +1023,24 @@ pub(super) fn assign_nodes_and_contacts(
                     .iter()
                     .copied()
                     .fold(f64::NEG_INFINITY, f64::max);
-                (min_nx - 3.5, max_nx + 3.5)
+                let mut x0 = min_nx - 3.5;
+                let mut x1 = max_nx + 3.5;
+                if min_nx >= l_outline[0] && x0 < l_outline[0] {
+                    x0 = l_outline[0];
+                }
+                if max_nx <= l_outline[2] && x1 > l_outline[2] {
+                    x1 = l_outline[2];
+                }
+                if x1 - x0 < 5.0 {
+                    let mid = (min_nx + max_nx) * 0.5;
+                    x0 = (mid - 2.5).max(l_outline[0]);
+                    x1 = (x0 + 5.0).min(l_outline[2]);
+                    if x1 - x0 < 5.0 {
+                        x0 = min_nx - 2.5;
+                        x1 = max_nx + 2.5;
+                    }
+                }
+                (x0, x1)
             } else if let Some(pks) = x
                 .child_feature_keys
                 .get(&(ch.instance.clone(), f.id.clone()))
@@ -1062,9 +1068,55 @@ pub(super) fn assign_nodes_and_contacts(
                     (mid - 3.0, mid + 3.0)
                 }
             };
+            if f.spans_x && !attached_node_xs.is_empty() {
+                let min_nx = attached_node_xs
+                    .iter()
+                    .copied()
+                    .fold(f64::INFINITY, f64::min);
+                let max_nx = attached_node_xs
+                    .iter()
+                    .copied()
+                    .fold(f64::NEG_INFINITY, f64::max);
+                fx0 = fx0.min(min_nx - 3.5);
+                fx1 = fx1.max(max_nx + 3.5);
+            }
             let lbox = [fx0.min(fx1), fy0.min(fy1), fx0.max(fx1), fy0.max(fy1)];
             feature_l_box.insert(f.id.clone(), lbox);
             site_features.push((f, lbox));
+        }
+
+        // Expand logical child outline to enclose every site box (so attachment-
+        // extended sites stay inside their child outline), then re-sync full-span
+        // through-sites and landmarks to the finalized outline.
+        for (_, lbox) in &site_features {
+            l_outline[0] = l_outline[0].min(lbox[0]);
+            l_outline[1] = l_outline[1].min(lbox[1]);
+            l_outline[2] = l_outline[2].max(lbox[2]);
+            l_outline[3] = l_outline[3].max(lbox[3]);
+        }
+        for (f, lbox) in &mut site_features {
+            if f.spans_x {
+                lbox[0] = lbox[0].min(l_outline[0]);
+                lbox[2] = lbox[2].max(l_outline[2]);
+            }
+            if f.spans_y {
+                lbox[1] = lbox[1].min(l_outline[1]);
+                lbox[3] = lbox[3].max(l_outline[3]);
+            }
+            feature_l_box.insert(f.id.clone(), *lbox);
+        }
+        for f in &ch.features {
+            if f.is_vertical_landmark {
+                let key = format!("child.{}:lm:{}", ch.instance, f.landmark);
+                let lx = x_of(&key);
+                v_landmark_lx.insert(f.landmark.clone(), lx);
+                feature_l_box.insert(f.id.clone(), [lx, l_outline[1], lx, l_outline[3]]);
+            } else if f.is_horizontal_landmark {
+                let py = f.landmark_qnm.unwrap_or(0) as f64 / 4.0;
+                let ly = y_in_row(&ch.row, py);
+                h_landmark_ly.insert(f.landmark.clone(), ly);
+                feature_l_box.insert(f.id.clone(), [l_outline[0], ly, l_outline[2], ly]);
+            }
         }
 
         // Check whether Logical projection preserved all geometric relations:
@@ -1143,6 +1195,31 @@ pub(super) fn assign_nodes_and_contacts(
                 });
             }
         }
+        for (a, b, reason) in &y.child_promised_pairs {
+            if !a.starts_with(&child_prefix) && !b.starts_with(&child_prefix) {
+                continue;
+            }
+            let ya = y.promised_y_key_map.get(a).map(|(r, py)| y_in_row(r, *py));
+            let yb = y.promised_y_key_map.get(b).map(|(r, py)| y_in_row(r, *py));
+            if let (Some(va), Some(vb)) = (ya, yb)
+                && (va - vb).abs() > 0.5
+            {
+                unpreserved_relations.push(UnpreservedRelation {
+                    kind: "collinearity_not_preserved".to_owned(),
+                    label: format!(
+                        "Promised horizontal alignment ({reason}) could not be kept collinear in Logical projection; inspect at physical scale."
+                    ),
+                    p_box: [
+                        ch.outline_nm[0] as f64,
+                        ch.outline_nm[1] as f64,
+                        ch.outline_nm[2] as f64,
+                        ch.outline_nm[3] as f64,
+                    ],
+                    l_anchor: [(l_outline[0] + l_outline[2]) * 0.5, (va + vb) * 0.5],
+                    feature_ids: vec![a.clone(), b.clone()],
+                });
+            }
+        }
         if x.conflicts.iter().any(|c| c.contains(&ch.instance)) {
             unpreserved_relations.push(UnpreservedRelation {
                 kind: "order_conflict".to_owned(),
@@ -1164,6 +1241,15 @@ pub(super) fn assign_nodes_and_contacts(
             });
         }
 
+        let mut promised_coincident_landmarks = x
+            .child_promised_landmarks
+            .get(&ch.instance)
+            .cloned()
+            .unwrap_or_default();
+        if let Some(h_lms) = y.child_promised_landmarks.get(&ch.instance) {
+            promised_coincident_landmarks.extend(h_lms.iter().cloned());
+        }
+
         out.children.insert(
             ch.instance.clone(),
             LogicalChildLayout {
@@ -1173,11 +1259,7 @@ pub(super) fn assign_nodes_and_contacts(
                 feature_l_box,
                 v_landmark_lx,
                 h_landmark_ly,
-                promised_coincident_landmarks: x
-                    .child_promised_landmarks
-                    .get(&ch.instance)
-                    .cloned()
-                    .unwrap_or_default(),
+                promised_coincident_landmarks,
                 unpreserved_relations,
             },
         );

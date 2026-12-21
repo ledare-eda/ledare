@@ -407,6 +407,7 @@ pub fn build(inputs: &Inputs<'_>) -> Result<Scene, String> {
             &interface::InterfaceBuildOptions {
                 interface: inputs.physical_interface,
                 drawing_bindings: inputs.drawing_bindings,
+                authored_interface: inputs.expanded.authored_interface.as_option(),
                 report: inputs.interface_report,
                 occurrence_path: inputs.private_subcell.unwrap_or(""),
                 is_private_subcell: inputs.private_subcell.is_some(),
@@ -596,6 +597,7 @@ pub fn build_interface_only_scene(inputs: &InterfaceOnlyInputs<'_>) -> Result<Sc
     let iface_scene = interface::build_interface_scene(&interface::InterfaceBuildOptions {
         interface: inputs.physical_interface,
         drawing_bindings: inputs.drawing_bindings,
+        authored_interface: None,
         report: inputs.interface_report,
         occurrence_path: inputs.private_subcell.unwrap_or(""),
         is_private_subcell: inputs.private_subcell.is_some(),
@@ -608,6 +610,30 @@ pub fn build_interface_only_scene(inputs: &InterfaceOnlyInputs<'_>) -> Result<Sc
         for s in &p.sites {
             if !s.layer.is_empty() {
                 used_layers.insert(s.layer.clone());
+            }
+            if let Some(d) = &s.designated
+                && !d.layer.is_empty()
+            {
+                used_layers.insert(d.layer.clone());
+            }
+            for att in &s.attachments {
+                if !att.layer.is_empty() {
+                    used_layers.insert(att.layer.clone());
+                }
+            }
+        }
+        for row in &p.policy_rows {
+            for att in &row.attachments {
+                if !att.layer.is_empty() {
+                    used_layers.insert(att.layer.clone());
+                }
+            }
+        }
+    }
+    for chk in &iface_scene.internal_checks {
+        for att in &chk.attachments {
+            if !att.layer.is_empty() {
+                used_layers.insert(att.layer.clone());
             }
         }
     }

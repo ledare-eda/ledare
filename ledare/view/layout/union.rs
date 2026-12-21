@@ -121,9 +121,11 @@ pub fn union_rects(rects: &[RectI64]) -> Vec<Loop> {
         }
     }
 
-    // Trace all directed cycles cleanly. At a 4-way corner-touching vertex
-    // (out-degree 2), choose the right-turn (smallest CCW angle / stay inside
-    // own component) so loops never self-intersect.
+    // Trace all directed cycles cleanly. At a 4-way corner-touching or
+    // pinch-corner vertex (out-degree 2), choose the right turn (minimum-turn
+    // rule for CCW outer / CW hole boundaries) and split any revisited stack
+    // vertex into its own simple loop so outer rings, holes, and corner-touching
+    // components never merge into self-touching figure-eight rings.
     let mut loops: Vec<Loop> = Vec::new();
     let starts: Vec<(i64, i64)> = adj.keys().copied().collect();
     for start in starts {
@@ -138,10 +140,29 @@ pub fn union_rects(rects: &[RectI64]) -> Vec<Loop> {
             let Some(mut curr) = next_opt else {
                 break;
             };
+            let mut stack: Vec<(i64, i64)> = vec![start];
+            let mut in_stack: BTreeMap<(i64, i64), usize> = BTreeMap::new();
+            in_stack.insert(start, 0);
             let mut prev_pt = start;
-            let mut ring: Loop = vec![start];
-            while curr != start {
-                ring.push(curr);
+            loop {
+                if let Some(&idx) = in_stack.get(&curr) {
+                    let mut ring: Loop = stack[idx..].to_vec();
+                    for &pt in &stack[(idx + 1)..] {
+                        in_stack.remove(&pt);
+                    }
+                    stack.truncate(idx + 1);
+                    simplify_loop(&mut ring);
+                    if ring.len() >= 4 {
+                        loops.push(ring);
+                    }
+                    if idx == 0 {
+                        break;
+                    }
+                    prev_pt = stack[idx - 1];
+                } else {
+                    in_stack.insert(curr, stack.len());
+                    stack.push(curr);
+                }
                 let in_dx = (curr.0 - prev_pt.0).signum();
                 let in_dy = (curr.1 - prev_pt.1).signum();
                 let Some(candidates) = adj.get_mut(&curr) else {
@@ -154,10 +175,6 @@ pub fn union_rects(rects: &[RectI64]) -> Vec<Loop> {
                 let next = candidates.remove(pick);
                 prev_pt = curr;
                 curr = next;
-            }
-            simplify_loop(&mut ring);
-            if ring.len() >= 4 {
-                loops.push(ring);
             }
         }
     }
@@ -243,24 +260,25 @@ fn difference(a: &[(i64, i64)], b: &[(i64, i64)]) -> Vec<(i64, i64)> {
 }
 
 /// Picks the outgoing edge at `curr` given incoming unit axis direction
-/// `(in_dx, in_dy)`. Outer boundaries are CCW (interior on the left), so
-/// preferring a left turn at 4-way corner-touching vertices keeps each
-/// square as its own simple loop rather than merging into a figure-eight.
+/// `(in_dx, in_dy)`. Outer boundaries are CCW (interior on the left) and holes
+/// are CW, so preferring a right turn (minimum turn) at 4-way pinch-corner
+/// vertices separates outer and hole loops cleanly, while stack-splitting
+/// guarantees corner-touching components stay simple as well.
 fn pick_turn(curr: (i64, i64), in_dir: (i64, i64), candidates: &[(i64, i64)]) -> usize {
     if candidates.len() == 1 {
         return 0;
     }
-    // Left turn of (dx, dy) in Y-up is (-dy, dx); straight is (dx, dy);
-    // right turn is (dy, -dx).
-    let left = (-in_dir.1, in_dir.0);
+    // Right turn of (dx, dy) in Y-up is (dy, -dx); straight is (dx, dy);
+    // left turn is (-dy, dx).
     let right = (in_dir.1, -in_dir.0);
+    let left = (-in_dir.1, in_dir.0);
     let score = |pt: (i64, i64)| -> u8 {
         let dir = ((pt.0 - curr.0).signum(), (pt.1 - curr.1).signum());
-        if dir == left {
+        if dir == right {
             0
         } else if dir == in_dir {
             1
-        } else if dir == right {
+        } else if dir == left {
             2
         } else {
             3
@@ -358,6 +376,62 @@ mod tests {
         let mut areas: Vec<i64> = frame.iter().map(signed_area).collect();
         areas.sort_unstable();
         assert_eq!(areas, vec![-100, 900]);
+    }
+
+    #[test]
+    fn union_separates_pinch_corner_outer_and_hole_loops() {
+        // Pinch corner at (20, 20): outer boundary and bounded hole [10,10,20,20]
+        // meet at one 4-way vertex. Right-turn preference emits two simple loops
+        // (outer CCW area +800, hole CW area -100) with no repeated vertices.
+        let loops = union_rects(&[
+            [0, 0, 10, 30],
+            [10, 0, 20, 10],
+            [10, 20, 20, 30],
+            [20, 0, 30, 20],
+        ]);
+        assert_eq!(
+            loops.len(),
+            2,
+            "expected separate outer and hole loops: {loops:?}"
+        );
+        let mut areas: Vec<i64> = loops.iter().map(signed_area).collect();
+        areas.sort_unstable();
+        assert_eq!(areas, vec![-100, 800]);
+        for ring in &loops {
+            let unique: std::collections::BTreeSet<(i64, i64)> = ring.iter().copied().collect();
+            assert_eq!(
+                unique.len(),
+                ring.len(),
+                "loop must not revisit pinch vertex: {ring:?}"
+            );
+        }
+
+        // Two interior holes touching diagonally at (20, 20) inside [0,0,40,40]
+        // also emit three simple loops (one CCW outer +1600 and two CW holes -100).
+        let dual_holes = union_rects(&[
+            [0, 0, 40, 10],
+            [0, 30, 40, 40],
+            [0, 10, 10, 30],
+            [30, 10, 40, 30],
+            [20, 10, 30, 20],
+            [10, 20, 20, 30],
+        ]);
+        assert_eq!(
+            dual_holes.len(),
+            3,
+            "expected outer + 2 hole loops: {dual_holes:?}"
+        );
+        let mut dual_areas: Vec<i64> = dual_holes.iter().map(signed_area).collect();
+        dual_areas.sort_unstable();
+        assert_eq!(dual_areas, vec![-100, -100, 1600]);
+        for ring in &dual_holes {
+            let unique: std::collections::BTreeSet<(i64, i64)> = ring.iter().copied().collect();
+            assert_eq!(
+                unique.len(),
+                ring.len(),
+                "dual-hole loop must not revisit pinch vertex: {ring:?}"
+            );
+        }
     }
 
     #[test]

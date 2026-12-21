@@ -260,6 +260,37 @@ export function decode(raw) {
   for (const item of lMerged) usedLayers.add(item.layer);
   for (const item of pMerged) usedLayers.add(item.layer);
   for (const item of morph) usedLayers.add(item.layer);
+  const markLayerName = (name) => {
+    if (!name) return;
+    const indices = layerIndices[name];
+    if (Array.isArray(indices) && indices.length > 0) {
+      for (const idx of indices) usedLayers.add(idx);
+      return;
+    }
+    for (let i = 0; i < layers.length; i++) {
+      if (layers[i].name === name) usedLayers.add(i);
+    }
+  };
+  const markInterfaceLayers = (iface) => {
+    if (!iface || typeof iface !== "object") return;
+    for (const port of iface.ports || []) {
+      for (const site of port.sites || []) {
+        markLayerName(site.layer);
+        if (site.designated) markLayerName(site.designated.layer);
+        for (const att of site.attachments || []) markLayerName(att.layer);
+      }
+      for (const row of port.policyRows || []) {
+        for (const att of row.attachments || []) markLayerName(att.layer);
+      }
+    }
+    for (const lm of iface.landmarks || []) markLayerName(lm.layer);
+    for (const chk of iface.internalChecks || []) {
+      for (const att of chk.attachments || []) markLayerName(att.layer);
+    }
+    for (const cr of iface.continuedRoutes || []) markLayerName(cr.layer);
+  };
+  markInterfaceLayers(raw.interface);
+  for (const cb of raw.childBoundaries || []) markInterfaceLayers(cb);
   layers.forEach((layer, idx) => {
     layer.empty = !usedLayers.has(idx);
     if (layer.empty) layer.visible = false;

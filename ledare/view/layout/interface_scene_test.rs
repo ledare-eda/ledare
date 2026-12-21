@@ -19,8 +19,9 @@ use circuit_rust_proto::ledare::{
     Connection, Instance, Module, Netlist, Package, Port, module, port,
 };
 use expansion_rust_proto::ledare::stick::{
-    AuthoredChildLandmark, AuthoredInterface, AuthoredLine, AuthoredLineAt, AuthoredLineSource,
-    Expanded, FrameIndex, TrackIndex, WireIndex, authored_line, authored_line_source,
+    AuthoredChildLandmark, AuthoredInterface, AuthoredLandmark, AuthoredLine, AuthoredLineAt,
+    AuthoredLineSource, AuthoredSegments, Expanded, FrameIndex, TrackIndex, WireIndex,
+    authored_line, authored_line_source,
 };
 use graph_rust_proto::ledare::routing::{
     Correspondence, Graph, Node, Pair, Pin, Segment, Via, correspondence, node, segment,
@@ -33,14 +34,18 @@ use lowering_rust_proto::ledare::lowering::{Drawn, DrawnPoint, Owned};
 use physical_interface_rust_proto::ledare::{
     AbutmentGuarantee, AttachmentEvent, Axis, CanonicalRegion, ChildRequirementOrigin,
     ComponentPath, ConnectForm, ConnectRequirement, ContributionKind, Counterexample,
-    DesignatedConductor, DrawingBindings, Guarantee, InterfaceCheckEntry, InterfaceCheckEntryKind,
-    InterfaceCheckStatus, InterfaceDiagnostic, InterfaceIdentity, InterfacePort, InterfaceReport,
-    Landmark, MatingEnd, MeasuredWitness, PhysicalInterface, PortGroup, PublishedPositionGuarantee,
-    RegionSlab, Requirement, RequirementOrigin, RunContribution, Site, SiteBacking, SiteOrigin,
-    SourceHandle, SourceLocation, WholeForwardRequirement, YInterval, guarantee, requirement,
-    requirement_origin,
+    DesignatedConductor, DrawingBindings, ForwardedCopy, Guarantee, InterfaceCheckEntry,
+    InterfaceCheckEntryKind, InterfaceCheckStatus, InterfaceDiagnostic, InterfaceIdentity,
+    InterfacePort, InterfaceReport, Landmark, LayerOwnership, MatingEnd, MeasuredWitness,
+    PhysicalInterface, PlacedInstanceBinding, PortGroup, PublishedPositionGuarantee, RegionSlab,
+    Requirement, RequirementOrigin, RunContribution, Site, SiteBacking, SiteOrigin, SourceHandle,
+    SourceLocation, WholeForwardRequirement, YInterval, guarantee, requirement, requirement_origin,
 };
 use placed_rust_proto::ledare::rows::{Contact, Row, Rows, contact};
+use placement_rust_proto::ledare::rows::{
+    AlignAnchor, AlignLink, Declarations, DeclaredFrame, DeclaredRow, Instances, Value,
+    align_anchor, declared_row, value,
+};
 
 const SQUARE_GDS: &[u8] = include_bytes!("gds/testdata/square.gds");
 
@@ -294,6 +299,7 @@ fn standalone_interface_outline_abutment_landmarks_and_line_at() {
     let unchecked_scene = build_interface_scene(&InterfaceBuildOptions {
         interface: Some(&iface),
         drawing_bindings: None,
+        authored_interface: None,
         report: None,
         occurrence_path: "",
         is_private_subcell: false,
@@ -393,6 +399,7 @@ fn standalone_interface_outline_abutment_landmarks_and_line_at() {
     let checked_scene = build_interface_scene(&InterfaceBuildOptions {
         interface: Some(&iface),
         drawing_bindings: None,
+        authored_interface: None,
         report: Some(&report),
         occurrence_path: "",
         is_private_subcell: false,
@@ -482,6 +489,7 @@ fn shared_source_highlighting_strictly_from_drawing_bindings() {
     let without_bindings = build_interface_scene(&InterfaceBuildOptions {
         interface: Some(&iface),
         drawing_bindings: None,
+        authored_interface: None,
         report: None,
         occurrence_path: "",
         is_private_subcell: false,
@@ -553,6 +561,7 @@ fn shared_source_highlighting_strictly_from_drawing_bindings() {
     let with_bindings = build_interface_scene(&InterfaceBuildOptions {
         interface: Some(&iface),
         drawing_bindings: Some(&bindings),
+        authored_interface: None,
         report: None,
         occurrence_path: "",
         is_private_subcell: false,
@@ -614,6 +623,7 @@ fn inverted_u_exact_outline_suppresses_seams_and_excludes_cavity_hit() {
     let scene = build_interface_scene(&InterfaceBuildOptions {
         interface: Some(&iface),
         drawing_bindings: None,
+        authored_interface: None,
         report: None,
         occurrence_path: "",
         is_private_subcell: false,
@@ -842,6 +852,7 @@ fn mating_continuable_incidental_and_derived_side_coverage() {
     let scene = build_interface_scene(&InterfaceBuildOptions {
         interface: Some(&iface),
         drawing_bindings: None,
+        authored_interface: None,
         report: None,
         occurrence_path: "",
         is_private_subcell: false,
@@ -1147,6 +1158,7 @@ fn port_groups_repeated_connect_rows_statuses_counterexample_and_whole_forward()
     let scene = build_interface_scene(&InterfaceBuildOptions {
         interface: Some(&iface),
         drawing_bindings: None,
+        authored_interface: None,
         report: Some(&report),
         occurrence_path: "",
         is_private_subcell: false,
@@ -1271,6 +1283,7 @@ fn private_subcell_cut_omits_obligations_and_links_enclosing_check() {
     let scene = build_interface_scene(&InterfaceBuildOptions {
         interface: Some(&iface),
         drawing_bindings: None,
+        authored_interface: None,
         report: None,
         occurrence_path: "sub_call_0",
         is_private_subcell: true,
@@ -1329,6 +1342,7 @@ fn failed_drawing_declaration_only_fallback_invents_no_geometry() {
     let report_only = build_interface_scene(&InterfaceBuildOptions {
         interface: None,
         drawing_bindings: None,
+        authored_interface: None,
         report: Some(&report),
         occurrence_path: "",
         is_private_subcell: false,
@@ -1373,6 +1387,7 @@ fn failed_drawing_declaration_only_fallback_invents_no_geometry() {
     let decl_only = build_interface_scene(&InterfaceBuildOptions {
         interface: Some(&no_geom_iface),
         drawing_bindings: None,
+        authored_interface: None,
         report: Some(&report),
         occurrence_path: "",
         is_private_subcell: false,
@@ -2868,4 +2883,1407 @@ fn full_render_all_with_interface_bindings_report_and_child_interfaces() {
         Some("//blocks/top:wiring_check")
     );
     assert!(sub_iface.ports[0].policy_rows.is_empty());
+}
+
+#[test]
+fn through_site_bounds_child_outline_and_attachment_logical_point() {
+    // Child has a full-height vertical through-site `vdd` (bottom+top mating
+    // ends -> `spans_y = true`) and a shorter non-spanning site `y`. Both
+    // attach to parent horizontal tracks routed below the child's initial row.
+    let child_iface = PhysicalInterface {
+        format_version: 1,
+        semantics_version: 1,
+        identity: MessageField::some(identity("@@//blocks/inv:inv", "inv", false)),
+        outline: MessageField::some(rect(0, 0, 2000, 4000)),
+        ports: vec![
+            InterfacePort {
+                name: "vdd".to_owned(),
+                single_unnamed_site: true,
+                sites: vec![Site {
+                    key: String::new(),
+                    layer: "m3".to_owned(),
+                    region: MessageField::some(rect_region(300, 0, 500, 4000)),
+                    designated: MessageField::some(DesignatedConductor {
+                        x0: 300,
+                        y0: 0,
+                        x1: 500,
+                        y1: 4000,
+                        orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+                        mating_ends: vec![
+                            MatingEnd {
+                                side: EnumValue::from(port::Edge::BOTTOM),
+                                continuable: true,
+                                ..Default::default()
+                            },
+                            MatingEnd {
+                                side: EnumValue::from(port::Edge::TOP),
+                                continuable: true,
+                                ..Default::default()
+                            },
+                        ],
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            InterfacePort {
+                name: "y".to_owned(),
+                single_unnamed_site: true,
+                sites: vec![Site {
+                    key: String::new(),
+                    layer: "m3".to_owned(),
+                    region: MessageField::some(rect_region(1200, 1000, 1400, 4000)),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    let rows = vec![Row {
+        name: "stages".to_owned(),
+        envelope: MessageField::some(rect(0, 0, 2000, 4000)),
+        contacts: vec![
+            pin_contact(
+                "stages.X1.vdd",
+                "X1",
+                "vdd",
+                "",
+                "vdd",
+                "m3",
+                [300, 0, 500, 4000],
+            ),
+            pin_contact(
+                "stages.X1.y",
+                "X1",
+                "y",
+                "",
+                "mid",
+                "m3",
+                [1200, 1000, 1400, 4000],
+            ),
+        ],
+        ..Default::default()
+    }];
+
+    let graph = Graph {
+        nodes: vec![
+            pin_node("p_vdd", "stages.X1.vdd"),
+            via_node("v_vdd", "m3", "m4"),
+            pin_node("p_y", "stages.X1.y"),
+            via_node("v_y", "m3", "m4"),
+        ],
+        segments: vec![
+            seg("s_vdd_l", "p_vdd", "v_vdd", "m4", segment::Direction::RIGHT),
+            seg("s_y_l", "p_y", "v_y", "m4", segment::Direction::RIGHT),
+        ],
+        ..Default::default()
+    };
+
+    let mut graph_with_at = graph;
+    for n in &mut graph_with_at.nodes {
+        if let Some(node::Kind::Via(v)) = &mut n.kind {
+            if v.name == "v_vdd" {
+                v.at = Some("p_vdd".to_owned());
+            } else if v.name == "v_y" {
+                v.at = Some("p_y".to_owned());
+            }
+        }
+    }
+
+    let drawn = Drawn {
+        points: vec![
+            DrawnPoint {
+                name: "p_vdd".to_owned(),
+                x: 400,
+                y: 600,
+                ..Default::default()
+            },
+            DrawnPoint {
+                name: "v_vdd".to_owned(),
+                x: 400,
+                y: 600,
+                ..Default::default()
+            },
+            DrawnPoint {
+                name: "p_y".to_owned(),
+                x: 1300,
+                y: 1200,
+                ..Default::default()
+            },
+            DrawnPoint {
+                name: "v_y".to_owned(),
+                x: 1300,
+                y: 1200,
+                ..Default::default()
+            },
+        ],
+        shapes: vec![
+            Owned {
+                owner: "v_vdd@0".to_owned(),
+                shape: MessageField::some(Shape {
+                    layer: "m3".to_owned(),
+                    net: "vdd".to_owned(),
+                    rect: MessageField::some(rect(320, 480, 480, 720)),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            Owned {
+                owner: "v_vdd@0".to_owned(),
+                shape: MessageField::some(Shape {
+                    layer: "via3".to_owned(),
+                    net: "vdd".to_owned(),
+                    rect: MessageField::some(rect(360, 560, 440, 640)),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            Owned {
+                owner: "v_y@0".to_owned(),
+                shape: MessageField::some(Shape {
+                    layer: "m3".to_owned(),
+                    net: "mid".to_owned(),
+                    rect: MessageField::some(rect(1220, 1080, 1380, 1320)),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            Owned {
+                owner: "v_y@0".to_owned(),
+                shape: MessageField::some(Shape {
+                    layer: "via3".to_owned(),
+                    net: "mid".to_owned(),
+                    rect: MessageField::some(rect(1260, 1160, 1340, 1240)),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    let expanded = Expanded {
+        graph: MessageField::some(graph_with_at),
+        frames: vec![FrameIndex {
+            label: "core".to_owned(),
+            tracks: vec![
+                TrackIndex {
+                    label: "t_vdd".to_owned(),
+                    wires: vec![WireIndex {
+                        name: "w_vdd".to_owned(),
+                        net: "vdd".to_owned(),
+                        layer: "m4".to_owned(),
+                        stops: vec!["v_vdd".to_owned()],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                TrackIndex {
+                    label: "t_mid".to_owned(),
+                    wires: vec![WireIndex {
+                        name: "w_mid".to_owned(),
+                        net: "mid".to_owned(),
+                        layer: "m4".to_owned(),
+                        stops: vec!["v_y".to_owned()],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let rows_proto = Rows {
+        rows: rows.clone(),
+        pins: rows[0]
+            .contacts
+            .iter()
+            .map(|c| placed_rust_proto::ledare::rows::Pin {
+                name: c.name.clone(),
+                shape: c.shape.clone(),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let cells = Library {
+        top: "top".to_owned(),
+        cells: vec![Cell {
+            name: "top".to_owned(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                placements: vec![Placement {
+                    name: "X1".to_owned(),
+                    cell: "inv".to_owned(),
+                    x: 0,
+                    y: 0,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let circuit = Package {
+        top: "top".to_owned(),
+        modules: vec![Module {
+            name: "top".to_owned(),
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                instances: vec![Instance {
+                    name: "X1".to_owned(),
+                    module: "inv".to_owned(),
+                    connections: vec![
+                        Connection {
+                            port: "vdd".to_owned(),
+                            net: "vdd".to_owned(),
+                            ..Default::default()
+                        },
+                        Connection {
+                            port: "y".to_owned(),
+                            net: "mid".to_owned(),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut child_interfaces = BTreeMap::new();
+    child_interfaces.insert("X1".to_owned(), child_iface);
+
+    let scene = build_scene(&Inputs {
+        title: "buf_test",
+        pdk_name: "demo",
+        expanded: &expanded,
+        rows_initial: &rows_proto,
+        rows_lowered: Some(&rows_proto),
+        drawn: Some(&drawn),
+        declarations: None,
+        rows_statements: None,
+        circuit: Some(&circuit),
+        cells: Some(&cells),
+        source_name: "",
+        source_text: None,
+        pdk_layers: None,
+        layer_properties: None,
+        physical_interface: None,
+        drawing_bindings: None,
+        interface_report: None,
+        child_interfaces: Some(&child_interfaces),
+        private_subcell: None,
+        enclosing_wiring_check: None,
+    })
+    .expect("scene builds");
+
+    let cb = &scene.child_boundaries[0];
+    let vdd_site = &cb
+        .ports
+        .iter()
+        .find(|p| p.child_port == "vdd")
+        .unwrap()
+        .sites[0];
+    let y_site = &cb.ports.iter().find(|p| p.child_port == "y").unwrap().sites[0];
+
+    // Both sites stay strictly inside the child's finalized logical outline, and
+    // the through-site `vdd` spans the outline's full height while containing its via.
+    for site in [vdd_site, y_site] {
+        assert!(
+            site.l_box[0] >= cb.l_outline[0] - 1e-6
+                && site.l_box[1] >= cb.l_outline[1] - 1e-6
+                && site.l_box[2] <= cb.l_outline[2] + 1e-6
+                && site.l_box[3] <= cb.l_outline[3] + 1e-6,
+            "site {} l_box {:?} must stay inside child l_outline {:?}",
+            site.display_name,
+            site.l_box,
+            cb.l_outline
+        );
+    }
+    assert!((vdd_site.l_box[1] - cb.l_outline[1]).abs() < 1e-6);
+    assert!((vdd_site.l_box[3] - cb.l_outline[3]).abs() < 1e-6);
+
+    // Attachment logical marker agrees with the parent via node's logical
+    // coordinates instead of being pinned to the site centre.
+    let v_vdd_ent = scene
+        .entities
+        .iter()
+        .position(|e| e.name == "v_vdd")
+        .unwrap();
+    let v_vdd = scene.vias.iter().find(|v| v.entity == v_vdd_ent).unwrap();
+    assert_eq!(vdd_site.attachments.len(), 1);
+    let att_pt = vdd_site.attachments[0].l_point;
+    assert!(
+        (att_pt[0] - v_vdd.lx).abs() < 1e-6 && (att_pt[1] - v_vdd.ly).abs() < 1e-6,
+        "vdd attachment l_point {att_pt:?} must match parent via ({}, {})",
+        v_vdd.lx,
+        v_vdd.ly
+    );
+    assert!(
+        v_vdd.ly >= vdd_site.l_box[1] - 1e-6 && v_vdd.ly <= vdd_site.l_box[3] + 1e-6,
+        "vdd through-site l_box {:?} must cover via ly {}",
+        vdd_site.l_box,
+        v_vdd.ly
+    );
+}
+
+#[test]
+fn deduplicates_via_cuts_and_excludes_forwarded_copy_attachments() {
+    let child_iface = PhysicalInterface {
+        format_version: 1,
+        semantics_version: 1,
+        identity: MessageField::some(identity("@@//blocks/inv:inv", "inv", false)),
+        outline: MessageField::some(rect(0, 0, 2000, 3000)),
+        ports: vec![
+            InterfacePort {
+                name: "vdd".to_owned(),
+                single_unnamed_site: true,
+                sites: vec![Site {
+                    key: String::new(),
+                    layer: "m3".to_owned(),
+                    region: MessageField::some(rect_region(200, 0, 600, 3000)),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            InterfacePort {
+                name: "a".to_owned(),
+                single_unnamed_site: true,
+                sites: vec![Site {
+                    key: String::new(),
+                    layer: "m3".to_owned(),
+                    region: MessageField::some(rect_region(1200, 0, 1600, 3000)),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    // Real DrawingBindings emits every shape once in `run_contributions` and
+    // once in `layer_ownership`, and marks forwarded copies with
+    // `CONTRIBUTION_FORWARDED_COPY`.
+    let bindings = DrawingBindings {
+        format_version: 1,
+        instances: vec![PlacedInstanceBinding {
+            instance: "X1".to_owned(),
+            child_field: "inv".to_owned(),
+            child_top_cell: "inv".to_owned(),
+            x: 0,
+            y: 0,
+            ..Default::default()
+        }],
+        run_contributions: vec![
+            RunContribution {
+                contribution_id: "c:pad".to_owned(),
+                run_id: "w_vdd".to_owned(),
+                layer: "m3".to_owned(),
+                net: "vdd".to_owned(),
+                rect: MessageField::some(rect(240, 1000, 560, 1600)),
+                shape_index: 10,
+                kind: EnumValue::from(ContributionKind::CONTRIBUTION_VIA_PAD),
+                ..Default::default()
+            },
+            RunContribution {
+                contribution_id: "c:cut0".to_owned(),
+                run_id: "w_vdd".to_owned(),
+                layer: "via3".to_owned(),
+                net: "vdd".to_owned(),
+                rect: MessageField::some(rect(320, 1100, 480, 1260)),
+                shape_index: 11,
+                kind: EnumValue::from(ContributionKind::CONTRIBUTION_VIA_CUT),
+                ..Default::default()
+            },
+            RunContribution {
+                contribution_id: "c:cut1".to_owned(),
+                run_id: "w_vdd".to_owned(),
+                layer: "via3".to_owned(),
+                net: "vdd".to_owned(),
+                rect: MessageField::some(rect(320, 1340, 480, 1500)),
+                shape_index: 12,
+                kind: EnumValue::from(ContributionKind::CONTRIBUTION_VIA_CUT),
+                ..Default::default()
+            },
+            RunContribution {
+                contribution_id: "c:fwd_a".to_owned(),
+                run_id: "forward:X1.a".to_owned(),
+                layer: "m3".to_owned(),
+                net: "a".to_owned(),
+                rect: MessageField::some(rect(1200, 0, 1600, 3000)),
+                shape_index: 20,
+                kind: EnumValue::from(ContributionKind::CONTRIBUTION_FORWARDED_COPY),
+                ..Default::default()
+            },
+        ],
+        layer_ownership: vec![
+            LayerOwnership {
+                layer: "m3".to_owned(),
+                net: "vdd".to_owned(),
+                owner_id: "w_vdd".to_owned(),
+                rect: MessageField::some(rect(240, 1000, 560, 1600)),
+                shape_index: 10,
+                is_via_pad: true,
+                ..Default::default()
+            },
+            LayerOwnership {
+                layer: "via3".to_owned(),
+                net: "vdd".to_owned(),
+                owner_id: "w_vdd".to_owned(),
+                rect: MessageField::some(rect(320, 1100, 480, 1260)),
+                shape_index: 11,
+                is_via_cut: true,
+                ..Default::default()
+            },
+            LayerOwnership {
+                layer: "via3".to_owned(),
+                net: "vdd".to_owned(),
+                owner_id: "w_vdd".to_owned(),
+                rect: MessageField::some(rect(320, 1340, 480, 1500)),
+                shape_index: 12,
+                is_via_cut: true,
+                ..Default::default()
+            },
+            LayerOwnership {
+                layer: "m3".to_owned(),
+                net: "a".to_owned(),
+                owner_id: "forward:X1.a".to_owned(),
+                rect: MessageField::some(rect(1200, 0, 1600, 3000)),
+                shape_index: 20,
+                ..Default::default()
+            },
+        ],
+        forwarded_copies: vec![ForwardedCopy {
+            instance: "X1".to_owned(),
+            child_port: "a".to_owned(),
+            parent_port: "a".to_owned(),
+            layer: "m3".to_owned(),
+            rect: MessageField::some(rect(1200, 0, 1600, 3000)),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let report = InterfaceReport {
+        checked: true,
+        passed: true,
+        entries: vec![InterfaceCheckEntry {
+            key: "external_wiring:net:vdd".to_owned(),
+            kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT),
+            status: EnumValue::from(
+                InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT,
+            ),
+            port: "vdd".to_owned(),
+            attachment_events: vec![AttachmentEvent {
+                instance: "X1".to_owned(),
+                port: "vdd".to_owned(),
+                site_key: String::new(),
+                layer: "m3".to_owned(),
+                rect: MessageField::some(rect(240, 1000, 560, 1600)),
+                cut_count: 2,
+                parent_net: "vdd".to_owned(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let rows = Rows {
+        rows: vec![Row {
+            name: "r0".to_owned(),
+            envelope: MessageField::some(rect(0, 0, 2000, 3000)),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let expanded = Expanded {
+        graph: MessageField::some(Graph::default()),
+        frames: vec![FrameIndex {
+            label: "core".to_owned(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let circuit = Package {
+        top: "top".to_owned(),
+        modules: vec![Module {
+            name: "top".to_owned(),
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                instances: vec![Instance {
+                    name: "X1".to_owned(),
+                    module: "inv".to_owned(),
+                    connections: vec![
+                        Connection {
+                            port: "vdd".to_owned(),
+                            net: "vdd".to_owned(),
+                            ..Default::default()
+                        },
+                        Connection {
+                            port: "a".to_owned(),
+                            net: "a".to_owned(),
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut child_interfaces = BTreeMap::new();
+    child_interfaces.insert("inv".to_owned(), child_iface);
+
+    let scene = build_scene(&Inputs {
+        title: "dedup_test",
+        pdk_name: "demo",
+        expanded: &expanded,
+        rows_initial: &rows,
+        rows_lowered: Some(&rows),
+        drawn: None,
+        declarations: None,
+        rows_statements: None,
+        circuit: Some(&circuit),
+        cells: None,
+        source_name: "",
+        source_text: None,
+        pdk_layers: None,
+        layer_properties: None,
+        physical_interface: None,
+        drawing_bindings: Some(&bindings),
+        interface_report: Some(&report),
+        child_interfaces: Some(&child_interfaces),
+        private_subcell: None,
+        enclosing_wiring_check: None,
+    })
+    .expect("scene builds");
+
+    let cb = &scene.child_boundaries[0];
+    let vdd = &cb
+        .ports
+        .iter()
+        .find(|p| p.child_port == "vdd")
+        .unwrap()
+        .sites[0];
+    assert_eq!(vdd.attachments.len(), 1);
+    assert_eq!(vdd.attachments[0].kind, "via");
+    assert_eq!(
+        vdd.attachments[0].cut_count, 2,
+        "via cuts must not double-count"
+    );
+    assert_eq!(vdd.attachments[0].cut_rects.len(), 2);
+    assert_eq!(vdd.attachments[0].pad_rects.len(), 1);
+
+    let a = &cb.ports.iter().find(|p| p.child_port == "a").unwrap().sites[0];
+    assert!(
+        a.attachments.is_empty(),
+        "forwarded copy without parent routing must not create a wire_touch attachment: {:?}",
+        a.attachments
+    );
+}
+
+#[test]
+fn checker_faithful_child_site_and_parent_policy_failure_attribution() {
+    let buf_iface = PhysicalInterface {
+        format_version: 1,
+        semantics_version: 1,
+        identity: MessageField::some(identity("@@//blocks/buf:buf", "buf", false)),
+        outline: MessageField::some(rect(0, 0, 2000, 2000)),
+        ports: vec![InterfacePort {
+            name: "vdd".to_owned(),
+            sites: vec![
+                Site {
+                    key: "left".to_owned(),
+                    layer: "m3".to_owned(),
+                    region: MessageField::some(rect_region(100, 0, 300, 2000)),
+                    ..Default::default()
+                },
+                Site {
+                    key: "right".to_owned(),
+                    layer: "m3".to_owned(),
+                    region: MessageField::some(rect_region(1700, 0, 1900, 2000)),
+                    ..Default::default()
+                },
+                Site {
+                    key: "bus".to_owned(),
+                    layer: "m4".to_owned(),
+                    optional_site: true,
+                    region: MessageField::some(rect_region(100, 800, 1900, 1000)),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        requirements: vec![Requirement {
+            port: "vdd".to_owned(),
+            kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
+                form: EnumValue::from(ConnectForm::CONNECT_FORM_ALL_OF),
+                site_keys: vec!["left".to_owned(), "right".to_owned()],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    // Parent exposes `vdd` with a public site key `"top_rail"` differing from
+    // the child site keys `"left"`/`"right"`, plus an unrelated second row `"aux"`.
+    let parent_iface = PhysicalInterface {
+        format_version: 1,
+        semantics_version: 1,
+        identity: MessageField::some(identity("@@//blocks/cmp:cmp", "cmp", false)),
+        outline: MessageField::some(rect(0, 0, 5000, 2000)),
+        ports: vec![InterfacePort {
+            name: "vdd".to_owned(),
+            sites: vec![
+                Site {
+                    key: "top_rail".to_owned(),
+                    layer: "m4".to_owned(),
+                    region: MessageField::some(rect_region(0, 1800, 5000, 2000)),
+                    ..Default::default()
+                },
+                Site {
+                    key: "aux".to_owned(),
+                    layer: "m4".to_owned(),
+                    region: MessageField::some(rect_region(0, 0, 5000, 200)),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        requirements: vec![
+            Requirement {
+                port: "vdd".to_owned(),
+                kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
+                    form: EnumValue::from(ConnectForm::CONNECT_FORM_ANY_OF),
+                    site_keys: vec!["top_rail".to_owned()],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            Requirement {
+                port: "vdd".to_owned(),
+                kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
+                    form: EnumValue::from(ConnectForm::CONNECT_FORM_ANY_OF),
+                    site_keys: vec!["aux".to_owned()],
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    let shared_atts = vec![
+        AttachmentEvent {
+            instance: "XL".to_owned(),
+            port: "vdd".to_owned(),
+            site_key: "left".to_owned(),
+            layer: "m3".to_owned(),
+            rect: MessageField::some(rect(120, 900, 280, 1100)),
+            cut_count: 2,
+            parent_net: "vdd".to_owned(),
+            ..Default::default()
+        },
+        AttachmentEvent {
+            instance: "XR".to_owned(),
+            port: "vdd".to_owned(),
+            site_key: "right".to_owned(),
+            layer: "m3".to_owned(),
+            rect: MessageField::some(rect(4720, 900, 4880, 1100)),
+            cut_count: 2,
+            parent_net: "vdd".to_owned(),
+            ..Default::default()
+        },
+    ];
+    let report = InterfaceReport {
+        checked: true,
+        passed: false,
+        entries: vec![
+            InterfaceCheckEntry {
+                key: "external_wiring:coverage:vdd:0".to_owned(),
+                kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT),
+                status: EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
+                occurrence_path: "XL".to_owned(),
+                port: "vdd".to_owned(),
+                site_key: "right".to_owned(),
+                attachment_events: shared_atts.clone(),
+                counterexample: MessageField::some(Counterexample {
+                    description: "XL.vdd:right unfed".to_owned(),
+                    connected_sites: vec!["vdd:top_rail".to_owned()],
+                    unfed_branches: vec!["XL.vdd:right".to_owned()],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            InterfaceCheckEntry {
+                key: "external_wiring:coverage:vdd:1".to_owned(),
+                kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT),
+                status: EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
+                occurrence_path: "XR".to_owned(),
+                port: "vdd".to_owned(),
+                site_key: "left".to_owned(),
+                attachment_events: shared_atts,
+                counterexample: MessageField::some(Counterexample {
+                    description: "XR.vdd:left unfed".to_owned(),
+                    connected_sites: vec!["vdd:top_rail".to_owned()],
+                    unfed_branches: vec!["XR.vdd:left".to_owned()],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    let mut child_ifaces = BTreeMap::new();
+    child_ifaces.insert("buf".to_owned(), buf_iface);
+    let scene = build_parent_with_children(
+        child_ifaces,
+        vec![
+            Placement {
+                name: "XL".to_owned(),
+                cell: "buf".to_owned(),
+                x: 0,
+                y: 0,
+                ..Default::default()
+            },
+            Placement {
+                name: "XR".to_owned(),
+                cell: "buf".to_owned(),
+                x: 3000,
+                y: 0,
+                ..Default::default()
+            },
+        ],
+        vec![Row {
+            name: "pair".to_owned(),
+            envelope: MessageField::some(rect(0, 0, 5000, 2000)),
+            ..Default::default()
+        }],
+        Graph::default(),
+        vec![FrameIndex {
+            label: "core".to_owned(),
+            ..Default::default()
+        }],
+        None,
+        vec![
+            Instance {
+                name: "XL".to_owned(),
+                module: "buf".to_owned(),
+                connections: vec![Connection {
+                    port: "vdd".to_owned(),
+                    net: "vdd".to_owned(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            Instance {
+                name: "XR".to_owned(),
+                module: "buf".to_owned(),
+                connections: vec![Connection {
+                    port: "vdd".to_owned(),
+                    net: "vdd".to_owned(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        None,
+        Some(parent_iface),
+        Some(report),
+    );
+
+    // Only XL.vdd:right and XR.vdd:left are marked violated; fed sites are
+    // satisfied_locally with deduplicated attachments; optional bus sites are
+    // passed (never violated).
+    let mut violated: Vec<String> = Vec::new();
+    for cb in &scene.child_boundaries {
+        let p = &cb.ports[0];
+        for s in &p.sites {
+            if s.status == "violated" {
+                violated.push(format!("{}.{}:{}", cb.instance, p.child_port, s.key));
+            }
+            if (cb.instance == "XL" && s.key == "left") || (cb.instance == "XR" && s.key == "right")
+            {
+                assert_eq!(s.status, "satisfied_locally");
+                assert_eq!(
+                    s.attachments.len(),
+                    1,
+                    "report attachments must deduplicate"
+                );
+            }
+            if s.optional_site {
+                assert_ne!(
+                    s.status, "violated",
+                    "optional bus site must not be violated"
+                );
+            }
+        }
+    }
+    violated.sort();
+    assert_eq!(violated, vec!["XL.vdd:right", "XR.vdd:left"]);
+
+    // Parent policy row `top_rail` receives the violated status and merged
+    // counterexample even though child site keys (`left`/`right`) differ from
+    // `top_rail`, while the unrelated `aux` row is NOT falsely violated.
+    let parent_vdd = &scene.interface.as_ref().unwrap().ports[0];
+    let top_rail_row = parent_vdd
+        .policy_rows
+        .iter()
+        .find(|r| r.site_keys == vec!["top_rail"])
+        .expect("top_rail row");
+    assert_eq!(top_rail_row.status, "violated");
+    let ce = top_rail_row
+        .counterexample
+        .as_ref()
+        .expect("top_rail row carries merged counterexample");
+    assert_eq!(ce.connected_sites, vec!["vdd:top_rail"]);
+    assert_eq!(ce.unfed_branches, vec!["XL.vdd:right", "XR.vdd:left"]);
+
+    let aux_row = parent_vdd
+        .policy_rows
+        .iter()
+        .find(|r| r.site_keys == vec!["aux"])
+        .expect("aux row");
+    assert_ne!(
+        aux_row.status, "violated",
+        "unrelated parent row must not inherit top_rail's coverage failure"
+    );
+}
+
+#[test]
+fn horizontal_alignment_promise_aligns_multi_frame_landmarks() {
+    let buf_iface = PhysicalInterface {
+        format_version: 1,
+        semantics_version: 1,
+        identity: MessageField::some(identity("@@//blocks/buf:buf", "buf", false)),
+        outline: MessageField::some(rect(0, 0, 1500, 2000)),
+        landmarks: vec![Landmark {
+            name: "rails_mid".to_owned(),
+            axis: EnumValue::from(Axis::AXIS_HORIZONTAL),
+            coordinate_quarter_nm: 4000,
+            ..Default::default()
+        }],
+        ports: vec![InterfacePort {
+            name: "vdd".to_owned(),
+            single_unnamed_site: true,
+            sites: vec![Site {
+                key: String::new(),
+                layer: "m3".to_owned(),
+                region: MessageField::some(rect_region(200, 0, 400, 2000)),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    // Frame left has an extra bottom row below `row_l` so without horizontal
+    // alignment propagation, `XL.rails_mid` and `XR.rails_mid` sit at different
+    // logical Y coordinates.
+    let expanded = Expanded {
+        graph: MessageField::some(Graph::default()),
+        frames: vec![
+            FrameIndex {
+                name: "left".to_owned(),
+                label: "left".to_owned(),
+                ..Default::default()
+            },
+            FrameIndex {
+                name: "right".to_owned(),
+                label: "right".to_owned(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let rows = Rows {
+        frames: vec![
+            placed_rust_proto::ledare::rows::Frame {
+                name: "left".to_owned(),
+                rows: vec!["row_l".to_owned(), "row_l_extra".to_owned()],
+                ..Default::default()
+            },
+            placed_rust_proto::ledare::rows::Frame {
+                name: "right".to_owned(),
+                rows: vec!["row_r".to_owned()],
+                ..Default::default()
+            },
+        ],
+        rows: vec![
+            Row {
+                name: "row_l".to_owned(),
+                envelope: MessageField::some(rect(0, 1000, 1500, 3000)),
+                ..Default::default()
+            },
+            Row {
+                name: "row_l_extra".to_owned(),
+                envelope: MessageField::some(rect(0, 0, 1500, 800)),
+                ..Default::default()
+            },
+            Row {
+                name: "row_r".to_owned(),
+                envelope: MessageField::some(rect(3000, 1000, 4500, 3000)),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let declarations = Declarations {
+        align_links: vec![AlignLink {
+            anchor: MessageField::some(AlignAnchor {
+                kind: EnumValue::from(align_anchor::Kind::LANDMARK),
+                instance: "XR".to_owned(),
+                landmark: "rails_mid".to_owned(),
+                ..Default::default()
+            }),
+            ref_anchor: MessageField::some(AlignAnchor {
+                kind: EnumValue::from(align_anchor::Kind::LANDMARK),
+                instance: "XL".to_owned(),
+                landmark: "rails_mid".to_owned(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let cells = Library {
+        top: "top".to_owned(),
+        cells: vec![Cell {
+            name: "top".to_owned(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                placements: vec![
+                    Placement {
+                        name: "XL".to_owned(),
+                        cell: "buf".to_owned(),
+                        x: 0,
+                        y: 1000,
+                        ..Default::default()
+                    },
+                    Placement {
+                        name: "XR".to_owned(),
+                        cell: "buf".to_owned(),
+                        x: 3000,
+                        y: 1000,
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut child_ifaces = BTreeMap::new();
+    child_ifaces.insert("buf".to_owned(), buf_iface);
+
+    let scene = build_scene(&Inputs {
+        title: "align_h_test",
+        pdk_name: "demo",
+        expanded: &expanded,
+        rows_initial: &rows,
+        rows_lowered: Some(&rows),
+        drawn: None,
+        declarations: Some(&declarations),
+        rows_statements: None,
+        circuit: None,
+        cells: Some(&cells),
+        source_name: "",
+        source_text: None,
+        pdk_layers: None,
+        layer_properties: None,
+        physical_interface: None,
+        drawing_bindings: None,
+        interface_report: None,
+        child_interfaces: Some(&child_ifaces),
+        private_subcell: None,
+        enclosing_wiring_check: None,
+    })
+    .expect("scene builds");
+
+    let xl = scene
+        .child_boundaries
+        .iter()
+        .find(|c| c.instance == "XL")
+        .unwrap();
+    let xr = scene
+        .child_boundaries
+        .iter()
+        .find(|c| c.instance == "XR")
+        .unwrap();
+    let xl_lm = xl.landmarks.iter().find(|l| l.name == "rails_mid").unwrap();
+    let xr_lm = xr.landmarks.iter().find(|l| l.name == "rails_mid").unwrap();
+    assert!(
+        xl_lm.promised_coincident,
+        "XL.rails_mid must be promisedCoincident"
+    );
+    assert!(
+        xr_lm.promised_coincident,
+        "XR.rails_mid must be promisedCoincident"
+    );
+    assert!(
+        (xl_lm.l_line[1] - xr_lm.l_line[1]).abs() < 1e-6,
+        "horizontally aligned multi-frame landmarks must solve to equal logical Y: XL={}, XR={}",
+        xl_lm.l_line[1],
+        xr_lm.l_line[1]
+    );
+    assert!(
+        !xl.detail_indicators
+            .iter()
+            .any(|d| d.kind == "collinearity_not_preserved")
+            && !xr
+                .detail_indicators
+                .iter()
+                .any(|d| d.kind == "collinearity_not_preserved"),
+        "preserved horizontal alignment must not emit collinearity_not_preserved"
+    );
+}
+
+#[test]
+fn inverted_u_child_site_logical_morph_preserves_cavity() {
+    let child_iface = PhysicalInterface {
+        format_version: 1,
+        semantics_version: 1,
+        identity: MessageField::some(identity("@@//blocks/u:u", "u_cell", false)),
+        outline: MessageField::some(rect(0, 0, 1000, 1000)),
+        ports: vec![InterfacePort {
+            name: "u_pin".to_owned(),
+            single_unnamed_site: true,
+            sites: vec![Site {
+                key: String::new(),
+                layer: "m2".to_owned(),
+                region: MessageField::some(inverted_u_region()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let mut child_ifaces = BTreeMap::new();
+    child_ifaces.insert("u_cell".to_owned(), child_iface);
+
+    let rows = Rows {
+        rows: vec![Row {
+            name: "r0".to_owned(),
+            envelope: MessageField::some(rect(0, 0, 1000, 1000)),
+            ..Default::default()
+        }],
+        objects: vec![placed_rust_proto::ledare::rows::Object {
+            name: "obj_r0".to_owned(),
+            row: "r0".to_owned(),
+            rect: MessageField::some(rect(0, 0, 1000, 1000)),
+            cells: vec![placed_rust_proto::ledare::rows::RowCell {
+                instance: "XU".to_owned(),
+                rect: MessageField::some(rect(0, 0, 1000, 1000)),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let expanded = Expanded {
+        graph: MessageField::some(Graph::default()),
+        frames: vec![FrameIndex {
+            label: "core".to_owned(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let cells = Library {
+        top: "top".to_owned(),
+        cells: vec![Cell {
+            name: "top".to_owned(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                placements: vec![Placement {
+                    name: "XU".to_owned(),
+                    cell: "u_cell".to_owned(),
+                    x: 0,
+                    y: 0,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let declarations = Declarations {
+        frames: vec![DeclaredFrame {
+            name: String::new(),
+            rows: vec![DeclaredRow {
+                row: Some(declared_row::Row::Instances(Box::new(Instances {
+                    name: MessageField::some(Value {
+                        value: Some(value::Value::Str("r0".to_owned())),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let scene = build_scene(&Inputs {
+        title: "u_cavity_test",
+        pdk_name: "demo",
+        expanded: &expanded,
+        rows_initial: &rows,
+        rows_lowered: Some(&rows),
+        drawn: None,
+        declarations: Some(&declarations),
+        rows_statements: None,
+        circuit: None,
+        cells: Some(&cells),
+        source_name: "",
+        source_text: None,
+        pdk_layers: None,
+        layer_properties: None,
+        physical_interface: None,
+        drawing_bindings: None,
+        interface_report: None,
+        child_interfaces: Some(&child_ifaces),
+        private_subcell: None,
+        enclosing_wiring_check: None,
+    })
+    .expect("scene builds");
+
+    let site = &scene.child_boundaries[0].ports[0].sites[0];
+    let m2_layer = *scene
+        .palette
+        .by_name
+        .get("m2")
+        .expect("m2 layer in palette");
+    let site_morphs: Vec<&layout_view::scene::MorphRect> = scene
+        .morph_rects
+        .iter()
+        .filter(|r| r.layer == m2_layer)
+        .collect();
+    assert!(
+        site_morphs.len() >= 3,
+        "inverted-U site must emit its individual slabs, got {}",
+        site_morphs.len()
+    );
+
+    let [lx0, ly0, lx1, ly1] = site.l_box;
+    let w = lx1 - lx0;
+    let h = ly1 - ly0;
+    let point_covered = |x: f64, y: f64| {
+        site_morphs
+            .iter()
+            .any(|r| x >= r.l[0] && x <= r.l[2] && y >= r.l[1] && y <= r.l[3])
+    };
+    // Empty centre cavity of inverted-U ([200..800, 0..800] inside [0..1000, 0..1000])
+    // must NOT be covered by any logical morph rectangle.
+    assert!(
+        !point_covered(lx0 + 0.5 * w, ly0 + 0.4 * h),
+        "logical morph rectangles must not fill the inverted-U centre cavity: {:?}",
+        site_morphs.iter().map(|r| r.l).collect::<Vec<_>>()
+    );
+    // Both vertical legs and the top bridge ARE covered in Logical space.
+    assert!(
+        point_covered(lx0 + 0.1 * w, ly0 + 0.4 * h),
+        "left leg covered"
+    );
+    assert!(
+        point_covered(lx0 + 0.9 * w, ly0 + 0.4 * h),
+        "right leg covered"
+    );
+    assert!(
+        point_covered(lx0 + 0.5 * w, ly0 + 0.9 * h),
+        "top bridge covered"
+    );
+}
+
+#[test]
+fn shared_source_resolves_real_authored_interface_and_drawing_bindings() {
+    let iface = PhysicalInterface {
+        format_version: 1,
+        semantics_version: 1,
+        identity: MessageField::some(identity("@@//blocks/inv:inv", "inv", false)),
+        outline: MessageField::some(rect(-500, 0, 500, 2000)),
+        landmarks: vec![
+            Landmark {
+                name: "y_col".to_owned(),
+                axis: EnumValue::from(Axis::AXIS_VERTICAL),
+                coordinate_quarter_nm: 0,
+                ..Default::default()
+            },
+            Landmark {
+                name: "vdd_rail".to_owned(),
+                axis: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                coordinate_quarter_nm: 7600,
+                ..Default::default()
+            },
+        ],
+        ports: vec![
+            InterfacePort {
+                name: "y".to_owned(),
+                single_unnamed_site: true,
+                sites: vec![Site {
+                    key: String::new(),
+                    layer: "m3".to_owned(),
+                    region: MessageField::some(rect_region(-100, 0, 100, 2000)),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            InterfacePort {
+                name: "vdd".to_owned(),
+                single_unnamed_site: true,
+                sites: vec![Site {
+                    key: String::new(),
+                    layer: "m3".to_owned(),
+                    region: MessageField::some(rect_region(-400, 0, -200, 2000)),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    let authored = AuthoredInterface {
+        landmarks: vec![
+            AuthoredLandmark {
+                name: "y_col".to_owned(),
+                line: MessageField::some(AuthoredLine {
+                    kind: Some(authored_line::Kind::Single(Box::new(AuthoredLineSource {
+                        label: "`y_pin`".to_owned(),
+                        kind: Some(authored_line_source::Kind::Segments(Box::new(
+                            AuthoredSegments {
+                                segments: vec![
+                                    "y_pin/t_y_nmos-t_y_pmos".to_owned(),
+                                    "y_pin/t_y_pmos-top".to_owned(),
+                                ],
+                                ..Default::default()
+                            },
+                        ))),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            AuthoredLandmark {
+                name: "vdd_rail".to_owned(),
+                line: MessageField::some(AuthoredLine {
+                    kind: Some(authored_line::Kind::Single(Box::new(AuthoredLineSource {
+                        label: "rail `vdd`".to_owned(),
+                        kind: Some(authored_line_source::Kind::RailRow("vdd".to_owned())),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    // Real Ledare DrawingBindings has NO synthetic `kind == "landmark"` SourceHandle;
+    // it carries run_contributions (with segment_handles) and site_backings.
+    let bindings = DrawingBindings {
+        format_version: 1,
+        run_contributions: vec![
+            RunContribution {
+                contribution_id: "c:45".to_owned(),
+                run_id: "y_pin/t_y_nmos-t_y_pmos".to_owned(),
+                layer: "m3".to_owned(),
+                net: "y".to_owned(),
+                shape_index: 130,
+                kind: EnumValue::from(ContributionKind::CONTRIBUTION_WIRE),
+                segment_handles: vec![
+                    "y_pin/t_y_nmos-t_y_pmos".to_owned(),
+                    "y_pin/t_y_pmos-top".to_owned(),
+                ],
+                ..Default::default()
+            },
+            RunContribution {
+                contribution_id: "c:10".to_owned(),
+                run_id: "vdd".to_owned(),
+                layer: "m1".to_owned(),
+                net: "vdd".to_owned(),
+                shape_index: 79,
+                kind: EnumValue::from(ContributionKind::CONTRIBUTION_WIRE),
+                ..Default::default()
+            },
+        ],
+        site_backings: vec![
+            SiteBacking {
+                port: "y".to_owned(),
+                site_key: String::new(),
+                shape_indices: vec![130],
+                contribution_ids: vec!["c:45".to_owned()],
+                ..Default::default()
+            },
+            SiteBacking {
+                port: "vdd".to_owned(),
+                site_key: String::new(),
+                shape_indices: vec![111],
+                contribution_ids: vec!["c:38".to_owned()],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    // Without DrawingBindings, AuthoredInterface alone MUST NOT infer links.
+    let no_bindings = build_interface_scene(&InterfaceBuildOptions {
+        interface: Some(&iface),
+        drawing_bindings: None,
+        authored_interface: Some(&authored),
+        report: None,
+        occurrence_path: "",
+        is_private_subcell: false,
+        enclosing_wiring_check: None,
+        title_fallback: "inv",
+        pdk_fallback: "demo",
+    });
+    assert!(no_bindings.landmarks[0].shared_sources.is_empty());
+
+    // With real DrawingBindings + AuthoredInterface, `y_col` resolves `y` via
+    // `y_pin` while `vdd_rail` (M1 tap rail, not backing M3 port `vdd`) stays empty.
+    let with_bindings = build_interface_scene(&InterfaceBuildOptions {
+        interface: Some(&iface),
+        drawing_bindings: Some(&bindings),
+        authored_interface: Some(&authored),
+        report: None,
+        occurrence_path: "",
+        is_private_subcell: false,
+        enclosing_wiring_check: None,
+        title_fallback: "inv",
+        pdk_fallback: "demo",
+    });
+    let y_col = with_bindings
+        .landmarks
+        .iter()
+        .find(|l| l.name == "y_col")
+        .unwrap();
+    assert_eq!(y_col.shared_sources.len(), 1);
+    assert_eq!(y_col.shared_sources[0].port, "y");
+    assert_eq!(y_col.shared_sources[0].site_key, "");
+    assert_eq!(y_col.shared_sources[0].handle, "y_pin");
+    assert_eq!(
+        y_col.shared_sources[0].selection_key,
+        SelectionIdentity::site("", "y", "")
+    );
+    let vdd_rail = with_bindings
+        .landmarks
+        .iter()
+        .find(|l| l.name == "vdd_rail")
+        .unwrap();
+    assert!(vdd_rail.shared_sources.is_empty());
 }
