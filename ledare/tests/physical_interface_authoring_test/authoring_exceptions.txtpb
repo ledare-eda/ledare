@@ -12,6 +12,7 @@ target: "cmp_stick"
 target: "cmp_script"
 target: "inv_three_stop_legacy"
 target: "inv_three_stop_authored"
+target: "inv_three_stop_private"
 target: "inv_three_stop_whole_legacy"
 target: "inv_three_stop_whole_authored"
 target: "inv_stick_selectors"
@@ -61,6 +62,16 @@ guideline_decline {
   pdk: "gf180mcuD"
   target: "inv_three_stop_authored"
   why: "dedicated supply tap rails keep the three-stop test cell abuttable left and right"
+  item { name: "MN" }
+  item { name: "MP1" }
+  item { name: "MP2" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "inv_three_stop_private"
+  why: "dedicated supply tap rails keep the three-stop private subcell fixture abuttable left and right"
   item { name: "MN" }
   item { name: "MP1" }
   item { name: "MP2" }

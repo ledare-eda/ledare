@@ -1,0 +1,83 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
+
+
+def core():
+    return layout(
+        interface = interface(
+            ports = [
+                port("a", sites = {"access_a": a_pin}),
+                port("b", b_pin),
+                port("y", between_joins(y_pin, t_y_pmos, t_y_nmos)),
+                port("vdd", vdd_pin),
+                port("vss", vss_pin),
+            ],
+        ),
+        frames = [
+            frame(
+                columns = [
+                    a_pin := column("a", min_width = pin_width, to = ["top", "bottom"]),
+                    b_pin := column("b", min_width = pin_width, to = ["top", "bottom"]),
+                    vdd_pin := column("vdd", min_width = pin_width, to = ["top", "bottom"]),
+                    left_end(pmos1, vdd, pmos2, nmos, vss),
+                    y_pin := column("y", min_width = pin_width),
+                    right_end(pmos1, vdd, pmos2, nmos, vss),
+                    vss_pin := column("vss", min_width = pin_width, to = ["top", "bottom"]),
+                ],
+                rows = [
+                    t_a1 := track(wire("a", a_pin, gate(pmos1, "a"))),
+                    pmos1 := row(
+                        "MP1",
+                        below = [t_y_pmos := track(wire("y", y_pin, contacts(pmos1, "y")))],
+                        sd = "down",
+                    ),
+                    vdd := rail(
+                        "vdd",
+                        contacts(pmos1, "vdd"),
+                        contacts(pmos2, "vdd"),
+                        vdd_pin,
+                        to = ["left", "right"],
+                    ),
+                    pmos2 := row(
+                        "MP2",
+                        below = [t_y_mid := track(wire("y", y_pin, contacts(pmos2, "y")))],
+                        sd = "up",
+                    ),
+                    t_b := track(wire("b", b_pin, gate(pmos2, "b"))),
+                    t_a2 := track(wire("a", a_pin, gate(nmos, "a"))),
+                    nmos := row(
+                        "MN",
+                        below = [t_y_nmos := track(wire("y", y_pin, contacts(nmos, "y")))],
+                        sd = "down",
+                    ),
+                    vss := rail("vss", contacts(nmos, "vss"), vss_pin, to = ["left", "right"]),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    interface = interface(
+        ports = [
+            port("a", contact_set(r, "a", only_sites = ["access_a"])),
+            port("b", contact_set(r, "b")),
+            port("y", contact_set(r, "y")),
+            port("vdd", contact_set(r, "vdd")),
+            port("vss", contact_set(r, "vss")),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(r),
+                right_end(r),
+            ],
+            rows = [
+                r := cells(core()),
+            ],
+        ),
+    ],
+)

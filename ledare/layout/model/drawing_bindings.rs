@@ -1351,6 +1351,12 @@ where
             &merged.run_contributions,
             &forwarded_representative_points,
         ),
+        None if local.authored_sites_bound => refresh_authored_site_backings(
+            &local.site_backings,
+            &merged.run_contributions,
+            &merged.forwarded_copies,
+            &forwarded_representative_points,
+        ),
         None => {
             let pins = reconstruct_pins_from_local(local);
             build_site_backings_from_pins(
@@ -1364,6 +1370,77 @@ where
     };
 
     Ok(merged)
+}
+
+/// Preserves authored `site_backings` on a checked nested private subcell when
+/// its own flattened child subcells are merged bottom-up, refreshing
+/// `shape_indices` and `contribution_ids` against the merged run contributions
+/// while keeping the subcell's authored site keys, regions, and pin indices.
+fn refresh_authored_site_backings(
+    authored: &[SiteBacking],
+    merged_run_contributions: &[RunContribution],
+    merged_forwarded: &[ForwardedCopy],
+    forwarded_representative_points: &HashMap<ForwardedOriginKey, Vec<SitePoint>>,
+) -> Vec<SiteBacking> {
+    let mut refreshed = Vec::with_capacity(authored.len());
+    for sb in authored {
+        let mut updated = sb.clone();
+        let sb_region = sb
+            .region
+            .as_option()
+            .and_then(|r| Region::from_proto_normalized(r).ok())
+            .filter(|r| !r.is_empty());
+        if let Some(region) = sb_region.as_ref() {
+            let mut seen_shapes: HashSet<u32> = updated.shape_indices.iter().copied().collect();
+            let mut seen_contribs: HashSet<String> =
+                updated.contribution_ids.iter().cloned().collect();
+            for rc in merged_run_contributions {
+                if rc.net != sb.port || (!sb.layer.is_empty() && rc.layer != sb.layer) {
+                    continue;
+                }
+                let rc_rect = cell_tree::rect(rc.rect.as_option());
+                if region.overlaps_interior_rect(&rc_rect) {
+                    if seen_contribs.insert(rc.contribution_id.clone()) {
+                        updated.contribution_ids.push(rc.contribution_id.clone());
+                    }
+                    if seen_shapes.insert(rc.shape_index) {
+                        updated.shape_indices.push(rc.shape_index);
+                    }
+                }
+            }
+        }
+        if updated.representative_points.is_empty() {
+            let mut seen_pts: HashSet<(String, i64, i64)> = HashSet::new();
+            for fc in merged_forwarded {
+                if fc.parent_port != sb.port
+                    || !sb.pin_indices.contains(&fc.pin_index)
+                    || (!sb.layer.is_empty() && fc.layer != sb.layer)
+                {
+                    continue;
+                }
+                let origin_key = (
+                    fc.pin_index,
+                    fc.instance.clone(),
+                    fc.child_port.clone(),
+                    fc.child_site_key.clone(),
+                );
+                if let Some(pts) = forwarded_representative_points.get(&origin_key) {
+                    for pt in pts {
+                        if let Some(region) = sb_region.as_ref()
+                            && !region.contains_point(pt.x_nm, pt.y_nm)
+                        {
+                            continue;
+                        }
+                        if seen_pts.insert((pt.layer.clone(), pt.x_nm, pt.y_nm)) {
+                            updated.representative_points.push(pt.clone());
+                        }
+                    }
+                }
+            }
+        }
+        refreshed.push(updated);
+    }
+    refreshed
 }
 
 fn backfill_finishing_origins(merged: &mut DrawingBindings) {
@@ -1738,11 +1815,18 @@ pub fn bind_authored_sites_to_drawing_bindings(
     let mut bound = raw_db.clone();
     bound.site_backings = bound_backings;
     bound.forwarded_copies = canonicalize_forwarded_copies(bound_forwarded);
-    if validate_drawing_bindings(&bound, tree).is_ok() {
-        bound
+    bound.authored_sites_bound = true;
+    let valid = if bound.flattened_subcells.is_empty() {
+        validate_drawing_bindings(&bound, tree).is_ok()
     } else {
-        raw_db.clone()
-    }
+        let mut check = bound.clone();
+        check.flattened_subcells.clear();
+        for fwd in &mut check.forwarded_copies {
+            fwd.child_pin_index = None;
+        }
+        validate_drawing_bindings(&check, tree).is_ok()
+    };
+    if valid { bound } else { raw_db.clone() }
 }
 
 /// Recursively resolves all `flattened_subcells` bottom-up into `local`,

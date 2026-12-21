@@ -38,6 +38,7 @@ ledare_exceptions(
         ":cmp_script",
         ":inv_three_stop_legacy",
         ":inv_three_stop_authored",
+        ":inv_three_stop_private",
         ":inv_three_stop_whole_legacy",
         ":inv_three_stop_whole_authored",
         ":inv_stick_selectors",
@@ -217,6 +218,20 @@ ledare_block(
 )
 
 ledare_block(
+    name = "inv_three_stop_private",
+    checked_interface = True,
+    exceptions = ":authoring_exceptions",
+    layout = "inv_three_stop_private.stk",
+    parameters_files = _INV_PARAMETERS,
+    parameters_message = "ledare.tests.physical_interface_authoring_test.InvParameters",
+    pdks = PDKS,
+    schematic = "inv_three_stop.schi.star",
+    subcell_depth = 1,
+    verification = ":inv_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
     name = "inv_three_stop_whole_legacy",
     exceptions = ":authoring_exceptions",
     layout = "inv_three_stop_whole_legacy.stk",
@@ -377,6 +392,7 @@ _BLOCKS = [
     "buf_script",
     "cmp_script",
     "inv_three_stop_authored",
+    "inv_three_stop_private",
     "inv_three_stop_whole_authored",
     "inv_stick_selectors",
     "inv_script_rail_collision",
@@ -391,6 +407,7 @@ _BLOCKS = [
 _CELLS_INSPECT_BLOCKS = [
     "inv_three_stop_legacy",
     "inv_three_stop_authored",
+    "inv_three_stop_private",
     "inv_three_stop_whole_legacy",
     "inv_three_stop_whole_authored",
     "inv_stick_selectors",
@@ -439,16 +456,19 @@ _TEST_PDKS = [
     for pdk in _TEST_PDKS
 ]
 
+_BINDINGS_INSPECT_BLOCKS = [
+    "inv_three_stop_authored",
+    "inv_three_stop_private",
+    "inv_three_stop_whole_authored",
+]
+
 [
     layout_output_files(
         name = "%s_%s_bindings_out" % (block, pdk),
         layout = ":%s_%s_layout" % (block, pdk),
         output_group = "drawing_bindings",
     )
-    for block in [
-        "inv_three_stop_authored",
-        "inv_three_stop_whole_authored",
-    ]
+    for block in _BINDINGS_INSPECT_BLOCKS
     for pdk in _TEST_PDKS
 ]
 
@@ -472,10 +492,7 @@ rust_test(
         for pdk in _TEST_PDKS
     ] + [
         ":%s_%s_bindings_out" % (block, pdk)
-        for block in [
-            "inv_three_stop_authored",
-            "inv_three_stop_whole_authored",
-        ]
+        for block in _BINDINGS_INSPECT_BLOCKS
         for pdk in _TEST_PDKS
     ],
     edition = RUST_EDITION,
@@ -520,10 +537,7 @@ rust_test(
                 ),
                 "$(rlocationpath :%s_%s_bindings_out)" % (block, pdk),
             )
-            for block in [
-                "inv_three_stop_authored",
-                "inv_three_stop_whole_authored",
-            ]
+            for block in _BINDINGS_INSPECT_BLOCKS
             for pdk in _TEST_PDKS
         ],
     ),

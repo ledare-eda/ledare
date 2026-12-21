@@ -858,6 +858,7 @@ fn cells(
                 drawing,
                 inputs,
                 module,
+                &subcells.pins,
                 &instance,
                 &child_port,
                 &layer,
@@ -865,7 +866,7 @@ fn cells(
                 found,
                 &shape,
             );
-            for (slab_rect, pin_scope) in copied_pins {
+            for (slab_rect, pin_scope, pin_idx_opt) in copied_pins {
                 let drawer_scope = drawer(&subcells.scopes, &instance, &pin_scope);
                 let slab_shape = Shape {
                     layer: layer.clone(),
@@ -879,20 +880,22 @@ fn cells(
                     }),
                     ..Default::default()
                 };
-                let child_pin_index = if is_subcell {
-                    resolve_subcell_pin_index(
-                        drawing,
-                        &subcells.pins,
-                        &placing,
-                        &contact_name,
-                        &instance,
-                        &child_port,
-                        &layer,
-                        &slab_rect,
-                    )
-                } else {
-                    None
-                };
+                let child_pin_index = pin_idx_opt.or_else(|| {
+                    if is_subcell {
+                        resolve_subcell_pin_index(
+                            drawing,
+                            &subcells.pins,
+                            &placing,
+                            &contact_name,
+                            &instance,
+                            &child_port,
+                            &layer,
+                            &slab_rect,
+                        )
+                    } else {
+                        None
+                    }
+                });
                 let forwarded = forwarded_child_sites(
                     drawing,
                     inputs,
@@ -977,6 +980,7 @@ fn cells(
                         drawing,
                         inputs,
                         module,
+                        &subcells.pins,
                         &instance,
                         &child_port,
                         &layer,
@@ -984,7 +988,7 @@ fn cells(
                         found,
                         &base_shape,
                     );
-                    for (slab_rect, pin_scope) in copied_pins {
+                    for (slab_rect, pin_scope, pin_idx_opt) in copied_pins {
                         let drawer_scope = drawer(&subcells.scopes, &instance, &pin_scope);
                         let slab_shape = Shape {
                             layer: layer.clone(),
@@ -998,20 +1002,22 @@ fn cells(
                             }),
                             ..Default::default()
                         };
-                        let child_pin_index = if is_subcell {
-                            resolve_subcell_pin_index(
-                                drawing,
-                                &subcells.pins,
-                                &placing,
-                                &cs.contact,
-                                &instance,
-                                &child_port,
-                                &layer,
-                                &slab_rect,
-                            )
-                        } else {
-                            None
-                        };
+                        let child_pin_index = pin_idx_opt.or_else(|| {
+                            if is_subcell {
+                                resolve_subcell_pin_index(
+                                    drawing,
+                                    &subcells.pins,
+                                    &placing,
+                                    &cs.contact,
+                                    &instance,
+                                    &child_port,
+                                    &layer,
+                                    &slab_rect,
+                                )
+                            } else {
+                                None
+                            }
+                        });
                         let forwarded = forwarded_child_sites(
                             drawing,
                             inputs,
@@ -1071,35 +1077,41 @@ fn contact_site_rects(
     }
 }
 
-/// Returns the individual `(parent_rect, child_pin_scope)` records to copy for
-/// `found`.
+/// Returns the individual `(parent_rect, child_pin_scope, subcell_pin_index)`
+/// records to copy for `found`.
 ///
-/// For a checked schematic child site, preserves the child's individual backing
-/// `Cell.pins` records (clipped to the site's exact canonical `site_region` so
+/// For both checked schematic child sites and checked private subcell sites,
+/// preserves the callee's individual backing `Cell.pins` records (clipped to
+/// the site's exact canonical `site_region` in the callee's local frame so
 /// nonrectangular sites never leak excluded notch metal) and each pin's own
-/// `scope` so grouped multi-pin sites retain their exact physical pin count,
-/// GDS labels, provenance, and extraction observations when copied into a
-/// wrapper. Any portion of `site_region` not backed by a child `Cell.pin`
-/// falls back to canonical slabs with `found.scope`.
+/// `scope`. Each clipped local rectangle is transformed individually by `tf`
+/// rather than re-canonicalized in parent coordinates, so quarter-turns and
+/// mirrors never re-subdivide backing pins or displace geometric representative
+/// points, and overlapping backing pins retain their exact physical pin count,
+/// GDS labels, provenance, and extraction observations across private cuts and
+/// wrappers. Any portion of `site_region` not backed by a callee `Cell.pin`
+/// falls back to local canonical slabs transformed individually with
+/// `found.scope`.
 #[allow(clippy::too_many_arguments)]
 fn contact_copied_pins(
     drawing: &Drawing,
     inputs: &Inputs,
     module: &Module,
+    subcell_pins: &HashMap<String, Vec<Pin>>,
     instance: &str,
     child_port: &str,
     layer: &str,
     is_subcell: bool,
     found: &placed_rust_proto::ledare::rows::Contact,
     base_shape: &Shape,
-) -> Vec<(Rect, String)> {
+) -> Vec<(Rect, String, Option<u32>)> {
     let fallback = || {
         contact_site_rects(found, base_shape)
             .into_iter()
-            .map(|r| (r, found.scope.clone()))
+            .map(|r| (r, found.scope.clone(), None))
             .collect::<Vec<_>>()
     };
-    if is_subcell || !found.checked_site {
+    if !found.checked_site {
         return fallback();
     }
     let Some(proto_reg) = found.site_region.as_option() else {
@@ -1126,46 +1138,51 @@ fn contact_copied_pins(
     let Ok(local_site_region) = site_region.transform(&inv) else {
         return fallback();
     };
-    let resolved_child = match &module.body {
-        Some(circuit_rust_proto::ledare::module::Body::Netlist(netlist)) => netlist
-            .instances
-            .iter()
-            .find(|i| i.name == instance)
-            .map(|i| i.module.as_str()),
-        _ => None,
-    }
-    .and_then(|module_name| {
-        draw_rows::row_cells::resolve_child_instance_readonly(
-            instance,
-            module_name,
-            inputs.tech.name(),
-            inputs.bindings.as_ref(),
-            &inputs.children,
-        )
-        .ok()
-    });
-    let Some(child_pins) = resolved_child.and_then(|at| {
-        if let Some(tree) = inputs.children.made(at) {
-            Some(tree.geometry(0).pins.as_slice())
-        } else if let Some(lib) = inputs.children.child(at).library() {
-            lib.cells
+    let child_pins: Option<&[Pin]> = if is_subcell {
+        subcell_pins.get(instance).map(Vec::as_slice)
+    } else {
+        match &module.body {
+            Some(circuit_rust_proto::ledare::module::Body::Netlist(netlist)) => netlist
+                .instances
                 .iter()
-                .rev()
-                .find(|c| c.name == lib.top)
-                .and_then(|c| match &c.body {
-                    Some(cell::Body::Geometry(g)) => Some(g.pins.as_slice()),
-                    _ => None,
-                })
-        } else {
-            None
+                .find(|i| i.name == instance)
+                .map(|i| i.module.as_str()),
+            _ => None,
         }
-    }) else {
+        .and_then(|module_name| {
+            draw_rows::row_cells::resolve_child_instance_readonly(
+                instance,
+                module_name,
+                inputs.tech.name(),
+                inputs.bindings.as_ref(),
+                &inputs.children,
+            )
+            .ok()
+        })
+        .and_then(|at| {
+            if let Some(tree) = inputs.children.made(at) {
+                Some(tree.geometry(0).pins.as_slice())
+            } else if let Some(lib) = inputs.children.child(at).library() {
+                lib.cells
+                    .iter()
+                    .rev()
+                    .find(|c| c.name == lib.top)
+                    .and_then(|c| match &c.body {
+                        Some(cell::Body::Geometry(g)) => Some(g.pins.as_slice()),
+                        _ => None,
+                    })
+            } else {
+                None
+            }
+        })
+    };
+    let Some(child_pins) = child_pins else {
         return fallback();
     };
 
-    let mut emitted: Vec<(Rect, String)> = Vec::new();
+    let mut emitted: Vec<(Rect, String, Option<u32>)> = Vec::new();
     let mut covered = physical_interface::Region::empty();
-    for pin in child_pins {
+    for (pin_idx, pin) in child_pins.iter().enumerate() {
         if pin.net != child_port || pin.layer != layer {
             continue;
         }
@@ -1175,19 +1192,24 @@ fn contact_copied_pins(
             continue;
         }
         covered = covered.union(&clipped_local);
-        if let Ok(clipped_parent) = clipped_local.transform(&tf) {
-            for r in clipped_parent.rects() {
-                emitted.push((r, pin.scope.clone()));
+        let subcell_pin_idx = if is_subcell {
+            u32::try_from(pin_idx).ok()
+        } else {
+            None
+        };
+        for local_r in clipped_local.rects() {
+            if let Some(parent_r) = tf.checked_rect(&local_r) {
+                emitted.push((parent_r, pin.scope.clone(), subcell_pin_idx));
             }
         }
     }
     if !covered.contains_region(&local_site_region) {
         let rem_rects = subtract_region(&local_site_region, &covered);
-        if let Ok(rem_local) = physical_interface::Region::from_rects(rem_rects)
-            && let Ok(rem_parent) = rem_local.transform(&tf)
-        {
-            for r in rem_parent.rects() {
-                emitted.push((r, found.scope.clone()));
+        if let Ok(rem_local) = physical_interface::Region::from_rects(rem_rects) {
+            for local_r in rem_local.rects() {
+                if let Some(parent_r) = tf.checked_rect(&local_r) {
+                    emitted.push((parent_r, found.scope.clone(), None));
+                }
             }
         }
     }

@@ -3151,3 +3151,163 @@ fn forwarded_l_shaped_site_across_private_cut_merges_cleanly_in_all_eight_orient
         );
     }
 }
+
+#[test]
+fn nested_checked_private_subcell_preserves_authored_site_keys_on_merge() {
+    use crate::drawing_bindings::{
+        bind_authored_sites_to_drawing_bindings, merge_drawing_bindings,
+    };
+    use cell_rust_proto::ledare::{Cell, Geometry, Library, Pin, Shape, cell};
+    use cell_tree::Tree;
+    use physical_interface_rust_proto::ledare::{
+        DrawingBindings, FlattenedSubcell, ForwardedCopy, InterfaceIdentity, InterfacePort,
+        PhysicalInterface, Site, SitePoint,
+    };
+
+    let pin_rect = Rect::new(0, 0, 200, 400);
+    let inner_db = DrawingBindings {
+        format_version: FORMAT_VERSION,
+        identity: MessageField::some(InterfaceIdentity {
+            top_cell: "inner".into(),
+            pdk: "gf180mcuD".into(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    let mid_geom = Geometry {
+        shapes: vec![Shape {
+            layer: "m3".into(),
+            net: "a".into(),
+            rect: proto_rect_of(0, 0, 200, 400),
+            ..Default::default()
+        }],
+        pins: vec![Pin {
+            layer: "m3".into(),
+            net: "a".into(),
+            rect: proto_rect_of(0, 0, 200, 400),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mid_lib = Library {
+        top: "mid".into(),
+        pdk: "gf180mcuD".into(),
+        cells: vec![Cell {
+            name: "mid".into(),
+            body: Some(cell::Body::Geometry(Box::new(mid_geom))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mid_lib_bytes = mid_lib.encode_to_vec();
+    let mid_tree = Tree::of(mid_lib, mid_lib_bytes).unwrap();
+    let mid_raw_db = DrawingBindings {
+        format_version: FORMAT_VERSION,
+        identity: MessageField::some(InterfaceIdentity {
+            top_cell: "mid".into(),
+            pdk: "gf180mcuD".into(),
+            ..Default::default()
+        }),
+        flattened_subcells: vec![FlattenedSubcell {
+            instance: "inner".into(),
+            subcell_name: "inner".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mid_iface = PhysicalInterface {
+        format_version: FORMAT_VERSION,
+        semantics_version: SEMANTICS_VERSION,
+        outline: proto_rect_of(0, 0, 200, 400),
+        ports: vec![InterfacePort {
+            name: "a".into(),
+            sites: vec![Site {
+                key: "mid_access".into(),
+                layer: "m3".into(),
+                region: MessageField::some(Region::from_rects([pin_rect]).unwrap().to_proto()),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mid_bound = bind_authored_sites_to_drawing_bindings(&mid_raw_db, &mid_iface, &mid_tree);
+    assert!(
+        mid_bound.authored_sites_bound,
+        "binding an unmerged checked private subcell must mark authored_sites_bound"
+    );
+    assert_eq!(mid_bound.site_backings.len(), 1);
+    assert_eq!(mid_bound.site_backings[0].site_key, "mid_access");
+
+    let outer_geom = Geometry {
+        shapes: vec![Shape {
+            layer: "m3".into(),
+            net: "a".into(),
+            rect: proto_rect_of(0, 0, 200, 400),
+            scope: "mid".into(),
+            ..Default::default()
+        }],
+        pins: vec![Pin {
+            layer: "m3".into(),
+            net: "a".into(),
+            rect: proto_rect_of(0, 0, 200, 400),
+            scope: "mid".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let outer_local = DrawingBindings {
+        format_version: FORMAT_VERSION,
+        identity: MessageField::some(InterfaceIdentity {
+            top_cell: "outer".into(),
+            pdk: "gf180mcuD".into(),
+            ..Default::default()
+        }),
+        flattened_subcells: vec![FlattenedSubcell {
+            instance: "mid".into(),
+            subcell_name: "mid".into(),
+            ..Default::default()
+        }],
+        forwarded_copies: vec![ForwardedCopy {
+            scope: "mid".into(),
+            instance: "mid".into(),
+            child_port: "a".into(),
+            child_site_key: String::new(),
+            parent_port: "a".into(),
+            parent_site_key: String::new(),
+            layer: "m3".into(),
+            rect: proto_rect_of(0, 0, 200, 400),
+            region: MessageField::some(Region::from_rects([pin_rect]).unwrap().to_proto()),
+            pin_index: 0,
+            child_pin_index: Some(0),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let merged = merge_drawing_bindings(&outer_local, &outer_geom, &|depth, name| match (
+        depth, name,
+    ) {
+        (0, "mid") => Ok(mid_bound.clone()),
+        (1, "inner") => Ok(inner_db.clone()),
+        _ => Err(format!("unexpected subcell ({depth}, {name})")),
+    })
+    .expect("merge_drawing_bindings");
+
+    assert_eq!(merged.forwarded_copies.len(), 1);
+    assert_eq!(
+        merged.forwarded_copies[0].child_site_key, "mid_access",
+        "nested checked private subcell site key must survive bottom-up flattening"
+    );
+    assert!(
+        merged.site_backings[0]
+            .representative_points
+            .contains(&SitePoint {
+                layer: "m3".into(),
+                x_nm: 100,
+                y_nm: 200,
+                ..Default::default()
+            })
+    );
+}

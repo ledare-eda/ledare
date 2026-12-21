@@ -6752,14 +6752,40 @@ fn private_cut_l_shaped_site_quarter_turn_and_mirror_turn_forward_cleanly() {
         ..Default::default()
     };
 
+    let expected_local_pts: Vec<(String, i64, i64)> = [slab_a, slab_b]
+        .into_iter()
+        .map(|r| {
+            let pt = physical_interface::drawing_bindings::midpoint_site_point("m3", &r);
+            (pt.layer, pt.x_nm, pt.y_nm)
+        })
+        .collect();
+
     for (label, tf) in [
+        ("rot_0", Transform::checked(3000, 1000, 0, false).unwrap()),
         (
             "turn_90",
             Transform::checked(3000, 1000, 90, false).unwrap(),
         ),
         (
+            "rot_180",
+            Transform::checked(3000, 1000, 180, false).unwrap(),
+        ),
+        (
+            "turn_270",
+            Transform::checked(3000, 1000, 270, false).unwrap(),
+        ),
+        ("mirror_0", Transform::checked(3000, 1000, 0, true).unwrap()),
+        (
             "mirror_and_turn_90",
             Transform::checked(3000, 1000, 90, true).unwrap(),
+        ),
+        (
+            "mirror_and_rot_180",
+            Transform::checked(3000, 1000, 180, true).unwrap(),
+        ),
+        (
+            "mirror_and_turn_270",
+            Transform::checked(3000, 1000, 270, true).unwrap(),
         ),
     ] {
         let placed_region = l_region.transform(&tf).unwrap();
@@ -6984,6 +7010,34 @@ fn private_cut_l_shaped_site_quarter_turn_and_mirror_turn_forward_cleanly() {
             2,
             "{label}: must emit one canonical ForwardedCopy per rotated slab: {:?}",
             bound.forwarded_copies
+        );
+        let mut expected_pts: Vec<(String, i64, i64)> = expected_local_pts
+            .iter()
+            .map(|(layer, x, y)| {
+                let moved = transform_site_point(
+                    &tf,
+                    &SitePoint {
+                        layer: layer.clone(),
+                        x_nm: *x,
+                        y_nm: *y,
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+                (moved.layer, moved.x_nm, moved.y_nm)
+            })
+            .collect();
+        expected_pts.sort();
+        let mut actual_pts: Vec<(String, i64, i64)> = bound.site_backings[0]
+            .representative_points
+            .iter()
+            .map(|pt| (pt.layer.clone(), pt.x_nm, pt.y_nm))
+            .collect();
+        actual_pts.sort();
+        assert_eq!(
+            actual_pts, expected_pts,
+            "{label}: quarter-turned L-shaped forwarded site must preserve exact transformed \
+             representative points"
         );
     }
 }

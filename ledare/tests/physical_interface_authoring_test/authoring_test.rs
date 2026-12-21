@@ -699,3 +699,93 @@ fn nested_private_subcells_whole_forwards_landmarks_and_exact_sites_on_both_pdks
         }
     }
 }
+
+#[test]
+fn private_subcell_preserves_backing_pins_and_native_site_names() {
+    for pdk in ["GF180MCUD", "SKY130A"] {
+        let flat_cells: Library = read_proto(&format!("INV_THREE_STOP_AUTHORED_{pdk}_CELLS"));
+        let priv_cells: Library = read_proto(&format!("INV_THREE_STOP_PRIVATE_{pdk}_CELLS"));
+        let priv_bindings: DrawingBindings =
+            read_proto(&format!("INV_THREE_STOP_PRIVATE_{pdk}_BINDINGS"));
+
+        let top_y_pins = |lib: &Library| -> Vec<(String, i64, i64, i64, i64)> {
+            let top = lib
+                .cells
+                .iter()
+                .rev()
+                .find(|c| c.name == lib.top)
+                .expect("top cell");
+            let Some(cell::Body::Geometry(g)) = &top.body else {
+                panic!("expected Geometry body for {}", lib.top);
+            };
+            let mut pins: Vec<_> = g
+                .pins
+                .iter()
+                .filter(|p| p.net == "y")
+                .map(|p| {
+                    let r = p.rect.as_option().expect("pin rect");
+                    (p.layer.clone(), r.x0, r.y0, r.x1, r.y1)
+                })
+                .collect();
+            pins.sort();
+            pins
+        };
+
+        let flat_y = top_y_pins(&flat_cells);
+        let priv_y = top_y_pins(&priv_cells);
+        assert_eq!(
+            flat_y.len(),
+            2,
+            "{pdk}: expected 2 physical y pins on flat three-stop inverter"
+        );
+        assert_eq!(
+            priv_y.len(),
+            flat_y.len(),
+            "{pdk}: private subcell forwarding must preserve individual backing y pin count"
+        );
+
+        let a_fwds: Vec<_> = priv_bindings
+            .forwarded_copies
+            .iter()
+            .filter(|fc| fc.parent_port == "a")
+            .collect();
+        assert!(
+            !a_fwds.is_empty(),
+            "{pdk}: expected ForwardedCopy for private subcell port a"
+        );
+        for fc in &a_fwds {
+            assert_eq!(
+                fc.child_site_key, "access_a",
+                "{pdk}: native private site key must survive flattening into ForwardedCopy: {fc:?}"
+            );
+        }
+
+        let y_fwds: Vec<_> = priv_bindings
+            .forwarded_copies
+            .iter()
+            .filter(|fc| fc.parent_port == "y")
+            .collect();
+        assert_eq!(
+            y_fwds.len(),
+            2,
+            "{pdk}: expected one ForwardedCopy per preserved backing y pin: {y_fwds:?}"
+        );
+        for fc in &y_fwds {
+            assert_eq!(
+                fc.child_site_key, "",
+                "{pdk}: single unnamed private y site must not acquire synthetic pin_N origins: {fc:?}"
+            );
+        }
+
+        let y_sb = priv_bindings
+            .site_backings
+            .iter()
+            .find(|sb| sb.port == "y")
+            .expect("y site_backing");
+        assert_eq!(
+            y_sb.pin_indices.len(),
+            2,
+            "{pdk}: y site_backing must reference both preserved physical y pins: {y_sb:?}"
+        );
+    }
+}
