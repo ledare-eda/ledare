@@ -26,6 +26,7 @@ target: "nested_private_script"
 target: "inv_cont_stick"
 target: "inv_cont_script"
 target: "cont_parent_stick"
+target: "cont_parent_probe_stick"
 target: "cont_parent_script"
 target: "turned_cont_stick"
 target: "inv_cont_reversed_script"
@@ -42,6 +43,27 @@ target: "mating_partial_wrapper_stick"
 target: "mating_partial_subcell_stick"
 target: "mating_rail_ext_stick"
 target: "mating_rail_ext_script"
+target: "cmp_stick_unfed"
+target: "cmp_script_unfed"
+target: "cmp_multi_connect_stick"
+target: "cmp_multi_connect_script"
+target: "out_dual_stick"
+target: "out_dual_script"
+target: "out_split_stick"
+target: "out_split_script"
+target: "open_ok_stick"
+target: "open_ok_subcell_stick"
+target: "open_ok_script"
+target: "open_bad_stick"
+target: "open_bad_subcell_stick"
+target: "open_bad_script"
+target: "private_opt_unfed_stick"
+target: "inv_rail_stick"
+target: "inv_rail_script"
+target: "buf_adj_stick"
+target: "buf_adj_script"
+target: "union_unbridged_stick"
+target: "union_unbridged_script"
 
 unchecked {
   check: "electromigration"
@@ -254,6 +276,24 @@ guideline_decline {
   pdk: "gf180mcuD"
   target: "mating_rail_ext_script"
   why: "dedicated top and bottom supply tap rails keep the rail-extension mating fixture abuttable left and right"
+  item { name: "MN" }
+  item { name: "MP" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "inv_rail_stick"
+  why: "dedicated top and bottom supply tap rails keep the rail-abutment fixture abuttable left and right"
+  item { name: "MN" }
+  item { name: "MP" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "inv_rail_script"
+  why: "dedicated top and bottom supply tap rails keep the rail-abutment fixture abuttable left and right"
   item { name: "MN" }
   item { name: "MP" }
 }

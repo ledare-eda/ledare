@@ -20,3 +20,7 @@ message BufParameters {
 message CmpParameters {
   BufParameters buf = 1 [features.field_presence = LEGACY_REQUIRED];
 }
+
+message OpenSplitParameters {
+  CmpParameters split = 1 [features.field_presence = LEGACY_REQUIRED];
+}

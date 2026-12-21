@@ -30,22 +30,25 @@ use cell_rust_proto::ledare::cell;
 use cell_tree::Tree;
 use circuit_rust_proto::ledare::{Device, Module, Package, device, module, port};
 use declarations_rust_proto::ledare::procedural::SchematicBindings;
+use external_wiring::{ExternalWiringInput, PlacedChildInput, check_external_wiring};
 use geometry::{Rect, Transform};
+use pdk_rust_proto::ledare::Pdk;
 use physical_interface::drawing_bindings::{
     bind_authored_sites_to_drawing_bindings, merge_drawing_bindings_from_dirs,
 };
 use physical_interface::{
     FORMAT_VERSION, PdkInterfaceRules, PlacedChildInstances, Region, SEMANTICS_VERSION,
     canonical_bytes, clear_unknown_fields_interface, expected_identity_of, interface_digest,
-    normalize, placed_child_instances, project_external_gds, proto_rect, sha256_hex,
-    tree_fingerprints, validate_child_interface, validate_drawing_bindings,
-    validate_for_publication, validate_pdk_descriptor_rules, validate_structure,
+    normalize, placed_child_instances, project_external_gds, proto_rect,
+    resolve_port_connect_requirements, sha256_hex, tree_fingerprints, validate_child_interface,
+    validate_drawing_bindings, validate_for_publication, validate_pdk_descriptor_rules,
+    validate_structure,
 };
 use physical_interface_rust_proto::ledare::{
     Axis, ChildInterfaceDigest, DrawingBindings, ExpectedInterfaceIdentity, InterfaceCheckEntry,
     InterfaceCheckEntryKind, InterfaceCheckStatus, InterfaceDiagnostic, InterfaceIdentity,
-    InterfacePort, InterfaceReport, MeasuredWitness, PhysicalInterface, PortGroup, Site, guarantee,
-    requirement, requirement_origin,
+    InterfacePort, InterfaceReport, MeasuredWitness, PhysicalInterface, PortGroup, Requirement,
+    Site, guarantee, requirement, requirement_origin,
 };
 use sha2::{Digest, Sha256};
 
@@ -1363,6 +1366,7 @@ fn validate_whole_forwards(
     bound_field_by_inst: &BTreeMap<&str, &str>,
     validated_children: &HashMap<&str, ValidatedChild>,
     inst_connections: Option<&HashMap<(&str, &str), &str>>,
+    require_resolved: bool,
 ) -> Vec<(String, String)> {
     let mut violations = Vec::new();
     let parent_ports: HashMap<&str, &InterfacePort> =
@@ -1637,8 +1641,70 @@ fn validate_whole_forwards(
                 (None, None) => {}
             }
         }
+        let child_reqs: Vec<&Requirement> = validated_child
+            .interface
+            .requirements
+            .iter()
+            .filter(|r| r.port == child_port.name)
+            .collect();
+        let expected_connects = resolve_port_connect_requirements(child_port, &child_reqs);
+        if require_resolved && fwd.resolved_connects.is_empty() {
+            violations.push((
+                req.port.clone(),
+                format!(
+                    "whole_forward requirement on port `{}` is missing resolved connect choices \
+                     inherited from `{}.{}`",
+                    req.port, fwd.instance, fwd.child_port
+                ),
+            ));
+        } else if !fwd.resolved_connects.is_empty() && fwd.resolved_connects != expected_connects {
+            violations.push((
+                req.port.clone(),
+                format!(
+                    "whole_forward requirement on port `{}` resolved connect choices do not match \
+                     `{}.{}`",
+                    req.port, fwd.instance, fwd.child_port
+                ),
+            ));
+        }
     }
     violations
+}
+
+/// Populates `WholeForwardRequirement.resolved_connects` on `iface` from each
+/// forwarded direct child's validated `PhysicalInterface` so published
+/// interfaces preserve `any_of` / `all_of` choices across forwarding chains.
+fn resolve_whole_forward_connects(
+    iface: &mut PhysicalInterface,
+    bound_field_by_inst: &BTreeMap<&str, &str>,
+    validated_children: &HashMap<&str, ValidatedChild>,
+) {
+    for req in &mut iface.requirements {
+        let Some(requirement::Kind::WholeForward(fwd)) = &mut req.kind else {
+            continue;
+        };
+        let Some(&child_field) = bound_field_by_inst.get(fwd.instance.as_str()) else {
+            continue;
+        };
+        let Some(validated_child) = validated_children.get(child_field) else {
+            continue;
+        };
+        let Some(child_port) = validated_child
+            .interface
+            .ports
+            .iter()
+            .find(|p| p.name == fwd.child_port)
+        else {
+            continue;
+        };
+        let child_reqs: Vec<&Requirement> = validated_child
+            .interface
+            .requirements
+            .iter()
+            .filter(|r| r.port == child_port.name)
+            .collect();
+        fwd.resolved_connects = resolve_port_connect_requirements(child_port, &child_reqs);
+    }
 }
 
 /// Verifies that every declared site's region is covered by actual same-net,
@@ -1874,6 +1940,8 @@ fn run_emit(args: &[String]) -> Result<(), String> {
     let package = build_decode::decode::<Package>(&circuit_bytes)
         .map_err(|e| format!("{circuit_path}: {e}"))?;
     let pdk_desc_bytes = read_bytes(pdk_desc_path)?;
+    let pdk_msg = build_decode::decode::<Pdk>(&pdk_desc_bytes)
+        .map_err(|e| format!("{pdk_desc_path}: {e}"))?;
 
     let bindings = match flags.get("--bindings") {
         Some(path) => {
@@ -2315,6 +2383,15 @@ fn run_emit(args: &[String]) -> Result<(), String> {
         }
     }
 
+    let mut open_pins: BTreeSet<(String, String)> = BTreeSet::new();
+    if let Some(b) = bindings.as_ref() {
+        for ib in &b.instances {
+            for open in &ib.open_pins {
+                open_pins.insert((ib.name.clone(), open.pin.clone()));
+            }
+        }
+    }
+
     let identity = InterfaceIdentity {
         target_label: target_label.to_string(),
         pdk: pdk.to_string(),
@@ -2381,7 +2458,7 @@ fn run_emit(args: &[String]) -> Result<(), String> {
                 &expected_ports,
                 &mut entries,
             );
-            let (candidate, normalize_ok) = match normalize(authored_iface) {
+            let (mut candidate, normalize_ok) = match normalize(authored_iface) {
                 Ok(norm) => (norm, true),
                 Err(err) => {
                     entries.push(violated_entry(
@@ -2420,6 +2497,7 @@ fn run_emit(args: &[String]) -> Result<(), String> {
                 &placed_bound_field_by_inst,
                 &validated_children,
                 Some(&inst_connections),
+                false,
             );
             let whole_forwards_ok = whole_forward_violations.is_empty();
             for (port, msg) in whole_forward_violations {
@@ -2431,6 +2509,13 @@ fn run_emit(args: &[String]) -> Result<(), String> {
                 );
                 entry.port = port;
                 entries.push(entry);
+            }
+            if whole_forwards_ok && structure_ok {
+                resolve_whole_forward_connects(
+                    &mut candidate,
+                    &placed_bound_field_by_inst,
+                    &validated_children,
+                );
             }
             let ref_violations = validate_site_and_origin_references(
                 &candidate,
@@ -2483,6 +2568,30 @@ fn run_emit(args: &[String]) -> Result<(), String> {
                 &pdk_rules,
                 &mut entries,
             );
+            let external_wiring_ok = if let Some(raw_db) = validated_raw_db.as_ref()
+                && children_ok
+                && bindings_ok
+                && drawing_bindings_ok
+                && version_ok
+                && boundary_ok
+                && normalize_ok
+                && structure_ok
+            {
+                run_external_wiring_gate(
+                    &mut candidate,
+                    &tree,
+                    &pdk_msg,
+                    raw_db,
+                    top_module,
+                    &open_pins,
+                    &placed_scan,
+                    &placed_bound_field_by_inst,
+                    &validated_children,
+                    &mut entries,
+                )
+            } else {
+                true
+            };
             let ok = children_ok
                 && bindings_ok
                 && drawing_bindings_ok
@@ -2493,7 +2602,8 @@ fn run_emit(args: &[String]) -> Result<(), String> {
                 && whole_forwards_ok
                 && refs_ok
                 && support_ok
-                && guarantees_ok;
+                && guarantees_ok
+                && external_wiring_ok;
             let summary = if ok {
                 "checked physical interface passed".to_string()
             } else {
@@ -2536,7 +2646,7 @@ fn run_emit(args: &[String]) -> Result<(), String> {
                 ports: expected_ports,
                 ..Default::default()
             };
-            let (candidate, normalize_ok) = match normalize(&candidate) {
+            let (mut candidate, normalize_ok) = match normalize(&candidate) {
                 Ok(norm) => (norm, true),
                 Err(err) => {
                     entries.push(violated_entry(
@@ -2615,6 +2725,29 @@ fn run_emit(args: &[String]) -> Result<(), String> {
                     entry.site_key = site_key;
                     entries.push(entry);
                 }
+                let external_wiring_ok = if let Some(raw_db) = validated_raw_db.as_ref()
+                    && children_ok
+                    && bindings_ok
+                    && drawing_bindings_ok
+                    && site_identities_ok
+                    && normalize_ok
+                    && structure_ok
+                {
+                    run_external_wiring_gate(
+                        &mut candidate,
+                        &tree,
+                        &pdk_msg,
+                        raw_db,
+                        top_module,
+                        &open_pins,
+                        &placed_scan,
+                        &placed_bound_field_by_inst,
+                        &validated_children,
+                        &mut entries,
+                    )
+                } else {
+                    true
+                };
                 let ok = children_ok
                     && bindings_ok
                     && drawing_bindings_ok
@@ -2622,7 +2755,8 @@ fn run_emit(args: &[String]) -> Result<(), String> {
                     && normalize_ok
                     && structure_ok
                     && refs_ok
-                    && support_ok;
+                    && support_ok
+                    && external_wiring_ok;
                 let summary = if ok {
                     "checked physical interface passed".to_string()
                 } else {
@@ -2676,6 +2810,118 @@ fn run_emit(args: &[String]) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// Runs the external wiring component graph, attachment checks, `connect`
+/// policy coverage gate, `can_leave_open` derivation, and `no_connect()`
+/// enforcement, applying derived `can_leave_open` values to `candidate.ports`
+/// and appending deterministic entries to `entries`.
+#[allow(clippy::too_many_arguments)]
+fn run_external_wiring_gate(
+    candidate: &mut PhysicalInterface,
+    tree: &Tree,
+    pdk: &Pdk,
+    raw_db: &DrawingBindings,
+    top_module: &Module,
+    open_pins: &BTreeSet<(String, String)>,
+    placed_scan: &PlacedChildInstances,
+    placed_bound_field_by_inst: &BTreeMap<&str, &str>,
+    validated_children: &HashMap<&str, ValidatedChild>,
+    entries: &mut Vec<InterfaceCheckEntry>,
+) -> bool {
+    let mut placed_children: Vec<PlacedChildInput<'_>> = Vec::new();
+    for (&inst_name, &child_field) in placed_bound_field_by_inst {
+        if let (Some(embedded), Some(validated)) = (
+            placed_scan.instances.get(inst_name),
+            validated_children.get(child_field),
+        ) {
+            placed_children.push(PlacedChildInput {
+                instance: inst_name,
+                transform: embedded.transform,
+                interface: &validated.interface,
+            });
+        }
+    }
+    let result = check_external_wiring(&ExternalWiringInput {
+        candidate,
+        tree,
+        pdk,
+        drawing_bindings: raw_db,
+        top_module,
+        open_pins,
+        placed_children: &placed_children,
+    });
+    for port in &mut candidate.ports {
+        if let Some(&derived) = result.derived_can_leave_open.get(port.name.as_str()) {
+            port.can_leave_open = derived;
+        }
+    }
+    entries.extend(result.entries);
+    result.passed
+}
+
+/// Extracts derived `can_leave_open` booleans recorded by the external wiring
+/// gate in `report.entries`, if any are present.
+///
+/// Returns `Ok(None)` when `report` contains no `external_wiring:can_leave_open:*`
+/// entries (e.g. synthetic calls that omitted `--drawing-bindings`). When any
+/// such entry is present, requires complete, unique, passing 1-to-1 coverage of
+/// every port in `expected_ports`.
+fn extract_derived_can_leave_open(
+    report: &InterfaceReport,
+    expected_ports: &[InterfacePort],
+) -> Result<Option<BTreeMap<String, bool>>, String> {
+    const PREFIX: &str = "external_wiring:can_leave_open:";
+    let expected_names: BTreeSet<&str> = expected_ports.iter().map(|p| p.name.as_str()).collect();
+    let mut derived: BTreeMap<String, bool> = BTreeMap::new();
+    for entry in &report.entries {
+        let Some(port_name) = entry.key.strip_prefix(PREFIX) else {
+            continue;
+        };
+        if !expected_names.contains(port_name) {
+            return Err(format!(
+                "report derived can_leave_open entry references unknown port `{port_name}`"
+            ));
+        }
+        if entry.port != port_name {
+            return Err(format!(
+                "report derived can_leave_open entry `{}` has mismatched port `{}`",
+                entry.key, entry.port
+            ));
+        }
+        let Some(witness) = entry.witnesses.iter().find(|w| w.label == "can_leave_open") else {
+            return Err(format!(
+                "report derived can_leave_open entry `{}` is missing its witness",
+                entry.key
+            ));
+        };
+        let value = match witness.actual {
+            0 => false,
+            1 => true,
+            other => {
+                return Err(format!(
+                    "report derived can_leave_open entry `{}` has invalid boolean witness {other}",
+                    entry.key
+                ));
+            }
+        };
+        if derived.insert(port_name.to_string(), value).is_some() {
+            return Err(format!(
+                "report contains duplicate derived can_leave_open entry for port `{port_name}`"
+            ));
+        }
+    }
+    if derived.is_empty() {
+        return Ok(None);
+    }
+    for name in &expected_names {
+        if !derived.contains_key(*name) {
+            return Err(format!(
+                "report is missing derived can_leave_open entry for port `{name}`"
+            ));
+        }
+    }
+    Ok(Some(derived))
 }
 
 fn run_validate(args: &[String]) -> Result<(), String> {
@@ -3082,7 +3328,7 @@ fn run_validate(args: &[String]) -> Result<(), String> {
     // declarations, and SchematicBindings against the drawn cell bounds and
     // circuit top module.
     let (expected_groups, expected_ports) = build_ports_and_groups(top_mod, &tree)?;
-    let expected_candidate = match &authored {
+    let mut expected_candidate = match &authored {
         AuthoredInput::Decoded(authored_iface) => {
             let mut expected = (**authored_iface).clone();
             if expected.format_version == 0 {
@@ -3206,6 +3452,19 @@ fn run_validate(args: &[String]) -> Result<(), String> {
              {expected_group_tuples:?}"
         ));
     }
+    if let Some(derived_open) = extract_derived_can_leave_open(&report, &expected_candidate.ports)?
+    {
+        for port in &mut expected_candidate.ports {
+            if let Some(&val) = derived_open.get(port.name.as_str()) {
+                port.can_leave_open = val;
+            }
+        }
+    }
+    resolve_whole_forward_connects(
+        &mut expected_candidate,
+        &bound_field_by_inst,
+        &validated_children,
+    );
     if canonical_bytes(&published).map_err(|e| e.to_string())?
         != canonical_bytes(&expected_candidate).map_err(|e| e.to_string())?
     {
@@ -3225,6 +3484,26 @@ fn run_validate(args: &[String]) -> Result<(), String> {
                 .unwrap_or_else(|| "SchematicBindings do not match circuit top module".into());
             return Err(detail);
         }
+        for ib in &b.instances {
+            if ib.open_pins.is_empty() || !placed_scan.instances.contains_key(ib.name.as_str()) {
+                continue;
+            }
+            if let Some(&child_field) = bound_field_by_inst.get(ib.name.as_str())
+                && let Some(vc) = validated_children.get(child_field)
+            {
+                for open in &ib.open_pins {
+                    if let Some(cport) = vc.interface.ports.iter().find(|p| p.name == open.pin)
+                        && !cport.can_leave_open
+                    {
+                        return Err(format!(
+                            "{}.{} is left open via no_connect(), but its checked interface sets \
+                             can_leave_open=false",
+                            ib.name, open.pin
+                        ));
+                    }
+                }
+            }
+        }
     }
 
     let whole_forward_violations = validate_whole_forwards(
@@ -3233,6 +3512,7 @@ fn run_validate(args: &[String]) -> Result<(), String> {
         &bound_field_by_inst,
         &validated_children,
         Some(&inst_connections),
+        true,
     );
     if let Some((_, first_err)) = whole_forward_violations.into_iter().next() {
         return Err(first_err);

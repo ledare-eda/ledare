@@ -8,8 +8,8 @@
 
 use cell_rust_proto::ledare::{Library, cell};
 use physical_interface_rust_proto::ledare::{
-    Axis, ConnectForm, DrawingBindings, ExpectedInterfaceIdentity, InterfaceReport,
-    PhysicalInterface, guarantee, requirement,
+    Axis, ConnectForm, DrawingBindings, ExpectedInterfaceIdentity, InterfaceCheckStatus,
+    InterfaceReport, PhysicalInterface, guarantee, requirement,
 };
 
 fn read_bytes(env_var: &str) -> Vec<u8> {
@@ -696,6 +696,76 @@ fn nested_private_subcells_whole_forwards_landmarks_and_exact_sites_on_both_pdks
                 prop_mid.coordinate_quarter_nm, right_mid.coordinate_quarter_nm,
                 "{block}/{pdk}: aligned 2-level private landmark must equal XB2 rails_mid"
             );
+
+            // 6. External wiring integration across 2-level private cuts:
+            //    - `WholeForward` on `vdd` resolves child `all_of = ["left", "right"]` cleanly,
+            //      and `forward_group` members (`a_l`, `a_r`, `y_r`) resolve `[all_of [""]]`.
+            //    - `vdd` derives `can_leave_open = false` because `XB1.vdd:right` stays on a
+            //      separate external component from `XB1.vdd:left` + `XB2.vdd`, whereas `vss`
+            //      (whose children both allow `any_of` and share the external `right` bridge)
+            //      and all signal ports derive `can_leave_open = true`.
+            let vdd_wf = iface
+                .requirements
+                .iter()
+                .find_map(|r| match (&r.port == "vdd", &r.kind) {
+                    (true, Some(requirement::Kind::WholeForward(wf))) => Some(wf),
+                    _ => None,
+                })
+                .expect("vdd WholeForwardRequirement");
+            assert_eq!(
+                vdd_wf.resolved_connects.len(),
+                1,
+                "{block}/{pdk}: expected resolved connect on forwarded vdd"
+            );
+            assert_eq!(
+                vdd_wf.resolved_connects[0].form.as_known(),
+                Some(ConnectForm::CONNECT_FORM_ALL_OF),
+                "{block}/{pdk}"
+            );
+            assert_eq!(
+                vdd_wf.resolved_connects[0].site_keys,
+                vec!["left", "right"],
+                "{block}/{pdk}"
+            );
+            for sig_port in ["a_l", "a_r", "y_r"] {
+                let wf = iface
+                    .requirements
+                    .iter()
+                    .find_map(|r| match (r.port == sig_port, &r.kind) {
+                        (true, Some(requirement::Kind::WholeForward(wf))) => Some(wf),
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| panic!("{block}/{pdk}: missing WholeForward on {sig_port}"));
+                assert_eq!(
+                    wf.resolved_connects.len(),
+                    1,
+                    "{block}/{pdk}: expected resolved connect on {sig_port}"
+                );
+                assert_eq!(
+                    wf.resolved_connects[0].site_keys,
+                    vec![""],
+                    "{block}/{pdk}: {sig_port}"
+                );
+            }
+            assert!(
+                !vdd.can_leave_open,
+                "{block}/{pdk}: vdd with disconnected XB1.vdd:right must derive can_leave_open=false"
+            );
+            assert!(
+                vss.can_leave_open,
+                "{block}/{pdk}: vss bridged on any_of right sites must derive can_leave_open=true"
+            );
+            for sig_port in ["a_l", "a_r", "y_l", "y_r"] {
+                let p = iface
+                    .ports
+                    .iter()
+                    .find(|p| p.name == sig_port)
+                    .expect("signal port");
+                assert!(
+                    p.can_leave_open,
+                    "{block}/{pdk}: {sig_port} must derive can_leave_open=true"
+                );
+            }
         }
     }
 }
@@ -1418,6 +1488,572 @@ fn forwarded_partial_column_abutment_and_reaches_along_rail_on_both_pdks() {
                 vec![(port::Edge::LEFT, false)],
                 "{rail_ext_name}/{pdk}: reaches(..., to = left, along = rail) must offer non-continuable left end"
             );
+        }
+    }
+}
+
+#[test]
+fn external_wiring_end_to_end_passing_and_failing_dual_pdk_stick_and_script() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        // 1. Derived `can_leave_open` across real Stick & script layouts:
+        //    - `out_dual.y` bridges X1.y and X2.y internally -> `can_leave_open = true`.
+        //    - `out_split.yl` loads only `XL.y:left` with `XR.a` while forwarding both
+        //      sites under `all_of` -> `can_leave_open = false`; `out_split.yr` inherits `true`.
+        //    - `open_ok` leaves `out_dual.y` open via `no_connect()` -> passes with
+        //      `DELIBERATELY_UNUSED`.
+        //    - `buf_adj` joins abutting `inv_rail` M1 `vdd` rails via a direct mating seam.
+        for style in ["stick", "script"] {
+            let (dual_iface, _, _) = load_published(&format!("out_dual_{style}"), pdk);
+            let dual_y = dual_iface.ports.iter().find(|p| p.name == "y").unwrap();
+            assert!(
+                dual_y.can_leave_open,
+                "out_dual_{style}/{pdk}: internally bridged y must derive can_leave_open=true"
+            );
+
+            let (split_iface, _, _) = load_published(&format!("out_split_{style}"), pdk);
+            let split_yl = split_iface.ports.iter().find(|p| p.name == "yl").unwrap();
+            let split_yr = split_iface.ports.iter().find(|p| p.name == "yr").unwrap();
+            assert!(
+                !split_yl.can_leave_open,
+                "out_split_{style}/{pdk}: split load on yl must derive can_leave_open=false"
+            );
+            assert!(
+                split_yr.can_leave_open,
+                "out_split_{style}/{pdk}: forwarded yr must inherit can_leave_open=true"
+            );
+
+            let (_, _, open_ok_rep) = load_published(&format!("open_ok_{style}"), pdk);
+            assert!(
+                open_ok_rep.entries.iter().any(|e| {
+                    e.key == "external_wiring:open_pin:X1:y"
+                        && e.status.as_known()
+                            == Some(
+                                InterfaceCheckStatus::INTERFACE_CHECK_STATUS_DELIBERATELY_UNUSED,
+                            )
+                }),
+                "open_ok_{style}/{pdk}: expected DELIBERATELY_UNUSED entry for X1.y, got {:?}",
+                open_ok_rep.entries
+            );
+
+            let (buf_adj_iface, _, _) = load_published(&format!("buf_adj_{style}"), pdk);
+            let adj_vdd = buf_adj_iface
+                .ports
+                .iter()
+                .find(|p| p.name == "vdd")
+                .unwrap();
+            assert!(
+                adj_vdd.can_leave_open,
+                "buf_adj_{style}/{pdk}: direct M1 mating seam between X1.vdd and X2.vdd must join them"
+            );
+        }
+
+        // Private subcell `pass_through(unit)` forwarding `X1`'s pins to the
+        // parent's `contact_set(stage, net)` exports preserves child support.
+        let (sub_iface, _, sub_rep) = load_published("open_ok_subcell_stick", pdk);
+        let sub_ports: Vec<&str> = sub_iface.ports.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(
+            sub_ports,
+            ["a", "vdd", "vss"],
+            "open_ok_subcell_stick/{pdk}"
+        );
+        assert!(
+            sub_rep.entries.iter().any(|e| {
+                e.key == "external_wiring:open_pin:X1:y"
+                    && e.status.as_known()
+                        == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_DELIBERATELY_UNUSED)
+            }),
+            "open_ok_subcell_stick/{pdk}: expected DELIBERATELY_UNUSED entry for X1.y, got {:?}",
+            sub_rep.entries
+        );
+
+        // 2. Deliberately failing dual-PDK fixtures (both Stick and script):
+        //    (a) Unfed required site with flat connectivity through child (`cmp_*_unfed`).
+        for block in ["cmp_stick_unfed_checked", "cmp_script_unfed_checked"] {
+            let rep: InterfaceReport = read_proto(&format!(
+                "{}_{}_FAILED_REPORT",
+                block.to_uppercase(),
+                pdk.to_uppercase()
+            ));
+            assert!(rep.checked, "{block}/{pdk}");
+            assert!(!rep.passed, "{block}/{pdk}: unfed required sites must fail");
+            let unfed: Vec<String> = rep
+                .entries
+                .iter()
+                .filter_map(|e| e.counterexample.as_option())
+                .flat_map(|ce| ce.unfed_branches.iter().cloned())
+                .collect();
+            assert!(
+                unfed.iter().any(|b| b.contains("XL.vdd:right")),
+                "{block}/{pdk}: missing XL.vdd:right counterexample in {unfed:?}"
+            );
+            assert!(
+                unfed.iter().any(|b| b.contains("XR.vdd:left")),
+                "{block}/{pdk}: missing XR.vdd:left counterexample in {unfed:?}"
+            );
+            let cov_diags: Vec<_> = rep
+                .entries
+                .iter()
+                .filter(|e| {
+                    e.status.as_known()
+                        == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+                })
+                .flat_map(|e| e.diagnostics.iter())
+                .filter(|d| d.rule == "connect_coverage")
+                .collect();
+            assert_eq!(
+                cov_diags.len(),
+                2,
+                "{block}/{pdk}: expected 2 connect_coverage diagnostics, got {cov_diags:?}"
+            );
+            for diag in &cov_diags {
+                let decl = diag.declaring_location.as_option().unwrap_or_else(|| {
+                    panic!("{block}/{pdk}: missing declaring_location on {diag:?}")
+                });
+                let use_loc = diag
+                    .using_location
+                    .as_option()
+                    .unwrap_or_else(|| panic!("{block}/{pdk}: missing using_location on {diag:?}"));
+                assert!(
+                    !decl.file.is_empty() && decl.line > 0,
+                    "{block}/{pdk}: invalid declaring_location {decl:?}"
+                );
+                assert!(
+                    !use_loc.file.is_empty() && use_loc.line > 0,
+                    "{block}/{pdk}: invalid using_location {use_loc:?}"
+                );
+            }
+            // Partially failing `vdd` net must preserve successful per-choice
+            // coverage witnesses (`XL.vdd:left` and `XR.vdd:right`) alongside
+            // the two failing choices.
+            let covered_vdd: Vec<_> = rep
+                .entries
+                .iter()
+                .filter(|e| {
+                    e.port == "vdd"
+                        && e.key.starts_with("external_wiring:coverage:vdd:")
+                        && e.status.as_known()
+                            == Some(
+                                InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT,
+                            )
+                })
+                .collect();
+            assert_eq!(
+                covered_vdd.len(),
+                2,
+                "{block}/{pdk}: expected 2 covered vdd choice entries alongside failures, got {:?}",
+                rep.entries
+            );
+            for (inst, sk) in [("XL", "left"), ("XR", "right")] {
+                let entry = covered_vdd
+                    .iter()
+                    .find(|e| e.occurrence_path == inst && e.site_key == sk)
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "{block}/{pdk}: missing covered choice entry for {inst}.vdd:{sk} in \
+                             {covered_vdd:?}"
+                        )
+                    });
+                assert!(
+                    !entry.component_paths.is_empty(),
+                    "{block}/{pdk}: covered {inst}.vdd:{sk} missing component_paths"
+                );
+                assert!(
+                    !entry.covering_requirements.is_empty(),
+                    "{block}/{pdk}: covered {inst}.vdd:{sk} missing covering_requirements"
+                );
+            }
+        }
+
+        //    (a2) Repeated `connect` declarations on one port (`all_of` satisfied,
+        //         `any_of` insufficient): diagnostics must point to the second
+        //         `connect` line rather than the first, and preserve satisfied witnesses.
+        for (block, expected_any_of_line) in [
+            ("cmp_multi_connect_stick_checked", 22u32),
+            ("cmp_multi_connect_script_checked", 63u32),
+        ] {
+            let rep: InterfaceReport = read_proto(&format!(
+                "{}_{}_FAILED_REPORT",
+                block.to_uppercase(),
+                pdk.to_uppercase()
+            ));
+            assert!(rep.checked, "{block}/{pdk}");
+            assert!(!rep.passed, "{block}/{pdk}: insufficient any_of must fail");
+            let cov_diags: Vec<_> = rep
+                .entries
+                .iter()
+                .filter(|e| {
+                    e.status.as_known()
+                        == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+                })
+                .flat_map(|e| e.diagnostics.iter())
+                .filter(|d| d.rule == "connect_coverage")
+                .collect();
+            assert_eq!(
+                cov_diags.len(),
+                2,
+                "{block}/{pdk}: expected 2 connect_coverage diagnostics, got {cov_diags:?}"
+            );
+            for diag in &cov_diags {
+                let decl = diag.declaring_location.as_option().unwrap_or_else(|| {
+                    panic!("{block}/{pdk}: missing declaring_location on {diag:?}")
+                });
+                assert_eq!(
+                    decl.line, expected_any_of_line,
+                    "{block}/{pdk}: expected second connect declaration at line \
+                     {expected_any_of_line}, got {decl:?}"
+                );
+            }
+            let covered_vdd: Vec<_> = rep
+                .entries
+                .iter()
+                .filter(|e| {
+                    e.port == "vdd"
+                        && e.key.starts_with("external_wiring:coverage:vdd:")
+                        && e.status.as_known()
+                            == Some(
+                                InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT,
+                            )
+                })
+                .collect();
+            assert_eq!(
+                covered_vdd.len(),
+                2,
+                "{block}/{pdk}: expected 2 covered vdd witnesses alongside failures, got \
+                 {covered_vdd:?}"
+            );
+            assert!(
+                covered_vdd.iter().all(|e| {
+                    !e.component_paths.is_empty()
+                        && e.covering_requirements
+                            .iter()
+                            .any(|r| r.contains("all_of") && r.contains("Lleft"))
+                }),
+                "{block}/{pdk}: expected Lleft all_of witnesses in {covered_vdd:?}"
+            );
+        }
+
+        //    (a3) Composite private-subcell rail site via landing (`cont_parent_probe_stick`)
+        //         publishes cleanly on both PDKs.
+        let probe_rep: InterfaceReport = read_proto(&format!(
+            "CONT_PARENT_PROBE_STICK_{}_REPORT",
+            pdk.to_uppercase()
+        ));
+        assert!(
+            probe_rep.checked && probe_rep.passed,
+            "cont_parent_probe_stick/{pdk}: composite private-site via landing must pass: {:?}",
+            probe_rep.entries
+        );
+
+        //    (b) `no_connect()` on child port with derived `can_leave_open = false`
+        //        (direct child in Stick & script, and across an explicit private subcell cut).
+        for block in [
+            "open_bad_stick_checked",
+            "open_bad_subcell_stick_checked",
+            "open_bad_script_checked",
+        ] {
+            let rep: InterfaceReport = read_proto(&format!(
+                "{}_{}_FAILED_REPORT",
+                block.to_uppercase(),
+                pdk.to_uppercase()
+            ));
+            assert!(rep.checked, "{block}/{pdk}");
+            assert!(
+                !rep.passed,
+                "{block}/{pdk}: no_connect on can_leave_open=false must fail"
+            );
+            let nc_diag = rep
+                .entries
+                .iter()
+                .filter(|e| {
+                    e.status.as_known()
+                        == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+                })
+                .flat_map(|e| e.diagnostics.iter())
+                .find(|d| d.rule == "no_connect")
+                .unwrap_or_else(|| {
+                    panic!(
+                        "{block}/{pdk}: missing no_connect violation in {:?}",
+                        rep.entries
+                    )
+                });
+            let nc_decl = nc_diag.declaring_location.as_option().unwrap_or_else(|| {
+                panic!("{block}/{pdk}: missing declaring_location on {nc_diag:?}")
+            });
+            let nc_use = nc_diag
+                .using_location
+                .as_option()
+                .unwrap_or_else(|| panic!("{block}/{pdk}: missing using_location on {nc_diag:?}"));
+            assert!(
+                !nc_decl.file.is_empty(),
+                "{block}/{pdk}: empty declaring_location on {nc_diag:?}"
+            );
+            assert!(
+                !nc_use.file.is_empty() && nc_use.line > 0,
+                "{block}/{pdk}: invalid using_location on {nc_diag:?}"
+            );
+        }
+
+        //    (c) Locally optional site on a private subcell cut does not waive a child's
+        //        required `connect` feed (`private_opt_unfed_stick_checked`).
+        {
+            let block = "private_opt_unfed_stick_checked";
+            let rep: InterfaceReport = read_proto(&format!(
+                "{}_{}_FAILED_REPORT",
+                block.to_uppercase(),
+                pdk.to_uppercase()
+            ));
+            assert!(rep.checked, "{block}/{pdk}");
+            assert!(
+                !rep.passed,
+                "{block}/{pdk}: unfed child-required site hidden behind private optional_sites must fail"
+            );
+            let unfed: Vec<String> = rep
+                .entries
+                .iter()
+                .filter_map(|e| e.counterexample.as_option())
+                .flat_map(|ce| ce.unfed_branches.iter().cloned())
+                .collect();
+            assert!(
+                unfed.iter().any(|b| b.contains("X1.vdd:right")),
+                "{block}/{pdk}: missing X1.vdd:right counterexample in {unfed:?}"
+            );
+            assert!(
+                rep.entries.iter().any(|e| {
+                    e.key == "external_wiring:net:vss"
+                        && e.status.as_known()
+                            == Some(
+                                InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT,
+                            )
+                }),
+                "{block}/{pdk}: forwarded any_of port vss across private cut must still pass"
+            );
+        }
+
+        //    (d) `union` across two adjacent sites of one child without an external join.
+        for block in [
+            "union_unbridged_stick_checked",
+            "union_unbridged_script_checked",
+        ] {
+            let rep: InterfaceReport = read_proto(&format!(
+                "{}_{}_FAILED_REPORT",
+                block.to_uppercase(),
+                pdk.to_uppercase()
+            ));
+            assert!(rep.checked, "{block}/{pdk}");
+            assert!(
+                !rep.passed,
+                "{block}/{pdk}: unbridged union across child sites must fail"
+            );
+            let union_diag = rep
+                .entries
+                .iter()
+                .filter(|e| {
+                    e.status.as_known()
+                        == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+                })
+                .flat_map(|e| e.diagnostics.iter())
+                .find(|d| {
+                    d.rule == "export_union"
+                        && d.message.contains("X1.vdd:left")
+                        && d.message.contains("X1.vdd:right")
+                })
+                .unwrap_or_else(|| {
+                    panic!(
+                        "{block}/{pdk}: missing export_union violation naming both operands in {:?}",
+                        rep.entries
+                    )
+                });
+            let u_decl = union_diag
+                .declaring_location
+                .as_option()
+                .unwrap_or_else(|| {
+                    panic!("{block}/{pdk}: missing declaring_location on {union_diag:?}")
+                });
+            let u_use = union_diag.using_location.as_option().unwrap_or_else(|| {
+                panic!("{block}/{pdk}: missing using_location on {union_diag:?}")
+            });
+            assert!(
+                !u_decl.file.is_empty() && u_decl.line > 0,
+                "{block}/{pdk}: invalid declaring_location {u_decl:?}"
+            );
+            assert!(
+                !u_use.file.is_empty() && u_use.line > 0,
+                "{block}/{pdk}: invalid using_location {u_use:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn external_wiring_integrates_mating_seams_continuations_and_private_subcells_on_both_pdks() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        // 1. Direct horizontal mating seam (`meet`) connects internal net `mid` between X1.y
+        //    and X2.a, while continued M1 straps/segments attach both X1 and X2 supply rails.
+        for block in ["mating_parent_stick", "mating_parent_script"] {
+            let (iface, _, rep) = load_published(block, pdk);
+            for port in &iface.ports {
+                assert!(
+                    port.can_leave_open,
+                    "{block}/{pdk}: port `{}` must derive can_leave_open=true",
+                    port.name
+                );
+            }
+            let mid_entry = rep
+                .entries
+                .iter()
+                .find(|e| e.key == "external_wiring:internal:mid")
+                .unwrap_or_else(|| panic!("{block}/{pdk}: missing external_wiring:internal:mid"));
+            assert_eq!(
+                mid_entry.status.as_known(),
+                Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_SATISFIED_LOCALLY),
+                "{block}/{pdk}"
+            );
+            assert!(
+                mid_entry
+                    .component_paths
+                    .iter()
+                    .any(|p| p.nodes == vec!["site:X1.y@m3", "site:X2.a@m3"]),
+                "{block}/{pdk}: expected direct mating seam path between X1.y and X2.a, got {:?}",
+                mid_entry.component_paths
+            );
+            assert!(
+                mid_entry.attachment_events.iter().any(|a| {
+                    a.instance == "X1" && a.port == "y" && a.layer == "m3" && a.cut_count == 0
+                }) && mid_entry.attachment_events.iter().any(|a| {
+                    a.instance == "X2" && a.port == "a" && a.layer == "m3" && a.cut_count == 0
+                }),
+                "{block}/{pdk}: expected M3 seam attachment events on X1.y and X2.a, got {:?}",
+                mid_entry.attachment_events
+            );
+            for supply in ["vdd", "vss"] {
+                let sup_entry = rep
+                    .entries
+                    .iter()
+                    .find(|e| e.key == format!("external_wiring:net:{supply}"))
+                    .unwrap_or_else(|| panic!("{block}/{pdk}: missing net entry for {supply}"));
+                assert_eq!(
+                    sup_entry.status.as_known(),
+                    Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT),
+                    "{block}/{pdk}: {supply}"
+                );
+                assert!(
+                    sup_entry.attachment_events.iter().any(|a| {
+                        a.instance == "X1"
+                            && a.port == supply
+                            && a.layer == "m1"
+                            && a.cut_count == 0
+                    }) && sup_entry.attachment_events.iter().any(|a| {
+                        a.instance == "X2"
+                            && a.port == supply
+                            && a.layer == "m1"
+                            && a.cut_count == 0
+                    }),
+                    "{block}/{pdk}: expected M1 continuation attachments for {supply}, got {:?}",
+                    sup_entry.attachment_events
+                );
+            }
+        }
+
+        // 2. Continued wires/rails (private subcell Stick, reversed/via-split Script, and
+        //    90-degree-turned upright Stick columns) count as valid M1 external attachments.
+        for block in [
+            "cont_parent_stick",
+            "cont_parent_script",
+            "turned_cont_stick",
+        ] {
+            let (iface, _, rep) = load_published(block, pdk);
+            for port in &iface.ports {
+                assert!(
+                    port.can_leave_open,
+                    "{block}/{pdk}: port `{}` must derive can_leave_open=true",
+                    port.name
+                );
+            }
+            for supply in ["vdd", "vss"] {
+                let sup_entry = rep
+                    .entries
+                    .iter()
+                    .find(|e| e.key == format!("external_wiring:net:{supply}"))
+                    .unwrap_or_else(|| panic!("{block}/{pdk}: missing net entry for {supply}"));
+                assert_eq!(
+                    sup_entry.status.as_known(),
+                    Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT),
+                    "{block}/{pdk}: {supply}"
+                );
+                assert!(
+                    sup_entry.attachment_events.iter().any(|a| {
+                        a.instance == "X1"
+                            && a.port == supply
+                            && a.layer == "m1"
+                            && a.cut_count == 0
+                    }) && sup_entry.attachment_events.iter().any(|a| {
+                        a.instance == "X2"
+                            && a.port == supply
+                            && a.layer == "m1"
+                            && a.cut_count == 0
+                    }),
+                    "{block}/{pdk}: expected M1 continuation attachments on X1 & X2 {supply}, got {:?}",
+                    sup_entry.attachment_events
+                );
+            }
+        }
+        // Confirm separated-frame script bridge and 90-degree turned column traverse their
+        // continued M1 parent wires directly between X1.vdd and X2.vdd.
+        let (_, _, script_cont_rep) = load_published("cont_parent_script", pdk);
+        let script_vdd = script_cont_rep
+            .entries
+            .iter()
+            .find(|e| e.key == "external_wiring:net:vdd")
+            .expect("cont_parent_script vdd");
+        assert!(
+            script_vdd
+                .component_paths
+                .iter()
+                .any(|p| p.nodes == vec!["site:X1.vdd@m1", "wire:vdd_bridge:m1", "site:X2.vdd@m1"]),
+            "cont_parent_script/{pdk}: expected path through wire:vdd_bridge:m1, got {:?}",
+            script_vdd.component_paths
+        );
+        let (_, _, turned_rep) = load_published("turned_cont_stick", pdk);
+        let turned_vdd = turned_rep
+            .entries
+            .iter()
+            .find(|e| e.key == "external_wiring:net:vdd")
+            .expect("turned_cont_stick vdd");
+        assert!(
+            turned_vdd.component_paths.iter().any(|p| {
+                p.nodes.first().map(String::as_str) == Some("site:X1.vdd@m1")
+                    && p.nodes.last().map(String::as_str) == Some("site:X2.vdd@m1")
+                    && p.nodes.iter().any(|n| n.starts_with("wire:col_vdd/"))
+            }),
+            "turned_cont_stick/{pdk}: expected path through col_vdd continuation, got {:?}",
+            turned_vdd.component_paths
+        );
+
+        // 3. Forwarded partial column across both child-block and private-subcell wrappers
+        //    passes external wiring and derives `can_leave_open = true` on every port.
+        for block in [
+            "mating_partial_wrapper_stick",
+            "mating_partial_subcell_stick",
+        ] {
+            let (iface, _, rep) = load_published(block, pdk);
+            for port in &iface.ports {
+                assert!(
+                    port.can_leave_open,
+                    "{block}/{pdk}: port `{}` must derive can_leave_open=true",
+                    port.name
+                );
+                assert!(
+                    rep.entries.iter().any(|e| {
+                        e.key == format!("external_wiring:net:{}", port.name)
+                            && e.status.as_known()
+                                == Some(
+                                    InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT,
+                                )
+                    }),
+                    "{block}/{pdk}: expected COVERED_BY_REQUIREMENT on port `{}`",
+                    port.name
+                );
+            }
         }
     }
 }

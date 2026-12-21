@@ -1,0 +1,42 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    interface = interface(
+        ports = [
+            port("al", site("XL.a")),
+            port("yl", sites = {"left": site("XL.y", "left"), "right": site("XL.y", "right")}),
+            port("yr", sites = {"left": site("XR.y", "left"), "right": site("XR.y", "right")}),
+            port("vdd", site("XL.vdd")),
+            port("vss", site("XL.vss")),
+        ],
+        requires_from_parent = [
+            connect("yl", all_of = ["left", "right"]),
+            connect("yr", all_of = ["left", "right"]),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(stages),
+                right_end(stages),
+            ],
+            rows = [
+                stages := cells(
+                    "XL XR",
+                    above = [
+                        t_vdd := track(wire("vdd", contacts(stages, "vdd"), layer = "m4")),
+                        t_yl := track(
+                            wire(
+                                "yl",
+                                contacts(stages, "yl", without = [site("XL.y", "right")]),
+                                layer = "m4",
+                            ),
+                        ),
+                        t_vss := track(wire("vss", contacts(stages, "vss"), layer = "m4")),
+                    ],
+                ),
+            ],
+        ),
+    ],
+)

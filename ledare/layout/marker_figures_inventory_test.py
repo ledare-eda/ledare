@@ -136,6 +136,10 @@ INVENTORY: dict[str, InventoryEntry] = {
         view="base view (reads metal pin layer min_width_nm only)",
         reads=frozenset({("dynamic_layer_dim",)}),
     ),
+    "ledare/layout/draw/authored_interface.rs": InventoryEntry(
+        view="base view (reads metal continuation/mating strip min_width_nm only)",
+        reads=frozenset({("dynamic_width",)}),
+    ),
     "ledare/layout/draw/check_placed_rows.rs": InventoryEntry(
         view="class of each stated row's first transistor, read row by row "
         "(`techniques::unmarked_sharing`)",
@@ -214,6 +218,10 @@ INVENTORY: dict[str, InventoryEntry] = {
     "ledare/layout/model/margins.rs": InventoryEntry(
         view="caller's view (cell margin spacing helper)",
         reads=frozenset({("dynamic_space",)}),
+    ),
+    "ledare/layout/model/physical_interface.rs": InventoryEntry(
+        view="base view (reads metal site/continuation layer min_width_nm only)",
+        reads=frozenset({("dynamic_layer_dim",)}),
     ),
     "ledare/layout/model/spacing.rs": InventoryEntry(
         view="caller's view (generic layer_space helper)",

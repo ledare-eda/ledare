@@ -273,6 +273,10 @@ message WholeForwardRequirement {
   string instance = 1;
   string child_port = 2;
   repeated string site_keys = 3;
+  // Resolved connect choices inherited from the forwarded child port,
+  // populated on checked emission and verified on publication so downstream
+  // parents preserve `any_of` / `all_of` semantics across forwarding chains.
+  repeated ConnectRequirement resolved_connects = 4;
 }
 
 // Source location private to `DrawingBindings` and `InterfaceReport` (never
@@ -324,6 +328,19 @@ message DrawingBindings {
   // subcell flattening preserves authored private site keys instead of
   // replacing them with synthetic pin-order keys.
   bool authored_sites_bound = 13;
+  // Transformed private subcell site regions preserved across subcell
+  // flattening so external wiring can recognize legal via landings inside
+  // composite private sites while still verifying genuine same-layer support
+  // and all underlying schematic child obligations.
+  repeated PrivateSite private_sites = 14;
+}
+
+message PrivateSite {
+  string scope = 1;
+  string port = 2;
+  string site_key = 3;
+  string layer = 4;
+  CanonicalRegion region = 5;
 }
 
 message FlattenedSubcell {
