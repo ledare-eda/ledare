@@ -7,6 +7,15 @@
 use super::Method;
 use super::solve::{Factor, Group, Resistor, inverse};
 
+mod balanced;
+mod spokes;
+
+pub(super) use spokes::geometry;
+
+const MAX_TAPS: usize = 8;
+// Aim for at least three contact nodes per band on the shared wire.
+pub(super) const PAIR_CONTACTS: usize = 3 * MAX_TAPS;
+
 const BANDS: usize = 4;
 const MAX_GROUPS: usize = 24;
 
@@ -153,12 +162,18 @@ fn normalize(weights: impl IntoIterator<Item = (usize, f64)>) -> Option<Vec<(usi
 // contact-weighted mean voltages. Its inverse must admit ordinary positive
 // resistors, a stronger requirement than positive definiteness.
 fn network(groups: &[Group], drops: &[Vec<f64>], original: usize) -> Option<Fit> {
-    let m = groups.len();
     let z: Vec<Vec<f64>> = groups
         .iter()
         .map(|g| drops.iter().map(|v| average(g, v)).collect())
         .collect();
-    let y = inverse(&z)?;
+    realize(groups, drops, original, &z)
+}
+
+// The balanced fit adjusts both the target impedance and the voltage
+// interpolation. Require the same realizability and KCL checks for it.
+fn realize(groups: &[Group], drops: &[Vec<f64>], original: usize, z: &[Vec<f64>]) -> Option<Fit> {
+    let m = groups.len();
+    let y = inverse(z)?;
     let names: Vec<_> = groups.iter().map(|g| g[0].0).collect();
     let mut realized = vec![vec![0.; m]; m];
     let mut resistors = Vec::new();
@@ -235,4 +250,35 @@ fn network(groups: &[Group], drops: &[Vec<f64>], original: usize) -> Option<Fit>
         resistors,
         weights,
     })
+}
+
+// A large shared channel can be loaded from either side. Prefer a
+// multi-terminal fit there. The single-channel alternative also applies
+// to the other end of the transistor when the mesh is unrealizable.
+pub(super) fn distributed<'a, 'b>(
+    nodes: &[&str],
+    edges: &[Resistor],
+    groups: &[Group],
+    channels: usize,
+    pair: bool,
+    geometry: impl FnOnce() -> &'a spokes::Geometry<'b>,
+) -> Option<Fit>
+where
+    'b: 'a,
+{
+    if nodes.len() <= 2 * MAX_TAPS
+        || groups[..channels]
+            .iter()
+            .any(|g| g.len() < MAX_TAPS || g.iter().map(|p| p.1).sum::<usize>() < 2 * MAX_TAPS)
+    {
+        return None;
+    }
+    if pair && let Some(fit) = balanced::fit(nodes.len(), edges, groups, channels) {
+        return Some(fit);
+    }
+    if channels == 1 {
+        spokes::fit(nodes, edges, groups, geometry())
+    } else {
+        None
+    }
 }

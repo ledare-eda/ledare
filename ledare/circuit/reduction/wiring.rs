@@ -37,6 +37,8 @@ pub enum Method {
     Bands,
     /// Use a resistor ladder on single-group nets and bands elsewhere.
     Ladder,
+    /// Also model current redistribution on large multi-finger transistors.
+    Distributed,
 }
 
 /// Additional protection, beyond ports, schematic nets and observed nodes.
@@ -54,7 +56,7 @@ pub enum Guard {
 pub enum Selection {
     /// Keep the original extraction.
     Full,
-    /// Use the matched ladder fit.
+    /// Use the distributed fit with matched wires protected.
     Matched,
     /// Also eliminate fast interior nodes on otherwise unreduced wires.
     Hybrid,
@@ -292,7 +294,7 @@ impl Source<'_> {
         };
         // At least the schematic roots and all observed nodes must survive.
         if n >= 100 + plan.nets.len().max(self.observed.len()) {
-            let matched = plan.fit(Method::Ladder)?;
+            let matched = plan.fit(Method::Distributed)?;
             if enough(&matched) {
                 return Ok(Sizing {
                     cards: matched,
@@ -448,8 +450,39 @@ impl Plan<'_> {
         edges
     }
 
+    // When two large channels meet, current can redistribute across
+    // both wires of either transistor. Tag the devices, including their
+    // opposite ends. Count distinct channel nodes, irrespective of how
+    // many fingers share each one. The fit itself still checks for
+    // protected nets, observations and additional terminal groups.
+    fn paired(&self) -> BTreeSet<&str> {
+        let mut paired = BTreeSet::new();
+        for nodes in self.nets.values() {
+            if nodes.len() <= 2 * fit::PAIR_CONTACTS {
+                continue;
+            }
+            let mut owners = BTreeMap::<&str, usize>::new();
+            for node in &nodes[1..] {
+                if let Some((owner, Role::Channel, _)) = self.pins.get(node).copied() {
+                    *owners.entry(owner).or_default() += 1;
+                }
+            }
+            if owners.len() == 2 && owners.values().all(|&n| n >= fit::PAIR_CONTACTS) {
+                paired.extend(owners.into_keys());
+            }
+        }
+        paired
+    }
+
     fn fit(&self, method: Method) -> Result<Cards, String> {
         let mut result = emit::Rewrite::default();
+        let geometry = std::cell::OnceCell::new();
+        let paired = (method == Method::Distributed).then(|| self.paired());
+        let ordinary = if paired.is_some() {
+            Method::Ladder
+        } else {
+            method
+        };
         for (&root, nodes) in &self.nets {
             if nodes.len() < 3 || self.protected.contains(root) {
                 continue;
@@ -467,8 +500,26 @@ impl Plan<'_> {
                 }
             }
             let edges = self.edges(nodes);
+            let distribution = paired.as_ref().and_then(|devices| {
+                let mut keys = groups.keys().copied();
+                let channels = match (keys.next(), keys.next(), keys.next()) {
+                    (Some((_, Role::Channel)), None, None) => 1,
+                    (Some((a, Role::Channel)), Some((b, Role::Body)), None) if a == b => 1,
+                    (Some((_, Role::Channel)), Some((_, Role::Channel)), None) => 2,
+                    _ => return None,
+                };
+                let pair = groups.keys().any(|(name, _)| devices.contains(name));
+                Some((channels, pair))
+            });
             let groups: Vec<_> = groups.into_values().collect();
-            if let Some(fit) = fit::fit(nodes.len(), &edges, &groups, method) {
+            let fit = distribution
+                .and_then(|(channels, pair)| {
+                    fit::distributed(nodes, &edges, &groups, channels, pair, || {
+                        geometry.get_or_init(|| fit::geometry(self.cards))
+                    })
+                })
+                .or_else(|| fit::fit(nodes.len(), &edges, &groups, ordinary));
+            if let Some(fit) = fit {
                 result.insert(nodes, fit);
             }
         }

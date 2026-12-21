@@ -10,7 +10,8 @@ package(
 )
 
 # Three gate cycles and seven operating points per network on each PDK.
-# Large. Eight methods took about 140 s under load on 2026-12-20.
+# Nine methods by default. With --scope=limit, three methods at all
+# 45 conditions took 192 s under load on 2026-12-21 (4x fits in 900 s).
 comparison_test(
     name = "switch_test",
     size = "large",
