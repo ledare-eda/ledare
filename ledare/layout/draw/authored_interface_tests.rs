@@ -2128,8 +2128,9 @@ fn continuable_maximal_strip_union_via_split_narrowing_and_branch_widening() {
     assert_eq!(at_edge, (0, 0, 1000, 500));
     assert_eq!(inward, at_edge);
 
-    // 4. Multi-segment `along` whose collinear pieces are bridged by a child strip inside the
-    //    site's region succeeds, whereas the exact same pieces with an unbridged gap are refused!
+    // 4. Disjoint multi-segment `along` bridged only by another source (a child strip) must be
+    //    refused; selecting one continuous piece (`w_left` or `child_leaf`) or omitting `along`
+    //    succeeds and extends to the full 0..1800 strip, while a middle narrowing still fails!
     let bridged_outline = Rect::new(0, 0, 1800, 1000);
     let bridged_graph = Graph {
         segments: vec![
@@ -2158,6 +2159,7 @@ fn continuable_maximal_strip_union_via_split_narrowing_and_branch_widening() {
         ..Default::default()
     };
     let wire_leaf = seg_leaf("w_vdd", &["w_left", "w_right"], Axis::AXIS_HORIZONTAL);
+    let left_leaf = seg_leaf("w_left", &["w_left"], Axis::AXIS_HORIZONTAL);
     let mid_child_rows = Rows {
         rows: vec![Row {
             name: "r0".into(),
@@ -2181,7 +2183,7 @@ fn continuable_maximal_strip_union_via_split_narrowing_and_branch_widening() {
         }],
         ..Default::default()
     };
-    let bridged_authored = AuthoredInterface {
+    let make_bridged_authored = |along: Option<AuthoredAccessLeaf>| AuthoredInterface {
         explicit_interface: true,
         ports: vec![AuthoredPort {
             name: "vdd".into(),
@@ -2191,10 +2193,11 @@ fn continuable_maximal_strip_union_via_split_narrowing_and_branch_widening() {
             }],
             ..Default::default()
         }],
-        continuables: vec![continuable_decl("vdd", "", "", Some(wire_leaf.clone()))],
+        continuables: vec![continuable_decl("vdd", "", "", along)],
         ..Default::default()
     };
-    let bridged_out = check_and_emit_with_rules(
+    let bridged_authored = make_bridged_authored(Some(wire_leaf.clone()));
+    let disjoint_err = check_and_emit_with_rules(
         &bridged_authored,
         &module,
         None,
@@ -2204,15 +2207,40 @@ fn continuable_maximal_strip_union_via_split_narrowing_and_branch_widening() {
         bridged_outline,
         Some(&rules),
     )
-    .expect("collinear multi-segment `along` bridged by child strip must succeed")
-    .expect("emitted");
-    let bd = bridged_out.ports[0].sites[0]
-        .designated
-        .as_option()
-        .expect("designated");
-    assert_eq!((bd.x0, bd.y0, bd.x1, bd.y1), (0, 0, 1800, 500));
+    .expect_err("disjoint multi-segment `along` bridged only by another source must fail");
+    assert!(
+        disjoint_err.contains("disjoint, bent, or offset"),
+        "{disjoint_err}"
+    );
 
-    // Connected site with a middle narrowing (400 nm instead of 500 nm) still fails `along = wire_leaf`!
+    // Selecting one continuous piece (`w_left`) or `child_leaf` or omitting `along` extends
+    // continuously through the site's metal to (0, 0)-(1800, 500).
+    for (desc, along) in [
+        ("single piece w_left", Some(left_leaf.clone())),
+        ("child strip XC.vdd", Some(child_leaf.clone())),
+        ("omitted along", None),
+    ] {
+        let bridged_out = check_and_emit_with_rules(
+            &make_bridged_authored(along),
+            &module,
+            None,
+            &bridged_graph,
+            &bridged_drawn,
+            &mid_child_rows,
+            bridged_outline,
+            Some(&rules),
+        )
+        .unwrap_or_else(|e| panic!("{desc} must succeed: {e}"))
+        .expect("emitted");
+        let bd = bridged_out.ports[0].sites[0]
+            .designated
+            .as_option()
+            .expect("designated");
+        assert_eq!((bd.x0, bd.y0, bd.x1, bd.y1), (0, 0, 1800, 500), "{desc}");
+    }
+
+    // Connected site with a middle narrowing (400 nm instead of 500 nm) fails both disjoint
+    // `along = wire_leaf` and single-piece `along = w_left` (stops before right edge)!
     let notched_rows = Rows {
         rows: vec![Row {
             name: "r0".into(),
@@ -2240,6 +2268,21 @@ fn continuable_maximal_strip_union_via_split_narrowing_and_branch_widening() {
     )
     .expect_err("notched multi-segment `along` must fail");
     assert!(err.contains("disjoint, bent, or offset"), "{err}");
+    let notch_edge_err = check_and_emit_with_rules(
+        &make_bridged_authored(Some(left_leaf)),
+        &module,
+        None,
+        &bridged_graph,
+        &bridged_drawn,
+        &notched_rows,
+        bridged_outline,
+        Some(&rules),
+    )
+    .expect_err("notched middle must stop `along = w_left` before right edge");
+    assert!(
+        notch_edge_err.contains("does not reach"),
+        "{notch_edge_err}"
+    );
 }
 
 #[test]
@@ -3103,4 +3146,215 @@ fn continuable_along_rail_rejects_unrelated_collinear_segment_past_stopping_term
         err.contains("does not contribute"),
         "expected non-contributing along = rail error, got: {err}"
     );
+}
+
+#[test]
+fn continuable_along_rejects_disjoint_run_contribution_bridged_by_another_source() {
+    use expansion_rust_proto::ledare::stick::{AuthoredContinuable, AuthoredRail};
+    use lowering_rust_proto::ledare::lowering::DrawnPoint;
+    use placed_rust_proto::ledare::rows::contact::Kind as ContactKind;
+
+    let module = module_with_ports(&["vss"]);
+    // Three collinear m1 segments `bridge`, `mid_pt`, `ordinary` form one straight
+    // run across x = 0..5000, y = 0..500, while tap rail `rr` occupies the middle
+    // span x = 1000..3600, y = 0..500. Exporting `union(bridge, rr, ordinary)`
+    // leaves a gap between `bridge` ([0, 1000]) and `ordinary` ([3600, 5000]) in
+    // `run(bridge)`'s own contribution, even though `rr` fills the gap in the site.
+    let outline = Rect::new(0, 0, 5000, 2000);
+    let graph = Graph {
+        segments: vec![
+            Segment {
+                name: "bridge".into(),
+                layer: "m1".into(),
+                start: "p0".into(),
+                end: "p1".into(),
+                direction: EnumValue::from(Direction::RIGHT),
+                width: 500,
+                ..Default::default()
+            },
+            Segment {
+                name: "mid_pt".into(),
+                layer: "m1".into(),
+                start: "p1".into(),
+                end: "p2".into(),
+                direction: EnumValue::from(Direction::RIGHT),
+                width: 500,
+                ..Default::default()
+            },
+            Segment {
+                name: "ordinary".into(),
+                layer: "m1".into(),
+                start: "p2".into(),
+                end: "p3".into(),
+                direction: EnumValue::from(Direction::RIGHT),
+                width: 500,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let drawn = Drawn {
+        shapes: vec![drawn_shape("bridge", "m1", "vss", 0, 0, 5000, 500)],
+        runs: vec![Run {
+            name: "bridge".into(),
+            segments: vec!["bridge".into(), "mid_pt".into(), "ordinary".into()],
+            ..Default::default()
+        }],
+        points: vec![
+            DrawnPoint {
+                name: "p0".into(),
+                x: 250,
+                y: 250,
+                ..Default::default()
+            },
+            DrawnPoint {
+                name: "p1".into(),
+                x: 750,
+                y: 250,
+                ..Default::default()
+            },
+            DrawnPoint {
+                name: "p2".into(),
+                x: 3850,
+                y: 250,
+                ..Default::default()
+            },
+            DrawnPoint {
+                name: "p3".into(),
+                x: 4750,
+                y: 250,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let rows = Rows {
+        rows: vec![Row {
+            name: "rr".into(),
+            rail: MessageField::some(Contact {
+                name: "rr.rail".into(),
+                kind: EnumValue::from(ContactKind::RAIL),
+                shape: MessageField::some(shape("m1", "vss", 1000, 0, 3600, 500)),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let make_authored = |along: Option<AuthoredAccessLeaf>| AuthoredInterface {
+        explicit_interface: true,
+        ports: vec![AuthoredPort {
+            name: "vss".into(),
+            sites: vec![AuthoredSite {
+                leaves: vec![
+                    AuthoredAccessLeaf {
+                        label: "bridge".into(),
+                        kind: Some(authored_access_leaf::Kind::Segments(Box::new(
+                            AuthoredSegments {
+                                segments: vec!["bridge".into()],
+                                expand_whole_run: false,
+                                straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                                ..Default::default()
+                            },
+                        ))),
+                        ..Default::default()
+                    },
+                    AuthoredAccessLeaf {
+                        label: "rr".into(),
+                        kind: Some(authored_access_leaf::Kind::Rail(Box::new(AuthoredRail {
+                            row: "rr".into(),
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    },
+                    AuthoredAccessLeaf {
+                        label: "ordinary".into(),
+                        kind: Some(authored_access_leaf::Kind::Segments(Box::new(
+                            AuthoredSegments {
+                                segments: vec!["ordinary".into()],
+                                expand_whole_run: false,
+                                straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                                ..Default::default()
+                            },
+                        ))),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        continuables: vec![AuthoredContinuable {
+            port: "vss".into(),
+            to_edge: "right".into(),
+            along: along.map_or_else(MessageField::none, MessageField::some),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    // Selecting `along = run(bridge)` must be refused because `run(bridge)`'s own
+    // exported pieces (`bridge` and `ordinary`) have a gap bridged only by `rr`.
+    let disjoint_along = AuthoredAccessLeaf {
+        label: "run(bridge)".into(),
+        kind: Some(authored_access_leaf::Kind::Segments(Box::new(
+            AuthoredSegments {
+                segments: vec!["bridge".into()],
+                expand_whole_run: true,
+                straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    };
+    let err = check_and_emit_inner(
+        &make_authored(Some(disjoint_along)),
+        &module,
+        &graph,
+        &drawn,
+        &rows,
+        outline,
+    )
+    .expect_err("disjoint along = run(bridge) must not be bridged by another source");
+    assert!(
+        err.contains("disjoint"),
+        "expected disjoint along error, got: {err}"
+    );
+
+    // Selecting a single continuous piece `along = ordinary` succeeds and extends
+    // continuously through the site's full rectangle to the right edge.
+    let single_piece_along = AuthoredAccessLeaf {
+        label: "ordinary".into(),
+        kind: Some(authored_access_leaf::Kind::Segments(Box::new(
+            AuthoredSegments {
+                segments: vec!["ordinary".into()],
+                expand_whole_run: false,
+                straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    };
+    check_and_emit_inner(
+        &make_authored(Some(single_piece_along)),
+        &module,
+        &graph,
+        &drawn,
+        &rows,
+        outline,
+    )
+    .expect("single continuous along piece must publish")
+    .expect("physical interface");
+
+    // Omitting `along` also succeeds because the site's own union is one collinear strip.
+    check_and_emit_inner(
+        &make_authored(None),
+        &module,
+        &graph,
+        &drawn,
+        &rows,
+        outline,
+    )
+    .expect("collinear full-width union without along must publish")
+    .expect("physical interface");
 }

@@ -801,14 +801,6 @@ impl<'a> Expander<'a> {
             StrapJoin::Gate(g) => (g.of, &g.net, true, None, false, g.range),
             _ => return None,
         };
-        if continues {
-            self.fail(
-                range,
-                "`continues = True` cannot be used on a lone-terminal strap with no outward \
-                 extension",
-            );
-            return Some(None);
-        }
         let taken = self.take(
             None,
             &of,
@@ -824,6 +816,14 @@ impl<'a> Expander<'a> {
         let [t] = &taken[..] else {
             return None;
         };
+        if continues {
+            self.fail(
+                range,
+                "`continues = True` cannot be used on a lone-terminal strap with no outward \
+                 extension",
+            );
+            return Some(None);
+        }
         let refusal = match &self.variant.thing(of.band).def {
             Def::Cells(_) => Some(format!(
                 "{} are a child's pin, which a strap on it alone draws nothing of the block's own \

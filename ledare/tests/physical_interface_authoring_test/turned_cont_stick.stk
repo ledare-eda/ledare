@@ -12,8 +12,8 @@ layout(
             port("vss", union(site("X1.vss"), col_vss, site("X2.vss"))),
         ],
         guarantees = [
-            continuable("vdd", along = col_vdd),
-            continuable("vss", along = col_vss),
+            continuable("vdd"),
+            continuable("vss", along = site("X1.vss")),
             continuable("a"),
             continuable("y", to = "left"),
         ],
