@@ -129,13 +129,26 @@ impl Wire {
         let y = inverse(&new)?;
         let mut edges = Vec::new();
         for &(i, j, _) in &self.edges {
-            let g = if i == 0 || j == 0 {
-                y[i.max(j) - 1].iter().sum::<f64>()
+            let (g, reverse, scale) = if i == 0 || j == 0 {
+                let k = i.max(j) - 1;
+                let g = y[k].iter().sum::<f64>();
+                (g, g, y[k][k])
             } else {
-                -y[i - 1][j - 1]
+                let (u, v) = (i - 1, j - 1);
+                (-y[u][v], -y[v][u], y[u][u].min(y[v][v]))
             };
-            let r = 1. / g;
-            if !r.is_finite() || r < magic_netlist::LEAST_OHMS {
+            // Both solves must resolve an existing mutual edge. Use
+            // the stored orientation for its single reciprocal resistor.
+            // Retain the previous mesh instead of failing the whole deck
+            // at card emission if an attempted step cannot be printed.
+            if !g.is_finite() || !reverse.is_finite() || g.min(reverse) <= 1e-12 * scale {
+                return None;
+            }
+            let r = g.recip();
+            if !r.is_finite()
+                || r < magic_netlist::LEAST_OHMS
+                || !matches!(circuit_cards::number(&ledare_literals::float(r), 0), Ok(v) if v > 0.)
+            {
                 return None;
             }
             edges.push((i, j, r));
@@ -216,7 +229,9 @@ fn tune(
         let Some(wire) = wire else {
             break;
         };
-        let (r, amps) = wire.probe(&b, &mapped, load)?;
+        let Some((r, amps)) = wire.probe(&b, &mapped, load) else {
+            break;
+        };
         if (target - r).abs() >= gap {
             break;
         }
@@ -349,6 +364,72 @@ mod tests {
             wire.with_penalty(&wire.impedance().unwrap(), &[0., 1. / 3., 2. / 3., 0.], 5.)
                 .is_none()
         );
+    }
+
+    #[test]
+    fn refuse_unresolved_or_unprintable_adjustments() {
+        // A spurious conductance could otherwise make a formally
+        // positive mesh when a step has almost deleted an edge.
+        for edges in [
+            vec![(0, 1, 1.), (0, 2, 1.), (1, 2, 1e14)],
+            vec![(0, 1, 1.), (0, 2, 1e14), (1, 2, 1.)],
+            vec![(0, 1, 2e100), (0, 2, 2e100), (1, 2, 2e100)],
+        ] {
+            let input = Wire { n: 3, edges };
+            let z = input.impedance().unwrap();
+            assert!(input.with_penalty(&z, &[0., 0.5, 0.5], 0.).is_none());
+        }
+    }
+
+    #[test]
+    fn stop_at_the_cap_or_back_off_before_a_mutual_goes_negative() {
+        let pair = [(1, 1), (2, 2)];
+        for mutual in [1., 100.] {
+            let rail = Wire {
+                n: 3,
+                edges: vec![(0, 1, 1.), (0, 2, 3.), (1, 2, mutual)],
+            };
+            let mut original = Side {
+                names: &["v", "a", "b"],
+                edges: rail.edges.clone(),
+                channels: vec![vec![(1, 1), (2, 1)]],
+                index: 0,
+            };
+            let shared = Side {
+                names: &["x", "c", "d"],
+                edges: vec![(0, 1, 1.), (0, 2, 1.)],
+                channels: vec![vec![(1, 1), (2, 1)]],
+                index: 1,
+            };
+            let model = |resistors| Fit {
+                terminals: pair.to_vec(),
+                weights: (0..3).map(|i| vec![(i, 1.)]).collect(),
+                resistors,
+            };
+            let models = [
+                (original.names, model(rail.edges.clone())),
+                (shared.names, model(shared.edges.clone())),
+            ];
+            assert!(tune(&original, &shared, &pair, &models).is_none());
+            // Make the target unreachable. For equal tap fractions the
+            // mutual impedance decreases by exactly t. At 100 ohms it
+            // hits zero before the step ceiling.
+            for (_, _, r) in &mut original.edges {
+                *r *= 2.;
+            }
+            let result = Wire {
+                n: 3,
+                edges: tune(&original, &shared, &pair, &models).unwrap(),
+            };
+            let limit = 0.15 * rail.mean(&[1, 2]).unwrap();
+            let z = rail.impedance().unwrap()[0][1];
+            let step = z - result.impedance().unwrap()[0][1];
+            if mutual == 1. {
+                assert!(z > limit && (step - limit).abs() < 1e-12);
+            } else {
+                assert!(z < limit && step > 0. && step < z);
+            }
+        }
     }
 
     #[test]

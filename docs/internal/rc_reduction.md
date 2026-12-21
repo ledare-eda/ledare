@@ -2333,27 +2333,30 @@ rail. This keeps the other switch's fit independent.
    this calculation.
 2. If the reduced network underestimates that resistance by more than 5 ppm,
    increase the cost of uneven current. Let $f_i$ be the fraction of fingers
-   attached to channel tap $i$ on the rail. Add $t
-   (\\operatorname{diag}(1/f)-\\mathbf{1}\\mathbf{1}^T)$ to the channel part of
-   its impedance matrix. Leave the body and cross terms alone. This correction
-   annihilates $f$, so the uniform-drive drops and the earlier capacitor
-   interpolation for that drive still apply.
-3. At unit current the extra loss for a fixed distribution $I$ is $t \\sum_i
-   (I_i-f_i)^2/f_i$, always nonnegative. At the physical solution the loss is
-   stationary under redistributions, so the sum is also the derivative of
+   attached to channel tap $i$ on the rail. Add `t (diag(1/f) − 11ᵀ)` to the
+   channel part of its impedance matrix, with `1` the all-ones vector. Leave the
+   body and cross terms alone. This correction annihilates $f$, so the
+   uniform-drive drops and the earlier capacitor interpolation for that drive
+   still apply.
+3. At unit current the extra loss for a fixed distribution $I$ is
+   `t ∑ᵢ (Iᵢ − fᵢ)² / fᵢ`, always nonnegative. At the physical solution the loss
+   is stationary under redistributions, so the sum is also the derivative of
    resistance with respect to $t$. Use up to four Newton steps with a ceiling of
    15% of the mean rail resistance. At each step invert the proposed impedance,
    try to realize it with the original mesh edges and check the impedance again.
    Halve the step if necessary. Accept only positive, representable resistors
-   and a smaller absolute load error.
+   and a smaller absolute load error. Refuse a step if an existing conductance
+   is within $10^{-12}$ of zero relative to the smaller terminal diagonal. Check
+   both orientations of a mutual edge.
 
 The scalar correction preserves the uniform drive. It cannot match arbitrary
-transistor currents or certify high-frequency behaviour. The first seven sky130A
-stages from `BRIDGES` determined the load. Of one eighth, one quarter and one
-half of $R$ in parallel across the fingers, one half gave the smallest worst
-error across both sides. One quarter was slightly better on the high side.
-Across all 13 development layouts the three choices gave peak errors of
-0.01032%, 0.00576% and 0.00466% respectively. The earlier fit gave 0.06498%.
+transistor currents or certify high-frequency behaviour. The seven sky130A
+stages drawn from `BRIDGES` determined the load. With one eighth, one quarter
+and one half of $R$ in parallel across the fingers, the peak errors across both
+sides were 0.01032%, 0.00576% and 0.00382% respectively. One quarter was
+slightly better on the high side. Across all **13** development layouts the
+chosen half-load gave a peak error of 0.00466% against 0.06498% with the earlier
+fit.
 
 ### Trying new contact arrangements
 
@@ -2473,18 +2476,16 @@ changed verdicts on this panel.
 
 For each switch, let $Z$ be the sum of the two matrices of contact voltages per
 unit finger current with the rail roots grounded. For identical probe resistors
-$r$ across the $N$ fingers, the effective resistance is
-
-$$ \\left(\\mathbf{1}^{T}(Z+rI)^{-1}\\mathbf{1}\\right)^{-1}. $$
+$r$ across the $N$ fingers, the effective resistance is `(1ᵀ (Z + rI)⁻¹ 1)⁻¹`,
+using the identity matrix and an all-ones vector.
 
 Compute the matrices independently with sparse grounded solves on Full and each
-emitted network. Set $r = \\rho N R$, using Full's uniform-current resistance
-$R$ above. The fit itself uses just $\\rho = 0.5$. For a diagnostic, flag a
-switch if **any** of eleven loads (0.25, 0.375, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6
-and 8) gives a relative error of at least 200 ppm. Compare with the same
-threshold on the worst measured drop across its 45 bias conditions. The
-synthetic loads share a linear model. Treat the two switches on one layout as
-related observations.
+emitted network. Set `r = ρ N R`, using Full's uniform-current resistance $R$
+above. The fit itself uses just `ρ = 0.5`. For a diagnostic, flag a switch if
+**any** of eleven loads (0.25, 0.375, 0.5, 0.75, 1, 1.5, 2, 3, 4, 6 and 8) gives
+a relative error of at least 200 ppm. Compare with the same threshold on the
+worst measured drop across its 45 bias conditions. The synthetic loads share a
+linear model. Treat the two switches on one layout as related observations.
 
 We chose the range after seeing the first 45 of 50 sky130A development layouts
 and recorded the predictions on the 31 additional layouts before running their

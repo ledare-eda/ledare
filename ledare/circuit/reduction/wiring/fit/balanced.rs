@@ -95,6 +95,14 @@ fn impedance(groups: &[Group], drops: &[Vec<f64>]) -> Vec<Vec<f64>> {
         .collect()
 }
 
+// Only retry with fewer body bands when at least two of them would
+// be occupied. The extreme drops always occupy opposite bins whenever
+// the range is non-flat and the group has room for two. A flat body
+// response can still use the original fit.
+fn retry_body(group: &Group, drop: &[f64]) -> bool {
+    bands(group, drop, 2.min(group.len() / 3)).len() >= 2
+}
+
 pub(super) fn fit(n: usize, edges: &[Resistor], groups: &[Group], channels: usize) -> Option<Fit> {
     let factor = Factor::new(n, edges)?;
     let solve = |parts: &[Group]| {
@@ -111,7 +119,7 @@ pub(super) fn fit(n: usize, edges: &[Resistor], groups: &[Group], channels: usiz
     // Once those choices fail on a channel with body contacts, try
     // the same channel resolutions with fewer body bands. Require
     // at least two in the retry to keep the body voltage spread.
-    let fewest = if channels == 1 && groups.len() == 2 {
+    let fewest = if channels == 1 && groups.len() == 2 && retry_body(&groups[1], &drops[1]) {
         2
     } else {
         BANDS
@@ -128,9 +136,6 @@ pub(super) fn fit(n: usize, edges: &[Resistor], groups: &[Group], channels: usiz
                 }
             }
             let m = split.len();
-            if body < BANDS && owners.iter().filter(|&&j| j == 1).count() < 2 {
-                continue;
-            }
             if !smaller(m, n) || m * (m + 1) > 2 * edges.len() {
                 continue;
             }
@@ -189,6 +194,17 @@ mod tests {
         // 5 + 3 (36). With 33 there is only room for 5 + 2 (28).
         check(1, [24, 12], [5, 3]);
         check(1, [18, 12], [5, 2]);
+    }
+
+    #[test]
+    fn only_retry_a_body_that_can_split() {
+        let mut group: Group = (1..=6).map(|i| (i, 1)).collect();
+        let mut drop = [0., 1., 1., 1., 1., 1., 1.];
+        assert!(!retry_body(&group, &drop));
+        drop[1] = 2.;
+        assert!(retry_body(&group, &drop));
+        group.pop();
+        assert!(!retry_body(&group, &drop));
     }
 
     fn check(channels: usize, counts: [usize; 2], expected: [usize; 2]) {
@@ -265,5 +281,43 @@ mod tests {
             assert!(row.iter().all(|&(i, w)| nodes.contains(&i) && w > 0.));
             assert!((row.iter().map(|p| p.1).sum::<f64>() - 1.).abs() < 1e-12);
         }
+    }
+
+    #[test]
+    fn retry_after_a_split_hides_the_voltage_spread() {
+        // Two outliers set the range. With eight bands all 238
+        // interior values land in one bin. Seven bands split them.
+        let mut edges = vec![(0, 1, 1.)];
+        let mut group = vec![];
+        for j in 0..240 {
+            let r = match j {
+                0 => 1.,
+                1 => 2.,
+                _ if j % 2 == 0 => 1.39,
+                _ => 1.49,
+            };
+            edges.push((1, j + 2, r));
+            group.push((j + 2, 1));
+        }
+        let drops = vec![Factor::new(242, &edges).unwrap().solve(&group).unwrap()];
+        let split = bands(&group, &drops[0], 8);
+        let groups = [group];
+        let base = impedance(&groups, &drops);
+        assert_eq!(split.len(), 3);
+        assert!(
+            lift(
+                &groups,
+                1,
+                &drops,
+                &base,
+                &inverse(&base).unwrap(),
+                &split,
+                &[0; 3]
+            )
+            .is_none()
+        );
+        let fitted = fit(242, &edges, &groups, 1).unwrap();
+        let taps: BTreeSet<_> = fitted.terminals.into_iter().map(|(_, j)| j).collect();
+        assert_eq!(taps.len(), 4);
     }
 }
