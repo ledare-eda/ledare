@@ -989,33 +989,135 @@ struct NetGraph {
     landing_violations: Vec<InterfaceCheckEntry>,
 }
 
-/// Eligible same-layer support on one `(net, layer)` for unconditional
-/// `PrivateSite` connected-support validation (strictly excluding finishing
-/// additions, forwarded copies, and failed deferred vias; verified native via
-/// pads are retained separately and permitted only for pure parent/subcell
-/// private sites overlapping zero placed child sites).
-struct PrivateLayerSupport {
-    /// Planar support per verified component from `ParentWire`,
+/// Component-grouped same-layer planar support on one `(net, layer)`.
+///
+/// Shared by both deferred composite via-landing evaluation and unconditional
+/// `PrivateSite` connected-support validation so both enforce the exact same
+/// single-component coverage predicate:
+///
+/// `∃ verified component c: (child_sites[c] ∪ parent_metal[c]) ⊇ target`
+///
+/// Verified native via pads are retained separately and permitted only when
+/// `allow_via_pads` is true (pure parent/subcell private sites overlapping zero
+/// placed checked child sites).
+struct ComponentLayerSupport {
+    /// Combined planar support per verified component from `ParentWire`,
     /// `ParentTerminal`, and `ChildSite` nodes only (never via pads).
     region_by_comp: BTreeMap<CompId, Region>,
-    /// Pure parent planar support per verified component from `ParentWire` and
-    /// `ParentTerminal` nodes only (excluding child sites and via pads).
-    parent_region_by_comp: BTreeMap<CompId, Region>,
+    /// Placed checked child site indices belonging to each verified component.
+    child_sites_by_comp: BTreeMap<CompId, HashSet<usize>>,
     /// Eligible parent wire/terminal rectangles with `(comp_id, label, rect)`.
     parent_shapes: Vec<(CompId, String, Rect)>,
     /// Verified non-deferred parent via pads with `(comp_id, label, rect)`
     /// (used only when a private site overlaps zero placed child sites, e.g.
     /// a native MIM capacitor top-plate via landing pad).
     parent_via_pads: Vec<(CompId, String, Rect)>,
-    /// Placed checked child sites with `(comp_id, instance, display_name, region)`.
-    child_sites: Vec<(CompId, String, String, Region)>,
+    /// Placed checked child sites with
+    /// `(comp_id, site_idx, instance, display_name, region)`.
+    child_sites: Vec<(CompId, usize, String, String, Region)>,
 }
 
-impl PrivateLayerSupport {
-    fn overlaps_wire_or_child(&self, region: &Region) -> bool {
+/// Diagnosis when no single verified component wholly covers a target region on
+/// a layer.
+enum UncoveredSupportDiagnosis {
+    /// Multiple verified components contribute distinct non-redundant area
+    /// inside the target region without a genuine external join.
+    DisconnectedComponents {
+        /// `(comp_id, operand_labels)` for each non-redundant contributing component.
+        components: Vec<(CompId, Vec<String>)>,
+        /// Child instances belonging to the contributing components.
+        child_instances: Vec<String>,
+        /// Whether more than one contributing component carries child sites.
+        multiple_child_components: bool,
+    },
+    /// At most one verified component accounts for all supported area inside
+    /// the target region, leaving an uncovered same-layer gap.
+    UncoveredGap {
+        /// The single dominant component covering all supported area, if any.
+        sole_comp: Option<CompId>,
+        /// Child instances in `sole_comp` overlapping the target region.
+        child_instances: Vec<String>,
+    },
+}
+
+/// Given non-empty per-component coverage regions inside a target whose union
+/// is not covered by any single component, returns the indices of components
+/// that contribute non-redundant coverage.
+///
+/// Prefers strictly essential components (each uniquely covering at least one
+/// point covered by no other component); falls back to non-strictly-subsumed
+/// components if fewer than two are strictly essential.
+fn contributing_component_indices(covered: &[Region]) -> Vec<usize> {
+    let essential: Vec<usize> = (0..covered.len())
+        .filter(|&i| {
+            let others = Region::from_rects(
+                covered
+                    .iter()
+                    .enumerate()
+                    .filter(|&(j, _)| j != i)
+                    .flat_map(|(_, reg)| reg.rects()),
+            )
+            .unwrap_or_else(|_| Region::empty());
+            !others.contains_region(&covered[i])
+        })
+        .collect();
+    if essential.len() >= 2 {
+        return essential;
+    }
+    (0..covered.len())
+        .filter(|&i| {
+            !(0..covered.len()).any(|j| {
+                j != i && covered[j] != covered[i] && covered[j].contains_region(&covered[i])
+            })
+        })
+        .collect()
+}
+
+impl ComponentLayerSupport {
+    fn from_parts(
+        parent_shapes: Vec<(CompId, String, Rect)>,
+        parent_via_pads: Vec<(CompId, String, Rect)>,
+        child_sites: Vec<(CompId, usize, String, String, Region)>,
+    ) -> Option<Self> {
+        if parent_shapes.is_empty() && parent_via_pads.is_empty() && child_sites.is_empty() {
+            return None;
+        }
+        let mut rects_by_comp: BTreeMap<CompId, Vec<Rect>> = BTreeMap::new();
+        let mut child_sites_by_comp: BTreeMap<CompId, HashSet<usize>> = BTreeMap::new();
+        for &(cid, _, rect) in &parent_shapes {
+            rects_by_comp.entry(cid).or_default().push(rect);
+        }
+        for (cid, s_idx, _, _, reg) in &child_sites {
+            child_sites_by_comp.entry(*cid).or_default().insert(*s_idx);
+            rects_by_comp
+                .entry(*cid)
+                .or_default()
+                .extend(reg.rects().iter().copied());
+        }
+        let region_by_comp: BTreeMap<CompId, Region> = rects_by_comp
+            .into_iter()
+            .filter_map(|(cid, rects)| {
+                let reg = Region::from_rects(rects).ok()?;
+                (!reg.is_empty()).then_some((cid, reg))
+            })
+            .collect();
+        Some(Self {
+            region_by_comp,
+            child_sites_by_comp,
+            parent_shapes,
+            parent_via_pads,
+            child_sites,
+        })
+    }
+
+    fn overlaps_child_site(&self, region: &Region) -> bool {
         self.child_sites
             .iter()
-            .any(|(_, _, _, sreg)| sreg.overlaps_interior(region))
+            .any(|(_, _, _, _, sreg)| sreg.overlaps_interior(region))
+    }
+
+    fn overlaps_wire_or_child(&self, region: &Region) -> bool {
+        self.overlaps_child_site(region)
             || self
                 .parent_shapes
                 .iter()
@@ -1026,6 +1128,201 @@ impl PrivateLayerSupport {
         self.parent_via_pads
             .iter()
             .any(|(_, _, rect)| region.overlaps_interior_rect(rect))
+    }
+
+    fn child_sites_for_comp(&self, cid: CompId) -> HashSet<usize> {
+        self.child_sites_by_comp
+            .get(&cid)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    fn support_region_for(&self, cid: CompId, allow_via_pads: bool) -> Region {
+        if !allow_via_pads {
+            return self
+                .region_by_comp
+                .get(&cid)
+                .cloned()
+                .unwrap_or_else(Region::empty);
+        }
+        let mut rects: Vec<Rect> = self
+            .region_by_comp
+            .get(&cid)
+            .map(Region::rects)
+            .unwrap_or_default();
+        for &(pad_cid, _, rect) in &self.parent_via_pads {
+            if pad_cid == cid {
+                rects.push(rect);
+            }
+        }
+        Region::from_rects(rects).unwrap_or_else(|_| Region::empty())
+    }
+
+    /// Returns a verified component `cid` whose combined same-layer support
+    /// `(child_sites[cid] ∪ parent_metal[cid])` (plus verified native via pads
+    /// when `allow_via_pads` is true) completely contains `target`, uniformly
+    /// handling pure parent metal, pure child sites, and mixed child+parent
+    /// unions without rejecting incidental overlaps with unrelated components.
+    fn covering_component(&self, target: &Region, allow_via_pads: bool) -> Option<CompId> {
+        if target.is_empty() {
+            return None;
+        }
+        if !allow_via_pads {
+            return self
+                .region_by_comp
+                .iter()
+                .find_map(|(&cid, reg)| reg.contains_region(target).then_some(cid));
+        }
+        let mut candidate_comps: BTreeSet<CompId> = BTreeSet::new();
+        for &(cid, _, rect) in &self.parent_shapes {
+            if target.overlaps_interior_rect(&rect) {
+                candidate_comps.insert(cid);
+            }
+        }
+        for &(cid, _, rect) in &self.parent_via_pads {
+            if target.overlaps_interior_rect(&rect) {
+                candidate_comps.insert(cid);
+            }
+        }
+        for (cid, _, _, _, sreg) in &self.child_sites {
+            if sreg.overlaps_interior(target) {
+                candidate_comps.insert(*cid);
+            }
+        }
+        candidate_comps
+            .into_iter()
+            .find(|&cid| self.support_region_for(cid, true).contains_region(target))
+    }
+
+    /// Diagnoses why no single verified component covers `target`, attributing
+    /// `DisconnectedComponents` only when multiple verified components
+    /// contribute actual non-redundant area inside `target` (never blaming
+    /// incidental overlaps wholly covered by another component).
+    fn diagnose_uncovered(
+        &self,
+        target: &Region,
+        allow_via_pads: bool,
+    ) -> UncoveredSupportDiagnosis {
+        struct CompTargetOverlap {
+            cid: CompId,
+            covered: Region,
+            child_labels: Vec<String>,
+            child_instances: Vec<String>,
+            parent_labels: Vec<String>,
+        }
+
+        let mut overlapping_cids: BTreeSet<CompId> = BTreeSet::new();
+        for (cid, _, _, _, sreg) in &self.child_sites {
+            if sreg.overlaps_interior(target) {
+                overlapping_cids.insert(*cid);
+            }
+        }
+        for &(cid, _, rect) in &self.parent_shapes {
+            if target.overlaps_interior_rect(&rect) {
+                overlapping_cids.insert(cid);
+            }
+        }
+        if allow_via_pads {
+            for &(cid, _, rect) in &self.parent_via_pads {
+                if target.overlaps_interior_rect(&rect) {
+                    overlapping_cids.insert(cid);
+                }
+            }
+        }
+
+        let mut overlaps: Vec<CompTargetOverlap> = Vec::new();
+        for cid in overlapping_cids {
+            let covered = self
+                .support_region_for(cid, allow_via_pads)
+                .intersect(target);
+            if covered.is_empty() {
+                continue;
+            }
+            let mut child_labels: Vec<String> = Vec::new();
+            let mut child_instances: Vec<String> = Vec::new();
+            for (s_cid, _, inst, display, sreg) in &self.child_sites {
+                if *s_cid == cid && sreg.overlaps_interior(target) {
+                    if !child_labels.contains(display) {
+                        child_labels.push(display.clone());
+                    }
+                    if !child_instances.contains(inst) {
+                        child_instances.push(inst.clone());
+                    }
+                }
+            }
+            let mut parent_labels: Vec<String> = Vec::new();
+            for (p_cid, label, rect) in &self.parent_shapes {
+                if *p_cid == cid
+                    && target.overlaps_interior_rect(rect)
+                    && !parent_labels.contains(label)
+                {
+                    parent_labels.push(label.clone());
+                }
+            }
+            if allow_via_pads {
+                for (p_cid, label, rect) in &self.parent_via_pads {
+                    if *p_cid == cid
+                        && target.overlaps_interior_rect(rect)
+                        && !parent_labels.contains(label)
+                    {
+                        parent_labels.push(label.clone());
+                    }
+                }
+            }
+            overlaps.push(CompTargetOverlap {
+                cid,
+                covered,
+                child_labels,
+                child_instances,
+                parent_labels,
+            });
+        }
+
+        if overlaps.is_empty() {
+            return UncoveredSupportDiagnosis::UncoveredGap {
+                sole_comp: None,
+                child_instances: Vec::new(),
+            };
+        }
+
+        let total_supported = Region::from_rects(overlaps.iter().flat_map(|o| o.covered.rects()))
+            .unwrap_or_else(|_| Region::empty());
+        if let Some(sole) = overlaps
+            .iter()
+            .find(|o| !o.child_labels.is_empty() && o.covered == total_supported)
+            .or_else(|| overlaps.iter().find(|o| o.covered == total_supported))
+        {
+            return UncoveredSupportDiagnosis::UncoveredGap {
+                sole_comp: Some(sole.cid),
+                child_instances: sole.child_instances.clone(),
+            };
+        }
+
+        let covered_regions: Vec<Region> = overlaps.iter().map(|o| o.covered.clone()).collect();
+        let kept = contributing_component_indices(&covered_regions);
+        let mut components: Vec<(CompId, Vec<String>)> = Vec::with_capacity(kept.len());
+        let mut child_instances: Vec<String> = Vec::new();
+        let mut child_comp_count = 0usize;
+        for idx in kept {
+            let o = &overlaps[idx];
+            let labels = if !o.child_labels.is_empty() {
+                child_comp_count += 1;
+                o.child_labels.clone()
+            } else {
+                o.parent_labels.clone()
+            };
+            for inst in &o.child_instances {
+                if !child_instances.contains(inst) {
+                    child_instances.push(inst.clone());
+                }
+            }
+            components.push((o.cid, labels));
+        }
+        UncoveredSupportDiagnosis::DisconnectedComponents {
+            components,
+            child_instances,
+            multiple_child_components: child_comp_count > 1,
+        }
     }
 }
 
@@ -1173,12 +1470,10 @@ impl NetGraph {
     /// grouped by verified external component, strictly excluding finishing
     /// shapes, forwarded copies, and failed deferred vias) on `layer` for
     /// private-site validation.
-    fn private_layer_support(&self, layer: &str) -> Option<PrivateLayerSupport> {
-        let mut rects_by_comp: BTreeMap<CompId, Vec<Rect>> = BTreeMap::new();
-        let mut parent_rects_by_comp: BTreeMap<CompId, Vec<Rect>> = BTreeMap::new();
+    fn private_layer_support(&self, layer: &str) -> Option<ComponentLayerSupport> {
         let mut parent_shapes: Vec<(CompId, String, Rect)> = Vec::new();
         let mut parent_via_pads: Vec<(CompId, String, Rect)> = Vec::new();
-        let mut child_sites: Vec<(CompId, String, String, Region)> = Vec::new();
+        let mut child_sites: Vec<(CompId, usize, String, String, Region)> = Vec::new();
 
         for (nid, node) in self.nodes.iter().enumerate() {
             let cid = self.comp_of[nid];
@@ -1190,8 +1485,6 @@ impl NetGraph {
                 | GraphNodeKind::ParentTerminal { layer: l, rect }
                     if l == layer =>
                 {
-                    rects_by_comp.entry(cid).or_default().push(*rect);
-                    parent_rects_by_comp.entry(cid).or_default().push(*rect);
                     parent_shapes.push((cid, node.label.clone(), *rect));
                 }
                 GraphNodeKind::ParentViaPad { layer: l, rect } if l == layer => {
@@ -1200,7 +1493,7 @@ impl NetGraph {
                 _ => {}
             }
         }
-        for site in &self.placed_sites {
+        for (s_idx, site) in self.placed_sites.iter().enumerate() {
             if site.layer != layer {
                 continue;
             }
@@ -1208,41 +1501,15 @@ impl NetGraph {
             if cid == usize::MAX {
                 continue;
             }
-            rects_by_comp
-                .entry(cid)
-                .or_default()
-                .extend(site.region.rects().iter().copied());
             child_sites.push((
                 cid,
+                s_idx,
                 site.instance.clone(),
                 site.display_name(),
                 site.region.clone(),
             ));
         }
-        if parent_shapes.is_empty() && parent_via_pads.is_empty() && child_sites.is_empty() {
-            return None;
-        }
-        let region_by_comp: BTreeMap<CompId, Region> = rects_by_comp
-            .into_iter()
-            .filter_map(|(cid, rects)| {
-                let reg = Region::from_rects(rects).ok()?;
-                (!reg.is_empty()).then_some((cid, reg))
-            })
-            .collect();
-        let parent_region_by_comp: BTreeMap<CompId, Region> = parent_rects_by_comp
-            .into_iter()
-            .filter_map(|(cid, rects)| {
-                let reg = Region::from_rects(rects).ok()?;
-                (!reg.is_empty()).then_some((cid, reg))
-            })
-            .collect();
-        Some(PrivateLayerSupport {
-            region_by_comp,
-            parent_region_by_comp,
-            parent_shapes,
-            parent_via_pads,
-            child_sites,
-        })
+        ComponentLayerSupport::from_parts(parent_shapes, parent_via_pads, child_sites)
     }
 }
 
@@ -1496,7 +1763,7 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
         .iter()
         .map(|ps| ps.layer.as_str())
         .collect();
-    let mut private_support_by_net: BTreeMap<String, BTreeMap<String, PrivateLayerSupport>> =
+    let mut private_support_by_net: BTreeMap<String, BTreeMap<String, ComponentLayerSupport>> =
         BTreeMap::new();
 
     for net in &all_nets {
@@ -1517,7 +1784,7 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
         );
 
         if !private_layers.is_empty() {
-            let mut per_layer: BTreeMap<String, PrivateLayerSupport> = BTreeMap::new();
+            let mut per_layer: BTreeMap<String, ComponentLayerSupport> = BTreeMap::new();
             for &layer in &private_layers {
                 if let Some(support) = net_graph.private_layer_support(layer) {
                     per_layer.insert(layer.to_string(), support);
@@ -2900,25 +3167,29 @@ fn build_net_graph(
                 continue;
             }
 
-            let supported_by_wire_site =
+            let qualified_wire_site_indices =
                 wire_site_surfaces_by_layer
                     .get(&layer)
-                    .is_some_and(|surfaces| {
-                        qualifies_on_composite_surface(
+                    .and_then(|surfaces| {
+                        qualifying_composite_site_indices(
                             &layer,
                             rules,
                             surfaces,
-                            &overlapped_site_indices,
                             &cuts_on_layer,
                             pads_on_layer,
                         )
                     });
-            if supported_by_wire_site {
+            if let Some(allowed_sites) = qualified_wire_site_indices {
+                let target_sites: Vec<usize> = overlapped_site_indices
+                    .iter()
+                    .copied()
+                    .filter(|s_idx| allowed_sites.contains(s_idx))
+                    .collect();
                 let mut local_attachments = Vec::new();
                 attach_composite_via_landing(
                     net,
                     &layer,
-                    &overlapped_site_indices,
+                    &target_sites,
                     &cuts_on_layer,
                     pads_on_layer,
                     &placed_sites,
@@ -3013,36 +3284,34 @@ fn build_net_graph(
                         continue;
                     }
 
-                    let mut comp_groups: BTreeMap<CompId, (HashSet<usize>, Vec<Rect>)> =
-                        BTreeMap::new();
+                    let mut parent_shapes: Vec<(CompId, String, Rect)> = Vec::new();
                     if let Some(items) = wire_terminal_by_layer.get(layer.as_str()) {
                         for &(nid, rect) in items {
                             let cid = baseline_comp_of[nid];
                             if cid != usize::MAX {
-                                comp_groups.entry(cid).or_default().1.push(rect);
+                                parent_shapes.push((cid, nodes[nid].label.clone(), rect));
                             }
                         }
                     }
+                    let mut child_sites: Vec<(CompId, usize, String, String, Region)> = Vec::new();
                     for &s_idx in site_indices {
                         let site = &placed_sites[s_idx];
                         let cid = baseline_comp_of[site.node_id];
                         if cid != usize::MAX {
-                            let entry = comp_groups.entry(cid).or_default();
-                            entry.0.insert(s_idx);
-                            entry.1.extend(site.region.rects().iter().copied());
+                            child_sites.push((
+                                cid,
+                                s_idx,
+                                site.instance.clone(),
+                                site.display_name(),
+                                site.region.clone(),
+                            ));
                         }
                     }
-
-                    let verified_components: Vec<(Region, HashSet<usize>)> = comp_groups
-                        .into_values()
-                        .filter_map(|(comp_sites, rects)| {
-                            if comp_sites.is_empty() {
-                                return None;
-                            }
-                            let reg = Region::from_rects(rects).ok()?;
-                            (!reg.is_empty()).then_some((reg, comp_sites))
-                        })
-                        .collect();
+                    let Some(layer_support) =
+                        ComponentLayerSupport::from_parts(parent_shapes, Vec::new(), child_sites)
+                    else {
+                        continue;
+                    };
 
                     let mut surfaces: Vec<CompositeLandingSurface> = Vec::new();
                     for ps in private_on_layer {
@@ -3055,18 +3324,10 @@ fn build_net_graph(
                         if ps_reg.is_empty() {
                             continue;
                         }
-                        if let Some((_, comp_sites)) =
-                            verified_components.iter().find(|(comp_reg, comp_sites)| {
-                                comp_reg.contains_region(&ps_reg)
-                                    && site_indices.iter().all(|&s_idx| {
-                                        !placed_sites[s_idx].region.overlaps_interior(&ps_reg)
-                                            || comp_sites.contains(&s_idx)
-                                    })
-                            })
-                        {
+                        if let Some(cid) = layer_support.covering_component(&ps_reg, false) {
                             surfaces.push(CompositeLandingSurface {
                                 region: ps_reg,
-                                site_indices: comp_sites.clone(),
+                                site_indices: layer_support.child_sites_for_comp(cid),
                             });
                         }
                     }
@@ -3079,25 +3340,30 @@ fn build_net_graph(
                 let mut still_deferred: Vec<DeferredViaLayer<'_>> =
                     Vec::with_capacity(deferred_vias.len());
                 for d in deferred_vias {
-                    let ok =
+                    let qualified_sites =
                         verified_private_surfaces
                             .get(d.layer.as_str())
-                            .is_some_and(|surfaces| {
-                                qualifies_on_composite_surface(
+                            .and_then(|surfaces| {
+                                qualifying_composite_site_indices(
                                     &d.layer,
                                     rules,
                                     surfaces,
-                                    &d.overlapped_site_indices,
                                     &d.cuts_on_layer,
                                     d.pads_on_layer,
                                 )
                             });
-                    if ok {
+                    if let Some(allowed_sites) = qualified_sites {
+                        let target_sites: Vec<usize> = d
+                            .overlapped_site_indices
+                            .iter()
+                            .copied()
+                            .filter(|s_idx| allowed_sites.contains(s_idx))
+                            .collect();
                         let mut local_attachments = Vec::new();
                         attach_composite_via_landing(
                             net,
                             &d.layer,
-                            &d.overlapped_site_indices,
+                            &target_sites,
                             &d.cuts_on_layer,
                             d.pads_on_layer,
                             &placed_sites,
@@ -3264,7 +3530,7 @@ fn build_net_graph(
 /// strips, forwarded copies, and failed deferred vias).
 fn validate_private_site_support(
     ps: &PrivateSite,
-    private_support_by_net: &BTreeMap<String, BTreeMap<String, PrivateLayerSupport>>,
+    private_support_by_net: &BTreeMap<String, BTreeMap<String, ComponentLayerSupport>>,
     locations: &LocationLookup<'_>,
 ) -> Result<(), Box<InterfaceCheckEntry>> {
     let site_label = if ps.site_key.is_empty() {
@@ -3322,7 +3588,7 @@ fn validate_private_site_support(
     // child sites overlap `ps_reg` on `ps.layer` (handling renamed private
     // ports cleanly), falling back to verified native via pads (when no child
     // site or wire overlaps) and finally to `ps.port`.
-    let mut overlapping_nets: Vec<(&str, &PrivateLayerSupport)> = private_support_by_net
+    let mut overlapping_nets: Vec<(&str, &ComponentLayerSupport)> = private_support_by_net
         .iter()
         .filter_map(|(net, layers)| {
             let support = layers.get(ps.layer.as_str())?;
@@ -3374,210 +3640,92 @@ fn validate_private_site_support(
         ));
     };
 
-    let mut child_comps: BTreeMap<CompId, Vec<String>> = BTreeMap::new();
-    let mut child_instances: Vec<String> = Vec::new();
-    for (cid, inst, display, reg) in &layer_support.child_sites {
-        if reg.overlaps_interior(&ps_reg) {
-            child_comps.entry(*cid).or_default().push(display.clone());
-            if !child_instances.contains(inst) {
-                child_instances.push(inst.clone());
-            }
-        }
-    }
-
     // Verified native via pads (e.g. a MIM capacitor's native `capm_via` top
     // landing pad inside a pure device-level private subcell) are permitted
     // ONLY when the private site overlaps zero placed checked child sites; via
     // pads are strictly excluded whenever any placed child site participates.
-    let allow_native_via_pads = child_comps.is_empty();
+    let allow_native_via_pads = !layer_support.overlaps_child_site(&ps_reg);
 
-    // 1. Pure parent/subcell metal support: if a single verified component's
-    //    own eligible parent shapes (excluding child sites, and including
-    //    verified native via pads only when no placed child site participates)
-    //    wholly cover `ps_reg`, the private site is supported regardless of
-    //    incidental overlap with unrelated components.
-    let pure_parent_covered = if allow_native_via_pads {
-        let mut parent_comps: BTreeSet<CompId> = BTreeSet::new();
-        for (cid, _, rect) in &layer_support.parent_shapes {
-            if ps_reg.overlaps_interior_rect(rect) {
-                parent_comps.insert(*cid);
-            }
-        }
-        for (cid, _, rect) in &layer_support.parent_via_pads {
-            if ps_reg.overlaps_interior_rect(rect) {
-                parent_comps.insert(*cid);
-            }
-        }
-        parent_comps.into_iter().any(|cid| {
-            let mut rects: Vec<Rect> = layer_support
-                .parent_region_by_comp
-                .get(&cid)
-                .map(|r| r.rects().to_vec())
-                .unwrap_or_default();
-            for &(pad_cid, _, rect) in &layer_support.parent_via_pads {
-                if pad_cid == cid {
-                    rects.push(rect);
-                }
-            }
-            Region::from_rects(rects)
-                .ok()
-                .is_some_and(|support| support.contains_region(&ps_reg))
-        })
-    } else {
-        layer_support
-            .parent_region_by_comp
-            .values()
-            .any(|support| support.contains_region(&ps_reg))
-    };
-    if pure_parent_covered {
-        return Ok(());
-    }
-
-    // 2. Single child-component support: when every overlapping placed child
-    //    site belongs to one verified component `comp` and `comp`'s eligible
-    //    support (its child sites plus any parent wire/terminal metal in `comp`)
-    //    wholly covers `ps_reg`, incidental overlapping parent metal from other
-    //    components is not a required supporting operand.
-    if child_comps.len() == 1
-        && let Some((&comp, _)) = child_comps.iter().next()
-        && layer_support
-            .region_by_comp
-            .get(&comp)
-            .is_some_and(|support| support.contains_region(&ps_reg))
+    // 1. Unified single-component coverage check: pass whenever ANY single
+    //    verified component wholly covers `ps_reg` via
+    //    `(child_sites[c] ∪ parent_metal[c])` (pure parent metal, pure child
+    //    sites, or mixed child+parent union), regardless of incidental overlap
+    //    with unselected child sites or wires from unrelated components.
+    if layer_support
+        .covering_component(&ps_reg, allow_native_via_pads)
+        .is_some()
     {
         return Ok(());
     }
 
-    let first_child_use = child_instances
-        .iter()
-        .find_map(|inst| locations.instance_use(inst));
-
-    // 3. No single verified component wholly supports `ps_reg`: diagnose
+    // 2. No single verified component wholly covers `ps_reg`: diagnose
     //    disconnected multi-component unions (`export_union`) vs uncovered
-    //    same-layer gaps (`export_gap`).
-    if child_comps.len() > 1 {
-        let groups: Vec<String> = child_comps
-            .iter()
-            .map(|(cid, ops)| format!("component #{cid}: [{}]", ops.join(", ")))
-            .collect();
-        return Err(make_err(
-            format!(
-                "private site `{site_label}` on `{}` (net `{matched_net}`) combines child site \
-                 operands that lack a genuine external join ({})",
-                ps.layer,
-                groups.join("; ")
-            ),
-            "export_union",
-            first_child_use,
-        ));
-    }
-
-    if let Some((&comp, child_ops)) = child_comps.iter().next() {
-        let comp_support = layer_support.region_by_comp.get(&comp);
-        let mut required_comps: BTreeMap<CompId, Vec<String>> = BTreeMap::new();
-        required_comps.insert(comp, child_ops.clone());
-        for (cid, label, rect) in &layer_support.parent_shapes {
-            if *cid == comp {
-                continue;
-            }
-            let piece = ps_reg.intersect_rect(rect);
-            if !piece.is_empty() && !comp_support.is_some_and(|s| s.contains_region(&piece)) {
-                let list = required_comps.entry(*cid).or_default();
-                if !list.contains(label) {
-                    list.push(label.clone());
-                }
-            }
-        }
-        if required_comps.len() > 1 {
-            let groups: Vec<String> = required_comps
+    //    same-layer gaps (`export_gap`) strictly from components contributing
+    //    actual non-redundant area inside `ps_reg`.
+    match layer_support.diagnose_uncovered(&ps_reg, allow_native_via_pads) {
+        UncoveredSupportDiagnosis::DisconnectedComponents {
+            components,
+            child_instances,
+            multiple_child_components,
+        } => {
+            let first_child_use = child_instances
+                .iter()
+                .find_map(|inst| locations.instance_use(inst));
+            let groups: Vec<String> = components
                 .iter()
                 .map(|(cid, ops)| format!("component #{cid}: [{}]", ops.join(", ")))
                 .collect();
-            return Err(make_err(
+            let detail = if multiple_child_components {
+                format!(
+                    "private site `{site_label}` on `{}` (net `{matched_net}`) combines child \
+                     site operands that lack a genuine external join ({})",
+                    ps.layer,
+                    groups.join("; ")
+                )
+            } else {
                 format!(
                     "private site `{site_label}` on `{}` (net `{matched_net}`) spans disconnected \
                      external components ({}) without a genuine external join",
                     ps.layer,
                     groups.join("; ")
-                ),
-                "export_union",
-                first_child_use,
-            ));
+                )
+            };
+            Err(make_err(detail, "export_union", first_child_use))
         }
-        return Err(make_err(
-            format!(
-                "private site `{site_label}` on `{}` (net `{matched_net}`) leaves an uncovered \
-                 gap not backed by non-excluded same-layer metal in component #{comp} (finishing \
-                 strips, forwarded copies, via pads, and bridges on other layers cannot fill a \
-                 gap on `{}`)",
-                ps.layer, ps.layer
-            ),
-            "export_gap",
-            first_child_use,
-        ));
-    }
-
-    let mut parent_comps: BTreeMap<CompId, Vec<String>> = BTreeMap::new();
-    for (cid, label, rect) in &layer_support.parent_shapes {
-        if ps_reg.overlaps_interior_rect(rect) {
-            let list = parent_comps.entry(*cid).or_default();
-            if !list.contains(label) {
-                list.push(label.clone());
+        UncoveredSupportDiagnosis::UncoveredGap {
+            sole_comp,
+            child_instances,
+        } => {
+            let first_child_use = child_instances
+                .iter()
+                .find_map(|inst| locations.instance_use(inst));
+            if let Some(comp) = sole_comp {
+                Err(make_err(
+                    format!(
+                        "private site `{site_label}` on `{}` (net `{matched_net}`) leaves an \
+                         uncovered gap not backed by non-excluded same-layer metal in component \
+                         #{comp} (finishing strips, forwarded copies, via pads, and bridges on \
+                         other layers cannot fill a gap on `{}`)",
+                        ps.layer, ps.layer
+                    ),
+                    "export_gap",
+                    first_child_use,
+                ))
+            } else {
+                Err(make_err(
+                    format!(
+                        "private site `{site_label}` on `{}` (net `{matched_net}`) leaves an \
+                         uncovered gap with no non-excluded same-layer supporting metal \
+                         (finishing strips, forwarded copies, and via pads cannot support a \
+                         private site)",
+                        ps.layer
+                    ),
+                    "export_gap",
+                    first_child_use,
+                ))
             }
         }
     }
-    if allow_native_via_pads {
-        for (cid, label, rect) in &layer_support.parent_via_pads {
-            if ps_reg.overlaps_interior_rect(rect) {
-                let list = parent_comps.entry(*cid).or_default();
-                if !list.contains(label) {
-                    list.push(label.clone());
-                }
-            }
-        }
-    }
-
-    if parent_comps.len() > 1 {
-        let groups: Vec<String> = parent_comps
-            .iter()
-            .map(|(cid, ops)| format!("component #{cid}: [{}]", ops.join(", ")))
-            .collect();
-        return Err(make_err(
-            format!(
-                "private site `{site_label}` on `{}` (net `{matched_net}`) spans disconnected \
-                 external components ({}) without a genuine external join",
-                ps.layer,
-                groups.join("; ")
-            ),
-            "export_union",
-            first_child_use,
-        ));
-    }
-
-    if let Some((&comp, _)) = parent_comps.iter().next() {
-        return Err(make_err(
-            format!(
-                "private site `{site_label}` on `{}` (net `{matched_net}`) leaves an uncovered \
-                 gap not backed by non-excluded same-layer metal in component #{comp} (finishing \
-                 strips, forwarded copies, via pads, and bridges on other layers cannot fill a \
-                 gap on `{}`)",
-                ps.layer, ps.layer
-            ),
-            "export_gap",
-            first_child_use,
-        ));
-    }
-
-    Err(make_err(
-        format!(
-            "private site `{site_label}` on `{}` (net `{matched_net}`) leaves an uncovered \
-             gap with no non-excluded same-layer supporting metal (finishing strips, \
-             forwarded copies, and via pads cannot support a private site)",
-            ps.layer
-        ),
-        "export_gap",
-        first_child_use,
-    ))
 }
 
 /// Connected same-layer surface formed by genuine wire-to-site joins or a
@@ -3594,27 +3742,42 @@ fn add_edge(adj: &mut [Vec<usize>], u: usize, v: usize) {
     }
 }
 
-fn qualifies_on_composite_surface(
+/// Returns the child site indices belonging to composite surfaces on `layer`
+/// whose verified single-component region wholly contains all pads and encloses
+/// all cuts of the via on `layer`, or `None` if no composite surface qualifies.
+///
+/// Only child sites in the returned set may receive cut attachment edges for
+/// this via, so incidental overlap with unselected child sites from another
+/// component neither rejects a valid landing nor falsely bridges that component.
+fn qualifying_composite_site_indices(
     layer: &str,
     rules: &WiringRules,
     surfaces: &[CompositeLandingSurface],
-    overlapped_site_indices: &[usize],
     cuts_on_layer: &[(usize, &str, Rect)],
     pads_on_layer: &[(usize, Rect)],
-) -> bool {
-    !cuts_on_layer.is_empty()
-        && surfaces.iter().any(|surface| {
-            overlapped_site_indices
-                .iter()
-                .all(|s_idx| surface.site_indices.contains(s_idx))
-                && pads_on_layer
-                    .iter()
-                    .all(|&(_, pad)| surface.region.contains_rect(&pad))
-                && cuts_on_layer.iter().all(|&(_, cut_layer, cut_rect)| {
-                    let (sides, ends) = rules.cut_enclosure(layer, cut_layer);
-                    rect_enclosed_in_region(&surface.region, &cut_rect, sides, ends)
-                })
-        })
+) -> Option<HashSet<usize>> {
+    if cuts_on_layer.is_empty() {
+        return None;
+    }
+    let mut qualified = false;
+    let mut allowed_sites: HashSet<usize> = HashSet::new();
+    for surface in surfaces {
+        let pads_ok = pads_on_layer
+            .iter()
+            .all(|&(_, pad)| surface.region.contains_rect(&pad));
+        if !pads_ok {
+            continue;
+        }
+        let cuts_ok = cuts_on_layer.iter().all(|&(_, cut_layer, cut_rect)| {
+            let (sides, ends) = rules.cut_enclosure(layer, cut_layer);
+            rect_enclosed_in_region(&surface.region, &cut_rect, sides, ends)
+        });
+        if cuts_ok {
+            qualified = true;
+            allowed_sites.extend(surface.site_indices.iter().copied());
+        }
+    }
+    qualified.then_some(allowed_sites)
 }
 
 /// Attaches a qualified composite via landing (wire+site or verified private
@@ -3781,16 +3944,17 @@ fn resolve_public_site_support(
         ));
     };
 
-    // Unify explicit direct-child `site.origins` and overlapping merged
+    // Separate explicit direct-child `site.origins` from overlapping merged
     // `DrawingBindings.forwarded_copies` (e.g. a private subcell `pass_through`
-    // combined in a union with a direct child site or parent bridge) into a
-    // single origin-resolution pass without adding conductive edges for copies.
-    let mut origin_nodes: Vec<usize> = Vec::with_capacity(site.origins.len());
-    let mut seen_origin_nodes: HashSet<usize> = HashSet::new();
+    // combined in a union with a direct child site or parent bridge) so single-
+    // component coverage is tested BEFORE diagnosing disconnected operands, and
+    // incidental overlap with an unselected forwarded copy does not trigger a
+    // false `export_union`.
+    let mut explicit_origin_nodes: Vec<usize> = Vec::with_capacity(site.origins.len());
+    let mut seen_explicit_nodes: HashSet<usize> = HashSet::new();
     let mut allowed_child_nodes: HashSet<usize> = HashSet::new();
-    let mut origin_comps: BTreeMap<CompId, Vec<String>> = BTreeMap::new();
-    let mut origin_instances: Vec<String> = Vec::new();
-    let mut fwd_support_rects: Vec<Rect> = Vec::new();
+    let mut explicit_origin_comps: BTreeMap<CompId, Vec<String>> = BTreeMap::new();
+    let mut explicit_origin_instances: Vec<String> = Vec::new();
 
     for origin in &site.origins {
         let op_name = if origin.site_key.is_empty() {
@@ -3828,15 +3992,43 @@ fn resolve_public_site_support(
         }
         let comp = net_graph.comp_of[placed.node_id];
         allowed_child_nodes.insert(placed.node_id);
-        if seen_origin_nodes.insert(placed.node_id) {
-            origin_nodes.push(placed.node_id);
-            origin_comps.entry(comp).or_default().push(op_name);
-            if !origin_instances.contains(&origin.instance) {
-                origin_instances.push(origin.instance.clone());
+        if seen_explicit_nodes.insert(placed.node_id) {
+            explicit_origin_nodes.push(placed.node_id);
+            explicit_origin_comps.entry(comp).or_default().push(op_name);
+            if !explicit_origin_instances.contains(&origin.instance) {
+                explicit_origin_instances.push(origin.instance.clone());
             }
         }
     }
 
+    if explicit_origin_comps.len() > 1 {
+        let groups: Vec<String> = explicit_origin_comps
+            .iter()
+            .map(|(cid, ops)| format!("component #{cid}: [{}]", ops.join(", ")))
+            .collect();
+        let first_use = explicit_origin_instances
+            .iter()
+            .find_map(|inst| locations.instance_use(inst));
+        return Err(make_err(
+            format!(
+                "published site `{site_label}` on `{}` combines child site operands that lack a \
+                 genuine external join ({})",
+                site.layer,
+                groups.join("; ")
+            ),
+            "export_union",
+            first_use,
+        ));
+    }
+
+    #[derive(Default)]
+    struct ForwardedCompGroup {
+        nodes: Vec<usize>,
+        labels: Vec<String>,
+        instances: Vec<String>,
+        rects: Vec<Rect>,
+    }
+    let mut fwd_by_comp: BTreeMap<CompId, ForwardedCompGroup> = BTreeMap::new();
     for fc in forwarded_copies {
         if fc.parent_port != port.name || fc.layer != site.layer {
             continue;
@@ -3868,28 +4060,61 @@ fn resolve_public_site_support(
             continue;
         }
         let comp = net_graph.comp_of[placed.node_id];
-        if seen_origin_nodes.insert(placed.node_id) {
-            origin_nodes.push(placed.node_id);
-            origin_comps
-                .entry(comp)
-                .or_default()
-                .push(placed.display_name());
-            if !origin_instances.contains(&placed.instance) {
-                origin_instances.push(placed.instance.clone());
+        let group = fwd_by_comp.entry(comp).or_default();
+        if !group.nodes.contains(&placed.node_id) {
+            group.nodes.push(placed.node_id);
+            group.labels.push(placed.display_name());
+            if !group.instances.contains(&placed.instance) {
+                group.instances.push(placed.instance.clone());
             }
         }
-        fwd_support_rects.extend(clipped.rects());
+        group.rects.extend(clipped.rects());
     }
 
-    let first_origin_use = || {
-        origin_instances
-            .iter()
-            .find_map(|inst| locations.instance_use(inst))
+    let support_with_fwd = |comp: CompId| -> Region {
+        let base_support =
+            net_graph.support_region_for_component(comp, &site.layer, &allowed_child_nodes);
+        match fwd_by_comp.get(&comp) {
+            Some(group) if !group.rects.is_empty() => {
+                let mut combined_rects = base_support.rects();
+                combined_rects.extend(group.rects.iter().copied());
+                Region::from_rects(combined_rects).unwrap_or_else(|_| Region::empty())
+            }
+            _ => base_support,
+        }
     };
 
-    if !origin_nodes.is_empty() {
-        if origin_comps.len() > 1 {
-            let groups: Vec<String> = origin_comps
+    if !explicit_origin_nodes.is_empty() {
+        let (&comp, explicit_ops) = explicit_origin_comps.iter().next().unwrap();
+        let support = support_with_fwd(comp);
+        if support.contains_region(&site_reg) {
+            let rep_node = net_graph
+                .representative_node_for_site(comp, &site.layer, &site_reg, &explicit_origin_nodes)
+                .unwrap_or(explicit_origin_nodes[0]);
+            return Ok((comp, rep_node));
+        }
+
+        let first_origin_use = explicit_origin_instances
+            .iter()
+            .find_map(|inst| locations.instance_use(inst));
+        // If another forwarded-copy component contributes uncovered area inside
+        // `site_reg`, report both the explicit operand(s) and the uncovered
+        // forwarded operand(s) as `export_union`.
+        let mut unbridged_groups: BTreeMap<CompId, Vec<String>> = BTreeMap::new();
+        unbridged_groups.insert(comp, explicit_ops.clone());
+        for (&other_cid, group) in &fwd_by_comp {
+            if other_cid == comp {
+                continue;
+            }
+            let other_reg = Region::from_rects(group.rects.iter().copied())
+                .unwrap_or_else(|_| Region::empty())
+                .intersect(&site_reg);
+            if !other_reg.is_empty() && !support.contains_region(&other_reg) {
+                unbridged_groups.insert(other_cid, group.labels.clone());
+            }
+        }
+        if unbridged_groups.len() > 1 {
+            let groups: Vec<String> = unbridged_groups
                 .iter()
                 .map(|(cid, ops)| format!("component #{cid}: [{}]", ops.join(", ")))
                 .collect();
@@ -3901,56 +4126,39 @@ fn resolve_public_site_support(
                     groups.join("; ")
                 ),
                 "export_union",
-                first_origin_use(),
+                first_origin_use,
             ));
         }
 
-        let (&comp, _) = origin_comps.iter().next().unwrap();
-        let base_support =
-            net_graph.support_region_for_component(comp, &site.layer, &allowed_child_nodes);
-        let support = if fwd_support_rects.is_empty() {
-            base_support
-        } else {
-            let mut combined_rects: Vec<Rect> = base_support.rects().to_vec();
-            combined_rects.extend(fwd_support_rects);
-            Region::from_rects(combined_rects).unwrap_or_else(|_| Region::empty())
-        };
-        if !support.contains_region(&site_reg) {
-            let other_comps = overlapping_other_components(net_graph, comp, &site.layer, &site_reg);
-            if !other_comps.is_empty() {
-                return Err(make_err(
-                    format!(
-                        "published site `{site_label}` on `{}` spans disconnected external \
-                         component(s) ({}) without a genuine external join",
-                        site.layer,
-                        other_comps.join(", ")
-                    ),
-                    "export_union",
-                    first_origin_use(),
-                ));
-            }
+        let other_comps =
+            overlapping_other_components(net_graph, comp, &site.layer, &site_reg, &support);
+        if !other_comps.is_empty() {
             return Err(make_err(
                 format!(
-                    "published site `{site_label}` on `{}` leaves an uncovered gap not backed by \
-                     same-layer metal in component #{comp} (an external bridge on another layer \
-                     cannot fill a gap on `{}`)",
-                    site.layer, site.layer
+                    "published site `{site_label}` on `{}` spans disconnected external \
+                     component(s) ({}) without a genuine external join",
+                    site.layer,
+                    other_comps.join(", ")
                 ),
-                "export_gap",
-                first_origin_use(),
+                "export_union",
+                first_origin_use,
             ));
         }
-
-        let rep_node = net_graph
-            .representative_node_for_site(comp, &site.layer, &site_reg, &origin_nodes)
-            .unwrap_or(origin_nodes[0]);
-        return Ok((comp, rep_node));
+        return Err(make_err(
+            format!(
+                "published site `{site_label}` on `{}` leaves an uncovered gap not backed by \
+                 same-layer metal in component #{comp} (an external bridge on another layer \
+                 cannot fill a gap on `{}`)",
+                site.layer, site.layer
+            ),
+            "export_gap",
+            first_origin_use,
+        ));
     }
 
-    // Parent-drawn site (no declared or forwarded child site origins): find
-    // every component with parent non-excluded conductor metal (or originating
-    // finishing metal) overlapping `site_reg` on `site.layer`.
-    let mut candidate_comps: BTreeSet<CompId> = BTreeSet::new();
+    // Collect every parent-conductor/finishing component overlapping `site_reg`
+    // on `site.layer`.
+    let mut parent_candidate_comps: BTreeSet<CompId> = BTreeSet::new();
     for (nid, node) in net_graph.nodes.iter().enumerate() {
         let cid = net_graph.comp_of[nid];
         if cid == usize::MAX {
@@ -3962,7 +4170,7 @@ fn resolve_public_site_support(
             | GraphNodeKind::ParentTerminal { layer: l, rect, .. }
                 if l == &site.layer && site_reg.overlaps_interior_rect(rect) =>
             {
-                candidate_comps.insert(cid);
+                parent_candidate_comps.insert(cid);
             }
             _ => {}
         }
@@ -3976,14 +4184,117 @@ fn resolve_public_site_support(
             for &nid in orig_nodes {
                 let cid = net_graph.comp_of[nid];
                 if cid != usize::MAX {
-                    candidate_comps.insert(cid);
+                    parent_candidate_comps.insert(cid);
                 }
             }
         }
     }
 
+    if !fwd_by_comp.is_empty() {
+        let mut all_candidates: BTreeSet<CompId> = fwd_by_comp.keys().copied().collect();
+        all_candidates.extend(parent_candidate_comps.iter().copied());
+        for &comp in &all_candidates {
+            let support = support_with_fwd(comp);
+            if support.contains_region(&site_reg) {
+                let origin_nodes = fwd_by_comp
+                    .get(&comp)
+                    .map(|g| g.nodes.as_slice())
+                    .unwrap_or(&[]);
+                let rep_node = net_graph
+                    .representative_node_for_site(comp, &site.layer, &site_reg, origin_nodes)
+                    .or_else(|| origin_nodes.first().copied())
+                    .unwrap_or(0);
+                return Ok((comp, rep_node));
+            }
+        }
+
+        // No single component covers `site_reg`: diagnose `export_union` vs
+        // `export_gap` strictly from components contributing non-redundant area.
+        let mut comp_cov: Vec<(CompId, Region)> = Vec::new();
+        for &comp in &all_candidates {
+            let cov = support_with_fwd(comp).intersect(&site_reg);
+            if !cov.is_empty() {
+                comp_cov.push((comp, cov));
+            }
+        }
+        let total_supported = Region::from_rects(comp_cov.iter().flat_map(|(_, r)| r.rects()))
+            .unwrap_or_else(|_| Region::empty());
+        if let Some((sole_comp, _)) = comp_cov
+            .iter()
+            .find(|(cid, cov)| fwd_by_comp.contains_key(cid) && *cov == total_supported)
+            .or_else(|| comp_cov.iter().find(|(_, cov)| *cov == total_supported))
+        {
+            let support = support_with_fwd(*sole_comp);
+            let first_use = fwd_by_comp
+                .get(sole_comp)
+                .into_iter()
+                .flat_map(|g| g.instances.iter())
+                .find_map(|inst| locations.instance_use(inst));
+            let other_comps = overlapping_other_components(
+                net_graph,
+                *sole_comp,
+                &site.layer,
+                &site_reg,
+                &support,
+            );
+            if !other_comps.is_empty() {
+                return Err(make_err(
+                    format!(
+                        "published site `{site_label}` on `{}` spans disconnected external \
+                         component(s) ({}) without a genuine external join",
+                        site.layer,
+                        other_comps.join(", ")
+                    ),
+                    "export_union",
+                    first_use,
+                ));
+            }
+            return Err(make_err(
+                format!(
+                    "published site `{site_label}` on `{}` leaves an uncovered gap not backed by \
+                     same-layer metal in component #{sole_comp} (an external bridge on another \
+                     layer cannot fill a gap on `{}`)",
+                    site.layer, site.layer
+                ),
+                "export_gap",
+                first_use,
+            ));
+        }
+
+        let cov_regions: Vec<Region> = comp_cov.iter().map(|(_, r)| r.clone()).collect();
+        let kept = contributing_component_indices(&cov_regions);
+        let mut groups: Vec<String> = Vec::with_capacity(kept.len());
+        let mut first_use: Option<SourceLocation> = None;
+        for idx in kept {
+            let cid = comp_cov[idx].0;
+            if let Some(g) = fwd_by_comp.get(&cid) {
+                groups.push(format!("component #{cid}: [{}]", g.labels.join(", ")));
+                if first_use.is_none() {
+                    first_use = g
+                        .instances
+                        .iter()
+                        .find_map(|inst| locations.instance_use(inst));
+                }
+            } else {
+                groups.push(format!("component #{cid}: [parent_metal]"));
+            }
+        }
+        return Err(make_err(
+            format!(
+                "published site `{site_label}` on `{}` combines child site operands that lack a \
+                 genuine external join ({})",
+                site.layer,
+                groups.join("; ")
+            ),
+            "export_union",
+            first_use,
+        ));
+    }
+
+    // Parent-drawn site (no declared or forwarded child site origins).
     let empty_allowed: HashSet<usize> = HashSet::new();
-    for &comp in &candidate_comps {
+    let mut parent_cov: Vec<(CompId, Region, Region)> = Vec::new();
+    for &comp in &parent_candidate_comps {
         let support = net_graph.support_region_for_component(comp, &site.layer, &empty_allowed);
         if support.contains_region(&site_reg) {
             let rep_node = net_graph
@@ -3991,28 +4302,52 @@ fn resolve_public_site_support(
                 .unwrap_or(0);
             return Ok((comp, rep_node));
         }
+        let cov = support.intersect(&site_reg);
+        if !cov.is_empty() {
+            parent_cov.push((comp, support, cov));
+        }
     }
 
-    if candidate_comps.len() > 1 {
-        let comp_list: Vec<String> = candidate_comps.iter().map(|c| format!("#{c}")).collect();
-        return Err(make_err(
-            format!(
-                "published site `{site_label}` on `{}` spans multiple disconnected parent \
-                 components [{}] without an external join",
-                site.layer,
-                comp_list.join(", ")
-            ),
-            "export_support",
-            None,
-        ));
-    }
+    let sole_parent_support = if parent_cov.is_empty() {
+        None
+    } else {
+        let total_parent = Region::from_rects(parent_cov.iter().flat_map(|(_, _, c)| c.rects()))
+            .unwrap_or_else(|_| Region::empty());
+        if let Some((_, support, _)) = parent_cov.iter().find(|(_, _, c)| *c == total_parent) {
+            Some(support)
+        } else {
+            let cov_regions: Vec<Region> = parent_cov.iter().map(|(_, _, c)| c.clone()).collect();
+            let kept = contributing_component_indices(&cov_regions);
+            let comp_list: Vec<String> = kept
+                .into_iter()
+                .map(|i| format!("#{}", parent_cov[i].0))
+                .collect();
+            return Err(make_err(
+                format!(
+                    "published site `{site_label}` on `{}` spans multiple disconnected parent \
+                     components [{}] without an external join",
+                    site.layer,
+                    comp_list.join(", ")
+                ),
+                "export_support",
+                None,
+            ));
+        }
+    };
 
-    // Check if unreferenced child sites overlap `site_reg` (attempting to export
-    // or bridge child sites without a genuine parent wire or declared origin).
+    // Check if unreferenced child sites overlap uncovered area of `site_reg`
+    // (attempting to export or bridge child sites without a genuine parent wire
+    // or declared origin).
     let unref_sites: Vec<&PlacedSiteInfo> = net_graph
         .placed_sites
         .iter()
-        .filter(|ps| ps.layer == site.layer && ps.region.overlaps_interior(&site_reg))
+        .filter(|ps| {
+            if ps.layer != site.layer {
+                return false;
+            }
+            let piece = ps.region.intersect(&site_reg);
+            !piece.is_empty() && !sole_parent_support.is_some_and(|sup| sup.contains_region(&piece))
+        })
         .collect();
     if !unref_sites.is_empty() {
         let names: Vec<String> = unref_sites.iter().map(|ps| ps.display_name()).collect();
@@ -4047,6 +4382,7 @@ fn overlapping_other_components(
     comp: CompId,
     layer: &str,
     region: &Region,
+    covered_support: &Region,
 ) -> Vec<String> {
     let mut found: BTreeSet<String> = BTreeSet::new();
     for (nid, node) in net_graph.nodes.iter().enumerate() {
@@ -4059,21 +4395,27 @@ fn overlapping_other_components(
                 layer: l,
                 region: sreg,
                 ..
-            } if l == layer && sreg.overlaps_interior(region) => {
-                found.insert(format!(
-                    "{} (component #{})",
-                    node.label, net_graph.comp_of[nid]
-                ));
+            } if l == layer => {
+                let piece = sreg.intersect(region);
+                if !piece.is_empty() && !covered_support.contains_region(&piece) {
+                    found.insert(format!(
+                        "{} (component #{})",
+                        node.label, net_graph.comp_of[nid]
+                    ));
+                }
             }
             GraphNodeKind::ParentWire { layer: l, rect, .. }
             | GraphNodeKind::ParentViaPad { layer: l, rect, .. }
             | GraphNodeKind::ParentTerminal { layer: l, rect, .. }
-                if l == layer && region.overlaps_interior_rect(rect) =>
+                if l == layer =>
             {
-                found.insert(format!(
-                    "{} (component #{})",
-                    node.label, net_graph.comp_of[nid]
-                ));
+                let piece = region.intersect_rect(rect);
+                if !piece.is_empty() && !covered_support.contains_region(&piece) {
+                    found.insert(format!(
+                        "{} (component #{})",
+                        node.label, net_graph.comp_of[nid]
+                    ));
+                }
             }
             _ => {}
         }

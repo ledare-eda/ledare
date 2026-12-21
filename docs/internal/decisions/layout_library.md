@@ -4389,11 +4389,17 @@ additions):
   child-overlapping vias without adding cut-to-site edges. The second pass
   iterates to a fixed point: each iteration computes baseline external
   components while excluding every cut and pad of all still-deferred via stacks,
-  admits a flattened `PrivateSite` as a composite landing surface only when one
-  baseline component wholly backs its canonical region on that layer (allowing
-  genuine cross-layer bridges such as independent M1-to-M2 vias joined on M2),
-  and attaches each qualifying composite via only to cuts whose own rectangle
-  physically overlaps each site. Failed deferred via stacks have all incident
+  admits a flattened `PrivateSite` as a composite landing surface iff one single
+  verified baseline component wholly backs its canonical region on that layer
+  via `(child_sites[c] ∪ parent_metal[c])` (sharing the same single-component
+  coverage predicate as unconditional `PrivateSite` validation, allowing genuine
+  cross-layer bridges such as independent M1-to-M2 vias joined on M2 as well as
+  single-component unions that incidentally overlap unselected child sites from
+  other components, while continuing to reject landings on any invalid
+  `PrivateSite` lacking single-component support), and attaches each qualifying
+  composite via only to cuts whose own rectangle physically overlaps a child
+  site belonging to that qualifying component's surface so unselected child
+  sites are never falsely bridged. Failed deferred via stacks have all incident
   edges stripped from the net graph so rejected via landings stay excluded from
   verified components used by policy coverage, `can_leave_open` derivation,
   internal-net checks, `PrivateSite` validation, and witness path
@@ -4402,15 +4408,21 @@ additions):
 - **Unconditional `PrivateSite` connected-support check.** Every flattened
   `PrivateSite` in `DrawingBindings.private_sites` is validated after net-graph
   construction regardless of whether any via landing was deferred on that site.
-  Each private site passes when a single verified external component's eligible
-  same-layer support wholly covers its canonical region (accepting pure
-  parent/subcell support or one child-site component plus same-component parent
-  metal, without treating unrelated incidental overlapping parent metal as a
-  required supporting operand). Only uncovered private sites fail: spans whose
-  uncovered area draws from multiple supporting components fail as
-  `export_union`, while uncovered same-layer shortfalls fail as `export_gap`,
-  strictly excluding finishing strips, forwarded copies, failed deferred vias,
-  and — whenever any placed checked child site participates — via pads.
+  Both private-site validation and deferred composite landing evaluation share
+  one per-component same-layer support check (`ComponentLayerSupport`): a target
+  region passes whenever any single verified external component `c` wholly
+  covers it via `(child_sites[c] ∪ parent_metal[c])` (uniformly covering pure
+  parent/subcell metal, pure child sites in one component, and mixed
+  child+parent unions, without treating incidental overlap with unselected child
+  sites or unrelated parent metal as a required supporting operand). Only
+  uncovered sites fail, diagnosing `export_union` vs `export_gap` strictly from
+  components that contribute non-redundant area inside the target region (and
+  applying the same single-component coverage and uncovered-area principle to
+  public exports): spans drawing distinct area from multiple disconnected
+  components fail as `export_union`, while single-component or empty same-layer
+  shortfalls fail as `export_gap`, strictly excluding finishing strips,
+  forwarded copies, failed deferred vias, and — whenever any placed checked
+  child site participates — via pads.
 - **Per-choice witness identity in `InterfaceReport` kept out of
   `PhysicalInterface`.** Every internal choice (each expanded `any_of` /
   `all_of` child requirement and each parent `TerminalPiece`) keeps its own
@@ -4451,9 +4463,10 @@ tentative cut edges or leaving rejected via edges in the post-check graph
 or supply downstream coverage, `SATISFIED_LOCALLY`, and witness paths); checking
 `PrivateSite` support only when a via is deferred (lets unbridged private unions
 pass whenever parent vias land inside a single child site or only same-layer
-wires attach) or requiring every incidentally overlapping parent wire to belong
-to the private site's component (falsely rejects a wholly supported site clipped
-by an unrelated wire); abandoning policy coverage for an entire net whenever one
+wires attach) or requiring every incidentally overlapping child site or parent
+wire to belong to the private site's component (falsely rejects a wholly
+supported union or deferred landing clipped against an unselected child site or
+unrelated wire); abandoning policy coverage for an entire net whenever one
 optional export is invalid (drops valid per-choice coverage witnesses for
 remaining exports on that net); emitting only a net-level summary entry on
 passing nets or listing every choice member as unfed on a failing internal net

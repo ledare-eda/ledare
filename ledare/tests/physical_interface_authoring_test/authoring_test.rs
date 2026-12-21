@@ -2953,3 +2953,278 @@ fn private_forward_incidental_clip_and_explicit_row_named_rows_regressions_on_bo
         }
     }
 }
+
+#[test]
+fn private_union_incidental_clip_regressions_on_both_pdks() {
+    use std::collections::BTreeSet;
+
+    use buffa::{EnumValue, MessageField};
+    use cell_tree::Tree;
+    use circuit_rust_proto::ledare::Package;
+    use external_wiring::{ExternalWiringInput, PlacedChildInput, check_external_wiring};
+    use pdk_rust_proto::ledare::Pdk;
+    use physical_interface_rust_proto::ledare::{ContributionKind, RunContribution};
+
+    for (pdk, clip_w, clip_h) in [("gf180mcuD", 190i64, 130i64), ("sky130A", 100i64, 100i64)] {
+        // 1. Authored `private_union_clip_script` places `X1` (`buf_adj_any_script`),
+        //    joins M1 wire `b` to `X1.vdd:left`, and exports `union(left, run(b))`
+        //    from private subcell `inner`: must publish cleanly on both PDKs.
+        let (union_iface, _, union_rep) = load_published("private_union_clip_script", pdk);
+        assert!(
+            union_rep.checked && union_rep.passed,
+            "private_union_clip_script/{pdk}: must pass and publish cleanly: {:?}",
+            union_rep.entries
+        );
+        let (buf_iface, _, _) = load_published("buf_adj_any_script", pdk);
+        let union_db: DrawingBindings = read_proto(&format!(
+            "PRIVATE_UNION_CLIP_SCRIPT_{}_BINDINGS",
+            pdk.to_uppercase()
+        ));
+        let pdk_proto: Pdk = read_proto(&format!("{}_DESCRIPTOR", pdk.to_uppercase()));
+        let pkg: Package = read_proto(&format!(
+            "PRIVATE_UNION_CLIP_SCRIPT_{}_CIRCUIT",
+            pdk.to_uppercase()
+        ));
+        let top_module = pkg
+            .modules
+            .iter()
+            .find(|m| m.name == pkg.top)
+            .unwrap_or_else(|| panic!("private_union_clip_script/{pdk}: missing top module"));
+        let tree = Tree::read(read_bytes(&format!(
+            "PRIVATE_UNION_CLIP_SCRIPT_{}_CELLS",
+            pdk.to_uppercase()
+        )))
+        .expect("read cells tree");
+        let prints = physical_interface::tree_fingerprints(&tree).expect("tree fingerprints");
+        let placed_scan = physical_interface::placed_child_instances(&tree, &prints);
+        let x1_placed = placed_scan
+            .instances
+            .get("X1")
+            .unwrap_or_else(|| panic!("private_union_clip_script/{pdk}: missing placed X1"));
+        let placed_children = [PlacedChildInput {
+            instance: "X1",
+            transform: x1_placed.transform,
+            interface: &buf_iface,
+        }];
+
+        let x1_vdd = buf_iface
+            .ports
+            .iter()
+            .find(|p| p.name == "vdd")
+            .expect("buf_adj_any_script vdd port");
+        let placed_site_bounds = |key: &str| {
+            let site = x1_vdd
+                .sites
+                .iter()
+                .find(|s| s.key == key)
+                .unwrap_or_else(|| panic!("missing X1.vdd:{key}"));
+            let local = physical_interface::Region::from_proto_normalized(
+                site.region.as_option().expect("site region"),
+            )
+            .expect("normalized site region");
+            local
+                .transform(&x1_placed.transform)
+                .expect("transformed site region")
+                .bounds()
+                .expect("site bounds")
+        };
+        let left_bounds = placed_site_bounds("left");
+        let right_bounds = placed_site_bounds("right");
+
+        let inner_ps = union_db
+            .private_sites
+            .iter()
+            .find(|ps| ps.scope == "inner" && ps.port == "vdd" && ps.layer == "m1")
+            .unwrap_or_else(|| {
+                panic!(
+                    "private_union_clip_script/{pdk}: missing inner.vdd M1 PrivateSite in {:?}",
+                    union_db.private_sites
+                )
+            });
+        let inner_ps_reg = physical_interface::Region::from_proto_normalized(
+            inner_ps.region.as_option().expect("inner.vdd region"),
+        )
+        .expect("normalized inner.vdd region");
+        assert!(
+            !inner_ps_reg.is_rectangle(),
+            "private_union_clip_script/{pdk}: inner.vdd union(left, run(b)) must be nonrectangular"
+        );
+
+        let b_rect = union_db
+            .run_contributions
+            .iter()
+            .find(|rc| {
+                rc.net == "vdd"
+                    && rc.layer == "m1"
+                    && rc.kind.as_known() == Some(ContributionKind::CONTRIBUTION_WIRE)
+            })
+            .and_then(|rc| rc.rect.as_option())
+            .unwrap_or_else(|| {
+                panic!(
+                    "private_union_clip_script/{pdk}: missing inner/b M1 wire contribution in {:?}",
+                    union_db.run_contributions
+                )
+            });
+
+        // 2. Extend `inner/b` with an M1 arm joined across `X1.vdd:left` that
+        //    incidentally clips unselected `X1.vdd:right` by exact sub-min-width
+        //    dimensions (190x130 nm on gf180mcuD, 100x100 nm on sky130A), and
+        //    include that arm in `inner.vdd`'s `PrivateSite` (`union(left, run(b))`)
+        //    and forwarded public `vdd` site: MUST PASS cleanly on both PDKs!
+        let clip_rect = cell_rust_proto::ledare::Rect {
+            x0: b_rect.x0,
+            y0: right_bounds.y1 - clip_h,
+            x1: right_bounds.x0 + clip_w,
+            y1: right_bounds.y1 + 200,
+            ..Default::default()
+        };
+        let ox = clip_rect.x1.min(right_bounds.x1) - clip_rect.x0.max(right_bounds.x0);
+        let oy = clip_rect.y1.min(right_bounds.y1) - clip_rect.y0.max(right_bounds.y0);
+        assert_eq!(
+            (ox, oy),
+            (clip_w, clip_h),
+            "private_union_clip_script/{pdk}: expected exact {clip_w}x{clip_h} nm clip on right"
+        );
+        let clip_geom = geometry::Rect::new(clip_rect.x0, clip_rect.y0, clip_rect.x1, clip_rect.y1);
+        let mut union_rects = inner_ps_reg.rects();
+        union_rects.push(clip_geom);
+        let extended_union_reg =
+            physical_interface::Region::from_rects(union_rects).expect("extended union region");
+
+        let mut db_clip_union = union_db.clone();
+        db_clip_union.run_contributions.push(RunContribution {
+            contribution_id: "inner/clip_arm".to_string(),
+            run_id: "inner/b".to_string(),
+            scope: "inner".to_string(),
+            net: "vdd".to_string(),
+            layer: "m1".to_string(),
+            rect: MessageField::some(clip_rect),
+            kind: EnumValue::Known(ContributionKind::CONTRIBUTION_WIRE),
+            ..Default::default()
+        });
+        for ps in &mut db_clip_union.private_sites {
+            if ps.scope == "inner" && ps.port == "vdd" && ps.layer == "m1" {
+                ps.region = MessageField::some(extended_union_reg.to_proto());
+            }
+        }
+        let mut iface_clip_union = union_iface.clone();
+        for port in &mut iface_clip_union.ports {
+            if port.name == "vdd" {
+                for site in &mut port.sites {
+                    if site.layer == "m1" {
+                        site.region = MessageField::some(extended_union_reg.to_proto());
+                    }
+                }
+            }
+        }
+
+        let open_pins = BTreeSet::new();
+        let res_pass = check_external_wiring(&ExternalWiringInput {
+            candidate: &iface_clip_union,
+            tree: &tree,
+            pdk: &pdk_proto,
+            drawing_bindings: &db_clip_union,
+            top_module,
+            open_pins: &open_pins,
+            placed_children: &placed_children,
+        });
+        assert!(
+            res_pass.passed,
+            "private_union_clip_script/{pdk}: private union(left, run(b)) clipping right by \
+             {clip_w}x{clip_h} nm must pass publication/external wiring: {:?}",
+            res_pass.entries
+        );
+        assert_eq!(
+            res_pass.derived_can_leave_open.get("vdd").copied(),
+            Some(true),
+            "private_union_clip_script/{pdk}: fed left choice must derive can_leave_open=true"
+        );
+        assert!(
+            res_pass.entries.iter().any(|e| {
+                e.port == "vdd"
+                    && e.status.as_known()
+                        == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT)
+            }),
+            "private_union_clip_script/{pdk}: expected COVERED_BY_REQUIREMENT witness on vdd: {:?}",
+            res_pass.entries
+        );
+
+        // 3. Adding an empty uncovered gap to `inner.vdd` on the same clipping
+        //    wire MUST fail with `export_gap` (not falsely blaming clipped `right`
+        //    for `export_union`).
+        let mut db_clip_gap = db_clip_union.clone();
+        let mut gap_rects = extended_union_reg.rects();
+        gap_rects.push(geometry::Rect::new(
+            left_bounds.x0 - 200,
+            left_bounds.y0,
+            left_bounds.x0,
+            left_bounds.y1,
+        ));
+        let gap_reg = physical_interface::Region::from_rects(gap_rects).expect("gap region");
+        for ps in &mut db_clip_gap.private_sites {
+            if ps.scope == "inner" && ps.port == "vdd" && ps.layer == "m1" {
+                ps.region = MessageField::some(gap_reg.to_proto());
+            }
+        }
+        let res_gap = check_external_wiring(&ExternalWiringInput {
+            candidate: &iface_clip_union,
+            tree: &tree,
+            pdk: &pdk_proto,
+            drawing_bindings: &db_clip_gap,
+            top_module,
+            open_pins: &open_pins,
+            placed_children: &placed_children,
+        });
+        assert!(!res_gap.passed);
+        assert!(
+            res_gap.entries.iter().any(|e| {
+                e.key.starts_with("external_wiring:private_site:inner:vdd:")
+                    && e.diagnostics.iter().any(|d| d.rule == "export_gap")
+            }),
+            "private_union_clip_script/{pdk}: uncovered gap with incidental clip must report \
+             export_gap: {:?}",
+            res_gap.entries
+        );
+
+        // 4. On the same dual-PDK bindings and clipping wire, a genuine
+        //    unbridged private union spanning `left ∪ right ∪ b ∪ clip_arm`
+        //    MUST STILL FAIL with `export_union` naming both `X1.vdd:left` and
+        //    `X1.vdd:right`.
+        let mut db_unbridged = db_clip_union;
+        let mut unbridged_rects = extended_union_reg.rects();
+        unbridged_rects.push(right_bounds);
+        let unbridged_reg =
+            physical_interface::Region::from_rects(unbridged_rects).expect("unbridged region");
+        for ps in &mut db_unbridged.private_sites {
+            if ps.scope == "inner" && ps.port == "vdd" && ps.layer == "m1" {
+                ps.region = MessageField::some(unbridged_reg.to_proto());
+            }
+        }
+        let res_unbridged = check_external_wiring(&ExternalWiringInput {
+            candidate: &iface_clip_union,
+            tree: &tree,
+            pdk: &pdk_proto,
+            drawing_bindings: &db_unbridged,
+            top_module,
+            open_pins: &open_pins,
+            placed_children: &placed_children,
+        });
+        assert!(
+            !res_unbridged.passed,
+            "private_union_clip_script/{pdk}: genuine unbridged private union must still fail"
+        );
+        assert!(
+            res_unbridged.entries.iter().any(|e| {
+                e.status.as_known() == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+                    && e.diagnostics.iter().any(|d| {
+                        d.rule == "export_union"
+                            && d.message.contains("X1.vdd:left")
+                            && d.message.contains("X1.vdd:right")
+                    })
+            }),
+            "private_union_clip_script/{pdk}: unbridged private union must report export_union \
+             naming both X1.vdd:left and X1.vdd:right: {:?}",
+            res_unbridged.entries
+        );
+    }
+}

@@ -110,6 +110,7 @@ ledare_exceptions(
         ":internal_choice_pass_script",
         ":internal_choice_fail_script",
         ":private_forward_clip_script",
+        ":private_union_clip_script",
         ":terminal_loc_rows_script",
         ":terminal_loc_rows_stick",
     ],
@@ -1419,6 +1420,24 @@ ledare_block(
 )
 
 ledare_block(
+    name = "private_union_clip_script",
+    checked_interface = True,
+    children = {"buf": ":buf_adj_any_script"},
+    exceptions = ":authoring_exceptions",
+    layout = "private_union_clip_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.CmpParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "union_unbridged.schi.star",
+    subcell_depth = 1,
+    verification = ":cmp_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
     name = "terminal_loc_rows_script",
     children = {"buf": ":out_dual_any_script"},
     exceptions = ":authoring_exceptions",
@@ -1535,6 +1554,7 @@ _BLOCKS = [
     "bridged_private_rail_script",
     "cut_witness_script",
     "private_forward_clip_script",
+    "private_union_clip_script",
 ]
 
 _CELLS_INSPECT_BLOCKS = [
@@ -1552,6 +1572,7 @@ _CELLS_INSPECT_BLOCKS = [
     "mating_partial_wrapper_stick",
     "mating_partial_subcell_stick",
     "private_forward_clip_script",
+    "private_union_clip_script",
 ]
 
 _THREE_STOP_BLOCKS = [
@@ -1603,6 +1624,7 @@ _BINDINGS_INSPECT_BLOCKS = [
     "mating_leaf_stick",
     "mating_leaf_stmt_stick",
     "private_forward_clip_script",
+    "private_union_clip_script",
 ]
 
 [
@@ -1686,6 +1708,9 @@ rust_test(
         ":private_forward_clip_script_%s_circuit.binpb" % pdk
         for pdk in _TEST_PDKS
     ] + [
+        ":private_union_clip_script_%s_circuit.binpb" % pdk
+        for pdk in _TEST_PDKS
+    ] + [
         "//pdks/%s:%s_descriptor_binpb" % (pdk, pdk)
         for pdk in _TEST_PDKS
     ],
@@ -1747,6 +1772,12 @@ rust_test(
             (
                 "PRIVATE_FORWARD_CLIP_SCRIPT_%s_CIRCUIT" % pdk.upper(),
                 "$(rlocationpath :private_forward_clip_script_%s_circuit.binpb)" % pdk,
+            )
+            for pdk in _TEST_PDKS
+        ] + [
+            (
+                "PRIVATE_UNION_CLIP_SCRIPT_%s_CIRCUIT" % pdk.upper(),
+                "$(rlocationpath :private_union_clip_script_%s_circuit.binpb)" % pdk,
             )
             for pdk in _TEST_PDKS
         ] + [

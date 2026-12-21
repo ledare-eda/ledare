@@ -82,6 +82,7 @@ target: "out_dual_any_split_script"
 target: "internal_choice_pass_script"
 target: "internal_choice_fail_script"
 target: "private_forward_clip_script"
+target: "private_union_clip_script"
 target: "terminal_loc_rows_script"
 target: "terminal_loc_rows_stick"
 
