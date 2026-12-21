@@ -957,11 +957,13 @@ timeout -k 60 -s INT 7200 bazel test --test_output=all \
 
 For another experiment, load `sizing_test` in the same way and copy an
 invocation from `sizing_examples`. Choose one geometry and one process on a
-block with a one-stage spec. The comparison requires a smaller deck, a flat
-extraction and observations at the testbench boundary. It assumes every wire
-holding coupling has a port or device terminal and only the generated testbench
-top changes name. A probe or break inside the DUT can fail during compilation.
-Building an intermediate trial report alone skips the checks.
+block with a one-stage spec. The comparison requires a smaller deck and a flat
+extraction. By default it requires observations at the testbench boundary. For
+probes and loop breaks, see
+[Holding the measurement wire](#holding-the-measurement-wire). It assumes every
+wire holding coupling has a port or device terminal and only the generated
+testbench top changes name. A probe or break inside the DUT can fail during
+compilation. Building an intermediate trial report alone skips the checks.
 
 ### More calls on the same layouts
 
@@ -1922,3 +1924,100 @@ failure. This second run used 19,602 CPU seconds and 29,886 summed wall seconds.
 Against the same Full run, CPU time fell by 11% and wall time rose by 3%. The
 repeat supports the electrical comparison, but the elapsed times do not
 establish a speedup for the whole converter.
+
+## Holding the measurement wire
+
+The common-mode loop in `fd_ota` is measured by opening `DUT/M11.g`. On the
+GF180 extraction the compiler splits `cm`, with `cm.t6` and `cm.t7` on the
+device side. The ordinary sizing model moved the split to `cm.t6` with no wire
+left on the device side. On SKY130 it lost five device-side nodes. Checking only
+that the path still compiles would miss both changes.
+
+In the private
+[sizing comparison](../../framework_tests/private/reduction/replay/replay.bzl),
+`observations = True` takes the paths from a schematic plan and resolves them on
+the extracted DUT with the compiler's own probe and terminal walks. It holds
+every node connected by wiring resistors to any requested tap or break. It can
+still move the far ends of coupling capacitors on other wires. The placement
+check compares resistor cards, device contacts and, for each break, the split
+node, separated subtree and the card names and terminal positions moved by the
+cut. The test repeats this check on the two actual post-layout plans. The
+schematic stage costs one additional planning pass. The action graph for the
+example below had one layout, one extraction and no solver action for preflight.
+
+As a check of name resolution alone, run the verifier with the same original
+plan on both sides. It resolved the voltage probes in 2,332 calls across ten
+plans, including probes inside a child of the downstream comparator. It also
+resolved the breaks in 5,625 calls across 25 amplifier plans. These counts
+include repeated measurements at different biases. Only the loop experiments
+below compare electrical results here.
+
+### Measuring the common-mode loop
+
+Compare Full with the ordinary and protected sizing models over all 225 AC
+conditions of each layout. Take the falling unity crossing of the broken-loop
+response, interpolate in log frequency, and unwrap the phase as in the
+[block measurement](../../ledare/spec/measurements/library/broken_loop_gain.py).
+The table gives peak absolute differences from Full. The last column counts
+conditions with a smaller phase error after protecting the wire.
+
+| Layout | Nodes, Full / ordinary / protected | Phase, ordinary (°) | Phase, protected (°) | Unity frequency, protected (%) | Improved |
+| -- | -- | -- | -- | -- | -- |
+| GF180 | 564 / 419 / 420 | 0.0001193 | 0.0000497 | 0.0000361 | 225 |
+| GF180 resized | 564 / 419 / 420 | 0.0001181 | 0.0000505 | 0.0000364 | 225 |
+| SKY130 | 2,035 / 1,037 / 1,041 | 0.0000474 | 0.0000297 | 0.0005000 | 148 |
+
+Both sizing models agreed with Full on all 675 decisions at 60°. The lowest Full
+margin was 65.16°, so these cases say little about decisions right at the limit.
+Protection preserved each actual split. It added one node on GF180 and four on
+SKY130. On SKY130 the worst unity frequency difference rose slightly from
+0.000497%. One pass over those 225 SKY130 conditions took 2,106 s for Full,
+1,825 s for protected and 1,397 s for ordinary. The runs shared the machine and
+were not interleaved.
+
+On the resized GF180 case, replay the six tests below through the ordinary
+Ledare compiler, solver and measurements. All 3,287 checks in 1,490 paired
+simulations passed on both sides. The 225 phase margins in each report agree
+with the separate AC experiment to within 5 × 10⁻¹⁴ degrees. This also covers
+the dynamic limits on the common-mode transient that the first replay omitted.
+
+To try it, put this in a fresh scratch package. Run the `:loop_preflight` test
+there first, then `:loop`. Internal voltage probes and loop breaks are the only
+supported internal observations. Omit `observations = True` for a test without
+either. This path uses the general wiring model.
+
+```starlark
+load("//framework_tests/private/reduction/replay:replay.bzl", "sizing_test")
+
+package(default_testonly = True)
+
+sizing_test(
+    name = "loop",
+    block = "//blocks/fd_ota",
+    observations = True,
+    parameters = {
+        "input": {"w": {"nm": 20400}},
+        "load": {"w": {"nm": 3000}},
+    },
+    pdk = "gf180mcuD",
+    tests = [
+        "test_frequency_response",
+        "test_operating_point",
+        "test_slewing",
+        "test_offset",
+        "test_common_mode_loop",
+        "test_common_mode_loop_gain",
+    ],
+)
+```
+
+The manual
+[loop comparison](../../framework_tests/private/reduction/amplifier/loop_test.rs)
+samples five cases per process on the two default layouts. The second command
+runs all 225 on each. Both include the unprotected control.
+
+```sh
+d=//framework_tests/private/reduction/amplifier:loop_test
+timeout -k 60 -s INT 3600 bazel test --test_output=all "$d"
+timeout -k 60 -s INT 18000 bazel run "$d" -- --scope=all
+```

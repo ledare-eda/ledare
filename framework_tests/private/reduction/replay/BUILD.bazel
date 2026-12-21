@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 load("@rules_python//python:py_test.bzl", "py_test")
-load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library")
+load("@rules_rust//rust:defs.bzl", "rust_library")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
-load(":replay.bzl", "COMPARE_DEPS")
+load(":replay.bzl", "COMPARE_DEPS", "sizing_runner")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
@@ -19,6 +19,7 @@ exports_files(
         "child.rs",
         "children.py",
         "compare.py",
+        "sizing.rs",
     ],
     visibility = ["//scratch:__subpackages__"],
 )
@@ -39,22 +40,7 @@ rust_library(
     ],
 )
 
-rust_binary(
-    name = "sizing",
-    srcs = ["sizing.rs"],
-    data = ["//ledare/spec/dut:block_under_test"],
-    edition = RUST_EDITION,
-    rustc_env = {"ORIGINAL_DUT": "$(rlocationpath //ledare/spec/dut:block_under_test)"},
-    tags = ["manual"],
-    visibility = ["//scratch:__subpackages__"],
-    deps = [
-        ":trial",
-        "//ledare:build_decode_rust",
-        "//ledare/spec/runner:dut_rust_proto",
-        "@crates//:buffa",
-        "@rules_rust//rust/runfiles",
-    ],
-)
+sizing_runner(name = "sizing")
 
 # A few synthetic components, index entries and readings. No block
 # or simulator dependency.

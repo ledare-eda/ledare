@@ -35,6 +35,37 @@ rust_library(
     ],
 )
 
+rust_library(
+    name = "observations",
+    srcs = ["observations.rs"],
+    crate_root = "observations.rs",
+    edition = RUST_EDITION,
+    visibility = [
+        "//framework_tests/private/reduction:__subpackages__",
+        "//scratch:__subpackages__",
+    ],
+    deps = [
+        "//ledare/circuit:cards_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/sim:simulations_rust_proto",
+        "//ledare/sim/compile:compile_rust_proto",
+        "//ledare/sim/compile:cut",
+        "//ledare/sim/compile:probed",
+        "//ledare/sim/compile:terminal",
+        "//ledare/sim/compile:vectors",
+    ],
+)
+
+# Synthetic voltage probes on a few RC nodes. No simulator or block.
+rust_test(
+    name = "observations_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":observations",
+    edition = RUST_EDITION,
+    deps = ["//ledare/circuit:cards_testing_rust"],
+)
+
 # The counts and invariants, which census_test holds on a fixture of its
 # own, with no block.
 rust_library(

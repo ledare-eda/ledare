@@ -4,6 +4,7 @@
 """Compare two independent evaluations of the same single-stage spec."""
 
 import math
+import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -108,7 +109,7 @@ def terminals(dut: Module, components: dict[str, str]) -> None:
 
 
 def inputs(
-    stage: Path, compiled: Path, *, parent: bool = False
+    stage: Path, compiled: Path, *, parent: bool = False, verified: bool = False
 ) -> tuple[StageSimulations, Compiled]:
     plan = StageSimulations.FromString(stage.read_bytes())
     index = Compiled.FromString(compiled.read_bytes())
@@ -116,25 +117,25 @@ def inputs(
     _comparable(index)
     for call, entry in zip(plan.simulations, index.simulations, strict=True):
         assert entry.seed == call.condition.sample, call.invocation
-        # No observations in a module that might be rewritten. A mixed
-        # parent can probe its own schematic nodes one level below DUT.
+        # A mixed parent can probe its own nodes. A flat DUT can also
+        # have probes and breaks if we checked the actual physical taps.
         s = call.simulation
-        for probe in s.probes:
-            assert parent and probe.startswith("DUT/") and probe.count("/") == 1, (
-                call.invocation,
-                probe,
-            )
-        assert not (s.readings or s.saves or s.meters or s.kept or s.broken), (
-            call.invocation
-        )
+        if not verified:
+            for probe in s.probes:
+                assert parent and probe.startswith("DUT/") and probe.count("/") == 1, (
+                    call.invocation,
+                    probe,
+                )
+            assert not s.broken, call.invocation
+        assert not (s.readings or s.saves or s.meters or s.kept), call.invocation
 
     return plan, index
 
 
 def _plan(
-    stage: Path, compiled: Path
+    stage: Path, compiled: Path, *, verified: bool
 ) -> tuple[StageSimulations, Compiled, str, int, dict[tuple[str, str], float]]:
-    plan, index = inputs(stage, compiled)
+    plan, index = inputs(stage, compiled, verified=verified)
 
     # Compare every device's connectivity and parameters. Allow only the
     # generated top name and detailed wiring to differ.
@@ -164,9 +165,17 @@ def _plan(
     return plan, index, name, count, charge
 
 
-def preflight(files: list[Path]) -> str:
-    original, index, module, before, caps = _plan(files[0], files[1])
-    reduced, trial, name, after, other = _plan(files[2], files[3])
+def preflight(files: list[Path], verifier: Path | None = None) -> str:
+    if verifier is not None:
+        subprocess.run(
+            [verifier, "--verify-observations", files[0], files[2]], check=True
+        )
+    original, index, module, before, caps = _plan(
+        files[0], files[1], verified=verifier is not None
+    )
+    reduced, trial, name, after, other = _plan(
+        files[2], files[3], verified=verifier is not None
+    )
     assert original == reduced and name == module, (
         "the two pools planned different simulations"
     )
@@ -260,8 +269,8 @@ def _members(a: Measurement, b: Measurement) -> bool:
     return large
 
 
-def compare(files: list[Path], tests: list[str]) -> None:
-    module = preflight([files[1], files[2], files[4], files[5]])
+def compare(files: list[Path], tests: list[str], verifier: Path | None = None) -> None:
+    module = preflight([files[1], files[2], files[4], files[5]], verifier)
     full, trial = _report(files[0], module), _report(files[3], module)
     (note,) = [s for s in trial.resting if s.startswith("RC sizing experiment ")]
     trial.resting.remove(note)
@@ -317,7 +326,11 @@ def _path(name: str) -> Path:
 
 
 if __name__ == "__main__":
+    verifier_path = None
+    if sys.argv[1] == "--observations":
+        verifier_path = _path(sys.argv[2])
+        del sys.argv[1:3]
     if sys.argv[1] == "--preflight":
-        preflight([_path(name) for name in sys.argv[2:]])
+        preflight([_path(name) for name in sys.argv[2:]], verifier_path)
     else:
-        compare([_path(name) for name in sys.argv[1:7]], sys.argv[7:])
+        compare([_path(name) for name in sys.argv[1:7]], sys.argv[7:], verifier_path)
