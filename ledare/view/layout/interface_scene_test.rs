@@ -5454,3 +5454,393 @@ fn site_sources_resolve_by_port_and_site_handles() {
     assert_eq!(port("vdd").inspector.source, "ota.stk:10");
     assert_eq!(port("bias").inspector.source, "ota.stk:16");
 }
+
+// =============================================================================
+// A checked report's attachments, a join beside a via, and a site's two ends
+// =============================================================================
+
+/// A parent via pad on `layer` and net `vdd`, as [`vdd_cut`] records a cut.
+fn vdd_pad(layer: &str, shape_index: u32, r: [i64; 4]) -> (RunContribution, LayerOwnership) {
+    let (mut contribution, mut ownership) = vdd_cut(layer, shape_index, r);
+    contribution.kind = EnumValue::from(ContributionKind::CONTRIBUTION_VIA_PAD);
+    ownership.is_via_cut = false;
+    ownership.is_via_pad = true;
+    (contribution, ownership)
+}
+
+/// An attachment event of the report on the unnamed `m3` site of `X1.vdd`.
+fn vdd_event(r: [i64; 4], cut_count: u32) -> AttachmentEvent {
+    AttachmentEvent {
+        instance: "X1".to_owned(),
+        port: "vdd".to_owned(),
+        layer: "m3".to_owned(),
+        rect: MessageField::some(rect(r[0], r[1], r[2], r[3])),
+        cut_count,
+        parent_net: "vdd".to_owned(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn checked_report_that_rejects_a_landing_attaches_nothing_to_its_site() {
+    // A `via2` cut of the site's net straddles the right edge of the child's
+    // `m3` site (x 200..600). The checker rejects the landing, so its report
+    // holds a `via_landing` violation and no attachment event for the site.
+    const CUT: [i64; 4] = [520, 1100, 680, 1260];
+    let mut child_interfaces = BTreeMap::new();
+    child_interfaces.insert("inv".to_owned(), single_site_interface("inv", "m3"));
+    let bindings = bindings_with_cuts(&[("via2", 12, CUT)]);
+    let report = |checked: bool| InterfaceReport {
+        checked,
+        passed: false,
+        entries: vec![
+            InterfaceCheckEntry {
+                key: "external_wiring:via_landing:vdd:m3:w_vdd".to_owned(),
+                kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE),
+                status: EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
+                occurrence_path: "X1".to_owned(),
+                port: "vdd".to_owned(),
+                diagnostics: vec![InterfaceDiagnostic {
+                    message: "parent via `w_vdd` on `m3` (net `vdd`) overlaps child site \
+                              `X1.vdd` but its required pads or cut enclosures do not lie \
+                              wholly within that site's exact region"
+                        .to_owned(),
+                    rule: "via_landing".to_owned(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            // The net's own entry lists every attachment that the checker
+            // accepted on it: none.
+            InterfaceCheckEntry {
+                key: "external_wiring:internal:vdd".to_owned(),
+                kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT),
+                status: EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
+                port: "vdd".to_owned(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    let checked = report(true);
+    let scene = build_bound_child_scene(
+        "X1",
+        &child_interfaces,
+        &bindings,
+        Some(&checked),
+        &[("vdd", "vdd")],
+    );
+    let site = vdd_site(&scene);
+    assert!(
+        site.attachments.is_empty(),
+        "the checker accepted no attachment on the site: {:?}",
+        site.attachments
+    );
+    assert_eq!(site.status, "violated");
+    let json = layout_view::json::json(&scene, None, None);
+    let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(
+        parsed["childBoundaries"][0]["ports"][0]["sites"][0]["attachments"],
+        serde_json::json!([])
+    );
+
+    // Without a checked report, the drawn shapes are all that there is to go
+    // by, and the overlapping cut is inferred as before: with no report, and
+    // with the report of an unchecked projection.
+    let unchecked = report(false);
+    for report in [None, Some(&unchecked)] {
+        let scene = build_bound_child_scene(
+            "X1",
+            &child_interfaces,
+            &bindings,
+            report,
+            &[("vdd", "vdd")],
+        );
+        let site = vdd_site(&scene);
+        assert_eq!(
+            site.attachments.len(),
+            1,
+            "inferred without a checked report (report: {})",
+            report.is_some()
+        );
+        assert_eq!(site.attachments[0].kind, "via");
+        assert_eq!(site.attachments[0].cut_count, 1);
+        assert_eq!(site.attachments[0].cut_layers, ["via2"]);
+    }
+}
+
+#[test]
+fn report_join_beside_a_via_takes_neither_its_pad_nor_its_cut() {
+    // The checker reports a same-layer join (a wire touch or a mating seam,
+    // no cuts) and a landing of one `via2` cut whose `m3` pad overlaps the
+    // join. The join keeps its own rectangle and takes neither the pad nor
+    // the cut, which are the landing's alone.
+    const JOIN: [i64; 4] = [200, 1200, 600, 1400];
+    const PAD: [i64; 4] = [280, 1060, 520, 1300];
+    const CUT: [i64; 4] = [320, 1100, 480, 1260];
+    let mut child_interfaces = BTreeMap::new();
+    child_interfaces.insert("inv".to_owned(), single_site_interface("inv", "m3"));
+    let mut bindings = bindings_with_cuts(&[("via2", 12, CUT)]);
+    let (pad_contribution, pad_ownership) = vdd_pad("m3", 13, PAD);
+    bindings.run_contributions.push(pad_contribution);
+    bindings.layer_ownership.push(pad_ownership);
+    let report = InterfaceReport {
+        checked: true,
+        passed: true,
+        entries: vec![InterfaceCheckEntry {
+            key: "external_wiring:net:vdd".to_owned(),
+            kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT),
+            status: EnumValue::from(
+                InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT,
+            ),
+            port: "vdd".to_owned(),
+            attachment_events: vec![vdd_event(JOIN, 0), vdd_event(PAD, 1)],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let scene = build_bound_child_scene(
+        "X1",
+        &child_interfaces,
+        &bindings,
+        Some(&report),
+        &[("vdd", "vdd")],
+    );
+    let site = vdd_site(&scene);
+    assert_eq!(site.attachments.len(), 2, "{:?}", site.attachments);
+    let pad_f = [280.0, 1060.0, 520.0, 1300.0];
+    let cut_f = [320.0, 1100.0, 480.0, 1260.0];
+
+    let join = &site.attachments[0];
+    assert_eq!(join.kind, "wire_touch");
+    assert_eq!(join.cut_count, 0);
+    assert_eq!(join.p_rect, [200.0, 1200.0, 600.0, 1400.0]);
+    assert!(join.pad_rects.is_empty(), "{:?}", join.pad_rects);
+    assert!(join.cut_rects.is_empty(), "{:?}", join.cut_rects);
+    assert!(join.cut_layers.is_empty(), "{:?}", join.cut_layers);
+
+    let landing = &site.attachments[1];
+    assert_eq!(landing.kind, "via");
+    assert_eq!(landing.cut_count, 1);
+    assert_eq!(landing.p_rect, pad_f);
+    assert_eq!(landing.pad_rects, [pad_f]);
+    assert_eq!(landing.cut_rects, [cut_f]);
+    assert_eq!(landing.cut_layers, ["via2"]);
+
+    // The pad is serialized once, on the landing.
+    let json = layout_view::json::json(&scene, None, None);
+    let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
+    let atts = &parsed["childBoundaries"][0]["ports"][0]["sites"][0]["attachments"];
+    assert_eq!(atts[0]["padRects"], serde_json::json!([]));
+    assert_eq!(atts[0]["cutRects"], serde_json::json!([]));
+    assert_eq!(atts[1]["padRects"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn site_continued_at_both_ends_traces_each_end_from_its_own_pin() {
+    // Child X1's `vss` rail site spans the child and is continuable at both
+    // ends, as a row of cells' rail is. Its run has a pin at each end, of one
+    // source: the left end's route runs left to via `v_left`, and the right
+    // end's runs right to via `v_right`.
+    let x1_iface = PhysicalInterface {
+        format_version: 1,
+        semantics_version: 1,
+        identity: MessageField::some(identity("@@//blocks/leaf:leaf", "leaf", false)),
+        outline: MessageField::some(rect(0, 0, 1000, 1000)),
+        ports: vec![InterfacePort {
+            name: "vss".to_owned(),
+            single_unnamed_site: true,
+            sites: vec![Site {
+                key: String::new(),
+                layer: "m1".to_owned(),
+                region: MessageField::some(rect_region(0, 400, 1000, 600)),
+                designated: MessageField::some(DesignatedConductor {
+                    orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                    x0: 0,
+                    y0: 400,
+                    x1: 1000,
+                    y1: 600,
+                    mating_ends: vec![
+                        MatingEnd {
+                            side: EnumValue::from(port::Edge::LEFT),
+                            continuable: true,
+                            ..Default::default()
+                        },
+                        MatingEnd {
+                            side: EnumValue::from(port::Edge::RIGHT),
+                            continuable: true,
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut children = BTreeMap::new();
+    children.insert("X1".to_owned(), x1_iface);
+    let placements = vec![Placement {
+        name: "X1".to_owned(),
+        cell: "leaf".to_owned(),
+        x: 1000,
+        y: 0,
+        ..Default::default()
+    }];
+    let rows = vec![Row {
+        name: "r0".to_owned(),
+        envelope: MessageField::some(rect(1000, 0, 2000, 1000)),
+        contacts: vec![pin_contact(
+            "r0.X1.vss",
+            "X1",
+            "vss",
+            "",
+            "vss",
+            "m1",
+            [1000, 400, 2000, 600],
+        )],
+        ..Default::default()
+    }];
+    let graph = Graph {
+        nodes: vec![
+            via_node("v_left", "m1", "m2"),
+            via_node("v_right", "m1", "m2"),
+            pin_node("run/r0.X1.vss.left_end", "r0.X1.vss"),
+            pin_node("run/r0.X1.vss.right_end", "r0.X1.vss"),
+        ],
+        segments: vec![
+            seg(
+                "run/left_end-v_left",
+                "run/r0.X1.vss.left_end",
+                "v_left",
+                "m1",
+                segment::Direction::LEFT,
+            ),
+            seg(
+                "run/right_end-v_right",
+                "run/r0.X1.vss.right_end",
+                "v_right",
+                "m1",
+                segment::Direction::RIGHT,
+            ),
+        ],
+        ..Default::default()
+    };
+    let frames = vec![FrameIndex {
+        label: "core".to_owned(),
+        tracks: vec![TrackIndex {
+            label: "t_vss".to_owned(),
+            wires: vec![WireIndex {
+                name: "t_vss.vss".to_owned(),
+                net: "vss".to_owned(),
+                layer: "m1".to_owned(),
+                stops: vec![
+                    "v_left".to_owned(),
+                    "run/r0.X1.vss.left_end".to_owned(),
+                    "run/r0.X1.vss.right_end".to_owned(),
+                    "v_right".to_owned(),
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    }];
+    let point = |name: &str, x: i64| DrawnPoint {
+        name: name.to_owned(),
+        x,
+        y: 500,
+        ..Default::default()
+    };
+    let wire = |owner: &str, r: [i64; 4]| Owned {
+        owner: owner.to_owned(),
+        shape: MessageField::some(Shape {
+            layer: "m1".to_owned(),
+            net: "vss".to_owned(),
+            rect: MessageField::some(rect(r[0], r[1], r[2], r[3])),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let drawn = Drawn {
+        points: vec![
+            point("v_left", 200),
+            point("run/r0.X1.vss.left_end", 1000),
+            point("run/r0.X1.vss.right_end", 2000),
+            point("v_right", 2800),
+        ],
+        shapes: vec![
+            wire("run/left_end-v_left", [200, 400, 1000, 600]),
+            wire("run/right_end-v_right", [2000, 400, 2800, 600]),
+        ],
+        ..Default::default()
+    };
+    let circuit_instances = vec![Instance {
+        name: "X1".to_owned(),
+        module: "leaf".to_owned(),
+        connections: vec![Connection {
+            port: "vss".to_owned(),
+            net: "vss".to_owned(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }];
+
+    let scene = build_parent_with_children(
+        children,
+        placements,
+        rows,
+        graph,
+        frames,
+        Some(drawn),
+        circuit_instances,
+        None,
+        None,
+        None,
+    );
+    let cb = &scene.child_boundaries[0];
+    let route = |side: &str| {
+        cb.continued_routes
+            .iter()
+            .find(|c| c.child_port == "vss" && c.side == side)
+            .unwrap_or_else(|| panic!("the {side} end's continued route"))
+    };
+    assert_eq!(cb.continued_routes.len(), 2, "{:?}", cb.continued_routes);
+
+    let left = route("left");
+    assert_eq!(left.stopping_terminal, "via `v_left`");
+    assert_eq!(left.pieces.len(), 1);
+    assert_eq!(left.pieces[0].segment_name, "run/left_end-v_left");
+    assert_eq!(left.pieces[0].p_rect, [200.0, 400.0, 1000.0, 600.0]);
+
+    let right = route("right");
+    assert_eq!(right.stopping_terminal, "via `v_right`");
+    assert_eq!(right.pieces.len(), 1);
+    assert_eq!(right.pieces[0].segment_name, "run/right_end-v_right");
+    assert_eq!(right.pieces[0].p_rect, [2000.0, 400.0, 2800.0, 600.0]);
+
+    // Each end's piece has its own Logical rectangle, on its own side.
+    let (l, r) = (left.pieces[0].l_rect, right.pieces[0].l_rect);
+    for rect in [l, r] {
+        assert!(
+            rect[2] > rect[0] && rect[3] > rect[1],
+            "a continued piece has a Logical rectangle: {rect:?}"
+        );
+    }
+    assert!(
+        l[2] <= r[0],
+        "the left end's piece stands left of the right end's: {l:?} and {r:?}"
+    );
+
+    // Both ends are in the parent's use.
+    let ends = &cb.ports[0].sites[0]
+        .designated
+        .as_ref()
+        .expect("the designated strip")
+        .mating_ends;
+    assert_eq!(ends.len(), 2);
+    assert!(ends.iter().all(|e| e.continuable && e.used_by_parent));
+}

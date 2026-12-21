@@ -148,6 +148,51 @@ class LayoutViewBlocksTest(unittest.TestCase):
         t_vdd = next(e for e in entities if e["name"] == "t_vdd")
         self.assertEqual(t_vdd["source"], "layout:58")
 
+    def test_dac_comparator_rails_continue_from_both_ends(self) -> None:
+        # The comparator's `vdd` and `vss` rail sites continue at both ends.
+        # Each end's route leaves its own pin of the run, so the right ends'
+        # pieces have Logical rectangles and stop where the left ends' do,
+        # mirrored: `vdd` at the frame's boundary, `vss` at its column's via.
+        full = _load_scene_json(self._paths["dc_view"])
+        boundaries = full["childBoundaries"]
+        assert isinstance(boundaries, list)
+        comparator = next(cb for cb in boundaries if cb["instance"] == "XC")
+        stops = {
+            (route["childPort"], route["side"]): route["stoppingTerminal"]
+            for route in comparator["continuedRoutes"]
+        }
+        self.assertEqual(
+            stops,
+            {
+                ("vdd", "left"): "boundary `supply_run.left`",
+                ("vdd", "right"): "boundary `supply_run.right`",
+                ("vss", "left"): "via `vss_left@t_vss`",
+                ("vss", "right"): "via `vss_right@t_vss`",
+            },
+        )
+        for route in comparator["continuedRoutes"]:
+            name = f"XC.{route['childPort']} {route['side']}"
+            self.assertEqual(len(route["pieces"]), 1, name)
+            for piece in route["pieces"]:
+                for key in ("lRect", "pRect"):
+                    x0, y0, x1, y1 = piece[key]
+                    self.assertTrue(
+                        x1 > x0 and y1 > y0,
+                        f"{name}: {key} of {piece['segmentName']} is empty: {piece[key]}",
+                    )
+        # A rail's left piece stands left of its right piece, in both frames.
+        pieces = {
+            (route["childPort"], route["side"]): route["pieces"][0]
+            for route in comparator["continuedRoutes"]
+        }
+        for port in ("vdd", "vss"):
+            for key in ("lRect", "pRect"):
+                self.assertLess(
+                    pieces[(port, "left")][key][2],
+                    pieces[(port, "right")][key][0],
+                    f"XC.{port}: {key}",
+                )
+
     def test_views_emit_package_qualified_probe_groups(self) -> None:
         expected = {
             "vd_view": "//blocks/voltage_divider:voltage_divider@sky130A",

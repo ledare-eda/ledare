@@ -1002,6 +1002,7 @@ pub(crate) fn build_child_boundaries(
                     logical,
                     prop_points,
                     &occ_entries,
+                    report.is_some_and(|r| r.checked),
                     &parent_shapes,
                     pdk_layers,
                 );
@@ -1063,6 +1064,7 @@ pub(crate) fn build_child_boundaries(
                                 &parent_net,
                                 t_strip,
                                 width_nm,
+                                site_contacts,
                                 graph,
                                 logical,
                                 prop_points,
@@ -2376,6 +2378,7 @@ fn collect_site_attachments(
     logical: &LogicalLayout,
     prop_points: &BTreeMap<String, (f64, f64)>,
     occ_entries: &[&InterfaceCheckEntry],
+    report_checked: bool,
     parent_shapes: &[ParentShapeInfo<'_>],
     pdk_layers: Option<&PdkLayers>,
 ) -> Vec<ChildSiteAttachment> {
@@ -2423,15 +2426,22 @@ fn collect_site_attachments(
                     continue;
                 }
                 let p_rect = rect_i64_to_f64(rect_i);
-                let matching_pads: Vec<[f64; 4]> = pad_rects_all
-                    .iter()
-                    .copied()
-                    .filter(|&pr| rects_overlap_f64_or_touch(pr, p_rect))
-                    .collect();
                 // The report's count is the checker's own: a same-layer
-                // join has no cuts, and a landing has exactly its via's cuts
-                // on this layer, however many others overlap it.
-                let matching_cuts: Vec<([f64; 4], &str)> = if ev.cut_count > 0 {
+                // join or a mating seam has no cuts, and a landing has
+                // exactly its via's cuts on this layer, however many others
+                // overlap it. A via beside a join is its own event, so the
+                // join takes neither its pads nor its cuts.
+                let is_landing = ev.cut_count > 0;
+                let matching_pads: Vec<[f64; 4]> = if is_landing {
+                    pad_rects_all
+                        .iter()
+                        .copied()
+                        .filter(|&pr| rects_overlap_f64_or_touch(pr, p_rect))
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                let matching_cuts: Vec<([f64; 4], &str)> = if is_landing {
                     cuts_all
                         .iter()
                         .copied()
@@ -2440,11 +2450,7 @@ fn collect_site_attachments(
                 } else {
                     Vec::new()
                 };
-                let kind = if ev.cut_count > 0 {
-                    "via"
-                } else {
-                    "wire_touch"
-                };
+                let kind = if is_landing { "via" } else { "wire_touch" };
                 let l_point = attachment_logical_point(
                     p_rect,
                     t_rects,
@@ -2474,9 +2480,13 @@ fn collect_site_attachments(
         }
     }
 
-    // 2. Fallback when no InterfaceReport events were supplied: infer actual
-    //    parent via pads/cuts or touching parent wires from Drawn / DrawingBindings.
-    if out.is_empty() && !parent_net.is_empty() {
+    // 2. Fallback without a checked InterfaceReport (none, or an unchecked
+    //    legacy or external-GDS projection): infer actual parent via pads/cuts
+    //    or touching parent wires from Drawn / DrawingBindings. Under a checked
+    //    report the checker's events are the site's attachments, and a site
+    //    with none has none: a landing that the checker rejected (`via_landing`)
+    //    still overlaps the site.
+    if out.is_empty() && !report_checked && !parent_net.is_empty() {
         if !cuts_all.is_empty() || !pad_rects_all.is_empty() {
             let mut bbox = [
                 f64::INFINITY,
@@ -2761,6 +2771,7 @@ fn trace_continued_route(
     parent_net: &str,
     t_strip: [i64; 4],
     width_nm: i64,
+    matched_contacts: &[String],
     graph: &Graph,
     logical: &LogicalLayout,
     prop_points: &BTreeMap<String, (f64, f64)>,
@@ -2850,17 +2861,17 @@ fn trace_continued_route(
         })
         .collect();
 
-    // Find starting pin node on this child port/site.
-    let start_node = graph.nodes.iter().find_map(|n| {
-        if let Some(node::Kind::Pin(p)) = &n.kind
-            && p.source.contains(&format!(".{inst}.{child_port}"))
-            && (site_key.is_empty() || p.source.contains(site_key) || p.name.contains(site_key))
-        {
-            Some(p.name.as_str())
-        } else {
-            None
-        }
-    });
+    let start_node = continuation_start_pin(
+        inst,
+        child_port,
+        site_key,
+        matched_contacts,
+        layer,
+        expected_dir,
+        end_edge,
+        graph,
+        prop_points,
+    );
 
     if let Some(mut cur_node) = start_node {
         let mut visited_segs: BTreeSet<&str> = BTreeSet::new();
@@ -2992,6 +3003,73 @@ fn trace_continued_route(
             ),
         },
     })
+}
+
+/// The pin node that the route continuing a site's end starts at: of the pins
+/// on the site, one that a segment of `layer` leaves towards `expected_dir`,
+/// and of several, the one nearest the end.
+///
+/// A site continued at both ends has a pin at each (`<run>/<contact>.left_end`
+/// and `.right_end`, of one source), and each end's route leaves its own.
+#[allow(clippy::too_many_arguments)]
+fn continuation_start_pin<'a>(
+    inst: &str,
+    child_port: &str,
+    site_key: &str,
+    matched_contacts: &[String],
+    layer: &str,
+    expected_dir: segment::Direction,
+    end_edge: [i64; 4],
+    graph: &'a Graph,
+    prop_points: &BTreeMap<String, (f64, f64)>,
+) -> Option<&'a str> {
+    let pins = || {
+        graph.nodes.iter().filter_map(|n| match &n.kind {
+            Some(node::Kind::Pin(p)) => Some(p),
+            _ => None,
+        })
+    };
+    // The site's own row contacts name its pins. Without them, a pin is the
+    // site's by its source's `<row>.<inst>.<port>` naming.
+    let mut on_site: Vec<&str> = pins()
+        .filter(|p| matched_contacts.iter().any(|c| c == &p.source))
+        .map(|p| p.name.as_str())
+        .collect();
+    if on_site.is_empty() {
+        let port_suffix = format!(".{inst}.{child_port}");
+        on_site = pins()
+            .filter(|p| {
+                p.source.contains(&port_suffix)
+                    && (site_key.is_empty()
+                        || p.source.contains(site_key)
+                        || p.name.contains(site_key))
+            })
+            .map(|p| p.name.as_str())
+            .collect();
+    }
+
+    let leaves_outward = |pin: &str| {
+        graph.segments.iter().any(|s| {
+            s.layer == layer
+                && ((s.start == pin && s.direction.as_known() == Some(expected_dir))
+                    || (s.end == pin && s.direction.as_known() == Some(opposite_dir(expected_dir))))
+        })
+    };
+    let end_mid = [
+        (end_edge[0] + end_edge[2]) as f64 * 0.5,
+        (end_edge[1] + end_edge[3]) as f64 * 0.5,
+    ];
+    // A pin without a drawn point is as far as any other, so the first of
+    // them in the graph's order stands.
+    let distance_to_end = |pin: &str| {
+        prop_points.get(pin).map_or(f64::INFINITY, |&(x, y)| {
+            (x - end_mid[0]).hypot(y - end_mid[1])
+        })
+    };
+    on_site
+        .into_iter()
+        .filter(|&pin| leaves_outward(pin))
+        .min_by(|&a, &b| distance_to_end(a).total_cmp(&distance_to_end(b)))
 }
 
 fn opposite_dir(dir: segment::Direction) -> segment::Direction {
