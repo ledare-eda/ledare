@@ -9,8 +9,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  anyAttachmentCutVisible,
+  classifyRectOrSeam,
   distanceToSegment,
   edgeTouchIntervals,
+  isAttachmentCutVisible,
+  isMaskLayerVisible,
+  isMatingSeamRect,
+  isValidRectOrSeam,
   loopsWorldBounds,
   normalizeLoops,
   pointInLoops,
@@ -518,4 +524,856 @@ test("edgeTouchIntervals derives exact merged metal spans on outline edges witho
     [300, 600],
     [1100, 1500],
   ]);
+});
+
+test("resolveSelectionFocus preserves forwarded-site and own-metal identity in Logical mode", () => {
+  const data = decode({
+    title: "buf_stick",
+    pdk: "sky130A",
+    hasInterface: true,
+    hasLogical: true,
+    hasProp: true,
+    nets: [
+      {
+        name: "vdd",
+        role: "PWR",
+        dir: "",
+        edge: "top",
+        color: "#f59e0b",
+        mate: "",
+        rules: [],
+        devices: ["X1", "X2"],
+      },
+    ],
+    layers: [
+      [68, 20, "m1", "#3b82f6", "#7cb2ff", 1, null, 1, "", 0, 0, null, [0], 0],
+      [71, 20, "m4", "#f59e0b", "#fcd34d", 1, null, 1, "", 0, 0, null, [1], 1],
+    ],
+    layerIndices: { m1: [0], m4: [1] },
+    // Lowered-to-logical `morph` entry for the parent M4 `vdd:bus` wire.
+    morph: [
+      [1, -60, 80, 60, 90, -2000, 5000, 2000, 5400, 0, null, null, 10000],
+    ],
+    interface: {
+      targetLabel: "//blocks/buf:buf",
+      pdk: "sky130A",
+      topCell: "buf",
+      checked: true,
+      passed: true,
+      unchecked: false,
+      declarationOnly: false,
+      hasGeometry: true,
+      isPrivateSubcell: false,
+      occurrencePath: "",
+      outline: [-2000, 0, 2000, 6600],
+      abuttingEdges: [],
+      landmarks: [],
+      portGroups: [],
+      ports: [
+        {
+          name: "vdd",
+          group: "",
+          canLeaveOpen: false,
+          canLeaveOpenDetail: "",
+          singleUnnamedSite: false,
+          selectionKey: {
+            occurrencePath: "",
+            resourceKind: "port",
+            publicKey: "vdd",
+          },
+          sites: [
+            {
+              key: "left",
+              displayName: "vdd.left",
+              layer: "m1",
+              optionalSite: false,
+              accessRole: "required_access",
+              straightOrientation: "horizontal",
+              selectionKey: {
+                occurrencePath: "",
+                resourceKind: "site",
+                publicKey: "vdd:left",
+              },
+              loops: [
+                [
+                  [-2000, 6120],
+                  [0, 6120],
+                  [0, 6440],
+                  [-2000, 6440],
+                ],
+              ],
+              hitRects: [[-2000, 6120, 0, 6440]],
+              bounds: [-2000, 6120, 0, 6440],
+              anchor: [-1000, 6280],
+              designated: null,
+              incidentalEdgeSides: [],
+              origins: [
+                {
+                  instance: "X1",
+                  port: "vdd",
+                  siteKey: "",
+                  selectionKey: {
+                    occurrencePath: "X1",
+                    resourceKind: "site",
+                    publicKey: "vdd",
+                  },
+                },
+              ],
+              attachments: [],
+              status: "passed",
+              inspector: {
+                rule: "site",
+                source: "",
+                owner: "buf",
+                units: "nm",
+                status: "passed",
+                detail: "",
+              },
+            },
+            {
+              key: "right",
+              displayName: "vdd.right",
+              layer: "m1",
+              optionalSite: false,
+              accessRole: "required_access",
+              straightOrientation: "horizontal",
+              selectionKey: {
+                occurrencePath: "",
+                resourceKind: "site",
+                publicKey: "vdd:right",
+              },
+              loops: [
+                [
+                  [0, 6120],
+                  [2000, 6120],
+                  [2000, 6440],
+                  [0, 6440],
+                ],
+              ],
+              hitRects: [[0, 6120, 2000, 6440]],
+              bounds: [0, 6120, 2000, 6440],
+              anchor: [1000, 6280],
+              designated: null,
+              incidentalEdgeSides: [],
+              origins: [
+                {
+                  instance: "X2",
+                  port: "vdd",
+                  siteKey: "",
+                  selectionKey: {
+                    occurrencePath: "X2",
+                    resourceKind: "site",
+                    publicKey: "vdd",
+                  },
+                },
+              ],
+              attachments: [],
+              status: "passed",
+              inspector: {
+                rule: "site",
+                source: "",
+                owner: "buf",
+                units: "nm",
+                status: "passed",
+                detail: "",
+              },
+            },
+            {
+              key: "bus",
+              displayName: "vdd.bus",
+              layer: "m4",
+              optionalSite: true,
+              accessRole: "extra_access",
+              straightOrientation: "horizontal",
+              selectionKey: {
+                occurrencePath: "",
+                resourceKind: "site",
+                publicKey: "vdd:bus",
+              },
+              loops: [
+                [
+                  [-2000, 5000],
+                  [2000, 5000],
+                  [2000, 5400],
+                  [-2000, 5400],
+                ],
+              ],
+              hitRects: [[-2000, 5000, 2000, 5400]],
+              bounds: [-2000, 5000, 2000, 5400],
+              anchor: [0, 5200],
+              designated: null,
+              incidentalEdgeSides: [],
+              origins: [],
+              attachments: [],
+              status: "passed",
+              inspector: {
+                rule: "optional_site",
+                source: "",
+                owner: "buf",
+                units: "nm",
+                status: "passed",
+                detail: "",
+              },
+            },
+          ],
+          sideCoverage: [],
+          policyRows: [],
+          unfedInternalBranches: [],
+          status: "passed",
+          inspector: {
+            rule: "port",
+            source: "",
+            owner: "buf",
+            units: "",
+            status: "passed",
+            detail: "",
+          },
+        },
+      ],
+      guarantees: [],
+      reportSummary: "",
+      diagnostics: [],
+      internalChecks: [],
+    },
+    childBoundaries: [
+      {
+        instance: "X1",
+        row: "stages",
+        targetLabel: "//blocks/inv:inv",
+        topCell: "inv",
+        x: -2000,
+        y: 0,
+        rotation: 0,
+        mirror: false,
+        lOutline: [-60, 0, 0, 60],
+        pOutline: [-2000, 0, 0, 6600],
+        selectionKey: {
+          occurrencePath: "X1",
+          resourceKind: "instance",
+          publicKey: "X1",
+        },
+        abuttingEdges: [],
+        landmarks: [],
+        portGroups: [],
+        ports: [
+          {
+            childPort: "vdd",
+            parentNet: "vdd",
+            parentNetIndex: 0,
+            group: "",
+            canLeaveOpen: false,
+            singleUnnamedSite: true,
+            selectionKey: {
+              occurrencePath: "X1",
+              resourceKind: "port",
+              publicKey: "vdd",
+            },
+            obligationStatus: "covered_by_public_requirement",
+            sites: [
+              {
+                key: "",
+                displayName: "vdd",
+                layer: "m1",
+                optionalSite: false,
+                accessRole: "required_access",
+                straightOrientation: "horizontal",
+                selectionKey: {
+                  occurrencePath: "X1",
+                  resourceKind: "site",
+                  publicKey: "vdd",
+                },
+                pLoops: [
+                  [
+                    [-2000, 6120],
+                    [0, 6120],
+                    [0, 6440],
+                    [-2000, 6440],
+                  ],
+                ],
+                pHitRects: [[-2000, 6120, 0, 6440]],
+                pBounds: [-2000, 6120, 0, 6440],
+                pAnchor: [-1000, 6280],
+                lBox: [-55, 48, -5, 56],
+                lAnchor: [-30, 52],
+                designated: null,
+                incidentalEdgeSides: [],
+                origins: [],
+                attachments: [],
+                unoccupiedMetalPresent: false,
+                labelText: "vdd",
+                labelPlacement: "inline",
+                labelL: [-30, 52],
+                leaderL: null,
+                status: "passed",
+                inspector: {
+                  rule: "site",
+                  source: "",
+                  owner: "X1",
+                  units: "nm",
+                  status: "passed",
+                  detail: "",
+                },
+              },
+            ],
+            policyRows: [],
+            inspector: {
+              rule: "port",
+              source: "",
+              owner: "X1",
+              units: "",
+              status: "passed",
+              detail: "",
+            },
+          },
+        ],
+        continuedRoutes: [],
+        detailIndicators: [],
+        hasWarning: false,
+        inspector: {
+          rule: "child_boundary",
+          source: "",
+          owner: "X1",
+          units: "",
+          status: "passed",
+          detail: "",
+        },
+      },
+      {
+        instance: "X2",
+        row: "stages",
+        targetLabel: "//blocks/inv:inv",
+        topCell: "inv",
+        x: 0,
+        y: 0,
+        rotation: 0,
+        mirror: false,
+        lOutline: [0, 0, 60, 60],
+        pOutline: [0, 0, 2000, 6600],
+        selectionKey: {
+          occurrencePath: "X2",
+          resourceKind: "instance",
+          publicKey: "X2",
+        },
+        abuttingEdges: [],
+        landmarks: [],
+        portGroups: [],
+        ports: [
+          {
+            childPort: "vdd",
+            parentNet: "vdd",
+            parentNetIndex: 0,
+            group: "",
+            canLeaveOpen: false,
+            singleUnnamedSite: true,
+            selectionKey: {
+              occurrencePath: "X2",
+              resourceKind: "port",
+              publicKey: "vdd",
+            },
+            obligationStatus: "covered_by_public_requirement",
+            sites: [
+              {
+                key: "",
+                displayName: "vdd",
+                layer: "m1",
+                optionalSite: false,
+                accessRole: "required_access",
+                straightOrientation: "horizontal",
+                selectionKey: {
+                  occurrencePath: "X2",
+                  resourceKind: "site",
+                  publicKey: "vdd",
+                },
+                pLoops: [
+                  [
+                    [0, 6120],
+                    [2000, 6120],
+                    [2000, 6440],
+                    [0, 6440],
+                  ],
+                ],
+                pHitRects: [[0, 6120, 2000, 6440]],
+                pBounds: [0, 6120, 2000, 6440],
+                pAnchor: [1000, 6280],
+                lBox: [5, 48, 55, 56],
+                lAnchor: [30, 52],
+                designated: null,
+                incidentalEdgeSides: [],
+                origins: [],
+                attachments: [],
+                unoccupiedMetalPresent: false,
+                labelText: "vdd",
+                labelPlacement: "inline",
+                labelL: [30, 52],
+                leaderL: null,
+                status: "passed",
+                inspector: {
+                  rule: "site",
+                  source: "",
+                  owner: "X2",
+                  units: "nm",
+                  status: "passed",
+                  detail: "",
+                },
+              },
+            ],
+            policyRows: [],
+            inspector: {
+              rule: "port",
+              source: "",
+              owner: "X2",
+              units: "",
+              status: "passed",
+              detail: "",
+            },
+          },
+        ],
+        continuedRoutes: [],
+        detailIndicators: [],
+        hasWarning: false,
+        inspector: {
+          rule: "child_boundary",
+          source: "",
+          owner: "X2",
+          units: "",
+          status: "passed",
+          detail: "",
+        },
+      },
+    ],
+  });
+
+  const x1Id = selectionKeyId({
+    occurrencePath: "X1",
+    resourceKind: "site",
+    publicKey: "vdd",
+  });
+  const x2Id = selectionKeyId({
+    occurrencePath: "X2",
+    resourceKind: "site",
+    publicKey: "vdd",
+  });
+
+  const resLeft = resolveSelectionFocus(
+    makeSelectionFocus({
+      occurrencePath: "",
+      resourceKind: "site",
+      publicKey: "vdd:left",
+    }),
+    data,
+  );
+  const resRight = resolveSelectionFocus(
+    makeSelectionFocus({
+      occurrencePath: "",
+      resourceKind: "site",
+      publicKey: "vdd:right",
+    }),
+    data,
+  );
+  const resBus = resolveSelectionFocus(
+    makeSelectionFocus({
+      occurrencePath: "",
+      resourceKind: "site",
+      publicKey: "vdd:bus",
+    }),
+    data,
+  );
+
+  // `vdd:left` targets X1.vdd alone in Logical mode.
+  assert.equal(resLeft.selIds.has(x1Id), true);
+  assert.equal(resLeft.selIds.has(x2Id), false);
+  assert.deepEqual(resLeft.targetBoundsL, [-55, 48, -5, 56]);
+  assert.deepEqual(resLeft.targetAnchorL, [-30, 52]);
+  assert.equal(resLeft.childSiteLoops.length, 0, "no duplicate child loops");
+
+  // `vdd:right` targets X2.vdd alone in Logical mode.
+  assert.equal(resRight.selIds.has(x2Id), true);
+  assert.equal(resRight.selIds.has(x1Id), false);
+  assert.deepEqual(resRight.targetBoundsL, [5, 48, 55, 56]);
+  assert.deepEqual(resRight.targetAnchorL, [30, 52]);
+
+  // `vdd:bus` (own M4 metal, no child origin) highlights its M4 logical wire.
+  assert.equal(resBus.selIds.has(x1Id), false);
+  assert.equal(resBus.selIds.has(x2Id), false);
+  assert.deepEqual(resBus.highlightBoxItemsL, [
+    { rect: [-60, 80, 60, 90], layer: "m4" },
+  ]);
+  assert.deepEqual(resBus.targetBoundsL, [-60, 80, 60, 90]);
+});
+
+test("classifyRectOrSeam and resolveSelectionFocus accept vertical and horizontal 1D mating seams", () => {
+  const vSeam = [0, 6120, 0, 6440];
+  const hSeam = [100, 2000, 900, 2000];
+  assert.equal(classifyRectOrSeam(vSeam), "vertical_seam");
+  assert.equal(classifyRectOrSeam(hSeam), "horizontal_seam");
+  assert.equal(classifyRectOrSeam([0, 0, 100, 200]), "box");
+  assert.equal(classifyRectOrSeam([0, 0, 0, 0]), null);
+  assert.equal(classifyRectOrSeam([50, 50, 50, 50]), null);
+  assert.equal(classifyRectOrSeam([200, 0, 100, 100]), null);
+  assert.equal(classifyRectOrSeam([0, 200, 100, 100]), null);
+  assert.equal(isValidRectOrSeam(vSeam), true);
+  assert.equal(isValidRectOrSeam(hSeam), true);
+  assert.equal(isValidRectOrSeam([0, 0, 0, 0]), false);
+  assert.equal(isMatingSeamRect(vSeam), true);
+  assert.equal(isMatingSeamRect(hSeam), true);
+  assert.equal(isMatingSeamRect([0, 0, 100, 200]), false);
+
+  const data = decode({
+    title: "seams",
+    pdk: "sky130A",
+    hasInterface: true,
+    hasLogical: true,
+    hasProp: true,
+    nets: [
+      {
+        name: "vdd",
+        role: "PWR",
+        dir: "",
+        edge: "",
+        color: "#fff",
+        mate: "",
+        rules: [],
+        devices: [],
+      },
+    ],
+    layers: [
+      [68, 20, "m1", "#3b82f6", "#7cb2ff", 1, null, 1, "", 0, 0, null, [0], 0],
+    ],
+    layerIndices: { m1: [0] },
+    childBoundaries: [
+      {
+        instance: "X1",
+        row: "stages",
+        targetLabel: "//pkg:inv",
+        topCell: "inv",
+        x: 0,
+        y: 0,
+        rotation: 0,
+        mirror: false,
+        lOutline: [-40, 0, 0, 40],
+        pOutline: [-1000, 0, 0, 7000],
+        selectionKey: {
+          occurrencePath: "X1",
+          resourceKind: "instance",
+          publicKey: "X1",
+        },
+        abuttingEdges: [],
+        landmarks: [],
+        portGroups: [],
+        ports: [
+          {
+            childPort: "vdd",
+            parentNet: "vdd",
+            parentNetIndex: 0,
+            group: "",
+            canLeaveOpen: false,
+            singleUnnamedSite: false,
+            selectionKey: {
+              occurrencePath: "X1",
+              resourceKind: "port",
+              publicKey: "vdd",
+            },
+            obligationStatus: "satisfied_locally",
+            sites: [
+              {
+                key: "east",
+                displayName: "vdd.east",
+                layer: "m1",
+                optionalSite: false,
+                accessRole: "required_access",
+                straightOrientation: "horizontal",
+                selectionKey: {
+                  occurrencePath: "X1",
+                  resourceKind: "site",
+                  publicKey: "vdd:east",
+                },
+                pLoops: [
+                  [
+                    [-1000, 6120],
+                    [0, 6120],
+                    [0, 6440],
+                    [-1000, 6440],
+                  ],
+                ],
+                pHitRects: [[-1000, 6120, 0, 6440]],
+                pBounds: [-1000, 6120, 0, 6440],
+                pAnchor: [-500, 6280],
+                lBox: [-30, 30, -5, 38],
+                lAnchor: [-17.5, 34],
+                designated: null,
+                incidentalEdgeSides: [],
+                origins: [],
+                attachments: [
+                  {
+                    kind: "wire_touch",
+                    layer: "m1",
+                    parentNet: "vdd",
+                    pRect: vSeam,
+                    lPoint: [-5, 34],
+                    cutCount: 0,
+                    padRects: [],
+                    cutRects: [],
+                  },
+                ],
+                unoccupiedMetalPresent: false,
+                labelText: "vdd.east",
+                labelPlacement: "inline",
+                labelL: [-17.5, 34],
+                leaderL: null,
+                status: "passed",
+                inspector: {
+                  rule: "site",
+                  source: "",
+                  owner: "X1",
+                  units: "nm",
+                  status: "passed",
+                  detail: "",
+                },
+              },
+              {
+                key: "south",
+                displayName: "vdd.south",
+                layer: "m1",
+                optionalSite: false,
+                accessRole: "required_access",
+                straightOrientation: "vertical",
+                selectionKey: {
+                  occurrencePath: "X1",
+                  resourceKind: "site",
+                  publicKey: "vdd:south",
+                },
+                pLoops: [
+                  [
+                    [100, 2000],
+                    [900, 2000],
+                    [900, 2400],
+                    [100, 2400],
+                  ],
+                ],
+                pHitRects: [[100, 2000, 900, 2400]],
+                pBounds: [100, 2000, 900, 2400],
+                pAnchor: [500, 2200],
+                lBox: [10, 10, 30, 18],
+                lAnchor: [20, 14],
+                designated: null,
+                incidentalEdgeSides: [],
+                origins: [],
+                attachments: [
+                  {
+                    kind: "wire_touch",
+                    layer: "m1",
+                    parentNet: "vdd",
+                    pRect: hSeam,
+                    lPoint: [20, 10],
+                    cutCount: 0,
+                    padRects: [],
+                    cutRects: [],
+                  },
+                ],
+                unoccupiedMetalPresent: false,
+                labelText: "vdd.south",
+                labelPlacement: "inline",
+                labelL: [20, 14],
+                leaderL: null,
+                status: "passed",
+                inspector: {
+                  rule: "site",
+                  source: "",
+                  owner: "X1",
+                  units: "nm",
+                  status: "passed",
+                  detail: "",
+                },
+              },
+            ],
+            policyRows: [],
+            inspector: {
+              rule: "port",
+              source: "",
+              owner: "X1",
+              units: "",
+              status: "passed",
+              detail: "",
+            },
+          },
+        ],
+        continuedRoutes: [],
+        detailIndicators: [],
+        hasWarning: false,
+        inspector: {
+          rule: "child_boundary",
+          source: "",
+          owner: "X1",
+          units: "",
+          status: "passed",
+          detail: "",
+        },
+      },
+    ],
+  });
+
+  const vRes = resolveSelectionFocus(
+    makeSelectionFocus({
+      occurrencePath: "X1",
+      resourceKind: "site",
+      publicKey: "vdd:east",
+    }),
+    data,
+  );
+  assert.deepEqual(vRes.highlightBoxes, [vSeam]);
+  assert.deepEqual(vRes.highlightBoxItems, [{ rect: vSeam, layer: "m1" }]);
+  assert.deepEqual(vRes.targetBoundsP, [-1000, 6120, 0, 6440]);
+
+  const hRes = resolveSelectionFocus(
+    makeSelectionFocus({
+      occurrencePath: "X1",
+      resourceKind: "site",
+      publicKey: "vdd:south",
+    }),
+    data,
+  );
+  assert.deepEqual(hRes.highlightBoxes, [hSeam]);
+  assert.deepEqual(hRes.highlightBoxItems, [{ rect: hSeam, layer: "m1" }]);
+  assert.deepEqual(hRes.targetBoundsP, [100, 2000, 900, 2400]);
+});
+
+test("shared layer-visibility helpers respect cut layers and Mask layer toggles", () => {
+  const data = decode({
+    title: "vis",
+    pdk: "sky130A",
+    hasInterface: true,
+    hasLogical: true,
+    hasProp: true,
+    layers: [
+      [70, 20, "m3", "#14b8a6", "#5eead4", 1, null, 1, "", 0, 0, null, [0], 0],
+      [
+        70,
+        44,
+        "via3",
+        "#06b6d4",
+        "#67e8f9",
+        1,
+        null,
+        1,
+        "",
+        0,
+        0,
+        null,
+        [1],
+        1,
+      ],
+      [
+        69,
+        44,
+        "via2",
+        "#10b981",
+        "#6ee7b7",
+        1,
+        null,
+        1,
+        "",
+        0,
+        0,
+        null,
+        [2],
+        2,
+      ],
+    ],
+    layerIndices: { m3: [0], via3: [1], via2: [2] },
+    morph: [
+      [1, 0, 0, 4, 4, 100, 200, 270, 370, 0, null, null, 100],
+      [2, 0, 0, 4, 4, 500, 200, 670, 370, 0, null, null, 101],
+    ],
+    maskKeyLayers: { "70/20": [0], "70/44": [1] },
+    mask: {
+      style: "klayout",
+      unit: 1e-3,
+      extent: [0, 0, 1000, 1000],
+      layers: [
+        [
+          70,
+          20,
+          "met3.drawing",
+          "#14b8a6",
+          "#5eead4",
+          1,
+          null,
+          1,
+          "",
+          0,
+          0,
+          null,
+          [0],
+          0,
+        ],
+        [
+          70,
+          44,
+          "via3.drawing",
+          "#06b6d4",
+          "#67e8f9",
+          1,
+          null,
+          1,
+          "",
+          0,
+          0,
+          null,
+          [1],
+          1,
+        ],
+      ],
+      stipples: [],
+      groups: [],
+      tops: [0],
+      structures: [
+        [
+          "top",
+          [0, 0, 1000, 1000, 0],
+          [0, 1],
+          0,
+          [
+            [0, [0, 0, 1000, 1000], [], []],
+            [1, [100, 200, 170, 170], [], []],
+          ],
+          [],
+          [],
+        ],
+      ],
+    },
+  });
+
+  const att = {
+    layer: "m3",
+    cutCount: 2,
+    cutRects: [
+      [100, 200, 270, 370],
+      [500, 200, 670, 370],
+    ],
+  };
+
+  assert.equal(isAttachmentCutVisible(data, att, att.cutRects[0], 0), true);
+  assert.equal(isAttachmentCutVisible(data, att, att.cutRects[1], 1), true);
+  assert.equal(anyAttachmentCutVisible(data, att), true);
+
+  // Hiding `via3` hides only the via3 cut (index 0) while keeping via2 (index 1).
+  data.layers[1].visible = false;
+  assert.equal(isAttachmentCutVisible(data, att, att.cutRects[0], 0), false);
+  assert.equal(isAttachmentCutVisible(data, att, att.cutRects[1], 1), true);
+
+  // Hiding `via2` as well hides all cuts on `att`.
+  data.layers[2].visible = false;
+  assert.equal(isAttachmentCutVisible(data, att, att.cutRects[1], 1), false);
+  assert.equal(anyAttachmentCutVisible(data, att), false);
+
+  // Mask layer visibility respects per-layer and all-hidden states.
+  assert.equal(isMaskLayerVisible(data, "m3"), true);
+  assert.equal(isMaskLayerVisible(data, "via3"), true);
+  data.mask.layers[0].visible = false;
+  assert.equal(isMaskLayerVisible(data, "m3"), false);
+  assert.equal(isMaskLayerVisible(data, "via3"), true);
+  data.mask.layers[1].visible = false;
+  assert.equal(isMaskLayerVisible(data, "m3"), false);
+  assert.equal(isMaskLayerVisible(data, "via3"), false);
+  assert.equal(isMaskLayerVisible(data, ""), false);
 });

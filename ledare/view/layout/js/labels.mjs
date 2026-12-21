@@ -220,14 +220,20 @@ export function portFocusNets(focus, data) {
 }
 
 // Physical pin rectangles (in nm) for a `"port"` or `"port-group"` focus,
-// preserving split pins as separate rectangles.
-export function portFocusPinBoxes(focus, data) {
+// preserving split pins as separate rectangles and optionally filtering by
+// pin layer visibility.
+export function portFocusPinBoxes(focus, data, layerVisibleFn = null) {
   if (!focus) return [];
   const boxes = [];
   const addPort = (port) => {
     if (!port || !Array.isArray(port.pins)) return;
     for (const pin of port.pins) {
-      if (pin && Array.isArray(pin.rect) && pin.rect.length === 4) {
+      if (
+        pin &&
+        Array.isArray(pin.rect) &&
+        pin.rect.length === 4 &&
+        (!layerVisibleFn || layerVisibleFn(pin.layer || ""))
+      ) {
         boxes.push(pin.rect);
       }
     }

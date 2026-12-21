@@ -16,7 +16,11 @@
 import { MONO, lerp } from "./constants.mjs";
 import { worldToDevice } from "./camera.mjs";
 import {
+  anyAttachmentCutVisible,
+  drawAttachmentRectOrSeam,
+  isAttachmentCutVisible,
   isLayerVisible,
+  isValidRectOrSeam,
   resolveSiteLayerStyle,
   traceInterfaceLoops,
 } from "./interface_geom.mjs";
@@ -456,42 +460,67 @@ export function drawChildBoundariesForeground(view, focus) {
 
         // Actual parent attachments (distinct from unoccupied metal!).
         for (const att of site.attachments || []) {
+          const attLayerVis = isLayerVisible(
+            view.data,
+            att.layer || site.layer,
+          );
           if (isProp) {
-            const pads =
-              (att.padRects || []).length > 0
-                ? att.padRects
-                : Array.isArray(att.pRect) && att.pRect[2] > att.pRect[0]
-                  ? [att.pRect]
-                  : [];
-            ctx.fillStyle = "rgba(248, 250, 252, 0.28)";
-            ctx.strokeStyle = siteHi ? FOCUS_GOLD : "#f8fafc";
-            ctx.lineWidth = 1.4 * r;
-            for (const pr of pads) {
-              const [px0, py1] = worldToDevice(view, pr[0], pr[1]);
-              const [px1, py0] = worldToDevice(view, pr[2], pr[3]);
-              const w = Math.max(4 * r, px1 - px0);
-              const h = Math.max(4 * r, py1 - py0);
-              ctx.fillRect(px0, py0, w, h);
-              ctx.strokeRect(px0, py0, w, h);
-              const attBox = {
-                instance: cb.instance,
-                port: cp.childPort,
-                siteKey: site.key,
-                x0: px0,
-                y0: py0,
-                x1: px0 + w,
-                y1: py0 + h,
-              };
-              view.childAttachmentBoxes.push(attBox);
-              labelObstacles.push({
-                x0: px0 - 1.5 * r,
-                y0: py0 - 1.5 * r,
-                x1: px0 + w + 1.5 * r,
-                y1: py0 + h + 1.5 * r,
-              });
+            let drewPad = false;
+            if (attLayerVis) {
+              const pads =
+                (att.padRects || []).length > 0
+                  ? att.padRects
+                  : isValidRectOrSeam(att.pRect)
+                    ? [att.pRect]
+                    : [];
+              for (const pr of pads) {
+                const drawnBox = drawAttachmentRectOrSeam(view, ctx, pr, {
+                  strokeColor: siteHi ? FOCUS_GOLD : "#f8fafc",
+                  fillColor: "rgba(248, 250, 252, 0.28)",
+                  selected: siteHi,
+                });
+                if (!drawnBox) continue;
+                drewPad = true;
+                view.childAttachmentBoxes.push({
+                  instance: cb.instance,
+                  port: cp.childPort,
+                  siteKey: site.key,
+                  x0: drawnBox.x0,
+                  y0: drawnBox.y0,
+                  x1: drawnBox.x1,
+                  y1: drawnBox.y1,
+                });
+                labelObstacles.push({
+                  x0: drawnBox.x0 - 1.5 * r,
+                  y0: drawnBox.y0 - 1.5 * r,
+                  x1: drawnBox.x1 + 1.5 * r,
+                  y1: drawnBox.y1 + 1.5 * r,
+                });
+                if (
+                  site.selectionKey &&
+                  (drawnBox.kind === "vertical_seam" ||
+                    drawnBox.kind === "horizontal_seam")
+                ) {
+                  view.hitTargets.push({
+                    kind: "selection",
+                    sel: site.selectionKey,
+                    id: selectionKeyId(site.selectionKey),
+                    hitType: "segment",
+                    x0: drawnBox.ax,
+                    y0: drawnBox.ay,
+                    x1: drawnBox.bx,
+                    y1: drawnBox.by,
+                    tol: 6 * r,
+                    priority: 8,
+                  });
+                }
+              }
             }
             ctx.fillStyle = "#facc15";
-            for (const cr of att.cutRects || []) {
+            const cuts = att.cutRects || [];
+            for (let ci = 0; ci < cuts.length; ci++) {
+              const cr = cuts[ci];
+              if (!isAttachmentCutVisible(view.data, att, cr, ci)) continue;
               const [cx0, cy1] = worldToDevice(view, cr[0], cr[1]);
               const [cx1, cy0] = worldToDevice(view, cr[2], cr[3]);
               const cw = Math.max(2.5 * r, cx1 - cx0);
@@ -503,7 +532,7 @@ export function drawChildBoundariesForeground(view, focus) {
                 x1: cx0 + cw + 1.5 * r,
                 y1: cy0 + ch + 1.5 * r,
               });
-              if (pads.length === 0) {
+              if (!drewPad) {
                 view.childAttachmentBoxes.push({
                   instance: cb.instance,
                   port: cp.childPort,
@@ -515,7 +544,7 @@ export function drawChildBoundariesForeground(view, focus) {
                 });
               }
             }
-          } else if (Array.isArray(att.lPoint)) {
+          } else if (attLayerVis && Array.isArray(att.lPoint)) {
             const [ax, ay] = worldToDevice(view, att.lPoint[0], att.lPoint[1]);
             const hs = 3.6 * r;
             ctx.fillStyle = "#0b1220";
@@ -523,7 +552,7 @@ export function drawChildBoundariesForeground(view, focus) {
             ctx.lineWidth = 1.4 * r;
             ctx.fillRect(ax - hs, ay - hs, hs * 2, hs * 2);
             ctx.strokeRect(ax - hs, ay - hs, hs * 2, hs * 2);
-            if (att.cutCount > 0) {
+            if (att.cutCount > 0 && anyAttachmentCutVisible(view.data, att)) {
               ctx.fillStyle = "#facc15";
               ctx.beginPath();
               ctx.arc(ax, ay, 1.4 * r, 0, Math.PI * 2);

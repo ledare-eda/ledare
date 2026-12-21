@@ -374,6 +374,13 @@ function drawSelectionSceneOverlays(view, focus) {
     if (visibleBoxes.length > 0) {
       drawSetMarkers(view, focus, visibleBoxes, []);
     }
+  } else {
+    const visibleBoxesL = (res.highlightBoxItemsL || [])
+      .filter((item) => isLayerVisible(view.data, item.layer))
+      .map((item) => item.rect);
+    if (visibleBoxesL.length > 0) {
+      drawSetMarkers(view, focus, visibleBoxesL, []);
+    }
   }
   const lines = isProp ? res.highlightLinesP : res.highlightLinesL;
   if (lines.length > 0) {
@@ -565,7 +572,9 @@ export function draw(view) {
     if (focus.kind === "set") {
       drawSetMarkers(view, focus, focus.boxes || [], focus.points || []);
     } else if (focus.kind === "port" || focus.kind === "port-group") {
-      const pinBoxes = portFocusPinBoxes(focus, data);
+      const pinBoxes = portFocusPinBoxes(focus, data, (layer) =>
+        isLayerVisible(data, layer),
+      );
       if (pinBoxes.length > 0) drawSetMarkers(view, focus, pinBoxes, []);
     }
   }
