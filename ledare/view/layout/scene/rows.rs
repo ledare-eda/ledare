@@ -10,7 +10,7 @@ use placed_rust_proto::ledare::rows::contact;
 use placement_rust_proto::ledare::rows::declared_row;
 
 use super::SceneInput;
-use super::child_boundary::map_rect_between_outlines;
+use super::child_boundary::{ResolvedChildPlacement, map_rect_between_outlines};
 use super::interface::{rect_i64_to_f64, rects_bounds_i64, transform_region_rects};
 use super::mask::passives::{passive_contact_rects, rects_enclose_f64};
 use super::mask::{rects_overlap_f64, rects_touch_f64};
@@ -319,6 +319,9 @@ pub(super) fn build(ctx: &SceneInput<'_>, netlist: &mut NetlistData) -> SceneGeo
             .map(Vec::as_slice)
             .unwrap_or(&[]);
         let mut emitted_row_metal: Vec<[f64; 4]> = Vec::new();
+        // The row's children drawn from their interfaces, whose sites are
+        // their contacts' metal.
+        let mut interface_children: Vec<&ResolvedChildPlacement<'_>> = Vec::new();
         match lrow.kind {
             RowKind::Transistors => {
                 emit_transistor_row(
@@ -1282,6 +1285,7 @@ pub(super) fn build(ctx: &SceneInput<'_>, netlist: &mut NetlistData) -> SceneGeo
                     };
                     let di = device_index.get(&inst_name).copied();
                     if let Some(rc_iface) = ctx.resolved_children_by_inst.get(inst_name.as_str()) {
+                        interface_children.push(rc_iface);
                         // Child interface boundary replaces the opaque `cell`
                         // box: emit each transformed site's exact metal slabs
                         // morphed from its solved Logical box to its placed
@@ -1413,6 +1417,11 @@ pub(super) fn build(ctx: &SceneInput<'_>, netlist: &mut NetlistData) -> SceneGeo
         // (wider than the routing landing window `c.shape`), morph each contact
         // to its enclosing real `m1` bar and emit any remaining row `m1` straps
         // (e.g. horizontal gate jumpers) into `prop_only_rects`.
+        // A contact of a child drawn from its interface is one of that child's
+        // sites, which the child's boundary drew at the site's solved Logical
+        // box: it gets neither a pad nor a label here, whose Logical place is
+        // the row's mapping of the contact and not the site's. It still takes
+        // the row `m1` bar that encloses it, which is the same site's metal.
         let is_passive_row = matches!(
             lrow.kind,
             RowKind::Resistors | RowKind::Capacitors | RowKind::CapacitorUnits | RowKind::Diodes
@@ -1477,6 +1486,9 @@ pub(super) fn build(ctx: &SceneInput<'_>, netlist: &mut NetlistData) -> SceneGeo
                 } else {
                     c_rect
                 };
+                if interface_children.iter().any(|child| child.owns_contact(c)) {
+                    continue;
+                }
                 let contact_dev = if is_passive_row {
                     c.name
                         .strip_prefix(&row_prefix)
