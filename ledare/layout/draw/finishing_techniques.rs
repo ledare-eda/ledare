@@ -311,10 +311,10 @@ impl Finishing<'_, '_> {
         Ok(allowed)
     }
 
-    /// Builds the checked abutting-edge exemption policy (offered mating ends
-    /// with recovered backing conductors for forwarded child/subcell sites,
-    /// plus BFS-connected unexported local meeting wires) when this cell has
-    /// an explicit checked interface; returns `Ok(None)` for legacy layouts.
+    /// Resolves the checked abutting-edge exemption policy (whose offered mating
+    /// ends and genuinely unexported local meeting wires are determined solely
+    /// by `checked_abutment_policy`) by expanding backing conductors for any
+    /// forwarded child/subcell instances; returns `Ok(None)` for legacy layouts.
     pub(crate) fn checked_eligible_abutment(
         &self,
     ) -> Result<Option<relaxed_room::CheckedAbutment>, Stop> {
@@ -359,64 +359,6 @@ impl Finishing<'_, '_> {
                 }
                 by_side[side_idx(*side)].push(resolved);
             }
-        }
-        // Preserve the existing local exception for explicit unexported local
-        // meeting wires (e.g. unexported tap rails continuing to the edge),
-        // strictly excluding exported runs, parts, and continued exported rails.
-        let own_pre_relax: Vec<(String, Rect, String)> = self
-            .drawing
-            .cell
-            .shapes
-            .iter()
-            .filter(|s| !s.relaxed_strip)
-            .map(|s| {
-                (
-                    s.layer.clone(),
-                    cell_tree::rect(s.rect.as_option()),
-                    s.net.clone(),
-                )
-            })
-            .collect();
-        for object in &self.drawing.own.meeting {
-            let Object::Lowered(bytes) = object else {
-                continue;
-            };
-            let meeting =
-                build_decode::decode::<lowering_rust_proto::ledare::lowering::Meeting>(bytes)
-                    .map_err(|error| Failure::Unread(format!("a meeting wire: {error}")))?;
-            if !meeting.unexported {
-                continue;
-            }
-            let side = match meeting.side.as_known() {
-                Some(circuit_rust_proto::ledare::port::Edge::TOP) => Side::Top,
-                Some(circuit_rust_proto::ledare::port::Edge::BOTTOM) => Side::Bottom,
-                Some(circuit_rust_proto::ledare::port::Edge::LEFT) => Side::Left,
-                Some(circuit_rust_proto::ledare::port::Edge::RIGHT) => Side::Right,
-                _ => continue,
-            };
-            let Some(shape) = meeting.shape.as_option() else {
-                continue;
-            };
-            let wire_rect = cell_tree::rect(shape.rect.as_option());
-            // Collect all pre-finishing cell-0 shapes on `(layer, net)` that
-            // fit strictly within this unexported wire's transverse span and
-            // edge-connect to it (e.g. the native tap rail body behind its
-            // left/right continuation segments).
-            let mut end = relaxed_room::EligibleEnd {
-                layer: shape.layer.clone(),
-                net: shape.net.clone(),
-                strip: wire_rect,
-                contributors: vec![wire_rect],
-                forwarded_instances: Vec::new(),
-            };
-            end.collect_in_span_contributors(
-                side,
-                own_pre_relax
-                    .iter()
-                    .filter(|(layer, _, net)| *layer == shape.layer && *net == shape.net)
-                    .map(|(_, rect, _)| *rect),
-            );
-            by_side[side_idx(side)].push(end);
         }
         let sides = SIDES
             .iter()

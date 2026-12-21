@@ -3067,8 +3067,8 @@ fn procedural_reaches_reaches_group_abut_segment_alias_and_line_at_parity() {
         "{err}"
     );
 
-    // 2. Valid `reaches` (str, list, tuple `to`, `when = False`), `reaches_group` on grouped
-    //    ports in declaration order, `line_at` `None`/`when = False`/`0`, and moving
+    // 2. Valid `reaches` (str, list, tuple `to`), `reaches_group` on grouped
+    //    ports in declaration order, `line_at` `None`/`0`, and moving
     //    `line_at(landmark(...), ...)` between `statement(...)` and `guarantees`.
     let make_grouped_inputs = |src: &str| {
         let mut pkg = crate::testing::dac();
@@ -3105,9 +3105,7 @@ fn procedural_reaches_reaches_group_abut_segment_alias_and_line_at_parity() {
              guarantees = [\n\
                  abut(\"left\", \"right\"),\n\
                  reaches_group(\"supplies\", to = (\"left\", \"right\")),\n\
-                 reaches(\"vdd\", to = [\"left\", \"right\"], when = False),\n\
                  line_at(landmark(\"l_arm\"), x = None),\n\
-                 line_at(landmark(\"l_arm\"), x = 0, when = False),\n\
                  line_at(landmark(\"vdd_y\"), y = 0),\n\
              ],\n\
          )\n"
@@ -3124,7 +3122,7 @@ fn procedural_reaches_reaches_group_abut_segment_alias_and_line_at_parity() {
     assert_eq!(authored.reaches[0].to_edges, vec!["left", "right"]);
     assert_eq!(authored.reaches[1].port, "vss");
     assert_eq!(authored.reaches[1].to_edges, vec!["left", "right"]);
-    // Landmark `l_arm` stays published even though its `line_at` was `None` / `when = False`.
+    // Landmark `l_arm` stays published even though its `line_at` was `x = None`.
     assert!(authored.landmarks.iter().any(|l| l.name == "l_arm"));
     // Straight-run segment alias canonicalization: `seg_b` chained with `seg_a` canonicalizes to `seg_a`!
     assert_eq!(out.expanded.bound_lines.len(), 1);
@@ -3153,10 +3151,71 @@ fn procedural_reaches_reaches_group_abut_segment_alias_and_line_at_parity() {
         .unwrap_or_else(|e| panic!("moved statement(line_at(landmark)) must succeed: {e:?}"));
     assert_eq!(out.expanded.bound_lines, out_moved.expanded.bound_lines);
 
+    // 2b. `when` is reserved for declarative Stick and refused on all four procedural
+    //     guarantee/position constructors; every evaluated declaration (including
+    //     `line_at(..., x = None)`) must be consumed exactly once.
+    for (label, call_line) in [
+        ("reaches", "reaches(\"vdd\", to = \"left\", when = False)"),
+        (
+            "reaches_true",
+            "reaches(\"vdd\", to = \"left\", when = True)",
+        ),
+        (
+            "reaches_group",
+            "reaches_group(\"supplies\", to = \"left\", when = False)",
+        ),
+        ("continuable", "continuable(\"vdd\", when = False)"),
+        (
+            "line_at",
+            "line_at(landmark(\"l_arm\"), x = 0, when = False)",
+        ),
+    ] {
+        let with_when = valid_src.replace(
+            "    return interface(",
+            &format!("    {call_line}\n    return interface("),
+        );
+        let err = err_text(&with_when, &make_grouped_inputs(&with_when));
+        assert!(
+            err.contains("when"),
+            "{label}: expected unknown `when` keyword refusal, got: {err}"
+        );
+    }
+
+    let unused_none_line_at = valid_src.replace(
+        "    return interface(",
+        "    line_at(landmark(\"l_arm\"), x = None)\n    return interface(",
+    );
+    let err = err_text(
+        &unused_none_line_at,
+        &make_grouped_inputs(&unused_none_line_at),
+    );
+    assert!(
+        err.contains("unused `line_at`"),
+        "standalone `line_at(..., x = None)` must fail single-use tracking: {err}"
+    );
+
+    let duplicate_none_line_at = valid_src
+        .replace(
+            "    return interface(",
+            "    unconstrained = line_at(landmark(\"l_arm\"), x = None)\n    \
+             statement(unconstrained)\n    \
+             return interface(",
+        )
+        .replace("line_at(landmark(\"l_arm\"), x = None),", "unconstrained,");
+    let err = err_text(
+        &duplicate_none_line_at,
+        &make_grouped_inputs(&duplicate_none_line_at),
+    );
+    assert!(
+        err.contains("duplicate use of `line_at`"),
+        "duplicate use of `line_at(..., x = None)` must fail single-use tracking: {err}"
+    );
+
     // 3. Duplicate explicit `reaches` vs `reaches_group` fails naming BOTH declarations!
     let dup_reaches = valid_src.replace(
-        "reaches(\"vdd\", to = [\"left\", \"right\"], when = False),",
-        "reaches(\"vdd\", to = \"left\"),",
+        "reaches_group(\"supplies\", to = (\"left\", \"right\")),",
+        "reaches_group(\"supplies\", to = (\"left\", \"right\")),\n\
+         reaches(\"vdd\", to = \"left\"),",
     );
     let err = err_text(&dup_reaches, &make_grouped_inputs(&dup_reaches));
     assert!(

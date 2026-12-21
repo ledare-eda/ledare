@@ -2902,9 +2902,13 @@ fn along_side(rect: &Rect, side: Side) -> (i64, i64) {
 }
 
 /// Builds the pre-finishing [`CheckedAbutment`] policy for a layout with an
-/// explicit `interface(...)`, binding each active `reaches(...)` and
-/// `continuable(...)` offer whose designated strip reaches `pre_relax_bbox`
-/// on that side to its contributing shapes before G13 relaxation runs.
+/// explicit `interface(...)`, binding:
+/// 1. Each active `reaches(...)` and `continuable(...)` offer whose designated
+///    strip reaches `pre_relax_bbox` on that side to its contributing shapes
+///    before G13 relaxation runs.
+/// 2. Each genuinely unexported local meeting wire (such as an unexported tap
+///    rail continuing to the edge) whose segment and continuation origin
+///    sources are not exported anywhere in `authored.ports` or `graph.exports`.
 ///
 /// Offers that fail to resolve or do not reach `pre_relax_bbox` before
 /// finishing are omitted so G13 additions cannot manufacture missing original
@@ -2932,7 +2936,14 @@ pub fn checked_abutment_policy(
         .unwrap_or_default();
     let empty_rows = Rows::default();
     let rows = placed_res.rows.as_option().unwrap_or(&empty_rows);
-    checked_abutment_policy_inner(authored, graph, lowered_drawn, rows, pre_relax_bbox)
+    checked_abutment_policy_with_shapes(
+        authored,
+        graph,
+        lowered_drawn,
+        rows,
+        &drawing.cell.shapes,
+        pre_relax_bbox,
+    )
 }
 
 /// Pure core of [`checked_abutment_policy`] taking decoded protos directly
@@ -2942,6 +2953,210 @@ pub fn checked_abutment_policy_inner(
     graph: &Graph,
     lowered_drawn: &Drawn,
     rows: &Rows,
+    pre_relax_bbox: Rect,
+) -> CheckedAbutment {
+    checked_abutment_policy_with_shapes(authored, graph, lowered_drawn, rows, &[], pre_relax_bbox)
+}
+
+/// Collects the complete set of exported conductor sources (rails, forwarded
+/// child/private-subcell sites, and exported terminal sources), exported
+/// routing segments, and exported straight-run owners across both
+/// `authored.ports` and `graph.exports`.
+fn collect_exported_conductors(
+    authored: &AuthoredInterface,
+    ctx: &EvalContext<'_>,
+) -> (BTreeSet<String>, BTreeSet<String>, BTreeSet<String>) {
+    let mut exported_sources: BTreeSet<String> = BTreeSet::new();
+    let mut exported_segments: BTreeSet<String> = BTreeSet::new();
+
+    for ap in &authored.ports {
+        for asite in &ap.sites {
+            for leaf in &asite.leaves {
+                match &leaf.kind {
+                    Some(authored_access_leaf::Kind::Segments(segs)) => {
+                        exported_segments.extend(ctx.expand_authored_segments(segs));
+                    }
+                    Some(authored_access_leaf::Kind::Rail(rail)) => {
+                        if let Some(row) = ctx.row_by_name.get(rail.row.as_str())
+                            && let Some(rc) = row.rail.as_option()
+                            && !rc.name.is_empty()
+                        {
+                            exported_sources.insert(rc.name.clone());
+                        }
+                        exported_segments
+                            .extend(ctx.expand_segment_names(&rail.extra_segments, false));
+                    }
+                    Some(authored_access_leaf::Kind::ChildSite(cs)) if !cs.contact.is_empty() => {
+                        exported_sources.insert(cs.contact.clone());
+                    }
+                    Some(authored_access_leaf::Kind::PinNode(node_name))
+                        if !node_name.is_empty() =>
+                    {
+                        exported_sources.insert(node_name.clone());
+                        let src = ctx.pin_source_of(node_name);
+                        if !src.is_empty() {
+                            exported_sources.insert(src.to_string());
+                        }
+                    }
+                    Some(
+                        authored_access_leaf::Kind::ChildSite(_)
+                        | authored_access_leaf::Kind::PinNode(_),
+                    )
+                    | None => {}
+                }
+            }
+        }
+    }
+
+    for exp in &ctx.graph.exports {
+        if let Some(node::Kind::Pin(p)) = ctx
+            .nodes
+            .get(exp.segment.as_str())
+            .and_then(|n| n.kind.as_ref())
+        {
+            if !p.source.is_empty() {
+                exported_sources.insert(p.source.clone());
+            }
+        } else if exp.run {
+            if let Some(members) = ctx.run_segments_of.get(exp.segment.as_str()) {
+                exported_segments.extend(members.iter().map(|s| (*s).to_string()));
+            } else if !exp.segment.is_empty() {
+                exported_segments.insert(exp.segment.clone());
+            }
+        } else if !exp.segment.is_empty() {
+            exported_segments.insert(exp.segment.clone());
+        }
+        for part in &exp.parts {
+            if let Some(node::Kind::Pin(p)) =
+                ctx.nodes.get(part.as_str()).and_then(|n| n.kind.as_ref())
+            {
+                if !p.source.is_empty() {
+                    exported_sources.insert(p.source.clone());
+                }
+            } else if !part.is_empty() {
+                exported_segments.insert(part.clone());
+            }
+        }
+    }
+
+    let mut exported_runs: BTreeSet<String> = BTreeSet::new();
+    for seg in &exported_segments {
+        if let Some(&owner) = ctx.run_owner_of.get(seg.as_str()) {
+            exported_runs.insert(owner.to_string());
+        }
+    }
+    (exported_sources, exported_segments, exported_runs)
+}
+
+/// Maps every continued routing segment (via either `Pin.continues = true`
+/// collinear tracing or legacy `Segment.continues = true` chains) to the set
+/// of origin `Pin.source` names it continues.
+fn trace_continued_segment_sources(ctx: &EvalContext<'_>) -> BTreeMap<String, BTreeSet<String>> {
+    let mut continued: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let aliases = straight_runs::node_aliases(&ctx.graph.nodes);
+    let mut pin_source_layer: HashMap<&str, &str> = HashMap::new();
+    let mut pin_requests: Vec<(&str, &str)> = Vec::new();
+    for n in &ctx.graph.nodes {
+        if let Some(node::Kind::Pin(p)) = &n.kind {
+            if p.continues {
+                pin_requests.push((p.name.as_str(), p.source.as_str()));
+            }
+            if let Some((_, c)) = ctx.contacts.get(p.source.as_str())
+                && let Some(shape) = c.shape.as_option()
+            {
+                pin_source_layer.insert(p.name.as_str(), shape.layer.as_str());
+            } else if let Some(shape) = ctx.pins_by_name.get(p.source.as_str()) {
+                pin_source_layer.insert(p.name.as_str(), shape.layer.as_str());
+            }
+        }
+    }
+
+    for (pin_name, source_name) in pin_requests {
+        let pin_root = straight_runs::alias_of(&aliases, pin_name);
+        let pin_layer = pin_source_layer.get(pin_name).copied();
+        for seg in &ctx.graph.segments {
+            if let Some(expected_layer) = pin_layer
+                && seg.layer != expected_layer
+            {
+                continue;
+            }
+            let Some((dir, _)) =
+                straight_runs::depart_from(seg, pin_root, |n| straight_runs::alias_of(&aliases, n))
+            else {
+                continue;
+            };
+            continued
+                .entry(seg.name.clone())
+                .or_default()
+                .insert(source_name.to_string());
+            if let Ok(trace) = straight_runs::trace_collinear_continuation(
+                &ctx.graph.segments,
+                seg,
+                dir,
+                pin_root,
+                &seg.layer,
+                |n| ctx.nodes.get(n).copied(),
+                |n| straight_runs::alias_of(&aliases, n),
+                |n| pin_source_layer.get(n).copied() == Some(seg.layer.as_str()),
+            ) {
+                for seg_name in trace.segments {
+                    continued
+                        .entry(seg_name)
+                        .or_default()
+                        .insert(source_name.to_string());
+                }
+            }
+        }
+    }
+
+    // Legacy `Segment.continues = true` chains starting from `Pin` nodes.
+    let legacy_segs: Vec<&Segment> = ctx.graph.segments.iter().filter(|s| s.continues).collect();
+    let mut end_sources: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+    for &seg in &legacy_segs {
+        if let Some(node::Kind::Pin(p)) = ctx
+            .nodes
+            .get(seg.start.as_str())
+            .and_then(|n| n.kind.as_ref())
+        {
+            continued
+                .entry(seg.name.clone())
+                .or_default()
+                .insert(p.source.clone());
+            end_sources
+                .entry(seg.end.as_str())
+                .or_default()
+                .insert(p.source.clone());
+        }
+    }
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for &seg in &legacy_segs {
+            let Some(incoming) = end_sources.get(seg.start.as_str()).cloned() else {
+                continue;
+            };
+            for src in incoming {
+                if continued
+                    .entry(seg.name.clone())
+                    .or_default()
+                    .insert(src.clone())
+                {
+                    end_sources.entry(seg.end.as_str()).or_default().insert(src);
+                    changed = true;
+                }
+            }
+        }
+    }
+
+    continued
+}
+
+fn checked_abutment_policy_with_shapes(
+    authored: &AuthoredInterface,
+    graph: &Graph,
+    lowered_drawn: &Drawn,
+    rows: &Rows,
+    own_pre_relax_shapes: &[Shape],
     pre_relax_bbox: Rect,
 ) -> CheckedAbutment {
     let ctx = EvalContext::new(graph, lowered_drawn, rows);
@@ -3127,6 +3342,94 @@ pub fn checked_abutment_policy_inner(
             continue;
         };
         register_offer(&ar.port, assembly, axis, strip, &to_edges);
+    }
+
+    // Preserve the local exception for genuinely unexported local meeting wires
+    // (e.g. unexported tap rails continuing to the edge), strictly excluding
+    // every segment, straight run, and continuation origin exported in either
+    // `authored.ports` (including forwarded child/private-subcell sites, rails,
+    // and pin nodes) or `graph.exports`.
+    let (exported_sources, exported_segments, exported_runs) =
+        collect_exported_conductors(authored, &ctx);
+    let continued_sources = trace_continued_segment_sources(&ctx);
+    let local_candidates: Vec<(String, Rect, String)> = if !own_pre_relax_shapes.is_empty() {
+        own_pre_relax_shapes
+            .iter()
+            .filter(|s| !s.relaxed_strip)
+            .filter_map(|s| {
+                rect_of(s.rect.as_option()).map(|r| (s.layer.clone(), r, s.net.clone()))
+            })
+            .collect()
+    } else {
+        let mut shapes = Vec::new();
+        for owned in &lowered_drawn.shapes {
+            if let Some(s) = owned.shape.as_option()
+                && let Some(r) = rect_of(s.rect.as_option())
+            {
+                shapes.push((s.layer.clone(), r, s.net.clone()));
+            }
+        }
+        for row in &rows.rows {
+            if let Some(rail) = row.rail.as_option()
+                && let Some(s) = rail.shape.as_option()
+                && let Some(r) = rect_of(s.rect.as_option())
+            {
+                shapes.push((s.layer.clone(), r, s.net.clone()));
+            }
+            for c in &row.contacts {
+                if let Some(s) = c.shape.as_option()
+                    && let Some(r) = rect_of(s.rect.as_option())
+                {
+                    shapes.push((s.layer.clone(), r, s.net.clone()));
+                }
+            }
+        }
+        shapes
+    };
+    for to_edge in &lowered_drawn.to_edges {
+        let Some(sources) = continued_sources.get(to_edge.segment.as_str()) else {
+            continue;
+        };
+        if exported_segments.contains(to_edge.segment.as_str()) {
+            continue;
+        }
+        if ctx
+            .run_owner_of
+            .get(to_edge.segment.as_str())
+            .is_some_and(|owner| exported_runs.contains(*owner))
+        {
+            continue;
+        }
+        if sources.iter().any(|src| exported_sources.contains(src)) {
+            continue;
+        }
+        let Some(side) = to_edge.side.as_known().and_then(port_edge_to_side) else {
+            continue;
+        };
+        let Some(shape) = to_edge.shape.as_option() else {
+            continue;
+        };
+        let Some(wire_rect) = rect_of(shape.rect.as_option()) else {
+            continue;
+        };
+        if wire_rect.reach(side) != pre_relax_bbox.reach(side) {
+            continue;
+        }
+        let mut end = EligibleEnd {
+            layer: shape.layer.clone(),
+            net: shape.net.clone(),
+            strip: wire_rect,
+            contributors: vec![wire_rect],
+            forwarded_instances: Vec::new(),
+        };
+        end.collect_in_span_contributors(
+            side,
+            local_candidates
+                .iter()
+                .filter(|(layer, _, net)| *layer == shape.layer && *net == shape.net)
+                .map(|(_, r, _)| *r),
+        );
+        by_side[side_idx(side)].push(end);
     }
 
     let sides = [Side::Top, Side::Bottom, Side::Left, Side::Right]

@@ -38,6 +38,9 @@ _LEAF_BLOCK = "//ledare/tests/physical_interface_authoring_test:mating_leaf_scri
 _WRAPPER_BLOCK = (
     "//ledare/tests/physical_interface_authoring_test:mating_partial_wrapper_stick"
 )
+_SUBCELL_BLOCK = (
+    "//ledare/tests/physical_interface_authoring_test:mating_partial_subcell_stick"
+)
 _CHILD_LABEL = (
     "//ledare/tests/physical_interface_authoring_test:mating_partial_leaf_stick"
 )
@@ -58,6 +61,7 @@ _INV_PARAMS: dict[str, InvParameters] = {
 
 LEAF = block_lib.load(_LEAF_BLOCK)
 WRAPPER = block_lib.load(_WRAPPER_BLOCK)
+SUBCELL = block_lib.load(_SUBCELL_BLOCK)
 
 
 class _Files:
@@ -68,8 +72,10 @@ class _Files:
     programs: diagram.Programs
     leaf_descriptors: Path
     wrapper_descriptors: Path
+    subcell_descriptors: Path
     leaf_script: Path
     wrapper_diagram: Path
+    subcell_diagram: Path
     child_cells: dict[str, Path]
     child_interfaces: dict[str, Path]
     child_identities: dict[str, Path]
@@ -137,6 +143,21 @@ def _draw_wrapper_refusal(diagram_path: Path, pdk: str) -> str:
         layout.draw(
             BufParameters(inv=_INV_PARAMS[pdk]), pdk_testing.load(pdk), children
         )
+    except LayoutError as error:
+        return str(error)
+    raise AssertionError(f"expected LayoutError on {pdk} for {diagram_path.name}")
+
+
+def _draw_subcell_wrapper_refusal(diagram_path: Path, pdk: str) -> str:
+    layout = diagram_drawer.DiagramLayout(
+        SUBCELL.generator,
+        diagram.Diagram(
+            diagram_path, _Files.subcell_descriptors, _PDKS, _SUBCELL_BLOCK
+        ),
+        _Files.programs,
+    )
+    try:
+        layout.draw(_INV_PARAMS[pdk], pdk_testing.load(pdk))
     except LayoutError as error:
         return str(error)
     raise AssertionError(f"expected LayoutError on {pdk} for {diagram_path.name}")
@@ -234,6 +255,94 @@ class AbutmentRefusalsTest(unittest.TestCase):
                 self.assertIn("bottom edge", err, f"{pdk}: {err}")
                 self.assertIn("offered mating end", err, f"{pdk}: {err}")
 
+    def test_forwarded_child_continued_rail_without_offer_fails_abutment(
+        self,
+    ) -> None:
+        base_diagram = _Files.wrapper_diagram.read_text()
+        assert 'abut("top"),' in base_diagram
+        assert '                body := cells("X1"),\n' in base_diagram
+        edited = base_diagram.replace(
+            'abut("top"),', 'abut("left", "right"),', 1
+        ).replace(
+            '                body := cells("X1"),\n',
+            "                body := cells(\n"
+            '                    "X1",\n'
+            "                    above = [\n"
+            "                        t_vdd := track(\n"
+            "                            wire(\n"
+            '                                "vdd",\n'
+            '                                contacts(body, "vdd", continues = True),\n'
+            '                                layer = "m1",\n'
+            '                                to = ["left", "right"],\n'
+            "                            ),\n"
+            "                        ),\n"
+            "                    ],\n"
+            "                ),\n",
+            1,
+        )
+        path = _write_copy(edited, "forwarded_child_cont_vdd_no_offer.stk")
+        for pdk in _PDKS:
+            with self.subTest(pdk=pdk):
+                err = _draw_wrapper_refusal(path, pdk)
+                self.assertIn("vdd", err, f"{pdk}: {err}")
+                self.assertIn("left edge", err, f"{pdk}: {err}")
+                self.assertIn("right edge", err, f"{pdk}: {err}")
+                self.assertIn("offered mating end", err, f"{pdk}: {err}")
+
+    def test_private_subcell_forwarded_continued_rail_without_offer_fails_abutment(
+        self,
+    ) -> None:
+        base_diagram = _Files.subcell_diagram.read_text()
+        target_abut = '        guarantees = [\n            abut("top"),\n'
+        target_body = "                body := cells(leaf_part()),\n"
+        assert target_abut in base_diagram
+        assert target_body in base_diagram
+        edited = base_diagram.replace(
+            target_abut,
+            '        guarantees = [\n            abut("left", "right"),\n',
+            1,
+        ).replace(
+            target_body,
+            "                body := cells(\n"
+            "                    leaf_part(),\n"
+            "                    above = [\n"
+            "                        t_vdd := track(\n"
+            "                            wire(\n"
+            '                                "vdd",\n'
+            '                                contacts(body, "vdd", continues = True),\n'
+            '                                layer = "m1",\n'
+            '                                to = ["left", "right"],\n'
+            "                            ),\n"
+            "                        ),\n"
+            "                    ],\n"
+            "                ),\n",
+            1,
+        )
+        path = _write_copy(edited, "private_subcell_cont_vdd_no_offer.stk")
+        for pdk in _PDKS:
+            with self.subTest(pdk=pdk):
+                err = _draw_subcell_wrapper_refusal(path, pdk)
+                self.assertIn("vdd", err, f"{pdk}: {err}")
+                self.assertIn("left edge", err, f"{pdk}: {err}")
+                self.assertIn("right edge", err, f"{pdk}: {err}")
+                self.assertIn("offered mating end", err, f"{pdk}: {err}")
+
+    def test_procedural_when_keyword_is_refused(self) -> None:
+        base_source = _Files.leaf_script.read_text()
+        assert "    return interface(\n" in base_source
+        with_when = _write_copy(
+            base_source.replace(
+                "    return interface(\n",
+                '    reaches("vdd", to = "top", when = False)\n    return interface(\n',
+                1,
+            ),
+            "reaches_with_when.stk.star",
+        )
+        for pdk in _PDKS:
+            with self.subTest(pdk=pdk):
+                err = _draw_script_refusal(with_when, pdk)
+                self.assertIn("when", err, f"{pdk}: {err}")
+
 
 def main() -> None:
     parser = argparse.ArgumentParser()
@@ -244,8 +353,10 @@ def main() -> None:
     parser.add_argument("--pdk-descriptors", required=True)
     parser.add_argument("--leaf-descriptors", required=True)
     parser.add_argument("--wrapper-descriptors", required=True)
+    parser.add_argument("--subcell-descriptors", required=True)
     parser.add_argument("--leaf-script", required=True)
     parser.add_argument("--wrapper-diagram", required=True)
+    parser.add_argument("--subcell-diagram", required=True)
     for pdk in _PDKS:
         parser.add_argument(f"--child-cells-{pdk}", required=True)
         parser.add_argument(f"--child-interface-{pdk}", required=True)
@@ -261,8 +372,10 @@ def main() -> None:
     )
     _Files.leaf_descriptors = _runfile(parsed.leaf_descriptors)
     _Files.wrapper_descriptors = _runfile(parsed.wrapper_descriptors)
+    _Files.subcell_descriptors = _runfile(parsed.subcell_descriptors)
     _Files.leaf_script = _runfile(parsed.leaf_script)
     _Files.wrapper_diagram = _runfile(parsed.wrapper_diagram)
+    _Files.subcell_diagram = _runfile(parsed.subcell_diagram)
     _Files.child_cells = {
         pdk: _runfile(getattr(parsed, f"child_cells_{pdk}")) for pdk in _PDKS
     }

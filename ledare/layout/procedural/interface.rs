@@ -35,8 +35,7 @@ use physical_interface_rust_proto::ledare::Axis as ProtoAxis;
 use placed_rust_proto::ledare::rows::contact::Kind as ContactKind;
 use placed_rust_proto::ledare::rows::{Contact, Row, Rows};
 use procedural_host::{
-    Call, Diagnostic, Keywords, Place, bool_of, described, known_keywords, no_keywords, str_of,
-    strs,
+    Call, Diagnostic, Keywords, Place, described, known_keywords, no_keywords, str_of, strs,
 };
 use rows::declarations::{CellRow, Pins};
 use rows::native::Native;
@@ -911,29 +910,24 @@ pub(crate) enum TrackedDeclKind {
     LineAt {
         line: Box<ScriptLine>,
         coord: ScriptLineCoord,
-        /// `None` when the script passed `x = None` / `y = None` (inactive).
+        /// `None` when the script passed `x = None` / `y = None` (consumed once, emits no constraint).
         value: Option<i64>,
-        /// False when the script passed `when = False` (inactive).
-        active: bool,
     },
     Continuable {
         port: String,
         site: Option<String>,
         along: Option<ScriptAccessLeaf>,
         to: Option<String>,
-        active: bool,
     },
     Reaches {
         port: String,
         to: Vec<String>,
         site: Option<String>,
         along: Option<ScriptAccessLeaf>,
-        active: bool,
     },
     ReachesGroup {
         group: String,
         to: Vec<String>,
-        active: bool,
     },
 }
 
@@ -980,16 +974,6 @@ impl TrackedDecl {
             TrackedDeclKind::Continuable { .. } => "continuable",
             TrackedDeclKind::Reaches { .. } => "reaches",
             TrackedDeclKind::ReachesGroup { .. } => "reaches_group",
-        }
-    }
-
-    pub fn is_inactive(&self) -> bool {
-        match &self.kind {
-            TrackedDeclKind::LineAt { value, active, .. } => !*active || value.is_none(),
-            TrackedDeclKind::Continuable { active, .. }
-            | TrackedDeclKind::Reaches { active, .. }
-            | TrackedDeclKind::ReachesGroup { active, .. } => !*active,
-            _ => false,
         }
     }
 }
@@ -1805,7 +1789,7 @@ pub(crate) fn interface_words(builder: &mut GlobalsBuilder) {
         })))
     }
 
-    /// Line position assertion/constraint (`line_at(line, *, x = ... | y = ..., when = True)`).
+    /// Line position assertion/constraint (`line_at(line, *, x = ... | y = ...)`).
     fn line_at<'v>(
         #[starlark(require = pos)] line: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
@@ -1813,11 +1797,7 @@ pub(crate) fn interface_words(builder: &mut GlobalsBuilder) {
     ) -> starlark::Result<Value<'v>> {
         let call = layout_call(eval, "line_at")?;
         let keywords = Keywords::new(kwargs);
-        known_keywords(&call, "line_at", &keywords, &["x", "y", "when"])?;
-        let active = match keywords.given("when") {
-            Some(v) => bool_of(&call, "when", v)?,
-            None => true,
-        };
+        known_keywords(&call, "line_at", &keywords, &["x", "y"])?;
         let Some(lv) = LineValue::from_value(line) else {
             let hint = if line.unpack_str().is_some() {
                 " (a bare string is not a line; use `landmark(...)`, `axis(...)`, `midline(...)`, \
@@ -1862,7 +1842,6 @@ pub(crate) fn interface_words(builder: &mut GlobalsBuilder) {
                     line: Box::new(lv.0.clone()),
                     coord,
                     value,
-                    active,
                 },
                 place: call.place,
                 consumers: Vec::new(),
@@ -1875,7 +1854,7 @@ pub(crate) fn interface_words(builder: &mut GlobalsBuilder) {
         }))
     }
 
-    /// Continuation offer (`continuable(port, *, site = None, along = None, to = None, when = True)`).
+    /// Continuation offer (`continuable(port, *, site = None, along = None, to = None)`).
     fn continuable<'v>(
         #[starlark(require = pos)] port: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
@@ -1883,16 +1862,7 @@ pub(crate) fn interface_words(builder: &mut GlobalsBuilder) {
     ) -> starlark::Result<Value<'v>> {
         let call = layout_call(eval, "continuable")?;
         let keywords = Keywords::new(kwargs);
-        known_keywords(
-            &call,
-            "continuable",
-            &keywords,
-            &["site", "along", "to", "when"],
-        )?;
-        let active = match keywords.given("when") {
-            Some(v) => bool_of(&call, "when", v)?,
-            None => true,
-        };
+        known_keywords(&call, "continuable", &keywords, &["site", "along", "to"])?;
         let port_name = str_of(&call, "port", port, "a port name, a str")?.to_string();
         if port_name.is_empty() {
             return Err(call.fail("`continuable` port name must be non-empty"));
@@ -1960,7 +1930,6 @@ pub(crate) fn interface_words(builder: &mut GlobalsBuilder) {
                     site,
                     along,
                     to,
-                    active,
                 },
                 place: call.place,
                 consumers: Vec::new(),
@@ -1973,7 +1942,7 @@ pub(crate) fn interface_words(builder: &mut GlobalsBuilder) {
         }))
     }
 
-    /// Mating offer (`reaches(port, *, to, site = None, along = None, when = True)`).
+    /// Mating offer (`reaches(port, *, to, site = None, along = None)`).
     fn reaches<'v>(
         #[starlark(require = pos)] port: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
@@ -1981,16 +1950,7 @@ pub(crate) fn interface_words(builder: &mut GlobalsBuilder) {
     ) -> starlark::Result<Value<'v>> {
         let call = layout_call(eval, "reaches")?;
         let keywords = Keywords::new(kwargs);
-        known_keywords(
-            &call,
-            "reaches",
-            &keywords,
-            &["to", "site", "along", "when"],
-        )?;
-        let active = match keywords.given("when") {
-            Some(v) => bool_of(&call, "when", v)?,
-            None => true,
-        };
+        known_keywords(&call, "reaches", &keywords, &["to", "site", "along"])?;
         let port_name = str_of(&call, "port", port, "a port name, a str")?.to_string();
         if port_name.is_empty() {
             return Err(call.fail("`reaches` port name must be non-empty"));
@@ -2044,7 +2004,6 @@ pub(crate) fn interface_words(builder: &mut GlobalsBuilder) {
                     to,
                     site,
                     along,
-                    active,
                 },
                 place: call.place,
                 consumers: Vec::new(),
@@ -2057,7 +2016,7 @@ pub(crate) fn interface_words(builder: &mut GlobalsBuilder) {
         }))
     }
 
-    /// Group mating offer (`reaches_group(group, *, to, when = True)`).
+    /// Group mating offer (`reaches_group(group, *, to)`).
     fn reaches_group<'v>(
         #[starlark(require = pos)] group: Value<'v>,
         #[starlark(kwargs)] kwargs: DictRef<'v>,
@@ -2065,11 +2024,7 @@ pub(crate) fn interface_words(builder: &mut GlobalsBuilder) {
     ) -> starlark::Result<Value<'v>> {
         let call = layout_call(eval, "reaches_group")?;
         let keywords = Keywords::new(kwargs);
-        known_keywords(&call, "reaches_group", &keywords, &["to", "when"])?;
-        let active = match keywords.given("when") {
-            Some(v) => bool_of(&call, "when", v)?,
-            None => true,
-        };
+        known_keywords(&call, "reaches_group", &keywords, &["to"])?;
         let group_name =
             str_of(&call, "group", group, "a local port group name, a str")?.to_string();
         if group_name.is_empty() {
@@ -2087,7 +2042,6 @@ pub(crate) fn interface_words(builder: &mut GlobalsBuilder) {
                 kind: TrackedDeclKind::ReachesGroup {
                     group: group_name,
                     to,
-                    active,
                 },
                 place: call.place,
                 consumers: Vec::new(),
@@ -2344,7 +2298,7 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
                     | TrackedDeclKind::Continuable { .. }
                     | TrackedDeclKind::Reaches { .. }
                     | TrackedDeclKind::ReachesGroup { .. } => {
-                        if !decl.is_inactive() && decl.consumers.is_empty() {
+                        if decl.consumers.is_empty() {
                             errors.push(Diagnostic::at(
                                 &decl.place,
                                 format!(
@@ -2356,7 +2310,7 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
                         }
                     }
                     TrackedDeclKind::LineAt { .. } => {
-                        if !decl.is_inactive() && decl.consumers.is_empty() {
+                        if decl.consumers.is_empty() {
                             errors.push(Diagnostic::at(
                                 &decl.place,
                                 "unused `line_at` declaration: pass it to `statement(...)` or \
@@ -2397,7 +2351,6 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
                         line,
                         coord,
                         value: Some(at_nm),
-                        active: true,
                     } = decl.kind
                         && let Some((la, bl)) = resolve_line_at(
                             inputs,
@@ -2457,11 +2410,8 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
                 }
             }
 
-            // 3. Enforce exact single-use on EVERY tracked declaration.
+            // 3. Enforce exact single-use on EVERY evaluated declaration.
             for decl in &recorder.interface_decls {
-                if decl.is_inactive() {
-                    continue;
-                }
                 if decl.consumers.is_empty() {
                     let hint = match &decl.kind {
                         TrackedDeclKind::Abut { .. } => {
@@ -3041,9 +2991,6 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
                 BTreeMap::new();
             for &decl_id in &iface.guarantees {
                 let decl = recorder.interface_decls[decl_id].clone();
-                if decl.is_inactive() {
-                    continue;
-                }
                 match decl.kind {
                     TrackedDeclKind::Abut { edges } => {
                         for edge in edges {
@@ -3069,7 +3016,6 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
                         line,
                         coord,
                         value: Some(at_nm),
-                        active: true,
                     } => {
                         let lm_name = match line.as_ref() {
                             ScriptLine::Landmark { name, .. } => name.clone(),
@@ -3106,13 +3052,12 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
                             }
                         }
                     }
-                    TrackedDeclKind::LineAt { .. } => {}
+                    TrackedDeclKind::LineAt { value: None, .. } => {}
                     TrackedDeclKind::Continuable {
                         port,
                         site,
                         along,
                         to,
-                        active: true,
                     } => {
                         let Some(ap) = authored.ports.iter().find(|p| p.name == port) else {
                             errors.push(Diagnostic::at(
@@ -3241,7 +3186,6 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
                         to,
                         site,
                         along,
-                        active: true,
                     } => {
                         emit_authored_reaches(
                             inputs,
@@ -3258,11 +3202,7 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
                             &mut errors,
                         );
                     }
-                    TrackedDeclKind::ReachesGroup {
-                        group,
-                        to,
-                        active: true,
-                    } => {
+                    TrackedDeclKind::ReachesGroup { group, to } => {
                         if is_subcell {
                             errors.push(Diagnostic::at(
                                 &decl.place,
@@ -3313,7 +3253,6 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
                     line,
                     coord,
                     value: Some(at_nm),
-                    active: true,
                 } = decl.kind
                     && let Some((la, bl)) = resolve_line_at(
                         inputs,
