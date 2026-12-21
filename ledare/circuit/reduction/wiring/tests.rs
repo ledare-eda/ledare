@@ -805,3 +805,104 @@ fn use_geometry_only_with_complete_contact_data() {
     assert_eq!(normal.len(), 128);
     run(&deck.replacen(" sb=6u", "", 1), false);
 }
+
+#[test]
+fn tap_the_body_only_on_an_eligible_paired_switch() {
+    // M1 ties its body to n on the far side of the channel. M2 makes
+    // tail a shared channel with at least 24 contacts on each device.
+    let mut schematic = matched_pair();
+    let Some(module::Body::Netlist(netlist)) = &mut schematic.modules[0].body else {
+        panic!()
+    };
+    let Some(device::Kind::Mosfet(fet)) = &mut netlist.devices[0].kind else {
+        panic!()
+    };
+    fet.b = "n".into();
+    let mut deck = String::from("R0 n hub 1\nR1 hub far 0.25\n");
+    let mut fingers = BTreeMap::new();
+    for j in 0..28 {
+        let start = if j % 2 == 0 { "hub" } else { "far" };
+        let last = if j == 0 {
+            "far".to_string()
+        } else {
+            format!("b{:02}", j - 1)
+        };
+        let r = j % 7 + 1;
+        let sa = j + 1;
+        deck.push_str(&format!("Ra{j} {start} p{j:02} {r}\nRb{j} {last} b{j:02} 6\nRc{j} tail x{j} {sa}\nXa{j} p{j:02} g1 x{j} b{j:02} fet sa={sa}u sb=6u l=200n\nC{j} b{j:02} g1 1f\n"));
+        fingers.insert(format!("Xa{j}"), "M1".into());
+    }
+    let trial =
+        |text: &str, devices: &BTreeMap<String, String>, guard, observed: &BTreeSet<String>| {
+            let module = extraction(text.trim());
+            let source = Source {
+                schematic: &schematic,
+                fingers: devices,
+                observed,
+            };
+            let result = source.model(&module, Method::Distributed, guard).unwrap();
+            let mut channel = BTreeSet::new();
+            let mut body = BTreeSet::new();
+            let mut cap = 0.;
+            let mut wired = BTreeSet::new();
+            let mut coupled = BTreeSet::new();
+            for card in &result.cards {
+                match card.element.as_ref().unwrap() {
+                    Element::Device(d) if card.name.starts_with("Xa") => {
+                        channel.insert(d.nets[0].clone());
+                        body.insert(d.nets[3].clone());
+                    }
+                    Element::Resistor(r) => wired.extend(r.nets.iter().cloned()),
+                    Element::Capacitor(c) => {
+                        assert!(c.nets.iter().any(|n| n == "g1"));
+                        coupled.extend(c.nets.iter().filter(|n| *n != "g1").cloned());
+                        cap += circuit_cards::number(&c.value, 0).unwrap();
+                    }
+                    _ => {}
+                }
+            }
+            close(cap * 1e15, 28.);
+            assert!(coupled.is_subset(&wired));
+            assert!(channel.is_subset(&wired) && body.is_subset(&wired));
+            let extra: Vec<_> = wired
+                .iter()
+                .filter(|n| {
+                    (n.starts_with('p') || n.starts_with('b'))
+                        && !channel.contains(*n)
+                        && !body.contains(*n)
+                })
+                .collect();
+            (channel, body, extra.len(), result)
+        };
+    let empty = BTreeSet::new();
+    let solo = trial(&deck, &fingers, Guard::None, &empty);
+    assert_eq!((solo.0.len(), solo.1.len(), solo.2), (1, 1, 0));
+    for j in 0..100 {
+        let r = j + 1;
+        deck.push_str(&format!("Rd{j} tail y{j} {r}\nXd{j} n g2 y{j} b fet\n"));
+        fingers.insert(format!("Xd{j}"), "M2".into());
+    }
+    let (a, b, extra, paired) = trial(&deck, &fingers, Guard::None, &empty);
+    assert!(a.len() >= 4 && b.len() >= 4);
+    assert_eq!(extra, 1);
+    let mut unguarded = schematic.clone();
+    let Some(module::Body::Netlist(netlist)) = &mut unguarded.modules[0].body else {
+        panic!()
+    };
+    netlist.intents.clear();
+    let source = Source {
+        schematic: &unguarded,
+        fingers: &fingers,
+        observed: &empty,
+    };
+    assert_eq!(
+        source.sizing(&extraction(deck.trim())).unwrap().cards,
+        paired
+    );
+    let held = trial(&deck, &fingers, Guard::Matched, &empty);
+    assert_eq!((held.0.len(), held.1.len(), held.2), (28, 28, 0));
+    let observed = BTreeSet::from(["p05".to_string()]);
+    let kept = trial(&deck, &fingers, Guard::None, &observed);
+    assert!(kept.0.contains("p05"));
+    assert_eq!(kept.2, 0);
+}

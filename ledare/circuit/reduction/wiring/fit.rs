@@ -277,7 +277,7 @@ where
         return Some(fit);
     }
     if channels == 1 {
-        spokes::fit(nodes, edges, groups, geometry())
+        spokes::fit(nodes, edges, groups, geometry(), pair)
     } else {
         None
     }

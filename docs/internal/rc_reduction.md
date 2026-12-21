@@ -1506,12 +1506,12 @@ and two of eight on gf180mcuD. On gf180mcuD the largest high-side error rose
 slightly, from 0.07279% to 0.07297%.
 
 For switching, use the planned conditions closest to nominal and to slow, hot,
-low supply. All 168 limits agreed and all passed. Repeat the nominal pair with
-half the maximum step and `reltol` of 10⁻⁶. The table reports the largest
-difference from Full at the **same** solver settings. The tighter run reduced
-the error of the new method relative to the old one in gate energy and both
-current measures on all 14 designs. On the planned grid only three designs
-improved in gate energy.
+low supply. All 168 limits agreed and all passed. Repeat the TT pair with half
+the maximum step and `reltol` of 10⁻⁶. The table reports the largest difference
+from Full at the **same** solver settings. The tighter run reduced the error of
+the new method relative to the old one in gate energy and both current measures
+on all 14 designs. On the planned grid only three designs improved in gate
+energy.
 
 | Error | Planned, previous | Planned, revised | Tight, previous | Tight, revised |
 | -- | -: | -: | -: | -: |
@@ -1630,3 +1630,145 @@ These comparisons use the current automatic rule. To include all switching tests
 on a buck stage, add `test_switching` to its tests. The 1% warning in the
 comparison test can fail even when the two specs agree. The focused
 voltage-clamp measurement and the spec comparison exercise different loads.
+
+## 2026-12-21 — When the body joins partway along a rail
+
+The seventh drift warning [in the structural sweep](#two-switches-on-a-wire) was
+solver-sensitive too. With the slow, cold sky130A devices at low supply,
+tightening to `reltol=1e-6` and halving the maximum step reduced the discrepancy
+from 12.1 ppm to 0.019 ppm. At a quarter step it was 0.0044 ppm. Full itself
+moved from 36.97 to 25.04 ppm.
+
+### Switching on the 17 fresh buck layouts
+
+The [DC comparison](#another-24-buck-stages) tested the original Automatic
+against Distributed. With those same models, run the two planned switching cases
+closest to nominal and to slow, hot, low supply on each of the 17 new layouts.
+The switching plan covers the extremes of temperature and supply. The first
+choice is TT at −40 °C and 2.97 V on gf180mcuD or 1.95 V on sky130A. The second
+is SS at 125 °C and 2.97 V or 1.62 V respectively. Rerun the TT case with half
+the maximum step and `reltol=1e-6`. This is also how the preceding 14-layout
+experiment picked its two points.
+
+Both models agreed with Full on all 204 planned and 102 tighter checks, all
+passing. With Distributed three planned inductor drift errors exceeded 1% of the
+1,000 ppm limit, all at the hot SS point. The largest was 25.72 ppm. At the
+tighter settings the largest of the three discrepancies fell to 0.0264 ppm. At a
+quarter of the planned maximum step it rose to 3.04 ppm. Drift did not converge
+monotonically. At the tighter TT settings Distributed improved the gate energy
+and both current measurements on **every** layout. The median of the peak
+switch-node waveform errors fell from 19.65 to 2.59 mV. The largest such error
+barely moved, from 116.25 to 116.24 mV.
+
+Time the planned TT pulse, running all six orders of Full and the two models on
+each design. Check repeat waveforms, and include compilation, one serial solve
+and the median of seven separate model preparations on every reduced call.
+Distributed beat Full in 100 of 102 pairs, with a median speedup of 1.79× across
+the 17 per-layout medians (1.51–3.05×, CPU median 1.73×). The old rule reached
+1.87×, and Distributed beat it in only 31 of 102 pairs. These shared-machine
+measurements put a price on improving accuracy.
+
+### Why the mesh failed to help the worst case
+
+On gf180mcuD design 11 the largest high-side drop error survived even at DC. At
+ff, −40 °C, 3.63 V and `reltol=1e-9`, Full lost 0.698753% of supply. Distributed
+overestimated the drop by 587 ppm of the drop itself. Keep only the supply wire
+at Full and that error becomes −6.3 ppm. Keep only the output wire at Full and
+it stays at 588 ppm.
+
+For this transistor the positive mesh fit failed, and Spokes needed a common
+section of 0.674 Ω to couple the channel contacts to the body contacts. Yet one
+ampere distributed over the channel produced just 0.554 V at the nearest channel
+contact. A tree with that common section *before* all the contacts cannot
+reproduce that voltage with positive branch resistances.
+
+Instead, try a ladder with the body connected **partway along** the channel.
+Group the channel contacts into up to eight voltage bands. For a rise ΔV in mean
+voltage from one tap to the next under unit load, use ΔV divided by the
+remaining current for the segment's resistance. Split the segment where the
+channel voltage reaches the measured cross impedance in volts. A unit body
+current traverses the whole prefix to this junction. Its voltage there is the
+sum of the prefix resistances, which can exceed the voltage under unit channel
+load. Start a second ladder at that voltage, tapering to fewer body bands if
+needed. This preserves both mean impedances and their cross term. Use the same
+three response coordinates as Spokes for capacitor placement.
+
+A body junction can coincide with a channel tap or sit beyond the **mean**
+channel drop. It must still be reachable on the ladder. Reject a set of body
+bands if any segment is too small, then retry with fewer. This method inherits
+the Spokes requirement for complete and varying diffusion geometry. So far only
+gf180mcuD high-side buck rails have used this fallback on actual layouts. We
+also let the earlier mesh retry a coarser partition if the voltage spread
+correction is too large. A different band boundary can split a cluster that the
+finer partition grouped together. Neither that retry nor the junction and taper
+checks changed a model on the 286 existing inputs.
+
+Compare three alternatives on the 11 earlier layouts that take this fallback.
+All were on gf180mcuD, including five of the 17 above. Here they are development
+data. One alternative retried the mesh with a single body group. Another
+clustered the channel contacts using both voltage and diffusion geometry and
+corrected their voltage spread and covariance with geometry. The table reports
+maximum errors over the 11 layouts. The last two columns use the tighter TT
+pulse.
+
+| Fallback | High-side drop, % | Gate energy, % | Switch node, mV |
+| -- | -: | -: | -: |
+| Previous | 0.07297 | 0.12736 | 116.24 |
+| Mesh, one body group | 0.00167 | 0.12058 | 113.11 |
+| Tapped ladder | 0.00273 | 0.00798 | 8.52 |
+| Tapped with covariance | 0.00225 | 0.00792 | 8.49 |
+
+Choose the ordinary tapped ladder as the simpler of the two with small transient
+errors. Reserve it for the single-channel, shared-body case on a paired switch
+after both the mesh and Spokes fail. Applying it ahead of Spokes to isolated
+switches was expensive in accuracy. Of 57 layouts with clamp measurements, 56
+gave a reduced deck with both ladder variants. Across these the worst current
+error grew from 20.5 ppm to 466 ppm with the ladder, or 410 ppm with the
+covariance adjustment. Neither variant improved any of the 26 sky130A layouts.
+
+### A fresh check of the fallback
+
+Freeze this rule, then change switch sizes, finger counts and routing widths
+together in another 20 gf180mcuD and six sky130A layouts. One gf180mcuD and four
+sky130A layouts failed to build. The new fallback changed 15 of the other 21,
+all on gf180mcuD. The six other reduced models stayed identical. Compare only
+those 15 new pairs here. Verify the devices, commands, conditions and overrides
+against Full on all 1,395 triples of simulations.
+
+- All 2,700 DC decisions agreed, including one failure. All 210 pairs of
+  worst-case drops retained their order, comparing the sides separately. The
+  high-side error improved on all 15 layouts. Taking the worse of the sides on
+  each layout, the median fell from 0.03887% to 0.00442% and the maximum from
+  0.11070% to 0.00865%, below the 0.02% target.
+- All 180 planned and 90 tighter switching decisions agreed. One TT drift error
+  was 16.14 ppm on the planned grid. It fell to 0.0013 ppm and 0.0027 ppm on the
+  two finer grids above.
+- The table gives maxima at each precision. Peak waveform errors use linear
+  interpolation on the union of the two time grids. With the tighter settings
+  the new ladder improved both waveforms, gate energy, average and minimum
+  current on all 15 layouts. On the planned grid only three improved in gate
+  energy. There was no consistent improvement in drift.
+
+| Error | Planned, previous | Planned, tapped | Tight, previous | Tight, tapped |
+| -- | -: | -: | -: | -: |
+| Gate energy, % | 0.2886 | 0.4204 | 0.1581 | 0.01146 |
+| Period average current, % | 0.00811 | 0.00276 | 0.01036 | 0.00105 |
+| Period minimum current, % | 0.00822 | 0.00591 | 0.01177 | 0.00137 |
+| Undershoot, mV | 6.51 | 5.85 | 1.124 | 0.304 |
+| Switch node waveform, mV | 131.59 | 54.79 | 131.95 | 9.47 |
+| Output waveform, mV | 0.142 | 0.069 | 0.160 | 0.022 |
+
+Across the 15 layouts, Full used 15,518 nodes and 49,831 cards. Distributed used
+568 nodes and 7,260 cards and the new fallback took these totals to 793 and
+7,695. Repeat the six timing permutations on the TT pulse as above. The tapped
+models beat Full in 88 of 90 pairs with a median 1.69× speedup (range
+1.57–1.98×, CPU median 1.69×). The previous fit reached 1.75×. The new model was
+faster than that fit in only 22 of 90 pairs.
+
+The [power sweeps](../../framework_tests/private/reduction/replay/power.bzl)
+give all 26 inputs in `TAPPED`. For example, in the
+[bridge comparison](#repeating-the-sizing-comparisons), also load `TAPPED`, use
+`parameters = TAPPED["gf180mcuD"][16]` and add `"test_switching"`. That runs all
+20 planned switching points as well as both drop tests. On this design the model
+used 53 of the original 1,133 nodes and 546 of 3,592 cards. All 300 decisions
+matched the ordinary spec runner's Full result with no comparison warning.

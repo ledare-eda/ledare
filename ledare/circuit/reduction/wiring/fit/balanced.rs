@@ -124,7 +124,7 @@ pub(super) fn fit(n: usize, edges: &[Resistor], groups: &[Group], channels: usiz
         }
         let u = solve(&split)?;
         let z = impedance(&split, &u);
-        let l = lift(
+        let Some(l) = lift(
             groups,
             channels,
             &drops,
@@ -132,7 +132,9 @@ pub(super) fn fit(n: usize, edges: &[Resistor], groups: &[Group], channels: usiz
             &admittance,
             &split,
             &owners,
-        )?;
+        ) else {
+            continue;
+        };
         let product = multiply(&l, &z);
         let adjusted: Vec<Vec<f64>> = product
             .iter()
@@ -158,10 +160,17 @@ mod tests {
     use super::*;
     use std::collections::{BTreeMap, BTreeSet};
 
-    // Two channels on one rail with unequal contact counts. The
-    // independent check solves only the resistors that were emitted.
+    // Check an unequal number of fingers on two channels and on a
+    // channel sharing the wire with body contacts. The body keeps
+    // its mean and cross impedance. Only channels require the spread.
     #[test]
     fn keep_both_mean_drops_their_cross_term_and_their_spread() {
+        for channels in [1, 2] {
+            check(channels);
+        }
+    }
+
+    fn check(channels: usize) {
         let mut edges = vec![(0, 1, 1.5), (1, 2, 0.6), (1, 3, 1.3)];
         let mut n = 4;
         let groups: Vec<Group> = (0..2)
@@ -177,7 +186,7 @@ mod tests {
                     .collect()
             })
             .collect();
-        let model = fit(n, &edges, &groups, 2).unwrap();
+        let model = fit(n, &edges, &groups, channels).unwrap();
         assert_eq!(model.terminals.len(), 144);
         assert!(model.resistors.len() <= edges.len());
         let nodes: BTreeSet<_> = model
@@ -185,7 +194,7 @@ mod tests {
             .iter()
             .flat_map(|&(i, j, _)| [i, j])
             .collect();
-        assert_eq!(nodes.len(), 17);
+        assert_eq!(nodes.len(), if channels == 1 { 13 } else { 17 });
         let ids: BTreeMap<_, _> = nodes.iter().copied().zip(0..).collect();
         let reduced: Vec<_> = model
             .resistors
@@ -212,6 +221,9 @@ mod tests {
             for group in &groups {
                 assert!((average(group, &v) - average(group, &w)).abs() < 1e-10);
             }
+            if i >= channels {
+                continue;
+            }
             let mean = average(g, &v);
             let sum = |u: &[f64]| {
                 g.iter()
@@ -227,5 +239,43 @@ mod tests {
             assert!(row.iter().all(|&(i, w)| nodes.contains(&i) && w > 0.));
             assert!((row.iter().map(|p| p.1).sum::<f64>() - 1.).abs() < 1e-12);
         }
+    }
+
+    #[test]
+    fn retry_after_a_split_hides_the_voltage_spread() {
+        // Two outliers set the range. With eight bands all 238
+        // interior values land in one bin. Seven bands split them.
+        let mut edges = vec![(0, 1, 1.)];
+        let mut group = vec![];
+        for j in 0..240 {
+            let r = match j {
+                0 => 1.,
+                1 => 2.,
+                _ if j % 2 == 0 => 1.39,
+                _ => 1.49,
+            };
+            edges.push((1, j + 2, r));
+            group.push((j + 2, 1));
+        }
+        let drops = vec![Factor::new(242, &edges).unwrap().solve(&group).unwrap()];
+        let split = bands(&group, &drops[0], 8);
+        let groups = [group];
+        let base = impedance(&groups, &drops);
+        assert_eq!(split.len(), 3);
+        assert!(
+            lift(
+                &groups,
+                1,
+                &drops,
+                &base,
+                &inverse(&base).unwrap(),
+                &split,
+                &[0; 3]
+            )
+            .is_none()
+        );
+        let fitted = fit(242, &edges, &groups, 1).unwrap();
+        let taps: BTreeSet<_> = fitted.terminals.into_iter().map(|(_, j)| j).collect();
+        assert_eq!(taps.len(), 4);
     }
 }
