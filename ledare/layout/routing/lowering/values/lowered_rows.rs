@@ -139,15 +139,74 @@ pub enum Kind {
     Terminal,
 }
 
+/// An outward edge side of a placed continuable strip (`EndSide`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum EndSide {
+    Left,
+    Right,
+    Top,
+    Bottom,
+}
+
+impl EndSide {
+    /// Human-readable lowercase name of the edge side.
+    pub fn name(self) -> &'static str {
+        match self {
+            EndSide::Left => "left",
+            EndSide::Right => "right",
+            EndSide::Top => "top",
+            EndSide::Bottom => "bottom",
+        }
+    }
+}
+
+/// Checked continuation offer carried by a placed child site (`Contact.continuable`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ContinuableOffer {
+    /// Designated straight conductor strip in placed layout coordinates.
+    pub strip: Rect,
+    /// True when the strip runs vertically (bottom-to-top); false when horizontal.
+    pub upright: bool,
+    /// Offered outward ends in placed layout coordinates.
+    pub ends: BTreeSet<EndSide>,
+    /// Placed instance name (`Contact.device`), for diagnostics.
+    pub device: String,
+    /// Child port name (`Contact.terminal`), for diagnostics.
+    pub terminal: String,
+    /// Child site key (`Contact.site_key`), empty for an unnamed sole site.
+    pub site_key: String,
+}
+
+impl ContinuableOffer {
+    /// Human-readable label naming the child port and optional site key.
+    pub fn label(&self, contact_name: &str) -> String {
+        if self.device.is_empty() || self.terminal.is_empty() {
+            return quoted(contact_name);
+        }
+        if self.site_key.is_empty() {
+            format!("{}.{}", self.device, self.terminal)
+        } else {
+            format!(
+                "{}.{} site {}",
+                self.device,
+                self.terminal,
+                quoted(&self.site_key)
+            )
+        }
+    }
+}
+
 /// A row's named landing on its metal (`Contact`): its name, its metal's
 /// shape, its region, its kind, its native escape's direction (None for a
 /// rail or a terminal), whether its metal is a matched device's, whether
 /// it is a rail that runs bottom to top, a cell's rail pin after a quarter
-/// turn, as the placement knows from the cell's transform, and the cuts
+/// turn, as the placement knows from the cell's transform, the cuts
 /// that no via of the routing may draw on its metal or on the routing's
 /// metal of its layer joined to it, each with why (placed.proto's
 /// `Contact.no_cuts`, a cell's pin's), which the reading refuses
-/// (`proofs::no_cuts_checked`).
+/// (`proofs::no_cuts_checked`), whether it is projected from a checked
+/// physical interface (`checked_site`), and any checked continuation offer
+/// carried by its designated strip (`continuable`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Contact {
     pub name: String,
@@ -158,6 +217,8 @@ pub struct Contact {
     pub matched: bool,
     pub upright: bool,
     pub no_cuts: Vec<(String, String)>,
+    pub checked_site: bool,
+    pub continuable: Option<ContinuableOffer>,
 }
 
 impl Contact {

@@ -63,7 +63,6 @@ use graph_rust_proto::ledare::routing::within::End;
 use graph_rust_proto::ledare::routing::{
     Distance, Landing, NativeAccess, Segment, Via, Width, Within, native_access, node, segment,
 };
-use placed_rust_proto::ledare::rows::Contact;
 use placed_rust_proto::ledare::rows::contact::Kind;
 use stick_frontend::Span;
 use stick_frontend::variant::{
@@ -87,6 +86,7 @@ pub(super) enum Part {
         gate: bool,
         parts: Vec<SetPart>,
         pins: Option<PinFilter>,
+        continues: bool,
         range: Span,
     },
     /// A column: its via.
@@ -258,6 +258,12 @@ pub(super) struct Flush {
     /// Whether the pin is a cell's rail pin that stands upright, which the
     /// column may continue ([`Expander::continue_upright`]).
     pub upright: bool,
+    /// True when the join explicitly requested `continues = True`.
+    pub explicit_continues: bool,
+    /// Designated strip for a checked continuable child site, if any.
+    pub checked_strip: Option<Rect>,
+    /// Source span of the join for diagnostics.
+    pub range: Span,
 }
 
 /// A column over a set of the run: its via, and its middle contact, or its
@@ -274,8 +280,8 @@ fn rail_words(taken: &[Taken], stop: &Stop) -> String {
         .map_or_else(String::new, |k| format!("one of {}", taken[k].set))
 }
 
-fn middle(contact: &Contact) -> i64 {
-    let w = window(contact);
+fn middle(taken: &Taken) -> i64 {
+    let w = super::taken_window(taken);
     (w.x0 + w.x1) / 2
 }
 
@@ -315,6 +321,7 @@ impl<'a> Expander<'a> {
                     gate,
                     parts,
                     pins,
+                    continues,
                     range,
                 } = part
                 {
@@ -326,6 +333,7 @@ impl<'a> Expander<'a> {
                         *gate,
                         parts,
                         pins.as_ref(),
+                        *continues,
                         *range,
                         (i, j),
                         by,
@@ -336,7 +344,7 @@ impl<'a> Expander<'a> {
         }
         // Each set's contacts left to right, of its parts too, the sets in
         // the order first written.
-        taken.sort_by_key(|t| (t.key.start, middle(t.contact)));
+        taken.sort_by_key(|t| (t.key.start, middle(t)));
         // The contacts between two columns, by the sets' items and parts:
         // a column, an end or a rail that the run passes through starts
         // another group.
@@ -358,51 +366,56 @@ impl<'a> Expander<'a> {
         // A contact or gate strap on the frame's axis, which is in both
         // halves of its row (stick_format.md, "Halves"), that the joins of
         // both halves take in one group, is taken once, by the first: its
-        // via is the other join's too. Any other duplicate contact across
-        // joins of one wire or strap (for instance overlapping site filters
-        // after subtraction) is refused.
+        // via is the other join's too, provided both joins agree on
+        // `continues`. Conflicting `continues` requests and other duplicate
+        // contacts across joins of one wire or strap are refused.
         let mut twice: Vec<(Taken<'a>, usize)> = Vec::new();
         let mut once: Vec<Taken<'a>> = Vec::new();
         for t in taken {
-            let first_axis = once.iter().position(|u| {
-                u.contact.name == t.contact.name
-                    && group_of(u) == group_of(&t)
-                    && u.of.band == t.of.band
-                    && u.of.half.is_some()
-                    && t.of.half.is_some()
-                    && u.of.half != t.of.half
-            });
-            if let Some(u) = first_axis {
-                twice.push((t, u));
-                continue;
-            }
-            if let Some(earlier) = once.iter().find(|u| {
-                u.contact.name == t.contact.name
-                    && (t.filtered
-                        || u.filtered
-                        || t.contact.checked_site
-                        || u.contact.checked_site)
-            }) {
-                let target = if !t.contact.device.is_empty() && !t.contact.terminal.is_empty() {
-                    if t.contact.site_key.is_empty() {
-                        format!("`{}.{}`", t.contact.device, t.contact.terminal)
-                    } else {
-                        format!(
-                            "`site(\"{}.{}\", {:?})`",
-                            t.contact.device, t.contact.terminal, t.contact.site_key
-                        )
-                    }
-                } else {
-                    format!("contact `{}`", t.contact.name)
-                };
-                self.fail(
+            let duplicate = once
+                .iter()
+                .enumerate()
+                .find(|(_, u)| {
+                    u.contact.name == t.contact.name
+                        && group_of(u) == group_of(&t)
+                        && u.of.band == t.of.band
+                        && u.of.half.is_some()
+                        && t.of.half.is_some()
+                        && u.of.half != t.of.half
+                })
+                .map(|(u, _)| (u, true))
+                .or_else(|| {
+                    once.iter()
+                        .position(|u| u.contact.name == t.contact.name)
+                        .map(|u| (u, false))
+                });
+            if let Some((u, opposite_halves)) = duplicate {
+                let earlier = &once[u];
+                match super::classify_duplicate_contact(
+                    &run.words,
+                    t.contact,
+                    earlier.range,
+                    &earlier.set,
+                    earlier.filtered,
+                    earlier.contact.checked_site,
+                    earlier.continues,
                     t.range,
-                    format!(
-                        "overlapping selections on {}: {target} is selected by both {} and {}",
-                        run.words, earlier.set, t.set
-                    ),
-                );
-                continue;
+                    &t.set,
+                    t.filtered,
+                    t.continues,
+                    opposite_halves,
+                ) {
+                    super::DuplicateContact::DeduplicateAxis => {
+                        twice.push((t, u));
+                        continue;
+                    }
+                    super::DuplicateContact::ConflictingContinues { span, message }
+                    | super::DuplicateContact::Overlapping { span, message } => {
+                        self.fail(span, message);
+                        continue;
+                    }
+                    super::DuplicateContact::KeepSeparate => {}
+                }
             }
             once.push(t);
         }
@@ -477,7 +490,7 @@ impl<'a> Expander<'a> {
                             .map(|(t, u)| (*u, t.set.as_str())),
                     )
                     .collect();
-                members.sort_by_key(|&(k, _)| middle(taken[k].contact));
+                members.sort_by_key(|&(k, _)| middle(&taken[k]));
                 // A part's contacts that the brackets don't take, as
                 // another of the set's joins does, where the column can't
                 // stand: `resolve` refuses a whole set's on the text.
@@ -630,9 +643,7 @@ impl<'a> Expander<'a> {
         let zero_gap: BTreeSet<usize> = spines
             .iter()
             .filter_map(|s| match s {
-                Spine::Gap(_, l, r)
-                    if *l == *r || middle(taken[*l].contact) == middle(taken[*r].contact) =>
-                {
+                Spine::Gap(_, l, r) if *l == *r || middle(&taken[*l]) == middle(&taken[*r]) => {
                     Some(*l)
                 }
                 _ => None,
@@ -662,12 +673,12 @@ impl<'a> Expander<'a> {
                 .iter()
                 .enumerate()
                 .filter(|(_, t)| t.item != item && group_of(t) == group)
-                .map(|(k, _)| middle(taken[k].contact))
+                .map(|(k, _)| middle(&taken[k]))
                 .chain(
                     twice
                         .iter()
                         .filter(|(t, _)| t.item != item && group_of(t) == group)
-                        .map(|(_, u)| middle(taken[*u].contact)),
+                        .map(|(_, u)| middle(&taken[*u])),
                 )
                 .collect();
             xs.sort_unstable();
@@ -683,10 +694,7 @@ impl<'a> Expander<'a> {
             let Some(outside) = bracket_outside.get(&item) else {
                 return false;
             };
-            let (a, b) = (
-                middle(taken[lower_k].contact),
-                middle(taken[upper_k].contact),
-            );
+            let (a, b) = (middle(&taken[lower_k]), middle(&taken[upper_k]));
             let (lo, hi) = (a.min(b), a.max(b));
             let idx = outside.partition_point(|&x| x < lo);
             outside.get(idx).is_some_and(|&x| x <= hi)
@@ -944,7 +952,7 @@ impl<'a> Expander<'a> {
             // An opened aligned pair is a candidate of its two joins alone,
             // so that each is the other's nearest.
             for &(k, u) in &promoted {
-                let apart = (middle(taken[u].contact) - middle(taken[k].contact)).abs();
+                let apart = (middle(&taken[u]) - middle(&taken[k])).abs();
                 candidates.push((k, u, apart));
             }
             for (k, lower) in taken.iter().enumerate() {
@@ -959,7 +967,7 @@ impl<'a> Expander<'a> {
                     {
                         continue;
                     }
-                    let apart = (middle(upper.contact) - middle(lower.contact)).abs();
+                    let apart = (middle(upper) - middle(lower)).abs();
                     if in_brackets(k) && (apart == 0 || bracket_straddles(k, u)) {
                         continue;
                     }
@@ -969,7 +977,7 @@ impl<'a> Expander<'a> {
             // Feet: an opened aligned pair of its two alone, and two that
             // face each other apart, each free and of no aligned pair.
             for &(k, u) in &promoted_feet {
-                let apart = (middle(taken[u].contact) - middle(taken[k].contact)).abs();
+                let apart = (middle(&taken[u]) - middle(&taken[k])).abs();
                 candidates.push((k, u, apart));
             }
             let lone = |k: usize| foot_can_pair(k) && !feet_partners.contains_key(&k);
@@ -979,7 +987,7 @@ impl<'a> Expander<'a> {
                 }
                 for (u, upper) in taken.iter().enumerate() {
                     if lone(u) && facing_feet(lower, upper) && bracket_slot(k) == bracket_slot(u) {
-                        let apart = (middle(upper.contact) - middle(lower.contact)).abs();
+                        let apart = (middle(upper) - middle(lower)).abs();
                         if in_brackets(k) && (apart == 0 || bracket_straddles(k, u)) {
                             continue;
                         }
@@ -1001,12 +1009,12 @@ impl<'a> Expander<'a> {
             if taken[k].foot.is_some() {
                 promoted_feet.contains(&(k, u))
                     || feet_family.as_ref().is_ok_and(|f| {
-                        let apart = middle(taken[u].contact) - middle(taken[k].contact);
+                        let apart = middle(&taken[u]) - middle(&taken[k]);
                         constructions::opens(f, self.pitch(layer_of(taken[k].contact)), apart)
                     })
             } else if in_brackets(k) {
                 on_track_family.as_ref().is_ok_and(|f| {
-                    let apart = middle(taken[u].contact) - middle(taken[k].contact);
+                    let apart = middle(&taken[u]) - middle(&taken[k]);
                     constructions::opens(f, self.pitch(layer_of(taken[k].contact)), apart)
                 })
             } else {
@@ -1086,7 +1094,7 @@ impl<'a> Expander<'a> {
                     || taken
                         .iter()
                         .enumerate()
-                        .any(|(j, other)| j != k && middle(other.contact) != middle(t.contact));
+                        .any(|(j, other)| j != k && middle(other) != middle(t));
                 let eligible = has_run_span
                     && t.side.is_some()
                     && t.foot.is_none()
@@ -1170,17 +1178,7 @@ impl<'a> Expander<'a> {
             let contact = &t.contact.name;
             let base = format!("{name}/{contact}");
             let layer = layer_of(t.contact).to_string();
-            let x = Some(middle(t.contact));
-            // A cell's rail pin that lies across, on the run's own metal,
-            // with no column rising from it: the run continues it from
-            // pins at its ends, made with the pieces, and its own pin
-            // would be one that nothing meets.
-            let continued = t.side.is_none()
-                && t.contact.kind.as_known() == Some(Kind::RAIL)
-                && !t.contact.upright
-                && !rises.contains_key(&k)
-                && top.is_some()
-                && top == self.metal(&layer);
+            let x = Some(middle(t));
             // The column that rises from it, and the layer it rises to.
             // `resolve` refuses a column over a set that is below its run's
             // layer, and on it but over a row of cells' pins.
@@ -1198,6 +1196,112 @@ impl<'a> Expander<'a> {
             let flush = rise.as_ref().is_some_and(|(_, column_layer, ..)| {
                 self.metal(column_layer) == self.metal(&layer)
             });
+            // Continuation handling: explicit `continues = True` validates
+            // against checked `continuable` offers (or legacy rail pins);
+            // checked sites never auto-continue without `continues = True`,
+            // while unmigrated legacy horizontal rail pins preserve existing
+            // automatic continuation until retirement.
+            let same_layer = top.is_some() && top == self.metal(&layer);
+            let checked_offer = super::checked_continuable_strip(t.contact);
+            let legacy_rail =
+                !t.contact.checked_site && t.contact.kind.as_known() == Some(Kind::RAIL);
+            let continued = if t.continues {
+                let offer_upright = if t.contact.checked_site {
+                    match checked_offer {
+                        Some((_, upright)) => upright,
+                        None => {
+                            refused.insert(t.range.start);
+                            stop_of[k] = None;
+                            self.fail(
+                                t.range,
+                                format!(
+                                    "{} requests `continues = True` on {}, which does not offer a \
+                                     `continuable` strip",
+                                    t.set, contact
+                                ),
+                            );
+                            continue;
+                        }
+                    }
+                } else if legacy_rail {
+                    t.contact.upright
+                } else {
+                    refused.insert(t.range.start);
+                    stop_of[k] = None;
+                    self.fail(
+                        t.range,
+                        format!(
+                            "{} requests `continues = True` on {}, which is not a continuable \
+                             rail pin",
+                            t.set, contact
+                        ),
+                    );
+                    continue;
+                };
+                if t.side.is_some() || !same_layer {
+                    refused.insert(t.range.start);
+                    stop_of[k] = None;
+                    self.fail(
+                        t.range,
+                        format!(
+                            "{} requests `continues = True` on {} (layer {layer}), which does not \
+                             match {words}'s layer {wire_layer}",
+                            t.set, contact
+                        ),
+                    );
+                    continue;
+                }
+                if offer_upright {
+                    if !flush {
+                        refused.insert(t.range.start);
+                        stop_of[k] = None;
+                        self.fail(
+                            t.range,
+                            if rise.is_some() {
+                                format!(
+                                    "{} requests `continues = True` on {}, which offers a \
+                                     vertical continuation on {layer}, but the rising column is \
+                                     not on {layer}",
+                                    t.set, contact
+                                )
+                            } else {
+                                format!(
+                                    "{} requests `continues = True` on {}, which offers a \
+                                     vertical continuation on {layer}, not a horizontal one on \
+                                     {words}: use a flush column on {layer} in brackets with it \
+                                     or a vertical strap between rows",
+                                    t.set, contact
+                                )
+                            },
+                        );
+                        continue;
+                    }
+                    false
+                } else {
+                    if rise.is_some() {
+                        refused.insert(t.range.start);
+                        stop_of[k] = None;
+                        self.fail(
+                            t.range,
+                            format!(
+                                "{} requests `continues = True` on {}, which offers a horizontal \
+                                 continuation on {layer}, so a column cannot rise directly from \
+                                 the pin: continue it horizontally on {words} and join the column \
+                                 at another stop",
+                                t.set, contact
+                            ),
+                        );
+                        continue;
+                    }
+                    true
+                }
+            } else {
+                t.side.is_none()
+                    && legacy_rail
+                    && !t.contact.upright
+                    && rise.is_none()
+                    && same_layer
+            };
             if !continued && !flush {
                 self.pin(t);
             }
@@ -1576,7 +1680,7 @@ impl<'a> Expander<'a> {
             let kept = node_of(k)
                 .and_then(|n| keeper.get(&n).copied())
                 .unwrap_or(k);
-            middle(taken[kept].contact)
+            middle(&taken[kept])
         };
         let written = |n: usize| {
             let (_, k) = occurrences[n];
@@ -1635,7 +1739,7 @@ impl<'a> Expander<'a> {
                                 stops.push(Stop {
                                     node: String::new(),
                                     key: String::new(),
-                                    x: Some(middle(t.contact)),
+                                    x: Some(middle(t)),
                                     range: t.range,
                                     rail: None,
                                     lands: None,
@@ -1655,7 +1759,7 @@ impl<'a> Expander<'a> {
                             {
                                 continue;
                             }
-                            let (a, b) = (middle(t.contact), middle(taken[lower].contact));
+                            let (a, b) = (middle(t), middle(&taken[lower]));
                             for (left, x) in [(true, a.min(b)), (false, a.max(b))] {
                                 stops.push(Stop {
                                     node: String::new(),
@@ -1738,8 +1842,7 @@ impl<'a> Expander<'a> {
                             // a via of the run between them.
                             let (column, column_label, _) = self.column_of(*via);
                             let station = self.landing(run, *via, column, None)?;
-                            let x =
-                                (middle(taken[first].contact) + middle(taken[last].contact)) / 2;
+                            let x = (middle(&taken[first]) + middle(&taken[last])) / 2;
                             if let Some(Slot::Group(group)) = slots.last_mut() {
                                 group.push(Stop {
                                     node: station,
@@ -1964,9 +2067,9 @@ impl<'a> Expander<'a> {
                     None => vec![stacks[p - pairs.len()].0],
                 };
                 for k in joins {
-                    let x = middle(taken[k].contact);
+                    let x = middle(&taken[k]);
                     let beyond = outermost[side].is_none_or(|o| {
-                        let at = middle(taken[o].contact);
+                        let at = middle(&taken[o]);
                         if left { x < at } else { x > at }
                     });
                     if beyond {
@@ -2061,20 +2164,20 @@ impl<'a> Expander<'a> {
                 let &(p, upper) = &sited[&k];
                 let (lower_k, upper_k) = pairs[p];
                 let other = if upper { lower_k } else { upper_k };
-                let x = middle(taken[k].contact);
-                let is_left = x < middle(taken[other].contact);
+                let x = middle(&taken[k]);
+                let is_left = x < middle(&taken[other]);
                 let Some(mark_idx) = stops.iter().position(|s| s.mark == Some((p, is_left))) else {
                     continue;
                 };
                 if let Some((o, ref end)) = free_end[0]
-                    && middle(taken[o].contact) == x
+                    && middle(&taken[o]) == x
                     && stops[1..mark_idx].iter().all(|s| s.mark.is_some())
                 {
                     anchors.insert(k, end.clone());
                     continue;
                 }
                 if let Some((o, ref end)) = free_end[1]
-                    && middle(taken[o].contact) == x
+                    && middle(&taken[o]) == x
                     && stops[mark_idx + 1..stops.len() - 1]
                         .iter()
                         .all(|s| s.mark.is_some())
@@ -2308,6 +2411,15 @@ impl<'a> Expander<'a> {
                     format!("a piece of {words}"),
                 ),
             };
+            let any_explicit = rightward
+                .and_then(|r| stops[r].rail)
+                .is_some_and(|k| taken[k].continues)
+                || leftward
+                    .and_then(|r| stops[r].rail)
+                    .is_some_and(|k| taken[k].continues)
+                || a.rail.is_some_and(|k| taken[k].continues)
+                || b.rail.is_some_and(|k| taken[k].continues);
+            let seg_continues = continued && !any_explicit;
             let piece = format!("{name}/{}-{}", keys.0, keys.1);
             if !self.claim(&piece, run.range) {
                 continue;
@@ -2318,10 +2430,13 @@ impl<'a> Expander<'a> {
                 start,
                 end,
                 direction,
-                continued,
+                seg_continues,
                 run.range,
                 what,
             );
+            if continued {
+                self.continued_segments.insert(piece.clone());
+            }
             // A strap's own width sizes its piece, but one that continues
             // a cell's rail pin, which is as wide as the rail is across.
             if let Some(width) = run.width {
@@ -2338,8 +2453,12 @@ impl<'a> Expander<'a> {
             }
             let across = match rightward.or(leftward) {
                 Some(r) if continued => stops[r].rail.map_or(0, |k| {
-                    let w = window(taken[k].contact);
-                    w.y1 - w.y0
+                    if let Some((strip, _)) = super::checked_continuable_strip(taken[k].contact) {
+                        strip.y1 - strip.y0
+                    } else {
+                        let w = window(taken[k].contact);
+                        w.y1 - w.y0
+                    }
                 }),
                 _ => 0,
             };
@@ -2358,10 +2477,26 @@ impl<'a> Expander<'a> {
                 end: end.clone(),
                 direction: EnumValue::from(direction),
                 width: across,
-                continues: continued,
+                continues: seg_continues,
                 ..Default::default()
             });
             pieces.push((piece, left_node.clone(), right_node.clone()));
+        }
+        for (at, stop) in stops.iter().enumerate() {
+            if let Some(k) = stop.rail
+                && taken[k].continues
+                && !ends.contains_key(&(at, Edge::Left))
+                && !ends.contains_key(&(at, Edge::Right))
+            {
+                self.fail(
+                    taken[k].range,
+                    format!(
+                        "{} requests `continues = True` on {}, but {words} emits no outward \
+                         segment from it: add another stop or an edge in `to`",
+                        taken[k].set, taken[k].contact.name
+                    ),
+                );
+            }
         }
         // The run may stand past a free end that holds a pair's vias.
         for segment in self.graph.segments.iter_mut().rev().take(pieces.len()) {
@@ -2586,7 +2721,7 @@ impl<'a> Expander<'a> {
                 escape,
                 wire: wire_layer.clone(),
                 track,
-                offset: middle(taken[upper].contact) - middle(taken[lower].contact),
+                offset: middle(&taken[upper]) - middle(&taken[lower]),
                 allowed: if feet {
                     self.feet_allowed(&taken[upper], &taken[lower])
                 } else {
@@ -2756,7 +2891,7 @@ impl<'a> Expander<'a> {
         );
         // A name that another thing has is refused at both places, and the
         // pieces from it would name no node: refused with them.
-        self.rail_pin(&pin, &t.contact.name, t.range, what);
+        self.rail_pin_with_continues(&pin, &t.contact.name, t.continues, t.range, what);
         ends.insert((at, edge), pin.clone());
         (pin, key)
     }
@@ -2777,13 +2912,32 @@ impl<'a> Expander<'a> {
         }
         self.flush_stations
             .insert(station.to_string(), t.contact.name.clone());
+        let checked_offer = super::checked_continuable_strip(t.contact);
+        let (upright, checked_strip) = if t.contact.checked_site {
+            if t.continues {
+                match checked_offer {
+                    Some((strip, true)) => (true, Some(strip)),
+                    _ => (false, None),
+                }
+            } else {
+                (false, None)
+            }
+        } else {
+            (
+                t.contact.kind.as_known() == Some(Kind::RAIL) && t.contact.upright,
+                None,
+            )
+        };
         self.flush.push(Flush {
             column,
             station: station.to_string(),
             contact: t.contact.name.clone(),
-            window: window(t.contact),
+            window: super::taken_window(t),
             set: t.set.clone(),
-            upright: t.contact.kind.as_known() == Some(Kind::RAIL) && t.contact.upright,
+            upright,
+            explicit_continues: t.continues,
+            checked_strip,
+            range: t.range,
         });
         true
     }

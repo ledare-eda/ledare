@@ -190,3 +190,101 @@ fn a_width_sizes_a_segment_on_a_metal_from_m2_up_among_its_layers() {
     assert_eq!(stated_width(&named, "m3", &metals), Some(400));
     assert_eq!(stated_width(&named, "poly", &metals), None);
 }
+
+#[test]
+fn node_aliases_and_collinear_continuation_trace_normalize_via_aliases() {
+    use graph_rust_proto::ledare::routing::{Boundary, Junction, Pin, boundary};
+
+    let pin_node = |name: &str| Node {
+        kind: Some(node::Kind::Pin(Box::new(Pin {
+            name: name.into(),
+            source: name.into(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let junc_node = |name: &str, layer: &str| Node {
+        kind: Some(node::Kind::Junction(Box::new(Junction {
+            name: name.into(),
+            layer: layer.into(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let via_node = |name: &str, bottom: &str, top: &str, at: Option<&str>| Node {
+        kind: Some(node::Kind::Via(Box::new(Via {
+            name: name.into(),
+            bottom: bottom.into(),
+            top: top.into(),
+            at: at.map(String::from),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let bound_node = |name: &str, layer: &str, side: boundary::Side| Node {
+        kind: Some(node::Kind::Boundary(Box::new(Boundary {
+            name: name.into(),
+            layer: layer.into(),
+            side: EnumValue::from(side),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+
+    let nodes = vec![
+        pin_node("rail_l"),
+        junc_node("j", "m1"),
+        via_node("lift", "m1", "m2", Some("j")),
+        pin_node("other_m2"),
+        via_node("v_pass", "m1", "m2", Some("other_m2")),
+        pin_node("ord_m1"),
+        via_node("v_stop", "m1", "m2", Some("ord_m1")),
+        bound_node("west", "m1", boundary::Side::LEFT),
+    ];
+    let aliases = node_aliases(&nodes);
+    assert_eq!(alias_of(&aliases, "lift"), "j");
+    assert_eq!(alias_of(&aliases, "v_pass"), "other_m2");
+    assert_eq!(alias_of(&aliases, "v_stop"), "ord_m1");
+
+    let by_name: HashMap<&str, &Node> = nodes
+        .iter()
+        .filter_map(|n| node_name(n).map(|name| (name, n)))
+        .collect();
+    let pin_layers: HashMap<&str, &str> = [("rail_l", "m1"), ("other_m2", "m2"), ("ord_m1", "m1")]
+        .into_iter()
+        .collect();
+
+    // Trace from rail_l -> j (via lift alias) -> v_pass (m2 pin, passes through)
+    // -> v_stop (m1 pin alias, stops before after_stop), tested in both forward
+    // and reversed segment orientations.
+    for reversed_tail in [false, true] {
+        let tail = if reversed_tail {
+            segment("tail", "m1", "v_pass", "lift", Direction::RIGHT)
+        } else {
+            segment("tail", "m1", "lift", "v_pass", Direction::LEFT)
+        };
+        let segments = vec![
+            segment("head", "m1", "rail_l", "j", Direction::LEFT),
+            tail,
+            segment("mid", "m1", "v_pass", "v_stop", Direction::LEFT),
+            segment("after_stop", "m1", "v_stop", "west", Direction::LEFT),
+        ];
+        assert_eq!(
+            depart_from(&segments[1], "j", |n| alias_of(&aliases, n)),
+            Some((Direction::LEFT, "v_pass"))
+        );
+        let trace = trace_collinear_continuation(
+            &segments,
+            &segments[0],
+            Direction::LEFT,
+            "rail_l",
+            "m1",
+            |n| by_name.get(n).copied(),
+            |n| alias_of(&aliases, n),
+            |n| pin_layers.get(n).copied() == Some("m1"),
+        )
+        .expect("trace across via aliases");
+        assert_eq!(trace.segments, vec!["head", "tail", "mid"]);
+        assert_eq!(trace.stopped_at_pin.as_deref(), Some("ord_m1"));
+    }
+}

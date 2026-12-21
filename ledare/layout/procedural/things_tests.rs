@@ -168,6 +168,7 @@ fn reach_routing(side: Way, way: Way) -> Routing {
                 site_key: String::new(),
                 optional_site: false,
                 site_region: None,
+                continues: false,
             }),
         )
     };

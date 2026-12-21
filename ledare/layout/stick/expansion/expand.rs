@@ -129,6 +129,7 @@ use graph_rust_proto::ledare::routing::{
     Export, Graph, Node, Pin, Segment, Via, node, pin, segment,
 };
 use lowering_rust_proto::ledare::lowering::BoundLine;
+use physical_interface_rust_proto::ledare::Axis;
 use placed_rust_proto::ledare::rows::{Contact, Row, Rows, contact::Kind, object::Role};
 use stick_frontend::variant::{
     AlignedRails, ColumnsEntry, ContactSet, Contacts, Def, Edge, Half, Id, Item, Join, Landing, Of,
@@ -324,6 +325,7 @@ fn expand_pass(
         flush: Vec::new(),
         flush_stations: BTreeMap::new(),
         rail_ends: BTreeMap::new(),
+        continued_segments: BTreeSet::new(),
         columns_made: BTreeMap::new(),
         wires_made: BTreeMap::new(),
         rails_made: BTreeMap::new(),
@@ -531,6 +533,134 @@ struct Taken<'a> {
     of: Of,
     net: String,
     gate: bool,
+    /// True when the join explicitly requested `continues = True`.
+    continues: bool,
+}
+
+/// Human-readable target description of `contact` for duplicate/conflict diagnostics.
+pub(super) fn contact_target(contact: &Contact) -> String {
+    if !contact.device.is_empty() && !contact.terminal.is_empty() {
+        if contact.site_key.is_empty() {
+            format!("`{}.{}`", contact.device, contact.terminal)
+        } else {
+            format!(
+                "`site(\"{}.{}\", {:?})`",
+                contact.device, contact.terminal, contact.site_key
+            )
+        }
+    } else {
+        format!("contact `{}`", contact.name)
+    }
+}
+
+/// Resolution when two joins on the same wire or strap select the same contact.
+pub(super) enum DuplicateContact {
+    /// Opposite halves share the contact with matching `continues` intent:
+    /// deduplicate onto the earlier join.
+    DeduplicateAxis,
+    /// One join requests `continues = True` and the other does not on the same
+    /// contact: reject regardless of join order.
+    ConflictingContinues { span: Span, message: String },
+    /// Overlapping filtered or checked-site selections: reject.
+    Overlapping { span: Span, message: String },
+    /// Unfiltered legacy duplicate across non-opposite-half joins: keep both.
+    KeepSeparate,
+}
+
+/// Classifies a repeated contact selection between an earlier join and `current`
+/// on `owner` (wire or strap description), checking `continues` consistency
+/// before deduplicating shared axis contacts.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn classify_duplicate_contact(
+    owner: &str,
+    contact: &Contact,
+    earlier_range: Span,
+    earlier_set: &str,
+    earlier_filtered: bool,
+    earlier_checked: bool,
+    earlier_continues: bool,
+    current_range: Span,
+    current_set: &str,
+    current_filtered: bool,
+    current_continues: bool,
+    opposite_halves: bool,
+) -> DuplicateContact {
+    let target = contact_target(contact);
+    if opposite_halves {
+        if earlier_continues != current_continues {
+            let (with_range, with_set, without_set) = if current_continues {
+                (current_range, current_set, earlier_set)
+            } else {
+                (earlier_range, earlier_set, current_set)
+            };
+            return DuplicateContact::ConflictingContinues {
+                span: with_range,
+                message: format!(
+                    "conflicting `continues` on {owner}: {with_set} requests `continues = True` \
+                     on {target}, while {without_set} selects the same contact without \
+                     `continues = True`"
+                ),
+            };
+        }
+        return DuplicateContact::DeduplicateAxis;
+    }
+    if current_filtered || earlier_filtered || contact.checked_site || earlier_checked {
+        return DuplicateContact::Overlapping {
+            span: current_range,
+            message: format!(
+                "overlapping selections on {owner}: {target} is selected by both {earlier_set} \
+                 and {current_set}"
+            ),
+        };
+    }
+    if earlier_continues != current_continues {
+        let (with_range, with_set, without_set) = if current_continues {
+            (current_range, current_set, earlier_set)
+        } else {
+            (earlier_range, earlier_set, current_set)
+        };
+        return DuplicateContact::ConflictingContinues {
+            span: with_range,
+            message: format!(
+                "conflicting `continues` on {owner}: {with_set} requests `continues = True` on \
+                 {target}, while {without_set} selects the same contact without `continues = True`"
+            ),
+        };
+    }
+    DuplicateContact::KeepSeparate
+}
+
+/// Returns `(strip_rect, upright)` when `contact` is a checked child site
+/// offering at least one continuable end on its designated strip.
+pub(super) fn checked_continuable_strip(
+    contact: &Contact,
+) -> Option<(cell_rust_proto::ledare::Rect, bool)> {
+    if !contact.checked_site || !contact.site_mating_ends.iter().any(|e| e.continuable) {
+        return None;
+    }
+    let rect = contact.site_designated_rect.as_option()?;
+    if rect.x0 >= rect.x1 || rect.y0 >= rect.y1 {
+        return None;
+    }
+    let upright = match contact.site_designated_orientation.as_known() {
+        Some(Axis::AXIS_VERTICAL) => true,
+        Some(Axis::AXIS_HORIZONTAL) => false,
+        _ => return None,
+    };
+    Some((rect.clone(), upright))
+}
+
+/// Returns the geometric window of `taken`: for an explicit `continues = True`
+/// request on a checked `continuable` site, this is the offered designated
+/// strip rather than the whole site bounding box (so an orthogonal branch
+/// extending out of the site does not affect facing, ordering, or pairing).
+fn taken_window(taken: &Taken) -> cell_rust_proto::ledare::Rect {
+    if taken.continues
+        && let Some((strip, _)) = checked_continuable_strip(taken.contact)
+    {
+        return strip;
+    }
+    crate::contacts::window(taken.contact)
 }
 
 pub(crate) struct Expander<'a> {
@@ -627,6 +757,9 @@ pub(crate) struct Expander<'a> {
     /// words: a station there is renamed to one of them, which stands at
     /// the rail's end, not where the column's join is (upright.rs).
     rail_ends: BTreeMap<String, String>,
+    /// Segment names emitted as rail or checked-strip continuations (whether
+    /// via legacy `Segment.continues` or `Pin.continues`).
+    continued_segments: BTreeSet<String>,
     /// What each column made, which its orders name.
     columns_made: BTreeMap<Id, ColumnMade>,
     /// What each wire's run made, which its orders name.
@@ -1210,6 +1343,7 @@ impl<'a> Expander<'a> {
         gate: bool,
         parts: &[Part],
         pins: Option<&PinFilter>,
+        continues: bool,
         range: Span,
         (item, part): (usize, usize),
         by: &str,
@@ -1268,11 +1402,12 @@ impl<'a> Expander<'a> {
             self.fail(range, refused);
             return Vec::new();
         }
-        // Explicitly refuse routing contacts to any checked child site whose
-        // region is nonrectangular (nonrectangular routing solver support is
-        // deferred; exporting/unioning nonrectangular sites remains allowed).
+        // Explicitly refuse ordinary routing contacts to any checked child site
+        // whose region is nonrectangular; allow explicit `continues = True`
+        // when the site carries a checked continuable designated strip.
         for contact in &contacts {
             if contact.checked_site
+                && !(continues && checked_continuable_strip(contact).is_some())
                 && let Some(reg) = contact.site_region.as_option()
                 && !physical_interface::Region::from_proto_normalized(reg)
                     .map(|r| r.is_rectangle())
@@ -1338,6 +1473,7 @@ impl<'a> Expander<'a> {
                 of: *of,
                 net: net.to_string(),
                 gate,
+                continues,
             })
             .collect()
     }
@@ -1637,9 +1773,21 @@ impl<'a> Expander<'a> {
         true
     }
 
-    /// A pin named `name` on the rows' `source`, a rail, whose native area
-    /// is off, as `Design.pin`'s default.
+    /// A pin named `name` on the rows' `source`, a rail or continuable strip,
+    /// whose native area is off, as `Design.pin`'s default.
     fn rail_pin(&mut self, name: &str, source: &str, range: Span, what: String) -> bool {
+        self.rail_pin_with_continues(name, source, false, range, what)
+    }
+
+    /// A pin named `name` on `source` with `Pin.continues = continues`.
+    pub(super) fn rail_pin_with_continues(
+        &mut self,
+        name: &str,
+        source: &str,
+        continues: bool,
+        range: Span,
+        what: String,
+    ) -> bool {
         if !self.claim(name, range) {
             return false;
         }
@@ -1647,10 +1795,22 @@ impl<'a> Expander<'a> {
             name: name.to_string(),
             source: source.to_string(),
             native_area: EnumValue::from(pin::NativeArea::OFF),
+            continues,
             ..Default::default()
         }));
         self.node(kind, name, range, what);
         true
+    }
+
+    /// Marks an existing `Pin` node `name` as requesting a continuation.
+    pub(super) fn mark_pin_continues(&mut self, name: &str) {
+        for n in &mut self.graph.nodes {
+            if let Some(node::Kind::Pin(p)) = &mut n.kind
+                && p.name == name
+            {
+                p.continues = true;
+            }
+        }
     }
 
     fn via(&mut self, name: &str, bottom: &str, top: &str, at: Option<&str>) -> node::Kind {
@@ -1699,6 +1859,29 @@ impl<'a> Expander<'a> {
             parts,
             ..Default::default()
         });
+    }
+
+    /// Exports a contiguous straight chain of segments as one combined
+    /// `Export.parts` pin when none of them continues a rail or checked
+    /// `continuable` strip, and as individual segment pins otherwise (since
+    /// lowering reserves `Export.parts` over continued segments for a rail pin
+    /// plus its own extensions).
+    fn export_straight_pieces(&mut self, net: &str, pieces: &[String]) {
+        let continuing = pieces.iter().any(|n| {
+            self.continued_segments.contains(n)
+                || self
+                    .graph
+                    .segments
+                    .iter()
+                    .any(|s| s.name == *n && s.continues)
+        });
+        if pieces.len() > 1 && !continuing {
+            self.export_parts(net, &pieces[0], pieces[1..].to_vec());
+        } else {
+            for p in pieces {
+                self.export(net, p, false);
+            }
+        }
     }
 }
 

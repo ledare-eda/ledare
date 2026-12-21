@@ -56,13 +56,17 @@ use crate::contacts::{layer_of, window};
 /// name, and the line or the column where it joins.
 type Link = (String, String, Option<Id>);
 
+/// Whether two rectangles overlap across x.
+fn windows_face(v: cell_rust_proto::ledare::Rect, w: cell_rust_proto::ledare::Rect) -> bool {
+    v.x0 < w.x1 && w.x0 < v.x1
+}
+
 /// Whether two contacts' windows overlap across x.
 fn facing(
     a: &placed_rust_proto::ledare::rows::Contact,
     b: &placed_rust_proto::ledare::rows::Contact,
 ) -> bool {
-    let (v, w) = (window(a), window(b));
-    v.x0 < w.x1 && w.x0 < v.x1
+    windows_face(window(a), window(b))
 }
 
 impl<'a> Expander<'a> {
@@ -89,6 +93,7 @@ impl<'a> Expander<'a> {
                             gate: false,
                             parts: c.parts.clone(),
                             pins: c.pins.clone(),
+                            continues: c.continues,
                             range: c.range,
                         },
                         Join::Gate(g) => Part::Set {
@@ -97,6 +102,7 @@ impl<'a> Expander<'a> {
                             gate: true,
                             parts: g.parts.clone(),
                             pins: None,
+                            continues: false,
                             range: g.range,
                         },
                         Join::Via(via) => Part::Column(*via),
@@ -194,17 +200,10 @@ impl<'a> Expander<'a> {
                         // parts the lowering holds to a pin of the rail,
                         // which a pin between two columns beyond the rail
                         // doesn't take: each is a pin of its own, as before.
-                        let continuing = names.iter().any(|n| {
-                            self.graph
-                                .segments
-                                .iter()
-                                .any(|s| s.name == *n && s.continues)
-                        });
                         if names.len() > 1
-                            && !continuing
                             && made.runs.iter().any(|r| (i..j).all(|k| r.contains(&k)))
                         {
-                            self.export_parts(net, &names[0], names[1..].to_vec());
+                            self.export_straight_pieces(net, &names);
                             return;
                         }
                         names
@@ -359,8 +358,18 @@ impl<'a> Expander<'a> {
                         (Some((_, r, rs)), Some((_, b, bs))) => (r, rs) > (b, bs),
                         _ => true,
                     };
-                    let found =
-                        self.take(None, &of, net, gate, &[], None, range, (0, 0), "the rail");
+                    let found = self.take(
+                        None,
+                        &of,
+                        net,
+                        gate,
+                        &[],
+                        None,
+                        false,
+                        range,
+                        (0, 0),
+                        "the rail",
+                    );
                     for t in &found {
                         self.pin(t);
                         let contact = &t.contact.name;
@@ -686,6 +695,7 @@ impl<'a> Expander<'a> {
                                         gate: false,
                                         parts: Vec::new(),
                                         pins: c.pins.clone(),
+                                        continues: c.continues,
                                         range: c.range,
                                     },
                                     StrapJoin::Gate(g) => Part::Set {
@@ -694,6 +704,7 @@ impl<'a> Expander<'a> {
                                         gate: true,
                                         parts: Vec::new(),
                                         pins: None,
+                                        continues: false,
                                         range: g.range,
                                     },
                                     StrapJoin::Via(via) => Part::Column(*via),
@@ -789,15 +800,34 @@ impl<'a> Expander<'a> {
         let [join] = strap.joins.iter().flat_map(Item::joins).collect::<Vec<_>>()[..] else {
             return None;
         };
-        let (of, net, gate, pins, range) = match join {
-            StrapJoin::Contacts(c) => (c.of, &c.net, false, c.pins.as_ref(), c.range),
-            StrapJoin::Gate(g) => (g.of, &g.net, true, None, g.range),
+        let (of, net, gate, pins, continues, range) = match join {
+            StrapJoin::Contacts(c) => (c.of, &c.net, false, c.pins.as_ref(), c.continues, c.range),
+            StrapJoin::Gate(g) => (g.of, &g.net, true, None, false, g.range),
             _ => return None,
         };
-        let taken = self.take(None, &of, net, gate, &[], pins, range, (0, 0), "the strap");
+        let taken = self.take(
+            None,
+            &of,
+            net,
+            gate,
+            &[],
+            pins,
+            continues,
+            range,
+            (0, 0),
+            "the strap",
+        );
         let [t] = &taken[..] else {
             return None;
         };
+        if continues {
+            self.fail(
+                range,
+                "`continues = True` cannot be used on a lone-terminal strap with no outward \
+                 extension",
+            );
+            return Some(None);
+        }
         let refusal = match &self.variant.thing(of.band).def {
             Def::Cells(_) => Some(format!(
                 "{} are a child's pin, which a strap on it alone draws nothing of the block's own \
@@ -870,50 +900,71 @@ impl<'a> Expander<'a> {
     fn strap_sets(&mut self, strap: &Strap) -> Vec<(Id, Vec<Taken<'a>>)> {
         let mut bands: Vec<(Id, Vec<Taken<'a>>)> = Vec::new();
         let mut keys: BTreeMap<(Of, &str, bool), Span> = BTreeMap::new();
-        let mut seen: BTreeMap<String, (Span, String, Of, bool, bool)> = BTreeMap::new();
+        let mut seen: BTreeMap<String, (Span, String, Of, bool, bool, bool)> = BTreeMap::new();
         let strap_name = self.strap_name(strap);
+        let owner = format!("strap {strap_name}");
         for join in strap.joins.iter().flat_map(Item::joins) {
-            let (of, net, gate, pins, range) = match join {
-                StrapJoin::Contacts(c) => (c.of, c.net.as_str(), false, c.pins.as_ref(), c.range),
-                StrapJoin::Gate(g) => (g.of, g.net.as_str(), true, None, g.range),
+            let (of, net, gate, pins, continues, range) = match join {
+                StrapJoin::Contacts(c) => (
+                    c.of,
+                    c.net.as_str(),
+                    false,
+                    c.pins.as_ref(),
+                    c.continues,
+                    c.range,
+                ),
+                StrapJoin::Gate(g) => (g.of, g.net.as_str(), true, None, false, g.range),
                 _ => continue,
             };
             let key = *keys.entry((of, net, gate)).or_insert(range);
-            let found = self.take(None, &of, net, gate, &[], pins, range, (0, 0), "the strap");
+            let found = self.take(
+                None,
+                &of,
+                net,
+                gate,
+                &[],
+                pins,
+                continues,
+                range,
+                (0, 0),
+                "the strap",
+            );
             let mut kept = Vec::new();
             for t in found {
-                if let Some((_prev_range, prev_set, prev_of, prev_filtered, prev_checked)) =
-                    seen.get(&t.contact.name)
+                if let Some((
+                    prev_range,
+                    prev_set,
+                    prev_of,
+                    prev_filtered,
+                    prev_checked,
+                    prev_continues,
+                )) = seen.get(&t.contact.name)
                 {
                     let opposite_halves = prev_of.band == t.of.band
                         && prev_of.half.is_some()
                         && t.of.half.is_some()
                         && prev_of.half != t.of.half;
-                    let check_overlap =
-                        t.filtered || *prev_filtered || t.contact.checked_site || *prev_checked;
-                    if !opposite_halves && check_overlap {
-                        let target =
-                            if !t.contact.device.is_empty() && !t.contact.terminal.is_empty() {
-                                if t.contact.site_key.is_empty() {
-                                    format!("`{}.{}`", t.contact.device, t.contact.terminal)
-                                } else {
-                                    format!(
-                                        "`site(\"{}.{}\", {:?})`",
-                                        t.contact.device, t.contact.terminal, t.contact.site_key
-                                    )
-                                }
-                            } else {
-                                format!("contact `{}`", t.contact.name)
-                            };
-                        self.fail(
-                            t.range,
-                            format!(
-                                "overlapping selections on strap {strap_name}: {target} is \
-                                 selected by both {prev_set} and {}",
-                                t.set
-                            ),
-                        );
-                        continue;
+                    match super::classify_duplicate_contact(
+                        &owner,
+                        t.contact,
+                        *prev_range,
+                        prev_set,
+                        *prev_filtered,
+                        *prev_checked,
+                        *prev_continues,
+                        t.range,
+                        &t.set,
+                        t.filtered,
+                        t.continues,
+                        opposite_halves,
+                    ) {
+                        super::DuplicateContact::ConflictingContinues { span, message }
+                        | super::DuplicateContact::Overlapping { span, message } => {
+                            self.fail(span, message);
+                            continue;
+                        }
+                        super::DuplicateContact::DeduplicateAxis
+                        | super::DuplicateContact::KeepSeparate => {}
                     }
                 } else {
                     seen.insert(
@@ -924,6 +975,7 @@ impl<'a> Expander<'a> {
                             t.of,
                             t.filtered,
                             t.contact.checked_site,
+                            t.continues,
                         ),
                     );
                 }
@@ -1002,7 +1054,9 @@ impl<'a> Expander<'a> {
             } else {
                 for (l, low) in lower.iter().enumerate() {
                     let faced: Vec<usize> = (0..upper.len())
-                        .filter(|&u| facing(upper[u].contact, low.contact))
+                        .filter(|&u| {
+                            windows_face(super::taken_window(&upper[u]), super::taken_window(low))
+                        })
                         .collect();
                     match faced[..] {
                         [u] => pairs.push((u, l)),
@@ -1038,12 +1092,57 @@ impl<'a> Expander<'a> {
             }
             for (u, l) in pairs {
                 let (high, low) = (&upper[u], &lower[l]);
+                let strap_end_side = |this: &mut Self, taken: &Taken, end_suffix: &str| {
+                    if taken.continues {
+                        let own = layer_of(taken.contact);
+                        if own != strap.layer {
+                            this.fail(
+                                taken.range,
+                                format!(
+                                    "`continues = True` on {} requires the strap to be on {own}, \
+                                     not {}",
+                                    taken.set, strap.layer
+                                ),
+                            );
+                            return None;
+                        }
+                        let pin_name = format!("{name}/{}.{end_suffix}", taken.contact.name);
+                        let what = format!(
+                            "the pin at the {end_suffix} of one of {}, which the strap {name} \
+                             continues",
+                            taken.set
+                        );
+                        if !this.rail_pin_with_continues(
+                            &pin_name,
+                            &taken.contact.name,
+                            true,
+                            taken.range,
+                            what,
+                        ) {
+                            return None;
+                        }
+                        Some(pin_name)
+                    } else {
+                        this.strap_end(name, &strap.layer, taken)
+                    }
+                };
                 let (Some(top), Some(bottom)) = (
-                    self.strap_end(name, &strap.layer, high),
-                    self.strap_end(name, &strap.layer, low),
+                    strap_end_side(self, high, "bottom_end"),
+                    strap_end_side(self, low, "top_end"),
                 ) else {
                     continue;
                 };
+                if (high.continues || low.continues)
+                    && let Some(width) = strap.width
+                {
+                    self.fail(
+                        strap.range,
+                        format!(
+                            "the strap {name} is {width} nm wide by its own width, but continues \
+                             an offered strip: leave the width out"
+                        ),
+                    );
+                }
                 // Each landing is a point of its row's own, as a strap
                 // beside things takes it: its via, or none where the strap
                 // stands on the contact's own metal, with the contact's
@@ -1085,7 +1184,9 @@ impl<'a> Expander<'a> {
                         low.set, high.set
                     ),
                 );
-                if let Some(width) = strap.width {
+                if high.continues || low.continues {
+                    self.continued_segments.insert(piece.clone());
+                } else if let Some(width) = strap.width {
                     self.size_last(width);
                 }
                 made.push((piece, low.contact.name.clone(), high.contact.name.clone()));

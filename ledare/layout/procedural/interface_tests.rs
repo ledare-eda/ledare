@@ -200,6 +200,11 @@ fn checked_dac_inputs_with_key(
                         y0: yint.y0,
                         x1: slab0.x1,
                         y1: yint.y1,
+                        mating_ends: vec![physical_interface_rust_proto::ledare::MatingEnd {
+                            side: EnumValue::from(circuit_rust_proto::ledare::port::Edge::TOP),
+                            continuable: true,
+                            ..Default::default()
+                        }],
                         ..Default::default()
                     })
                 } else {
@@ -2712,4 +2717,268 @@ def layout():
         .expect("authored_interface");
     assert_eq!(iface.ports[0].sites[0].key, "in");
     assert_eq!(iface.ports[0].sites[1].key, "aux");
+}
+
+#[test]
+fn procedural_continuable_and_terminal_continues_semantics_and_diagnostics() {
+    let dac_rows = "comp = cells(\"comparator\", \"XC\")\n\
+        arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+        rvss = rail(\"vss\", \"vss\")\n\
+        placed = place_rows([comp, arrays, rvss], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+        xc = placed.instance(\"XC\")\n";
+
+    // `statement(continuable(...))` is refused cleanly.
+    let bad_stmt = program(&format!(
+        "{dac_rows}\
+         statement(continuable(\"vdd\"))\n"
+    ));
+    let err = err_text(&bad_stmt, &checked_dac_inputs(&bad_stmt, false));
+    assert!(
+        err.contains("`statement` accepts only `line_at(...)`"),
+        "{err}"
+    );
+
+    // `continuable(..., along = union(...))` is refused cleanly.
+    let bad_union = program(&format!(
+        "{dac_rows}\
+         b1 = boundary(\"b1\", layer = \"m2\", side = \"left\")\n\
+         b2 = boundary(\"b2\", layer = \"m2\", side = \"right\")\n\
+         s1 = segment(\"s1\", b1, b2, layer = \"m2\", direction = \"right\")\n\
+         b3 = boundary(\"b3\", layer = \"m2\", side = \"left\")\n\
+         b4 = boundary(\"b4\", layer = \"m2\", side = \"right\")\n\
+         s2 = segment(\"s2\", b3, b4, layer = \"m2\", direction = \"right\")\n\
+         return interface(\n\
+             ports = [port(\"vdd\", union(s1, s2)), port(\"vss\", rvss)],\n\
+             guarantees = [continuable(\"vdd\", along = union(s1, s2))],\n\
+         )\n"
+    ));
+    let err = err_text(&bad_union, &checked_dac_inputs(&bad_union, false));
+    assert!(err.contains("cannot be a `union(...)`"), "{err}");
+
+    // Checked DAC inputs with L-shaped continuable `vdd` site `"left"` on `XC` plus
+    // tap rail `rvss` extended via `terminal(..., source = "vss.rail", continues = True)`:
+    // - `terminal(..., source = s_left, continues = True)` succeeds on the L site
+    // - `terminal(..., source = "vss.rail", continues = True)` collects `extra_segments` on `rvss`
+    // - `terminal(..., source = s_left, continues = False)` still refuses the non-rectangular L site
+    let cont_l_src = program(&format!(
+        "{dac_rows}\
+         s_left = xc.port(\"vdd\").site(\"left\")\n\
+         t_top = terminal(\"vdd_top\", source = s_left, continues = True)\n\
+         north = boundary(\"north\", layer = \"m1\", side = \"top\")\n\
+         ext = segment(\"ext\", t_top, north, layer = \"m1\", direction = \"up\")\n\
+         t_vss = terminal(\"vss_r\", source = \"vss.rail\", continues = True)\n\
+         east = boundary(\"east\", layer = \"m1\", side = \"right\")\n\
+         vss_ext = segment(\"vss_ext\", t_vss, east, layer = \"m1\", direction = \"right\")\n\
+         return interface(\n\
+             ports = [\n\
+                 port(\"vdd\", union(s_left, ext)),\n\
+                 port(\"vss\", rvss),\n\
+             ],\n\
+             guarantees = [\n\
+                 continuable(\"vdd\", along = s_left, to = \"top\"),\n\
+                 continuable(\"vss\", to = \"right\"),\n\
+             ],\n\
+         )\n"
+    ));
+    let out = run(&checked_dac_inputs_with_options(&cont_l_src, true, true)).unwrap_or_else(|e| {
+        panic!("terminal(..., continues = True) on L site & tap rail must succeed: {e:?}")
+    });
+    let graph = out.expanded.graph.as_option().expect("graph");
+    assert!(
+        graph.nodes.iter().any(|n| matches!(
+            &n.kind,
+            Some(graph_rust_proto::ledare::routing::node::Kind::Pin(p))
+                if p.name == "vdd_top" && p.continues
+        )),
+        "expected Pin `vdd_top` with continues = true"
+    );
+    assert!(
+        graph.nodes.iter().any(|n| matches!(
+            &n.kind,
+            Some(graph_rust_proto::ledare::routing::node::Kind::Pin(p))
+                if p.name == "vss_r" && p.continues
+        )),
+        "expected Pin `vss_r` with continues = true"
+    );
+    let authored = out
+        .expanded
+        .authored_interface
+        .as_option()
+        .expect("authored");
+    let vss_port = authored
+        .ports
+        .iter()
+        .find(|p| p.name == "vss")
+        .expect("vss");
+    match &vss_port.sites[0].leaves[0].kind {
+        Some(authored_access_leaf::Kind::Rail(r)) => {
+            assert!(
+                r.extra_segments.iter().any(|s| s == "vss_ext"),
+                "expected tap rail `rvss` to collect continued extension `vss_ext`: {:?}",
+                r.extra_segments
+            );
+        }
+        other => panic!("expected Rail leaf for vss, got {other:?}"),
+    }
+    assert_eq!(authored.continuables.len(), 2);
+    assert_eq!(authored.continuables[0].port, "vdd");
+    assert_eq!(authored.continuables[0].to_edge, "top");
+    assert_eq!(authored.continuables[1].port, "vss");
+    assert_eq!(authored.continuables[1].to_edge, "right");
+
+    // Ordinary landing (`continues = False`) on the non-rectangular L site must still fail!
+    let ord_l_src = cont_l_src.replace(
+        "source = s_left, continues = True",
+        "source = s_left, continues = False",
+    );
+    let err = err_text(
+        &ord_l_src,
+        &checked_dac_inputs_with_options(&ord_l_src, true, true),
+    );
+    assert!(err.contains("nonrectangular"), "{err}");
+
+    // `continues = True` on a site WITHOUT a continuable offer (`XC.vss`) must fail!
+    let no_offer_src = program(&format!(
+        "{dac_rows}\
+         s_vss = xc.port(\"vss\").site()\n\
+         terminal(\"xc_vss_r\", source = s_vss, continues = True)\n"
+    ));
+    let err = err_text(
+        &no_offer_src,
+        &checked_dac_inputs_with_options(&no_offer_src, true, true),
+    );
+    assert!(
+        err.contains("does not offer a `continuable` strip"),
+        "{err}"
+    );
+
+    // Duplicate active `continuable` on the same site must fail!
+    let dup_cont_src = cont_l_src.replace(
+        "continuable(\"vdd\", along = s_left, to = \"top\"),",
+        "continuable(\"vdd\", along = s_left, to = \"top\"), continuable(\"vdd\", along = ext, to = \"bottom\"),",
+    );
+    let err = err_text(
+        &dup_cont_src,
+        &checked_dac_inputs_with_options(&dup_cont_src, true, true),
+    );
+    assert!(err.contains("duplicate active `continuable`"), "{err}");
+}
+
+#[test]
+fn tap_rail_via_aliased_continuation_tail_tracks_extra_segments_and_contributes() {
+    let src = program(
+        "comp = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         rvss = rail(\"vss\", \"vss\")\n\
+         placed = place_rows([comp, arrays, rvss], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         xc = placed.instance(\"XC\")\n\
+         t_vss = terminal(\"vss_l\", source = \"vss.rail\", continues = True)\n\
+         j = junction(\"vss_j\", layer = \"m1\")\n\
+         lift = via(\"vss_lift\", bottom = \"m1\", top = \"m2\", at = j)\n\
+         head = segment(\"vss_head\", t_vss, j, layer = \"m1\", direction = \"left\")\n\
+         tail = segment(\"vss_tail\", lift, boundary(\"west\", layer = \"m1\", side = \"left\"), layer = \"m1\", direction = \"left\")\n\
+         return interface(\n\
+             ports = [\n\
+                 port(\"vdd\", xc.port(\"vdd\").site(\"right\")),\n\
+                 port(\"vss\", rvss),\n\
+             ],\n\
+             guarantees = [\n\
+                 continuable(\"vss\", to = \"left\", along = tail),\n\
+             ],\n\
+         )\n",
+    );
+    let out = run(&checked_dac_inputs_with_options(&src, false, false))
+        .unwrap_or_else(|e| panic!("via-aliased tap-rail continuation tail must succeed: {e:?}"));
+    let authored = out
+        .expanded
+        .authored_interface
+        .as_option()
+        .expect("authored");
+    let vss_port = authored
+        .ports
+        .iter()
+        .find(|p| p.name == "vss")
+        .expect("vss");
+    match &vss_port.sites[0].leaves[0].kind {
+        Some(authored_access_leaf::Kind::Rail(r)) => {
+            assert_eq!(
+                r.extra_segments,
+                vec!["vss_head".to_string(), "vss_tail".to_string()],
+                "rail extra_segments must include both head and via-aliased tail"
+            );
+        }
+        other => panic!("expected Rail leaf, got {other:?}"),
+    }
+    let graph = out.expanded.graph.as_option().expect("graph");
+    let vss_exp = graph
+        .exports
+        .iter()
+        .find(|e| e.net == "vss")
+        .expect("vss export");
+    let mut members = vec![vss_exp.segment.as_str()];
+    members.extend(vss_exp.parts.iter().map(String::as_str));
+    assert!(
+        members.contains(&"vss_head") && members.contains(&"vss_tail"),
+        "vss rail export members must include both vss_head and vss_tail: {members:?}"
+    );
+}
+
+#[test]
+fn procedural_run_separates_uncontinued_segment_from_continued_bridge_at_ordinary_terminal() {
+    let make_src = |extra_width: &str| {
+        program(&format!(
+            "comp = cells(\"comparator\", \"XC\")\n\
+             arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+             placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+             xc = placed.instance(\"XC\")\n\
+             s_left = xc.port(\"vdd\").site(\"left\")\n\
+             s_right = xc.port(\"vdd\").site(\"right\")\n\
+             t_cont = terminal(\"t_cont\", source = s_left, continues = True)\n\
+             t_ord = terminal(\"t_ord\", source = s_right)\n\
+             bridge = segment(\"vdd_bridge\", t_cont, t_ord, layer = \"m1\", direction = \"up\")\n\
+             tail = segment(\"vdd_up\", t_ord, boundary(\"north\", layer = \"m1\", side = \"top\"), layer = \"m1\", direction = \"up\"{extra_width})\n\
+             return interface(\n\
+                 ports = [\n\
+                     port(\"vdd\", union(s_left, s_right, tail, run(bridge))),\n\
+                     port(\"vss\", xc.port(\"vss\").site()),\n\
+                 ],\n\
+             )\n"
+        ))
+    };
+
+    // Without redundant `min_width` on `bridge`, continuation width propagation
+    // separates `bridge` (strip width 60 nm) from uncontinued `tail` (width 0),
+    // so `union(..., tail, run(bridge))` does NOT falsely report a duplicate.
+    let ok_src = make_src("");
+    let out = run(&checked_dac_inputs_with_options(&ok_src, true, true)).unwrap_or_else(|e| {
+        panic!(
+            "uncontinued segment and continued run meeting at ordinary terminal must succeed: {e:?}"
+        )
+    });
+    let graph = out.expanded.graph.as_option().expect("graph");
+    assert!(
+        graph
+            .exports
+            .iter()
+            .any(|e| e.net == "vdd" && e.segment == "vdd_up" && !e.run)
+            && graph
+                .exports
+                .iter()
+                .any(|e| e.net == "vdd" && e.segment == "vdd_bridge" && e.run),
+        "expected distinct exports for vdd_up and run(vdd_bridge): {:?}",
+        graph.exports
+    );
+
+    // When `tail` explicitly matches the continued strip's 60 nm width, both
+    // segments genuinely belong to one straight run, so duplicate detection
+    // still rejects `union(..., tail, run(bridge))`.
+    let dup_src = make_src(", min_width = 60");
+    let err = err_text(
+        &dup_src,
+        &checked_dac_inputs_with_options(&dup_src, true, true),
+    );
+    assert!(
+        err.contains("overlaps earlier") || err.contains("more than once"),
+        "same-width segments in one run must still reject overlap:\n{err}"
+    );
 }

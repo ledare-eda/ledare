@@ -273,6 +273,22 @@ fn main() -> ExitCode {
         }
         return failed(&arguments, Stage::FINISH, failure);
     }
+    // Verify every drawn continuation (`Pin.continues = true`) against its
+    // offered strip before emitting outputs, even without an explicit parent
+    // `interface(...)`.
+    if let Err(words) =
+        draw_authored_interface::verify_drawn_continuations(&drawing, &expanded, &lowered.drawn)
+    {
+        if arguments.get("--failure").is_some() {
+            if let Some(path) = arguments.get("--choices")
+                && let Ok(text) = chosen(&inputs, &lowered.choices, &expanded, &name)
+            {
+                let _ = std::fs::write(Path::new(path), text.as_bytes());
+            }
+            drawn_for_the_record(&arguments, &inputs, &lowered.drawn);
+        }
+        return failed(&arguments, Stage::FINISH, Failure::Refused(words));
+    }
     // Check authored `interface(...)` sites, landmarks, and `line_at` positions
     // against the finished cell before emitting outputs.
     let authored_interface: Option<physical_interface_rust_proto::ledare::PhysicalInterface> =

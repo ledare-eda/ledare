@@ -573,6 +573,8 @@ fn post_draw_verifier_checks_multi_source_mirror_agreement_and_correspondences()
             matched: false,
             upright: false,
             no_cuts: Vec::new(),
+            checked_site: false,
+            continuable: None,
         }),
         contacts: Vec::new(),
         clearance: 0,

@@ -4297,6 +4297,7 @@ mod mirrored_cases {
                 site_designated_rect: None,
                 site_designated_orientation:
                     physical_interface_rust_proto::ledare::Axis::AXIS_UNSPECIFIED,
+                site_mating_ends: Vec::new(),
                 site_origins: Vec::new(),
                 checked_site: false,
             };

@@ -10,10 +10,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use buffa::{EnumValue, MessageField};
 use expansion_rust_proto::ledare::stick::{
     AuthoredAccessLeaf, AuthoredChildLandmark, AuthoredChildSite, AuthoredConnect,
-    AuthoredInterface, AuthoredLandmark, AuthoredLine, AuthoredLineAt, AuthoredLineMidpoint,
-    AuthoredLineSource, AuthoredPort, AuthoredRail, AuthoredSegments, AuthoredSite,
-    AuthoredSiteKeys, AuthoredWholeForward, PassedPin, authored_access_leaf, authored_connect,
-    authored_line, authored_line_source,
+    AuthoredContinuable, AuthoredInterface, AuthoredLandmark, AuthoredLine, AuthoredLineAt,
+    AuthoredLineMidpoint, AuthoredLineSource, AuthoredPort, AuthoredRail, AuthoredSegments,
+    AuthoredSite, AuthoredSiteKeys, AuthoredWholeForward, PassedPin, authored_access_leaf,
+    authored_connect, authored_line, authored_line_source,
 };
 use graph_rust_proto::ledare::routing::{node, segment};
 use lowering_rust_proto::ledare::lowering::{
@@ -56,6 +56,10 @@ struct PortExportTracker {
     rails: BTreeMap<String, String>,
     pin_nodes: BTreeMap<String, String>,
     child_sites: BTreeMap<String, String>,
+    /// When true, expand access references without claiming uniqueness or
+    /// emitting `Graph.exports` / synthetic rail pins (used for `continuable`
+    /// `along` references).
+    suppress_exports: bool,
 }
 
 impl PortExportTracker {
@@ -65,6 +69,9 @@ impl PortExportTracker {
         desc: &str,
         segs: &[String],
     ) -> Result<(), String> {
+        if self.suppress_exports {
+            return Ok(());
+        }
         for seg in segs {
             if let Some(first) = self.segments.get(seg) {
                 return Err(format!(
@@ -82,8 +89,9 @@ impl PortExportTracker {
 
 impl<'a> Expander<'a> {
     /// Map each segment name in `self.graph` to the ordered list of segments in
-    /// its straight run, combining precomputed conductor runs and graph chaining.
-    fn authored_straight_run_members(&self, rows: &Rows) -> BTreeMap<String, Vec<String>> {
+    /// its straight run, combining precomputed conductor runs and graph chaining,
+    /// while recording every traced continuing segment in `self.continued_segments`.
+    fn authored_straight_run_members(&mut self, rows: &Rows) -> BTreeMap<String, Vec<String>> {
         let mut members: BTreeMap<String, Vec<String>> = BTreeMap::new();
         let mut add_run = |names: Vec<String>| {
             if names.is_empty() {
@@ -120,52 +128,85 @@ impl<'a> Expander<'a> {
                 add_run(pieces.iter().map(|(p, _)| p.clone()).collect());
             }
         }
-        let mut alias: BTreeMap<String, String> = BTreeMap::new();
-        let mut pin_rects: BTreeMap<String, (i64, i64)> = BTreeMap::new();
-        let mut node_nets: BTreeMap<String, String> = BTreeMap::new();
-        let mut contact_spans: BTreeMap<&str, (i64, i64, &str)> = BTreeMap::new();
-        for row in &rows.rows {
-            if let Some(rc) = row.rail.as_option()
-                && let Some(s) = rc.shape.as_option()
-                && let Some(r) = s.rect.as_option()
-            {
-                contact_spans.insert(rc.name.as_str(), (r.x1 - r.x0, r.y1 - r.y0, s.net.as_str()));
+        let alias = straight_runs::node_aliases(&self.graph.nodes);
+        let mut nodes_by_name: BTreeMap<&str, &graph_rust_proto::ledare::routing::Node> =
+            BTreeMap::new();
+        for n in &self.graph.nodes {
+            if let Some(name) = straight_runs::node_name(n) {
+                nodes_by_name.insert(name, n);
             }
-            for c in &row.contacts {
-                if let Some(s) = c.shape.as_option()
-                    && let Some(r) = s.rect.as_option()
-                {
-                    contact_spans
-                        .insert(c.name.as_str(), (r.x1 - r.x0, r.y1 - r.y0, s.net.as_str()));
+        }
+        let mut explicit_offers: BTreeMap<&str, (&str, i64, bool)> = BTreeMap::new();
+        let mut legacy_rails: BTreeMap<&str, (&str, i64, bool)> = BTreeMap::new();
+        let mut source_layer: BTreeMap<&str, &str> = BTreeMap::new();
+        let mut source_net: BTreeMap<&str, &str> = BTreeMap::new();
+        for p in &rows.pins {
+            if let Some(shape) = p.shape.as_option() {
+                source_layer.insert(p.name.as_str(), shape.layer.as_str());
+                if !shape.net.is_empty() {
+                    source_net.insert(p.name.as_str(), shape.net.as_str());
                 }
             }
         }
-        for n in &self.graph.nodes {
-            let (name, point) = match &n.kind {
-                Some(graph_rust_proto::ledare::routing::node::Kind::Via(v)) => (
-                    v.name.clone(),
-                    v.at.clone()
-                        .filter(|at| !at.is_empty())
-                        .unwrap_or_else(|| v.name.clone()),
-                ),
-                Some(graph_rust_proto::ledare::routing::node::Kind::Pin(p)) => {
-                    if let Some(&(dx, dy, net)) = contact_spans.get(p.source.as_str()) {
-                        pin_rects.insert(p.name.clone(), (dx, dy));
-                        if !net.is_empty() {
-                            node_nets.insert(p.name.clone(), net.to_string());
+        for row in &rows.rows {
+            for c in row.contacts.iter().chain(row.rail.as_option()) {
+                let Some(shape) = c.shape.as_option() else {
+                    continue;
+                };
+                source_layer.insert(c.name.as_str(), shape.layer.as_str());
+                if !shape.net.is_empty() {
+                    source_net.insert(c.name.as_str(), shape.net.as_str());
+                }
+                if c.checked_site {
+                    if c.site_mating_ends.iter().any(|e| e.continuable)
+                        && let Some(rect) = c.site_designated_rect.as_option()
+                    {
+                        let upright = match c.site_designated_orientation.as_known() {
+                            Some(Axis::AXIS_VERTICAL) => true,
+                            Some(Axis::AXIS_HORIZONTAL) => false,
+                            _ => continue,
+                        };
+                        let across = if upright {
+                            rect.x1 - rect.x0
+                        } else {
+                            rect.y1 - rect.y0
+                        };
+                        if across > 0 {
+                            explicit_offers
+                                .insert(c.name.as_str(), (shape.layer.as_str(), across, upright));
                         }
                     }
-                    (p.name.clone(), p.name.clone())
+                } else {
+                    let is_row_rail = row.rail.as_option().is_some_and(|r| r.name == c.name);
+                    if is_row_rail || c.kind.as_known() == Some(ContactKind::RAIL) {
+                        let upright = !is_row_rail && c.upright;
+                        if let Some(rect) = shape.rect.as_option() {
+                            let across = if upright {
+                                rect.x1 - rect.x0
+                            } else {
+                                rect.y1 - rect.y0
+                            };
+                            if across > 0 {
+                                let info = (shape.layer.as_str(), across, upright);
+                                explicit_offers.insert(c.name.as_str(), info);
+                                legacy_rails.insert(c.name.as_str(), info);
+                            }
+                        }
+                    }
                 }
-                Some(graph_rust_proto::ledare::routing::node::Kind::Junction(j)) => {
-                    (j.name.clone(), j.name.clone())
+            }
+        }
+        let mut pin_layers: BTreeMap<&str, &str> = BTreeMap::new();
+        let mut node_nets: BTreeMap<String, String> = BTreeMap::new();
+        for n in &self.graph.nodes {
+            if let Some(node::Kind::Pin(p)) = &n.kind {
+                if let Some(&layer) = source_layer.get(p.source.as_str()) {
+                    pin_layers.insert(p.name.as_str(), layer);
                 }
-                Some(graph_rust_proto::ledare::routing::node::Kind::Boundary(b)) => {
-                    (b.name.clone(), b.name.clone())
+                if let Some(&net) = source_net.get(p.source.as_str()) {
+                    node_nets.insert(p.name.clone(), net.to_string());
                 }
-                None => continue,
-            };
-            alias.insert(name, point);
+            }
         }
         // Propagate nets across aliased nodes and graph segments so
         // `min_width` statements size segments identically to lowering.
@@ -199,29 +240,103 @@ impl<'a> Expander<'a> {
                 }
             }
         }
-        let mut continued_width: BTreeMap<&str, i64> = BTreeMap::new();
-        let mut end_widths: BTreeMap<&str, i64> = BTreeMap::new();
+        let mut continued_width: BTreeMap<String, i64> = BTreeMap::new();
+        for n in &self.graph.nodes {
+            let Some(node::Kind::Pin(pin)) = &n.kind else {
+                continue;
+            };
+            if !pin.continues {
+                continue;
+            }
+            let Some(&(offer_layer, across, upright)) = explicit_offers.get(pin.source.as_str())
+            else {
+                continue;
+            };
+            let pin_root = straight_runs::alias_of(&alias, &pin.name);
+            let incident: Vec<(
+                &graph_rust_proto::ledare::routing::Segment,
+                segment::Direction,
+            )> = self
+                .graph
+                .segments
+                .iter()
+                .filter(|s| s.layer == offer_layer)
+                .filter_map(|s| {
+                    straight_runs::depart_from(s, pin_root, |name| {
+                        straight_runs::alias_of(&alias, name)
+                    })
+                    .map(|(dir, _)| (s, dir))
+                })
+                .collect();
+            let [(first_seg, out_dir)] = incident.as_slice() else {
+                continue;
+            };
+            let seg_upright = matches!(out_dir, segment::Direction::UP | segment::Direction::DOWN);
+            if seg_upright != upright {
+                continue;
+            }
+            if let Ok(trace) = straight_runs::trace_collinear_continuation(
+                &self.graph.segments,
+                first_seg,
+                *out_dir,
+                pin_root,
+                offer_layer,
+                |name| nodes_by_name.get(name).copied(),
+                |name| straight_runs::alias_of(&alias, name),
+                |name| pin_layers.get(name).copied() == Some(offer_layer),
+            ) {
+                for seg_name in trace.segments {
+                    continued_width.entry(seg_name).or_insert(across);
+                }
+            }
+        }
+        let mut legacy_ends: BTreeMap<&str, (segment::Direction, &str, i64)> = BTreeMap::new();
+        let mut legacy_done: BTreeSet<&str> = BTreeSet::new();
+        for s in self.graph.segments.iter().filter(|s| s.continues) {
+            let Some(node::Kind::Pin(pin)) = nodes_by_name
+                .get(s.start.as_str())
+                .and_then(|n| n.kind.as_ref())
+            else {
+                continue;
+            };
+            let Some(&(rail_layer, across, upright)) = legacy_rails.get(pin.source.as_str()) else {
+                continue;
+            };
+            let Some(dir) = s.direction.as_known() else {
+                continue;
+            };
+            let seg_upright = matches!(dir, segment::Direction::UP | segment::Direction::DOWN);
+            if s.layer != rail_layer || seg_upright != upright {
+                continue;
+            }
+            continued_width.entry(s.name.clone()).or_insert(across);
+            legacy_done.insert(s.name.as_str());
+            legacy_ends.insert(
+                straight_runs::alias_of(&alias, &s.end),
+                (dir, rail_layer, across),
+            );
+        }
         let mut changed = true;
         while changed {
             changed = false;
-            for seg in &self.graph.segments {
-                if !seg.continues || continued_width.contains_key(seg.name.as_str()) {
+            for s in self.graph.segments.iter().filter(|s| s.continues) {
+                if legacy_done.contains(s.name.as_str()) {
                     continue;
                 }
-                let horiz = matches!(
-                    seg.direction.as_known(),
-                    Some(segment::Direction::LEFT | segment::Direction::RIGHT)
-                );
-                let across = if let Some(&(dx, dy)) = pin_rects.get(seg.start.as_str()) {
-                    Some(if horiz { dy } else { dx })
-                } else {
-                    end_widths.get(seg.start.as_str()).copied()
+                let start_root = straight_runs::alias_of(&alias, &s.start);
+                let Some(&(dir, layer, across)) = legacy_ends.get(start_root) else {
+                    continue;
                 };
-                if let Some(w) = across.filter(|&w| w > 0) {
-                    continued_width.insert(seg.name.as_str(), w);
-                    end_widths.insert(seg.end.as_str(), w);
-                    changed = true;
+                if s.layer != layer || s.direction.as_known() != Some(dir) {
+                    continue;
                 }
+                continued_width.entry(s.name.clone()).or_insert(across);
+                legacy_done.insert(s.name.as_str());
+                legacy_ends.insert(
+                    straight_runs::alias_of(&alias, &s.end),
+                    (dir, layer, across),
+                );
+                changed = true;
             }
         }
         let sized_segments: Vec<graph_rust_proto::ledare::routing::Segment> = self
@@ -230,7 +345,7 @@ impl<'a> Expander<'a> {
             .iter()
             .map(|seg| {
                 let base_width = if seg.width == 0 {
-                    continued_width.get(seg.name.as_str()).copied().unwrap_or(0)
+                    continued_width.get(&seg.name).copied().unwrap_or(0)
                 } else {
                     seg.width
                 };
@@ -252,10 +367,19 @@ impl<'a> Expander<'a> {
         if let Ok(runs) =
             straight_runs::chained(&sized_segments, |name| alias.get(name).map(String::as_str))
         {
+            let mut add_if_new = |names: Vec<String>| {
+                if names.iter().all(|n| !members.contains_key(n)) {
+                    for name in &names {
+                        members.insert(name.clone(), names.clone());
+                    }
+                }
+            };
             for run in runs {
-                add_run(run.iter().map(|s| s.name.clone()).collect());
+                add_if_new(run.iter().map(|s| s.name.clone()).collect());
             }
         }
+        self.continued_segments
+            .extend(continued_width.keys().cloned());
         members
     }
 
@@ -301,6 +425,7 @@ impl<'a> Expander<'a> {
                     authored.landmarks.push(al);
                 }
             }
+            let mut seen_continuables: BTreeSet<(String, String)> = BTreeSet::new();
             for g in &iface.guarantees {
                 match &g.kind {
                     GuaranteeKind::Abut { edges } => {
@@ -324,6 +449,141 @@ impl<'a> Expander<'a> {
                         {
                             authored.line_positions.push(la);
                         }
+                    }
+                    GuaranteeKind::Continuable {
+                        port,
+                        site,
+                        along,
+                        to,
+                    } => {
+                        let Some(ap) = authored.ports.iter().find(|p| p.name == *port) else {
+                            self.fail(
+                                g.range,
+                                format!(
+                                    "`continuable` references unknown or inactive port {port:?}"
+                                ),
+                            );
+                            continue;
+                        };
+                        let resolved_site = match site {
+                            Some(req) => {
+                                if !ap.named_sites {
+                                    self.fail(
+                                        g.range,
+                                        format!(
+                                            "`continuable` on port {port:?} specifies `site = \
+                                             {req:?}`, but port {port:?} has a single unnamed \
+                                             site: omit `site`"
+                                        ),
+                                    );
+                                    continue;
+                                }
+                                if !ap.sites.iter().any(|s| s.key == *req) {
+                                    let keys: Vec<String> =
+                                        ap.sites.iter().map(|s| format!("{:?}", s.key)).collect();
+                                    self.fail(
+                                        g.range,
+                                        format!(
+                                            "`continuable` on port {port:?} references unknown \
+                                             site {req:?} (available sites: {})",
+                                            keys.join(", ")
+                                        ),
+                                    );
+                                    continue;
+                                }
+                                req.clone()
+                            }
+                            None => {
+                                if ap.sites.len() == 1 {
+                                    ap.sites[0].key.clone()
+                                } else if ap.sites.is_empty() {
+                                    self.fail(
+                                        g.range,
+                                        format!(
+                                            "`continuable` on port {port:?} has no active site \
+                                             to bind"
+                                        ),
+                                    );
+                                    continue;
+                                } else {
+                                    let keys: Vec<String> =
+                                        ap.sites.iter().map(|s| format!("{:?}", s.key)).collect();
+                                    self.fail(
+                                        g.range,
+                                        format!(
+                                            "`continuable` on multi-site port {port:?} requires \
+                                             `site = ...` (available sites: {})",
+                                            keys.join(", ")
+                                        ),
+                                    );
+                                    continue;
+                                }
+                            }
+                        };
+                        if !seen_continuables.insert((port.clone(), resolved_site.clone())) {
+                            let site_desc = if resolved_site.is_empty() {
+                                String::new()
+                            } else {
+                                format!(" site {resolved_site:?}")
+                            };
+                            self.fail(
+                                g.range,
+                                format!(
+                                    "duplicate active `continuable` guarantee on port \
+                                     {port:?}{site_desc}: one site offers at most one continuable \
+                                     conductor"
+                                ),
+                            );
+                            continue;
+                        }
+                        let to_edge = to.map_or_else(String::new, |e| e.as_str().to_string());
+                        let along_leaf = if let Some(expr) = along {
+                            let diag_before = self.diagnostics.len();
+                            let mut along_leaves: Vec<AuthoredAccessLeaf> = Vec::new();
+                            let mut noop = PortExportTracker {
+                                suppress_exports: true,
+                                ..Default::default()
+                            };
+                            self.expand_access_expr(
+                                port,
+                                expr,
+                                &run_members,
+                                &mut noop,
+                                &mut along_leaves,
+                            );
+                            if along_leaves.len() != 1 {
+                                if self.diagnostics.len() == diag_before {
+                                    self.fail(
+                                        expr.range(),
+                                        format!(
+                                            "`continuable` `along` on port {port:?} must select \
+                                             one straight conductor or placed site (got {})",
+                                            along_leaves.len()
+                                        ),
+                                    );
+                                }
+                                continue;
+                            }
+                            MessageField::some(along_leaves.remove(0))
+                        } else {
+                            MessageField::none()
+                        };
+                        let label = if resolved_site.is_empty() {
+                            format!("continuable({port:?})")
+                        } else {
+                            format!("continuable({port:?}, site = {resolved_site:?})")
+                        };
+                        authored.continuables.push(AuthoredContinuable {
+                            port: port.clone(),
+                            site_key: resolved_site,
+                            site_explicit: site.is_some(),
+                            to_edge,
+                            along: along_leaf,
+                            label,
+                            start: g.range.start,
+                            end: g.range.end,
+                            ..Default::default()
+                        });
                     }
                 }
             }
@@ -749,17 +1009,19 @@ impl<'a> Expander<'a> {
                     self.variant.name(set.of.band),
                     set.net
                 );
-                if let Some(first) = tracker.child_sites.get(&c.name) {
-                    self.fail(
-                        set.range,
-                        format!(
-                            "port {port_name:?} exports child site {label} more than once \
-                             (overlaps earlier {first})"
-                        ),
-                    );
-                    return;
+                if !tracker.suppress_exports {
+                    if let Some(first) = tracker.child_sites.get(&c.name) {
+                        self.fail(
+                            set.range,
+                            format!(
+                                "port {port_name:?} exports child site {label} more than once \
+                                 (overlaps earlier {first})"
+                            ),
+                        );
+                        return;
+                    }
+                    tracker.child_sites.insert(c.name.clone(), label.clone());
                 }
-                tracker.child_sites.insert(c.name.clone(), label.clone());
                 let row_name = self.label(self.lines.band(set.of.band));
                 out.push(AuthoredAccessLeaf {
                     label,
@@ -823,8 +1085,10 @@ impl<'a> Expander<'a> {
                     self.fail(range, msg);
                     return;
                 }
-                for rep in &run_reps {
-                    self.export(port_name, rep, true);
+                if !tracker.suppress_exports {
+                    for rep in &run_reps {
+                        self.export(port_name, rep, true);
+                    }
                 }
                 out.push(AuthoredAccessLeaf {
                     label: who,
@@ -872,8 +1136,10 @@ impl<'a> Expander<'a> {
                     self.fail(range, msg);
                     return;
                 }
-                for rep in &run_reps {
-                    self.export(port_name, rep, true);
+                if !tracker.suppress_exports {
+                    for rep in &run_reps {
+                        self.export(port_name, rep, true);
+                    }
                 }
                 out.push(AuthoredAccessLeaf {
                     label: who,
@@ -904,16 +1170,6 @@ impl<'a> Expander<'a> {
                 let beyond_pieces = rail_made.beyond_pieces.clone();
                 let ends = rail_made.ends.clone();
 
-                if let Some(first) = tracker.rails.get(&row_name) {
-                    self.fail(
-                        range,
-                        format!(
-                            "port {port_name:?} exports {who} more than once (overlaps earlier \
-                             {first})"
-                        ),
-                    );
-                    return;
-                }
                 let mut extra_segments: Vec<String> = Vec::new();
                 for edge in [Edge::Left, Edge::Right] {
                     if let Some(pieces) = beyond_pieces.get(&edge) {
@@ -922,43 +1178,55 @@ impl<'a> Expander<'a> {
                         }
                     }
                 }
-                if let Err(msg) = tracker.claim_segments(port_name, &who, &extra_segments) {
-                    self.fail(range, msg);
-                    return;
-                }
-                tracker.rails.insert(row_name.clone(), who.clone());
-
-                // Export the rail body together with all continuing extensions as
-                // one physical pin rectangle matching `AuthoredRail`.
-                let mut left: Vec<String> = beyond_pieces
-                    .get(&Edge::Left)
-                    .map(|m| m.iter().map(|(p, _)| p.clone()).collect())
-                    .unwrap_or_default();
-                let right: Vec<String> = beyond_pieces
-                    .get(&Edge::Right)
-                    .map(|m| m.iter().map(|(p, _)| p.clone()).collect())
-                    .unwrap_or_default();
-                left.reverse();
-                if !left.is_empty() || !right.is_empty() {
-                    let rail_pin = ends
-                        .get(&Edge::Left)
-                        .or_else(|| ends.get(&Edge::Right))
-                        .or_else(|| pins.first())
-                        .cloned();
-                    let mut members: Vec<String> = left;
-                    if let Some(pin) = rail_pin {
-                        members.push(pin);
+                if !tracker.suppress_exports {
+                    if let Some(first) = tracker.rails.get(&row_name) {
+                        self.fail(
+                            range,
+                            format!(
+                                "port {port_name:?} exports {who} more than once (overlaps \
+                                 earlier {first})"
+                            ),
+                        );
+                        return;
                     }
-                    members.extend(right);
-                    let first = members.remove(0);
-                    self.export_parts(port_name, &first, members);
-                } else if let Some(pin) = pins.first() {
-                    self.export(port_name, pin, false);
-                } else {
-                    let pin = format!("{}.pin", self.label(id));
-                    let what = format!("the pin of {who}, exported by `interface`");
-                    if self.rail_pin(&pin, &source_contact, range, what) {
-                        self.export(port_name, &pin, false);
+                    if let Err(msg) = tracker.claim_segments(port_name, &who, &extra_segments) {
+                        self.fail(range, msg);
+                        return;
+                    }
+                    tracker.rails.insert(row_name.clone(), who.clone());
+
+                    // Export the rail body together with all continuing extensions as
+                    // one physical pin rectangle matching `AuthoredRail`.
+                    let mut left: Vec<String> = beyond_pieces
+                        .get(&Edge::Left)
+                        .map(|m| m.iter().map(|(p, _)| p.clone()).collect())
+                        .unwrap_or_default();
+                    let right: Vec<String> = beyond_pieces
+                        .get(&Edge::Right)
+                        .map(|m| m.iter().map(|(p, _)| p.clone()).collect())
+                        .unwrap_or_default();
+                    left.reverse();
+                    if !left.is_empty() || !right.is_empty() {
+                        let rail_pin = ends
+                            .get(&Edge::Left)
+                            .or_else(|| ends.get(&Edge::Right))
+                            .or_else(|| pins.first())
+                            .cloned();
+                        let mut members: Vec<String> = left;
+                        if let Some(pin) = rail_pin {
+                            members.push(pin);
+                        }
+                        members.extend(right);
+                        let first = members.remove(0);
+                        self.export_parts(port_name, &first, members);
+                    } else if let Some(pin) = pins.first() {
+                        self.export(port_name, pin, false);
+                    } else {
+                        let pin = format!("{}.pin", self.label(id));
+                        let what = format!("the pin of {who}, exported by `interface`");
+                        if self.rail_pin(&pin, &source_contact, range, what) {
+                            self.export(port_name, &pin, false);
+                        }
                     }
                 }
                 out.push(AuthoredAccessLeaf {
@@ -1004,8 +1272,10 @@ impl<'a> Expander<'a> {
                             self.fail(range, msg);
                             return;
                         }
-                        for rep in &run_reps {
-                            self.export(port_name, rep, true);
+                        if !tracker.suppress_exports {
+                            for rep in &run_reps {
+                                self.export(port_name, rep, true);
+                            }
                         }
                         out.push(AuthoredAccessLeaf {
                             label: who,
@@ -1042,11 +1312,13 @@ impl<'a> Expander<'a> {
                             self.fail(range, msg);
                             return;
                         }
-                        if single_straight && pieces.len() > 1 {
-                            self.export_parts(port_name, &pieces[0], pieces[1..].to_vec());
-                        } else {
-                            for p in &pieces {
-                                self.export(port_name, p, false);
+                        if !tracker.suppress_exports {
+                            if single_straight {
+                                self.export_straight_pieces(port_name, &pieces);
+                            } else {
+                                for p in &pieces {
+                                    self.export(port_name, p, false);
+                                }
                             }
                         }
                         let orientation = if single_straight {
@@ -1082,8 +1354,10 @@ impl<'a> Expander<'a> {
                             self.fail(range, msg);
                             return;
                         }
-                        for p in &pieces {
-                            self.export(port_name, p, false);
+                        if !tracker.suppress_exports {
+                            for p in &pieces {
+                                self.export(port_name, p, false);
+                            }
                         }
                         let orientation = self.single_segment_axis(&pieces);
                         out.push(AuthoredAccessLeaf {
@@ -1103,18 +1377,20 @@ impl<'a> Expander<'a> {
                     }
                     StrapExpanded::LonePin { node, .. } => {
                         let node = node.clone();
-                        if let Some(first) = tracker.pin_nodes.get(&node) {
-                            self.fail(
-                                range,
-                                format!(
-                                    "port {port_name:?} exports {who} more than once (overlaps \
-                                     earlier {first})"
-                                ),
-                            );
-                            return;
+                        if !tracker.suppress_exports {
+                            if let Some(first) = tracker.pin_nodes.get(&node) {
+                                self.fail(
+                                    range,
+                                    format!(
+                                        "port {port_name:?} exports {who} more than once \
+                                         (overlaps earlier {first})"
+                                    ),
+                                );
+                                return;
+                            }
+                            tracker.pin_nodes.insert(node.clone(), who.clone());
+                            self.export(port_name, &node, false);
                         }
-                        tracker.pin_nodes.insert(node.clone(), who.clone());
-                        self.export(port_name, &node, false);
                         out.push(AuthoredAccessLeaf {
                             label: who,
                             start: range.start,
@@ -1206,7 +1482,9 @@ impl<'a> Expander<'a> {
             self.fail(range, msg);
             return;
         }
-        self.export(port_name, &piece, false);
+        if !tracker.suppress_exports {
+            self.export(port_name, &piece, false);
+        }
         out.push(AuthoredAccessLeaf {
             label,
             start: range.start,
@@ -1265,7 +1543,9 @@ impl<'a> Expander<'a> {
                     self.fail(range, msg);
                     return;
                 }
-                self.export(port_name, &piece, true);
+                if !tracker.suppress_exports {
+                    self.export(port_name, &piece, true);
+                }
                 out.push(AuthoredAccessLeaf {
                     label,
                     start: range.start,
@@ -1316,7 +1596,9 @@ impl<'a> Expander<'a> {
                     self.fail(range, msg);
                     return;
                 }
-                self.export(port_name, &piece, true);
+                if !tracker.suppress_exports {
+                    self.export(port_name, &piece, true);
+                }
                 out.push(AuthoredAccessLeaf {
                     label,
                     start: range.start,
@@ -1367,7 +1649,9 @@ impl<'a> Expander<'a> {
                 }
                 let last = segs.last().expect("non-empty").clone();
                 let expand_whole_run = segs.len() > 1;
-                self.export(port_name, &last, expand_whole_run);
+                if !tracker.suppress_exports {
+                    self.export(port_name, &last, expand_whole_run);
+                }
                 out.push(AuthoredAccessLeaf {
                     label,
                     start: range.start,
@@ -1695,14 +1979,8 @@ impl<'a> Expander<'a> {
                                     self.fail(range, msg);
                                     return;
                                 }
-                                if selected.len() > 1 {
-                                    self.export_parts(
-                                        port_name,
-                                        &selected[0],
-                                        selected[1..].to_vec(),
-                                    );
-                                } else {
-                                    self.export(port_name, &selected[0], false);
+                                if !tracker.suppress_exports {
+                                    self.export_straight_pieces(port_name, selected);
                                 }
                                 out.push(AuthoredAccessLeaf {
                                     label,
@@ -1826,8 +2104,10 @@ impl<'a> Expander<'a> {
                             self.fail(range, msg);
                             return;
                         }
-                        for piece in &names {
-                            self.export(port_name, piece, false);
+                        if !tracker.suppress_exports {
+                            for piece in &names {
+                                self.export(port_name, piece, false);
+                            }
                         }
                         out.push(AuthoredAccessLeaf {
                             label,
@@ -1927,8 +2207,10 @@ impl<'a> Expander<'a> {
                             self.fail(range, msg);
                             return;
                         }
-                        for p in names {
-                            self.export(port_name, p, false);
+                        if !tracker.suppress_exports {
+                            for p in names {
+                                self.export(port_name, p, false);
+                            }
                         }
                         out.push(AuthoredAccessLeaf {
                             label,
@@ -2036,18 +2318,8 @@ impl<'a> Expander<'a> {
                     self.fail(range, msg);
                     return;
                 }
-                let continuing = names.iter().any(|n| {
-                    self.graph
-                        .segments
-                        .iter()
-                        .any(|s| s.name == *n && s.continues)
-                });
-                if names.len() > 1 && !continuing {
-                    self.export_parts(port_name, &names[0], names[1..].to_vec());
-                } else {
-                    for p in &names {
-                        self.export(port_name, p, false);
-                    }
+                if !tracker.suppress_exports {
+                    self.export_straight_pieces(port_name, &names);
                 }
                 out.push(AuthoredAccessLeaf {
                     label,
@@ -2342,19 +2614,21 @@ impl<'a> Expander<'a> {
             }
         };
         let label = pin.code();
-        if let Some(first) = tracker.child_sites.get(&contact.name) {
-            self.fail(
-                range,
-                format!(
-                    "port {port_name:?} exports child site {label} more than once (overlaps \
-                     earlier {first})"
-                ),
-            );
-            return None;
+        if !tracker.suppress_exports {
+            if let Some(first) = tracker.child_sites.get(&contact.name) {
+                self.fail(
+                    range,
+                    format!(
+                        "port {port_name:?} exports child site {label} more than once (overlaps \
+                         earlier {first})"
+                    ),
+                );
+                return None;
+            }
+            tracker
+                .child_sites
+                .insert(contact.name.clone(), label.clone());
         }
-        tracker
-            .child_sites
-            .insert(contact.name.clone(), label.clone());
         Some(AuthoredAccessLeaf {
             label,
             start: range.start,

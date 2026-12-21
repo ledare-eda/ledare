@@ -28,8 +28,9 @@ use circuit_rust_proto::ledare::{Module, port};
 use draw_inputs::Inputs;
 use draw_rows::Drawing;
 use expansion_rust_proto::ledare::stick::{
-    AuthoredAccessLeaf, AuthoredInterface, AuthoredLine, AuthoredLineSource, AuthoredSite,
-    Expanded, authored_access_leaf, authored_connect, authored_line, authored_line_source,
+    AuthoredAccessLeaf, AuthoredContinuable, AuthoredInterface, AuthoredLine, AuthoredLineSource,
+    AuthoredSegments, AuthoredSite, Expanded, authored_access_leaf, authored_connect,
+    authored_line, authored_line_source,
 };
 use geometry::Rect;
 use graph_rust_proto::ledare::routing::{
@@ -42,12 +43,36 @@ use physical_interface::{
 };
 use physical_interface_rust_proto::ledare::{
     AbutmentGuarantee, Axis, ChildRequirementOrigin, ConnectForm, ConnectRequirement,
-    DesignatedConductor, Guarantee, InterfacePort, Landmark, PhysicalInterface, PortGroup,
-    PublishedPositionGuarantee, Requirement, RequirementOrigin, Site, SiteOrigin,
-    WholeForwardRequirement, guarantee, requirement, requirement_origin,
+    DesignatedConductor, Guarantee, InterfacePort, Landmark, MatingEnd, MatingOfferGuarantee,
+    PhysicalInterface, PortGroup, PublishedPositionGuarantee, Requirement, RequirementOrigin, Site,
+    SiteOrigin, WholeForwardRequirement, guarantee, requirement, requirement_origin,
 };
-use placed_rust_proto::ledare::rows::{Contact, Row, Rows};
+use placed_rust_proto::ledare::rows::{Contact, Row, Rows, contact::Kind as ContactKind};
 use placement_rust_proto::ledare::rows::Placed;
+
+/// PDK grid and minimum-width rules required to validate `continuable` offers
+/// against router support limits at the child's boundary.
+#[derive(Clone, Debug, Default)]
+pub struct OfferRules {
+    pub grid_nm: i64,
+    pub min_widths: BTreeMap<String, i64>,
+}
+
+impl OfferRules {
+    /// Extracts manufacturing grid and metal minimum widths from `tech`.
+    pub fn from_tech(tech: &tech::Tech) -> Self {
+        let mut min_widths = BTreeMap::new();
+        for metal in &tech.pdk().layout.metals {
+            if let Ok(width) = tech.width(metal) {
+                min_widths.insert(metal.clone(), width);
+            }
+        }
+        Self {
+            grid_nm: tech.grid(),
+            min_widths,
+        }
+    }
+}
 
 struct EvalContext<'a> {
     graph: &'a Graph,
@@ -55,6 +80,7 @@ struct EvalContext<'a> {
     rows: &'a Rows,
     export_pins: HashMap<(String, String, bool), &'a Shape>,
     run_owner_of: HashMap<&'a str, &'a str>,
+    run_segments_of: HashMap<&'a str, Vec<&'a str>>,
     points: HashMap<&'a str, (i64, i64)>,
     segments: HashMap<&'a str, &'a Segment>,
     nodes: HashMap<&'a str, &'a Node>,
@@ -75,13 +101,21 @@ impl<'a> EvalContext<'a> {
             }
         }
         let mut run_owner_of = HashMap::new();
+        let mut run_segments_of: HashMap<&'a str, Vec<&'a str>> = HashMap::new();
         for run in &drawn.runs {
+            let members: Vec<&'a str> = if run.segments.is_empty() {
+                vec![run.name.as_str()]
+            } else {
+                run.segments.iter().map(String::as_str).collect()
+            };
             for seg in &run.segments {
                 run_owner_of.insert(seg.as_str(), run.name.as_str());
+                run_segments_of.insert(seg.as_str(), members.clone());
             }
             run_owner_of
                 .entry(run.name.as_str())
                 .or_insert(run.name.as_str());
+            run_segments_of.entry(run.name.as_str()).or_insert(members);
         }
         let points = drawn
             .points
@@ -96,7 +130,7 @@ impl<'a> EvalContext<'a> {
         let nodes = graph
             .nodes
             .iter()
-            .filter_map(|n| node_name(n).map(|name| (name, n)))
+            .filter_map(|n| straight_runs::node_name(n).map(|name| (name, n)))
             .collect();
         let mut contacts = HashMap::new();
         let mut row_by_name = HashMap::new();
@@ -125,6 +159,7 @@ impl<'a> EvalContext<'a> {
             rows,
             export_pins,
             run_owner_of,
+            run_segments_of,
             points,
             segments,
             nodes,
@@ -133,6 +168,65 @@ impl<'a> EvalContext<'a> {
             is_subcell,
             pins_by_name,
         }
+    }
+
+    fn expand_segment_names(&self, names: &[String], expand_whole_run: bool) -> Vec<String> {
+        let mut out = Vec::new();
+        for name in names {
+            if expand_whole_run && let Some(members) = self.run_segments_of.get(name.as_str()) {
+                for &m in members {
+                    if !out.iter().any(|x| x == m) {
+                        out.push(m.to_string());
+                    }
+                }
+            } else if !out.iter().any(|x| x == name) {
+                out.push(name.clone());
+            }
+        }
+        out
+    }
+
+    fn expand_authored_segments(&self, segs: &AuthoredSegments) -> Vec<String> {
+        self.expand_segment_names(&segs.segments, segs.expand_whole_run)
+    }
+
+    fn pin_source_of<'b>(&'b self, node_name: &'b str) -> &'b str {
+        match self.nodes.get(node_name).and_then(|n| n.kind.as_ref()) {
+            Some(node::Kind::Pin(p)) => p.source.as_str(),
+            _ => node_name,
+        }
+    }
+
+    /// Returns the drawn rectangle contributed by `seg_name` to `assembly`
+    /// (whether contributed directly via `LeafIdentity::Segments` or as a
+    /// tap-rail continuation inside `LeafIdentity::Rail`), or `None` if
+    /// `seg_name` does not contribute to this site.
+    fn segment_contribution_rect(&self, assembly: &SiteAssembly, seg_name: &str) -> Option<Rect> {
+        for c in &assembly.contribs {
+            match &c.identity {
+                LeafIdentity::Segments {
+                    expanded_segments,
+                    rect_by_segment,
+                } if expanded_segments.iter().any(|s| s == seg_name) => {
+                    return rect_by_segment
+                        .get(seg_name)
+                        .copied()
+                        .or_else(|| Rect::bounding(c.rects.iter().copied()));
+                }
+                LeafIdentity::Rail {
+                    extra_segments,
+                    rect_by_segment,
+                    ..
+                } if extra_segments.iter().any(|s| s == seg_name) => {
+                    return rect_by_segment
+                        .get(seg_name)
+                        .copied()
+                        .or_else(|| Rect::bounding(c.rects.iter().copied()));
+                }
+                _ => {}
+            }
+        }
+        None
     }
 
     /// Collects the finished wire rectangle(s) of `seg_name` on its layer.
@@ -190,7 +284,12 @@ impl<'a> EvalContext<'a> {
             ));
         }
 
-        if expand_whole_run {
+        if expand_whole_run
+            || self
+                .run_segments_of
+                .get(seg_name)
+                .is_some_and(|members| members.len() <= 1)
+        {
             return Ok((seg.layer.clone(), net, run_rects));
         }
 
@@ -771,11 +870,7 @@ impl<'a> EvalContext<'a> {
         result
     }
 
-    fn assemble_site(
-        &self,
-        port_name: &str,
-        site: &AuthoredSite,
-    ) -> Result<(Site, Region), String> {
+    fn assemble_site(&self, port_name: &str, site: &AuthoredSite) -> Result<SiteAssembly, String> {
         let site_desc = if site.key.is_empty() {
             format!("port `{port_name}`")
         } else {
@@ -876,10 +971,16 @@ impl<'a> EvalContext<'a> {
 
         // 5. Preserve transformed designated conductor strip (without mating ends)
         //    when the site copies a single checked child/subcell site carrying one.
-        let designated = if contribs.len() == 1
+        let intact_forward_designated = if contribs.len() == 1
+            && matches!(contribs[0].identity, LeafIdentity::ChildSite { .. })
             && let Some((d_axis, d_rect)) = contribs[0].designated
             && region.contains_rect(&d_rect)
         {
+            Some((d_axis, d_rect))
+        } else {
+            None
+        };
+        let designated = if let Some((d_axis, d_rect)) = intact_forward_designated {
             MessageField::some(DesignatedConductor {
                 x0: d_rect.x0,
                 y0: d_rect.y0,
@@ -903,7 +1004,12 @@ impl<'a> EvalContext<'a> {
             designated,
             ..Default::default()
         };
-        Ok((emitted, region))
+        Ok(SiteAssembly {
+            site: emitted,
+            region,
+            contribs,
+            intact_forward_designated,
+        })
     }
 
     fn collect_leaf(
@@ -924,6 +1030,7 @@ impl<'a> EvalContext<'a> {
                     .straight_orientation
                     .as_known()
                     .unwrap_or(Axis::AXIS_UNSPECIFIED);
+                let mut per_input_rect = BTreeMap::new();
                 for seg_name in &segs.segments {
                     let (seg_layer, seg_net, seg_rects) =
                         self.segment_shapes(seg_name, segs.expand_whole_run, Some(port_name))?;
@@ -953,7 +1060,30 @@ impl<'a> EvalContext<'a> {
                             orient = Axis::AXIS_UNSPECIFIED;
                         }
                     }
+                    if let Some(r) = Rect::bounding(seg_rects.iter().copied()) {
+                        per_input_rect.insert(seg_name.clone(), r);
+                    }
                     rects.extend(seg_rects);
+                }
+                let expanded_segments = self.expand_authored_segments(segs);
+                let mut rect_by_segment = BTreeMap::new();
+                if segs.segments.len() == 1 && !segs.expand_whole_run {
+                    if let Some(r) = Rect::bounding(rects.iter().copied()) {
+                        rect_by_segment.insert(segs.segments[0].clone(), r);
+                    }
+                } else {
+                    let fallback = Rect::bounding(rects.iter().copied());
+                    for s in &expanded_segments {
+                        let seg_rect = self
+                            .segment_shapes(s, false, None)
+                            .ok()
+                            .and_then(|(_, _, rs)| Rect::bounding(rs))
+                            .or_else(|| per_input_rect.get(s).copied())
+                            .or(fallback);
+                        if let Some(r) = seg_rect {
+                            rect_by_segment.insert(s.clone(), r);
+                        }
+                    }
                 }
                 Ok(LeafContribData {
                     label: label.to_string(),
@@ -962,6 +1092,10 @@ impl<'a> EvalContext<'a> {
                     orientation: orient,
                     origins: Vec::new(),
                     designated: None,
+                    identity: LeafIdentity::Segments {
+                        expanded_segments,
+                        rect_by_segment,
+                    },
                 })
             }
             Some(authored_access_leaf::Kind::Rail(rail)) => {
@@ -992,7 +1126,9 @@ impl<'a> EvalContext<'a> {
                     )
                 })?;
                 let mut rects = vec![rail_rect];
-                for seg_name in &rail.extra_segments {
+                let exact_extra = self.expand_segment_names(&rail.extra_segments, false);
+                let mut rect_by_segment = BTreeMap::new();
+                for seg_name in &exact_extra {
                     let (seg_layer, seg_net, seg_rects) =
                         self.segment_shapes(seg_name, false, None)?;
                     if !seg_net.is_empty() && seg_net != port_name {
@@ -1008,6 +1144,9 @@ impl<'a> EvalContext<'a> {
                             shape.layer
                         ));
                     }
+                    if let Some(r) = Rect::bounding(seg_rects.iter().copied()) {
+                        rect_by_segment.insert(seg_name.clone(), r);
+                    }
                     rects.extend(seg_rects);
                 }
                 Ok(LeafContribData {
@@ -1017,6 +1156,12 @@ impl<'a> EvalContext<'a> {
                     orientation: Axis::AXIS_HORIZONTAL,
                     origins: Vec::new(),
                     designated: None,
+                    identity: LeafIdentity::Rail {
+                        row: rail.row.clone(),
+                        rail_rect,
+                        extra_segments: exact_extra,
+                        rect_by_segment,
+                    },
                 })
             }
             Some(authored_access_leaf::Kind::ChildSite(cs)) => {
@@ -1043,7 +1188,7 @@ impl<'a> EvalContext<'a> {
                         cs.instance, cs.child_port, shape.net
                     ));
                 }
-                let rects = if contact.checked_site
+                let (rects, is_rectangle, bounds) = if contact.checked_site
                     && let Some(proto_reg) = contact.site_region.as_option()
                 {
                     let reg = Region::from_proto_normalized(proto_reg).map_err(|e| {
@@ -1052,7 +1197,13 @@ impl<'a> EvalContext<'a> {
                             cs.contact
                         )
                     })?;
-                    reg.rects().to_vec()
+                    let b = reg.bounds().ok_or_else(|| {
+                        format!(
+                            "{site_desc} ({label}): empty site region on `{}`",
+                            cs.contact
+                        )
+                    })?;
+                    (reg.rects().to_vec(), reg.is_rectangle(), b)
                 } else {
                     let r = rect_of(shape.rect.as_option()).ok_or_else(|| {
                         format!(
@@ -1060,7 +1211,7 @@ impl<'a> EvalContext<'a> {
                             cs.contact
                         )
                     })?;
-                    vec![r]
+                    (vec![r], true, r)
                 };
                 let orientation = contact
                     .site_orientation
@@ -1102,6 +1253,13 @@ impl<'a> EvalContext<'a> {
                     orientation,
                     origins,
                     designated,
+                    identity: LeafIdentity::ChildSite {
+                        contact: cs.contact.clone(),
+                        designated,
+                        orientation,
+                        is_rectangle,
+                        bounds,
+                    },
                 })
             }
             Some(authored_access_leaf::Kind::PinNode(node_name)) => {
@@ -1119,6 +1277,9 @@ impl<'a> EvalContext<'a> {
                         orientation: Axis::AXIS_UNSPECIFIED,
                         origins: Vec::new(),
                         designated: None,
+                        identity: LeafIdentity::PinNode {
+                            node: node_name.clone(),
+                        },
                     });
                 }
                 let source = match self
@@ -1147,11 +1308,411 @@ impl<'a> EvalContext<'a> {
                     orientation: Axis::AXIS_UNSPECIFIED,
                     origins: Vec::new(),
                     designated: None,
+                    identity: LeafIdentity::PinNode {
+                        node: node_name.clone(),
+                    },
                 })
             }
             None => Err(format!("{site_desc} ({label}): missing leaf kind")),
         }
     }
+
+    /// Resolves an explicit `along = ...` source against the leaves that
+    /// actually contributed to `assembly`, returning its straight `(axis,
+    /// seed_rect)`. Shared across `continuable(...)` and downstream mating
+    /// offers so whole rails, rail extensions, straight segments/runs, and
+    /// placed child sites resolve uniformly.
+    fn resolve_along_contribution<'b>(
+        &self,
+        offer_kind: &str,
+        port_name: &str,
+        site_desc: &str,
+        along: &'b AuthoredAccessLeaf,
+        assembly: &SiteAssembly,
+    ) -> Result<(Axis, Rect, &'b str), String> {
+        let along_label = if along.label.is_empty() {
+            "along source"
+        } else {
+            along.label.as_str()
+        };
+        let validate_collinear = |axis: Axis, matched_rects: &[Rect]| -> Result<Rect, String> {
+            let seed_bounds = Rect::bounding(matched_rects.iter().copied()).ok_or_else(|| {
+                format!(
+                    "{offer_kind} on {site_desc}: `along = {along_label}` has empty contribution"
+                )
+            })?;
+            // Require the selected source's own contribution to this site to be one
+            // continuous full-width straight rectangle with no gap, bend, or step
+            // (never bridged across a gap by another source in the site).
+            let all_collinear = matched_rects.iter().all(|r| match axis {
+                Axis::AXIS_HORIZONTAL => r.y0 == seed_bounds.y0 && r.y1 == seed_bounds.y1,
+                Axis::AXIS_VERTICAL => r.x0 == seed_bounds.x0 && r.x1 == seed_bounds.x1,
+                Axis::AXIS_UNSPECIFIED => false,
+            });
+            let single = Region::from_rects(matched_rects.iter().copied())
+                .ok()
+                .and_then(|r| r.single_rect());
+            if !all_collinear || single != Some(seed_bounds) {
+                return Err(format!(
+                    "{offer_kind} on {site_desc}: `along = {along_label}` contributes disjoint, \
+                     bent, or offset pieces to {site_desc}: select a single straight piece"
+                ));
+            }
+            Ok(seed_bounds)
+        };
+
+        match &along.kind {
+            Some(authored_access_leaf::Kind::Segments(segs)) => {
+                let want = self.expand_authored_segments(segs);
+                if want.is_empty() {
+                    return Err(format!(
+                        "{offer_kind} on {site_desc}: `along = {along_label}` has no segments"
+                    ));
+                }
+                // Verify net & layer of `along`'s segments.
+                for seg_name in &want {
+                    if let Ok((seg_layer, seg_net, _)) =
+                        self.segment_shapes(seg_name, segs.expand_whole_run, Some(port_name))
+                    {
+                        if !seg_net.is_empty() && seg_net != port_name {
+                            return Err(format!(
+                                "{offer_kind} on {site_desc}: `along = {along_label}` segment \
+                                 `{seg_name}` is on net {seg_net:?}, not port {port_name:?}"
+                            ));
+                        }
+                        if seg_layer != assembly.site.layer {
+                            return Err(format!(
+                                "{offer_kind} on {site_desc}: `along = {along_label}` segment \
+                                 `{seg_name}` is on layer {seg_layer:?}, not site layer {:?}",
+                                assembly.site.layer
+                            ));
+                        }
+                    }
+                }
+                // Intersect `want` with segments that actually contribute to THIS site.
+                let mut matched_rects: Vec<Rect> = Vec::new();
+                let mut matched_axis: Option<Axis> = None;
+                let fallback_axis = segs
+                    .straight_orientation
+                    .as_known()
+                    .unwrap_or(Axis::AXIS_UNSPECIFIED);
+                for seg_name in &want {
+                    let Some(r) = self.segment_contribution_rect(assembly, seg_name) else {
+                        continue;
+                    };
+                    let seg_axis = self
+                        .segments
+                        .get(seg_name.as_str())
+                        .map(|s| {
+                            if is_horizontal(s) {
+                                Axis::AXIS_HORIZONTAL
+                            } else {
+                                Axis::AXIS_VERTICAL
+                            }
+                        })
+                        .unwrap_or(fallback_axis);
+                    if seg_axis == Axis::AXIS_UNSPECIFIED {
+                        return Err(format!(
+                            "{offer_kind} on {site_desc}: `along = {along_label}` segment \
+                             `{seg_name}` has no straight orientation"
+                        ));
+                    }
+                    match matched_axis {
+                        None => matched_axis = Some(seg_axis),
+                        Some(prev) if prev != seg_axis => {
+                            return Err(format!(
+                                "{offer_kind} on {site_desc}: `along = {along_label}` is bent \
+                                 (mixes horizontal and vertical segments)"
+                            ));
+                        }
+                        Some(_) => {}
+                    }
+                    matched_rects.push(r);
+                }
+                if matched_rects.is_empty() {
+                    return Err(format!(
+                        "{offer_kind} on {site_desc}: `along = {along_label}` does not \
+                         contribute to {site_desc} on layer {:?}",
+                        assembly.site.layer
+                    ));
+                }
+                let axis = matched_axis.expect("non-empty matched segments");
+                let seed_bounds = validate_collinear(axis, &matched_rects)?;
+                Ok((axis, seed_bounds, along_label))
+            }
+            Some(authored_access_leaf::Kind::Rail(along_rail)) => {
+                let mut rail_contact_name: Option<&str> = None;
+                if let Some(row) = self.row_by_name.get(along_rail.row.as_str()).copied()
+                    && let Some(rc) = row.rail.as_option()
+                {
+                    rail_contact_name = Some(rc.name.as_str());
+                    if let Some(shape) = rc.shape.as_option() {
+                        if !shape.net.is_empty() && shape.net != port_name {
+                            return Err(format!(
+                                "{offer_kind} on {site_desc}: `along = {along_label}` (rail \
+                                 `{}`) is on net {:?}, not port {port_name:?}",
+                                along_rail.row, shape.net
+                            ));
+                        }
+                        if !shape.layer.is_empty() && shape.layer != assembly.site.layer {
+                            return Err(format!(
+                                "{offer_kind} on {site_desc}: `along = {along_label}` (rail \
+                                 `{}`) is on layer {:?}, not site layer {:?}",
+                                along_rail.row, shape.layer, assembly.site.layer
+                            ));
+                        }
+                    }
+                }
+                // Match whole exported rail leaves, rail pin nodes, and any
+                // exported portion of this rail's continuation segments (such as
+                // Stick `run_at_end(rail, ...)` / `edge_part(rail, ...)` or
+                // procedural extension segments).
+                let mut matched_rects: Vec<Rect> = Vec::new();
+                for c in &assembly.contribs {
+                    match &c.identity {
+                        LeafIdentity::Rail { row, rail_rect, .. } if *row == along_rail.row => {
+                            matched_rects.push(*rail_rect);
+                        }
+                        LeafIdentity::PinNode { node }
+                            if rail_contact_name == Some(self.pin_source_of(node)) =>
+                        {
+                            matched_rects.extend(c.rects.iter().copied());
+                        }
+                        _ => {}
+                    }
+                }
+                for seg_name in self.expand_segment_names(&along_rail.extra_segments, false) {
+                    if let Some(r) = self.segment_contribution_rect(assembly, &seg_name) {
+                        matched_rects.push(r);
+                    }
+                }
+                if matched_rects.is_empty() {
+                    return Err(format!(
+                        "{offer_kind} on {site_desc}: `along = {along_label}` (rail `{}`) does \
+                         not contribute to {site_desc}",
+                        along_rail.row
+                    ));
+                }
+                let axis = Axis::AXIS_HORIZONTAL;
+                let seed_bounds = validate_collinear(axis, &matched_rects)?;
+                Ok((axis, seed_bounds, along_label))
+            }
+            Some(authored_access_leaf::Kind::ChildSite(along_cs)) => {
+                // Check whether the child site exists at all to give a precise net/layer error.
+                if let Some((_, contact)) = self.contacts.get(along_cs.contact.as_str())
+                    && let Some(shape) = contact.shape.as_option()
+                {
+                    if shape.net != port_name {
+                        return Err(format!(
+                            "{offer_kind} on {site_desc}: `along = {along_label}` is on net \
+                             {:?}, not port {port_name:?}",
+                            shape.net
+                        ));
+                    }
+                    if shape.layer != assembly.site.layer {
+                        return Err(format!(
+                            "{offer_kind} on {site_desc}: `along = {along_label}` is on layer \
+                             {:?}, not site layer {:?}",
+                            shape.layer, assembly.site.layer
+                        ));
+                    }
+                }
+                for c in &assembly.contribs {
+                    if let LeafIdentity::ChildSite {
+                        contact,
+                        designated,
+                        orientation,
+                        is_rectangle,
+                        bounds,
+                    } = &c.identity
+                        && *contact == along_cs.contact
+                    {
+                        let (axis, seed_rect) = if let Some((d_axis, d_rect)) = designated {
+                            (*d_axis, *d_rect)
+                        } else if *is_rectangle && *orientation != Axis::AXIS_UNSPECIFIED {
+                            (*orientation, *bounds)
+                        } else {
+                            return Err(format!(
+                                "{offer_kind} on {site_desc}: `along = {along_label}` has no \
+                                 checked straight strip or straight orientation"
+                            ));
+                        };
+                        return Ok((axis, seed_rect, along_label));
+                    }
+                }
+                Err(format!(
+                    "{offer_kind} on {site_desc}: `along = {along_label}` does not contribute to \
+                     {site_desc}"
+                ))
+            }
+            Some(authored_access_leaf::Kind::PinNode(_)) | None => Err(format!(
+                "{offer_kind} on {site_desc}: `along = {along_label}` is not a straight run, \
+                 straight piece, rail, or placed strip"
+            )),
+        }
+    }
+
+    /// Resolves `(axis, seed_rect)` for a `continuable(...)` offer following the
+    /// common strip designation rule (explicit `along`, intact forward reuse,
+    /// directed straight source, or undirected rectangular edge span).
+    fn resolve_continuable_seed(
+        &self,
+        ac: &AuthoredContinuable,
+        assembly: &SiteAssembly,
+        to_edge: Option<port::Edge>,
+        outline: Rect,
+    ) -> Result<(Axis, Rect), String> {
+        let site_desc = if ac.site_key.is_empty() {
+            format!("port {:?}", ac.port)
+        } else {
+            format!("port {:?} site {:?}", ac.port, ac.site_key)
+        };
+        let axis_word = |a: Axis| match a {
+            Axis::AXIS_HORIZONTAL => "horizontally",
+            Axis::AXIS_VERTICAL => "vertically",
+            Axis::AXIS_UNSPECIFIED => "undirected",
+        };
+        let check_to = |axis: Axis, what: &str| -> Result<(), String> {
+            if let Some(edge) = to_edge
+                && edge_axis(edge) != axis
+            {
+                return Err(format!(
+                    "`continuable` on {site_desc}: {what} runs {}, which is perpendicular to \
+                     `to = {:?}`",
+                    axis_word(axis),
+                    edge_word(edge)
+                ));
+            }
+            Ok(())
+        };
+
+        if let Some(along) = ac.along.as_option() {
+            let (axis, seed_rect, along_label) = self.resolve_along_contribution(
+                "`continuable`",
+                &ac.port,
+                &site_desc,
+                along,
+                assembly,
+            )?;
+            check_to(axis, &format!("`along = {along_label}`"))?;
+            return Ok((axis, seed_rect));
+        }
+
+        // No `along`: reuse intact forward designation if present.
+        if let Some((d_axis, d_rect)) = assembly.intact_forward_designated {
+            check_to(d_axis, "intact forwarded strip")?;
+            return Ok((d_axis, d_rect));
+        }
+
+        // Otherwise require a single rectangular locally assembled site.
+        if !assembly.region.is_rectangle() {
+            return Err(format!(
+                "`continuable` on {site_desc}: locally assembled site on layer {:?} is not a \
+                 single rectangle (branched or bent); pass `along = ...` to designate the strip",
+                assembly.site.layer
+            ));
+        }
+        let rect = assembly
+            .region
+            .bounds()
+            .ok_or_else(|| format!("`continuable` on {site_desc}: site metal region is empty"))?;
+
+        // Check direction evidence from contributing leaves.
+        let mut directed: Option<Axis> = None;
+        for c in &assembly.contribs {
+            if c.orientation == Axis::AXIS_UNSPECIFIED {
+                continue;
+            }
+            match directed {
+                None => directed = Some(c.orientation),
+                Some(prev) if prev != c.orientation => {
+                    return Err(format!(
+                        "`continuable` on {site_desc}: contributing sources disagree on \
+                         orientation ({} vs {}); pass `along = ...` to designate the strip",
+                        axis_word(prev),
+                        axis_word(c.orientation)
+                    ));
+                }
+                Some(_) => {}
+            }
+        }
+        if let Some(axis) = directed {
+            // Every directed contribution must share the full transverse bounds
+            // of the rectangle (reject offset parallel runs assembled into one
+            // rectangle without `along`).
+            let all_collinear =
+                assembly
+                    .contribs
+                    .iter()
+                    .flat_map(|c| &c.rects)
+                    .all(|r| match axis {
+                        Axis::AXIS_HORIZONTAL => r.y0 == rect.y0 && r.y1 == rect.y1,
+                        Axis::AXIS_VERTICAL => r.x0 == rect.x0 && r.x1 == rect.x1,
+                        Axis::AXIS_UNSPECIFIED => false,
+                    });
+            if !all_collinear {
+                return Err(format!(
+                    "`continuable` on {site_desc}: contributing runs are offset or stepped \
+                     across the rectangle; pass `along = ...` to designate one strip"
+                ));
+            }
+            check_to(axis, "conductor")?;
+            return Ok((axis, rect));
+        }
+
+        // Undirected rectangle: `to` fixes the normal axis; without `to`,
+        // require exactly one axis spanning both opposite outline edges.
+        if let Some(edge) = to_edge {
+            return Ok((edge_axis(edge), rect));
+        }
+        let spans_h = rect.x0 == outline.x0 && rect.x1 == outline.x1;
+        let spans_v = rect.y0 == outline.y0 && rect.y1 == outline.y1;
+        match (spans_h, spans_v) {
+            (true, false) => Ok((Axis::AXIS_HORIZONTAL, rect)),
+            (false, true) => Ok((Axis::AXIS_VERTICAL, rect)),
+            (true, true) => Err(format!(
+                "`continuable` on {site_desc}: undirected rectangular site spans both opposite \
+                 horizontal and vertical outline edges; pass `to = ...` or `along = ...` with a \
+                 directed source"
+            )),
+            (false, false) => Err(format!(
+                "`continuable` on {site_desc}: undirected rectangular site has no direction \
+                 evidence and does not span either pair of opposite outline edges; pass `to = \
+                 ...` or `along = ...` with a directed source"
+            )),
+        }
+    }
+}
+
+enum LeafIdentity {
+    Segments {
+        expanded_segments: Vec<String>,
+        rect_by_segment: BTreeMap<String, Rect>,
+    },
+    Rail {
+        row: String,
+        rail_rect: Rect,
+        extra_segments: Vec<String>,
+        rect_by_segment: BTreeMap<String, Rect>,
+    },
+    ChildSite {
+        contact: String,
+        designated: Option<(Axis, Rect)>,
+        orientation: Axis,
+        is_rectangle: bool,
+        bounds: Rect,
+    },
+    PinNode {
+        #[allow(dead_code)]
+        node: String,
+    },
+}
+
+struct SiteAssembly {
+    site: Site,
+    region: Region,
+    contribs: Vec<LeafContribData>,
+    intact_forward_designated: Option<(Axis, Rect)>,
 }
 
 struct LeafContribData {
@@ -1161,6 +1722,7 @@ struct LeafContribData {
     orientation: Axis,
     origins: Vec<SiteOrigin>,
     designated: Option<(Axis, Rect)>,
+    identity: LeafIdentity,
 }
 
 fn compute_straight_orientation(region: &Region, contribs: &[LeafContribData]) -> Axis {
@@ -1195,16 +1757,6 @@ fn compute_straight_orientation(region: &Region, contribs: &[LeafContribData]) -
         axis
     } else {
         Axis::AXIS_UNSPECIFIED
-    }
-}
-
-fn node_name(n: &Node) -> Option<&str> {
-    match &n.kind {
-        Some(node::Kind::Pin(p)) => Some(p.name.as_str()),
-        Some(node::Kind::Junction(j)) => Some(j.name.as_str()),
-        Some(node::Kind::Via(v)) => Some(v.name.as_str()),
-        Some(node::Kind::Boundary(b)) => Some(b.name.as_str()),
-        None => None,
     }
 }
 
@@ -1264,7 +1816,25 @@ fn parse_edge(word: &str) -> Result<port::Edge, String> {
         "bottom" => Ok(port::Edge::BOTTOM),
         "left" => Ok(port::Edge::LEFT),
         "right" => Ok(port::Edge::RIGHT),
-        other => Err(format!("unknown abutment edge {other:?}")),
+        other => Err(format!("unknown edge {other:?}")),
+    }
+}
+
+fn edge_word(edge: port::Edge) -> &'static str {
+    match edge {
+        port::Edge::LEFT => "left",
+        port::Edge::RIGHT => "right",
+        port::Edge::TOP => "top",
+        port::Edge::BOTTOM => "bottom",
+        port::Edge::EDGE_UNSPECIFIED => "unspecified",
+    }
+}
+
+fn edge_axis(edge: port::Edge) -> Axis {
+    match edge {
+        port::Edge::LEFT | port::Edge::RIGHT => Axis::AXIS_HORIZONTAL,
+        port::Edge::TOP | port::Edge::BOTTOM => Axis::AXIS_VERTICAL,
+        port::Edge::EDGE_UNSPECIFIED => Axis::AXIS_UNSPECIFIED,
     }
 }
 
@@ -1322,7 +1892,8 @@ pub fn check_and_emit(
     let empty_rows = Rows::default();
     let rows = placed_res.rows.as_option().unwrap_or(&empty_rows);
 
-    check_and_emit_with_part(
+    let rules = OfferRules::from_tech(&inputs.tech);
+    check_and_emit_with_rules(
         authored,
         top_module,
         inputs.part.as_ref(),
@@ -1330,6 +1901,7 @@ pub fn check_and_emit(
         lowered_drawn,
         rows,
         outline,
+        Some(&rules),
     )
 }
 
@@ -1343,7 +1915,7 @@ pub fn check_and_emit_inner(
     rows: &Rows,
     outline: Rect,
 ) -> Result<Option<PhysicalInterface>, String> {
-    check_and_emit_with_part(
+    check_and_emit_with_rules(
         authored,
         top_module,
         None,
@@ -1351,6 +1923,7 @@ pub fn check_and_emit_inner(
         lowered_drawn,
         rows,
         outline,
+        None,
     )
 }
 
@@ -1364,6 +1937,31 @@ pub fn check_and_emit_with_part(
     lowered_drawn: &Drawn,
     rows: &Rows,
     outline: Rect,
+) -> Result<Option<PhysicalInterface>, String> {
+    check_and_emit_with_rules(
+        authored,
+        top_module,
+        part,
+        graph,
+        lowered_drawn,
+        rows,
+        outline,
+        None,
+    )
+}
+
+/// Pure core of [`check_and_emit`] supporting explicit PDK `OfferRules` for
+/// validating `continuable` offers (grid parity, legal width, and depth).
+#[allow(clippy::too_many_arguments)]
+pub fn check_and_emit_with_rules(
+    authored: &AuthoredInterface,
+    top_module: &Module,
+    part: Option<&Part>,
+    graph: &Graph,
+    lowered_drawn: &Drawn,
+    rows: &Rows,
+    outline: Rect,
+    rules: Option<&OfferRules>,
 ) -> Result<Option<PhysicalInterface>, String> {
     let ctx = EvalContext::new(graph, lowered_drawn, rows);
 
@@ -1444,43 +2042,244 @@ pub fn check_and_emit_with_part(
 
     // 3. Assemble every port and verify region invariants + same-layer interior
     //    disjointness across all sites (within one port and across ports).
-    let mut assembled_by_port: BTreeMap<String, (bool, Vec<Site>)> = BTreeMap::new();
+    let mut assemblies_by_port: BTreeMap<String, (bool, Vec<SiteAssembly>)> = BTreeMap::new();
     let mut whole_forwards_by_port: HashMap<String, (String, String, Vec<String>)> = HashMap::new();
     let mut sites_by_layer: HashMap<String, Vec<(String, String, Region)>> = HashMap::new();
     for ap in &authored.ports {
-        let mut sites: Vec<Site> = Vec::with_capacity(ap.sites.len());
+        let mut assemblies: Vec<SiteAssembly> = Vec::with_capacity(ap.sites.len());
         for asite in &ap.sites {
-            let (site, reg) = ctx.assemble_site(&ap.name, asite)?;
-            let same_layer = sites_by_layer.entry(site.layer.clone()).or_default();
+            let assembly = ctx.assemble_site(&ap.name, asite)?;
+            let same_layer = sites_by_layer
+                .entry(assembly.site.layer.clone())
+                .or_default();
             for (prev_port, prev_key, prev_reg) in same_layer.iter() {
-                if prev_reg.overlaps_interior(&reg) {
+                if prev_reg.overlaps_interior(&assembly.region) {
                     if *prev_port == ap.name {
                         return Err(format!(
                             "port `{}`: sites {:?} and {:?} have intersecting interiors on layer \
                              {:?}",
-                            ap.name, prev_key, site.key, site.layer
+                            ap.name, prev_key, assembly.site.key, assembly.site.layer
                         ));
                     }
                     return Err(format!(
                         "port `{prev_port}` site {prev_key:?} and port `{}` site {:?} have \
                          intersecting interiors on layer {:?}",
-                        ap.name, site.key, site.layer
+                        ap.name, assembly.site.key, assembly.site.layer
                     ));
                 }
             }
-            same_layer.push((ap.name.clone(), site.key.clone(), reg));
-            sites.push(site);
+            same_layer.push((
+                ap.name.clone(),
+                assembly.site.key.clone(),
+                assembly.region.clone(),
+            ));
+            assemblies.push(assembly);
         }
-        let single_unnamed_site = !ap.named_sites && sites.len() == 1 && sites[0].key.is_empty();
+        let single_unnamed_site =
+            !ap.named_sites && assemblies.len() == 1 && assemblies[0].site.key.is_empty();
         if let Some(wf) = ap.whole_forward.as_option() {
-            let all_keys: Vec<String> = sites.iter().map(|s| s.key.clone()).collect();
+            let all_keys: Vec<String> = assemblies.iter().map(|a| a.site.key.clone()).collect();
             whole_forwards_by_port.insert(
                 ap.name.clone(),
                 (wf.instance.clone(), wf.child_port.clone(), all_keys),
             );
         }
-        assembled_by_port.insert(ap.name.clone(), (single_unnamed_site, sites));
+        assemblies_by_port.insert(ap.name.clone(), (single_unnamed_site, assemblies));
     }
+
+    // 3b. Resolve `continuable(...)` offers: designate strip, compute maximal
+    //     full-width interval, check edge coverage and router support (grid
+    //     parity and half-width depth), and populate `Site.designated` +
+    //     `MatingOfferGuarantee`.
+    let mut seen_continuables: BTreeSet<(String, String)> = BTreeSet::new();
+    let mut mating_guarantees: Vec<Guarantee> = Vec::new();
+    for ac in &authored.continuables {
+        let site_desc = if ac.site_key.is_empty() {
+            format!("port {:?}", ac.port)
+        } else {
+            format!("port {:?} site {:?}", ac.port, ac.site_key)
+        };
+        if !seen_continuables.insert((ac.port.clone(), ac.site_key.clone())) {
+            return Err(format!(
+                "duplicate active `continuable` guarantee on {site_desc}: one site offers at most \
+                 one continuable conductor"
+            ));
+        }
+        let Some((_, port_assemblies)) = assemblies_by_port.get_mut(&ac.port) else {
+            return Err(format!(
+                "`continuable` references unknown port {:?}",
+                ac.port
+            ));
+        };
+        let Some(assembly) = port_assemblies
+            .iter_mut()
+            .find(|a| a.site.key == ac.site_key)
+        else {
+            return Err(format!(
+                "`continuable` on port {:?} references unknown site {:?}",
+                ac.port, ac.site_key
+            ));
+        };
+        let to_edge = if ac.to_edge.is_empty() {
+            None
+        } else {
+            Some(parse_edge(&ac.to_edge)?)
+        };
+        let (axis, seed_rect) = ctx.resolve_continuable_seed(ac, assembly, to_edge, outline)?;
+        let strip = assembly
+            .region
+            .maximal_strip(axis, &seed_rect)
+            .ok_or_else(|| {
+                format!(
+                    "`continuable` on {site_desc} (layer {:?}): selected strip ({}, {})-({}, {}) \
+                     nm is not contained in the site's metal region",
+                    assembly.site.layer, seed_rect.x0, seed_rect.y0, seed_rect.x1, seed_rect.y1
+                )
+            })?;
+        if strip.x0 >= strip.x1 || strip.y0 >= strip.y1 {
+            return Err(format!(
+                "`continuable` on {site_desc} (layer {:?}): designated strip has zero area",
+                assembly.site.layer
+            ));
+        }
+        let (across, depth, promised_edges) = match axis {
+            Axis::AXIS_HORIZONTAL => (
+                strip.y1 - strip.y0,
+                strip.x1 - strip.x0,
+                match to_edge {
+                    Some(e) => vec![e],
+                    None => vec![port::Edge::LEFT, port::Edge::RIGHT],
+                },
+            ),
+            Axis::AXIS_VERTICAL => (
+                strip.x1 - strip.x0,
+                strip.y1 - strip.y0,
+                match to_edge {
+                    Some(e) => vec![e],
+                    None => vec![port::Edge::BOTTOM, port::Edge::TOP],
+                },
+            ),
+            Axis::AXIS_UNSPECIFIED => {
+                return Err(format!(
+                    "`continuable` on {site_desc}: designated strip has unspecified orientation"
+                ));
+            }
+        };
+        // Require full-width coverage to every promised local outline edge.
+        for &edge in &promised_edges {
+            let (actual, expected) = match edge {
+                port::Edge::LEFT => (strip.x0, outline.x0),
+                port::Edge::RIGHT => (strip.x1, outline.x1),
+                port::Edge::BOTTOM => (strip.y0, outline.y0),
+                port::Edge::TOP => (strip.y1, outline.y1),
+                port::Edge::EDGE_UNSPECIFIED => continue,
+            };
+            if actual != expected {
+                return Err(format!(
+                    "`continuable` on {site_desc} (layer {:?}): strip ({}, {})-({}, {}) nm does \
+                     not reach promised {:?} outline edge (strip ends at {actual} nm, outline \
+                     edge is {expected} nm)",
+                    assembly.site.layer,
+                    strip.x0,
+                    strip.y0,
+                    strip.x1,
+                    strip.y1,
+                    edge_word(edge)
+                ));
+            }
+        }
+        // Check router support at the offer: legal grid, legal width, even grid
+        // steps across the strip (centre on grid), and half-width depth (d >= w/2).
+        if let Some(offer_rules) = rules {
+            let g = offer_rules.grid_nm;
+            if g > 0 {
+                for (coord_name, val) in [
+                    ("x0", strip.x0),
+                    ("y0", strip.y0),
+                    ("x1", strip.x1),
+                    ("y1", strip.y1),
+                ] {
+                    if val % g != 0 {
+                        return Err(format!(
+                            "`continuable` on {site_desc} (layer {:?}): strip {coord_name} = \
+                             {val} nm is not on the {g} nm manufacturing grid (strip ({}, {})-\
+                             ({}, {}) nm)",
+                            assembly.site.layer, strip.x0, strip.y0, strip.x1, strip.y1
+                        ));
+                    }
+                }
+                if let Some(&min_w) = offer_rules.min_widths.get(&assembly.site.layer)
+                    && across < min_w
+                {
+                    return Err(format!(
+                        "`continuable` on {site_desc} (layer {:?}): strip width {across} nm is \
+                         narrower than minimum width {min_w} nm (strip ({}, {})-({}, {}) nm)",
+                        assembly.site.layer, strip.x0, strip.y0, strip.x1, strip.y1
+                    ));
+                }
+                if across % (2 * g) != 0 {
+                    return Err(format!(
+                        "`continuable` on {site_desc} (layer {:?}): strip width {across} nm is \
+                         not an even multiple of the {g} nm manufacturing grid (strip ({}, {})-\
+                         ({}, {}) nm); continuation routing requires the strip centreline to lie \
+                         on a grid point",
+                        assembly.site.layer, strip.x0, strip.y0, strip.x1, strip.y1
+                    ));
+                }
+            }
+        }
+        if 2 * i128::from(depth) < i128::from(across) {
+            return Err(format!(
+                "`continuable` on {site_desc} (layer {:?}): strip depth {depth} nm is less than \
+                 half its width {across} nm (needs at least {} nm; strip ({}, {})-({}, {}) nm); \
+                 continuation anchoring requires depth >= width / 2",
+                assembly.site.layer,
+                (across + 1) / 2,
+                strip.x0,
+                strip.y0,
+                strip.x1,
+                strip.y1
+            ));
+        }
+
+        let mut mating_ends: Vec<MatingEnd> = promised_edges
+            .iter()
+            .map(|&side| MatingEnd {
+                side: EnumValue::from(side),
+                continuable: true,
+                ..Default::default()
+            })
+            .collect();
+        mating_ends.sort_by_key(|e| e.side.to_i32());
+        assembly.site.designated = MessageField::some(DesignatedConductor {
+            x0: strip.x0,
+            y0: strip.y0,
+            x1: strip.x1,
+            y1: strip.y1,
+            orientation: EnumValue::from(axis),
+            mating_ends,
+            ..Default::default()
+        });
+        for &side in &promised_edges {
+            mating_guarantees.push(Guarantee {
+                kind: Some(guarantee::Kind::MatingOffer(Box::new(
+                    MatingOfferGuarantee {
+                        port: ac.port.clone(),
+                        site_key: ac.site_key.clone(),
+                        side: EnumValue::from(side),
+                        continuable: true,
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            });
+        }
+    }
+
+    let mut assembled_by_port: BTreeMap<String, (bool, Vec<Site>)> = assemblies_by_port
+        .into_iter()
+        .map(|(k, (single, list))| (k, (single, list.into_iter().map(|a| a.site).collect())))
+        .collect();
 
     // Emit ports in exact cut order (`part.ports` for private subcells,
     // `top_module.ports` for blocks).
@@ -1551,7 +2350,7 @@ pub fn check_and_emit_with_part(
         }
     }
 
-    // 4. Emit guarantees (`Abutment` + `PublishedPosition`).
+    // 4. Emit guarantees (`Abutment` + `PublishedPosition` + `MatingOffer`).
     let mut guarantees: Vec<Guarantee> = Vec::new();
     if !authored.abut_edges.is_empty() {
         let mut edges = Vec::with_capacity(authored.abut_edges.len());
@@ -1586,6 +2385,7 @@ pub fn check_and_emit_with_part(
             ..Default::default()
         });
     }
+    guarantees.extend(mating_guarantees);
 
     // 5. Emit `ConnectRequirement`s and `WholeForwardRequirement`s.
     let mut requirements: Vec<Requirement> =
@@ -1672,4 +2472,256 @@ pub fn check_and_emit_with_part(
         requirements,
         ..Default::default()
     }))
+}
+
+/// Verifies every drawn continuation (`Pin.continues = true`) in `expanded`
+/// against its offered strip and full-width join using the finalized placed
+/// rows and the run's own drawn metal contributions (independent of via pads
+/// or fills that may locally widen the net union).
+pub fn verify_drawn_continuations(
+    drawing: &Drawing,
+    expanded: &Expanded,
+    lowered_drawn: &Drawn,
+) -> Result<(), String> {
+    let Some(graph) = expanded.graph.as_option() else {
+        return Ok(());
+    };
+    let has_request = graph.nodes.iter().any(|n| {
+        matches!(
+            &n.kind,
+            Some(node::Kind::Pin(p)) if p.continues
+        )
+    });
+    if !has_request {
+        return Ok(());
+    }
+    let placed_res = drawing
+        .rows
+        .native
+        .as_ref()
+        .and_then(|native| native.placed())
+        .transpose()
+        .map_err(|e| format!("failed to decode finalized placed rows: {e}"))?
+        .unwrap_or_else(Placed::default);
+    let empty_rows = Rows::default();
+    let rows = placed_res.rows.as_option().unwrap_or(&empty_rows);
+    verify_drawn_continuations_inner(graph, lowered_drawn, rows)
+}
+
+/// Pure core of [`verify_drawn_continuations`] taking decoded protos directly
+/// (also used by unit tests).
+pub fn verify_drawn_continuations_inner<'a>(
+    graph: &'a Graph,
+    lowered_drawn: &'a Drawn,
+    rows: &'a Rows,
+) -> Result<(), String> {
+    let ctx = EvalContext::new(graph, lowered_drawn, rows);
+    let aliases = straight_runs::node_aliases(&graph.nodes);
+    let mut requests: Vec<(&str, &str)> = Vec::new();
+    let mut pin_source_layer: HashMap<&str, &str> = HashMap::new();
+    for n in &graph.nodes {
+        if let Some(node::Kind::Pin(p)) = &n.kind {
+            if p.continues {
+                requests.push((p.name.as_str(), p.source.as_str()));
+            }
+            if let Some((_, c)) = ctx.contacts.get(p.source.as_str())
+                && let Some(shape) = c.shape.as_option()
+            {
+                pin_source_layer.insert(p.name.as_str(), shape.layer.as_str());
+            } else if let Some(shape) = ctx.pins_by_name.get(p.source.as_str()) {
+                pin_source_layer.insert(p.name.as_str(), shape.layer.as_str());
+            }
+        }
+    }
+    if requests.is_empty() {
+        return Ok(());
+    }
+
+    let run_wire_rects = |seg_name: &str, layer: &str| -> Result<(&'a str, Vec<Rect>), String> {
+        let owner = ctx.run_owner_of.get(seg_name).copied().unwrap_or("");
+        let rects: Vec<Rect> = lowered_drawn
+            .shapes
+            .iter()
+            .filter(|owned| {
+                if owner.is_empty() {
+                    owned.owner == seg_name
+                } else {
+                    owned.owner == owner
+                }
+            })
+            .filter_map(|owned| owned.shape.as_option())
+            .filter(|shape| shape.layer == layer)
+            .filter_map(|shape| rect_of(shape.rect.as_option()))
+            .collect();
+        if rects.is_empty() {
+            let shown_owner = if owner.is_empty() { seg_name } else { owner };
+            return Err(format!(
+                "drawn continuation check: segment `{seg_name}` (run `{shown_owner}`) has no \
+                 drawn wire shape on layer {layer:?}"
+            ));
+        }
+        Ok((owner, rects))
+    };
+
+    for (pin_name, source_name) in requests {
+        let Some((_, contact)) = ctx.contacts.get(source_name).copied() else {
+            return Err(format!(
+                "drawn continuation check: requesting pin `{pin_name}` references unknown placed \
+                 contact `{source_name}`"
+            ));
+        };
+        let shape = contact.shape.as_option().ok_or_else(|| {
+            format!(
+                "drawn continuation check: contact `{source_name}` for pin `{pin_name}` has no \
+                 shape"
+            )
+        })?;
+        let layer = shape.layer.as_str();
+        let (strip, axis) = if contact.checked_site {
+            let strip = rect_of(contact.site_designated_rect.as_option()).ok_or_else(|| {
+                format!(
+                    "drawn continuation check: checked contact `{source_name}` for pin \
+                     `{pin_name}` has no designated strip"
+                )
+            })?;
+            let axis = contact
+                .site_designated_orientation
+                .as_known()
+                .unwrap_or(Axis::AXIS_UNSPECIFIED);
+            (strip, axis)
+        } else if contact.kind.as_known() == Some(ContactKind::RAIL)
+            || rows
+                .rows
+                .iter()
+                .any(|r| r.rail.as_option().is_some_and(|c| c.name == source_name))
+        {
+            let strip = rect_of(shape.rect.as_option()).ok_or_else(|| {
+                format!(
+                    "drawn continuation check: rail contact `{source_name}` for pin `{pin_name}` \
+                     has no rectangle"
+                )
+            })?;
+            let axis = if contact.upright {
+                Axis::AXIS_VERTICAL
+            } else {
+                Axis::AXIS_HORIZONTAL
+            };
+            (strip, axis)
+        } else {
+            return Err(format!(
+                "drawn continuation check: contact `{source_name}` for pin `{pin_name}` does not \
+                 offer a continuable strip"
+            ));
+        };
+
+        // Find the single outward segment leaving `pin_name` on `layer` using
+        // canonical via/junction aliasing matching lowering.
+        let pin_root = straight_runs::alias_of(&aliases, pin_name);
+        let mut outward: Vec<(&Segment, Direction)> = Vec::new();
+        for seg in &graph.segments {
+            if seg.layer != layer {
+                continue;
+            }
+            if let Some((dir, _)) =
+                straight_runs::depart_from(seg, pin_root, |n| straight_runs::alias_of(&aliases, n))
+            {
+                outward.push((seg, dir));
+            }
+        }
+        let [(first_seg, dir)] = outward.as_slice() else {
+            return Err(format!(
+                "drawn continuation check: requesting pin `{pin_name}` on `{source_name}` \
+                 expected 1 outward segment on layer {layer:?}, found {}",
+                outward.len()
+            ));
+        };
+        let dir = *dir;
+
+        // Check full-width join of the first run against the requested end face.
+        let (first_owner, first_rects) = run_wire_rects(&first_seg.name, layer)?;
+        let first_box = Rect::bounding(first_rects.iter().copied()).ok_or_else(|| {
+            format!(
+                "drawn continuation check: empty wire bounds for run `{first_owner}` on layer \
+                 {layer:?}"
+            )
+        })?;
+        let joins_end = match dir {
+            Direction::RIGHT => first_box.x0 <= strip.x1 && first_box.x1 >= strip.x1,
+            Direction::LEFT => first_box.x1 >= strip.x0 && first_box.x0 <= strip.x0,
+            Direction::UP => first_box.y0 <= strip.y1 && first_box.y1 >= strip.y1,
+            Direction::DOWN => first_box.y1 >= strip.y0 && first_box.y0 <= strip.y0,
+            Direction::DIRECTION_UNSPECIFIED => false,
+        };
+        if !joins_end {
+            let shown_owner = if first_owner.is_empty() {
+                first_seg.name.as_str()
+            } else {
+                first_owner
+            };
+            return Err(format!(
+                "drawn continuation check: pin `{pin_name}` on `{source_name}` (layer {layer:?}): \
+                 drawn run `{shown_owner}` ({}, {})-({}, {}) nm does not form a full-width join \
+                 at the {dir:?} end of strip ({}, {})-({}, {}) nm",
+                first_box.x0,
+                first_box.y0,
+                first_box.x1,
+                first_box.y1,
+                strip.x0,
+                strip.y0,
+                strip.x1,
+                strip.y1
+            ));
+        }
+
+        // Trace the full constrained straight path from `pin_name` along `dir`
+        // through canonical via/junction aliases matching lowering.
+        let trace = straight_runs::trace_collinear_continuation(
+            &graph.segments,
+            first_seg,
+            dir,
+            pin_root,
+            layer,
+            |n| ctx.nodes.get(n).copied(),
+            |n| straight_runs::alias_of(&aliases, n),
+            |n| pin_source_layer.get(n).copied() == Some(layer),
+        )
+        .map_err(|err| match err {
+            straight_runs::TraceError::Competing { at, segments } => format!(
+                "drawn continuation check: pin `{pin_name}` on `{source_name}` meets competing \
+                 collinear segments ({}) at `{at}`",
+                segments.join(", ")
+            ),
+            straight_runs::TraceError::Cycle { segment } => format!(
+                "drawn continuation check: pin `{pin_name}` on `{source_name}` cycles onto \
+                 `{segment}`"
+            ),
+        })?;
+
+        // Verify every constrained piece's own drawn run rectangles match the
+        // strip's exact transverse edges on `layer`, independently of pads.
+        for seg_name in &trace.segments {
+            let (owner, rects) = run_wire_rects(seg_name, layer)?;
+            let shown_owner = if owner.is_empty() {
+                seg_name.as_str()
+            } else {
+                owner
+            };
+            for r in rects {
+                let aligned = match axis {
+                    Axis::AXIS_HORIZONTAL => r.y0 == strip.y0 && r.y1 == strip.y1,
+                    Axis::AXIS_VERTICAL => r.x0 == strip.x0 && r.x1 == strip.x1,
+                    Axis::AXIS_UNSPECIFIED => false,
+                };
+                if !aligned {
+                    return Err(format!(
+                        "drawn continuation check: pin `{pin_name}` on `{source_name}` (layer \
+                         {layer:?}): constrained segment `{seg_name}` (run `{shown_owner}`) drew \
+                         ({}, {})-({}, {}) nm, which does not match strip ({}, {})-({}, {}) nm",
+                        r.x0, r.y0, r.x1, r.y1, strip.x0, strip.y0, strip.x1, strip.y1
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
 }

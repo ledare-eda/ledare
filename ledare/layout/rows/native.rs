@@ -47,7 +47,7 @@ use physical_interface::{
     Region, format_quarter_nm, placed_site_effective_orientation, placed_site_strip_rect,
     rect_midline_quarter_nm,
 };
-use physical_interface_rust_proto::ledare::{Axis, SiteOrigin};
+use physical_interface_rust_proto::ledare::{Axis, MatingEnd, SiteOrigin};
 use placed::{
     Align, AlignLink, Apart, Edges, Gap, MatchedGroup, MatchedMember, PlacedChannels, Reach,
     StepReach, Stepped,
@@ -481,6 +481,9 @@ pub struct Contact {
     /// Transformed designated-conductor orientation in layout coordinates when
     /// `Site.designated` is set.
     pub site_designated_orientation: Axis,
+    /// Transformed mating and continuation ends of `Site.designated` in layout
+    /// coordinates.
+    pub site_mating_ends: Vec<MatingEnd>,
     /// Direct schematic child `SiteOrigin`s carried by this placed site.
     pub site_origins: Vec<SiteOrigin>,
     /// True iff this contact was projected from a checked `PhysicalInterface`.
@@ -2699,6 +2702,7 @@ fn passive_row(
                     site_orientation: Axis::AXIS_UNSPECIFIED,
                     site_designated_rect: None,
                     site_designated_orientation: Axis::AXIS_UNSPECIFIED,
+                    site_mating_ends: Vec::new(),
                     site_origins: Vec::new(),
                     checked_site: false,
                 });
@@ -2731,6 +2735,7 @@ fn passive_row(
             site_orientation: Axis::AXIS_UNSPECIFIED,
             site_designated_rect: None,
             site_designated_orientation: Axis::AXIS_UNSPECIFIED,
+            site_mating_ends: Vec::new(),
             site_origins: Vec::new(),
             checked_site: false,
         });
@@ -2877,6 +2882,7 @@ fn instance_row(
                 site_orientation: pin.site_orientation,
                 site_designated_rect: pin.site_designated_rect,
                 site_designated_orientation: pin.site_designated_orientation,
+                site_mating_ends: pin.site_mating_ends.clone(),
                 site_origins: pin.site_origins.clone(),
                 checked_site: pin.checked_site,
             });
@@ -5359,6 +5365,7 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
                 site_orientation: Axis::AXIS_UNSPECIFIED,
                 site_designated_rect: None,
                 site_designated_orientation: Axis::AXIS_UNSPECIFIED,
+                site_mating_ends: Vec::new(),
                 site_origins: Vec::new(),
                 checked_site: false,
             };
@@ -5389,6 +5396,7 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
                 site_orientation: Axis::AXIS_UNSPECIFIED,
                 site_designated_rect: None,
                 site_designated_orientation: Axis::AXIS_UNSPECIFIED,
+                site_mating_ends: Vec::new(),
                 site_origins: Vec::new(),
                 checked_site: false,
             };

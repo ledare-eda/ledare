@@ -49,6 +49,15 @@ ledare_exceptions(
         ":grouped_buf_script",
         ":nested_private_stick",
         ":nested_private_script",
+        ":inv_cont_stick",
+        ":inv_cont_script",
+        ":cont_parent_stick",
+        ":cont_parent_script",
+        ":turned_cont_stick",
+        ":inv_cont_reversed_script",
+        ":inv_cont_rail_ext_stick",
+        ":inv_cont_rail_ext_script",
+        ":cont_ordinary_run_script",
     ],
 )
 
@@ -384,6 +393,144 @@ ledare_block(
     deps = [":authoring_py_pb2"],
 )
 
+# Continuations hierarchy: Stick and Script leaf inverters offering continuable strips
+# on both axes, Stick parent continuing private-subcell and direct-child rails, Script
+# parent with reversed and via-split bridges + m2 side branch, and 90-degree-turned
+# Stick parent continuing turned m1 rails both above and below.
+ledare_block(
+    name = "inv_cont_stick",
+    checked_interface = True,
+    exceptions = ":authoring_exceptions",
+    layout = "inv_cont_stick.stk",
+    parameters_files = _INV_PARAMETERS,
+    parameters_message = "ledare.tests.physical_interface_authoring_test.InvParameters",
+    pdks = PDKS,
+    schematic = "inv.schi.star",
+    verification = ":inv_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "inv_cont_script",
+    checked_interface = True,
+    exceptions = ":authoring_exceptions",
+    layout = "inv_cont_script.stk.star",
+    parameters_files = _INV_PARAMETERS,
+    parameters_message = "ledare.tests.physical_interface_authoring_test.InvParameters",
+    pdks = PDKS,
+    schematic = "inv.schi.star",
+    verification = ":inv_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "cont_parent_stick",
+    checked_interface = True,
+    children = {"inv": ":inv_cont_stick"},
+    exceptions = ":authoring_exceptions",
+    layout = "cont_parent_stick.stk",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.BufParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "buf.schi.star",
+    subcell_depth = 1,
+    verification = ":buf_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "cont_parent_script",
+    checked_interface = True,
+    children = {"inv": ":inv_cont_script"},
+    exceptions = ":authoring_exceptions",
+    layout = "cont_parent_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.BufParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "buf.schi.star",
+    verification = ":buf_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "turned_cont_stick",
+    checked_interface = True,
+    children = {"inv": ":inv_cont_stick"},
+    exceptions = ":authoring_exceptions",
+    layout = "turned_cont_stick.stk",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.BufParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "buf.schi.star",
+    verification = ":buf_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "inv_cont_reversed_script",
+    checked_interface = True,
+    exceptions = ":authoring_exceptions",
+    layout = "inv_cont_reversed_script.stk.star",
+    parameters_files = _INV_PARAMETERS,
+    parameters_message = "ledare.tests.physical_interface_authoring_test.InvParameters",
+    pdks = PDKS,
+    schematic = "inv.schi.star",
+    verification = ":inv_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "inv_cont_rail_ext_stick",
+    checked_interface = True,
+    exceptions = ":authoring_exceptions",
+    layout = "inv_cont_rail_ext_stick.stk",
+    parameters_files = _INV_PARAMETERS,
+    parameters_message = "ledare.tests.physical_interface_authoring_test.InvParameters",
+    pdks = PDKS,
+    schematic = "inv.schi.star",
+    verification = ":inv_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "inv_cont_rail_ext_script",
+    checked_interface = True,
+    exceptions = ":authoring_exceptions",
+    layout = "inv_cont_rail_ext_script.stk.star",
+    parameters_files = _INV_PARAMETERS,
+    parameters_message = "ledare.tests.physical_interface_authoring_test.InvParameters",
+    pdks = PDKS,
+    schematic = "inv.schi.star",
+    verification = ":inv_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "cont_ordinary_run_script",
+    checked_interface = True,
+    children = {"inv": ":inv_cont_script"},
+    exceptions = ":authoring_exceptions",
+    layout = "cont_ordinary_run_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.BufParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "buf.schi.star",
+    verification = ":buf_verification",
+    deps = [":authoring_py_pb2"],
+)
+
 _BLOCKS = [
     "inv_stick",
     "buf_stick",
@@ -402,6 +549,15 @@ _BLOCKS = [
     "grouped_buf_script",
     "nested_private_stick",
     "nested_private_script",
+    "inv_cont_stick",
+    "inv_cont_script",
+    "cont_parent_stick",
+    "cont_parent_script",
+    "turned_cont_stick",
+    "inv_cont_reversed_script",
+    "inv_cont_rail_ext_stick",
+    "inv_cont_rail_ext_script",
+    "cont_ordinary_run_script",
 ]
 
 _CELLS_INSPECT_BLOCKS = [
@@ -412,6 +568,7 @@ _CELLS_INSPECT_BLOCKS = [
     "inv_three_stop_whole_authored",
     "inv_stick_selectors",
     "inv_script_rail_collision",
+    "cont_parent_script",
 ]
 
 _THREE_STOP_BLOCKS = [
@@ -543,6 +700,7 @@ rust_test(
     ),
     deps = [
         "//ledare:build_decode_rust",
+        "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:physical_interface_rust_proto",
         "//ledare/layout/gds",
