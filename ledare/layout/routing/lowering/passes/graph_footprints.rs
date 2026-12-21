@@ -1209,17 +1209,19 @@ fn via_pads(read: &Read, pad_sets: &mut Pads, n: &Via, padded: &Padded) -> Resul
     )?;
     let landed: Vec<String> = landed.into_iter().collect();
     // The pin that it stands at (or the checked site pin that an `access()`
-    // landing via may land inside), which holds its pads on its layer.
+    // landing via may land inside, even when the via is aliased at a junction),
+    // which holds its pads on its layer.
     let access_pin = read
         .graph
         .accesses
         .iter()
         .find(|a| a.landing == n.name)
         .map(|a| a.pin.as_str());
-    let is_access_landing = n.at.is_none() && access_pin.is_some();
-    let pin_name =
+    let direct_pin =
         n.at.as_deref()
-            .or_else(|| access_pin.filter(|p| read.pin_sites.contains_key(*p)));
+            .filter(|at| read.terminals.contains_key(*at));
+    let is_access_landing = direct_pin.is_none() && access_pin.is_some();
+    let pin_name = direct_pin.or_else(|| access_pin.filter(|p| read.pin_sites.contains_key(*p)));
     let pin = pin_name.and_then(|at| read.terminals.get(at));
     let nonrect_cover: Option<Vec<Rect>> = pin_name
         .and_then(|at| read.nonrectangular_site(at))

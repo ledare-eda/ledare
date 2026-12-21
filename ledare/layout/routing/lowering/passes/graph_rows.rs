@@ -2041,9 +2041,15 @@ pub fn correspondences<S: Solver + Clone>(
                 if terminals.contains_key(&pt) {
                     return pt;
                 }
-                let mut matching = graph.accesses.iter().filter(|acc| acc.landing == pt);
-                if let (Some(acc), None) = (matching.next(), matching.next()) {
-                    return acc.pin.clone();
+                let mut pins = graph
+                    .accesses
+                    .iter()
+                    .filter(|acc| point(&acc.landing) == pt)
+                    .map(|acc| acc.pin.as_str());
+                if let Some(first_pin) = pins.next()
+                    && pins.all(|p| p == first_pin)
+                {
+                    return first_pin.to_string();
                 }
                 pt
             };

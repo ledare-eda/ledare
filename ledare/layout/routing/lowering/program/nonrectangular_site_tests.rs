@@ -2391,84 +2391,103 @@ fn shared_terminal_orthogonal_two_cut_vias_and_access_on_l_shaped_site() {
 #[test]
 fn nonrectangular_access_cut_filling_stays_within_exact_site_both_pdks() {
     for pdk in PDKS {
-        // L-shaped m3 site ending at x = 2200 nm, with same-net backing m3
-        // metal extending past the exported site to x = 3600 nm and a wide
-        // 400 nm m4 collector. Cut filling on the access landing must clip
-        // every added cut and its enclosure to the exact L-shaped site so no
-        // cut escapes past x = 2200 nm.
-        let l_site =
-            ExactRegion::from_rects([Rect::new(0, 0, 440, 2200), Rect::new(0, 0, 2200, 440)])
-                .expect("L-shape");
-        let mut m = empty_request(pdk);
-        add_checked_site_pin(
-            &mut m, "l_row", "p_l", "XL", "y", "l_site", "sig", "m3", &l_site,
-        );
-        // Extended unexported same-net backing metal past the site boundary.
-        add_drawn(&mut m, "m3", "sig", Rect::new(2200, 0, 3600, 440));
-        m.graph
-            .get_or_insert_default()
-            .nodes
-            .push(request_testing::via("acc_v", "m3", "m4", None, None));
-        m.graph
-            .get_or_insert_default()
-            .segments
-            .push(request_testing::segment(
-                "acc_esc",
-                "m3",
-                "p_l",
-                "acc_v",
-                Direction::DOWN,
-                0,
-                false,
-            ));
-        m.graph
-            .get_or_insert_default()
-            .accesses
-            .push(graph::NativeAccess {
-                name: "acc_l".into(),
-                pin: "p_l".into(),
-                landing: "acc_v".into(),
-                side: EnumValue::from(AccessSide::DOWN),
-                ..Default::default()
-            });
-        add_rect_pin(&mut m, "dst", "sig", "m4", Rect::new(3000, 0, 3600, 440));
-        m.graph
-            .get_or_insert_default()
-            .segments
-            .push(request_testing::segment(
-                "s_out",
-                "m4",
-                "acc_v",
-                "dst",
-                Direction::RIGHT,
-                400,
-                false,
-            ));
-
-        let drawn = lower_and_replay(&m)
-            .unwrap_or_else(|e| panic!("{pdk}: access() cut-filling clipping test failed: {e:?}"));
-        let cuts: Vec<Rect> = drawn
-            .shapes
-            .iter()
-            .filter(|(owner, s)| owner == "acc_v" && s.layer == "via3")
-            .map(|(_, s)| s.rect)
-            .collect();
-        assert!(
-            cuts.len() >= 2,
-            "{pdk}: expected multiple filled via3 cuts on wide 400 nm collector, got {cuts:?}"
-        );
-        for cut in &cuts {
-            assert!(
-                cut.x1 <= 2200 && l_site.contains_rect(cut),
-                "{pdk}: filled via3 cut {cut:?} escaped exact L-shaped site (x <= 2200)"
+        for with_junction in [false, true] {
+            // L-shaped m3 site ending at x = 2200 nm, with same-net backing m3
+            // metal extending past the exported site to x = 3600 nm and a wide
+            // 400 nm m4 collector. Cut filling on the access landing (whether
+            // bare or aliased at a junction) must clip every added cut and its
+            // enclosure to the exact L-shaped site so no cut escapes past
+            // x = 2200 nm.
+            let l_site =
+                ExactRegion::from_rects([Rect::new(0, 0, 440, 2200), Rect::new(0, 0, 2200, 440)])
+                    .expect("L-shape");
+            let mut m = empty_request(pdk);
+            add_checked_site_pin(
+                &mut m, "l_row", "p_l", "XL", "y", "l_site", "sig", "m3", &l_site,
             );
-        }
-        for (owner, s) in &drawn.shapes {
-            if owner == "acc_v" && s.layer == "m3" {
+            // Extended unexported same-net backing metal past the site boundary.
+            add_drawn(&mut m, "m3", "sig", Rect::new(2200, 0, 3600, 440));
+            let via_at = if with_junction {
+                m.graph
+                    .get_or_insert_default()
+                    .nodes
+                    .push(request_testing::junction("landing_j", "m3", false));
+                Some("landing_j")
+            } else {
+                None
+            };
+            m.graph
+                .get_or_insert_default()
+                .nodes
+                .push(request_testing::via("acc_v", "m3", "m4", via_at, None));
+            m.graph
+                .get_or_insert_default()
+                .segments
+                .push(request_testing::segment(
+                    "acc_esc",
+                    "m3",
+                    "p_l",
+                    "acc_v",
+                    Direction::DOWN,
+                    0,
+                    false,
+                ));
+            m.graph
+                .get_or_insert_default()
+                .accesses
+                .push(graph::NativeAccess {
+                    name: "acc_l".into(),
+                    pin: "p_l".into(),
+                    landing: "acc_v".into(),
+                    side: EnumValue::from(AccessSide::DOWN),
+                    ..Default::default()
+                });
+            add_rect_pin(&mut m, "dst", "sig", "m4", Rect::new(3000, 0, 3600, 440));
+            m.graph
+                .get_or_insert_default()
+                .segments
+                .push(request_testing::segment(
+                    "s_out",
+                    "m4",
+                    "acc_v",
+                    "dst",
+                    Direction::RIGHT,
+                    400,
+                    false,
+                ));
+
+            let drawn = lower_and_replay(&m).unwrap_or_else(|e| {
+                panic!(
+                    "{pdk} (junction={with_junction}): access() cut-filling clipping test failed: \
+                     {e:?}"
+                )
+            });
+            let cuts: Vec<Rect> = drawn
+                .shapes
+                .iter()
+                .filter(|(owner, s)| owner == "acc_v" && s.layer == "via3")
+                .map(|(_, s)| s.rect)
+                .collect();
+            assert!(
+                cuts.len() >= 2,
+                "{pdk} (junction={with_junction}): expected multiple filled via3 cuts on wide \
+                 400 nm collector, got {cuts:?}"
+            );
+            for cut in &cuts {
                 assert!(
-                    l_site.contains_rect(&s.rect),
-                    "{pdk}: acc_v m3 pad {s:?} overhung exact L-shaped site"
+                    cut.x1 <= 2200 && l_site.contains_rect(cut),
+                    "{pdk} (junction={with_junction}): filled via3 cut {cut:?} escaped exact \
+                     L-shaped site (x <= 2200)"
                 );
+            }
+            for (owner, s) in &drawn.shapes {
+                if owner == "acc_v" && s.layer == "m3" {
+                    assert!(
+                        l_site.contains_rect(&s.rect),
+                        "{pdk} (junction={with_junction}): acc_v m3 pad {s:?} overhung exact \
+                         L-shaped site"
+                    );
+                }
             }
         }
     }
@@ -2489,18 +2508,20 @@ fn nonrectangular_access_landing_retains_rotated_pad_orientation_both_pdks() {
         // tall pad cannot fit inside y = 0..320 nm. Test both stated single-cut
         // (fixed multi-orientation via) and free cut choice (choice
         // multi-orientation via, which upgrades to rotated two_x).
-        let cases: Vec<(&str, ExactRegion, bool, bool)> = vec![
+        let cases: Vec<(&str, ExactRegion, bool, bool, bool)> = vec![
             (
                 "L-shape 440 nm arm with y=0..320 destination (single cut)",
                 ExactRegion::from_rects([Rect::new(0, 0, 440, 2200), Rect::new(0, 0, 2200, 440)])
                     .expect("L-shape 440"),
                 false,
                 true,
+                false,
             ),
             (
                 "L-shape 440 nm arm with y=0..320 destination (free cut choice)",
                 ExactRegion::from_rects([Rect::new(0, 0, 440, 2200), Rect::new(0, 0, 2200, 440)])
                     .expect("L-shape 440 free"),
+                false,
                 false,
                 false,
             ),
@@ -2510,12 +2531,14 @@ fn nonrectangular_access_landing_retains_rotated_pad_orientation_both_pdks() {
                     .expect("L-shape 320"),
                 false,
                 true,
+                false,
             ),
             (
                 "shallow 320 nm rectangular checked site with y=0..320 destination (single cut)",
                 ExactRegion::from_rects([Rect::new(0, 0, 2200, 320)]).expect("shallow rect"),
                 false,
                 true,
+                false,
             ),
             (
                 "L-shape rotated access landing with end-aligned within (single cut)",
@@ -2523,10 +2546,27 @@ fn nonrectangular_access_landing_retains_rotated_pad_orientation_both_pdks() {
                     .expect("L-shape within"),
                 true,
                 true,
+                false,
+            ),
+            (
+                "L-shape 320 nm arm with junction-aliased access landing (single cut)",
+                ExactRegion::from_rects([Rect::new(0, 0, 440, 2200), Rect::new(0, 0, 2200, 320)])
+                    .expect("L-shape junction single"),
+                false,
+                true,
+                true,
+            ),
+            (
+                "L-shape 440 nm arm with junction-aliased access landing (free cut choice)",
+                ExactRegion::from_rects([Rect::new(0, 0, 440, 2200), Rect::new(0, 0, 2200, 440)])
+                    .expect("L-shape junction free"),
+                false,
+                false,
+                true,
             ),
         ];
 
-        for (label, site, add_end_within, force_single_cut) in cases {
+        for (label, site, add_end_within, force_single_cut, with_junction) in cases {
             let mut m = empty_request(pdk);
             add_checked_site_pin(
                 &mut m, "l_row", "p_l", "XL", "y", "l_site", "sig", "m3", &site,
@@ -2543,10 +2583,19 @@ fn nonrectangular_access_landing_retains_rotated_pad_orientation_both_pdks() {
             if force_single_cut {
                 add_single_cuts(&mut m, "sig", "acc_v");
             }
+            let via_at = if with_junction {
+                m.graph
+                    .get_or_insert_default()
+                    .nodes
+                    .push(request_testing::junction("landing_j", "m3", false));
+                Some("landing_j")
+            } else {
+                None
+            };
             m.graph
                 .get_or_insert_default()
                 .nodes
-                .push(request_testing::via("acc_v", "m3", "m4", None, None));
+                .push(request_testing::via("acc_v", "m3", "m4", via_at, None));
             m.graph
                 .get_or_insert_default()
                 .segments
@@ -2651,6 +2700,109 @@ fn nonrectangular_access_landing_retains_rotated_pad_orientation_both_pdks() {
                     "{pdk}/{label}: via3 cut {cut:?} exited exact site"
                 );
             }
+        }
+    }
+}
+
+#[test]
+fn junction_aliased_access_landing_enforces_exact_site_symmetry_both_pdks() {
+    for pdk in PDKS {
+        let l_site =
+            ExactRegion::from_rects([Rect::new(0, 0, 440, 2200), Rect::new(0, 0, 2200, 440)])
+                .expect("asymmetric L-shape");
+        for pair_target in ["acc_v", "landing_j"] {
+            let mut m = empty_request(pdk);
+            add_checked_site_pin(
+                &mut m, "l_row", "p_l", "XL", "y", "l_site", "sig", "m3", &l_site,
+            );
+            add_rect_pin(&mut m, "ref_l", "r1", "m1", Rect::new(-1000, 0, -600, 400));
+            add_rect_pin(&mut m, "ref_r", "r2", "m1", Rect::new(600, 0, 1000, 400));
+            m.graph
+                .get_or_insert_default()
+                .nodes
+                .push(request_testing::via(
+                    "v_ref_l",
+                    "m1",
+                    "m2",
+                    Some("ref_l"),
+                    None,
+                ));
+            m.graph
+                .get_or_insert_default()
+                .nodes
+                .push(request_testing::via(
+                    "v_ref_r",
+                    "m1",
+                    "m2",
+                    Some("ref_r"),
+                    None,
+                ));
+            m.graph
+                .get_or_insert_default()
+                .nodes
+                .push(request_testing::junction("landing_j", "m3", false));
+            m.graph
+                .get_or_insert_default()
+                .nodes
+                .push(request_testing::via(
+                    "acc_v",
+                    "m3",
+                    "m4",
+                    Some("landing_j"),
+                    None,
+                ));
+            m.graph
+                .get_or_insert_default()
+                .segments
+                .push(request_testing::segment(
+                    "acc_esc",
+                    "m3",
+                    "p_l",
+                    "acc_v",
+                    Direction::DOWN,
+                    0,
+                    false,
+                ));
+            m.graph
+                .get_or_insert_default()
+                .accesses
+                .push(graph::NativeAccess {
+                    name: "acc_l".into(),
+                    pin: "p_l".into(),
+                    landing: "acc_v".into(),
+                    side: EnumValue::from(AccessSide::DOWN),
+                    ..Default::default()
+                });
+            m.graph
+                .get_or_insert_default()
+                .correspondences
+                .push(graph::Correspondence {
+                    name: "self_mirror_l".into(),
+                    transform: EnumValue::from(Transform::MIRROR_X),
+                    about: MessageField::some(graph::Pair {
+                        first: "ref_l".into(),
+                        second: "ref_r".into(),
+                        ..Default::default()
+                    }),
+                    free: vec![EnumValue::from(CorrAxis::X)],
+                    pairs: vec![graph::Pair {
+                        first: pair_target.into(),
+                        second: pair_target.into(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                });
+
+            let err = lower_and_replay(&m).expect_err(&format!(
+                "{pdk} ({pair_target}): self-mirroring a junction-aliased access landing on an \
+                 asymmetric L-shaped site must be rejected"
+            ));
+            let Stopped::Failed(failure) = err;
+            let text = format!("{failure:?}");
+            assert!(
+                text.contains("exact site regions"),
+                "{pdk} ({pair_target}): expected exact site symmetry refusal, got {text}"
+            );
         }
     }
 }

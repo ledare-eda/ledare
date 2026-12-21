@@ -702,6 +702,7 @@ pub fn pin_windows(
         let Some(at) = via
             .at
             .as_deref()
+            .filter(|at| sources.contains_key(at))
             .or_else(|| accesses.get(via.name.as_str()).copied())
         else {
             continue;
@@ -731,6 +732,7 @@ pub fn pin_site_regions(
         let Some(at) = via
             .at
             .as_deref()
+            .filter(|at| pin_sites.contains_key(*at))
             .or_else(|| accesses.get(via.name.as_str()).copied())
         else {
             continue;

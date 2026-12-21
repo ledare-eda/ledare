@@ -94,6 +94,7 @@ target: "nonrect_wide_l_child"
 target: "nonrect_parent_shared_terminal_access"
 target: "nonrect_extended_l_child"
 target: "nonrect_parent_access_rotated_clip"
+target: "nonrect_parent_access_junction_clip"
 target: "nonrect_mirror_stick"
 
 unchecked {

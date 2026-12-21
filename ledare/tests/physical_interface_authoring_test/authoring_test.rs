@@ -3639,49 +3639,54 @@ fn nonrectangular_access_rotated_pad_and_cut_clipping_pass_external_wiring_both_
             "{pdk}: extended-backing child `y` must publish a nonrectangular L-shaped site"
         );
 
-        let (_parent_iface, _, report) = load_published("nonrect_parent_access_rotated_clip", pdk);
-        assert!(
-            report.passed,
-            "{pdk}: parent with rotated access landing and clipped cut filling must pass external wiring"
-        );
+        for block in [
+            "nonrect_parent_access_rotated_clip",
+            "nonrect_parent_access_junction_clip",
+        ] {
+            let (_parent_iface, _, report) = load_published(block, pdk);
+            assert!(
+                report.passed,
+                "{block}/{pdk}: parent with rotated access landing and clipped cut filling must pass external wiring"
+            );
 
-        let top = load_top_geometry("nonrect_parent_access_rotated_clip", pdk);
-        let x1_y = placed_region(&top, "X1", &child_y);
-        let x2_a = placed_region(&top, "X2", &child_a);
-        let x1_y_bounds = x1_y.bounds().expect("x1.y bounds");
-        let x2_a_bounds = x2_a.bounds().expect("x2.a bounds");
+            let top = load_top_geometry(block, pdk);
+            let x1_y = placed_region(&top, "X1", &child_y);
+            let x2_a = placed_region(&top, "X2", &child_a);
+            let x1_y_bounds = x1_y.bounds().expect("x1.y bounds");
+            let x2_a_bounds = x2_a.bounds().expect("x2.a bounds");
 
-        let mut cuts_on_x1_y = Vec::new();
-        let mut rotated_pad_found = false;
-        for shape in &top.shapes {
-            if shape.net != "mid" {
-                continue;
-            }
-            let r = proto_to_rect(shape.rect.as_option().expect("shape rect"));
-            if shape.layer == "via3" && !r.overlaps(&x2_a_bounds) {
-                assert!(
-                    x1_y.contains_rect(&r),
-                    "{pdk}: access landing via3 cut {r:?} escaped exported X1.y site onto unexported backing stub"
-                );
-                cuts_on_x1_y.push(r);
-            }
-            if shape.layer == "m3" && r.overlaps(&x1_y_bounds) {
-                assert!(
-                    x1_y.contains_rect(&r),
-                    "{pdk}: parent m3 shape {r:?} overhung exported X1.y site"
-                );
-                if r.x1 - r.x0 >= 380 && r.y1 - r.y0 == expected_h {
-                    rotated_pad_found = true;
+            let mut cuts_on_x1_y = Vec::new();
+            let mut rotated_pad_found = false;
+            for shape in &top.shapes {
+                if shape.net != "mid" {
+                    continue;
+                }
+                let r = proto_to_rect(shape.rect.as_option().expect("shape rect"));
+                if shape.layer == "via3" && !r.overlaps(&x2_a_bounds) {
+                    assert!(
+                        x1_y.contains_rect(&r),
+                        "{block}/{pdk}: access landing via3 cut {r:?} escaped exported X1.y site onto unexported backing stub"
+                    );
+                    cuts_on_x1_y.push(r);
+                }
+                if shape.layer == "m3" && r.overlaps(&x1_y_bounds) {
+                    assert!(
+                        x1_y.contains_rect(&r),
+                        "{block}/{pdk}: parent m3 shape {r:?} overhung exported X1.y site"
+                    );
+                    if r.x1 - r.x0 >= 380 && r.y1 - r.y0 == expected_h {
+                        rotated_pad_found = true;
+                    }
                 }
             }
+            assert!(
+                cuts_on_x1_y.len() >= 2,
+                "{block}/{pdk}: expected wide 400 nm collector to fill >= 2 clipped via3 cuts inside X1.y, got {cuts_on_x1_y:?}"
+            );
+            assert!(
+                rotated_pad_found,
+                "{block}/{pdk}: expected rotated >= 380 x {expected_h} nm m3 access pad inside X1.y's 320 nm arm"
+            );
         }
-        assert!(
-            cuts_on_x1_y.len() >= 2,
-            "{pdk}: expected wide 400 nm collector to fill >= 2 clipped via3 cuts inside X1.y, got {cuts_on_x1_y:?}"
-        );
-        assert!(
-            rotated_pad_found,
-            "{pdk}: expected rotated 380 x {expected_h} nm m3 access pad inside X1.y's 320 nm arm"
-        );
     }
 }

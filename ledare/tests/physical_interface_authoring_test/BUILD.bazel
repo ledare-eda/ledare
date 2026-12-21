@@ -122,6 +122,7 @@ ledare_exceptions(
         ":nonrect_parent_shared_terminal_access",
         ":nonrect_extended_l_child",
         ":nonrect_parent_access_rotated_clip",
+        ":nonrect_parent_access_junction_clip",
         ":nonrect_mirror_stick",
     ],
 )
@@ -1647,6 +1648,23 @@ ledare_block(
 )
 
 ledare_block(
+    name = "nonrect_parent_access_junction_clip",
+    checked_interface = True,
+    children = {"inv": ":nonrect_extended_l_child"},
+    exceptions = ":authoring_exceptions",
+    layout = "nonrect_parent_access_junction_clip.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.BufParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "buf.schi.star",
+    verification = ":buf_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
     name = "nonrect_mirror_stick",
     checked_interface = True,
     children = {"inv": ":nonrect_child"},
@@ -1733,6 +1751,7 @@ _BLOCKS = [
     "nonrect_parent_shared_terminal_access",
     "nonrect_extended_l_child",
     "nonrect_parent_access_rotated_clip",
+    "nonrect_parent_access_junction_clip",
     "nonrect_mirror_stick",
 ]
 
@@ -1759,6 +1778,7 @@ _CELLS_INSPECT_BLOCKS = [
     "nonrect_parent_shared_terminal_access",
     "nonrect_extended_l_child",
     "nonrect_parent_access_rotated_clip",
+    "nonrect_parent_access_junction_clip",
     "nonrect_mirror_stick",
 ]
 
