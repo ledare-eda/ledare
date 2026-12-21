@@ -1316,6 +1316,11 @@ impl<'a> EvalContext<'a> {
                 } else {
                     None
                 };
+                let instance = if cs.instance.is_empty() {
+                    contact.device.clone()
+                } else {
+                    cs.instance.clone()
+                };
                 Ok(LeafContribData {
                     label: label.to_string(),
                     layer: shape.layer.clone(),
@@ -1325,6 +1330,7 @@ impl<'a> EvalContext<'a> {
                     designated,
                     identity: LeafIdentity::ChildSite {
                         contact: cs.contact.clone(),
+                        instance,
                         designated,
                         orientation,
                         is_rectangle,
@@ -1593,6 +1599,7 @@ impl<'a> EvalContext<'a> {
                         orientation,
                         is_rectangle,
                         bounds,
+                        ..
                     } = &c.identity
                         && *contact == along_cs.contact
                     {
@@ -1787,6 +1794,7 @@ enum LeafIdentity {
     },
     ChildSite {
         contact: String,
+        instance: String,
         designated: Option<(Axis, Rect)>,
         orientation: Axis,
         is_rectangle: bool,
@@ -2955,15 +2963,36 @@ pub fn checked_abutment_policy_inner(
                 }
                 let (strip_lo, strip_hi) = along_side(&strip, side);
                 let mut contributors = vec![strip];
-                let push_if_in_span = |contributors: &mut Vec<Rect>, r: Rect| {
+                let mut forwarded_instances: Vec<String> = Vec::new();
+                let push_if_in_span = |contributors: &mut Vec<Rect>, r: Rect| -> bool {
                     let (lo, hi) = along_side(&r, side);
-                    if strip_lo <= lo && hi <= strip_hi && !contributors.contains(&r) {
-                        contributors.push(r);
+                    if strip_lo <= lo && hi <= strip_hi {
+                        if !contributors.contains(&r) {
+                            contributors.push(r);
+                        }
+                        true
+                    } else {
+                        false
                     }
                 };
                 for c in &assembly.contribs {
+                    let mut contrib_in_span = false;
                     for &r in &c.rects {
-                        push_if_in_span(&mut contributors, r);
+                        if push_if_in_span(&mut contributors, r) {
+                            contrib_in_span = true;
+                        }
+                    }
+                    // For forwarded child/subcell sites (e.g. a wrapper forwarding a
+                    // child's partial `edge_part(col, "top")`), record the placed
+                    // instance so finishing can recover the full backing conductor run
+                    // within the offered strip's transverse span without widening the
+                    // public access site geometry.
+                    if contrib_in_span
+                        && let LeafIdentity::ChildSite { instance, .. } = &c.identity
+                        && !instance.is_empty()
+                        && !forwarded_instances.contains(instance)
+                    {
+                        forwarded_instances.push(instance.clone());
                     }
                     // For routed segment leaves (e.g. `edge_part(col, "top")`),
                     // segments belonging to the SAME straight run (`Drawn.runs`)
@@ -2996,6 +3025,7 @@ pub fn checked_abutment_policy_inner(
                     net: port.to_string(),
                     strip,
                     contributors,
+                    forwarded_instances,
                 });
             }
         };

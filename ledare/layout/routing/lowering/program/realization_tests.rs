@@ -1424,3 +1424,169 @@ fn an_exports_parts_make_one_rectangle_on_one_layer_or_are_refused() {
         Shape::new("m2", Rect::new(1000, 0, 3000, 340), NET),
     ]);
 }
+
+/// Exporting a continued rail terminal under a distinct pin node name resolves
+/// to its underlying contact source so both left and right boundary-reaching
+/// continuation wires classify as exported (`is_exported == true`), identical
+/// to exporting a pin named after the source, whereas an unexported continued
+/// rail stays unexported (`is_exported == false`).
+#[test]
+fn renamed_exported_continued_terminal_resolves_to_source_for_meeting_classification() {
+    let run_case = |pin_name: &str, exports: Vec<Export>| -> Vec<(Edge, bool)> {
+        let mut nodes = Ordered::new();
+        let pin = Node {
+            kind: Some(Kind::Pin(Box::new(Pin {
+                name: pin_name.into(),
+                source: "vdd.rail".into(),
+                continues: true,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let pin_r = Node {
+            kind: Some(Kind::Pin(Box::new(Pin {
+                name: "vdd_er".into(),
+                source: "vdd.rail".into(),
+                continues: true,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let bl = Boundary {
+            name: "vdd_bl".into(),
+            layer: "m1".into(),
+            side: buffa::EnumValue::from(Side::LEFT),
+            ..Default::default()
+        };
+        let br = Boundary {
+            name: "vdd_br".into(),
+            layer: "m1".into(),
+            side: buffa::EnumValue::from(Side::RIGHT),
+            ..Default::default()
+        };
+        nodes.insert(pin_name.to_string(), pin.clone());
+        nodes.insert("vdd_er".to_string(), pin_r.clone());
+        nodes.insert(
+            "vdd_bl".to_string(),
+            Node {
+                kind: Some(Kind::Boundary(Box::new(bl.clone()))),
+                ..Default::default()
+            },
+        );
+        nodes.insert(
+            "vdd_br".to_string(),
+            Node {
+                kind: Some(Kind::Boundary(Box::new(br.clone()))),
+                ..Default::default()
+            },
+        );
+        let seg_l = segment("vdd_to_l", "m1", pin_name, "vdd_bl", Direction::LEFT);
+        let seg_r = segment("vdd_to_r", "m1", "vdd_er", "vdd_br", Direction::RIGHT);
+        let graph = Graph {
+            nodes: vec![
+                pin,
+                pin_r,
+                nodes.get("vdd_bl").unwrap().clone(),
+                nodes.get("vdd_br").unwrap().clone(),
+            ],
+            segments: vec![seg_l.clone(), seg_r.clone()],
+            exports,
+            ..Default::default()
+        };
+        let rail_shape = Shape::new("m1", Rect::new(0, 0, 1000, 400), "vdd");
+        let terminals = ordered(vec![
+            (pin_name.to_string(), rail_shape.clone()),
+            ("vdd_er".to_string(), rail_shape),
+        ]);
+        let local_segments = ordered(vec![
+            (
+                "vdd_to_l".to_string(),
+                fixed_box("vdd_to_l", "vdd", (-500, 0, 0, 400)),
+            ),
+            (
+                "vdd_to_r".to_string(),
+                fixed_box("vdd_to_r", "vdd", (1000, 0, 1500, 400)),
+            ),
+        ]);
+        let boundaries = ordered(vec![("vdd_bl".to_string(), bl), ("vdd_br".to_string(), br)]);
+        let continued = ordered(vec![
+            ("vdd_to_l".to_string(), vec!["vdd.rail".to_string()]),
+            ("vdd_to_r".to_string(), vec!["vdd.rail".to_string()]),
+        ]);
+        let runs = vec![vec![seg_l], vec![seg_r]];
+        let mut request = request_testing::request(&request_testing::first("gf180mcuD"));
+        request.placed.frozen = false;
+        let tech = tech();
+        let coords = coordinates(&[("$zero", 0)]);
+        let rows_at = Ordered::new();
+        let chosen = Ordered::new();
+        let chosen_of = Ordered::new();
+        let nets = Ordered::new();
+        let drawing = Drawing {
+            request: &request,
+            tech: &tech,
+            graph: &graph,
+            nodes: &nodes,
+            terminals: &terminals,
+            runs: &runs,
+            local_segments: &local_segments,
+            boundaries: &boundaries,
+            continued: &continued,
+            base_shapes: &[],
+            footprints: &[],
+            coordinates: &coords,
+            rows_at: &rows_at,
+            gates: &[],
+            held: &[],
+            constraints: 0,
+            access_bounds: &[],
+            opened: &[],
+            kept: &[],
+            choices: &[],
+            chosen: &chosen,
+            chosen_of: &chosen_of,
+            nets: &nets,
+            end_rooms: &[],
+        };
+        let (_, _, meets) = at_edges(&drawing).expect("at_edges");
+        meets
+            .into_iter()
+            .map(|(edge, _, exported)| (edge, exported))
+            .collect()
+    };
+
+    let renamed = run_case(
+        "vdd_el",
+        vec![Export {
+            net: "vdd".into(),
+            segment: "vdd_el".into(),
+            ..Default::default()
+        }],
+    );
+    let source_named = run_case(
+        "vdd.rail",
+        vec![Export {
+            net: "vdd".into(),
+            segment: "vdd.rail".into(),
+            ..Default::default()
+        }],
+    );
+    assert_eq!(renamed, vec![(Edge::Left, true), (Edge::Right, true)]);
+    assert_eq!(renamed, source_named);
+
+    let unexported = run_case("vdd_el", Vec::new());
+    assert_eq!(unexported, vec![(Edge::Left, false), (Edge::Right, false)]);
+
+    let left_ext_only = run_case(
+        "vdd_el",
+        vec![Export {
+            net: "vdd".into(),
+            segment: "vdd_to_l".into(),
+            ..Default::default()
+        }],
+    );
+    assert_eq!(
+        left_ext_only,
+        vec![(Edge::Left, true), (Edge::Right, false)]
+    );
+}

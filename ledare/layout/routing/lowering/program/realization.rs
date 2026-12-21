@@ -181,12 +181,7 @@ pub fn filled(given: &Given<'_>, footprints: &mut Vec<Footprint>) -> Result<One,
     // via pads side by side on one straight run among them, which the run
     // joins (graph_footprints.rs's `joins`), where its wire is less tall
     // than they are.
-    let mut sources: Ordered<String, String> = Ordered::new();
-    for n in &given.graph.nodes {
-        if let Some(Kind::Pin(pin)) = &n.kind {
-            sources.insert(pin.name.clone(), pin.source.clone());
-        }
-    }
+    let sources = proofs::pin_sources(given.graph);
     let held = proofs::held(
         given.request,
         given.graph,
@@ -1415,11 +1410,11 @@ fn at_edges(
     let mut meets = Vec::new();
     let mut meeting: BTreeSet<&str> = given.continued.iter().map(|(n, _)| n.as_str()).collect();
     let mut exported_segments: BTreeSet<&str> = BTreeSet::new();
-    let mut exported_terminals: BTreeSet<&str> = BTreeSet::new();
+    let mut exported_sources: BTreeSet<&str> = BTreeSet::new();
     for export in &given.graph.exports {
         let segment = export.segment.as_str();
         let shape = if let Some(terminal) = given.terminals.get(segment) {
-            exported_terminals.insert(segment);
+            exported_sources.insert(proofs::terminal_source(given.nodes, segment));
             terminal.clone()
         } else if export.run {
             // The whole straight run, as drawn: its segments are one width,
@@ -1450,7 +1445,8 @@ fn at_edges(
             for part in &export.parts {
                 parts.push(match given.terminals.get(part.as_str()) {
                     Some(terminal) => {
-                        exported_terminals.insert(part.as_str());
+                        exported_sources
+                            .insert(proofs::terminal_source(given.nodes, part.as_str()));
                         terminal.clone()
                     }
                     None => {
@@ -1475,10 +1471,11 @@ fn at_edges(
                 to_edges.push((s.name.clone(), side, shape.clone()));
                 if meeting.contains(s.name.as_str()) {
                     let is_exported = exported_segments.contains(s.name.as_str())
-                        || given.continued.get(&s.name).is_some_and(|pins| {
-                            pins.iter()
-                                .any(|pin_name| exported_terminals.contains(pin_name.as_str()))
-                        });
+                        || proofs::continues_exported_source(
+                            given.continued,
+                            &s.name,
+                            &exported_sources,
+                        );
                     meets.push((side, shape, is_exported));
                 }
             }

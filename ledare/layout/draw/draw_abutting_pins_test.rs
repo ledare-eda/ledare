@@ -1073,6 +1073,7 @@ fn checked_abutment_exemption_requires_offered_mating_end_on_that_side_on_both_p
                         net: pin.net.clone(),
                         strip: r,
                         contributors: contributors.clone(),
+                        forwarded_instances: Vec::new(),
                     });
                 }
             }

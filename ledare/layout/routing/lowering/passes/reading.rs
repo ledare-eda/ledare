@@ -397,10 +397,7 @@ fn check_parts(
         .iter()
         .map(|s| (s.name.as_str(), s))
         .collect();
-    let pin_of = |name: &str| match nodes.get(name).and_then(|n| n.kind.as_ref()) {
-        Some(Kind::Pin(pin)) => Some(pin.source.clone()),
-        _ => None,
-    };
+    let pin_of = |name: &str| proofs::pin_source(nodes, name).map(str::to_string);
     for export in graph.exports.iter().filter(|e| !e.parts.is_empty()) {
         let members: Vec<&str> = std::iter::once(export.segment.as_str())
             .chain(export.parts.iter().map(String::as_str))
