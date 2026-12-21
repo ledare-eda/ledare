@@ -7,7 +7,8 @@
 // sidebar's tree rows, Interface mode's labels (where they stand under a
 // focus and what the pointer hovers), the zoom limit that the physical
 // frame's modes share, a focus resolved once a frame, a child site's target
-// through the morph, and an attachment cut's named layer (no jsdom needed).
+// through the morph, an attachment cut's named layer, and the child port that
+// a diagnostic on a parent net selects (no jsdom needed).
 
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -3800,4 +3801,236 @@ test("a cut layer that only an attachment's cut is on is in use", () => {
   });
   assert.equal(single.layers[1].empty, false);
   assert.equal(single.layers[1].visible, true);
+});
+
+// A parent of comparator XC, whose outputs it swaps: the parent's net `outp`
+// is XC's port `outn`, and its `outn` is XC's `outp`. Both nets are the
+// parent's ports, each with two policy rows, and `diagnostics` are the
+// report's.
+function swappedPairScene(diagnostics, childPorts = {}) {
+  const sel = (occurrencePath, resourceKind, publicKey) => ({
+    occurrencePath,
+    resourceKind,
+    publicKey,
+  });
+  const rootPort = (name, x0) => ({
+    name,
+    selectionKey: sel("", "port", name),
+    status: "passed",
+    sites: [rectSite(name, name, [x0, 900, x0 + 200, 1000])],
+    policyRows: ["any_of", "all_of"].map((form, i) => ({
+      selectionKey: sel("", "requirement", `${name}:${form}:${i}`),
+      form,
+      label: form,
+      siteKeys: [""],
+      status: "passed",
+    })),
+  });
+  const childPort = (childPort, parentNet, parentNetIndex, x0) => ({
+    childPort,
+    parentNet,
+    parentNetIndex,
+    selectionKey: sel("XC", "port", childPort),
+    obligationStatus: "satisfied_locally",
+    sites: [
+      {
+        key: "",
+        displayName: childPort,
+        layer: "m1",
+        selectionKey: sel("XC", "site", childPort),
+        pLoops: [
+          [
+            [x0, 800],
+            [x0 + 200, 800],
+            [x0 + 200, 900],
+            [x0, 900],
+          ],
+        ],
+        lBox: [x0 / 100, 8, x0 / 100 + 2, 9],
+        status: "satisfied_locally",
+      },
+    ],
+    policyRows: [],
+    ...(childPorts[childPort] || {}),
+  });
+  return decode({
+    title: "pair",
+    pdk: "demo",
+    hasInterface: true,
+    hasLogical: true,
+    hasProp: true,
+    layers: [
+      [68, 20, "m1", "#3b82f6", "#7cb2ff", 1, null, 1, "", 0, 0, null, [0], 0],
+    ],
+    layerIndices: { m1: [0] },
+    nets: [
+      { name: "outp", role: "SIG", dir: "OUT", edge: "top", color: "#38bdf8" },
+      { name: "outn", role: "SIG", dir: "OUT", edge: "top", color: "#f59e0b" },
+    ],
+    interface: {
+      topCell: "pair",
+      checked: true,
+      passed: false,
+      hasGeometry: true,
+      outline: [0, 0, 1000, 1000],
+      landmarks: [],
+      ports: [rootPort("outp", 100), rootPort("outn", 700)],
+      diagnostics,
+    },
+    childBoundaries: [
+      {
+        instance: "XC",
+        topCell: "cmp",
+        lOutline: [0, 0, 10, 9],
+        pOutline: [0, 0, 1000, 900],
+        selectionKey: sel("XC", "instance", "XC"),
+        ports: [
+          childPort("outp", "outn", 1, 100),
+          childPort("outn", "outp", 0, 700),
+        ],
+      },
+    ],
+  });
+}
+
+test("a diagnostic of a choice on a parent net selects the child port bound to the net, not the one that carries its name", () => {
+  const id = (occurrencePath, resourceKind, publicKey) =>
+    selectionKeyId({ occurrencePath, resourceKind, publicKey });
+  const diagnostic = (key, rule, fields = {}) => ({
+    key,
+    rule,
+    status: "violated",
+    message: "XC.outn requires connection: unfed",
+    declaringLocation: "cmp.stk:4",
+    usingLocation: "pair.stk:9",
+    occurrencePath: "XC",
+    port: "outp",
+    siteKey: "",
+    ...fields,
+  });
+  // The checker names the parent's net in `port` and counts the net's
+  // internal choices in the key: here the second choice on `outp`.
+  const cases = [
+    diagnostic("external_wiring:coverage:outp:1", "connect_coverage"),
+    diagnostic(
+      "external_wiring:internal_choice:outp:1",
+      "internal_net_connectivity",
+    ),
+    // Without `port`, the key alone names the net.
+    diagnostic("external_wiring:coverage:outp:1", "connect_coverage", {
+      port: "",
+    }),
+  ];
+  for (const diag of cases) {
+    const where = `${diag.key}, port ${JSON.stringify(diag.port)}`;
+    const data = swappedPairScene([diag]);
+    const res = resolveSelectionFocus(
+      makeSelectionFocus({
+        occurrencePath: "XC",
+        resourceKind: "diagnostic",
+        publicKey: `${diag.key}:0`,
+      }),
+      data,
+    );
+    assert.equal(res.active, true, where);
+    // XC.outn and its site, on the parent's `outp`.
+    assert.ok(res.selIds.has(id("XC", "port", "outn")), where);
+    assert.ok(res.selIds.has(id("XC", "site", "outn")), where);
+    assert.deepEqual(res.netIndices, [0], where);
+    assert.equal(res.childSiteLoops.length, 1, where);
+    // The ring is decoded flat: its first corner is XC.outn's site's.
+    assert.deepEqual(res.childSiteLoops[0].slice(0, 2), [700, 800], where);
+    // Never XC.outp, which is on the parent's `outn`.
+    assert.equal(res.selIds.has(id("XC", "port", "outp")), false, where);
+    assert.equal(res.selIds.has(id("XC", "site", "outp")), false, where);
+    // The choice's count is no index of the parent port's policy rows.
+    for (const net of ["outp", "outn"]) {
+      for (const [i, form] of ["any_of", "all_of"].entries()) {
+        assert.equal(
+          res.selIds.has(id("", "requirement", `${net}:${form}:${i}`)),
+          false,
+          `${where}: ${net}'s ${form} row`,
+        );
+      }
+    }
+    assert.equal(res.activePortIndex, null, where);
+  }
+});
+
+test("a diagnostic of a choice names its child port by its site and its unfed branch where two are bound to one net", () => {
+  const id = (occurrencePath, resourceKind, publicKey) =>
+    selectionKeyId({ occurrencePath, resourceKind, publicKey });
+  const sel = (resourceKind, publicKey) => ({
+    occurrencePath: "XC",
+    resourceKind,
+    publicKey,
+  });
+  const site = (port, key) => ({
+    key,
+    displayName: `${port}.${key}`,
+    layer: "m1",
+    selectionKey: sel("site", `${port}:${key}`),
+    lBox: [1, 1, 2, 9],
+    status: "satisfied_locally",
+  });
+  const diag = (fields) => ({
+    key: "external_wiring:coverage:outp:0",
+    rule: "connect_coverage",
+    status: "violated",
+    message: "unfed",
+    occurrencePath: "XC",
+    port: "outp",
+    siteKey: "",
+    ...fields,
+  });
+  const resolve = (data) =>
+    resolveSelectionFocus(
+      makeSelectionFocus({
+        occurrencePath: "XC",
+        resourceKind: "diagnostic",
+        publicKey: "external_wiring:coverage:outp:0:0",
+      }),
+      data,
+    );
+
+  // Both of XC's outputs are on the parent's `outp`. The diagnostic's site
+  // is `outn`'s alone.
+  const bySite = resolve(
+    swappedPairScene([diag({ siteKey: "tap" })], {
+      outp: { parentNet: "outp", parentNetIndex: 0 },
+      outn: { sites: [site("outn", "tap")] },
+    }),
+  );
+  assert.ok(bySite.selIds.has(id("XC", "site", "outn:tap")));
+  assert.equal(bySite.selIds.has(id("XC", "port", "outp")), false);
+  assert.equal(bySite.selIds.has(id("XC", "site", "outp")), false);
+  assert.deepEqual(bySite.netIndices, [0]);
+
+  // Without a site, the failure is the port's that the parent leaves a
+  // branch of unfed.
+  const byBranch = resolve(
+    swappedPairScene([diag({})], {
+      outp: { parentNet: "outp", parentNetIndex: 0 },
+      outn: {
+        obligationStatus: "violated",
+        policyRows: [
+          {
+            selectionKey: sel("requirement", "outn:implicit_sole:"),
+            form: "implicit_sole",
+            label: "sole site",
+            siteKeys: [""],
+            status: "violated",
+            counterexample: {
+              description: "unfed",
+              connectedSites: [],
+              unfedBranches: ["XC.outn"],
+            },
+          },
+        ],
+      },
+    }),
+  );
+  assert.ok(byBranch.selIds.has(id("XC", "port", "outn")));
+  assert.equal(byBranch.selIds.has(id("XC", "port", "outp")), false);
+  assert.deepEqual(byBranch.netIndices, [0]);
 });

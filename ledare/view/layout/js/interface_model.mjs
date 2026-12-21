@@ -772,6 +772,80 @@ function expandBoundsPoint(acc, pt) {
   return expandBoundsBox(acc, [pt[0], pt[1], pt[0], pt[1]]);
 }
 
+// The parent's net that a diagnostic of one internal choice names, or null
+// for any other diagnostic. The wiring check's entries of a choice
+// (`external_wiring:coverage:<net>:<i>` on an exported net,
+// `external_wiring:internal_choice:<net>:<i>` on an internal one) name the
+// net in `port` and the choice's child in `occurrencePath`. `<i>` counts the
+// net's internal choices: it is no index of a port's policy rows.
+function choiceDiagnosticNet(diag) {
+  const key = String(diag.key || "");
+  for (const prefix of [
+    "external_wiring:coverage:",
+    "external_wiring:internal_choice:",
+  ]) {
+    if (!key.startsWith(prefix)) continue;
+    if (diag.port) return diag.port;
+    const rest = key.slice(prefix.length);
+    const sep = rest.lastIndexOf(":");
+    return sep > 0 && /^\d+$/.test(rest.slice(sep + 1))
+      ? rest.slice(0, sep)
+      : rest;
+  }
+  return null;
+}
+
+// What a diagnostic of one internal choice on the parent's net `net` selects
+// at placed child `cb`: the child's ports that the parent binds to the net,
+// whatever they are called (`parent outp -> XC.outn`), and never a port that
+// only carries the net's name. Of several such ports, those with a site of
+// the diagnostic's key, and of several still, under a failure, those that
+// the parent leaves a branch of unfed. A port's site of the diagnostic's key
+// stands for the port.
+function choiceDiagnosticChildTargets(diag, net, cb, index) {
+  const inst = cb.instance || "";
+  let ports = (cb.ports || []).filter((cp) => cp.parentNet === net);
+  const narrow = (keep) => {
+    const kept = ports.filter(keep);
+    if (kept.length > 0) ports = kept;
+  };
+  const siteOf = (cp) =>
+    diag.siteKey
+      ? (cp.sites || []).find((site) => site.key === diag.siteKey) || null
+      : null;
+  if (diag.siteKey) narrow((cp) => siteOf(cp) !== null);
+  if (ports.length > 1 && diag.status === "violated") {
+    const leavesUnfed = (cp) => {
+      const own = `${inst}.${cp.childPort}`;
+      return (cp.policyRows || []).some((row) =>
+        (row.counterexample?.unfedBranches || []).some(
+          (branch) => branch === own || branch.startsWith(`${own}:`),
+        ),
+      );
+    };
+    narrow(leavesUnfed);
+    narrow((cp) => cp.obligationStatus === "violated");
+  }
+  const targets = [];
+  for (const cp of ports) {
+    const site = siteOf(cp);
+    const sel = site
+      ? site.selectionKey || {
+          occurrencePath: inst,
+          resourceKind: "site",
+          publicKey: `${cp.childPort}:${site.key}`,
+        }
+      : cp.selectionKey || {
+          occurrencePath: inst,
+          resourceKind: "port",
+          publicKey: cp.childPort,
+        };
+    const entry = index.byId.get(selectionKeyId(sel));
+    if (entry) targets.push(entry);
+  }
+  return targets;
+}
+
 // Resolves a report diagnostic through its check key (`guarantee:line_at:...`,
 // `guarantee:mating_offer:...`, `guarantee:abutment:...`, `external_wiring:...`,
 // policy requirement keys, child site keys) and/or explicit port/site fields
@@ -844,26 +918,6 @@ function resolveDiagnosticTargets(diag, data) {
       for (const o of occCandidates) {
         addTarget(lookup(o, "port", pname));
       }
-    } else if (key.startsWith("external_wiring:coverage:")) {
-      const rest = key.slice("external_wiring:coverage:".length);
-      const parts = rest.split(":");
-      if (parts.length >= 1 && parts[0]) {
-        const pname = parts[0];
-        const rowIdx = parts.length >= 2 ? Number(parts[1]) : NaN;
-        if (!diag.siteKey && Number.isInteger(rowIdx) && iface) {
-          const pi = index.rootPortByName.get(pname);
-          const row =
-            pi !== undefined ? iface.ports?.[pi]?.policyRows?.[rowIdx] : null;
-          if (row?.selectionKey) {
-            addTarget(index.byId.get(selectionKeyId(row.selectionKey)));
-          }
-        }
-        if (!diag.port) {
-          for (const o of occCandidates) {
-            addTarget(lookup(o, "port", pname));
-          }
-        }
-      }
     }
 
     // Match any root guarantee whose key or attached diagnostic matches `key`.
@@ -882,16 +936,33 @@ function resolveDiagnosticTargets(diag, data) {
   }
 
   // 2. Explicit port / site target fields (preferring the diagnostic's exact
-  //    occurrencePath before falling back to root).
-  if (diag.port) {
+  //    occurrencePath before falling back to root). A diagnostic of one
+  //    internal choice names a net of the parent: at a placed child it is the
+  //    child's ports bound to that net, and elsewhere the port of that name.
+  const choiceNet = choiceDiagnosticNet(diag);
+  const choiceChild =
+    choiceNet !== null && diag.occurrencePath
+      ? data.childBoundaries?.[index.childByInstance.get(diag.occurrencePath)]
+      : null;
+  const portName = choiceNet !== null ? choiceNet : diag.port;
+  if (choiceChild) {
+    for (const target of choiceDiagnosticChildTargets(
+      diag,
+      choiceNet,
+      choiceChild,
+      index,
+    )) {
+      addTarget(target);
+    }
+  } else if (portName) {
     for (const o of occCandidates) {
-      const sitePub = diag.siteKey ? `${diag.port}:${diag.siteKey}` : "";
+      const sitePub = diag.siteKey ? `${portName}:${diag.siteKey}` : "";
       const siteEntry = sitePub ? lookup(o, "site", sitePub) : null;
       if (siteEntry) {
         addTarget(siteEntry);
         break;
       }
-      const portEntry = lookup(o, "port", diag.port);
+      const portEntry = lookup(o, "port", portName);
       if (portEntry) {
         addTarget(portEntry);
         break;
