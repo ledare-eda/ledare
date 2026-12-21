@@ -54,6 +54,7 @@ import {
   notifyHostFocusCleared,
   resize,
   restoreFocusFromInspector,
+  revealSelectionIfOffscreen,
   setMode,
   syncChrome,
   syncInspectorLock,
@@ -230,6 +231,8 @@ function mount(root) {
     hitTargets: [],
     railTagBoxes: [],
     lastOverlayTags: [],
+    childLabelBoxes: [],
+    childAttachmentBoxes: [],
   };
 
   const cleanups = [];
@@ -264,6 +267,7 @@ function mount(root) {
       );
       view.hover = null;
       view.pinned = matched ? focusObj : null;
+      if (matched) revealSelectionIfOffscreen(view, focusObj);
       syncChrome(view);
       if (wasSet) notifyHostFocusCleared(view);
       draw(view);
@@ -273,7 +277,7 @@ function mount(root) {
       const sel = focusToSelectionIdentity(view.pinned, view.data);
       return sel ? { ...sel } : null;
     },
-    focus: (spec) => applyFocus(view, spec),
+    focus: (spec, options) => applyFocus(view, spec, options),
     configure: (options) => applyHostOptions(view, options),
     panBounds: () => panBounds(view),
     hitTest: (px, py) => hitTest(view, px, py),

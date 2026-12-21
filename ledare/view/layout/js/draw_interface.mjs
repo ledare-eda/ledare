@@ -13,16 +13,19 @@ import * as G from "../gds/gds_render.mjs";
 import { BG, MONO } from "./constants.mjs";
 import { worldToDevice } from "./camera.mjs";
 import {
+  edgeTouchIntervals,
   resolveSiteLayerStyle,
   traceInterfaceLoops,
 } from "./interface_geom.mjs";
 import {
+  interfaceVerdictBadge,
+  resolveInterfaceVerdict,
   resolveSelectionFocus,
   selectionKeyId,
   statusMeta,
 } from "./interface_model.mjs";
 import { FOCUS_GOLD, activeFocus, repelLabels } from "./labels.mjs";
-import { stipplePatternFrom } from "./draw_mask.mjs";
+import { drawSetMarkers, stipplePatternFrom } from "./draw_mask.mjs";
 
 const OUTLINE_FILL = "#0d1624";
 const OUTLINE_STROKE = "#64748b";
@@ -77,13 +80,23 @@ function fillSiteLoops(view, ctx, loops, layerStyle, alpha = 0.42) {
   return true;
 }
 
-function drawPill(ctx, cx, cy, text, stroke, fillText, r, bg = "#0b1220") {
+function drawPill(
+  ctx,
+  cx,
+  cy,
+  text,
+  stroke,
+  fillText,
+  r,
+  bg = "#0b1220",
+  align = "center",
+) {
   ctx.save();
   ctx.font = `600 ${8.5 * r}px ${MONO}`;
   const tw = ctx.measureText(text).width;
   const w = tw + 8 * r;
   const h = 13.5 * r;
-  const x = cx - w * 0.5;
+  const x = align === "left" ? cx : align === "right" ? cx - w : cx - w * 0.5;
   const y = cy - h * 0.5;
   ctx.fillStyle = bg;
   ctx.strokeStyle = stroke;
@@ -93,7 +106,7 @@ function drawPill(ctx, cx, cy, text, stroke, fillText, r, bg = "#0b1220") {
   ctx.fillStyle = fillText;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(text, cx, cy + 0.3 * r);
+  ctx.fillText(text, x + w * 0.5, cy + 0.3 * r);
   ctx.restore();
   return { x0: x, y0: y, x1: x + w, y1: y + h };
 }
@@ -197,41 +210,40 @@ function drawMatingEndMark(view, ctx, end, isFocused, r) {
   };
 }
 
-function drawIncidentalEdgeTick(view, ctx, outline, siteBounds, side, r) {
-  if (!outline || !siteBounds) return;
-  let wx0;
-  let wy0;
-  let wx1;
-  let wy1;
-  if (side === "left") {
-    wx0 = wx1 = outline[0];
-    wy0 = Math.max(outline[1], siteBounds[1]);
-    wy1 = Math.min(outline[3], siteBounds[3]);
-  } else if (side === "right") {
-    wx0 = wx1 = outline[2];
-    wy0 = Math.max(outline[1], siteBounds[1]);
-    wy1 = Math.min(outline[3], siteBounds[3]);
-  } else if (side === "bottom") {
-    wy0 = wy1 = outline[1];
-    wx0 = Math.max(outline[0], siteBounds[0]);
-    wx1 = Math.min(outline[2], siteBounds[2]);
-  } else if (side === "top") {
-    wy0 = wy1 = outline[3];
-    wx0 = Math.max(outline[0], siteBounds[0]);
-    wx1 = Math.min(outline[2], siteBounds[2]);
-  } else {
-    return;
-  }
-  const [x0, y0] = worldToDevice(view, wx0, wy0);
-  const [x1, y1] = worldToDevice(view, wx1, wy1);
+function drawIncidentalEdgeTick(view, ctx, outline, site, side, r) {
+  if (!outline || !site) return;
+  const intervals = edgeTouchIntervals(
+    outline,
+    site._loops,
+    site.hitRects,
+    side,
+  );
+  if (intervals.length === 0) return;
+  const horiz = side === "bottom" || side === "top";
+  const edgeVal =
+    side === "bottom"
+      ? outline[1]
+      : side === "top"
+        ? outline[3]
+        : side === "left"
+          ? outline[0]
+          : outline[2];
   ctx.save();
   ctx.strokeStyle = INCIDENTAL_STROKE;
   ctx.lineWidth = 1.4 * r;
   ctx.setLineDash([2 * r, 2.5 * r]);
-  ctx.beginPath();
-  ctx.moveTo(x0, y0);
-  ctx.lineTo(x1, y1);
-  ctx.stroke();
+  for (const [lo, hi] of intervals) {
+    const [x0, y0] = horiz
+      ? worldToDevice(view, lo, edgeVal)
+      : worldToDevice(view, edgeVal, lo);
+    const [x1, y1] = horiz
+      ? worldToDevice(view, hi, edgeVal)
+      : worldToDevice(view, edgeVal, hi);
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x1, y1);
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -239,6 +251,7 @@ function drawDeclarationOnlyCanvas(view, iface) {
   const { canvas, context: ctx, ratio: r } = view;
   const cw = canvas.width;
   const ch = canvas.height;
+  const verdict = resolveInterfaceVerdict(iface);
   ctx.save();
   ctx.fillStyle = BG;
   ctx.fillRect(0, 0, cw, ch);
@@ -251,7 +264,7 @@ function drawDeclarationOnlyCanvas(view, iface) {
   const y0 = cy - cardH * 0.5;
 
   ctx.fillStyle = "#0e1726";
-  ctx.strokeStyle = iface.passed === false ? VIOLATED_STROKE : "#475569";
+  ctx.strokeStyle = verdict === "violated" ? VIOLATED_STROKE : "#475569";
   ctx.lineWidth = 1.5 * r;
   ctx.setLineDash([6 * r, 4 * r]);
   ctx.strokeRect(x0, y0, cardW, cardH);
@@ -267,19 +280,21 @@ function drawDeclarationOnlyCanvas(view, iface) {
   y += 22 * r;
 
   const statusText =
-    iface.passed === false
+    verdict === "violated"
       ? "STATUS: FAILED"
-      : iface.unchecked
+      : verdict === "unchecked"
         ? "STATUS: UNCHECKED"
-        : iface.passed === true
+        : verdict === "passed"
           ? "STATUS: PASSED"
           : "STATUS: DECLARATION ONLY";
   ctx.fillStyle =
-    iface.passed === false
+    verdict === "violated"
       ? VIOLATED_STROKE
-      : iface.unchecked
+      : verdict === "unchecked"
         ? "#fbbf24"
-        : "#38bdf8";
+        : verdict === "passed"
+          ? OFFER_STROKE
+          : "#38bdf8";
   ctx.font = `700 ${10.5 * r}px ${MONO}`;
   ctx.fillText(statusText, cx, y);
   y += 22 * r;
@@ -325,12 +340,15 @@ export function syncDeclarationBanner(view) {
     el.textContent = "";
     return;
   }
+  const verdict = resolveInterfaceVerdict(iface);
   const statusLabel =
-    iface.passed === false
+    verdict === "violated"
       ? "FAILED"
-      : iface.unchecked
+      : verdict === "unchecked"
         ? "UNCHECKED"
-        : "DECLARATION ONLY";
+        : verdict === "passed"
+          ? "PASSED"
+          : "DECLARATION ONLY";
   const countSummary = `${(iface.ports || []).length} port(s), ${(iface.guarantees || []).length} guarantee(s), ${(iface.diagnostics || []).length} diagnostic(s)`;
   el.textContent = `[${statusLabel}] Declaration-only interface — no drawn geometry (${countSummary})${iface.reportSummary ? `: ${iface.reportSummary}` : ""}`;
 }
@@ -340,6 +358,8 @@ export function drawInterface(view) {
   view.hitTargets = [];
   view.railTagBoxes = [];
   view.lastOverlayTags = [];
+  view.childLabelBoxes = [];
+  view.childAttachmentBoxes = [];
 
   const iface = data.interface;
   syncDeclarationBanner(view);
@@ -363,10 +383,33 @@ export function drawInterface(view) {
     focus && focus.kind === "layer" && data.layers[focus.index]?.visible
       ? focus.index
       : null;
+  const isSetFocus = Boolean(focus && focus.kind === "set");
+  const setNetNames = isSetFocus ? new Set(focus.netNames || []) : null;
+  const setLayers =
+    isSetFocus && Array.isArray(focus.layers) ? focus.layers : null;
+  const setMatchesSite = (port, style) => {
+    if (!isSetFocus) return false;
+    if (setNetNames && setNetNames.size > 0) {
+      return (
+        setNetNames.has(port.name) &&
+        (!setLayers || setLayers.includes(style.index))
+      );
+    }
+    if (
+      setLayers &&
+      setLayers.length > 0 &&
+      (focus.devices || []).length === 0
+    ) {
+      return setLayers.includes(style.index);
+    }
+    return false;
+  };
   const resolved =
-    focus && focus.kind !== "layer" ? resolveSelectionFocus(focus, data) : null;
+    focus && focus.kind !== "layer" && !isSetFocus
+      ? resolveSelectionFocus(focus, data)
+      : null;
   const hasFocus = Boolean(
-    focusLayerIdx !== null || (resolved && resolved.active),
+    focusLayerIdx !== null || (resolved && resolved.active) || isSetFocus,
   );
   const isSelected = (sel) =>
     Boolean(resolved && sel && resolved.selIds.has(selectionKeyId(sel)));
@@ -470,11 +513,13 @@ export function drawInterface(view) {
 
   // 3. Exact-region nonrectangular sites (background & highlighted passes).
   const siteRecords = [];
+  const attachmentObstacles = [];
   for (const port of iface.ports || []) {
     for (const site of port.sites || []) {
       const style = resolveSiteLayerStyle(data, site.layer);
       if (!style.visible) continue;
-      const selHi = isSelected(site.selectionKey);
+      const selHi =
+        isSelected(site.selectionKey) || setMatchesSite(port, style);
       const secHi = isSecondary(site.selectionKey);
       const layerHi = focusLayerIdx !== null && style.index === focusLayerIdx;
       const active = selHi || secHi || layerHi;
@@ -526,9 +571,10 @@ export function drawInterface(view) {
       ctx.setLineDash([]);
     }
 
-    // Incidental edge metal (visually muted compared to mating offers).
+    // Incidental edge metal (visually muted compared to mating offers),
+    // derived from exact metal intervals touching the outline edge.
     for (const side of site.incidentalEdgeSides || []) {
-      drawIncidentalEdgeTick(view, ctx, outline, site.bounds, side, r);
+      drawIncidentalEdgeTick(view, ctx, outline, site, side, r);
     }
 
     // Offered mating (`reaches`) and `continuable` end marks.
@@ -565,29 +611,30 @@ export function drawInterface(view) {
       for (const pr of pads) {
         const [px0, py1] = worldToDevice(view, pr[0], pr[1]);
         const [px1, py0] = worldToDevice(view, pr[2], pr[3]);
-        ctx.fillRect(
-          px0,
-          py0,
-          Math.max(4 * r, px1 - px0),
-          Math.max(4 * r, py1 - py0),
-        );
-        ctx.strokeRect(
-          px0,
-          py0,
-          Math.max(4 * r, px1 - px0),
-          Math.max(4 * r, py1 - py0),
-        );
+        const pw = Math.max(4 * r, px1 - px0);
+        const ph = Math.max(4 * r, py1 - py0);
+        ctx.fillRect(px0, py0, pw, ph);
+        ctx.strokeRect(px0, py0, pw, ph);
+        attachmentObstacles.push({
+          x0: px0,
+          y0: py0,
+          x1: px0 + pw,
+          y1: py0 + ph,
+        });
       }
       ctx.fillStyle = "#facc15";
       for (const cr of att.cutRects || []) {
         const [cx0, cy1] = worldToDevice(view, cr[0], cr[1]);
         const [cx1, cy0] = worldToDevice(view, cr[2], cr[3]);
-        ctx.fillRect(
-          cx0,
-          cy0,
-          Math.max(2.5 * r, cx1 - cx0),
-          Math.max(2.5 * r, cy1 - cy0),
-        );
+        const cw = Math.max(2.5 * r, cx1 - cx0);
+        const ch = Math.max(2.5 * r, cy1 - cy0);
+        ctx.fillRect(cx0, cy0, cw, ch);
+        attachmentObstacles.push({
+          x0: cx0,
+          y0: cy0,
+          x1: cx0 + cw,
+          y1: cy0 + ch,
+        });
       }
     }
 
@@ -856,6 +903,7 @@ export function drawInterface(view) {
     canvas.width,
     canvas.height,
     r,
+    attachmentObstacles,
   );
   for (const lbl of placedLabels) {
     if (hasFocus && !lbl.selHi && !lbl.secHi && placedLabels.length > 12) {
@@ -880,44 +928,56 @@ export function drawInterface(view) {
   }
   ctx.restore();
 
+  // 6b. Host set-focus box & point markers in Interface mode.
+  if (isSetFocus) {
+    drawSetMarkers(view, focus, focus.boxes || [], focus.points || []);
+  }
+
   // 7. Top corner badges: private subcell cut / external GDS / report verdict.
   let badgeY = 14 * r;
   if (iface.isPrivateSubcell) {
     const label = iface.occurrencePath
       ? `PRIVATE CUT · ${iface.occurrencePath}`
       : "PRIVATE SUBCELL CUT";
-    drawPill(ctx, 108 * r, badgeY, label, "#c4b5fd", "#e9d5ff", r);
+    drawPill(
+      ctx,
+      8 * r,
+      badgeY,
+      label,
+      "#c4b5fd",
+      "#e9d5ff",
+      r,
+      "#0b1220",
+      "left",
+    );
     badgeY += 18 * r;
   }
   if (iface.externalGdsCell) {
     drawPill(
       ctx,
-      108 * r,
+      8 * r,
       badgeY,
       `UNCHECKED EXTERNAL GDS · ${iface.externalGdsCell}`,
       "#fbbf24",
       "#fde68a",
       r,
+      "#0b1220",
+      "left",
     );
   }
-  const verdictStatus =
-    iface.passed === false
-      ? "violated"
-      : iface.unchecked
-        ? "unchecked"
-        : iface.passed === true
-          ? "passed"
-          : null;
+  const verdictStatus = resolveInterfaceVerdict(iface);
   if (verdictStatus) {
     const vm = statusMeta(verdictStatus);
     drawPill(
       ctx,
-      canvas.width - 54 * r,
+      canvas.width - 8 * r,
       14 * r,
-      `CONTRACT: ${vm.badge}`,
+      `CONTRACT: ${interfaceVerdictBadge(verdictStatus)}`,
       vm.color,
       vm.color,
       r,
+      "#0b1220",
+      "right",
     );
   }
 }

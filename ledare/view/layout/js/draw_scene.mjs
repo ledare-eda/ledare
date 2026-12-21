@@ -43,6 +43,7 @@ import {
 } from "./draw_children.mjs";
 import {
   distanceToSegment,
+  isLayerVisible,
   pointInSiteGeometry,
   traceInterfaceLoops,
 } from "./interface_geom.mjs";
@@ -348,7 +349,14 @@ function drawSelectionSceneOverlays(view, focus) {
   const r = view.ratio;
   const isProp = view.modeT >= 0.5;
   if (isProp) {
-    const loops = [...res.rootSiteLoops, ...res.childSiteLoops];
+    const loops = [];
+    for (const ov of [
+      ...(res.rootSiteOverlays || []),
+      ...(res.childSiteOverlays || []),
+    ]) {
+      if (!isLayerVisible(view.data, ov.layer)) continue;
+      for (const ring of ov.loops || []) loops.push(ring);
+    }
     if (loops.length > 0) {
       ctx.save();
       traceInterfaceLoops(view, ctx, loops);
@@ -360,8 +368,11 @@ function drawSelectionSceneOverlays(view, focus) {
       ctx.stroke();
       ctx.restore();
     }
-    if (res.highlightBoxes.length > 0) {
-      drawSetMarkers(view, focus, res.highlightBoxes, []);
+    const visibleBoxes = (res.highlightBoxItems || [])
+      .filter((item) => isLayerVisible(view.data, item.layer))
+      .map((item) => item.rect);
+    if (visibleBoxes.length > 0) {
+      drawSetMarkers(view, focus, visibleBoxes, []);
     }
   }
   const lines = isProp ? res.highlightLinesP : res.highlightLinesL;
@@ -404,6 +415,8 @@ export function draw(view) {
   view.hitTargets = [];
   view.railTagBoxes = [];
   view.lastOverlayTags = [];
+  view.childLabelBoxes = [];
+  view.childAttachmentBoxes = [];
   context.fillStyle = BG;
   context.fillRect(0, 0, canvas.width, canvas.height);
 

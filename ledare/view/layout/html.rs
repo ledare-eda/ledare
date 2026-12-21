@@ -114,7 +114,7 @@ fn chrome_template() -> Markup {
                             }
                         }
                         template x-for="item in (activeTab === 'layers' ? [] : listItems)" x-bind:key="item.key" {
-                            li x-bind:class="{ 'port-nested': item.nested, 'port-nested-2': item.depth >= 2, 'port-group-row': item.isGroup, 'iface-section': item.sectionHeading }" {
+                            li x-bind:class="{ 'port-nested': item.nested, 'port-nested-2': item.depth >= 2, 'port-nested-3': item.depth >= 3, 'port-group-row': item.isGroup, 'iface-section': item.sectionHeading }" {
                                 template x-if="item.sectionHeading" {
                                     span x-text="item.mainText" {}
                                 }
