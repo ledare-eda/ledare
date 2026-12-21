@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 load("@rules_python//python:py_test.bzl", "py_test")
-load("@rules_rust//rust:defs.bzl", "rust_binary")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 load(":replay.bzl", "COMPARE_DEPS")
@@ -15,8 +15,28 @@ package(
 
 # Declare simulation pools only in scratch, outside the pool gate.
 exports_files(
-    ["compare.py"],
+    [
+        "child.rs",
+        "children.py",
+        "compare.py",
+    ],
     visibility = ["//scratch:__subpackages__"],
+)
+
+rust_library(
+    name = "trial",
+    srcs = ["trial.rs"],
+    crate_root = "trial.rs",
+    edition = RUST_EDITION,
+    tags = ["manual"],
+    visibility = ["//scratch:__subpackages__"],
+    deps = [
+        "//framework_tests/private/reduction:experiment_rust",
+        "//framework_tests/private/reduction/array:array_model",
+        "//ledare/sim:simulations_rust_proto",
+        "//ledare/spec/dut:records_rust",
+        "//ledare/spec/runner:dut_rust_proto",
+    ],
 )
 
 rust_binary(
@@ -28,11 +48,8 @@ rust_binary(
     tags = ["manual"],
     visibility = ["//scratch:__subpackages__"],
     deps = [
-        "//framework_tests/private/reduction:experiment_rust",
-        "//framework_tests/private/reduction/array:array_model",
+        ":trial",
         "//ledare:build_decode_rust",
-        "//ledare/sim:simulations_rust_proto",
-        "//ledare/spec/dut:records_rust",
         "//ledare/spec/runner:dut_rust_proto",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",
@@ -51,6 +68,24 @@ py_test(
     main = "compare_test.py",
     python_version = PYTHON_VERSION,
     deps = COMPARE_DEPS,
+)
+
+# Two synthetic splices and one simulated observation. No block
+# or simulator dependency.
+py_test(
+    name = "children_test",
+    size = "small",
+    srcs = [
+        "children.py",
+        "children_test.py",
+        "compare.py",
+    ],
+    main = "children_test.py",
+    python_version = PYTHON_VERSION,
+    deps = COMPARE_DEPS + [
+        "//ledare/sim/compile:compile_py_pb2",
+        "//ledare/spec/dut:dut_py_pb2",
+    ],
 )
 
 license_check(name = "license_query")

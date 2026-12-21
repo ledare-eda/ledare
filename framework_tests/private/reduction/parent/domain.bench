@@ -1,0 +1,86 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+awake = fixture(
+    parameters = [current := parameter("A")],
+    ground = "vss",
+    elements = {
+        "DUT": dut(at = (20, 12)),
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "VIN": vsource(condition().vdd, at = (4, 18)),
+        "LOAD": isource(current, at = (34, 18)),
+    },
+    wires = [
+        wire("wake", ["VIN.p", "DUT.wake"]),
+        wire("vvdd", ["DUT.vvdd", "LOAD.p"]),
+    ],
+    labels = [
+        label("wake", at = (11, 12), side = "top"),
+        label("vvdd", at = (34, 12), side = "right"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "LOAD.n"),
+    ],
+)
+
+cycle = fixture(
+    parameters = [amps := parameter("A")],
+    ground = "vss",
+    elements = {
+        "DUT": dut(at = (20, 12)),
+        "VDD": vsource(condition().vdd, at = (4, 6)),
+        "VIN": vsource(
+            q("0 V"),
+            transient = pulse(
+                q("0 V"),
+                condition().vdd,
+                delay = q("1e-9 s"),
+                rise = q("100e-12 s"),
+                fall = q("100e-12 s"),
+                width = q("9.9e-9 s"),
+                period = q("30e-9 s"),
+            ),
+            at = (4, 18),
+        ),
+        "LOAD": resistor(condition().vdd / amps, at = (34, 18)),
+    },
+    wires = [
+        wire("wake", ["VIN.p", "DUT.wake"]),
+        wire("vvdd", ["DUT.vvdd", "LOAD.a"]),
+    ],
+    labels = [
+        label("wake", at = (11, 12), side = "top"),
+        label("vvdd", at = (34, 12), side = "right"),
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "LOAD.b"),
+    ],
+)
+
+bench(
+    measurements = {
+        "on": operating_point(
+            testbench(awake, current = r().load),
+            voltages = ["vvdd"],
+            probes = ["DUT/sleep"],
+            doc = "The internal gate and the supply delivered at the rated load.",
+        ),
+        "cycle_energy": energy_per_cycle(
+            testbench(cycle, amps = r().load),
+            source = "VDD",
+            supply = condition().vdd,
+            start = q("0 s"),
+            end = q("21e-9 s"),
+            step = q("5e-12 s"),
+            stop = q("21e-9 s"),
+            max_step = q("20e-12 s"),
+            doc = "Supply energy over one wake and sleep cycle with a resistive load.",
+        ),
+    },
+)

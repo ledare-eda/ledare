@@ -1772,3 +1772,153 @@ give all 26 inputs in `TAPPED`. For example, in the
 20 planned switching points as well as both drop tests. On this design the model
 used 53 of the original 1,133 nodes and 546 of 3,592 cards. All 300 decisions
 matched the ordinary spec runner's Full result with no comparison warning.
+
+## 2026-12-21 — Loading an internal net through a child
+
+The original request was to put the effects of a child's layout on a schematic
+net inside a parent. A capacitor on the parent would cover only one of those
+effects. Instead, choose which child extractions to reduce. Let the child load
+the parent through its existing pins. There is no additional device to omit from
+layout or to remove when switching back to Full.
+
+### Trying it in scratch
+
+The private
+[replay helper](../../framework_tests/private/reduction/replay/replay.bzl)
+accepts `"reduced"` alongside `"extracted"` and `"schematic"`. This spelling
+belongs only to the experiment. The public variant rules are unchanged. The
+following is a complete example for `scratch/header/BUILD.bazel`.
+
+```bzl
+load("//framework_tests/private/reduction/parent:domain.bzl", "domain_example")
+
+package(default_testonly = True)
+
+domain_example(name = "header")
+domain_example(name = "header_sky", pdk = "sky130A")
+```
+
+```sh
+timeout -k 60 -s INT 3600 bazel test --test_output=all \
+    //scratch/header:header_preflight //scratch/header:header_sky_preflight
+timeout -k 60 -s INT 3600 bazel build //scratch/header:header_candidate
+timeout -k 60 -s INT 3600 bazel test --test_output=all \
+    //scratch/header:header //scratch/header:header_sky
+```
+
+The first command plans and compiles both sides without running the solvers. The
+second builds just one candidate report. The third solves and compares both
+sides. They share cached actions. The
+[example](../../framework_tests/private/reduction/parent/domain.bzl) declares a
+parent with a one-stage spec. Its comparison is equivalent to the following call
+in the same package, with a different name.
+
+```bzl
+load("//framework_tests/private/reduction/replay:replay.bzl", "child_test")
+
+child_test(
+    name = "compare",
+    block = ":header_domain",
+    child_forms = {"controller": "extracted", "header": "reduced"},
+    pdk = "gf180mcuD",
+    tests = ["test_awake", "test_cycle"],
+)
+```
+
+The schematic parent has no layout. Both sides start with the same extracted
+children, including their annotations and LVS results. The
+[adapter](../../framework_tests/private/reduction/replay/child.rs) changes only
+temporary copies of the selected inputs, then runs the ordinary splice program.
+The latter requires passing child LVS. The cell name and GDS hash identify the
+**original** layout. LVS says nothing about the approximation. The report gives
+the old and new counts for each requested reduction and calls out a fallback to
+Full. A reduction that changes the parent's contents also changes its generated
+name.
+
+Run preflight before using that candidate. It checks the block under test, the
+planned fixtures and conditions, the compiled index and the exact input of each
+changed child. Device parameters and order, pin annotations, the partition of
+terminals into wires, placed pin taps on those wires and total capacitance
+between each pair of wires must agree. Parent probes may read its own schematic
+nets. The comparison rejects observations inside a rewritten child and the other
+internal measurement operations. Do not mix forms for fields that resolve to the
+same extracted module name. A request that leaves all selected children
+unchanged fails the comparison, so a fallback cannot masquerade as an accurate
+reduction.
+
+The [fixture](../../framework_tests/private/reduction/parent/domain.bench) reads
+`DUT/sleep`, a gate driven by the extracted inverter. No port exposes it. The 45
+operating points use a 1 mA load. Five transients measure the energy of a wake
+cycle with a resistive load. These are maximum absolute differences from running
+both children extracted.
+
+| PDK | Switch nodes | Switch cards | Supply drop | Cycle energy | Verdicts agreeing | Full failures |
+| -- | -- | -- | -- | -- | -- | -- |
+| gf180mcuD | 176 → 35 | 444 → 114 | 39.0 nV | 0.166 fJ | 145/145 | 2 |
+| sky130A | 729 → 35 | 2,566 → 179 | 103 nV | 0.0509 fJ | 145/145 | 0 |
+
+### The downstream converter with two choices at once
+
+The external `sar_adc_mismatched_after_layout` uses several simulation stages.
+For this experiment take its saved splice inputs and its first-stage `test_sine`
+requests. Use its own compiler, ngspice models, measurement code and spec
+runner. The private `reduced_splice` tool can replay the existing `--parent`,
+`--declarations` and `--child` arguments with a new `--out` path. This avoids
+redeclaring the block. The comparison above is the in-tree reproduction of the
+mechanism. The converter, its saved inputs and the following runs are external.
+
+Here Full means that the array, driver and sampler are extracted. Keep the
+comparator's own combination of child forms and the SAR logic schematic. The
+parent already omits the stand-in capacitor in this configuration. All four
+selections below start with this same parent.
+
+- Reduce the CDAC to 503 of 3,053 nodes and 2,165 of 8,262 cards.
+- Reduce the driver to 1,797 of 2,533 nodes and 5,679 of 7,084 cards.
+- Do both, or leave both at Full. The sampler stayed at 148 nodes and 477 cards
+  when separately offered for reduction. Selecting it as well left the two
+  corresponding simulation plans identical.
+
+Check all eight compiled requests for each of the four selections. Only the
+intended child bodies, the parent's generated name and testbench name comments
+can differ. The solver outputs below compare the original Full requests with
+direct substitution of those same reduced child bodies.
+
+At nominal supply, TT and 27 °C, take two warm-up conversions per session, then
+13 measured conversions in each of the first seven sessions and six in the last
+one. Compare the array and driver separately on the first two sessions. Run
+their combination on all eight. Compare codes, then the state of all twelve
+bits, the top plate and the held sample at the falling comparator clock.
+Integrate the reference supply on the simulator's own grid for each measured
+conversion.
+
+| Reduced children | Codes agreeing | Bit decisions agreeing | Largest top change, LSB | Total reference energy change | Full / trial solver CPU |
+| -- | -- | -- | -- | -- | -- |
+| Array | 26/26 | 312/312 | 0.0000236 | −0.000219% | 1.10× |
+| Driver | 26/26 | 312/312 | 0.0000383 | −0.0279% | 0.98× |
+| Both | 97/97 | 1,164/1,164 | 0.0000225 | −0.0163% | 1.16× |
+
+The driver contributed most of the reference energy difference on the two
+sessions. Reducing the driver alone did not save CPU there. With both reductions
+the eight solves took 19,026 CPU seconds against 22,069, a 13.8% saving. Summed
+solver wall times were 25,535 s and 28,980 s on a shared machine. These figures
+exclude preparation and are single runs.
+
+All eleven sine readings agreed on pass or fail. Both runs failed the upper code
+check at 4,095 against a maximum of 4,094. Seven readings were identical,
+including gain (0.987148) and SINAD (71.016 dB). Power went from 2.591543 to
+2.591212 mW. The maximum decision error went from 0.380082 to 0.380109 LSB. The
+largest shift of the last comparator output edge relative to its clock was 0.167
+ps when present. The DAC settling margin uses the first sample back inside 0.25
+LSB after the last excursion. A bit's margin could move by one 100 ps step, even
+though the least margin over the twelve bits in each word changed by less than
+0.001 ps. This is one sampled sine test. It does not measure transition
+locations or qualify the other stages of the converter spec.
+
+Repeat the two-child run from the spliced parent through ordinary planning,
+compilation and measurement. All 34 saved vectors agreed sample for sample with
+direct substitution in all eight sessions (1,372,642 time points in total). The
+eleven readings again gave the same decisions as Full, including the clipping
+failure. This second run used 19,602 CPU seconds and 29,886 summed wall seconds.
+Against the same Full run, CPU time fell by 11% and wall time rose by 3%. The
+repeat supports the electrical comparison, but the elapsed times do not
+establish a speedup for the whole converter.
