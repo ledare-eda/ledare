@@ -11,19 +11,26 @@
 def unit_a():
     """M1, whose drain, a, and gate, g, cross the cut."""
     return layout(
+        interface = interface(
+            ports = [
+                port("a", edge_part(a_col, "top")),
+                port("g", edge_part(g_col, "bottom")),
+                port("vss", bottom),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
                     left_end(row_m, bottom),
-                    a_col := column("a", to = "top", pin = "top"),
-                    g_col := column("g", to = "bottom", pin = "bottom"),
+                    a_col := column("a", to = "top"),
+                    g_col := column("g", to = "bottom"),
                     right_end(row_m, bottom),
                 ],
                 rows = [
                     t_a := track(wire("a", [contacts(row_m, "a"), a_col])),
                     row_m := row("M1", sd = "up"),
                     t_g := track(wire("g", [gate(row_m, "g"), g_col])),
-                    bottom := rail("vss", contacts(row_m, "vss"), pin = True),
+                    bottom := rail("vss", contacts(row_m, "vss")),
                 ],
             ),
         ],
@@ -36,19 +43,26 @@ def unit_a():
 def unit_b():
     """M2, whose drain, b, and gate, g, cross the cut."""
     return layout(
+        interface = interface(
+            ports = [
+                port("b", edge_part(b_col, "top")),
+                port("g", edge_part(g_col, "bottom")),
+                port("vss", bottom),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
                     left_end(row_m, bottom),
-                    b_col := column("b", to = "top", pin = "top"),
-                    g_col := column("g", to = "bottom", pin = "bottom"),
+                    b_col := column("b", to = "top"),
+                    g_col := column("g", to = "bottom"),
                     right_end(row_m, bottom),
                 ],
                 rows = [
                     t_b := track(wire("b", [contacts(row_m, "b"), b_col])),
                     row_m := row("M2", sd = "up"),
                     t_g := track(wire("g", [gate(row_m, "g"), g_col])),
-                    bottom := rail("vss", contacts(row_m, "vss"), pin = True),
+                    bottom := rail("vss", contacts(row_m, "vss")),
                 ],
             ),
         ],
@@ -59,12 +73,19 @@ def unit_b():
 
 
 layout(
+    interface = interface(
+        ports = [
+            port("c", edge_part(c_col, "top")),
+            port("g", edge_part(g_col, "bottom")),
+            port("vss", bottom),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(lefts, rights, row_m, bottom),
-                c_col := column("c", to = "top", pin = "top"),
-                g_col := column("g", to = "bottom", pin = "bottom"),
+                c_col := column("c", to = "top"),
+                g_col := column("g", to = "bottom"),
                 right_end(lefts, rights, row_m, bottom),
             ],
             rows = [
@@ -73,7 +94,7 @@ layout(
                 t_c := track(wire("c", [contacts(row_m, "c"), c_col])),
                 row_m := row("M3", sd = "up"),
                 t_g := track(wire("g", [gate(row_m, "g"), g_col])),
-                bottom := rail("vss", contacts(row_m, "vss"), pin = True),
+                bottom := rail("vss", contacts(row_m, "vss")),
             ],
         ),
     ],

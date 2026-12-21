@@ -13,16 +13,23 @@ def load():
     wide = True
 
     return layout(
+        interface = interface(
+            ports = [
+                port("outn", edge_part(outn_col, "top")),
+                port("outp", edge_part(outp_col, "top")),
+                port("vdd", top),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
                     left_end(top, loads, missing),
-                    outn_col := column("outn", to = "top", pin = "top"),
-                    outp_col := column("outp", to = "top", pin = "top"),
+                    outn_col := column("outn", to = "top"),
+                    outp_col := column("outp", to = "top"),
                     right_end(top, loads, missing),
                 ],
                 rows = [
-                    top := rail("vdd", contacts(loads, "vdd"), pin = True),
+                    top := rail("vdd", contacts(loads, "vdd")),
                     loads := row("M3 | M4", sd = "down", when = wide),
                     t := track(
                         wire("outn", [contacts(loads, "outn"), outn_col]),

@@ -2,6 +2,25 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port(
+                "bias",
+                sites = {"bias_u": edge_part(bias_u, "top"), "bias_l": edge_part(bias_l, "bottom")},
+            ),
+            port(
+                "vss",
+                sites = {
+                    "mid_u": between_joins(mid_u, t_m1, t_m2),
+                    "mid_l": between_joins(mid_l, t_m3, t_m4),
+                },
+            ),
+        ],
+        requires_from_parent = [
+            connect("bias", all_sites = True),
+            connect("vss", all_sites = True),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -10,10 +29,10 @@ layout(
                 vss_c := column("vss", unordered = [upper]),
                 on_c := column("outn", to = "top"),
                 op_c := column("outp", to = "bottom"),
-                bias_u := column("bias", to = "top", pin = "top"),
-                bias_l := column("bias", to = "bottom", pin = "bottom"),
-                mid_u := column("vss", pin = [t_m1, t_m2]),
-                mid_l := column("vss", pin = [t_m3, t_m4]),
+                bias_u := column("bias", to = "top"),
+                bias_l := column("bias", to = "bottom"),
+                mid_u := column("vss"),
+                mid_l := column("vss"),
                 p_u := column("tail", unordered = [upper]),
                 p_l := column("tail"),
             ],

@@ -10,6 +10,7 @@
 gf180 = pdk() == "gf180mcuD"
 
 layout(
+    interface = interface(ports = [port("outn", edge_part(c, "top"))]),
     frames = [
         frame(
             columns = [
@@ -18,7 +19,7 @@ layout(
                 u := column("outn", unordered = [pair], to = "top"),
                 left_end(top, pair, bottom, when = not gf180),
                 right_end(top, pair, bottom),
-                c := column("outn", to = "top", pin = "top"),
+                c := column("outn", to = "top"),
             ],
             rows = [
                 top := rail("vss"),

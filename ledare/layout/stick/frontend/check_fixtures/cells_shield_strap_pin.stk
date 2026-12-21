@@ -7,6 +7,7 @@
 """
 
 layout(
+    interface = interface(ports = [port("vss", s_vss)]),
     frames = [
         frame(
             columns = [
@@ -22,7 +23,7 @@ layout(
                 t_vss := track(wire("vss", sl, sr)),
             ],
             straps = [
-                strap("vss", [sl, contacts(comparator, "vss"), sr], layer = "m2", pin = True),
+                s_vss := strap("vss", [sl, contacts(comparator, "vss"), sr], layer = "m2"),
             ],
         ),
     ],

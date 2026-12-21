@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(ports = [], guarantees = [abut("top", "bottom")]),
     frames = [
         frame(
             columns = [
@@ -17,8 +18,5 @@ layout(
                 ground := rail("vss"),
             ],
         ),
-    ],
-    statements = [
-        abut("top", "bottom"),
     ],
 )

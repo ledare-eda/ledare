@@ -8,10 +8,11 @@
 """
 
 layout(
+    interface = interface(ports = [port("bias", edge_part(feed, "top"))]),
     frames = [
         frame(
             columns = [
-                feed := column("bias", to = "top", pin = "top"),
+                feed := column("bias", to = "top"),
                 left_end(strips),
                 up := column("bias"),
                 middle := column("bias"),

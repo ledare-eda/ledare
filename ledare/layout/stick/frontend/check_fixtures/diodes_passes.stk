@@ -2,17 +2,27 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port("g", g_pin),
+            port("vss", sites = {"vss_pin": vss_pin, "upper_body": upper_body}),
+            port("w", w_pin),
+        ],
+        requires_from_parent = [
+            connect("vss", all_sites = True),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(upper, upper_body, lower, lower_body),
-                g_pin := column("g", to = "top", pin = True),
+                g_pin := column("g", to = "top"),
                 right_end(upper, upper_body, lower, lower_body),
-                vss_pin := column("vss", to = "top", pin = True),
-                w_pin := column("w", to = "top", pin = True),
+                vss_pin := column("vss", to = "top"),
+                w_pin := column("w", to = "top"),
             ],
             rows = [
-                upper := diodes("D1", upper_body := rail("vss", vss_pin, pin = True)),
+                upper := diodes("D1", upper_body := rail("vss", vss_pin)),
                 lower := diodes("D2", lower_body := rail("w", w_pin)),
             ],
             straps = [

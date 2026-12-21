@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(ports = [port("vss", other_c)]),
     frames = [
         frame(
             columns = [
@@ -68,7 +69,7 @@ layout(
                 tr_a := column("vdd"),
                 tr_mid := column("vdd"),
                 tr_c := column("vdd"),
-                other_c := column("vss", to = ["top", "bottom"], pin = True),
+                other_c := column("vss", to = ["top", "bottom"]),
             ],
             rows = [
                 load_n := row("M3", sd = "down"),

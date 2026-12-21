@@ -8,8 +8,16 @@
 
 
 def X1():
-    """The chain, X1 and X2, whose pins `pass_through` passes as the subcell's."""
+    """The chain, X1 and X2, forwarding its crossing nets through the subcell."""
     return layout(
+        interface = interface(
+            ports = [
+                forward("X1.a"),
+                forward("X2.y"),
+                port("vdd", sites = {"x1": site("X1.vdd"), "x2": site("X2.vdd")}),
+                port("vss", sites = {"x1": site("X1.vss"), "x2": site("X2.vss")}),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
@@ -20,9 +28,6 @@ def X1():
                     chain := cells("X1 X2"),
                 ],
             ),
-        ],
-        statements = [
-            pass_through(chain),
         ],
     )
 

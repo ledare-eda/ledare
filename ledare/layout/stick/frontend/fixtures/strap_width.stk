@@ -4,6 +4,11 @@
 wide = p().count * 500
 
 layout(
+    interface = interface(
+        ports = [
+            port("vss", s_vss),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -17,7 +22,7 @@ layout(
             ],
             straps = [
                 strap("vss", top, a, layer = "m2", min_width = 1000),
-                strap("vss", [a, b], layer = "m2", min_width = wide, pin = True),
+                s_vss := strap("vss", [a, b], layer = "m2", min_width = wide),
             ],
         ),
     ],

@@ -2,14 +2,24 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port("outn", sites = {"up": outn_up, "down": outn_down}),
+            port("outp", sites = {"down": outp_down, "up": outp_up}),
+        ],
+        requires_from_parent = [
+            connect("outn", all_sites = True),
+            connect("outp", all_sites = True),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(top, upper, lower, bottom),
-                outn_up := column("outn", to = "top", pin = True),
-                outp_down := column("outp", to = "bottom", pin = True),
-                outp_up := column("outp", to = "top", pin = True),
-                outn_down := column("outn", to = "bottom", pin = True),
+                outn_up := column("outn", to = "top"),
+                outp_down := column("outp", to = "bottom"),
+                outp_up := column("outp", to = "top"),
+                outn_down := column("outn", to = "bottom"),
                 right_end(top, upper, lower, bottom),
             ],
             rows = [

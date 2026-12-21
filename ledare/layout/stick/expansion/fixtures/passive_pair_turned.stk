@@ -7,13 +7,19 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("outp", edge_part(outp_col, "top")),
+            port("vss", edge_part(vss_col, "bottom")),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                outp_col := column("outp", to = "top", pin = "top"),
+                outp_col := column("outp", to = "top"),
                 left_end(chain, body),
                 right_end(chain, body),
-                vss_col := column("vss", to = "bottom", pin = "bottom"),
+                vss_col := column("vss", to = "bottom"),
             ],
             rows = [
                 chain := resistors(

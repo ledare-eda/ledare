@@ -104,15 +104,15 @@ accesses:
 exports:
   vss at c/bottom-top, its whole straight run
 provenance:
-  c.top: cells_unordered_filled.stk:8:17: the end of `c` at the cell's top edge
-  c.bottom: cells_unordered_filled.stk:8:17: the end of `c` at the cell's bottom edge
-  c/bottom-top: cells_unordered_filled.stk:8:17: a piece of `c`
-  native.wide.X5.p.0: cells_unordered_filled.stk:13:17: the support of one of `wide`'s pins of "bias", as the rows place it
-  native.wide.X5.p.1: cells_unordered_filled.stk:13:17: the support of one of `wide`'s pins of "bias", as the rows place it
-  row.wide: cells_unordered_filled.stk:13:17: the bound of `wide`, as the rows place it
-  metal.wide.X5.0: cells_unordered_filled.stk:13:17: the metal on "bias" of `wide`'s cells on a metal of the routing, as the rows place it
-  metal.wide.X5.1: cells_unordered_filled.stk:13:17: the metal on "bias" of `wide`'s cells on a metal of the routing, as the rows place it
-  metal.wide.X5.2: cells_unordered_filled.stk:13:17: the metal on "bias" of `wide`'s cells on a metal of the routing, as the rows place it
+  c.top: cells_unordered_filled.stk:9:17: the end of `c` at the cell's top edge
+  c.bottom: cells_unordered_filled.stk:9:17: the end of `c` at the cell's bottom edge
+  c/bottom-top: cells_unordered_filled.stk:9:17: a piece of `c`
+  native.wide.X5.p.0: cells_unordered_filled.stk:14:17: the support of one of `wide`'s pins of "bias", as the rows place it
+  native.wide.X5.p.1: cells_unordered_filled.stk:14:17: the support of one of `wide`'s pins of "bias", as the rows place it
+  row.wide: cells_unordered_filled.stk:14:17: the bound of `wide`, as the rows place it
+  metal.wide.X5.0: cells_unordered_filled.stk:14:17: the metal on "bias" of `wide`'s cells on a metal of the routing, as the rows place it
+  metal.wide.X5.1: cells_unordered_filled.stk:14:17: the metal on "bias" of `wide`'s cells on a metal of the routing, as the rows place it
+  metal.wide.X5.2: cells_unordered_filled.stk:14:17: the metal on "bias" of `wide`'s cells on a metal of the routing, as the rows place it
 
 == cells_unordered_over.stk
 nodes:

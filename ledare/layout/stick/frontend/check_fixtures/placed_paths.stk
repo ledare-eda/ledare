@@ -8,8 +8,9 @@
 
 
 def core():
-    """XD, whose pins pass through, and its own waiver of XD's group."""
+    """XD, forwarding its ports, and its own waiver of XD's group."""
     return layout(
+        interface = interface(ports = [forward("XD.p"), forward("XD.n"), forward("XD.vss")]),
         frames = [
             frame(
                 columns = [
@@ -22,7 +23,6 @@ def core():
             ),
         ],
         statements = [
-            pass_through(d),
             allow_unrelated_conductors(
                 ["XD/M1", "XD/M2"],
                 why = "the subcell's own routing crosses",
@@ -32,6 +32,18 @@ def core():
 
 
 layout(
+    interface = interface(
+        ports = [
+            forward("XC.p"),
+            forward("XC.n"),
+            forward("XD.p"),
+            forward("XD.n"),
+            port("vss", sites = {"c": contact_set(c, "vss"), "k": contact_set(k, "vss")}),
+        ],
+        requires_from_parent = [
+            connect("vss", all_sites = True),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -45,7 +57,6 @@ layout(
         ),
     ],
     statements = [
-        pass_through(c, k),
         allow_unrelated_conductors(["XC/M2", "XC/M1"], why = "the block's routing crosses"),
         same_metal(["XC/M1", "XC/M2"], coverage = "none"),
         same_metal(["XD/M1", "XD/M2"], coverage = "equal"),
