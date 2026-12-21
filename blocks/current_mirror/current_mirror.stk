@@ -4,13 +4,25 @@
 dummied = p().dummies > 0
 
 layout(
+    interface = interface(
+        ports = [
+            port("iin", edge_part(iin, "top")),
+            port("iout", iout),
+            port("vss", vss, when = dummied),
+            port("vss", ground, when = not dummied),
+        ],
+        guarantees = [
+            reaches("iin", to = "top"),
+            reaches("vss", to = ["top", "bottom"], when = dummied),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(upper, mirror, ground),
-                iin := column("iin", to = "top", pin = "top"),
+                iin := column("iin", to = "top"),
                 right_end(upper, mirror, ground),
-                vss := column("vss", to = ["top", "bottom"], pin = True, when = dummied),
+                vss := column("vss", to = ["top", "bottom"], when = dummied),
             ],
             rows = [
                 upper := rail("vss", vss, when = dummied),
@@ -23,8 +35,8 @@ layout(
                     sd = "down",
                     dummies = p().dummies,
                 ),
-                t_iout := track(wire("iout", contacts(mirror, "iout"), pin = True)),
-                ground := rail("vss", contacts(mirror, "vss"), pin = True, when = not dummied),
+                t_iout := track(iout := wire("iout", contacts(mirror, "iout"))),
+                ground := rail("vss", contacts(mirror, "vss"), when = not dummied),
                 ground := rail("vss", contacts(mirror, "vss"), vss, when = dummied),
             ],
             straps = [

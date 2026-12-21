@@ -2,18 +2,31 @@
 # SPDX-License-Identifier: Apache-2.0
 
 layout(
+    interface = interface(
+        ports = [
+            port("sleep", edge_part(G, "top")),
+            port("vdd", edge_part(V, "top")),
+            port("vvdd", edge_part(O, "bottom")),
+            port("vss", vss_tie),
+        ],
+        guarantees = [
+            reaches("sleep", to = "top"),
+            reaches("vdd", to = "top"),
+            reaches("vvdd", to = "bottom"),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(vss_tie, vdd_upper, upper, mid, lower, vdd_lower),
-                G := column("sleep", to = "top", pin = "top"),
-                V := column("vdd", to = "top", pin = "top"),
+                G := column("sleep", to = "top"),
+                V := column("vdd", to = "top"),
                 W := column("vdd", layer = "m4"),
-                O := column("vvdd", to = "bottom", pin = "bottom"),
+                O := column("vvdd", to = "bottom"),
                 right_end(vss_tie, vdd_upper, upper, mid, lower, vdd_lower),
             ],
             rows = [
-                vss_tie := rail("vss", pin = True),
+                vss_tie := rail("vss"),
                 vdd_upper := rail("vdd", W),
                 upper := row(
                     "MP",

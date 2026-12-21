@@ -93,6 +93,7 @@ ledare_values(
 
 ledare_block(
     name = "power_switch",
+    checked_interface = True,
     exceptions = "power_switch_exceptions.txtpb",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "power_switch.stk",
