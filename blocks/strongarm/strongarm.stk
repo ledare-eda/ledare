@@ -4,13 +4,51 @@
 three_levels = p().output_crossing == "three_levels"
 four_tracks = p().output_crossing == "four_tracks"
 gf180 = pdk() == "gf180mcuD"
+offset = p().input_offset
+input_left = -offset if offset != None else None
 
 layout(
+    interface = interface(
+        ports = [
+            port("inp", edge_part(inp, "bottom")),
+            port("inn", edge_part(inn, "bottom")),
+            port("outn", edge_part(outn, "top")),
+            port("outp", edge_part(outp, "top")),
+            port("clk", edge_part(clk, "top")),
+            port(
+                "clkb",
+                sites = {
+                    "left": edge_part(clkb_left, "top"),
+                    "right": edge_part(clkb_right, "top"),
+                },
+            ),
+            port("vdd", vdd),
+            port("vss", vss),
+        ],
+        landmarks = {"inp": midline(inp), "inn": midline(inn)},
+        guarantees = [
+            abut("top", "bottom", "left", "right"),
+            reaches("inp", to = "bottom"),
+            reaches("inn", to = "bottom"),
+            reaches("clk", to = "top"),
+            reaches("clkb", to = "top", site = "left"),
+            reaches("clkb", to = "top", site = "right"),
+            reaches("outp", to = "top"),
+            reaches("outn", to = "top"),
+            line_at(landmark("inp"), x = input_left),
+            line_at(landmark("inn"), x = offset),
+            continuable("vdd"),
+            continuable("vss"),
+        ],
+        requires_from_parent = [
+            connect("clkb", all_of = ["left", "right"]),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 vss_left := column("vss", layer = "m2"),
-                clkb_left := column("clkb", to = "top", pin = "top"),
+                clkb_left := column("clkb", to = "top"),
                 left_end(vdd, vss2, pair, vss),
                 vdd_left := column("vdd"),
                 m1d_trunk := column("M1.d", over = outer(contact_set(left(pair), "M1.d"))),
@@ -19,16 +57,16 @@ layout(
                 clk_left := column("clk"),
                 outp_gates := column("outp"),
                 outp_step := column("outp", layer = "m2", when = three_levels),
-                outn := column("outn", to = "top", pin = "top"),
+                outn := column("outn", to = "top"),
                 left_end(latch, tail),
-                inp := column("inp", to = "bottom", pin = "bottom"),
+                inp := column("inp", to = "bottom"),
                 outp_step4 := column("outp", layer = "m2", when = four_tracks),
-                clk := column("clk", to = "top", pin = "top"),
+                clk := column("clk", to = "top"),
                 tail_trunk := column("tail", over = contact_set(pair, "tail")),
                 outn_step4 := column("outn", layer = "m2", when = four_tracks),
-                inn := column("inn", to = "bottom", pin = "bottom"),
+                inn := column("inn", to = "bottom"),
                 right_end(latch, tail),
-                outp := column("outp", to = "top", pin = "top"),
+                outp := column("outp", to = "top"),
                 outn_step := column("outn", layer = "m2", when = three_levels),
                 outn_gates := column("outn"),
                 clk_right := column("clk"),
@@ -37,7 +75,7 @@ layout(
                 m10d_trunk := column("M10.d", over = outer(contact_set(right(pair), "M10.d"))),
                 vdd_right := column("vdd"),
                 right_end(vdd, vss2, pair, vss),
-                clkb_right := column("clkb", to = "top", pin = "top"),
+                clkb_right := column("clkb", to = "top"),
                 vss_right := column("vss", layer = "m2"),
             ],
             rows = [
@@ -76,7 +114,6 @@ layout(
                     vdd_left,
                     vdd_right,
                     to = ["left", "right"],
-                    pin = True,
                 ),
                 pmos := row(
                     (
@@ -178,7 +215,6 @@ layout(
                     vss_left,
                     vss_right,
                     to = ["left", "right"],
-                    pin = True,
                 ),
             ],
             symmetry = [
@@ -282,8 +318,6 @@ layout(
         single_cuts(["M1.d", "M10.d", "clk", "outn", "outp"]),
         single_cuts(["vdd"], when = gf180),
         single_cuts(["inn", "inp"], when = three_levels and not gf180),
-        abut("top", "bottom", "left", "right"),
-        pins_at(p().pins),
         require(
             three_levels or four_tracks,
             why = """

@@ -122,6 +122,7 @@ ledare_values(
 ledare_block(
     name = "cdac",
     srcs = [],
+    checked_interface = True,
     exceptions = "cdac_exceptions.txtpb",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "cdac.stk.star",

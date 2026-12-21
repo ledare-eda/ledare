@@ -126,20 +126,17 @@ fn strongarm_four_tracks_and_gf180_render_all_builtin_sections_and_enrichment() 
     assert_eq!(crossing["value_text"].as_str(), Some("FOUR_TRACKS"));
     assert_eq!(crossing["origin_badge"].as_str(), Some("variant"));
 
+    let input_offset = options
+        .iter()
+        .find(|o| o["name"].as_str() == Some("input_offset"))
+        .expect("input_offset");
+    assert_eq!(input_offset["kind"].as_str(), Some("length"));
+    assert_eq!(input_offset["value_text"].as_str(), Some("650 nm"));
+
     let pins = sky["parameters"]["edge_pins"]
         .as_array()
         .expect("edge_pins");
-    assert_eq!(pins.len(), 1);
-    assert_eq!(pins[0]["edge_label"].as_str(), Some("bottom edge"));
-    let pin_targets = pins[0]["detail"]["probe_targets"]
-        .as_array()
-        .expect("edge_pins probe_targets");
-    assert_eq!(pin_targets[0]["kind"].as_str(), Some("net"));
-    assert_eq!(pin_targets[0]["name"].as_str(), Some("inp"));
-    assert_eq!(
-        pin_targets[0]["group"].as_str(),
-        Some("//blocks/strongarm:strongarm_four_tracks@sky130A")
-    );
+    assert!(pins.is_empty());
 
     let waivers = sky["parameters"]["waivers"].as_array().expect("waivers");
     assert_eq!(waivers.len(), 1);
@@ -291,9 +288,14 @@ fn cdac_buffer_ota_double_tail_dac_comparator_and_current_dac_render_cleanly() {
     assert_eq!(dc_comp_mos.len(), 6);
     assert_eq!(dc_comp_mos[0]["pol_letter"].as_str(), Some("N"));
     assert_eq!(dc_comp_mos[0]["parts_text"].as_str(), Some("M1, M2"));
-    assert_eq!(
-        dc_children[1]["body"]["edge_pins"][0]["edge_label"].as_str(),
-        Some("bottom edge")
+    let dc_comp_opts = dc_children[1]["body"]["options"]
+        .as_array()
+        .expect("comparator options");
+    assert!(
+        dc_comp_opts
+            .iter()
+            .any(|o| o["name"].as_str() == Some("input_offset")
+                && o["value_text"].as_str() == Some("650 nm"))
     );
 
     // 6. current_dac: `.schi.star` renders cleanly without static AST guessing

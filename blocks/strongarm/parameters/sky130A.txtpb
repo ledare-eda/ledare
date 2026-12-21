@@ -118,11 +118,4 @@ internal_dummy_switches { numerator: 2 denominator: 1 }
 # them allows, so that the arrays stand 0.97 um apart; the column's via
 # pads take more than a pitch of m3, at which (0.6 um) the lowering is
 # infeasible.
-pins {
-  port: "inp"
-  at { nm: -650 }
-}
-pins {
-  port: "inn"
-  at { nm: 650 }
-}
+input_offset { nm: 650 }

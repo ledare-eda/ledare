@@ -534,12 +534,10 @@ class VoltageDividerTest(unittest.TestCase):
         self.assertEqual(len(found.choices), 1)
         self.assertFalse(found.HasField("cell"))
 
-    def test_a_pins_place_off_the_grid_is_a_layout_errors_refusal(self) -> None:
-        # The StrongARM's parameters with a pin's place 1 nm off gf180mcuD's
-        # grid, which its diagram's `pins_at` hands the lowering: refused as
-        # `Layout.pins_at` refused it, at the lowering, the Python's
-        # LayoutError, REFUSED, in that class's name (Sol's re-check of
-        # Commit 40db0c9a9).
+    def test_an_input_offset_off_the_grid_is_a_lowering_conflict(self) -> None:
+        # The StrongARM's `input_offset` 1 nm off gf180mcuD's grid, which its
+        # diagram's `line_at` hands the lowering as a bound line: refused at
+        # lowering as a grid conflict (`Held::OffGrid`).
         name = "blocks/strongarm/strongarm_gf180mcuD_parameters.binpb"
         variant = stick_layouts.Variant(
             "strongarm", "strongarm", "gf180mcuD", "", "", "", "", "", ""
@@ -547,8 +545,37 @@ class VoltageDividerTest(unittest.TestCase):
         parameters = type(stick_layouts.parameters(variant)).FromString(
             Path(_located(own_path(f"{name}"))).read_bytes()
         )
-        # The one top-level repeated `ledare.EdgePin` field, which states
-        # where the block's pins stand.
+        parameters.input_offset.nm = units.length_nm(parameters.input_offset) + 1
+        edited = Path(os.environ["TEST_TMPDIR"]) / "off_grid" / "parameters.binpb"
+        edited.parent.mkdir(parents=True, exist_ok=True)
+        edited.write_bytes(parameters.SerializeToString())
+        found, outcome = _kept(
+            lambda: report.draw(
+                "strongarm",
+                "strongarm",
+                "gf180mcuD",
+                Path(_located(ARGS.strongarm)),
+                _find({name: edited}),
+            )
+        )
+        refused = outcome.error
+        assert isinstance(refused, ConstraintError), refused
+        self.assertEqual(found.outcome.stage, pb.LOWERING)
+        self.assertEqual(pb.FailureKind.Name(found.outcome.kind), "CONFLICT")
+        self.assertIn('landmark("inp")', found.outcome.message)
+        self.assertIn("grid", found.outcome.message)
+
+    def test_a_lowering_layout_error_is_a_refusal(self) -> None:
+        # Populating the deprecated `ledare.EdgePin` field against a checked
+        # interface diagram without `pins_at` is refused at lowering as a
+        # LayoutError (`REFUSED`, empty `refusal_class`).
+        name = "blocks/strongarm/strongarm_gf180mcuD_parameters.binpb"
+        variant = stick_layouts.Variant(
+            "strongarm", "strongarm", "gf180mcuD", "", "", "", "", "", ""
+        )
+        parameters = type(stick_layouts.parameters(variant)).FromString(
+            Path(_located(own_path(f"{name}"))).read_bytes()
+        )
         (field,) = (
             f.name
             for f in parameters.DESCRIPTOR.fields
@@ -556,9 +583,10 @@ class VoltageDividerTest(unittest.TestCase):
             and f.message_type is not None
             and f.message_type.full_name == "ledare.EdgePin"
         )
-        pin = next(p for p in getattr(parameters, field) if p.HasField("at"))
-        pin.at.nm = units.length_nm(pin.at) + 1
-        edited = Path(os.environ["TEST_TMPDIR"]) / "off_grid" / "parameters.binpb"
+        pin = getattr(parameters, field).add()
+        pin.port = "inp"
+        pin.at.nm = -590
+        edited = Path(os.environ["TEST_TMPDIR"]) / "legacy_pin" / "parameters.binpb"
         edited.parent.mkdir(parents=True, exist_ok=True)
         edited.write_bytes(parameters.SerializeToString())
         found, outcome = _kept(
@@ -578,10 +606,9 @@ class VoltageDividerTest(unittest.TestCase):
         self.assertEqual(found.outcome.stage, pb.LOWERING)
         self.assertEqual(pb.FailureKind.Name(found.outcome.kind), "REFUSED")
         self.assertTrue(
-            found.outcome.message.startswith(f"LayoutError: {pin.port}"),
+            found.outcome.message.startswith("LayoutError: "),
             found.outcome.message,
         )
-        self.assertIn("grid", found.outcome.message)
 
     def test_a_copy_that_doesnt_check_reports_its_diagnostics(self) -> None:
         source = Path(_located(ARGS.diagram)).read_text()
