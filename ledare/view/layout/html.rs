@@ -9,7 +9,7 @@
 //! The Canvas 2D stage, zoom/pan/fit controls, coordinate readout, and mode
 //! switcher run in plain script so headless PNG rendering and hosts without
 //! Alpine still draw and navigate the layout. The interactive chrome (the
-//! 4-tab sidebar, 2-column inspector, compact swatch tooltip, and
+//! sidebar's tabs and lists, 2-column inspector, compact swatch tooltip, and
 //! `ledare:select` cross-probing) waits in a `<template class="chrome">` inside
 //! the Shadow Root that the script mounts once Alpine is available.
 
@@ -54,8 +54,15 @@ pub fn valid_id(id: &str) -> bool {
     view_common::html::valid_id(id)
 }
 
-/// Declarative Alpine template for the 4-tab sidebar, 2-column inspector, and
-/// compact swatch tooltip, mounted once Alpine is ready on the host page.
+/// Declarative Alpine template for the sidebar's tabs and lists, 2-column
+/// inspector, and compact swatch tooltip, mounted once Alpine is ready on the
+/// host page.
+///
+/// A list's rows form a tree beside the stage: a row with rows under it
+/// carries a chevron (`.pg-toggle`) before it, a row without one keeps the
+/// chevron's column (`.tree-leaf`), and each row is indented by its depth
+/// (`--depth`), with a guide line down each of its ancestors' columns. `.open`
+/// on `.sidebar` shows the list where it is a drawer under the tabs.
 ///
 /// `.sidebar` precedes `.inspector` in DOM order (grid areas preserve the
 /// visual layout at both wide and compact widths) so sequential Tab flows from
@@ -65,7 +72,7 @@ fn chrome_template() -> Markup {
     html! {
         template.chrome {
             div.chrome x-data="$el.ledareLayoutChrome()" {
-                div.sidebar {
+                div.sidebar x-bind:class="{ open: panelShown }" {
                     div.tabs role="tablist" aria-label="Layout panels"
                         x-on:keydown="onTabsKey($event)" {
                         template x-for="tab in tabs" x-bind:key="tab.id" {
@@ -73,9 +80,9 @@ fn chrome_template() -> Markup {
                                 x-bind:data-tab="tab.id"
                                 x-bind:aria-selected="tabSelected(tab.id)"
                                 x-bind:tabindex="tabTabIndex(tab.id)"
-                                x-bind:class="{ active: activeTab === tab.id, hidden: tab.hidden }"
+                                x-bind:class="{ active: tabActive(tab.id), hidden: tab.hidden }"
                                 x-text="tab.label"
-                                x-on:click="setTab(tab.id)" {}
+                                x-on:click="onTabClick(tab.id)" {}
                         }
                     }
                     ul.panel
@@ -114,7 +121,8 @@ fn chrome_template() -> Markup {
                             }
                         }
                         template x-for="item in (activeTab === 'layers' ? [] : listItems)" x-bind:key="item.key" {
-                            li x-bind:class="{ 'port-nested': item.nested, 'port-nested-2': item.depth >= 2, 'port-nested-3': item.depth >= 3, 'port-group-row': item.isGroup, 'iface-section': item.sectionHeading }" {
+                            li x-bind:class="{ 'tree-row': item.tree, 'tree-parent': item.isGroup, 'port-nested': item.nested, 'port-group-row': item.isGroup, 'iface-section': item.sectionHeading }"
+                                x-bind:style="{ '--depth': item.depth || 0 }" {
                                 template x-if="item.sectionHeading" {
                                     span x-text="item.mainText" {}
                                 }
@@ -124,8 +132,10 @@ fn chrome_template() -> Markup {
                                         x-bind:data-toggle-group="item.groupKey || item.mainText"
                                         x-bind:aria-label="'Toggle group ' + item.mainText"
                                         x-bind:aria-expanded="String(!item.collapsed)"
-                                        x-text="item.collapsed ? '\u{25b8}' : '\u{25be}'"
                                         x-on:click="togglePortGroup(item.groupKey || item.mainText)" {}
+                                }
+                                template x-if="item.tree && !item.isGroup" {
+                                    span.tree-leaf aria-hidden="true" {}
                                 }
                                 template x-if="!item.sectionHeading" {
                                     button.row-btn type="button"
@@ -244,26 +254,28 @@ pub fn fragment(
     height: u32,
     fixed_height: bool,
 ) -> String {
+    // Each entry names what it explains (`data-legend`): the script shows the
+    // entries that the view's scenes hold and hides the rest.
     let legend_html = concat!(
-        "<span><svg viewBox=\"0 0 12 12\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"3.4\" fill=\"currentColor\"/></svg>anchored</span>",
-        "<span><svg viewBox=\"0 0 12 12\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"3.4\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.2\"/><path d=\"M6 2.6 A3.4 3.4 0 0 0 6 9.4 Z\" fill=\"currentColor\"/></svg>slot</span>",
-        "<span><svg viewBox=\"0 0 12 12\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"3.4\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.2\"/></svg>free</span>",
-        "<span><svg viewBox=\"0 0 12 12\" aria-hidden=\"true\"><rect x=\"2.2\" y=\"2.2\" width=\"7.6\" height=\"7.6\" rx=\"1\" fill=\"rgba(128,128,128,.12)\" stroke=\"currentColor\" stroke-width=\"1.2\"/><circle cx=\"6\" cy=\"6\" r=\"1.2\" fill=\"currentColor\"/></svg>via</span>",
-        "<span><svg viewBox=\"0 0 12 12\" aria-hidden=\"true\"><rect x=\"2.2\" y=\"2.2\" width=\"7.6\" height=\"7.6\" rx=\"1\" fill=\"rgba(128,128,128,.12)\" stroke=\"currentColor\" stroke-width=\"1.2\" stroke-dasharray=\"2 1.2\"/><circle cx=\"6\" cy=\"6\" r=\"1.2\" fill=\"currentColor\"/></svg>free via</span>",
-        "<span><i class=\"sw sw-hard\"></i>hard limit</span>",
-        "<span><i class=\"sw sw-nbr\"></i>order only</span>",
-        "<span><i class=\"sw sw-unord\"></i>unordered</span>",
-        "<span><i class=\"sw sw-sym\"></i>symmetry</span>",
-        "<span>· 1-cut / ·· 2×X / : 2×Y</span>"
+        "<span data-legend=\"anchored\"><svg viewBox=\"0 0 12 12\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"3.4\" fill=\"currentColor\"/></svg>anchored</span>",
+        "<span data-legend=\"slot\"><svg viewBox=\"0 0 12 12\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"3.4\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.2\"/><path d=\"M6 2.6 A3.4 3.4 0 0 0 6 9.4 Z\" fill=\"currentColor\"/></svg>slot</span>",
+        "<span data-legend=\"free\"><svg viewBox=\"0 0 12 12\" aria-hidden=\"true\"><circle cx=\"6\" cy=\"6\" r=\"3.4\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.2\"/></svg>free</span>",
+        "<span data-legend=\"via\"><svg viewBox=\"0 0 12 12\" aria-hidden=\"true\"><rect x=\"2.2\" y=\"2.2\" width=\"7.6\" height=\"7.6\" rx=\"1\" fill=\"rgba(128,128,128,.12)\" stroke=\"currentColor\" stroke-width=\"1.2\"/><circle cx=\"6\" cy=\"6\" r=\"1.2\" fill=\"currentColor\"/></svg>via</span>",
+        "<span data-legend=\"free-via\"><svg viewBox=\"0 0 12 12\" aria-hidden=\"true\"><rect x=\"2.2\" y=\"2.2\" width=\"7.6\" height=\"7.6\" rx=\"1\" fill=\"rgba(128,128,128,.12)\" stroke=\"currentColor\" stroke-width=\"1.2\" stroke-dasharray=\"2 1.2\"/><circle cx=\"6\" cy=\"6\" r=\"1.2\" fill=\"currentColor\"/></svg>free via</span>",
+        "<span data-legend=\"hard\"><i class=\"sw sw-hard\"></i>hard limit</span>",
+        "<span data-legend=\"nbr\"><i class=\"sw sw-nbr\"></i>order only</span>",
+        "<span data-legend=\"unord\"><i class=\"sw sw-unord\"></i>unordered</span>",
+        "<span data-legend=\"sym\"><i class=\"sw sw-sym\"></i>symmetry</span>",
+        "<span data-legend=\"cuts\">· 1-cut / ·· 2×X / : 2×Y</span>"
     );
     let interface_legend_html = concat!(
-        "<span><i class=\"sw sw-abut\"></i>abut edge</span>",
-        "<span><i class=\"sw sw-landmark\"></i>landmark</span>",
-        "<span><i class=\"sw sw-offer\"></i>reaches</span>",
-        "<span><i class=\"sw sw-cont\"></i>continuable →</span>",
-        "<span><i class=\"sw sw-opt\"></i>optional site</span>",
-        "<span><i class=\"sw sw-incidental\"></i>incidental</span>",
-        "<span><i class=\"sw sw-viol\"></i>violated</span>"
+        "<span data-legend=\"abut\"><i class=\"sw sw-abut\"></i>abut edge</span>",
+        "<span data-legend=\"landmark\"><i class=\"sw sw-landmark\"></i>landmark</span>",
+        "<span data-legend=\"offer\"><i class=\"sw sw-offer\"></i>reaches</span>",
+        "<span data-legend=\"cont\"><i class=\"sw sw-cont\"></i>continuable →</span>",
+        "<span data-legend=\"opt\"><i class=\"sw sw-opt\"></i>optional site</span>",
+        "<span data-legend=\"incidental\"><i class=\"sw sw-incidental\"></i>incidental</span>",
+        "<span data-legend=\"viol\"><i class=\"sw sw-viol\"></i>violated</span>"
     );
     let shadow_body = html! {
         div.bar {

@@ -7,8 +7,11 @@
 import * as G from "../gds/gds_render.mjs";
 import { BG, COL_COS, COL_SIN, MONO, lerp } from "./constants.mjs";
 import {
+  atLogicalEnd,
+  atPhysicalEnd,
   currentCellBox,
   deviceToWorld,
+  showsInterfaceScene,
   visualFromModeT,
   worldToDevice,
 } from "./camera.mjs";
@@ -47,7 +50,8 @@ import {
   pointInSiteGeometry,
   traceInterfaceLoops,
 } from "./interface_geom.mjs";
-import { resolveSelectionFocus } from "./interface_model.mjs";
+import { resolveSelectionFocus, selectionShowsIn } from "./interface_model.mjs";
+import { syncLegend } from "./legend.mjs";
 
 export function drawShapeSet(
   view,
@@ -342,12 +346,16 @@ export function drawVias(view, focus) {
   ctx.restore();
 }
 
+// A selection's outlines, boxes and lines over the routing scene. They are
+// given in the physical frame or in the logical one, so each is drawn at its
+// own end of the morph and neither between the ends.
 function drawSelectionSceneOverlays(view, focus) {
   const res = resolveSelectionFocus(focus, view.data);
   if (!res.active) return;
   const ctx = view.context;
   const r = view.ratio;
-  const isProp = view.modeT >= 0.5;
+  const isProp = atPhysicalEnd(view);
+  if (!isProp && !atLogicalEnd(view)) return;
   if (isProp) {
     const loops = [];
     for (const ov of [
@@ -407,9 +415,49 @@ function drawSelectionSceneOverlays(view, focus) {
   }
 }
 
+// How much of a morph's time the Interface picture takes to dissolve into
+// the routing scene, or out of it. The morph eases in and out, so the scene
+// under the dissolve has moved by a tenth of its way at most.
+const INTERFACE_DISSOLVE = 0.3;
+
+// The dissolve's opacity at the overlay's `progress`, the morph's time in
+// `[0, 1]`: the Interface picture leaves over the first frames of a morph to
+// Logical (`"out"`) and arrives over the last of a morph from it (`"in"`).
+export function morphOverlayAlpha(overlay) {
+  if (!overlay) return 0;
+  const u = Math.min(1, Math.max(0, overlay.progress));
+  const k =
+    overlay.kind === "out"
+      ? 1 - u / INTERFACE_DISSOLVE
+      : (u - (1 - INTERFACE_DISSOLVE)) / INTERFACE_DISSOLVE;
+  const a = Math.min(1, Math.max(0, k));
+  return a * a * (3 - 2 * a);
+}
+
+// Dissolves the Interface picture over the routing scene of a morph between
+// Interface and Logical.
+function drawMorphOverlay(view) {
+  const overlay = view.morphOverlay;
+  if (!overlay || !overlay.canvas || !view.animating) return;
+  const { canvas, context } = view;
+  if (
+    overlay.canvas.width !== canvas.width ||
+    overlay.canvas.height !== canvas.height
+  ) {
+    return;
+  }
+  const alpha = morphOverlayAlpha(overlay);
+  if (alpha <= 0) return;
+  context.save();
+  context.globalAlpha = alpha;
+  context.drawImage(overlay.canvas, 0, 0);
+  context.restore();
+}
+
 export function draw(view) {
   if (view.destroyed) return;
-  if (view.mode === "interface") {
+  syncLegend(view);
+  if (showsInterfaceScene(view)) {
     drawInterface(view);
     return;
   }
@@ -418,6 +466,12 @@ export function draw(view) {
     drawMask(view);
     return;
   }
+  drawRoutingScene(view);
+  drawMorphOverlay(view);
+}
+
+// Logical, Proportional and the morph between them: the routing scene.
+function drawRoutingScene(view) {
   const { canvas, context, data } = view;
   view.hitTargets = [];
   view.railTagBoxes = [];
@@ -435,7 +489,18 @@ export function draw(view) {
     (focus.kind !== "layer" || Boolean(data.layers[focus.index]?.visible)) &&
     (focus.kind !== "statement" ||
       statementHasTarget(data.statements[focus.index])) &&
-    (focus.kind !== "selection" || resolveSelectionFocus(focus, data).active);
+    // A selection with nothing to light in this scene (the contract, a
+    // landmark of the block's own in Logical) leaves it undimmed.
+    (focus.kind !== "selection" ||
+      selectionShowsIn(
+        data,
+        resolveSelectionFocus(focus, data),
+        atPhysicalEnd(view)
+          ? "physical"
+          : atLogicalEnd(view)
+            ? "logical"
+            : "morph",
+      ));
 
   drawChildBoundariesBackdrop(view, hasActiveHighlight ? focus : null);
 
@@ -568,7 +633,7 @@ export function draw(view) {
   if (focus.kind === "selection") {
     drawSelectionSceneOverlays(view, focus);
   }
-  if (view.modeT >= 0.5) {
+  if (atPhysicalEnd(view)) {
     if (focus.kind === "set") {
       drawSetMarkers(view, focus, focus.boxes || [], focus.points || []);
     } else if (focus.kind === "port" || focus.kind === "port-group") {
@@ -600,72 +665,124 @@ export function requestDraw(view) {
   });
 }
 
+// How far, in CSS pixels, the pointer may leave the hovered target's hit area
+// before the hover leaves it: a pointer resting on the area's edge does not
+// flicker between the target and its neighbour.
+const HOVER_SLACK = 3;
+
+function sameHitFocus(ht, focus) {
+  if (!focus || ht.kind !== focus.kind) return false;
+  return ht.kind === "selection"
+    ? ht.id === focus.id
+    : ht.index === focus.index;
+}
+
+// Whether the pointer is on the target, widened by `slack` device pixels, and
+// how far from it: `null` where it is not.
+function measureHit(view, ht, px, py, slack) {
+  if (ht.hitType === "site-loops") {
+    const [wx, wy] = deviceToWorld(view, px, py);
+    if (pointInSiteGeometry(ht.loops, ht.hitRects, wx, wy)) return 0;
+    if (slack > 0) {
+      const d = slack / view.scale;
+      for (const [ox, oy] of [
+        [d, 0],
+        [-d, 0],
+        [0, d],
+        [0, -d],
+      ]) {
+        if (pointInSiteGeometry(ht.loops, ht.hitRects, wx + ox, wy + oy)) {
+          return 0;
+        }
+      }
+    }
+    return null;
+  }
+  if (ht.hitType === "segment") {
+    const d = distanceToSegment(px, py, ht.x0, ht.y0, ht.x1, ht.y1);
+    return d <= (ht.tol || 6) + slack ? d : null;
+  }
+  if (ht.angled) {
+    const cDist = Math.hypot(px - ht.cx, py - ht.cy);
+    if (cDist <= 7 * ht.r + slack) return cDist;
+    const dx = px - ht.ax;
+    const dy = py - ht.ay;
+    const u = dx * COL_COS - dy * COL_SIN;
+    const v = dx * COL_SIN + dy * COL_COS;
+    if (
+      u >= -4 * ht.r - slack &&
+      u <= ht.len + 4 * ht.r + slack &&
+      Math.abs(v) <= ht.pad + slack &&
+      py >= 0
+    ) {
+      return Math.abs(v);
+    }
+    return null;
+  }
+  if (
+    px >= ht.x0 - slack &&
+    px <= ht.x1 + slack &&
+    py >= ht.y0 - slack &&
+    py <= ht.y1 + slack
+  ) {
+    return Math.hypot(px - (ht.x0 + ht.x1) * 0.5, py - (ht.y0 + ht.y1) * 0.5);
+  }
+  return null;
+}
+
+function hitKey(ht) {
+  return ht.kind === "selection" ? `s ${ht.id}` : `${ht.kind} ${ht.index}`;
+}
+
+// The order of two targets under the pointer, the same whichever of them the
+// scene drew last: the higher priority (a marker over the site it sits on,
+// a site over a line through it), then the nearer, then a marker that stands
+// on its own site's metal under the pointer over one shared with a
+// neighbour, then the smaller site, then the site on the later layer, then
+// the one already hovered, then the earlier key.
+function betterHit(a, b) {
+  if (a.ht.priority !== b.ht.priority) return a.ht.priority > b.ht.priority;
+  if (Math.abs(a.dist - b.dist) > 1e-6) return a.dist < b.dist;
+  if (a.owns !== b.owns) return a.owns;
+  const aArea = a.ht.area ?? Infinity;
+  const bArea = b.ht.area ?? Infinity;
+  if (aArea !== bArea) return aArea < bArea;
+  const aRank = a.ht.rank ?? -1;
+  const bRank = b.ht.rank ?? -1;
+  if (aRank !== bRank) return aRank > bRank;
+  if (a.held !== b.held) return a.held;
+  return hitKey(a.ht) < hitKey(b.ht);
+}
+
 // Hit-tests explicit screen-space targets only: vias / free ends / edge pins
 // inside the diagram, plus margin headers (or docked edge icons) and
 // interior-frame header pills. Rows, columns, and tracks are not hoverable
 // across their in-diagram geometry.
-export function hitTest(view, px, py) {
-  let bestTarget = null;
-  let bestDist = Infinity;
-  let worldPt = null;
+//
+// `held` is the focus the pointer hovers now, if any: its targets are hit a
+// little beyond their edges, so that the hover holds while the pointer stays
+// on them.
+export function hitTest(view, px, py, held = null) {
+  const slack = HOVER_SLACK * (view.ratio || 1);
+  let best = null;
   for (const ht of view.hitTargets) {
-    let hit = false;
-    let dist = Infinity;
-    if (ht.hitType === "site-loops") {
-      if (!worldPt) worldPt = deviceToWorld(view, px, py);
-      if (pointInSiteGeometry(ht.loops, ht.hitRects, worldPt[0], worldPt[1])) {
-        hit = true;
-        dist = 0;
-      }
-    } else if (ht.hitType === "segment") {
-      const d = distanceToSegment(px, py, ht.x0, ht.y0, ht.x1, ht.y1);
-      if (d <= (ht.tol || 6)) {
-        hit = true;
-        dist = d;
-      }
-    } else if (ht.angled) {
-      const cDist = Math.hypot(px - ht.cx, py - ht.cy);
-      if (cDist <= 7 * ht.r) {
-        hit = true;
-        dist = cDist;
-      } else {
-        const dx = px - ht.ax;
-        const dy = py - ht.ay;
-        const u = dx * COL_COS - dy * COL_SIN;
-        const v = dx * COL_SIN + dy * COL_COS;
-        if (
-          u >= -4 * ht.r &&
-          u <= ht.len + 4 * ht.r &&
-          Math.abs(v) <= ht.pad &&
-          py >= 0
-        ) {
-          hit = true;
-          dist = Math.abs(v);
-        }
-      }
-    } else if (px >= ht.x0 && px <= ht.x1 && py >= ht.y0 && py <= ht.y1) {
-      hit = true;
-      const cx = (ht.x0 + ht.x1) * 0.5;
-      const cy = (ht.y0 + ht.y1) * 0.5;
-      dist = Math.hypot(px - cx, py - cy);
+    const isHeld = sameHitFocus(ht, held);
+    const dist = measureHit(view, ht, px, py, isHeld ? slack : 0);
+    if (dist === null) continue;
+    let owns = false;
+    if (ht.ownerLoops || ht.ownerRects) {
+      const [wx, wy] = deviceToWorld(view, px, py);
+      owns = pointInSiteGeometry(ht.ownerLoops, ht.ownerRects, wx, wy);
     }
-    if (
-      hit &&
-      (!bestTarget ||
-        ht.priority > bestTarget.priority ||
-        (ht.priority === bestTarget.priority && dist < bestDist))
-    ) {
-      bestTarget = ht;
-      bestDist = dist;
-    }
+    const cand = { ht, dist, owns, held: isHeld };
+    if (!best || betterHit(cand, best)) best = cand;
   }
-  if (bestTarget) {
-    if (bestTarget.kind === "selection") {
-      return { kind: "selection", sel: bestTarget.sel, id: bestTarget.id };
-    }
-    return { kind: bestTarget.kind, index: bestTarget.index };
+  if (!best) return null;
+  const target = best.ht;
+  if (target.kind === "selection") {
+    return { kind: "selection", sel: target.sel, id: target.id };
   }
-  return null;
+  return { kind: target.kind, index: target.index };
 }
 
 // Safely render inline backtick spans (`foo`) as `<code>foo</code>`.

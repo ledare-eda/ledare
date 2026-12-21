@@ -29,7 +29,7 @@ import {
   isMatingSeamRect,
   traceInterfaceLoops,
 } from "./interface_geom.mjs";
-import { resolveSelectionFocus } from "./interface_model.mjs";
+import { resolveSelectionFocus, selectionShowsIn } from "./interface_model.mjs";
 
 export function stipplePatternFrom(view, stipples, cache, index, colour) {
   const key = `${index} ${colour}`;
@@ -572,7 +572,8 @@ export function drawMask(view) {
     focus.kind !== "layer" &&
     (focus.kind !== "statement" ||
       statementHasTarget(data.statements[focus.index])) &&
-    (focus.kind !== "selection" || resolveSelectionFocus(focus, data).active);
+    (focus.kind !== "selection" ||
+      selectionShowsIn(data, resolveSelectionFocus(focus, data), "mask"));
   if (hasMaskFocus) {
     context.save();
     context.globalAlpha = G.HOVER_DIM;

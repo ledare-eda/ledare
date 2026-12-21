@@ -2,14 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Entry point for Ledare's unified interactive layout viewer
-// (Logical / Proportional / Mask), bundled by esbuild into one inline
-// zero-global browser IIFE.
+// (Interface / Logical / Proportional / Mask), bundled by esbuild into one
+// inline zero-global browser IIFE.
 //
-// Canvas 2D rendering, zoom/pan/fit, readout, and Logical/Proportional/Mask
-// mode switching run in plain script so headless PNG rendering and hosts
-// without Alpine work untouched. The 4-tab sidebar, 2-column inspector,
-// compact swatch tooltip, and `ledare:select` cross-probing live in an Alpine
-// component mounted from `<template class="chrome">` once Alpine is present.
+// Canvas 2D rendering, zoom/pan/fit, readout, and mode switching run in plain
+// script so headless PNG rendering and hosts without Alpine work untouched.
+// The sidebar's tabs and lists, 2-column inspector, compact swatch tooltip,
+// and `ledare:select` cross-probing live in an Alpine component mounted from
+// `<template class="chrome">` once Alpine is present.
 
 import { mountAlpineTemplate } from "../../common/js/alpine.mjs";
 import { addListener, clearListeners } from "../../common/js/listeners.mjs";
@@ -37,6 +37,7 @@ import {
   zoom,
 } from "./camera.mjs";
 import { repelLabels } from "./labels.mjs";
+import { syncLegend } from "./legend.mjs";
 import { applyFocus } from "./focus.mjs";
 import { draw, hitTest, requestDraw } from "./draw_scene.mjs";
 import {
@@ -75,6 +76,7 @@ function mount(root) {
   const canvas = sr.querySelector("canvas");
   const scroller = sr.querySelector(".scroller");
   const spacer = sr.querySelector(".spacer");
+  const bar = sr.querySelector(".bar");
   const legend = sr.querySelector(".legend");
   const titleBadge = sr.querySelector(".title-badge");
   const readout = sr.querySelector(".readout");
@@ -179,7 +181,10 @@ function mount(root) {
     context: canvas.getContext("2d"),
     scroller,
     spacer,
+    bar,
     legend,
+    legendStamp: null,
+    titleBadge,
     readout,
     declBanner,
     btnInterface,
@@ -214,6 +219,10 @@ function mount(root) {
     fitted: true,
     carryBounds: null,
     pendingReveal: null,
+    pendingSelectionReveal: null,
+    morphOverlay: null,
+    childLabelMorph: null,
+    panelOpen: false,
     dragging: false,
     dragStart: null,
     dragMoved: false,
@@ -420,7 +429,8 @@ function mount(root) {
     const box = view.canvas.getBoundingClientRect();
     const px = (clientX - box.left) * view.ratio;
     const py = (clientY - box.top) * view.ratio;
-    const hit = hitTest(view, px, py);
+    // What a click pins is what the pointer shows hovered.
+    const hit = hitTest(view, px, py, view.hover);
     const wasSet = view.pinned?.kind === "set";
     if (hit && sameFocus(view.pinned, hit)) {
       view.pinned = null;
@@ -571,7 +581,7 @@ function mount(root) {
       return;
     }
     const [px, py] = devicePoint(view, event);
-    const hit = hitTest(view, px, py);
+    const hit = hitTest(view, px, py, view.hover);
     view.hoverHit = hit !== null;
     syncControls(view);
     const same =
@@ -666,8 +676,11 @@ function mount(root) {
       destroy();
       return;
     }
-    resize(view);
-    requestDraw(view);
+    // A canvas laid out anew is blank until it is drawn: drawn here, before
+    // the frame is shown, it never shows blank while the stage changes size
+    // (as it does through the drawer's opening and shutting).
+    if (resize(view)) draw(view);
+    else requestDraw(view);
   };
   if (typeof win.ResizeObserver === "function") {
     ro = new win.ResizeObserver(onViewportChange);
@@ -753,6 +766,8 @@ function mount(root) {
   }
   view.destroy = destroy;
 
+  // The legend's row is settled before the stage is measured for the fit.
+  syncLegend(view);
   resize(view);
   applyFit(view);
   draw(view);

@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Placed child `PhysicalInterface` boundary rendering in Logical and
-// Proportional views (and smooth morph frames between them):
+// Proportional views, and in the morph frames between them. A child's sites,
+// attachments and labels are given in each frame's own coordinates; between
+// the frames every one of them is drawn at its interpolated place, never in
+// one frame's coordinates under the other's camera:
 // - transformed child outlines, abutting edges, landmarks, and `line_at` ticks;
 // - exact transformed site polygons in Proportional (seam-free, cavity-preserving)
 //   and solved logical site boxes in Logical;
@@ -14,7 +17,14 @@
 //   pin names from parent nets, and physical-scale detail indicators.
 
 import { MONO, lerp } from "./constants.mjs";
-import { worldToDevice } from "./camera.mjs";
+import {
+  atLogicalEnd,
+  atPhysicalEnd,
+  cameraAt,
+  visualFromModeT,
+  withCamera,
+  worldToDevice,
+} from "./camera.mjs";
 import {
   anyAttachmentCutVisible,
   drawAttachmentRectOrSeam,
@@ -275,10 +285,148 @@ function detailIndicatorVisible(data, ind) {
   return referencedSites === 0 || visibleSites > 0;
 }
 
+// A placed child's site between the ends of the morph: the map that carries
+// the site's physical bounds onto its box as it stands now, between its
+// Logical box and those bounds. The site's polygon, pads and cuts keep their
+// places within the site through it. None where the site lacks either end.
+function siteMorph(site, t) {
+  const pB = site._pBounds;
+  const lB = site.lBox;
+  if (
+    !Array.isArray(pB) ||
+    pB.length < 4 ||
+    !Array.isArray(lB) ||
+    lB.length < 4
+  ) {
+    return null;
+  }
+  const box = lerpRect(lB, pB, t);
+  const pw = pB[2] - pB[0];
+  const ph = pB[3] - pB[1];
+  const sx = pw > 0 ? (box[2] - box[0]) / pw : 1;
+  const sy = ph > 0 ? (box[3] - box[1]) / ph : 1;
+  const mapX = (x) => box[0] + (x - pB[0]) * sx;
+  const mapY = (y) => box[1] + (y - pB[1]) * sy;
+  return {
+    box,
+    point: (pt) => [mapX(pt[0]), mapY(pt[1])],
+    rect: (rc) => [mapX(rc[0]), mapY(rc[1]), mapX(rc[2]), mapY(rc[3])],
+    loops: (loops) =>
+      loops.map((ring) => {
+        const out = new Array(ring.length);
+        for (let k = 0; k + 1 < ring.length; k += 2) {
+          out[k] = mapX(ring[k]);
+          out[k + 1] = mapY(ring[k + 1]);
+        }
+        return out;
+      }),
+  };
+}
+
+// A point given at both ends of the morph, where it stands now.
+function morphPoint(l, p, view) {
+  if (atPhysicalEnd(view)) return p || l || null;
+  if (atLogicalEnd(view)) return l || null;
+  if (!l || !p) return null;
+  return [lerp(l[0], p[0], view.modeT), lerp(l[1], p[1], view.modeT)];
+}
+
+function validRect(rect) {
+  return Array.isArray(rect) && rect[2] > rect[0] && rect[3] > rect[1];
+}
+
+function labelKey(instance, port, siteKey) {
+  return `${instance}\0${port}\0${siteKey}`;
+}
+
+// A context that measures text as `real` does and draws nothing, for laying
+// the labels out as they stand at a morph's end.
+function measuringContext(real) {
+  const noop = () => {};
+  return new Proxy(
+    {},
+    {
+      get(_target, prop) {
+        if (prop === "measureText") return (text) => real.measureText(text);
+        if (prop === "font") return real.font;
+        return noop;
+      },
+      set(_target, prop, value) {
+        if (prop === "font") real.font = value;
+        return true;
+      },
+    },
+  );
+}
+
+// Where each child site label stands from its anchor at the morph's Logical
+// end and at its physical end, in device pixels: the labels are placed clear
+// of one another there, and between the ends each keeps to its anchor at an
+// offset between the two. Laid out once for a morph, and again when its
+// camera, the canvas, the focus or the shown layers change.
+function childLabelEnds(view, focus) {
+  const cam = view.animCam || null;
+  const camKey =
+    !cam || cam.fitted ? "fit" : `${cam.zoomRatio} ${cam.u} ${cam.v}`;
+  const focusKey = !focus
+    ? ""
+    : focus.kind === "selection"
+      ? `s ${focus.id}`
+      : `${focus.kind} ${focus.index}`;
+  const key = [
+    camKey,
+    view.canvas.width,
+    view.canvas.height,
+    view.ratio,
+    focusKey,
+    view.data.layers.map((layer) => (layer.visible ? "1" : "0")).join(""),
+  ].join("|");
+  const cached = view.childLabelMorph;
+  if (cached && cached.key === key && cached.focus === focus) return cached;
+
+  const real = view.context;
+  const layoutAt = (t) => {
+    const end = cameraAt(view, cam, t);
+    const saved = {
+      context: view.context,
+      hitTargets: view.hitTargets,
+      childLabelBoxes: view.childLabelBoxes,
+      childAttachmentBoxes: view.childAttachmentBoxes,
+      font: real.font,
+    };
+    view.context = measuringContext(real);
+    view.hitTargets = [];
+    try {
+      withCamera(view, { modeT: t, ...end }, () =>
+        drawChildBoundariesForeground(view, focus),
+      );
+      const offsets = new Map();
+      for (const box of view.childLabelBoxes) {
+        offsets.set(labelKey(box.instance, box.port, box.siteKey), {
+          dx: (box.x0 + box.x1) * 0.5 - box.ax,
+          dy: (box.y0 + box.y1) * 0.5 - box.ay,
+        });
+      }
+      return offsets;
+    } finally {
+      view.context = saved.context;
+      view.hitTargets = saved.hitTargets;
+      view.childLabelBoxes = saved.childLabelBoxes;
+      view.childAttachmentBoxes = saved.childAttachmentBoxes;
+      real.font = saved.font;
+    }
+  };
+  const next = { key, focus, l: layoutAt(0), p: layoutAt(1) };
+  view.childLabelMorph = next;
+  return next;
+}
+
 // Foreground pass: draws exact transformed child site polygons (Proportional)
 // or solved logical boxes (Logical), actual parent attachments (pads & cuts)
 // vs unoccupied metal, mating/continuable end marks, continued-route highlights,
-// deconflicted site labels, and physical-scale detail indicators.
+// deconflicted site labels, and physical-scale detail indicators. Between the
+// two, a site's polygon, pads and cuts ride the site's own box from the one
+// to the other, and the marks that one end alone draws fade into the other's.
 export function drawChildBoundariesForeground(view, focus) {
   view.childLabelBoxes = [];
   view.childAttachmentBoxes = [];
@@ -288,7 +436,11 @@ export function drawChildBoundariesForeground(view, focus) {
   const ctx = view.context;
   const t = view.modeT;
   const r = view.ratio;
-  const isProp = t >= 0.5;
+  const atL = atLogicalEnd(view);
+  const atP = atPhysicalEnd(view);
+  const mid = !atL && !atP;
+  // The morph's progress as the eye sees it: 0 at Logical, 1 at physical.
+  const w = atL ? 0 : atP ? 1 : visualFromModeT(view, t);
   const resolved =
     focus && focus.kind !== "layer"
       ? resolveSelectionFocus(focus, view.data)
@@ -298,6 +450,7 @@ export function drawChildBoundariesForeground(view, focus) {
     Boolean(resolved && sel && resolved.selIds.has(selectionKeyId(sel)));
 
   const inlineLabels = [];
+  const morphLabels = [];
   const labelObstacles = [];
 
   ctx.save();
@@ -319,25 +472,30 @@ export function drawChildBoundariesForeground(view, focus) {
     for (const cr of cb.continuedRoutes || []) {
       if (!isLayerVisible(view.data, cr.layer)) continue;
       const crHi = isSel(cr.selectionKey);
+      const pieceRect = (piece) => {
+        if (atP) return piece.pRect;
+        if (atL) return piece.lRect;
+        return validRect(piece.lRect) && validRect(piece.pRect)
+          ? lerpRect(piece.lRect, piece.pRect, t)
+          : null;
+      };
       ctx.save();
       ctx.globalAlpha = hasFocus && !crHi ? 0.32 : 1;
       for (const piece of cr.pieces || []) {
-        const rect = isProp ? piece.pRect : piece.lRect;
-        if (!Array.isArray(rect) || rect[2] <= rect[0] || rect[3] <= rect[1]) {
-          continue;
-        }
+        const rect = pieceRect(piece);
+        if (!validRect(rect)) continue;
         const [px0, py1] = worldToDevice(view, rect[0], rect[1]);
         const [px1, py0] = worldToDevice(view, rect[2], rect[3]);
-        const w = Math.max(4 * r, px1 - px0);
-        const h = Math.max(4 * r, py1 - py0);
+        const pw = Math.max(4 * r, px1 - px0);
+        const ph = Math.max(4 * r, py1 - py0);
         ctx.fillStyle = crHi
           ? "rgba(250, 204, 21, 0.22)"
           : "rgba(45, 212, 191, 0.2)";
-        ctx.fillRect(px0, py0, w, h);
+        ctx.fillRect(px0, py0, pw, ph);
         ctx.strokeStyle = crHi ? FOCUS_GOLD : CONT_STROKE;
         ctx.lineWidth = (crHi ? 2.2 : 1.5) * r;
         ctx.setLineDash([4 * r, 2.5 * r]);
-        ctx.strokeRect(px0, py0, w, h);
+        ctx.strokeRect(px0, py0, pw, ph);
         ctx.setLineDash([]);
 
         if (cr.selectionKey) {
@@ -347,15 +505,14 @@ export function drawChildBoundariesForeground(view, focus) {
             id: selectionKeyId(cr.selectionKey),
             x0: px0 - 3 * r,
             y0: py0 - 3 * r,
-            x1: px0 + w + 3 * r,
-            y1: py0 + h + 3 * r,
+            x1: px0 + pw + 3 * r,
+            y1: py0 + ph + 3 * r,
             priority: 7,
           });
         }
       }
       if (crHi && (cr.pieces || []).length > 0) {
-        const p0 = cr.pieces[0];
-        const rect = isProp ? p0.pRect : p0.lRect;
+        const rect = pieceRect(cr.pieces[0]);
         if (rect && rect[2] > rect[0]) {
           const [mx, my] = worldToDevice(
             view,
@@ -384,45 +541,76 @@ export function drawChildBoundariesForeground(view, focus) {
         if (!style.visible) continue;
         const siteHi = portHi || isSel(site.selectionKey);
         const isViol = site.status === "violated";
+        const dim = hasFocus && !siteHi;
+        const pLoops = site._pLoops || [];
+        const morph = mid ? siteMorph(site, t) : null;
+        const exact = atP && pLoops.length > 0;
+        const morphed = morph !== null && pLoops.length > 0;
+        const strokeCol = siteHi
+          ? FOCUS_GOLD
+          : isViol
+            ? VIOLATED_STROKE
+            : style.frame;
+        // What marks at either end's own coordinates are drawn with now.
+        const markAlpha = dim ? 0.35 : 1;
 
         ctx.save();
-        ctx.globalAlpha = hasFocus && !siteHi ? 0.32 : 1;
+        ctx.globalAlpha = dim ? 0.32 : 1;
 
-        if (isProp && (site._pLoops || []).length > 0) {
-          // Exact seam-free transformed union polygon preserving holes/notches.
-          traceInterfaceLoops(view, ctx, site._pLoops);
-          if (site.unoccupiedMetalPresent) {
+        if (exact || morphed) {
+          // Exact seam-free transformed union polygon preserving holes/notches:
+          // as it lies in Proportional, or carried by the site's box on the
+          // way there.
+          traceInterfaceLoops(view, ctx, exact ? pLoops : morph.loops(pLoops));
+          const fillP = site.unoccupiedMetalPresent ? (dim ? 0.25 : 0.45) : 0;
+          const fillAlpha = exact ? fillP : lerp(dim ? 0.22 : 0.38, fillP, w);
+          if (fillAlpha > 0) {
             ctx.fillStyle = style.fill;
-            ctx.globalAlpha = hasFocus && !siteHi ? 0.25 : 0.45;
+            ctx.globalAlpha = fillAlpha;
             ctx.fill("evenodd");
-            ctx.globalAlpha = hasFocus && !siteHi ? 0.35 : 1;
           }
-          ctx.strokeStyle = siteHi
-            ? FOCUS_GOLD
-            : isViol
-              ? VIOLATED_STROKE
-              : style.frame;
-          ctx.lineWidth = (siteHi ? 2.2 : isViol ? 1.8 : 1.3) * r;
+          if (!exact || site.unoccupiedMetalPresent) {
+            ctx.globalAlpha = markAlpha;
+          }
+          const widthP = siteHi ? 2.2 : isViol ? 1.8 : 1.3;
+          const widthL = siteHi ? 2.1 : isViol ? 1.7 : 1.2;
+          ctx.strokeStyle = strokeCol;
+          ctx.lineWidth = (exact ? widthP : lerp(widthL, widthP, w)) * r;
           ctx.setLineDash(site.optionalSite ? [4 * r, 3 * r] : []);
           ctx.stroke();
           ctx.setLineDash([]);
 
-          if (site.selectionKey) {
+          if (site.selectionKey && exact) {
             view.hitTargets.push({
               kind: "selection",
               sel: site.selectionKey,
               id: selectionKeyId(site.selectionKey),
               hitType: "site-loops",
-              loops: site._pLoops,
+              loops: pLoops,
               hitRects: site.pHitRects || [],
+              priority: 7,
+              area: siteArea(site),
+              rank: style.index,
+            });
+          } else if (site.selectionKey) {
+            const [hx0, hy1] = worldToDevice(view, morph.box[0], morph.box[1]);
+            const [hx1, hy0] = worldToDevice(view, morph.box[2], morph.box[3]);
+            view.hitTargets.push({
+              kind: "selection",
+              sel: site.selectionKey,
+              id: selectionKeyId(site.selectionKey),
+              x0: hx0 - 2 * r,
+              y0: hy0 - 2 * r,
+              x1: hx1 + 2 * r,
+              y1: hy1 + 2 * r,
               priority: 7,
             });
           }
         } else {
           // Logical projection (or mid-morph toward physical bounds).
           const box =
-            site.pBounds && t > 0
-              ? lerpRect(site.lBox, site.pBounds, t)
+            site._pBounds && t > 0
+              ? lerpRect(site.lBox, site._pBounds, t)
               : site.lBox;
           const [sx0, sy1] = worldToDevice(view, box[0], box[1]);
           const [sx1, sy0] = worldToDevice(view, box[2], box[3]);
@@ -431,14 +619,10 @@ export function drawChildBoundariesForeground(view, focus) {
           const bx = (sx0 + sx1 - rw) * 0.5;
           const by = (sy0 + sy1 - rh) * 0.5;
           ctx.fillStyle = style.fill;
-          ctx.globalAlpha = hasFocus && !siteHi ? 0.22 : 0.38;
+          ctx.globalAlpha = dim ? 0.22 : 0.38;
           ctx.fillRect(bx, by, rw, rh);
-          ctx.globalAlpha = hasFocus && !siteHi ? 0.35 : 1;
-          ctx.strokeStyle = siteHi
-            ? FOCUS_GOLD
-            : isViol
-              ? VIOLATED_STROKE
-              : style.frame;
+          ctx.globalAlpha = markAlpha;
+          ctx.strokeStyle = strokeCol;
           ctx.lineWidth = (siteHi ? 2.1 : isViol ? 1.7 : 1.2) * r;
           ctx.setLineDash(site.optionalSite ? [3.5 * r, 2.5 * r] : []);
           ctx.strokeRect(bx, by, rw, rh);
@@ -458,127 +642,176 @@ export function drawChildBoundariesForeground(view, focus) {
           }
         }
 
-        // Actual parent attachments (distinct from unoccupied metal!).
+        // Actual parent attachments (distinct from unoccupied metal!): pads
+        // and cuts as Proportional draws them, a square at the attachment's
+        // point as Logical does. Between the two the pads and cuts ride the
+        // site's box and the one fades into the other.
+        const baseAlpha = ctx.globalAlpha;
+        const drawPhysicalAttachment = (att, attLayerVis) => {
+          const mapRect = morph ? morph.rect : (rc) => rc;
+          let drewPad = false;
+          if (attLayerVis) {
+            const pads =
+              (att.padRects || []).length > 0
+                ? att.padRects
+                : isValidRectOrSeam(att.pRect)
+                  ? [att.pRect]
+                  : [];
+            for (const pr of pads) {
+              const drawnBox = drawAttachmentRectOrSeam(
+                view,
+                ctx,
+                mapRect(pr),
+                {
+                  strokeColor: siteHi ? FOCUS_GOLD : "#f8fafc",
+                  fillColor: "rgba(248, 250, 252, 0.28)",
+                  selected: siteHi,
+                },
+              );
+              if (!drawnBox) continue;
+              drewPad = true;
+              if (mid) continue;
+              view.childAttachmentBoxes.push({
+                instance: cb.instance,
+                port: cp.childPort,
+                siteKey: site.key,
+                x0: drawnBox.x0,
+                y0: drawnBox.y0,
+                x1: drawnBox.x1,
+                y1: drawnBox.y1,
+              });
+              labelObstacles.push({
+                x0: drawnBox.x0 - 1.5 * r,
+                y0: drawnBox.y0 - 1.5 * r,
+                x1: drawnBox.x1 + 1.5 * r,
+                y1: drawnBox.y1 + 1.5 * r,
+              });
+              if (
+                site.selectionKey &&
+                (drawnBox.kind === "vertical_seam" ||
+                  drawnBox.kind === "horizontal_seam")
+              ) {
+                view.hitTargets.push({
+                  kind: "selection",
+                  sel: site.selectionKey,
+                  id: selectionKeyId(site.selectionKey),
+                  hitType: "segment",
+                  x0: drawnBox.ax,
+                  y0: drawnBox.ay,
+                  x1: drawnBox.bx,
+                  y1: drawnBox.by,
+                  tol: 6 * r,
+                  priority: 8,
+                  ownerLoops: pLoops,
+                  ownerRects: site.pHitRects || [],
+                });
+              }
+            }
+          }
+          ctx.fillStyle = "#facc15";
+          const cuts = att.cutRects || [];
+          for (let ci = 0; ci < cuts.length; ci++) {
+            if (!isAttachmentCutVisible(view.data, att, cuts[ci], ci)) continue;
+            const cr = mapRect(cuts[ci]);
+            const [cx0, cy1] = worldToDevice(view, cr[0], cr[1]);
+            const [cx1, cy0] = worldToDevice(view, cr[2], cr[3]);
+            const cw = Math.max(2.5 * r, cx1 - cx0);
+            const ch = Math.max(2.5 * r, cy1 - cy0);
+            ctx.fillRect(cx0, cy0, cw, ch);
+            if (mid) continue;
+            labelObstacles.push({
+              x0: cx0 - 1.5 * r,
+              y0: cy0 - 1.5 * r,
+              x1: cx0 + cw + 1.5 * r,
+              y1: cy0 + ch + 1.5 * r,
+            });
+            if (!drewPad) {
+              view.childAttachmentBoxes.push({
+                instance: cb.instance,
+                port: cp.childPort,
+                siteKey: site.key,
+                x0: cx0,
+                y0: cy0,
+                x1: cx0 + cw,
+                y1: cy0 + ch,
+              });
+            }
+          }
+        };
+        const drawLogicalAttachment = (att, point) => {
+          const [ax, ay] = worldToDevice(view, point[0], point[1]);
+          const hs = 3.6 * r;
+          ctx.fillStyle = "#0b1220";
+          ctx.strokeStyle = siteHi ? FOCUS_GOLD : "#f8fafc";
+          ctx.lineWidth = 1.4 * r;
+          ctx.fillRect(ax - hs, ay - hs, hs * 2, hs * 2);
+          ctx.strokeRect(ax - hs, ay - hs, hs * 2, hs * 2);
+          if (att.cutCount > 0 && anyAttachmentCutVisible(view.data, att)) {
+            ctx.fillStyle = "#facc15";
+            ctx.beginPath();
+            ctx.arc(ax, ay, 1.4 * r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          if (mid) return;
+          view.childAttachmentBoxes.push({
+            instance: cb.instance,
+            port: cp.childPort,
+            siteKey: site.key,
+            x0: ax - hs,
+            y0: ay - hs,
+            x1: ax + hs,
+            y1: ay + hs,
+          });
+          labelObstacles.push({
+            x0: ax - hs - 1.5 * r,
+            y0: ay - hs - 1.5 * r,
+            x1: ax + hs + 1.5 * r,
+            y1: ay + hs + 1.5 * r,
+          });
+        };
         for (const att of site.attachments || []) {
           const attLayerVis = isLayerVisible(
             view.data,
             att.layer || site.layer,
           );
-          if (isProp) {
-            let drewPad = false;
-            if (attLayerVis) {
-              const pads =
-                (att.padRects || []).length > 0
-                  ? att.padRects
-                  : isValidRectOrSeam(att.pRect)
-                    ? [att.pRect]
-                    : [];
-              for (const pr of pads) {
-                const drawnBox = drawAttachmentRectOrSeam(view, ctx, pr, {
-                  strokeColor: siteHi ? FOCUS_GOLD : "#f8fafc",
-                  fillColor: "rgba(248, 250, 252, 0.28)",
-                  selected: siteHi,
-                });
-                if (!drawnBox) continue;
-                drewPad = true;
-                view.childAttachmentBoxes.push({
-                  instance: cb.instance,
-                  port: cp.childPort,
-                  siteKey: site.key,
-                  x0: drawnBox.x0,
-                  y0: drawnBox.y0,
-                  x1: drawnBox.x1,
-                  y1: drawnBox.y1,
-                });
-                labelObstacles.push({
-                  x0: drawnBox.x0 - 1.5 * r,
-                  y0: drawnBox.y0 - 1.5 * r,
-                  x1: drawnBox.x1 + 1.5 * r,
-                  y1: drawnBox.y1 + 1.5 * r,
-                });
-                if (
-                  site.selectionKey &&
-                  (drawnBox.kind === "vertical_seam" ||
-                    drawnBox.kind === "horizontal_seam")
-                ) {
-                  view.hitTargets.push({
-                    kind: "selection",
-                    sel: site.selectionKey,
-                    id: selectionKeyId(site.selectionKey),
-                    hitType: "segment",
-                    x0: drawnBox.ax,
-                    y0: drawnBox.ay,
-                    x1: drawnBox.bx,
-                    y1: drawnBox.by,
-                    tol: 6 * r,
-                    priority: 8,
-                  });
-                }
+          if (atP) {
+            drawPhysicalAttachment(att, attLayerVis);
+          } else if (atL) {
+            if (attLayerVis && Array.isArray(att.lPoint)) {
+              drawLogicalAttachment(att, att.lPoint);
+            }
+          } else if (morph) {
+            ctx.globalAlpha = baseAlpha * w;
+            drawPhysicalAttachment(att, attLayerVis);
+            if (attLayerVis && Array.isArray(att.lPoint)) {
+              // The square travels from its Logical point to the attachment's
+              // own place as it fades.
+              const first =
+                (att.padRects || [])[0] ||
+                (isValidRectOrSeam(att.pRect) ? att.pRect : null) ||
+                (att.cutRects || [])[0] ||
+                null;
+              const target = first
+                ? [(first[0] + first[2]) * 0.5, (first[1] + first[3]) * 0.5]
+                : site.pAnchor || null;
+              const point = target
+                ? [
+                    lerp(att.lPoint[0], target[0], t),
+                    lerp(att.lPoint[1], target[1], t),
+                  ]
+                : null;
+              if (point) {
+                ctx.globalAlpha = baseAlpha * (1 - w);
+                drawLogicalAttachment(att, point);
               }
             }
-            ctx.fillStyle = "#facc15";
-            const cuts = att.cutRects || [];
-            for (let ci = 0; ci < cuts.length; ci++) {
-              const cr = cuts[ci];
-              if (!isAttachmentCutVisible(view.data, att, cr, ci)) continue;
-              const [cx0, cy1] = worldToDevice(view, cr[0], cr[1]);
-              const [cx1, cy0] = worldToDevice(view, cr[2], cr[3]);
-              const cw = Math.max(2.5 * r, cx1 - cx0);
-              const ch = Math.max(2.5 * r, cy1 - cy0);
-              ctx.fillRect(cx0, cy0, cw, ch);
-              labelObstacles.push({
-                x0: cx0 - 1.5 * r,
-                y0: cy0 - 1.5 * r,
-                x1: cx0 + cw + 1.5 * r,
-                y1: cy0 + ch + 1.5 * r,
-              });
-              if (!drewPad) {
-                view.childAttachmentBoxes.push({
-                  instance: cb.instance,
-                  port: cp.childPort,
-                  siteKey: site.key,
-                  x0: cx0,
-                  y0: cy0,
-                  x1: cx0 + cw,
-                  y1: cy0 + ch,
-                });
-              }
-            }
-          } else if (attLayerVis && Array.isArray(att.lPoint)) {
-            const [ax, ay] = worldToDevice(view, att.lPoint[0], att.lPoint[1]);
-            const hs = 3.6 * r;
-            ctx.fillStyle = "#0b1220";
-            ctx.strokeStyle = siteHi ? FOCUS_GOLD : "#f8fafc";
-            ctx.lineWidth = 1.4 * r;
-            ctx.fillRect(ax - hs, ay - hs, hs * 2, hs * 2);
-            ctx.strokeRect(ax - hs, ay - hs, hs * 2, hs * 2);
-            if (att.cutCount > 0 && anyAttachmentCutVisible(view.data, att)) {
-              ctx.fillStyle = "#facc15";
-              ctx.beginPath();
-              ctx.arc(ax, ay, 1.4 * r, 0, Math.PI * 2);
-              ctx.fill();
-            }
-            view.childAttachmentBoxes.push({
-              instance: cb.instance,
-              port: cp.childPort,
-              siteKey: site.key,
-              x0: ax - hs,
-              y0: ay - hs,
-              x1: ax + hs,
-              y1: ay + hs,
-            });
-            labelObstacles.push({
-              x0: ax - hs - 1.5 * r,
-              y0: ay - hs - 1.5 * r,
-              x1: ax + hs + 1.5 * r,
-              y1: ay + hs + 1.5 * r,
-            });
+            ctx.globalAlpha = baseAlpha;
           }
         }
 
         // Missing required feed marker (`×`) when violated and unattached.
         if (isViol && (site.attachments || []).length === 0) {
-          const anchor = isProp && site.pAnchor ? site.pAnchor : site.lAnchor;
+          const anchor = morphPoint(site.lAnchor, site.pAnchor, view);
           if (anchor) {
             const [vx, vy] = worldToDevice(view, anchor[0], anchor[1]);
             ctx.strokeStyle = VIOLATED_STROKE;
@@ -660,12 +893,23 @@ export function drawChildBoundariesForeground(view, focus) {
           }
         }
 
-        // Deconflicted site labels (`inline`, `leader`, or `inspector`).
-        const anchorWorld =
-          isProp && site.pAnchor ? site.pAnchor : site.lAnchor;
+        // Deconflicted site labels (`inline`, `leader`, or `inspector`). Each
+        // is anchored where its site's anchor stands now.
+        const anchorWorld = morphPoint(site.lAnchor, site.pAnchor, view);
         if (anchorWorld && site.labelText) {
           const [ax, ay] = worldToDevice(view, anchorWorld[0], anchorWorld[1]);
-          if (site.labelPlacement === "leader" && !isProp && site.leaderL) {
+          if (mid) {
+            morphLabels.push({
+              instance: cb.instance,
+              port: cp.childPort,
+              siteKey: site.key,
+              ax,
+              ay,
+              text: site.labelText,
+              siteHi,
+              isViol,
+            });
+          } else if (site.labelPlacement === "leader" && atL && site.leaderL) {
             const [lx, ly] = worldToDevice(
               view,
               site.leaderL[0],
@@ -720,15 +964,28 @@ export function drawChildBoundariesForeground(view, focus) {
     }
 
     // 3. Physical-scale detail indicators (nonrectangular cavity or unpreserved
-    //    Logical relation).
+    //    Logical relation): a box around the detail in Proportional, a badge
+    //    at its place in Logical, and between them the box growing out of
+    //    that place as the badge fades.
     for (const ind of cb.detailIndicators || []) {
       if (!detailIndicatorVisible(view.data, ind)) continue;
       const indHi = isSel(ind.selectionKey);
+      const hasBox = Array.isArray(ind.pBox);
+      const hasAnchor = Array.isArray(ind.lAnchor);
+      if (mid && !(hasBox && hasAnchor)) continue;
+      const indAlpha = hasFocus && !indHi ? 0.45 : 1;
       ctx.save();
-      ctx.globalAlpha = hasFocus && !indHi ? 0.45 : 1;
-      if (isProp && Array.isArray(ind.pBox)) {
-        const [bx0, by1] = worldToDevice(view, ind.pBox[0], ind.pBox[1]);
-        const [bx1, by0] = worldToDevice(view, ind.pBox[2], ind.pBox[3]);
+      if (!atL && hasBox) {
+        const box = atP
+          ? ind.pBox
+          : lerpRect(
+              [ind.lAnchor[0], ind.lAnchor[1], ind.lAnchor[0], ind.lAnchor[1]],
+              ind.pBox,
+              t,
+            );
+        const [bx0, by1] = worldToDevice(view, box[0], box[1]);
+        const [bx1, by0] = worldToDevice(view, box[2], box[3]);
+        ctx.globalAlpha = indAlpha * w;
         ctx.strokeStyle = indHi ? FOCUS_GOLD : DETAIL_STROKE;
         ctx.lineWidth = (indHi ? 2 : 1.3) * r;
         ctx.setLineDash([3 * r, 2 * r]);
@@ -739,7 +996,7 @@ export function drawChildBoundariesForeground(view, focus) {
           Math.max(6 * r, by1 - by0),
         );
         ctx.setLineDash([]);
-        if (indHi) {
+        if (indHi && atP) {
           drawBadge(
             ctx,
             (bx0 + bx1) * 0.5,
@@ -750,8 +1007,16 @@ export function drawChildBoundariesForeground(view, focus) {
             r,
           );
         }
-      } else if (Array.isArray(ind.lAnchor)) {
-        const [dx, dy] = worldToDevice(view, ind.lAnchor[0], ind.lAnchor[1]);
+      }
+      if (hasAnchor && (atL || mid || !hasBox)) {
+        const at = mid
+          ? [
+              lerp(ind.lAnchor[0], (ind.pBox[0] + ind.pBox[2]) * 0.5, t),
+              lerp(ind.lAnchor[1], ind.pBox[3], t),
+            ]
+          : ind.lAnchor;
+        const [dx, dy] = worldToDevice(view, at[0], at[1]);
+        ctx.globalAlpha = indAlpha * (mid ? 1 - w : 1);
         const box = drawBadge(
           ctx,
           dx,
@@ -761,57 +1026,49 @@ export function drawChildBoundariesForeground(view, focus) {
           indHi ? FOCUS_GOLD : "#fde68a",
           r,
         );
-        labelObstacles.push(box);
-        if (ind.selectionKey) {
-          view.hitTargets.push({
-            kind: "selection",
-            sel: ind.selectionKey,
-            id: selectionKeyId(ind.selectionKey),
-            x0: box.x0,
-            y0: box.y0,
-            x1: box.x1,
-            y1: box.y1,
-            priority: 8,
-          });
+        if (!mid) {
+          labelObstacles.push(box);
+          if (ind.selectionKey) {
+            view.hitTargets.push({
+              kind: "selection",
+              sel: ind.selectionKey,
+              id: selectionKeyId(ind.selectionKey),
+              x0: box.x0,
+              y0: box.y0,
+              x1: box.x1,
+              y1: box.y1,
+              priority: 8,
+            });
+          }
         }
       }
       ctx.restore();
     }
   }
 
-  // Place inline child site labels with 2D collision repulsion while keeping
-  // reserved attachment markers, missing-feed marks, and detail badges clear.
-  const placed = repelLabels(
-    inlineLabels,
-    view.canvas.width,
-    view.canvas.height,
-    r,
-    labelObstacles,
-  );
-  for (const lbl of placed) {
-    if (hasFocus && !lbl.siteHi && placed.length > 10) continue;
-    ctx.globalAlpha = hasFocus && !lbl.siteHi ? 0.45 : 1;
-    const dist = Math.hypot(lbl.x - lbl.ax, lbl.y - lbl.ay);
+  const drawLabel = (lbl, x, y, alpha) => {
+    ctx.globalAlpha = alpha;
+    const dist = Math.hypot(x - lbl.ax, y - lbl.ay);
     if (dist > 4 * r) {
       // Draw a subtle leader from the shifted label stopping short of any
       // attachment marker centered at the anchor.
       const stopBack = Math.min(dist * 0.45, 5.5 * r);
-      const ux = (lbl.ax - lbl.x) / dist;
-      const uy = (lbl.ay - lbl.y) / dist;
+      const ux = (lbl.ax - x) / dist;
+      const uy = (lbl.ay - y) / dist;
       ctx.save();
       ctx.strokeStyle = lbl.siteHi ? FOCUS_GOLD : "rgba(148, 163, 184, 0.65)";
       ctx.lineWidth = 0.85 * r;
       ctx.setLineDash([2 * r, 2 * r]);
       ctx.beginPath();
-      ctx.moveTo(lbl.x, lbl.y);
+      ctx.moveTo(x, y);
       ctx.lineTo(lbl.ax - ux * stopBack, lbl.ay - uy * stopBack);
       ctx.stroke();
       ctx.restore();
     }
     const box = drawBadge(
       ctx,
-      lbl.x,
-      lbl.y,
+      x,
+      y,
       lbl.text,
       lbl.siteHi ? FOCUS_GOLD : lbl.isViol ? VIOLATED_STROKE : "#64748b",
       lbl.siteHi ? FOCUS_GOLD : lbl.isViol ? VIOLATED_STROKE : "#e2e8f0",
@@ -826,6 +1083,59 @@ export function drawChildBoundariesForeground(view, focus) {
       ax: lbl.ax,
       ay: lbl.ay,
     });
+  };
+
+  if (mid) {
+    // Between the ends each label keeps to its anchor, at an offset between
+    // the ones it is placed at where the morph starts and where it ends. A
+    // label that one end alone shows fades toward the other.
+    const ends = childLabelEnds(view, focus);
+    for (const lbl of morphLabels) {
+      const key = labelKey(lbl.instance, lbl.port, lbl.siteKey);
+      const offL = ends.l.get(key) || null;
+      const offP = ends.p.get(key) || null;
+      if (!offL && !offP) continue;
+      const from = offL || offP;
+      const to = offP || offL;
+      const shown = offL && offP ? 1 : offL ? 1 - w : w;
+      drawLabel(
+        lbl,
+        lbl.ax + lerp(from.dx, to.dx, w),
+        lbl.ay + lerp(from.dy, to.dy, w),
+        (hasFocus && !lbl.siteHi ? 0.45 : 1) * shown,
+      );
+    }
+    ctx.restore();
+    return;
+  }
+
+  // Place inline child site labels with 2D collision repulsion while keeping
+  // reserved attachment markers, missing-feed marks, and detail badges clear.
+  const placed = repelLabels(
+    inlineLabels,
+    view.canvas.width,
+    view.canvas.height,
+    r,
+    labelObstacles,
+  );
+  for (const lbl of placed) {
+    if (hasFocus && !lbl.siteHi && placed.length > 10) continue;
+    drawLabel(lbl, lbl.x, lbl.y, hasFocus && !lbl.siteHi ? 0.45 : 1);
   }
   ctx.restore();
+}
+
+// A child site's extent in square nanometres, by which overlapping sites are
+// told apart under the pointer.
+function siteArea(site) {
+  const rects = site.pHitRects || [];
+  if (rects.length > 0) {
+    let sum = 0;
+    for (const b of rects) {
+      sum += Math.abs((b[2] - b[0]) * (b[3] - b[1]));
+    }
+    return sum;
+  }
+  const b = site._pBounds;
+  return Array.isArray(b) ? Math.abs((b[2] - b[0]) * (b[3] - b[1])) : Infinity;
 }

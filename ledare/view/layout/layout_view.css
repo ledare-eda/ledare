@@ -38,6 +38,17 @@
   display: none;
 }
 
+/* The bar keeps to one row: a title that would wrap onto a row of its own is
+ * hidden, and with it the coordinates' room where that would wrap too. The
+ * inspector names the layout and its PDK all the same. */
+:host(.title-overflow) .bar > .meta > .title-badge {
+  display: none;
+}
+
+:host(.meta-overflow) .bar > .meta {
+  display: none;
+}
+
 /* `.shell` carries `tabindex="-1"` for pointer focus scoping (while the shadow
  * host omits `tabindex` so Tab reaches into the shadow tree); suppress any
  * focus ring on the non-interactive shell itself. */
@@ -91,6 +102,7 @@
   column-gap: 8px;
 }
 
+:host(.no-legend) .body,
 :host(.mask-only) .body {
   grid-template-rows: minmax(0, 1fr);
   grid-template-areas: "stage";
@@ -105,6 +117,7 @@
     "inspector side";
 }
 
+:host(.chrome-ready.no-legend) .body,
 :host(.chrome-ready.mask-only) .body {
   grid-template-rows: minmax(0, 1fr) auto;
   grid-template-areas:
@@ -112,6 +125,7 @@
     "inspector side";
 }
 
+:host(.chrome-ready.no-legend.no-inspector) .body,
 :host(.chrome-ready.mask-only.no-inspector) .body {
   grid-template-rows: minmax(0, 1fr);
   grid-template-areas: "stage side";
@@ -128,6 +142,7 @@
   gap: 6px;
 }
 
+:host(.chrome-ready.compact.no-legend) .body,
 :host(.chrome-ready.compact.mask-only) .body {
   grid-template-rows: 32px minmax(0, 1fr) auto;
   grid-template-areas:
@@ -136,11 +151,24 @@
     "inspector";
 }
 
+:host(.chrome-ready.compact.no-legend.no-inspector) .body,
 :host(.chrome-ready.compact.mask-only.no-inspector) .body {
   grid-template-rows: 32px minmax(0, 1fr);
   grid-template-areas:
     "side"
     "stage";
+}
+
+/* Narrower still (`.mobile`): the sidebar is as tall as its tabs, and as its
+ * tabs and their drawer while the drawer is open. */
+
+:host(.chrome-ready.compact.mobile) .body {
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+}
+
+:host(.chrome-ready.compact.mobile.no-legend) .body,
+:host(.chrome-ready.compact.mobile.mask-only) .body {
+  grid-template-rows: auto minmax(0, 1fr) auto;
 }
 
 .body > .chrome {
@@ -238,26 +266,50 @@
   display: none;
 }
 
-/* Symbol legend */
+/* Symbol legend: the routing scene's entries and the Interface scene's lie in
+ * one cell, over one another, and the mode's own are the ones seen. The row
+ * is then as tall as the taller of the two whichever is seen, so that a
+ * switch of mode leaves the stage its size. An entry is shown where the
+ * view's scene holds what it explains (`hidden` otherwise); a view whose
+ * scenes hold none has no legend row (`.no-legend`). */
 
 .body > .legend {
   grid-area: legend;
+  display: grid;
 }
 
-.body > .legend > .legend-routing {
-  display: contents;
-}
-
+.body > .legend > .legend-routing,
 .body > .legend > .legend-interface {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 9px;
+  align-items: center;
+  min-width: 0;
+}
+
+.body > .legend > span > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.body > .legend > span > span[hidden] {
   display: none;
 }
 
+.body > .legend > .legend-interface,
 :host(.mode-interface) .body > .legend > .legend-routing {
-  display: none;
+  visibility: hidden;
 }
 
 :host(.mode-interface) .body > .legend > .legend-interface {
-  display: contents;
+  visibility: inherit;
+}
+
+:host(.no-legend) .body > .legend {
+  display: none;
 }
 
 .body > .legend .sw-abut {
@@ -489,6 +541,68 @@
   display: none;
 }
 
+/* Narrower still (`.mobile`): beside six tabs a strip has no room left, so
+ * the tabs take the sidebar's whole width and their contents a row of their
+ * own under them, a drawer. It is shut until a tab opens it, so that the
+ * stage keeps the room, and the open tab shuts it again. */
+
+:host(.compact.mobile:not(.no-tabs)) .sidebar {
+  flex-direction: column;
+  align-items: stretch;
+  height: auto;
+  padding: 0;
+  gap: 0;
+}
+
+:host(.compact.mobile:not(.no-tabs)) .sidebar > .tabs {
+  display: flex;
+  gap: 2px;
+  height: 30px;
+  align-items: center;
+  padding: 0 3px;
+  border-right: 0;
+}
+
+:host(.compact.mobile:not(.no-tabs)) .sidebar > .tabs > button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 5px 2px;
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:host(.compact.mobile:not(.no-tabs)) .sidebar > .panel {
+  flex: none;
+  height: 0;
+  opacity: 0;
+  visibility: hidden;
+  border-top: 0 solid var(--lv-border-subtle);
+  transition:
+    height 0.16s ease,
+    opacity 0.16s ease,
+    visibility 0s linear 0.16s;
+}
+
+:host(.compact.mobile:not(.no-tabs)) .sidebar.open > .panel {
+  height: 32px;
+  opacity: 1;
+  visibility: visible;
+  border-top-width: 1px;
+  transition:
+    height 0.16s ease,
+    opacity 0.16s ease,
+    visibility 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :host(.compact.mobile:not(.no-tabs)) .sidebar > .panel,
+  :host(.compact.mobile:not(.no-tabs)) .sidebar.open > .panel,
+  .sidebar > .panel .pg-toggle::before {
+    transition: none;
+  }
+}
+
 :host(.compact) .sidebar > .panel {
   display: flex;
   flex-direction: row;
@@ -655,26 +769,8 @@
   background: var(--lv-border);
 }
 
-.sidebar > .panel > li.port-nested-2 > .row-btn {
-  padding-left: 28px;
-}
-
-.sidebar > .panel > li.port-nested-3 > .row-btn {
-  padding-left: 36px;
-}
-
-.sidebar > .panel > li.port-group-row.port-nested {
-  padding-left: 10px;
-}
-
-.sidebar > .panel > li.port-group-row.port-nested > .row-btn {
-  padding-left: 6px;
-}
-
-:host(.compact) .sidebar > .panel > li.port-nested-2 > .row-btn,
-:host(.compact) .sidebar > .panel > li.port-nested-3 > .row-btn,
-:host(.compact) .sidebar > .panel > li.port-group-row.port-nested {
-  padding-left: 6px;
+:host(.compact) .sidebar > .panel > li.iface-section:first-of-type {
+  display: none;
 }
 
 .sidebar > .panel .st-pill {
@@ -717,40 +813,80 @@
   opacity: 0.85;
 }
 
-.sidebar > .panel > li.port-group-row {
+/* A list that is a tree (Ports, Iface): each row is indented by its depth,
+ * one step a level, and a guide line runs down each of its ancestors'
+ * columns, through the centre of the ancestor's chevron. A row with rows
+ * under it carries the chevron before it; a row without keeps the chevron's
+ * column, so that names at one depth stand in one column. The row's accent
+ * bar is its button's own edge, and is indented with it. */
+
+.sidebar > .panel > li.tree-row {
+  --tree-step: 14px;
+  --tree-guide: var(--lv-border);
   display: flex;
   align-items: center;
-  gap: 2px;
+  padding-left: calc(var(--depth, 0) * var(--tree-step));
+  background-image: repeating-linear-gradient(
+    to right,
+    transparent 0,
+    transparent calc(var(--tree-step) / 2 - 0.5px),
+    var(--tree-guide) calc(var(--tree-step) / 2 - 0.5px),
+    var(--tree-guide) calc(var(--tree-step) / 2 + 0.5px),
+    transparent calc(var(--tree-step) / 2 + 0.5px),
+    transparent var(--tree-step)
+  );
+  background-size: calc(var(--depth, 0) * var(--tree-step)) 100%;
+  background-repeat: no-repeat;
 }
 
-.sidebar > .panel > li.port-group-row > .row-btn {
+.sidebar > .panel > li.tree-row > .row-btn {
   flex: 1 1 auto;
+  width: auto;
   min-width: 0;
 }
 
-.sidebar > .panel > li.port-nested > .row-btn {
-  padding-left: 18px;
+.sidebar > .panel > li.tree-parent > .row-btn {
+  font-weight: 600;
 }
 
-:host(.compact) .sidebar > .panel > li.port-nested > .row-btn {
-  padding-left: 6px;
+.sidebar > .panel .tree-leaf {
+  flex: none;
+  width: var(--tree-step, 14px);
+  height: 22px;
 }
 
 .sidebar > .panel .pg-toggle {
   appearance: none;
   flex: none;
-  width: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tree-step, 14px);
   height: 22px;
   padding: 0;
   border: 0;
-  border-radius: 4px;
+  border-radius: 3px;
   background: transparent;
   color: inherit;
-  font-size: 11px;
-  line-height: 1;
   opacity: 0.72;
   cursor: pointer;
   touch-action: manipulation;
+}
+
+/* The chevron: down where the row's rows are shown, right where they are
+ * folded. */
+.sidebar > .panel .pg-toggle::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-1.5px) rotate(45deg);
+  transition: transform 0.12s ease;
+}
+
+.sidebar > .panel .pg-toggle[aria-expanded="false"]::before {
+  transform: translateX(-1.5px) rotate(-45deg);
 }
 
 .sidebar > .panel .pg-toggle:hover {
@@ -888,7 +1024,17 @@
   background: var(--secondary, rgba(128, 128, 128, 0.22));
 }
 
+/* A row's name keeps its room before its note does: the note is cut short
+ * first, down to nothing, and the name only where it is longer than most of
+ * the row. */
+.sidebar > .panel .row-btn .main-lbl {
+  flex: 0 0 auto;
+  max-width: 62%;
+}
+
 .sidebar > .panel .sub {
+  flex: 0 1 auto;
+  min-width: 0;
   margin-left: auto;
   font-size: 10.5px;
   opacity: 0.65;

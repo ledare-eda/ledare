@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Viewport camera, fit metrics, Logical <-> Proportional <-> Mask morphing,
-// scroller synchronization, and zoom/pinch/pan transforms.
+// Viewport camera, fit metrics, Logical <-> Proportional <-> Mask <-> Interface
+// morphing, scroller synchronization, and zoom/pinch/pan transforms.
 
 import {
   COL_COS,
@@ -13,15 +13,42 @@ import {
 } from "./constants.mjs";
 import { spreadPositions } from "./labels.mjs";
 
+// Whether Interface mode shares the physical nanometre frame, extent and
+// margins of Proportional and Mask: it does wherever the view has either of
+// them, so that switching among the three keeps the scale and the position.
+// An Interface-only view frames its interface alone.
+export function interfaceSharesPhysicalFrame(view) {
+  const d = view.data;
+  return Boolean(d.hasProp || d.mask);
+}
+
+// Whether the view is drawing its Interface scene: Interface mode at rest. A
+// morph between Logical and Interface draws the routing scene between them.
+export function showsInterfaceScene(view) {
+  return view.mode === "interface" && !view.animating;
+}
+
+// The routing scene stands at the morph's Logical end, or at its physical
+// end: geometry given in one frame alone is drawn only at that frame's end,
+// as the frames between hold neither's coordinates.
+export function atLogicalEnd(view) {
+  return view.modeT <= 1e-9;
+}
+
+export function atPhysicalEnd(view) {
+  return view.modeT >= 1 - 1e-9;
+}
+
 export function marginBox(view) {
   const r = view.ratio;
   const d = view.data;
-  if (view.mode === "interface") {
+  if (view.mode === "interface" && !interfaceSharesPhysicalFrame(view)) {
     const m = 28 * r;
     return { left: m, right: m, top: m, bottom: m };
   }
   if (!d.hasLogical && !d.hasProp) {
-    const m = 10 * r;
+    // Room for an interface's outward marks and badges; a bare mask has none.
+    const m = (d.hasInterface ? 28 : 10) * r;
     return { left: m, right: m, top: m, bottom: m };
   }
   const cw = view.canvas.width / r;
@@ -61,7 +88,7 @@ export function columnLayout(view) {
   const d = view.data;
   if (
     view.mode === "mask" ||
-    view.mode === "interface" ||
+    showsInterfaceScene(view) ||
     d.colHeaders.length === 0
   ) {
     return null;
@@ -120,32 +147,11 @@ export function columnLayout(view) {
   };
 }
 
-// Shared physical world extent `[x0, y0, x1, y1]` for Proportional and Mask
-// modes so both share the exact same Fit scale, position, and zoom bounds.
-export function physicalExtent(view) {
-  const p = view.data.pExtent;
-  if (!view.data.mask) return p;
-  const m = view.data.mask;
-  const s = m.unit / view.data.unit;
-  const e = m.extent || [0, 0, 0, 0];
-  if (!view.data.hasProp) {
-    return [e[0] * s, e[1] * s, e[2] * s, e[3] * s];
-  }
-  return [
-    Math.min(p[0], e[0] * s),
-    Math.min(p[1], e[1] * s),
-    Math.max(p[2], e[2] * s),
-    Math.max(p[3], e[3] * s),
-  ];
-}
-
-// World extent `[x0, y0, x1, y1]` for Interface mode (outline + sites +
-// landmarks + abutting edges, padded for outward continuation arrows & badges).
-export function interfaceExtent(view) {
+// The interface's own bounds `[x0, y0, x1, y1]` in nanometres: its outline,
+// sites and landmarks. None where it draws no geometry.
+function interfaceBounds(view) {
   const iface = view.data.interface;
-  if (!iface || iface.declarationOnly || !iface.hasGeometry) {
-    return [-100, -100, 100, 100];
-  }
+  if (!iface || iface.declarationOnly || !iface.hasGeometry) return null;
   let x0 = Infinity;
   let y0 = Infinity;
   let x1 = -Infinity;
@@ -178,17 +184,56 @@ export function interfaceExtent(view) {
   for (const lm of iface.landmarks || []) {
     if (lm.line) includeRect(lm.line);
   }
-  if (!Number.isFinite(x0) || !Number.isFinite(y0)) {
-    return [-100, -100, 100, 100];
+  if (!Number.isFinite(x0) || !Number.isFinite(y0)) return null;
+  return [x0, y0, x1, y1];
+}
+
+// Shared physical world extent `[x0, y0, x1, y1]` for Proportional, Mask and
+// Interface modes so all three share the exact same Fit scale, position, and
+// zoom bounds. It holds the interface's geometry too, which lies inside the
+// cell in the ordinary case and then changes nothing.
+export function physicalExtent(view) {
+  const p = view.data.pExtent;
+  let ext = p;
+  if (view.data.mask) {
+    const m = view.data.mask;
+    const s = m.unit / view.data.unit;
+    const e = m.extent || [0, 0, 0, 0];
+    ext = view.data.hasProp
+      ? [
+          Math.min(p[0], e[0] * s),
+          Math.min(p[1], e[1] * s),
+          Math.max(p[2], e[2] * s),
+          Math.max(p[3], e[3] * s),
+        ]
+      : [e[0] * s, e[1] * s, e[2] * s, e[3] * s];
   }
-  const padX = Math.max((x1 - x0) * 0.1, 160);
-  const padY = Math.max((y1 - y0) * 0.1, 160);
-  return [x0 - padX, y0 - padY, x1 + padX, y1 + padY];
+  if (!interfaceSharesPhysicalFrame(view)) return ext;
+  const b = interfaceBounds(view);
+  if (!b) return ext;
+  return [
+    Math.min(ext[0], b[0]),
+    Math.min(ext[1], b[1]),
+    Math.max(ext[2], b[2]),
+    Math.max(ext[3], b[3]),
+  ];
+}
+
+// World extent `[x0, y0, x1, y1]` of an Interface-only view (outline + sites +
+// landmarks + abutting edges, padded for outward continuation arrows & badges).
+export function interfaceExtent(view) {
+  const b = interfaceBounds(view);
+  if (!b) return [-100, -100, 100, 100];
+  const padX = Math.max((b[2] - b[0]) * 0.1, 160);
+  const padY = Math.max((b[3] - b[1]) * 0.1, 160);
+  return [b[0] - padX, b[1] - padY, b[2] + padX, b[3] + padY];
 }
 
 // Current scene extent `[x0, y0, x1, y1]` in active world coordinates.
 export function currentExtent(view) {
-  if (view.mode === "interface") return interfaceExtent(view);
+  if (view.mode === "interface" && !interfaceSharesPhysicalFrame(view)) {
+    return interfaceExtent(view);
+  }
   const P = physicalExtent(view);
   if (view.mode === "mask") return P;
   const L = view.data.lExtent;
@@ -204,7 +249,7 @@ export function currentExtent(view) {
 }
 
 export function currentCellBox(view) {
-  if (view.mode === "interface") {
+  if (showsInterfaceScene(view)) {
     return view.data.interface?.outline || [-100, -100, 100, 100];
   }
   const L = view.data.cellL;
@@ -534,17 +579,17 @@ export function applyFit(view) {
   return changed;
 }
 
-export function applyCamera(view, cam) {
-  if (!cam || cam.fitted || cam.zoomRatio <= 1.001) {
-    return applyFit(view);
-  }
-  view.carryBounds = null;
-  view.pendingReveal = null;
+// The camera that `cam` gives at the view's current `modeT`: the fit, or
+// `cam`'s zoom about its normalized centre, clamped to the pan bounds. Sets
+// `view.scale` and `view.fitScale` to reach the bounds, as its callers do.
+function resolveCamera(view, cam) {
   const fitted = fitMetrics(view);
+  if (!cam || cam.fitted || cam.zoomRatio <= 1.001) {
+    return { fitted: true, scale: fitted.scale, x: fitted.x, y: fitted.y };
+  }
   view.fitScale = fitted.scale;
-  const maxS = maxScaleFor(view);
   const scale = Math.min(
-    maxS,
+    maxScaleFor(view),
     Math.max(fitted.scale, fitted.scale * cam.zoomRatio),
   );
   view.scale = scale;
@@ -555,11 +600,73 @@ export function applyCamera(view, cam) {
   const [cx, cy] = viewportAnchor(view);
   const wx = ext[0] + cam.u * w;
   const wy = ext[1] + cam.v * h;
-  [view.x, view.y] = clamp(view, cx - wx * scale, cy + wy * scale);
+  const [x, y] = clamp(view, cx - wx * scale, cy + wy * scale);
+  return { fitted: false, scale, x, y };
+}
+
+export function applyCamera(view, cam) {
+  if (!cam || cam.fitted || cam.zoomRatio <= 1.001) {
+    return applyFit(view);
+  }
+  view.carryBounds = null;
+  view.pendingReveal = null;
+  const next = resolveCamera(view, cam);
+  view.scale = next.scale;
+  view.fitted = false;
+  view.x = next.x;
+  view.y = next.y;
   syncScroller(view);
   syncControls(view);
   refreshReadout(view);
   return true;
+}
+
+// The camera `{ scale, x, y }` that `applyCamera(view, cam)` gives at
+// `modeT = t`, leaving the view as it was: where a morph starts or ends.
+export function cameraAt(view, cam, t) {
+  const saved = {
+    modeT: view.modeT,
+    scale: view.scale,
+    fitScale: view.fitScale,
+    fitted: view.fitted,
+    carryBounds: view.carryBounds,
+  };
+  view.modeT = t;
+  view.carryBounds = null;
+  try {
+    const next = resolveCamera(view, cam);
+    return { scale: next.scale, x: next.x, y: next.y };
+  } finally {
+    view.modeT = saved.modeT;
+    view.scale = saved.scale;
+    view.fitScale = saved.fitScale;
+    view.fitted = saved.fitted;
+    view.carryBounds = saved.carryBounds;
+  }
+}
+
+// Runs `fn` with the view's camera and morph position set to `state`
+// (`{ modeT, scale, x, y }`), then puts them back: for laying a scene out as
+// it stands at a morph's end without drawing it.
+export function withCamera(view, state, fn) {
+  const saved = {
+    modeT: view.modeT,
+    scale: view.scale,
+    x: view.x,
+    y: view.y,
+  };
+  view.modeT = state.modeT;
+  view.scale = state.scale;
+  view.x = state.x;
+  view.y = state.y;
+  try {
+    return fn();
+  } finally {
+    view.modeT = saved.modeT;
+    view.scale = saved.scale;
+    view.x = saved.x;
+    view.y = saved.y;
+  }
 }
 
 export function zoom(view, factor, px, py) {
