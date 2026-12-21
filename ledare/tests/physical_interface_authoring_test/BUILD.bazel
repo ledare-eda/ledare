@@ -54,6 +54,7 @@ ledare_exceptions(
         ":inv_cont_stick",
         ":inv_cont_script",
         ":cont_parent_stick",
+        ":cont_parent_probe_stick",
         ":cont_parent_script",
         ":turned_cont_stick",
         ":inv_cont_reversed_script",
@@ -72,6 +73,8 @@ ledare_exceptions(
         ":mating_rail_ext_script",
         ":cmp_stick_unfed",
         ":cmp_script_unfed",
+        ":cmp_multi_connect_stick",
+        ":cmp_multi_connect_script",
         ":out_dual_stick",
         ":out_dual_script",
         ":out_split_stick",
@@ -472,6 +475,24 @@ ledare_block(
     children = {"inv": ":inv_cont_stick"},
     exceptions = ":authoring_exceptions",
     layout = "cont_parent_stick.stk",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.BufParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "buf.schi.star",
+    subcell_depth = 1,
+    verification = ":buf_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "cont_parent_probe_stick",
+    checked_interface = True,
+    children = {"inv": ":inv_cont_stick"},
+    exceptions = ":authoring_exceptions",
+    layout = "cont_parent_probe_stick.stk",
     parameters_message = "ledare.tests.physical_interface_authoring_test.BufParameters",
     pdks = PDKS,
     processes = [
@@ -942,6 +963,38 @@ ledare_block(
 )
 
 ledare_block(
+    name = "cmp_multi_connect_stick",
+    children = {"buf": ":buf_stick"},
+    exceptions = ":authoring_exceptions",
+    layout = "cmp_multi_connect_stick.stk",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.CmpParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "cmp.schi.star",
+    verification = ":cmp_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "cmp_multi_connect_script",
+    children = {"buf": ":buf_script"},
+    exceptions = ":authoring_exceptions",
+    layout = "cmp_multi_connect_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.CmpParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "cmp.schi.star",
+    verification = ":cmp_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
     name = "open_bad_stick",
     children = {"split": ":out_split_stick"},
     exceptions = ":authoring_exceptions",
@@ -1040,6 +1093,8 @@ ledare_block(
 _FAILING_BASE_BLOCKS = [
     "cmp_stick_unfed",
     "cmp_script_unfed",
+    "cmp_multi_connect_stick",
+    "cmp_multi_connect_script",
     "open_bad_stick",
     "open_bad_subcell_stick",
     "open_bad_script",
@@ -1071,6 +1126,7 @@ _BLOCKS = [
     "inv_cont_stick",
     "inv_cont_script",
     "cont_parent_stick",
+    "cont_parent_probe_stick",
     "cont_parent_script",
     "turned_cont_stick",
     "inv_cont_reversed_script",

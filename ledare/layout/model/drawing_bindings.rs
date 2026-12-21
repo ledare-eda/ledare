@@ -20,8 +20,8 @@ use cell_tree::Tree;
 use geometry::{Rect, Transform};
 use physical_interface_rust_proto::ledare::{
     Axis, DrawingBindings, FinishingProvenance, FlattenedSubcell, ForwardedCopy, LayerOwnership,
-    PhysicalInterface, PlacedInstanceBinding, RunContribution, SiteBacking, SiteOrigin, SitePoint,
-    SourceHandle, TerminalPiece,
+    PhysicalInterface, PlacedInstanceBinding, PrivateSite, RunContribution, SiteBacking,
+    SiteOrigin, SitePoint, SourceHandle, TerminalPiece,
 };
 
 use crate::region::Region;
@@ -1177,6 +1177,79 @@ pub fn merge_flattened_subcell(
     target.forwarded_copies = canonicalize_forwarded_copies(updated);
     target.unattributed_copied_pins.sort_unstable();
     target.unattributed_copied_pins.dedup();
+
+    // Preserve transformed private subcell site regions so external wiring can
+    // recognize legal via landings inside composite private sites while still
+    // verifying genuine same-layer support and underlying child obligations.
+    for sb in &sub_bindings.site_backings {
+        if sb.port.is_empty() || sb.layer.is_empty() {
+            continue;
+        }
+        let Some(proto_reg) = sb.region.as_option() else {
+            continue;
+        };
+        let Ok(reg) = Region::from_proto_normalized(proto_reg) else {
+            continue;
+        };
+        if reg.is_empty() {
+            continue;
+        }
+        let moved_reg = reg
+            .transform(&tf)
+            .map_err(|e| format!("transforming private site region for subcell {path}: {e}"))?;
+        if !moved_reg.is_empty() {
+            target.private_sites.push(PrivateSite {
+                scope: path.to_string(),
+                port: sb.port.clone(),
+                site_key: sb.site_key.clone(),
+                layer: sb.layer.clone(),
+                region: MessageField::some(moved_reg.to_proto()),
+                ..Default::default()
+            });
+        }
+    }
+    for sub_ps in &sub_bindings.private_sites {
+        if sub_ps.port.is_empty() || sub_ps.layer.is_empty() {
+            continue;
+        }
+        let Some(proto_reg) = sub_ps.region.as_option() else {
+            continue;
+        };
+        let Ok(reg) = Region::from_proto_normalized(proto_reg) else {
+            continue;
+        };
+        if reg.is_empty() {
+            continue;
+        }
+        let moved_reg = reg.transform(&tf).map_err(|e| {
+            format!("transforming nested private site region for subcell {path}: {e}")
+        })?;
+        if !moved_reg.is_empty() {
+            target.private_sites.push(PrivateSite {
+                scope: scope_rewrite(&sub_ps.scope),
+                port: sub_ps.port.clone(),
+                site_key: sub_ps.site_key.clone(),
+                layer: sub_ps.layer.clone(),
+                region: MessageField::some(moved_reg.to_proto()),
+                ..Default::default()
+            });
+        }
+    }
+    target.private_sites.sort_by(|a, b| {
+        (
+            a.scope.as_str(),
+            a.port.as_str(),
+            a.site_key.as_str(),
+            a.layer.as_str(),
+        )
+            .cmp(&(
+                b.scope.as_str(),
+                b.port.as_str(),
+                b.site_key.as_str(),
+                b.layer.as_str(),
+            ))
+    });
+    target.private_sites.dedup();
 
     Ok(())
 }

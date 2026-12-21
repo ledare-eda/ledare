@@ -328,6 +328,19 @@ message DrawingBindings {
   // subcell flattening preserves authored private site keys instead of
   // replacing them with synthetic pin-order keys.
   bool authored_sites_bound = 13;
+  // Transformed private subcell site regions preserved across subcell
+  // flattening so external wiring can recognize legal via landings inside
+  // composite private sites while still verifying genuine same-layer support
+  // and all underlying schematic child obligations.
+  repeated PrivateSite private_sites = 14;
+}
+
+message PrivateSite {
+  string scope = 1;
+  string port = 2;
+  string site_key = 3;
+  string layer = 4;
+  CanonicalRegion region = 5;
 }
 
 message FlattenedSubcell {

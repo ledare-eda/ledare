@@ -311,6 +311,21 @@ pub fn expected_identity_of(
     })
 }
 
+/// Canonical `SourceHandle.handle` identifier for one `connect(...)`
+/// requirement on `port`, keeping multiple active requirements on the same
+/// port distinct regardless of declaration or canonicalization order.
+pub fn connect_source_handle(port: &str, form: ConnectForm, site_keys: &[String]) -> String {
+    let mut keys: Vec<&str> = site_keys.iter().map(String::as_str).collect();
+    keys.sort_unstable();
+    keys.dedup();
+    let form_tag = match form {
+        ConnectForm::CONNECT_FORM_ALL_OF => "all_of",
+        ConnectForm::CONNECT_FORM_ANY_OF => "any_of",
+        ConnectForm::CONNECT_FORM_UNSPECIFIED => "unspecified",
+    };
+    format!("{port}:{form_tag}:{}", keys.join(","))
+}
+
 /// Resolves a port's published requirements into concrete
 /// [`ConnectRequirement`] choices (`any_of` / `all_of`) in declaration order,
 /// preserving `WholeForwardRequirement.resolved_connects` across multi-level
@@ -2596,6 +2611,35 @@ fn validate_drawing_bindings_inner(
             return Err(InterfaceError::Malformed(format!(
                 "site_backings for port {port:?}: cannot combine an empty site_key with multiple \
                  site backings ({count})"
+            )));
+        }
+    }
+
+    for (i, ps) in bindings.private_sites.iter().enumerate() {
+        let ctx = format!("private_sites[{i}] ({}:{})", ps.scope, ps.port);
+        if ps.scope.is_empty() {
+            return Err(InterfaceError::Malformed(format!(
+                "{ctx}: scope must be non-empty"
+            )));
+        }
+        if ps.port.is_empty() {
+            return Err(InterfaceError::Malformed(format!(
+                "{ctx}: port must be non-empty"
+            )));
+        }
+        if ps.layer.is_empty() {
+            return Err(InterfaceError::Malformed(format!(
+                "{ctx}: layer must be non-empty"
+            )));
+        }
+        let Some(proto_reg) = ps.region.as_option() else {
+            return Err(InterfaceError::Malformed(format!("{ctx}: missing region")));
+        };
+        let region = Region::from_proto_strict(proto_reg)
+            .map_err(|e| InterfaceError::Malformed(format!("{ctx}: invalid region: {e}")))?;
+        if region.is_empty() {
+            return Err(InterfaceError::Malformed(format!(
+                "{ctx}: region must be non-empty"
             )));
         }
     }
