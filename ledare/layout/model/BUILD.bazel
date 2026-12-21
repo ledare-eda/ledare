@@ -4,7 +4,7 @@
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
 load("//LICENSES:lint.bzl", "license_check")
@@ -261,6 +261,101 @@ rust_test(
     edition = RUST_EDITION,
 )
 
+# Physical block interface model, canonical orthogonal region algebra,
+# deterministic digests/canonical public comparison, child validation, and
+# unchecked ExternalGds projection (physical_interface.rs).
+rust_library(
+    name = "physical_interface_rust",
+    srcs = [
+        "physical_interface.rs",
+        "physical_interface_region.rs",
+        "physical_interface_tests.rs",
+    ],
+    crate_name = "physical_interface",
+    crate_root = "physical_interface.rs",
+    edition = RUST_EDITION,
+    # Overflow checks, as the layout crates use and Python's ints don't wrap.
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [
+        ":cell_box_rust",
+        ":cell_fingerprint_rust",
+        ":cell_tree_rust",
+        ":geometry_rust",
+        "//ledare:build_decode_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:physical_interface_rust_proto",
+        "//ledare/pdk:pdk_rust_proto",
+        "@crates//:buffa",
+        "@crates//:sha2",
+    ],
+)
+
+rust_test(
+    name = "physical_interface_rust_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":physical_interface_rust",
+    edition = RUST_EDITION,
+)
+
+# Minimal PyO3 bridge exposing `physical_interface_rust`'s canonical public
+# comparison, digests, child validation, and ExternalGds projection to Python
+# so `child_cells.py` never reimplements field-by-field comparison in Python.
+pyo3_module(
+    name = "physical_interface_extension",
+    srcs = ["physical_interface_extension.rs"],
+    module = "_physical_interface",
+    deps = [
+        ":cell_tree_rust",
+        ":physical_interface_rust",
+        "//ledare:build_decode_rust",
+        "//ledare/layout:physical_interface_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
+# CLI tool for `block_layout`'s separate physical interface emission (`emit`)
+# and publication validation gate (`validate`) actions.
+rust_binary(
+    name = "physical_interface_tool",
+    srcs = [
+        "physical_interface_tool.rs",
+        "physical_interface_tool_tests.rs",
+    ],
+    crate_root = "physical_interface_tool.rs",
+    edition = RUST_EDITION,
+    rustc_flags = ["-Coverflow-checks=on"],
+    deps = [
+        ":cell_box_rust",
+        ":cell_tree_rust",
+        ":geometry_rust",
+        ":physical_interface_rust",
+        "//ledare:build_decode_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:physical_interface_rust_proto",
+        "//ledare/schematic/procedural:declarations_rust_proto",
+        "@crates//:buffa",
+        "@crates//:sha2",
+    ],
+)
+
+rust_test(
+    name = "physical_interface_tool_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":physical_interface_tool",
+    edition = RUST_EDITION,
+    deps = [
+        "//ledare/pdk:pdk_rust_proto",
+    ],
+)
+
 # cell.proto's descriptors, with its imports', by which the children's
 # libraries are compared as Python's protobuf compares them
 # (library_key.rs).
@@ -287,8 +382,10 @@ rust_library(
     rustc_env = {"CELL_DESCRIPTORS": "$(execpath :cell_descriptors)"},
     deps = [
         ":cell_tree_rust",
+        ":physical_interface_rust",
         "//ledare:build_decode_rust",
         "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:physical_interface_rust_proto",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
     ],
@@ -332,7 +429,11 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":child_cells_rust",
     edition = RUST_EDITION,
-    deps = ["//ledare/layout:cell_rust_proto"],
+    deps = [
+        ":geometry_rust",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:physical_interface_rust_proto",
+    ],
 )
 
 # Cells files that layouts' actions wrote, frozen here, as model/ may read
@@ -879,7 +980,7 @@ _CRATES = sorted([
         rule["name"],
     )
     for rule in existing_rules().values()
-    if rule["kind"] in ("rust_library", "rust_test")
+    if rule["kind"] in ("rust_binary", "rust_library", "rust_test")
 ])
 
 genquery(

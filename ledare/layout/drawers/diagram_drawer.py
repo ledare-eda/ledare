@@ -32,7 +32,7 @@ import signal
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -43,7 +43,12 @@ from google.protobuf.message import DecodeError, Message
 from ledare import block as block_lib
 from ledare.layout import cell_pb2, golden_pb2
 from ledare.layout.cell import Cell, from_library
-from ledare.layout.child_cells import ChildCells
+from ledare.layout.child_cells import (
+    ChildCell,
+    ChildCells,
+    effective_target_label,
+    verify_block_bindings_digest,
+)
 from ledare.layout.draw_failure_pb2 import DrawFailure
 from ledare.layout.errors import LayoutError, ProgramError
 from ledare.layout.model import part_pb2
@@ -97,6 +102,30 @@ def placed_rows(
     placed, what the Python's `place`, or a script's `placed`, raised of
     it, from the parts of the refusal, never from its words
     (`rows_refused`)."""
+    child_list = list(children or ())
+    has_bindings = any(
+        c.field is not None
+        or c.physical_interface is not None
+        or c.expected_identity is not None
+        for c in child_list
+    )
+    child_bindings = (
+        [
+            (
+                c.field or "",
+                effective_target_label(c) or c.source.removesuffix("'s layout"),
+                c.physical_interface.SerializeToString(deterministic=True)
+                if c.physical_interface is not None
+                else None,
+                c.expected_identity.SerializeToString(deterministic=True)
+                if c.expected_identity is not None
+                else None,
+            )
+            for c in child_list
+        ]
+        if has_bindings
+        else []
+    )
     found = rows_inputs.placed_rows(
         script=diagram.script,
         block=diagram.block,
@@ -107,7 +136,7 @@ def placed_rows(
         pdk=variant.descriptor.read_bytes(),
         declarations=declarations.read_bytes(),
         statements=statements.read_bytes(),
-        cells=[c.library.SerializeToString(deterministic=True) for c in children or ()],
+        cells=[c.library.SerializeToString(deterministic=True) for c in child_list],
         part=part.read_bytes() if part is not None else None,
         subcells=[
             (
@@ -116,6 +145,10 @@ def placed_rows(
             )
             for s in subcells
         ],
+        bindings=variant.bindings.read_bytes()
+        if variant.bindings is not None
+        else None,
+        child_bindings=child_bindings,
     )
     if isinstance(found, rows_inputs.RowsRefusal):
         raise rows_refused(found, diagram)
@@ -443,6 +476,11 @@ def drawing_variant(
         f"--variant={diagram.block.rpartition(':')[2]}",
         f"--pdk={variant.pdk}",
     ]
+    bindings_word = (
+        [f"--schematic-bindings={variant.bindings}"]
+        if variant.bindings is not None
+        else []
+    )
     if diagram.script:
         return [
             *given,
@@ -453,6 +491,7 @@ def drawing_variant(
             f"--parameters={variant.parameters}",
             f"--circuit-in={variant.circuit}",
             f"--pdk-descriptor={variant.descriptor}",
+            *bindings_word,
         ]
     assert programs is not None
     return [
@@ -465,6 +504,7 @@ def drawing_variant(
         f"--circuit-in={variant.circuit}",
         f"--images={variant.images}",
         f"--pdk-descriptor={variant.descriptor}",
+        *bindings_word,
     ]
 
 
@@ -484,10 +524,42 @@ def children_given(children: ChildCells | None, work: Path) -> list[str]:
             "build gives holds one: draw in a directory whose path holds none"
         )
     given: list[str] = []
-    for k, child in enumerate(children or ()):
+    child_list = list(children or ())
+    for k, child in enumerate(child_list):
         path = work / f"child_{k}_cells.binpb"
         path.write_bytes(child.library.SerializeToString(deterministic=True))
         given.append(f"--child-cells={child.source.removesuffix("'s layout")}|{path}")
+    has_bindings = any(
+        child.field is not None
+        or child.physical_interface is not None
+        or child.expected_identity is not None
+        for child in child_list
+    )
+    if has_bindings:
+        for k, child in enumerate(child_list):
+            field_name = child.field or ""
+            target_label = effective_target_label(child) or child.source.removesuffix(
+                "'s layout"
+            )
+            if child.physical_interface is not None:
+                if child.expected_identity is None:
+                    raise LayoutError(
+                        f"{target_label}: a child's physical interface requires a "
+                        "producer-supplied expected_identity"
+                    )
+                iface_path = work / f"child_{k}_interface.binpb"
+                iface_path.write_bytes(
+                    child.physical_interface.SerializeToString(deterministic=True)
+                )
+                expected_path = work / f"child_{k}_expected_identity.binpb"
+                expected_path.write_bytes(
+                    child.expected_identity.SerializeToString(deterministic=True)
+                )
+                given.append(
+                    f"--child-binding=checked|{field_name}|{iface_path}|{expected_path}|{target_label}"
+                )
+            else:
+                given.append(f"--child-binding=legacy|{field_name}|{target_label}")
     return given
 
 
@@ -1079,7 +1151,7 @@ class DiagramLayout:
         drawn from too: every call is checked as `draw` checks it, a drawn
         cell or not."""
         self._refuse_edited(pdk)
-        self._check(self.schematic(parameters, pdk), children)
+        self._check(self.schematic(parameters, pdk), pdk, children)
         key = (
             parameters.SerializeToString(deterministic=True),
             id(pdk),
@@ -1132,7 +1204,7 @@ class DiagramLayout:
         # The schematic's block, whose instances' blocks the rows of cells
         # flatten (`Block.instance`), as the draw step's `Block.of_package`.
         block = self.schematic(parameters, pdk)
-        self._check(block, children)
+        self._check(block, pdk, children)
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
             variant = stick_diagram.variant_files(
@@ -1158,9 +1230,11 @@ class DiagramLayout:
         if self.edited:
             raise LayoutError(edited_refusal(self.diagram.block, pdk.name))
 
-    def _check(self, block: Block, children: ChildCells | None) -> None:
+    def _check(self, block: Block, pdk: Pdk, children: ChildCells | None) -> None:
         """A LayoutError, naming what to pass, where `children` lack the
-        cells of a module that `block` places (`missing_children`)."""
+        cells of a module that `block` places (`missing_children`) or violate
+        child field bindings, checked interface contracts, or PDK rules digests
+        (`validate_child_bindings`)."""
         missing = missing_children(block, children)
         if missing:
             raise LayoutError(
@@ -1171,6 +1245,7 @@ class DiagramLayout:
                 "first (ledare.layout.child_cells.drawn, by the layouts of the "
                 "children that the block's target declares)"
             )
+        validate_child_bindings(block, pdk, children)
 
 
 def edited(reference: str) -> bool:
@@ -1206,18 +1281,87 @@ def missing_children(block: Block, children: ChildCells | None) -> list[str]:
     return sorted({b.name for b in block.blocks.values()} - given)
 
 
-def children_digest(children: ChildCells | None) -> bytes:
+def validate_child_bindings(
+    block: Block, pdk: Pdk, children: ChildCells | None
+) -> None:
+    """Validates every child instance placed by `block` against `children` on
+    `pdk` (including explicit child-field lookup when `children` carries field
+    bindings, checked physical interface expectations, and `pdk_rules_digest`)
+    before a drawer consults its cache or runs a drawing step."""
+    if children is None or not block.blocks:
+        return
+    pdk_rules_digest = hashlib.sha256(
+        pdk.descriptor.SerializeToString(deterministic=True)
+    ).hexdigest()
+    has_field_bindings = any(c.field for c in children)
+    for instance, child_block in block.blocks.items():
+        declared_field = block.child_fields.get(instance)
+        resolved = children.of_module(
+            instance,
+            child_block.name,
+            pdk.name,
+            field=declared_field if (has_field_bindings and declared_field) else None,
+            pdk_rules_digest=pdk_rules_digest,
+        )
+        verify_block_bindings_digest(
+            child_block,
+            resolved.physical_interface,
+            effective_target_label(resolved),
+        )
+
+
+def children_digest(children: Iterable[ChildCell] | None) -> bytes:
     """What of `children` a parent's cell is drawn from, for its cache: the
-    SHA-256 of their Libraries' bytes, in a fixed order, however they were
-    given. Not their sources: the drawing program names a child by its
-    source, its `--child-cells` target, only in its refusals' words and in
-    what it read, never in a cell that it draws, so two sources of one
-    Library draw one cell (commit d5eedcf6d)."""
-    libraries = sorted(
-        c.library.SerializeToString(deterministic=True) for c in children or ()
+    SHA-256 of each child's binding and contract identity alongside its
+    Library bytes, in a fixed order, however they were given. Includes field
+    binding, effective target label (`effective_target_label`), Library bytes,
+    PhysicalInterface bytes, and ExpectedInterfaceIdentity bytes with
+    length-prefixed framing so renaming a bound field, changing the effective
+    target label, attaching or mutating a contract, or changing an expectation
+    never collides with a cached drawing. Pure legacy unbound children use an
+    empty effective target label so identical unbound libraries from two
+    sources still share a cache entry."""
+    entries = sorted(
+        (
+            c.field is not None,
+            c.field or "",
+            bool(target_label),
+            target_label,
+            c.library.SerializeToString(deterministic=True),
+            c.physical_interface is not None,
+            c.physical_interface.SerializeToString(deterministic=True)
+            if c.physical_interface is not None
+            else b"",
+            c.expected_identity is not None,
+            c.expected_identity.SerializeToString(deterministic=True)
+            if c.expected_identity is not None
+            else b"",
+        )
+        for c in children or ()
+        for target_label in (effective_target_label(c),)
     )
     digest = hashlib.sha256()
-    for library in libraries:
-        digest.update(len(library).to_bytes(8, "little"))
-        digest.update(library)
+    for (
+        has_field,
+        field_name,
+        has_target,
+        target_label,
+        library_bytes,
+        has_iface,
+        iface_bytes,
+        has_expected,
+        expected_bytes,
+    ) in entries:
+        digest.update(
+            bytes((int(has_field), int(has_target), int(has_iface), int(has_expected)))
+        )
+        for payload in (
+            field_name.encode("utf-8"),
+            target_label.encode("utf-8"),
+            library_bytes,
+            iface_bytes,
+            expected_bytes,
+        ):
+            digest.update(len(payload).to_bytes(8, "little"))
+            digest.update(payload)
     return digest.digest()

@@ -1,0 +1,620 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Canonical orthogonal planar region algebra in integer nanometers.
+//!
+//! A [`Region`] represents a finite union of non-empty axis-aligned rectangles
+//! as a unique sorted sequence of disjoint vertical [`Slab`]s `[x0, x1]`, each
+//! holding a non-empty sorted sequence of strictly disjoint merged
+//! [`YInterval`]s `[y0, y1]` (`prev.y1 < next.y0`), with adjacent touching
+//! slabs (`prev.x1 == next.x0`) having equal `y_intervals` coalesced.
+//!
+//! Because this decomposition is unique for any regular closed orthogonal set,
+//! two regions have identical planar coverage iff their canonical slabs are
+//! identical (`PartialEq`/`Eq`), independent of rectangle ordering or
+//! horizontal-vs-vertical subdivision.
+
+use std::fmt;
+
+use geometry::{Rect, Transform};
+use physical_interface_rust_proto::ledare::{
+    Axis, CanonicalRegion, RegionSlab, YInterval as YIntervalPb,
+};
+
+/// A non-empty vertical interval `[y0, y1]` in integer nm (`y0 < y1`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct YInterval {
+    pub y0: i64,
+    pub y1: i64,
+}
+
+impl YInterval {
+    /// Creates a checked non-empty y-interval (`y0 < y1`).
+    pub fn new(y0: i64, y1: i64) -> Result<Self, RegionError> {
+        if y0 < y1 {
+            Ok(Self { y0, y1 })
+        } else {
+            Err(RegionError::InvalidInterval { y0, y1 })
+        }
+    }
+}
+
+/// One vertical slab `[x0, x1]` (`x0 < x1`) holding strictly disjoint sorted
+/// merged y-intervals.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Slab {
+    pub x0: i64,
+    pub x1: i64,
+    pub y_intervals: Vec<YInterval>,
+}
+
+/// Why a region could not be built, decoded strictly, or transformed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RegionError {
+    /// An input rectangle has `x0 >= x1` or `y0 >= y1`.
+    EmptyRect(Rect),
+    /// A proto slab has `x0 >= x1` or no y-intervals.
+    InvalidSlab { x0: i64, x1: i64 },
+    /// A proto y-interval has `y0 >= y1`.
+    InvalidInterval { y0: i64, y1: i64 },
+    /// A proto region is valid geometrically but not strictly canonical.
+    NonCanonical(String),
+    /// A transform has a rotation not in `{0, 90, 180, 270}`.
+    InvalidRotation(i32),
+    /// Transforming a rectangle overflowed 64-bit integer nanometers.
+    Overflow,
+}
+
+impl fmt::Display for RegionError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            RegionError::EmptyRect(rect) => write!(f, "empty rectangle in region: {rect}"),
+            RegionError::InvalidSlab { x0, x1 } => {
+                write!(f, "invalid region slab [{x0}, {x1}]")
+            }
+            RegionError::InvalidInterval { y0, y1 } => {
+                write!(f, "invalid y-interval [{y0}, {y1}]")
+            }
+            RegionError::NonCanonical(reason) => {
+                write!(f, "region proto is not canonical: {reason}")
+            }
+            RegionError::InvalidRotation(rot) => {
+                write!(f, "rotation must be a multiple of 90, not {rot}")
+            }
+            RegionError::Overflow => {
+                write!(f, "transforming region overflowed 64-bit coordinates")
+            }
+        }
+    }
+}
+
+impl std::error::Error for RegionError {}
+
+/// Canonical orthogonal region represented as coalesced vertical slabs.
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Region {
+    slabs: Vec<Slab>,
+}
+
+impl Region {
+    /// The empty region.
+    pub fn empty() -> Self {
+        Self { slabs: Vec::new() }
+    }
+
+    /// The canonical vertical slabs of this region.
+    pub fn slabs(&self) -> &[Slab] {
+        &self.slabs
+    }
+
+    /// Builds the canonical region covering the union of `rects`.
+    ///
+    /// Rejects any empty rectangle (`x0 >= x1 || y0 >= y1`). An empty iterator
+    /// yields [`Region::empty`].
+    pub fn from_rects(rects: impl IntoIterator<Item = Rect>) -> Result<Self, RegionError> {
+        let mut valid = Vec::new();
+        for rect in rects {
+            if rect.x0 >= rect.x1 || rect.y0 >= rect.y1 {
+                return Err(RegionError::EmptyRect(rect));
+            }
+            valid.push(rect);
+        }
+        Ok(build_canonical(&valid))
+    }
+
+    /// Returns the canonical union of `self` and `other`.
+    pub fn union(&self, other: &Self) -> Self {
+        if self.is_empty() {
+            return other.clone();
+        }
+        if other.is_empty() {
+            return self.clone();
+        }
+        let mut rects = Vec::with_capacity(self.rect_count() + other.rect_count());
+        self.push_rects(&mut rects);
+        other.push_rects(&mut rects);
+        build_canonical(&rects)
+    }
+
+    /// Whether the region covers zero area.
+    pub fn is_empty(&self) -> bool {
+        self.slabs.is_empty()
+    }
+
+    /// Whether the region is exactly one non-empty axis-aligned rectangle.
+    pub fn is_rectangle(&self) -> bool {
+        self.slabs.len() == 1 && self.slabs[0].y_intervals.len() == 1
+    }
+
+    /// Returns the single rectangle iff [`Region::is_rectangle`] is true.
+    pub fn single_rect(&self) -> Option<Rect> {
+        if !self.is_rectangle() {
+            return None;
+        }
+        let slab = &self.slabs[0];
+        let iv = slab.y_intervals[0];
+        Some(Rect::new(slab.x0, iv.y0, slab.x1, iv.y1))
+    }
+
+    /// Returns the tight axis-aligned bounding box, or `None` if empty.
+    pub fn bounds(&self) -> Option<Rect> {
+        let first = self.slabs.first()?;
+        let last = self.slabs.last()?;
+        let mut y0 = i64::MAX;
+        let mut y1 = i64::MIN;
+        for slab in &self.slabs {
+            if let Some(low) = slab.y_intervals.first() {
+                y0 = y0.min(low.y0);
+            }
+            if let Some(high) = slab.y_intervals.last() {
+                y1 = y1.max(high.y1);
+            }
+        }
+        Some(Rect::new(first.x0, y0, last.x1, y1))
+    }
+
+    /// Iterates over the canonical disjoint rectangles making up this region.
+    pub fn rects(&self) -> Vec<Rect> {
+        let mut out = Vec::with_capacity(self.rect_count());
+        self.push_rects(&mut out);
+        out
+    }
+
+    fn rect_count(&self) -> usize {
+        self.slabs.iter().map(|s| s.y_intervals.len()).sum()
+    }
+
+    fn push_rects(&self, out: &mut Vec<Rect>) {
+        for slab in &self.slabs {
+            for iv in &slab.y_intervals {
+                out.push(Rect::new(slab.x0, iv.y0, slab.x1, iv.y1));
+            }
+        }
+    }
+
+    /// Closed planar membership: whether `(x, y)` lies inside or on the
+    /// boundary of the region (invariant under all 8 orthogonal orientations
+    /// and slab decompositions).
+    pub fn contains_point(&self, x: i64, y: i64) -> bool {
+        let start = self.slabs.partition_point(|slab| slab.x1 < x);
+        for slab in &self.slabs[start..] {
+            if slab.x0 > x {
+                break;
+            }
+            if slab_contains_y(&slab.y_intervals, y) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Whether every point of the non-empty rectangle `rect` is covered by this
+    /// region. Returns `false` if `rect` is empty (`x0 >= x1 || y0 >= y1`).
+    pub fn contains_rect(&self, rect: &Rect) -> bool {
+        if rect.x0 >= rect.x1 || rect.y0 >= rect.y1 {
+            return false;
+        }
+        let start = self.slabs.partition_point(|slab| slab.x1 <= rect.x0);
+        let mut covered_x = rect.x0;
+        for slab in &self.slabs[start..] {
+            if slab.x0 >= rect.x1 {
+                break;
+            }
+            if slab.x0 > covered_x {
+                return false;
+            }
+            if !slab_contains_y_interval(&slab.y_intervals, rect.y0, rect.y1) {
+                return false;
+            }
+            covered_x = slab.x1;
+            if covered_x >= rect.x1 {
+                return true;
+            }
+        }
+        covered_x >= rect.x1
+    }
+
+    /// Whether every point of `other` is covered by this region.
+    pub fn contains_region(&self, other: &Self) -> bool {
+        for slab in &other.slabs {
+            for iv in &slab.y_intervals {
+                if !self.contains_rect(&Rect::new(slab.x0, iv.y0, slab.x1, iv.y1)) {
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
+    /// Whether this region forms one edge-connected component: two canonical
+    /// rectangles connect iff they share an edge of positive length (corner
+    /// touches do not connect). Empty regions return `false`.
+    pub fn is_connected(&self) -> bool {
+        let total = self.rect_count();
+        if total == 0 {
+            return false;
+        }
+        if total == 1 {
+            return true;
+        }
+        let mut parent: Vec<usize> = (0..total).collect();
+        fn find(parent: &mut [usize], mut x: usize) -> usize {
+            while parent[x] != x {
+                parent[x] = parent[parent[x]];
+                x = parent[x];
+            }
+            x
+        }
+        let mut slab_offsets: Vec<usize> = Vec::with_capacity(self.slabs.len());
+        let mut offset = 0usize;
+        for slab in &self.slabs {
+            slab_offsets.push(offset);
+            offset += slab.y_intervals.len();
+        }
+        for s in 0..self.slabs.len().saturating_sub(1) {
+            let left = &self.slabs[s];
+            let right = &self.slabs[s + 1];
+            if left.x1 != right.x0 {
+                continue;
+            }
+            let left_off = slab_offsets[s];
+            let right_off = slab_offsets[s + 1];
+            let mut i = 0usize;
+            let mut j = 0usize;
+            while i < left.y_intervals.len() && j < right.y_intervals.len() {
+                let a = left.y_intervals[i];
+                let b = right.y_intervals[j];
+                if a.y0.max(b.y0) < a.y1.min(b.y1) {
+                    let ra = find(&mut parent, left_off + i);
+                    let rb = find(&mut parent, right_off + j);
+                    if ra != rb {
+                        parent[rb] = ra;
+                    }
+                }
+                if a.y1 < b.y1 {
+                    i += 1;
+                } else {
+                    j += 1;
+                }
+            }
+        }
+        let root0 = find(&mut parent, 0);
+        (1..total).all(|k| find(&mut parent, k) == root0)
+    }
+
+    /// Whether the open interiors of `self` and `other` intersect (strict
+    /// positive overlap on both axes; shared boundary edges do not count).
+    pub fn overlaps_interior(&self, other: &Self) -> bool {
+        let mut i = 0usize;
+        let mut j = 0usize;
+        while i < self.slabs.len() && j < other.slabs.len() {
+            let a = &self.slabs[i];
+            let b = &other.slabs[j];
+            if a.x0.max(b.x0) < a.x1.min(b.x1) {
+                let mut ia = 0usize;
+                let mut ib = 0usize;
+                while ia < a.y_intervals.len() && ib < b.y_intervals.len() {
+                    let ya = a.y_intervals[ia];
+                    let yb = b.y_intervals[ib];
+                    if ya.y0.max(yb.y0) < ya.y1.min(yb.y1) {
+                        return true;
+                    }
+                    if ya.y1 < yb.y1 {
+                        ia += 1;
+                    } else {
+                        ib += 1;
+                    }
+                }
+            }
+            if a.x1 < b.x1 {
+                i += 1;
+            } else {
+                j += 1;
+            }
+        }
+        false
+    }
+
+    /// Computes the unique maximal continuous full-width strip contained in
+    /// `self` along `orientation` that contains `strip` and keeps its
+    /// transverse edges fixed. Returns `None` if `strip` is not contained in
+    /// `self` or `orientation` is unspecified.
+    pub fn maximal_strip(&self, orientation: Axis, strip: &Rect) -> Option<Rect> {
+        if !self.contains_rect(strip) {
+            return None;
+        }
+        match orientation {
+            Axis::AXIS_VERTICAL => {
+                let start = self.slabs.partition_point(|slab| slab.x1 <= strip.x0);
+                let mut y0 = i64::MIN;
+                let mut y1 = i64::MAX;
+                let mut saw_any = false;
+                for slab in &self.slabs[start..] {
+                    if slab.x0 >= strip.x1 {
+                        break;
+                    }
+                    let iv = slab
+                        .y_intervals
+                        .iter()
+                        .find(|iv| iv.y0 <= strip.y0 && iv.y1 >= strip.y1)?;
+                    y0 = y0.max(iv.y0);
+                    y1 = y1.min(iv.y1);
+                    saw_any = true;
+                }
+                if !saw_any || y0 >= y1 {
+                    return None;
+                }
+                Some(Rect::new(strip.x0, y0, strip.x1, y1))
+            }
+            Axis::AXIS_HORIZONTAL => {
+                let mut lo = self.slabs.partition_point(|slab| slab.x1 <= strip.x0);
+                if lo >= self.slabs.len() || self.slabs[lo].x0 > strip.x0 {
+                    return None;
+                }
+                let mut hi = lo;
+                while hi + 1 < self.slabs.len() && self.slabs[hi].x1 < strip.x1 {
+                    hi += 1;
+                }
+                while lo > 0
+                    && self.slabs[lo - 1].x1 == self.slabs[lo].x0
+                    && slab_contains_y_interval(&self.slabs[lo - 1].y_intervals, strip.y0, strip.y1)
+                {
+                    lo -= 1;
+                }
+                while hi + 1 < self.slabs.len()
+                    && self.slabs[hi].x1 == self.slabs[hi + 1].x0
+                    && slab_contains_y_interval(&self.slabs[hi + 1].y_intervals, strip.y0, strip.y1)
+                {
+                    hi += 1;
+                }
+                Some(Rect::new(
+                    self.slabs[lo].x0,
+                    strip.y0,
+                    self.slabs[hi].x1,
+                    strip.y1,
+                ))
+            }
+            Axis::AXIS_UNSPECIFIED => None,
+        }
+    }
+
+    /// Transforms this region by any orthogonal [`Transform`] (all 8
+    /// orientations: rotations `0, 90, 180, 270` with optional mirror, plus
+    /// translation) and re-canonicalizes the resulting vertical slabs.
+    pub fn transform(&self, transform: &Transform) -> Result<Self, RegionError> {
+        if transform.unit_images().is_err() {
+            return Err(RegionError::InvalidRotation(transform.rotation));
+        }
+        if self.is_empty() {
+            return Ok(Self::empty());
+        }
+        let mut moved = Vec::with_capacity(self.rect_count());
+        for slab in &self.slabs {
+            for iv in &slab.y_intervals {
+                let r = Rect::new(slab.x0, iv.y0, slab.x1, iv.y1);
+                let tr = transform.checked_rect(&r).ok_or(RegionError::Overflow)?;
+                moved.push(tr);
+            }
+        }
+        Ok(build_canonical(&moved))
+    }
+
+    /// Converts this canonical region to its deterministic protobuf message.
+    pub fn to_proto(&self) -> CanonicalRegion {
+        CanonicalRegion {
+            slabs: self
+                .slabs
+                .iter()
+                .map(|slab| RegionSlab {
+                    x0: slab.x0,
+                    x1: slab.x1,
+                    y_intervals: slab
+                        .y_intervals
+                        .iter()
+                        .map(|iv| YIntervalPb {
+                            y0: iv.y0,
+                            y1: iv.y1,
+                            ..Default::default()
+                        })
+                        .collect(),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }
+    }
+
+    /// Reads a protobuf `CanonicalRegion`, rejecting invalid slabs/intervals
+    /// and normalizing equivalent subdivisions into canonical slabs.
+    pub fn from_proto_normalized(proto: &CanonicalRegion) -> Result<Self, RegionError> {
+        let mut rects = Vec::new();
+        for slab in &proto.slabs {
+            if slab.x0 >= slab.x1 || slab.y_intervals.is_empty() {
+                return Err(RegionError::InvalidSlab {
+                    x0: slab.x0,
+                    x1: slab.x1,
+                });
+            }
+            for iv in &slab.y_intervals {
+                if iv.y0 >= iv.y1 {
+                    return Err(RegionError::InvalidInterval {
+                        y0: iv.y0,
+                        y1: iv.y1,
+                    });
+                }
+                rects.push(Rect::new(slab.x0, iv.y0, slab.x1, iv.y1));
+            }
+        }
+        Ok(build_canonical(&rects))
+    }
+
+    /// Reads a protobuf `CanonicalRegion` and verifies it is ALREADY strictly
+    /// canonical (sorted disjoint slabs, strictly disjoint sorted merged
+    /// y-intervals, adjacent identical slabs coalesced).
+    pub fn from_proto_strict(proto: &CanonicalRegion) -> Result<Self, RegionError> {
+        let mut slabs: Vec<Slab> = Vec::with_capacity(proto.slabs.len());
+        for slab in &proto.slabs {
+            if slab.x0 >= slab.x1 || slab.y_intervals.is_empty() {
+                return Err(RegionError::InvalidSlab {
+                    x0: slab.x0,
+                    x1: slab.x1,
+                });
+            }
+            let mut y_intervals: Vec<YInterval> = Vec::with_capacity(slab.y_intervals.len());
+            for iv in &slab.y_intervals {
+                if iv.y0 >= iv.y1 {
+                    return Err(RegionError::InvalidInterval {
+                        y0: iv.y0,
+                        y1: iv.y1,
+                    });
+                }
+                if let Some(prev) = y_intervals.last()
+                    && iv.y0 <= prev.y1
+                {
+                    return Err(RegionError::NonCanonical(format!(
+                        "y-intervals [{}, {}] and [{}, {}] are out of order, overlapping, or \
+                         unmerged in slab [{}, {}]",
+                        prev.y0, prev.y1, iv.y0, iv.y1, slab.x0, slab.x1
+                    )));
+                }
+                y_intervals.push(YInterval {
+                    y0: iv.y0,
+                    y1: iv.y1,
+                });
+            }
+            if let Some(prev) = slabs.last() {
+                if slab.x0 < prev.x1 {
+                    return Err(RegionError::NonCanonical(format!(
+                        "slabs [{}, {}] and [{}, {}] are out of order or overlapping",
+                        prev.x0, prev.x1, slab.x0, slab.x1
+                    )));
+                }
+                if slab.x0 == prev.x1 && prev.y_intervals == y_intervals {
+                    return Err(RegionError::NonCanonical(format!(
+                        "adjacent slabs [{}, {}] and [{}, {}] have identical y-intervals and were \
+                         not coalesced",
+                        prev.x0, prev.x1, slab.x0, slab.x1
+                    )));
+                }
+            }
+            slabs.push(Slab {
+                x0: slab.x0,
+                x1: slab.x1,
+                y_intervals,
+            });
+        }
+        Ok(Self { slabs })
+    }
+}
+
+fn slab_contains_y(intervals: &[YInterval], y: i64) -> bool {
+    let idx = intervals.partition_point(|iv| iv.y1 < y);
+    intervals
+        .get(idx)
+        .is_some_and(|iv| iv.y0 <= y && y <= iv.y1)
+}
+
+fn slab_contains_y_interval(intervals: &[YInterval], y0: i64, y1: i64) -> bool {
+    let idx = intervals.partition_point(|iv| iv.y1 < y1);
+    intervals
+        .get(idx)
+        .is_some_and(|iv| iv.y0 <= y0 && y1 <= iv.y1)
+}
+
+/// Builds the unique canonical slab decomposition from validated non-empty
+/// rectangles (`x0 < x1 && y0 < y1`).
+fn build_canonical(rects: &[Rect]) -> Region {
+    if rects.is_empty() {
+        return Region::empty();
+    }
+    let mut xs = Vec::with_capacity(rects.len() * 2);
+    for rect in rects {
+        xs.push(rect.x0);
+        xs.push(rect.x1);
+    }
+    xs.sort_unstable();
+    xs.dedup();
+
+    // Sweep elementary x-strips [xs[k], xs[k+1]] using sorted start/end events.
+    let mut events: Vec<(i64, bool, YInterval)> = Vec::with_capacity(rects.len() * 2);
+    for rect in rects {
+        let iv = YInterval {
+            y0: rect.y0,
+            y1: rect.y1,
+        };
+        events.push((rect.x0, true, iv));
+        events.push((rect.x1, false, iv));
+    }
+    events.sort_unstable_by_key(|(x, _, _)| *x);
+
+    let mut active: Vec<YInterval> = Vec::new();
+    let mut ev_idx = 0usize;
+    let mut slabs: Vec<Slab> = Vec::new();
+
+    for window in xs.windows(2) {
+        let (x0, x1) = (window[0], window[1]);
+        while ev_idx < events.len() && events[ev_idx].0 <= x0 {
+            let (_, add, iv) = events[ev_idx];
+            if add {
+                active.push(iv);
+            } else if let Some(pos) = active.iter().position(|cur| *cur == iv) {
+                active.swap_remove(pos);
+            }
+            ev_idx += 1;
+        }
+        if active.is_empty() {
+            continue;
+        }
+        let merged = merge_y_intervals(&active);
+        if let Some(prev) = slabs.last_mut()
+            && prev.x1 == x0
+            && prev.y_intervals == merged
+        {
+            prev.x1 = x1;
+            continue;
+        }
+        slabs.push(Slab {
+            x0,
+            x1,
+            y_intervals: merged,
+        });
+    }
+
+    Region { slabs }
+}
+
+fn merge_y_intervals(active: &[YInterval]) -> Vec<YInterval> {
+    let mut sorted = active.to_vec();
+    sorted.sort_unstable();
+    let mut merged: Vec<YInterval> = Vec::with_capacity(sorted.len());
+    for iv in sorted {
+        if let Some(last) = merged.last_mut()
+            && iv.y0 <= last.y1
+        {
+            last.y1 = last.y1.max(iv.y1);
+            continue;
+        }
+        merged.push(iv);
+    }
+    merged
+}

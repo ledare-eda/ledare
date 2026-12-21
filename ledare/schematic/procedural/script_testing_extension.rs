@@ -34,6 +34,7 @@ mod _script_testing {
         Bound<'py, PyBytes>,
         Bound<'py, PyBytes>,
         Vec<(String, String)>,
+        Bound<'py, PyBytes>,
     );
 
     /// Evaluates the `.schi.star` script `text` (named `script`, ending in
@@ -134,6 +135,7 @@ mod _script_testing {
             PyBytes::new(py, &finished.package.encode_to_vec()),
             PyBytes::new(py, &written_sources.encode_to_vec()),
             instances,
+            PyBytes::new(py, &finished.bindings.encode_to_vec()),
         ))
     }
 }

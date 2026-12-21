@@ -410,3 +410,211 @@ fn a_descriptor_sets_files_are_added_as_get_messages_added_them() {
         started.elapsed()
     );
 }
+
+#[test]
+fn child_binding_supports_legacy_two_part_and_checked_four_part_entries() {
+    use buffa::{Message, MessageField};
+    use cell_rust_proto::ledare::{Rect as RectMsg, cell};
+    use cell_tree::Tree;
+    use physical_interface_rust_proto::ledare::{InterfaceIdentity, PhysicalInterface};
+
+    let at = directory("child_binding_modes");
+    let lib_bytes = Library {
+        cells: vec![Cell {
+            name: "inv".to_string(),
+            body: Some(cell::Body::Geometry(Box::default())),
+            ..Default::default()
+        }],
+        top: "inv".to_string(),
+        pdk: "sky130A".to_string(),
+        ..Default::default()
+    }
+    .encode_to_vec();
+    let lib_path = at.join("inv.binpb");
+    std::fs::write(&lib_path, &lib_bytes).expect("written");
+
+    let child_arg = OsString::from(format!("//pkg:inv|{}", lib_path.display()));
+
+    // Legacy binding (`legacy|field|target_label`) attaches field & target without interface,
+    // including diagnostic target labels containing `|`.
+    let legacy_binding = OsString::from("legacy|drawn|//pkg:inv|with|pipes");
+    let mut legacy = children_of_with_bindings(std::slice::from_ref(&child_arg), &[legacy_binding])
+        .expect("legacy binding");
+    assert!(legacy.has_field_bindings());
+    assert_eq!(
+        legacy.of_field("X1", "drawn", "inv", "sky130A"),
+        Ok(0),
+        "field lookup must succeed"
+    );
+    assert!(legacy.of_field("X1", "other", "inv", "sky130A").is_err());
+
+    // 4-part checked binding (`field|target_label|interface|expected_identity`).
+    let tree = Tree::read(lib_bytes).expect("tree");
+    let fp = physical_interface::top_cell_fingerprint(&tree).expect("fingerprint");
+    let iface = PhysicalInterface {
+        format_version: physical_interface::FORMAT_VERSION,
+        semantics_version: physical_interface::SEMANTICS_VERSION,
+        identity: MessageField::some(InterfaceIdentity {
+            target_label: "//pkg:inv".to_string(),
+            top_cell: "inv".to_string(),
+            pdk: "sky130A".to_string(),
+            pdk_rules_digest: "pdk-rules".to_string(),
+            cell_fingerprint: fp,
+            declarations_digest: "decl".to_string(),
+            unchecked: false,
+            ..Default::default()
+        }),
+        outline: MessageField::some(RectMsg {
+            x0: 0,
+            y0: 0,
+            x1: 10,
+            y1: 10,
+            ..Default::default()
+        }),
+        ports: vec![physical_interface_rust_proto::ledare::InterfacePort {
+            name: "a".to_string(),
+            can_leave_open: false,
+            single_unnamed_site: true,
+            sites: vec![physical_interface_rust_proto::ledare::Site {
+                key: String::new(),
+                layer: "m1".to_string(),
+                region: MessageField::some(
+                    physical_interface_rust_proto::ledare::CanonicalRegion {
+                        slabs: vec![physical_interface_rust_proto::ledare::RegionSlab {
+                            x0: 0,
+                            x1: 10,
+                            y_intervals: vec![physical_interface_rust_proto::ledare::YInterval {
+                                y0: 0,
+                                y1: 10,
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                ),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let expected = physical_interface::expected_identity_of(&iface).expect("expected identity");
+    let iface_path = at.join("inv_iface.binpb");
+    let expected_path = at.join("inv_expected.binpb");
+    std::fs::write(&iface_path, iface.encode_to_vec()).expect("iface");
+    std::fs::write(&expected_path, expected.encode_to_vec()).expect("expected");
+
+    let checked_binding = OsString::from(format!(
+        "checked|drawn|{}|{}|//pkg:inv",
+        iface_path.display(),
+        expected_path.display()
+    ));
+    let mut checked =
+        children_of_with_bindings(std::slice::from_ref(&child_arg), &[checked_binding])
+            .expect("checked binding");
+    assert_eq!(checked.of_field("X1", "drawn", "inv", "sky130A"), Ok(0));
+    assert_eq!(checked.of_module("X1", "inv", "sky130A"), Ok(0));
+
+    // Empty-field checked binding (`checked||interface|expected_identity|target_label`) parses
+    // cleanly, keeps `has_field_bindings() == false`, and validates checked pair +
+    // pdk_rules_digest via unqualified `of_module`.
+    let empty_field_binding = OsString::from(format!(
+        "checked||{}|{}|//pkg:inv",
+        iface_path.display(),
+        expected_path.display()
+    ));
+    let mut unqual_checked =
+        children_of_with_bindings(std::slice::from_ref(&child_arg), &[empty_field_binding])
+            .expect("empty-field 4-part binding");
+    assert!(!unqual_checked.has_field_bindings());
+    unqual_checked.set_pdk_rules_digest("pdk-rules".to_string());
+    assert_eq!(unqual_checked.of_module("X1", "inv", "sky130A"), Ok(0));
+    unqual_checked.set_pdk_rules_digest("different-pdk-rules".to_string());
+    let err = unqual_checked
+        .of_module("X1", "inv", "sky130A")
+        .expect_err("empty-field 4-part binding must reject stale pdk_rules_digest");
+    assert!(err.contains("pdk_rules_digest"), "{err}");
+
+    // Configuring an active PDK descriptor digest enforces pdk_rules_digest matching
+    // on both of_field and unqualified of_module.
+    checked.set_pdk_rules_digest("pdk-rules".to_string());
+    assert_eq!(checked.of_field("X1", "drawn", "inv", "sky130A"), Ok(0));
+    checked.set_pdk_rules_digest("different-pdk-rules".to_string());
+    let err = checked
+        .of_field("X1", "drawn", "inv", "sky130A")
+        .expect_err("stale pdk_rules_digest must be refused by of_field");
+    assert!(err.contains("pdk_rules_digest"), "{err}");
+    let err = checked
+        .of_module("X1", "inv", "sky130A")
+        .expect_err("stale pdk_rules_digest must be refused by unqualified of_module");
+    assert!(err.contains("pdk_rules_digest"), "{err}");
+
+    // Mutating `can_leave_open` while retaining the original expectation is rejected
+    // by BOTH of_field and unqualified of_module (including empty-field 4-part bindings).
+    let mut mutated_iface = iface;
+    mutated_iface.ports[0].can_leave_open = true;
+    let mutated_iface_path = at.join("inv_mutated_iface.binpb");
+    std::fs::write(&mutated_iface_path, mutated_iface.encode_to_vec()).expect("mutated");
+    let mutated_binding = OsString::from(format!(
+        "checked|drawn|{}|{}|//pkg:inv",
+        mutated_iface_path.display(),
+        expected_path.display()
+    ));
+    let mut mutated =
+        children_of_with_bindings(std::slice::from_ref(&child_arg), &[mutated_binding])
+            .expect("binding decoded");
+    let err = mutated
+        .of_field("X1", "drawn", "inv", "sky130A")
+        .expect_err("of_field must reject mutated checked interface");
+    assert!(err.contains("interface_digest"), "{err}");
+    let err = mutated
+        .of_module("X1", "inv", "sky130A")
+        .expect_err("unqualified of_module must reject mutated checked interface");
+    assert!(err.contains("interface_digest"), "{err}");
+
+    let mutated_empty_field = OsString::from(format!(
+        "checked||{}|{}|//pkg:inv",
+        mutated_iface_path.display(),
+        expected_path.display()
+    ));
+    let mut mutated_unqual =
+        children_of_with_bindings(std::slice::from_ref(&child_arg), &[mutated_empty_field])
+            .expect("empty-field mutated binding decoded");
+    assert!(!mutated_unqual.has_field_bindings());
+    let err = mutated_unqual
+        .of_module("X1", "inv", "sky130A")
+        .expect_err("empty-field checked binding must reject mutated checked interface");
+    assert!(err.contains("interface_digest"), "{err}");
+
+    // Count mismatch between --child-cells and --child-binding is refused.
+    assert!(
+        children_of_with_bindings(
+            std::slice::from_ref(&child_arg),
+            &[
+                OsString::from("legacy|a|//x"),
+                OsString::from("legacy|b|//y")
+            ]
+        )
+        .is_err()
+    );
+    // Missing kind tag or empty target_label is refused.
+    assert!(
+        children_of_with_bindings(
+            std::slice::from_ref(&child_arg),
+            &[OsString::from("drawn|//pkg:inv")]
+        )
+        .is_err()
+    );
+    assert!(
+        children_of_with_bindings(
+            &[child_arg],
+            &[OsString::from(format!(
+                "checked||{}|{}|",
+                iface_path.display(),
+                expected_path.display()
+            ))]
+        )
+        .is_err()
+    );
+}

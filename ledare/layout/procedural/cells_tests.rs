@@ -652,3 +652,266 @@ fn contact_set_filter_is_refused_on_a_row_of_subcells() {
         "{shown}"
     );
 }
+
+#[test]
+fn schematic_bindings_resolve_identical_geometry_by_field_and_reject_wrong_field() {
+    use buffa::{Message, MessageField};
+    use cell_rust_proto::ledare::{Library, Rect};
+    use cell_tree::Tree;
+    use child_cells::{Child, ChildBinding, Children};
+    use declarations_rust_proto::ledare::procedural::{InstanceBinding, SchematicBindings};
+    use physical_interface_rust_proto::ledare::{
+        CanonicalRegion, InterfaceIdentity, InterfacePort, PhysicalInterface, RegionSlab, Site,
+        YInterval,
+    };
+
+    let text = program(DAC);
+    let base = dac_inputs(&text);
+    let libs: Vec<Library> = base.cells().to_vec();
+    let latch_lib = libs
+        .iter()
+        .find(|l| l.top == "latch")
+        .expect("latch")
+        .clone();
+    let half_lib = libs.iter().find(|l| l.top == "half").expect("half").clone();
+
+    let pdk_digest = physical_interface::sha256_hex(&base.tech().pdk().encode_to_vec());
+    let checked_child = |field: &str,
+                         target: &str,
+                         lib: &Library,
+                         can_leave_open: bool,
+                         rules_digest: &str|
+     -> Child {
+        let bytes = lib.encode_to_vec();
+        let tree = Tree::read(bytes.clone()).expect("tree");
+        let fp = physical_interface::top_cell_fingerprint(&tree).expect("fp");
+        let iface = PhysicalInterface {
+            format_version: physical_interface::FORMAT_VERSION,
+            semantics_version: physical_interface::SEMANTICS_VERSION,
+            identity: MessageField::some(InterfaceIdentity {
+                target_label: target.to_string(),
+                top_cell: lib.top.clone(),
+                pdk: lib.pdk.clone(),
+                pdk_rules_digest: rules_digest.to_string(),
+                cell_fingerprint: fp,
+                declarations_digest: format!("decl-{field}"),
+                unchecked: false,
+                ..Default::default()
+            }),
+            outline: MessageField::some(Rect {
+                x0: 0,
+                y0: 0,
+                x1: 100,
+                y1: 100,
+                ..Default::default()
+            }),
+            ports: vec![InterfacePort {
+                name: "vss".to_string(),
+                can_leave_open,
+                sites: vec![Site {
+                    key: "vss:0".to_string(),
+                    layer: "m1".to_string(),
+                    region: MessageField::some(CanonicalRegion {
+                        slabs: vec![RegionSlab {
+                            x0: 0,
+                            x1: 100,
+                            y_intervals: vec![YInterval {
+                                y0: 0,
+                                y1: 100,
+                                ..Default::default()
+                            }],
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let expected = physical_interface::expected_identity_of(&iface).expect("expected");
+        Child::with_binding(
+            lib.clone(),
+            bytes,
+            format!("{target}'s layout"),
+            ChildBinding {
+                field: field.to_string(),
+                target_label: target.to_string(),
+                interface: Some(iface),
+                expected: Some(expected),
+            },
+        )
+    };
+
+    // Two identical-geometry `half` bindings with different policies (`half_primary` vs `half_alt`),
+    // plus `latch` bound on `comparator`.
+    let make_children = || {
+        Children::new([
+            checked_child("comparator", "//pkg:latch", &latch_lib, false, &pdk_digest),
+            checked_child(
+                "half_primary",
+                "//pkg:half_a",
+                &half_lib,
+                false,
+                &pdk_digest,
+            ),
+            checked_child("half_alt", "//pkg:half_b", &half_lib, true, &pdk_digest),
+        ])
+    };
+    let ok_bindings = SchematicBindings {
+        module: "dac".to_string(),
+        instances: vec![
+            InstanceBinding {
+                name: "XC".to_string(),
+                child_field: "comparator".to_string(),
+                ..Default::default()
+            },
+            InstanceBinding {
+                name: "XP".to_string(),
+                child_field: "half_primary".to_string(),
+                ..Default::default()
+            },
+            InstanceBinding {
+                name: "XN".to_string(),
+                child_field: "half_primary".to_string(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let ok_inputs = dac_inputs(&text)
+        .with_bindings(ok_bindings.clone())
+        .with_children(make_children());
+    run(&ok_inputs).expect("explicit child fields resolve identical geometry unambiguously");
+
+    // Stale pdk_rules_digest (published under a modified PDK descriptor) is rejected.
+    let mut modified_pdk = base.tech().pdk().clone();
+    modified_pdk.grid_nm += 5;
+    let stale_pdk_digest = physical_interface::sha256_hex(&modified_pdk.encode_to_vec());
+    assert_ne!(stale_pdk_digest, pdk_digest);
+    let stale_inputs = dac_inputs(&text)
+        .with_bindings(ok_bindings)
+        .with_children(Children::new([
+            checked_child(
+                "comparator",
+                "//pkg:latch",
+                &latch_lib,
+                false,
+                &stale_pdk_digest,
+            ),
+            checked_child(
+                "half_primary",
+                "//pkg:half_a",
+                &half_lib,
+                false,
+                &pdk_digest,
+            ),
+        ]));
+    let Err(diags) = run(&stale_inputs) else {
+        panic!("stale pdk_rules_digest must fail in procedural host");
+    };
+    let rendered: String = diags
+        .iter()
+        .map(|d| d.render(crate::testing::NAME, &text))
+        .collect();
+    assert!(rendered.contains("pdk_rules_digest"), "{rendered}");
+
+    // Wrong field name fails loudly instead of falling back to unqualified of_module.
+    let wrong_bindings = SchematicBindings {
+        module: "dac".to_string(),
+        instances: vec![
+            InstanceBinding {
+                name: "XC".to_string(),
+                child_field: "wrong_comparator".to_string(),
+                ..Default::default()
+            },
+            InstanceBinding {
+                name: "XP".to_string(),
+                child_field: "half_primary".to_string(),
+                ..Default::default()
+            },
+            InstanceBinding {
+                name: "XN".to_string(),
+                child_field: "half_primary".to_string(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let wrong_inputs = dac_inputs(&text)
+        .with_bindings(wrong_bindings)
+        .with_children(make_children());
+    let Err(diags) = run(&wrong_inputs) else {
+        panic!("wrong child_field must fail loudly in procedural host");
+    };
+    let rendered: String = diags
+        .iter()
+        .map(|d| d.render(crate::testing::NAME, &text))
+        .collect();
+    assert!(rendered.contains("wrong_comparator"), "{rendered}");
+
+    // Supplying SchematicBindings with unqualified `--cells` (no field map, `!has_field_bindings()`)
+    // resolves the two distinct unambiguous DAC modules (`latch` and `half`) cleanly.
+    let unqual_with_bindings = dac_inputs(&text).with_bindings(SchematicBindings {
+        module: "dac".to_string(),
+        instances: vec![
+            InstanceBinding {
+                name: "XC".to_string(),
+                child_field: "comparator".to_string(),
+                ..Default::default()
+            },
+            InstanceBinding {
+                name: "XP".to_string(),
+                child_field: "half_primary".to_string(),
+                ..Default::default()
+            },
+            InstanceBinding {
+                name: "XN".to_string(),
+                child_field: "half_primary".to_string(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    });
+    run(&unqual_with_bindings)
+        .expect("SchematicBindings with unqualified unambiguous cells must succeed");
+
+    // Empty-field checked bindings (`field == ""`) validate cleanly when valid and reject
+    // tampered or stale interfaces even without SchematicBindings.
+    let empty_field_ok = dac_inputs(&text).with_children(Children::new([
+        checked_child("", "//pkg:latch", &latch_lib, false, &pdk_digest),
+        checked_child("", "//pkg:half_a", &half_lib, false, &pdk_digest),
+    ]));
+    run(&empty_field_ok).expect("empty-field checked bindings succeed when valid");
+
+    let empty_field_stale = dac_inputs(&text).with_children(Children::new([
+        checked_child("", "//pkg:latch", &latch_lib, false, &stale_pdk_digest),
+        checked_child("", "//pkg:half_a", &half_lib, false, &pdk_digest),
+    ]));
+    let Err(diags) = run(&empty_field_stale) else {
+        panic!("empty-field checked binding with stale pdk_rules_digest must fail");
+    };
+    let rendered: String = diags
+        .iter()
+        .map(|d| d.render(crate::testing::NAME, &text))
+        .collect();
+    assert!(rendered.contains("pdk_rules_digest"), "{rendered}");
+
+    // A preconfigured stale PDK digest on Children must be overridden by the
+    // host's active PDK descriptor digest so stale child interfaces cannot pass.
+    let mut preconfigured_stale = Children::new([
+        checked_child("", "//pkg:latch", &latch_lib, false, &stale_pdk_digest),
+        checked_child("", "//pkg:half_a", &half_lib, false, &stale_pdk_digest),
+    ]);
+    preconfigured_stale.set_pdk_rules_digest(stale_pdk_digest);
+    let overridden = dac_inputs(&text).with_children(preconfigured_stale);
+    let Err(diags) = run(&overridden) else {
+        panic!("preconfigured stale pdk_rules_digest on Children must not bypass host PDK digest");
+    };
+    let rendered: String = diags
+        .iter()
+        .map(|d| d.render(crate::testing::NAME, &text))
+        .collect();
+    assert!(rendered.contains("pdk_rules_digest"), "{rendered}");
+}

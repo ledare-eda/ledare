@@ -368,14 +368,15 @@ fn the_cells_carried_are_each_top_once_in_the_order_found() {
             ("X3", "double", &[]),
         ],
     );
-    let children = Children::new([
+    let mut children = Children::new([
         child(library("unit", &["unit"])),
         child(library("double", &["double", "unit"])),
     ]);
     let found = carried(
         &rows_of_cells(&[&["X3", "X1"], &["X2"]]),
         &top,
-        &children,
+        None,
+        &mut children,
         &[],
         "sky130A",
     )
@@ -384,13 +385,18 @@ fn the_cells_carried_are_each_top_once_in_the_order_found() {
     assert_eq!(tops, ["double", "unit"]);
     assert!(found.modules);
     // No row of cells: nothing carried.
-    let none = carried_of_none(&top, &children);
+    let none = carried_of_none(&top, &mut children);
     assert!(none.cells.is_empty() && !none.modules && none.subcells.is_empty());
     // A module whose cells aren't given: refused after the row's source.
-    let lone = Children::new([child(library("double", &["double", "unit"]))]);
-    let Err(Failed::Refused(words)) =
-        carried(&rows_of_cells(&[&["X1"]]), &top, &lone, &[], "sky130A")
-    else {
+    let mut lone = Children::new([child(library("double", &["double", "unit"]))]);
+    let Err(Failed::Refused(words)) = carried(
+        &rows_of_cells(&[&["X1"]]),
+        &top,
+        None,
+        &mut lone,
+        &[],
+        "sky130A",
+    ) else {
         panic!("X1's cells aren't given");
     };
     assert!(
@@ -402,9 +408,304 @@ fn the_cells_carried_are_each_top_once_in_the_order_found() {
     );
 }
 
-fn carried_of_none(top: &Module, children: &Children) -> Carried {
-    carried(&Declarations::default(), top, children, &[], "sky130A")
-        .unwrap_or_else(|_| panic!("carried"))
+fn carried_of_none(top: &Module, children: &mut Children) -> Carried {
+    carried(
+        &Declarations::default(),
+        top,
+        None,
+        children,
+        &[],
+        "sky130A",
+    )
+    .unwrap_or_else(|_| panic!("carried"))
+}
+
+fn checked_child_for_policy(
+    field: &str,
+    target_label: &str,
+    lib: &Library,
+    port_name: &str,
+    can_leave_open: bool,
+) -> child_cells::Child {
+    use physical_interface_rust_proto::ledare::{
+        CanonicalRegion, InterfaceIdentity, InterfacePort, PhysicalInterface, RegionSlab, Site,
+        YInterval,
+    };
+    let bytes = lib.encode_to_vec();
+    let tree = Tree::read(bytes.clone()).expect("tree");
+    let fp = physical_interface::top_cell_fingerprint(&tree).expect("fingerprint");
+    let iface = PhysicalInterface {
+        format_version: physical_interface::FORMAT_VERSION,
+        semantics_version: physical_interface::SEMANTICS_VERSION,
+        identity: MessageField::some(InterfaceIdentity {
+            target_label: target_label.to_string(),
+            top_cell: lib.top.clone(),
+            pdk: lib.pdk.clone(),
+            pdk_rules_digest: "pdk-digest".to_string(),
+            cell_fingerprint: fp,
+            declarations_digest: format!("decl-{field}"),
+            unchecked: false,
+            ..Default::default()
+        }),
+        outline: MessageField::some(RectMessage {
+            x0: 0,
+            y0: 0,
+            x1: 10,
+            y1: 10,
+            ..Default::default()
+        }),
+        ports: vec![InterfacePort {
+            name: port_name.to_string(),
+            can_leave_open,
+            sites: vec![Site {
+                key: format!("{port_name}:0"),
+                layer: "m1".to_string(),
+                region: MessageField::some(CanonicalRegion {
+                    slabs: vec![RegionSlab {
+                        x0: 0,
+                        x1: 10,
+                        y_intervals: vec![YInterval {
+                            y0: 0,
+                            y1: 10,
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let expected = physical_interface::expected_identity_of(&iface).expect("expected identity");
+    child_cells::Child::with_binding(
+        lib.clone(),
+        bytes,
+        format!("{target_label}'s layout"),
+        child_cells::ChildBinding {
+            field: field.to_string(),
+            target_label: target_label.to_string(),
+            interface: Some(iface),
+            expected: Some(expected),
+        },
+    )
+}
+
+#[test]
+fn schematic_bindings_resolve_identical_geometry_by_explicit_field_and_reject_wrong_field() {
+    use declarations_rust_proto::ledare::procedural::{InstanceBinding, SchematicBindings};
+
+    let top = module("top", &[("X1", "unit", &[])]);
+    let unit_lib = library("unit", &["unit"]);
+    // Two child bindings with identical geometry (`unit`) but distinct policies
+    // on fields `primary` and `alternate`.
+    let primary = checked_child_for_policy("primary", "//pkg:unit_a", &unit_lib, "a", false);
+    let alternate = checked_child_for_policy("alternate", "//pkg:unit_b", &unit_lib, "a", true);
+    let mut children = Children::new([primary, alternate]);
+
+    // Unqualified lookup without bindings refuses the ambiguous interface pair.
+    let Err(Failed::Refused(ambiguous)) = carried(
+        &rows_of_cells(&[&["X1"]]),
+        &top,
+        None,
+        &mut children,
+        &[],
+        "sky130A",
+    ) else {
+        panic!("expected ambiguous interface pair without bindings to fail");
+    };
+    assert!(ambiguous.contains("unit"), "{ambiguous}");
+
+    // With SchematicBindings naming `X1 -> primary`, placement resolves unambiguously.
+    let bindings = SchematicBindings {
+        module: "top".to_string(),
+        instances: vec![InstanceBinding {
+            name: "X1".to_string(),
+            child_field: "primary".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let found = carried(
+        &rows_of_cells(&[&["X1"]]),
+        &top,
+        Some(&bindings),
+        &mut children,
+        &[],
+        "sky130A",
+    )
+    .expect("explicit field resolves unambiguously");
+    assert_eq!(found.cells.len(), 1);
+    assert_eq!(found.cells[0].top, "unit");
+
+    // Supplying a wrong field name fails loudly instead of falling back to of_module.
+    let wrong_bindings = SchematicBindings {
+        module: "top".to_string(),
+        instances: vec![InstanceBinding {
+            name: "X1".to_string(),
+            child_field: "wrong_field".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut single = Children::new([checked_child_for_policy(
+        "primary",
+        "//pkg:unit_a",
+        &unit_lib,
+        "a",
+        false,
+    )]);
+    let Err(Failed::Refused(err)) = carried(
+        &rows_of_cells(&[&["X1"]]),
+        &top,
+        Some(&wrong_bindings),
+        &mut single,
+        &[],
+        "sky130A",
+    ) else {
+        panic!("wrong child_field must fail loudly");
+    };
+    assert!(err.contains("wrong_field"), "{err}");
+
+    // Omitting `X1` from SchematicBindings.instances fails loudly.
+    let missing_bindings = SchematicBindings {
+        module: "top".to_string(),
+        instances: vec![],
+        ..Default::default()
+    };
+    let Err(Failed::Refused(missing)) = carried(
+        &rows_of_cells(&[&["X1"]]),
+        &top,
+        Some(&missing_bindings),
+        &mut single,
+        &[],
+        "sky130A",
+    ) else {
+        panic!("missing instance in SchematicBindings must fail loudly");
+    };
+    assert!(missing.contains("X1"), "{missing}");
+
+    // Stale pdk_rules_digest is refused when active PDK descriptor digest is set on Children.
+    single.set_pdk_rules_digest("other-pdk-digest".to_string());
+    let Err(Failed::Refused(stale)) = carried(
+        &rows_of_cells(&[&["X1"]]),
+        &top,
+        Some(&bindings),
+        &mut single,
+        &[],
+        "sky130A",
+    ) else {
+        panic!("stale pdk_rules_digest must be refused");
+    };
+    assert!(stale.contains("pdk_rules_digest"), "{stale}");
+
+    // Even when SchematicBindings is omitted (unqualified of_module), a checked child whose
+    // `can_leave_open` was mutated while retaining the original expectation is refused.
+    let base_child = checked_child_for_policy("primary", "//pkg:unit_a", &unit_lib, "a", false);
+    let mut binding = base_child.binding().unwrap().clone();
+    binding.interface.as_mut().unwrap().ports[0].can_leave_open = true;
+    let mutated_child = child_cells::Child::with_binding(
+        unit_lib.clone(),
+        unit_lib.encode_to_vec(),
+        "//pkg:unit_a's layout".to_string(),
+        binding,
+    );
+    let mut unqual_children = Children::new([mutated_child]);
+    let Err(Failed::Refused(unqual_err)) = carried(
+        &rows_of_cells(&[&["X1"]]),
+        &top,
+        None,
+        &mut unqual_children,
+        &[],
+        "sky130A",
+    ) else {
+        panic!("unqualified lookup must reject mutated checked interface");
+    };
+    assert!(unqual_err.contains("interface_digest"), "{unqual_err}");
+
+    // When SchematicBindings names child fields for a parent with two distinct unambiguous
+    // modules, but Children carries only unqualified libraries (`!has_field_bindings()`),
+    // both `carried` (resolve_child_instance) and `resolve_child_instance_readonly` succeed.
+    let two_top = module("top", &[("X1", "unit_a", &[]), ("X2", "unit_b", &[])]);
+    let lib_a = library("unit_a", &["unit_a"]);
+    let lib_b = library("unit_b", &["unit_b"]);
+    let mut unqual_two = Children::new([
+        child_cells::Child::new(
+            lib_a.clone(),
+            lib_a.encode_to_vec(),
+            "//pkg:a's layout".to_string(),
+        ),
+        child_cells::Child::new(
+            lib_b.clone(),
+            lib_b.encode_to_vec(),
+            "//pkg:b's layout".to_string(),
+        ),
+    ]);
+    assert!(!unqual_two.has_field_bindings());
+    let two_bindings = SchematicBindings {
+        module: "top".to_string(),
+        instances: vec![
+            InstanceBinding {
+                name: "X1".to_string(),
+                child_field: "first".to_string(),
+                ..Default::default()
+            },
+            InstanceBinding {
+                name: "X2".to_string(),
+                child_field: "second".to_string(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let carried_two = carried(
+        &rows_of_cells(&[&["X1", "X2"]]),
+        &two_top,
+        Some(&two_bindings),
+        &mut unqual_two,
+        &[],
+        "sky130A",
+    )
+    .expect("SchematicBindings with unqualified unambiguous children must succeed");
+    assert_eq!(carried_two.cells.len(), 2);
+    assert_eq!(
+        resolve_child_instance_readonly(
+            "X1",
+            "unit_a",
+            "sky130A",
+            Some(&two_bindings),
+            &unqual_two
+        ),
+        Ok(0)
+    );
+    assert_eq!(
+        resolve_child_instance_readonly(
+            "X2",
+            "unit_b",
+            "sky130A",
+            Some(&two_bindings),
+            &unqual_two
+        ),
+        Ok(1)
+    );
+
+    // Empty-field checked child binding (`field == ""`) keeps `has_field_bindings() == false`
+    // and still runs full checked-interface validation on unqualified lookup.
+    let empty_field_valid = checked_child_for_policy("", "//pkg:unit_a", &unit_lib, "a", false);
+    let mut empty_field_children = Children::new([empty_field_valid]);
+    assert!(!empty_field_children.has_field_bindings());
+    let found_empty = carried(
+        &rows_of_cells(&[&["X1"]]),
+        &top,
+        Some(&bindings),
+        &mut empty_field_children,
+        &[],
+        "sky130A",
+    )
+    .expect("empty-field checked binding resolves via validated of_module");
+    assert_eq!(found_empty.cells.len(), 1);
 }
 
 /// A chain of `levels` cells within cells: C<levels> at the top, placing

@@ -1,0 +1,54 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/layout/physical_interface.proto
+# proto-message: ledare.PhysicalInterface
+
+# Deliberately invalid authored physical interface declaration (degenerate
+# zero-width slab on `d`) used to verify that `LedarePhysicalInterfaceEmit`
+# still writes inspectable candidate + report outputs (`checked = true`,
+# `passed = false`) while `LedarePhysicalInterfaceValidate` refuses publication.
+format_version: 1
+semantics_version: 1
+ports {
+  name: "d"
+  single_unnamed_site: true
+  sites {
+    layer: "m3"
+    region {
+      slabs {
+        x0: 400
+        x1: 400
+        y_intervals { y0: 565 y1: 1770 }
+      }
+    }
+  }
+}
+ports {
+  name: "g"
+  single_unnamed_site: true
+  sites {
+    layer: "m3"
+    region {
+      slabs {
+        x0: -135
+        x1: 145
+        y_intervals { y0: -1045 y1: -455 }
+      }
+    }
+  }
+}
+ports {
+  name: "s"
+  single_unnamed_site: true
+  sites {
+    layer: "m3"
+    region {
+      slabs {
+        x0: 1080
+        x1: 1360
+        y_intervals { y0: -1045 y1: 1770 }
+      }
+    }
+  }
+}

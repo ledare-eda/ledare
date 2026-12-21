@@ -10,10 +10,11 @@
 //! and the cell as placed (`_RowCell`), its shapes at every depth named as
 //! `_flat` names the layout's nets, and its box.
 
-use cell_rust_proto::ledare::{Pin, Placement as PlacementMessage, Shape, cell};
+use cell_rust_proto::ledare::{Library, Pin, Placement as PlacementMessage, Shape, cell};
 use cell_tree::{Refusal, Tree};
 use child_cells::Children;
 use circuit_rust_proto::ledare::{Instance, Module, Package, intent, module};
+use declarations_rust_proto::ledare::procedural::SchematicBindings;
 use geometry::{Rect, Transform};
 use placement_rust_proto::ledare::rows::{Declarations, Placed, Subcell};
 use rows::declarations::{instances_repr, located};
@@ -94,18 +95,87 @@ fn stands_alone(part: &part_rust_proto::ledare::stick::Part, module: &Module) ->
     })
 }
 
+/// Resolves one placed child instance against `children`, using `bindings`
+/// (`SchematicBindings.instances -> child_field -> Children::of_field`)
+/// whenever `bindings` is present and `children` carries explicit child-field
+/// bindings; otherwise validates via `Children::of_module`.
+pub fn resolve_child_instance(
+    instance: &str,
+    module: &str,
+    pdk: &str,
+    bindings: Option<&SchematicBindings>,
+    children: &mut Children,
+) -> Result<usize, String> {
+    if let Some(bindings) = bindings {
+        let Some(ib) = bindings.instances.iter().find(|ib| ib.name == instance) else {
+            return Err(format!(
+                "{instance} ({module}): schematic bindings do not declare an instance entry for \
+                 `{instance}`"
+            ));
+        };
+        if children.has_field_bindings() && !ib.child_field.is_empty() {
+            return children.of_field(instance, &ib.child_field, module, pdk);
+        }
+    }
+    children.of_module(instance, module, pdk)
+}
+
+/// Read-only lookup of one placed child instance against `children`, using
+/// `bindings` (`SchematicBindings.instances -> child_field -> binding_of_field`)
+/// whenever `bindings` is present and `children` carries explicit child-field
+/// bindings; otherwise uses `Children::binding_of_module`.
+pub fn resolve_child_instance_readonly(
+    instance: &str,
+    module: &str,
+    pdk: &str,
+    bindings: Option<&SchematicBindings>,
+    children: &Children,
+) -> Result<usize, String> {
+    if let Some(bindings) = bindings {
+        let Some(ib) = bindings.instances.iter().find(|ib| ib.name == instance) else {
+            return Err(format!(
+                "{instance} ({module}): schematic bindings do not declare an instance entry for \
+                 `{instance}`"
+            ));
+        };
+        if children.has_field_bindings() && !ib.child_field.is_empty() {
+            let at = children.binding_of_field(instance, &ib.child_field)?;
+            let child = children.child(at);
+            if child.pdk() != pdk {
+                return Err(format!(
+                    "{instance} ({module}): the cells given of it, from {}, are drawn on {}, not \
+                     on {pdk}",
+                    child.label(),
+                    child.pdk()
+                ));
+            }
+            if child.top() != module {
+                return Err(format!(
+                    "{instance}: the cells given from {} are of {}, not of {module}",
+                    child.label(),
+                    child.top()
+                ));
+            }
+            return Ok(at);
+        }
+    }
+    children.binding_of_module(instance, module, pdk)
+}
+
 /// What the placement's request carries of the rows of cells that
 /// `declarations` declare, the layout's module `module`'s, named `name`, as
 /// `_row_children` found it: refused where a subcell that stands alone
 /// stands among other cells, or where an instance's cells aren't given as
-/// `Children::of_module` takes them, each after the row's source, in its
-/// words; the Libraries of the cells of each instance that the rows place,
-/// each top's once, in the order found; and, where any row of cells is,
-/// the modules below the circuit's top and every subcell given.
+/// `Children::of_field` (when `bindings` is present) or `Children::of_module`
+/// takes them, each after the row's source, in its words; the Libraries of the
+/// cells of each instance that the rows place, each top's once, in the order
+/// found; and, where any row of cells is, the modules below the circuit's top
+/// and every subcell given.
 pub fn carried(
     declarations: &Declarations,
     module: &Module,
-    children: &Children,
+    bindings: Option<&SchematicBindings>,
+    children: &mut Children,
     subcells: &[Subcell],
     pdk: &str,
 ) -> Result<Carried, Failed> {
@@ -148,15 +218,16 @@ pub fn carried(
             let Some(&of) = modules.get(instance.as_str()) else {
                 continue;
             };
-            let at = children.of_module(instance, of, pdk).map_err(|error| {
-                Failed::Refused(format!(
-                    "{name}: {}",
-                    located(
-                        &cells.source,
-                        &format!("{}: {error}", instances_repr(&cells))
-                    )
-                ))
-            })?;
+            let at =
+                resolve_child_instance(instance, of, pdk, bindings, children).map_err(|error| {
+                    Failed::Refused(format!(
+                        "{name}: {}",
+                        located(
+                            &cells.source,
+                            &format!("{}: {error}", instances_repr(&cells))
+                        )
+                    ))
+                })?;
             match found.iter_mut().find(|(n, _)| n == instance) {
                 Some(entry) => entry.1 = at,
                 None => found.push((instance.clone(), at)),
@@ -166,20 +237,30 @@ pub fn carried(
     if !placed {
         return Ok(Carried::default());
     }
-    let mut tops: Vec<&str> = Vec::new();
+    let mut tops: Vec<(&str, &str, &Library)> = Vec::new();
     let mut cells = Vec::new();
-    for (_, at) in &found {
+    for (instance, at) in &found {
         let child = children.child(*at);
-        if tops.contains(&child.top()) {
-            continue;
-        }
         let Some(library) = child.library() else {
             return Err(Failed::Unreadable(format!(
                 "{}: its cells were refused",
                 child.source()
             )));
         };
-        tops.push(child.top());
+        if let Some(&(_, prev_label, prev_lib)) = tops.iter().find(|(t, _, _)| *t == child.top()) {
+            if prev_lib != library {
+                return Err(Failed::Refused(format!(
+                    "{name}: {instance}: the cells given of its module, {}, differ, from \
+                     {prev_label} and from {}, and a layout holds one cell of a name: two \
+                     different cells are named {}",
+                    child.top(),
+                    child.label(),
+                    child.top()
+                )));
+            }
+            continue;
+        }
+        tops.push((child.top(), child.label(), library));
         cells.push(library.clone());
     }
     Ok(Carried {
@@ -217,6 +298,7 @@ pub fn placed_cells(
     placed: &Placed,
     package: &Package,
     module: &Module,
+    bindings: Option<&SchematicBindings>,
     children: &mut Children,
     subcells: &[Subcell],
     pdk: &str,
@@ -275,8 +357,7 @@ pub fn placed_cells(
                 }
                 None => {
                     let of = modules.get(at.name.as_str()).copied().unwrap_or_default();
-                    let child = children
-                        .of_module(&at.name, of, pdk)
+                    let child = resolve_child_instance(&at.name, of, pdk, bindings, children)
                         .map_err(Unplaced::Refused)?;
                     let block = blocks.get(of).copied().ok_or_else(|| {
                         Unplaced::Raised("KeyError", format!("no module named {of}"))

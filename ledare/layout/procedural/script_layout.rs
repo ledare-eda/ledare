@@ -82,9 +82,12 @@ use buffa::{Message, MessageField};
 use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::DynamicMessage;
 use cell_rust_proto::ledare::Library;
+use child_cells::{Child, ChildBinding, Children};
 use circuit_rust_proto::ledare::Package;
+use declarations_rust_proto::ledare::procedural::SchematicBindings;
 use part_rust_proto::ledare::stick::Part;
 use pdk_rust_proto::ledare::Pdk;
+use physical_interface_rust_proto::ledare::{ExpectedInterfaceIdentity, PhysicalInterface};
 use placement_rust_proto::ledare::rows::Subcell;
 use procedural_layout::{Diagnostic, Inputs, describe, plan, run};
 
@@ -117,6 +120,7 @@ const OPTIONAL: &[&str] = &[
     "--part",
     "--subcells",
     "--subcell-cells",
+    "--schematic-bindings",
 ];
 
 /// The flag given once for each child, in the order given.
@@ -125,6 +129,21 @@ const CELLS: &str = "--cells";
 /// The flag given once for each subcell that a subcell places.
 const CALLEE: &str = "--callee";
 
+/// The flag given once for each child's binding, either
+/// `legacy|<field>|<target_label>` (legacy child) or
+/// `checked|<field>|<interface.binpb>|<expected_identity.binpb>|<target_label>`
+/// (checked child), 1-to-1 with `--cells`. Keeping `target_label` last lets
+/// diagnostic labels contain `|` unambiguously.
+const CHILD_BINDING: &str = "--child-binding";
+
+/// One parsed `--child-binding` entry.
+struct ChildBindingFlag {
+    field: String,
+    target_label: String,
+    interface_path: Option<String>,
+    expected_identity_path: Option<String>,
+}
+
 /// Each flag's value, by its flag, every one of [`INPUTS`] once and each of
 /// [`OUTPUTS`] once but for a plan; the values of [`CELLS`], in the order
 /// given; and those of [`CALLEE`], each a part's path and its cells'.
@@ -132,6 +151,7 @@ struct Flags {
     given: BTreeMap<&'static str, String>,
     cells: Vec<String>,
     callees: Vec<(String, String)>,
+    child_bindings: Vec<ChildBindingFlag>,
     allow_unpinned_ports: bool,
 }
 
@@ -139,6 +159,7 @@ fn flags() -> Result<Flags, String> {
     let mut given = BTreeMap::new();
     let mut cells = Vec::new();
     let mut callees = Vec::new();
+    let mut child_bindings = Vec::new();
     let mut allow_unpinned_ports = false;
     for arg in std::env::args().skip(1) {
         if arg == "--allow-unpinned-ports" {
@@ -163,6 +184,41 @@ fn flags() -> Result<Flags, String> {
             };
             callees.push((part.to_string(), library.to_string()));
             continue;
+        }
+        if flag == CHILD_BINDING {
+            if let Some(rest) = value.strip_prefix("legacy|") {
+                let parts: Vec<&str> = rest.splitn(2, '|').collect();
+                if let [field, target] = parts.as_slice()
+                    && !target.is_empty()
+                {
+                    child_bindings.push(ChildBindingFlag {
+                        field: (*field).to_string(),
+                        target_label: (*target).to_string(),
+                        interface_path: None,
+                        expected_identity_path: None,
+                    });
+                    continue;
+                }
+            } else if let Some(rest) = value.strip_prefix("checked|") {
+                let parts: Vec<&str> = rest.splitn(4, '|').collect();
+                if let [field, iface, expected, target] = parts.as_slice()
+                    && !iface.is_empty()
+                    && !expected.is_empty()
+                    && !target.is_empty()
+                {
+                    child_bindings.push(ChildBindingFlag {
+                        field: (*field).to_string(),
+                        target_label: (*target).to_string(),
+                        interface_path: Some((*iface).to_string()),
+                        expected_identity_path: Some((*expected).to_string()),
+                    });
+                    continue;
+                }
+            }
+            return Err(format!(
+                "{arg}: give --child-binding=legacy|<field>|<target_label> or \
+                 --child-binding=checked|<field>|<interface>|<expected_identity>|<target_label>"
+            ));
         }
         let known = INPUTS.iter().chain(OUTPUTS).chain(OPTIONAL);
         let Some(known) = known.into_iter().find(|known| **known == flag) else {
@@ -224,10 +280,18 @@ fn flags() -> Result<Flags, String> {
                 .to_string(),
         );
     }
+    if !child_bindings.is_empty() && child_bindings.len() != cells.len() {
+        return Err(format!(
+            "--child-binding count ({}) must match --cells count ({})",
+            child_bindings.len(),
+            cells.len()
+        ));
+    }
     Ok(Flags {
         given,
         cells,
         callees,
+        child_bindings,
         allow_unpinned_ports,
     })
 }
@@ -343,8 +407,13 @@ fn main_run() -> Result<bool, String> {
         given,
         cells,
         callees,
+        child_bindings,
         allow_unpinned_ports,
     } = flags()?;
+    let bindings: Option<SchematicBindings> = given
+        .get("--schematic-bindings")
+        .map(|path| decoded(path))
+        .transpose()?;
     let flag = |name: &str| given.get(name).map(String::as_str).unwrap_or_default();
     let text_path = flag("--parameters-text");
     let message = stated_parameters::message_of(&text_of(text_path)?, text_path)?;
@@ -360,13 +429,60 @@ fn main_run() -> Result<bool, String> {
         .merge_with_options(&read_file(path)?, &build_decode::options())
         .map_err(|e| format!("{path}: {e}"))?;
     let package: Package = decoded(flag("--circuit"))?;
-    let pdk: Pdk = decoded(flag("--pdk-descriptor"))?;
+    let pdk_desc_path = flag("--pdk-descriptor");
+    let pdk_desc_bytes = read_file(pdk_desc_path)?;
+    let pdk: Pdk =
+        build_decode::decode(&pdk_desc_bytes).map_err(|e| format!("{pdk_desc_path}: {e}"))?;
+    let pdk_name = pdk.name.clone();
     let text = text_of(flag("--script"))?;
     let name = flag("--name");
-    let cells = cells
+    let raw_cells = cells
         .iter()
-        .map(|path| decoded(path))
-        .collect::<Result<Vec<Library>, String>>()?;
+        .map(|path| {
+            let bytes = read_file(path)?;
+            let lib: Library = build_decode::decode(&bytes).map_err(|e| format!("{path}: {e}"))?;
+            Ok((path.clone(), bytes, lib))
+        })
+        .collect::<Result<Vec<(String, Vec<u8>, Library)>, String>>()?;
+    let cell_libs: Vec<Library> = raw_cells.iter().map(|(_, _, lib)| lib.clone()).collect();
+    let children: Option<Children> = if !child_bindings.is_empty() {
+        let mut entries = Vec::with_capacity(raw_cells.len());
+        for ((path, bytes, lib), spec) in raw_cells.into_iter().zip(child_bindings) {
+            let label = if spec.target_label.is_empty() {
+                path
+            } else {
+                format!("{}'s layout", spec.target_label)
+            };
+            if spec.field.is_empty()
+                && spec.interface_path.is_none()
+                && spec.expected_identity_path.is_none()
+            {
+                entries.push(Child::new(lib, bytes, label));
+                continue;
+            }
+            let interface: Option<PhysicalInterface> =
+                spec.interface_path.as_deref().map(decoded).transpose()?;
+            let expected: Option<ExpectedInterfaceIdentity> = spec
+                .expected_identity_path
+                .as_deref()
+                .map(decoded)
+                .transpose()?;
+            entries.push(Child::with_binding(
+                lib,
+                bytes,
+                label,
+                ChildBinding {
+                    field: spec.field,
+                    target_label: spec.target_label,
+                    interface,
+                    expected,
+                },
+            ));
+        }
+        Some(Children::new(entries))
+    } else {
+        None
+    };
     let depth = match given.get("--subcell-depth") {
         None => 1,
         Some(depth) => match depth.parse::<usize>() {
@@ -380,8 +496,18 @@ fn main_run() -> Result<bool, String> {
         },
     };
     let mut inputs = Inputs::new(name, text, parameters, package, pdk)?
-        .with_cells(cells)
+        .with_cells(cell_libs)
         .with_depth(depth);
+    if let Some(bindings) = bindings {
+        inputs = inputs.with_bindings(bindings);
+    }
+    if let Some(mut children) = children {
+        let pdk_rules_digest =
+            physical_interface::validate_pdk_descriptor(&pdk_desc_bytes, &pdk_name)
+                .map_err(|e| format!("{pdk_desc_path}: {e}"))?;
+        children.set_pdk_rules_digest(pdk_rules_digest);
+        inputs = inputs.with_children(children);
+    }
     if allow_unpinned_ports {
         inputs = inputs.without_port_pin_check();
     }

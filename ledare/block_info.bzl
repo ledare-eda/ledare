@@ -59,11 +59,18 @@ parameters are built; its use, `spec`, `requirements_files`, `layout` and
 `electromigration_opt_out`, which the children test reads (`cooler`); its
 `exceptions`, which the parent's electromigration test reads, its report
 action, the children alone, which say whose cells hold its wires; its own
-`children`, alike); and the three things that aren't the provider's:
+`children`, alike); and the four things that aren't the provider's:
 `cells`, a dict from each of the child's processes to the File of the
 cells that the child's layout action drew there, which the parent's layout
 action places (from the child's `name_<pdk>_gds`), for a parent with a
-layout, else empty; `circuits`, a dict from each of the child's processes to the File of its
+layout, else empty; `physical_interfaces`, a dict from each of the child's
+processes to the File of its validated published PhysicalInterface there, or
+None for a legacy layout without checked interface declarations (having the
+exact same PDK keys as `cells`, empty for a block without a layout);
+`interface_identities`, a dict from each of the child's processes to the File
+of its producer-generated ExpectedInterfaceIdentity there, or None for a legacy
+layout (having the exact same PDK keys as `cells` and `physical_interfaces`);
+`circuits`, a dict from each of the child's processes to the File of its
 circuit from its schematic there, which the front end's action of the
 parent's schematic file reads (from the child's
 `name_<pdk>_schematic_circuit`); and `symbols`, a dict from each of the
@@ -167,6 +174,11 @@ True)` or a sweep inherits from its base block (filtered to the variant's
 on every process, written as 0-byte empty `EffectiveInputs` proto3 files at the
 same paths when it states none or names no `exceptions` file. None of its files
 reach the runfiles of what depends on the block.""",
+        "interface_declarations": """Dict from process to the authored binary
+`PhysicalInterface` declarations File (`interface_declarations`), or empty dict
+for legacy layouts without checked interface declarations. A laid-out variant
+inherits its base block's `interface_declarations` (filtered to the variant's
+processes) unless it overrides a process in its own `interface_declarations`.""",
         "label": """The repository-qualified Label of this block or variant
 (`Label("@@%s%s" % (ctx.label.repo_name, ctx.attr.block))`), uniquely
 identifying it across repositories: unlike `block`, which omits the repository

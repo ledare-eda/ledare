@@ -33,12 +33,14 @@ use buffa_descriptor::generated::descriptor::{FileDescriptorProto, FileDescripto
 use buffa_descriptor::reflect::DynamicMessage;
 use cell_rust_proto::ledare::Library;
 use cell_tree::Tree;
-use child_cells::{Child, Children};
+use child_cells::{Child, ChildBinding, Children};
 use circuit_rust_proto::ledare::{Instance, Module, Package, module};
+use declarations_rust_proto::ledare::procedural::SchematicBindings;
 use draw_arguments::{Arguments, written_alone};
 use ledare_literals::quoted;
 use part_rust_proto::ledare::stick::Part;
 use pdk_rust_proto::ledare::Pdk;
+use physical_interface_rust_proto::ledare::{ExpectedInterfaceIdentity, PhysicalInterface};
 use placement_rust_proto::ledare::rows::{Declarations, Subcell};
 use statements_rust_proto::ledare::Statements;
 use std::collections::{HashMap, HashSet};
@@ -71,6 +73,7 @@ pub struct Inputs {
     pub parameters: DynamicMessage,
     pub tech: Tech,
     pub package: Package,
+    pub bindings: Option<SchematicBindings>,
     pub children: Children,
     pub subcells: Vec<Subcell>,
     pub declarations: Declarations,
@@ -109,11 +112,18 @@ pub fn read(arguments: &Arguments) -> Result<Inputs, Failure> {
     let front = arguments.required(&["--declarations", "--statements"])?;
     let (declarations, statements) = (front[0], front[1]);
     let parameters = parameters_of(arguments, &message)?;
-    let pdk = decoded(given(arguments, "--pdk-descriptor"))?;
+    let pdk_path = given(arguments, "--pdk-descriptor");
+    let pdk_bytes = read_bytes(pdk_path)?;
+    let pdk: Pdk = decode(&pdk_bytes).map_err(|_| undecoded(pdk_path, Pdk::FULL_NAME))?;
     let package = package_of(arguments)?;
-    let children = children_of(arguments.child_cells())?;
+    let bindings = bindings_of(arguments)?;
+    let mut children =
+        children_of_with_bindings(arguments.child_cells(), arguments.all("--child-binding"))?;
     let subcells = subcells_given(arguments, part.as_ref())?;
     let tech = tech_of(arguments, pdk)?;
+    let pdk_rules_digest = physical_interface::validate_pdk_descriptor(&pdk_bytes, tech.name())
+        .map_err(|e| Failure::Refused(e.to_string()))?;
+    children.set_pdk_rules_digest(pdk_rules_digest);
     let declarations = decoded(declarations)?;
     let statements = decoded(statements)?;
     Ok(Inputs {
@@ -123,6 +133,7 @@ pub fn read(arguments: &Arguments) -> Result<Inputs, Failure> {
         parameters,
         tech,
         package,
+        bindings,
         children,
         subcells,
         declarations,
@@ -147,14 +158,21 @@ fn read_script(arguments: &Arguments) -> Result<Inputs, Failure> {
     if part.is_none() {
         arguments.required(&["--gds", "--drawn-circuit", "--circuit"])?;
     }
-    let children = children_of(arguments.child_cells())?;
+    let bindings = bindings_of(arguments)?;
+    let mut children =
+        children_of_with_bindings(arguments.child_cells(), arguments.all("--child-binding"))?;
     let subcells = subcells_given(arguments, part.as_ref())?;
     let parameters_text = given(arguments, "--parameters-text");
     let message = header(parameters_text, &parameters_text.to_string_lossy())?;
     let parameters = parameters_of(arguments, &message)?;
-    let pdk = decoded(given(arguments, "--pdk-descriptor"))?;
+    let pdk_path = given(arguments, "--pdk-descriptor");
+    let pdk_bytes = read_bytes(pdk_path)?;
+    let pdk: Pdk = decode(&pdk_bytes).map_err(|_| undecoded(pdk_path, Pdk::FULL_NAME))?;
     let package = package_of(arguments)?;
     let tech = tech_of(arguments, pdk)?;
+    let pdk_rules_digest = physical_interface::validate_pdk_descriptor(&pdk_bytes, tech.name())
+        .map_err(|e| Failure::Refused(e.to_string()))?;
+    children.set_pdk_rules_digest(pdk_rules_digest);
     let declarations = decoded(given(arguments, "--declarations"))?;
     let statements = decoded(given(arguments, "--statements"))?;
     Ok(Inputs {
@@ -164,6 +182,7 @@ fn read_script(arguments: &Arguments) -> Result<Inputs, Failure> {
         parameters,
         tech,
         package,
+        bindings,
         children,
         subcells,
         declarations,
@@ -460,18 +479,103 @@ fn split_at_bar(given: &[u8], at: usize) -> Option<(&[u8], &[u8])> {
     (!before.is_empty() && !after.is_empty()).then_some((before, after))
 }
 
+/// Optional span-free schematic instance bindings (`--schematic-bindings`),
+/// validated on read when supplied.
+fn bindings_of(arguments: &Arguments) -> Result<Option<SchematicBindings>, Failure> {
+    arguments
+        .get("--schematic-bindings")
+        .map(decoded)
+        .transpose()
+}
+
 /// The children's cells that `--child-cells` arguments give, each
-/// "<target>|<path>", the child's target and the library that its own
-/// layout action drew, each from "<target>'s layout" (`children_of`), split
-/// at its last `|`, as a target may hold one, a child's drawn in a tool's
-/// process named by its source, and no path that the build gives does
-/// (commit d5eedcf6d): an argument of no target or no path refused in
-/// its words. Each library is
-/// decoded, as `Library.FromString` decoded it; its tree is made when a row
-/// first places it.
+/// "<target>|<path>", optionally paired with `--child-binding` arguments, each
+/// "legacy|<field>|<target_label>" (legacy child) or
+/// "checked|<field>|<interface_path>|<expected_identity_path>|<target_label>"
+/// (checked child). Keeping `target_label` last lets diagnostic labels contain
+/// `|` unambiguously.
 pub fn children_of(arguments: &[OsString]) -> Result<Children, Failure> {
+    children_of_with_bindings(arguments, &[])
+}
+
+/// Decodes `--child-cells` alongside optional `--child-binding` arguments so
+/// each child preserves its distinct
+/// `(field, target_label, PhysicalInterface, ExpectedInterfaceIdentity)`
+/// binding while sharing parsed [`Tree`] geometry across identical libraries.
+pub fn children_of_with_bindings(
+    arguments: &[OsString],
+    bindings: &[OsString],
+) -> Result<Children, Failure> {
+    let mut parsed_bindings: Vec<Option<ChildBinding>> = Vec::with_capacity(bindings.len());
+    for binding_arg in bindings {
+        let raw = binding_arg.as_bytes();
+        let bad_format = || {
+            Failure::Refused(format!(
+                "--child-binding={}: give legacy|<field>|<target_label> or \
+                 checked|<field>|<interface>|<expected_identity>|<target_label>",
+                binding_arg.to_string_lossy()
+            ))
+        };
+        if let Some(rest) = raw.strip_prefix(b"legacy|") {
+            let parts: Vec<&[u8]> = rest.splitn(2, |&b| b == b'|').collect();
+            let [field_bytes, target_bytes] = parts.as_slice() else {
+                return Err(bad_format());
+            };
+            if target_bytes.is_empty() {
+                return Err(bad_format());
+            }
+            let field = std::str::from_utf8(field_bytes)
+                .map_err(|_| Failure::Unread("--child-binding field is not UTF-8".to_string()))?;
+            let target_label = std::str::from_utf8(target_bytes).map_err(|_| {
+                Failure::Unread("--child-binding target_label is not UTF-8".to_string())
+            })?;
+            if field.is_empty() {
+                // Explicit unbound sentinel for an unplaced extra library in mixed ChildCells.
+                parsed_bindings.push(None);
+            } else {
+                parsed_bindings.push(Some(ChildBinding {
+                    field: field.to_string(),
+                    target_label: target_label.to_string(),
+                    interface: None,
+                    expected: None,
+                }));
+            }
+        } else if let Some(rest) = raw.strip_prefix(b"checked|") {
+            let parts: Vec<&[u8]> = rest.splitn(4, |&b| b == b'|').collect();
+            let [field_bytes, iface_bytes, expected_bytes, target_bytes] = parts.as_slice() else {
+                return Err(bad_format());
+            };
+            if iface_bytes.is_empty() || expected_bytes.is_empty() || target_bytes.is_empty() {
+                return Err(bad_format());
+            }
+            let field = std::str::from_utf8(field_bytes)
+                .map_err(|_| Failure::Unread("--child-binding field is not UTF-8".to_string()))?;
+            let target_label = std::str::from_utf8(target_bytes).map_err(|_| {
+                Failure::Unread("--child-binding target_label is not UTF-8".to_string())
+            })?;
+            let iface: PhysicalInterface = decoded(OsStr::from_bytes(iface_bytes))?;
+            let expected: ExpectedInterfaceIdentity = decoded(OsStr::from_bytes(expected_bytes))?;
+            parsed_bindings.push(Some(ChildBinding {
+                field: field.to_string(),
+                target_label: target_label.to_string(),
+                interface: Some(iface),
+                expected: Some(expected),
+            }));
+        } else {
+            return Err(bad_format());
+        }
+    }
+
+    if !parsed_bindings.is_empty() && parsed_bindings.len() != arguments.len() {
+        return Err(Failure::Refused(format!(
+            "--child-binding count ({}) does not match --child-cells count ({})",
+            parsed_bindings.len(),
+            arguments.len()
+        )));
+    }
+
     let mut found = Vec::with_capacity(arguments.len());
-    for argument in arguments {
+    for (idx, argument) in arguments.iter().enumerate() {
         let Some((target, path)) = last_barred(argument.as_bytes()) else {
             return Err(Failure::Refused(format!(
                 "--child-cells={}: give a child's target and its cells, <target>|<path>",
@@ -487,7 +591,12 @@ pub fn children_of(arguments: &[OsString]) -> Result<Children, Failure> {
         if let Some(words) = subcells_held(argument, &library) {
             return Err(Failure::Refused(words));
         }
-        found.push(Child::new(library, bytes, format!("{target}'s layout")));
+        let source = format!("{target}'s layout");
+        if let Some(Some(binding)) = parsed_bindings.get(idx) {
+            found.push(Child::with_binding(library, bytes, source, binding.clone()));
+        } else {
+            found.push(Child::new(library, bytes, source));
+        }
     }
     Ok(Children::new(found))
 }

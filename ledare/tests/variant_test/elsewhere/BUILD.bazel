@@ -11,6 +11,7 @@ load("//ledare:refused_action_test.bzl", "refused_action_test")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare:values.bzl", "ledare_values")
+load("//ledare/layout:physical_interface_boundary_test.bzl", "block_physical_interfaces_test", "physical_interface_actions_test")
 load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//ledare/sweep:sweep_targets_test.bzl", "sweep_targets_test")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
@@ -433,6 +434,7 @@ layout_action_test(
     },
     mnemonic = "LedareScriptCircuit",
     outputs = {
+        "--bindings": "ledare/tests/variant_test/elsewhere/sized_wide_gf180mcuD_bindings.binpb",
         "--circuit": "ledare/tests/variant_test/elsewhere/sized_wide_gf180mcuD_schematic_circuit.binpb",
         "--images": "ledare/tests/variant_test/elsewhere/sized_wide_gf180mcuD_net_images.binpb",
     },
@@ -919,6 +921,44 @@ py_test(
     ],
     python_version = PYTHON_VERSION,
     deps = ["@rules_python//python/runfiles"],
+)
+
+# Physical interface child-override verification: `chain_replaced` overrides child `first`
+# with `stage_alt` while keeping `second` as `chain_fixture:stage`; both
+# LedareBlockInfo.children and block_layout keep exact PDK key parity with
+# `physical_interface = None` for legacy layouts without checked declarations.
+block_physical_interfaces_test(
+    name = "chain_replaced_physical_interfaces_info_test",
+    child_identities = {
+        "first": ["gf180mcuD=NONE"],
+        "second": [
+            "gf180mcuD=NONE",
+            "sky130A=NONE",
+        ],
+    },
+    child_interfaces = {
+        "first": ["gf180mcuD=NONE"],
+        "second": [
+            "gf180mcuD=NONE",
+            "sky130A=NONE",
+        ],
+    },
+    child_labels = {
+        "first": "@@//ledare/tests/variant_test/elsewhere:stage_alt",
+        "second": "@@//ledare/tests/chain_fixture:stage",
+    },
+    label = "@@//ledare/tests/variant_test/elsewhere:chain_replaced",
+    target_under_test = ":chain_replaced",
+)
+
+physical_interface_actions_test(
+    name = "chain_replaced_physical_interface_actions_test",
+    bindings = "ledare/tests/variant_test/elsewhere/chain_replaced_gf180mcuD_bindings.binpb",
+    candidate = "ledare/tests/variant_test/elsewhere/chain_replaced_gf180mcuD_interface_candidate.binpb",
+    label = "@@//ledare/tests/variant_test/elsewhere:chain_replaced",
+    pdk = "gf180mcuD",
+    report = "ledare/tests/variant_test/elsewhere/chain_replaced_gf180mcuD_interface_report.binpb",
+    target_under_test = ":chain_replaced_gf180mcuD_layout",
 )
 
 license_check(name = "license_query")

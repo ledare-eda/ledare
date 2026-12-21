@@ -82,15 +82,15 @@ def below(labels: list[str]) -> list[str]:
 
 
 def crates(build: str) -> list[str]:
-    """The names of the `rust_library` and `rust_test` rules that the BUILD
-    file `build` declares, in its order, read from its syntax, which is
-    Python's."""
+    """The names of the `rust_binary`, `rust_library` and `rust_test` rules
+    that the BUILD file `build` declares, in its order, read from its syntax,
+    which is Python's."""
     return [
         keyword.value.value
         for node in ast.walk(ast.parse(build))
         if isinstance(node, ast.Call)
         and isinstance(node.func, ast.Name)
-        and node.func.id in ("rust_library", "rust_test")
+        and node.func.id in ("rust_binary", "rust_library", "rust_test")
         for keyword in node.keywords
         if keyword.arg == "name"
         and isinstance(keyword.value, ast.Constant)

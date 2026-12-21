@@ -181,15 +181,18 @@ rust_library(
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/layout:cell_rust_proto",
+        "//ledare/layout:physical_interface_rust_proto",
         "//ledare/layout:statements_rust_proto",
         "//ledare/layout/model:cell_tree_rust",
         "//ledare/layout/model:child_cells_rust",
         "//ledare/layout/model:part_rust_proto",
+        "//ledare/layout/model:physical_interface_rust",
         "//ledare/layout/model:tech_rust",
         "//ledare/layout/rows:placement_rust_proto",
         "//ledare/layout/rows:stated_parameters",
         "//ledare/layout/stick:stick_failures_rust",
         "//ledare/pdk:pdk_rust_proto",
+        "//ledare/schematic/procedural:declarations_rust_proto",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
     ],
@@ -203,6 +206,10 @@ rust_test(
     args = ["--test-threads=1"],
     crate = ":draw_inputs_rust",
     edition = RUST_EDITION,
+    deps = [
+        "//ledare/layout:physical_interface_rust_proto",
+        "//ledare/layout/model:cell_tree_rust",
+    ],
 )
 
 # What the program read, for the test that holds it to the Python's reading.
@@ -257,6 +264,7 @@ rust_library(
         "//ledare/layout/rows:rows_placing_rust",
         "//ledare/layout/rows:rows_rust",
         "//ledare/layout/statements:statements_rust",
+        "//ledare/schematic/procedural:declarations_rust_proto",
         "@crates//:buffa",
     ],
 )
@@ -1231,7 +1239,9 @@ rust_test(
     },
     deps = [
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/layout:physical_interface_rust_proto",
         "//ledare/layout:statements_rust_proto",
+        "//ledare/layout/model:physical_interface_rust",
         "//ledare/layout/rows:placed_rust_proto",
         "//ledare/pdk:pdk_rust_proto",
         "@rules_rust//rust/runfiles",

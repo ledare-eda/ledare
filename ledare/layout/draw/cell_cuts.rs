@@ -331,11 +331,13 @@ fn load_placed_pins<'a>(
                     };
                     let key = CellKey::Block(inst.module.clone());
                     if !cells.contains_key(&key) {
-                        let Ok(idx) =
-                            inputs
-                                .children
-                                .of_module(&at.name, &inst.module, inputs.tech.name())
-                        else {
+                        let Ok(idx) = draw_rows::row_cells::resolve_child_instance_readonly(
+                            &at.name,
+                            &inst.module,
+                            inputs.tech.name(),
+                            inputs.bindings.as_ref(),
+                            &inputs.children,
+                        ) else {
                             continue;
                         };
                         let held = if let Some(tree) = inputs.children.made(idx) {

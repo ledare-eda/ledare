@@ -82,7 +82,7 @@ from google.protobuf import descriptor_pb2, message_factory, text_format
 from google.protobuf.message import Message
 
 from ledare.circuit.net_images import images
-from ledare.layout import cell_pb2
+from ledare.layout import cell_pb2, child_cells
 from ledare.layout.errors import LayoutError
 from ledare.layout.model import part_pb2
 from ledare.layout.routing.lowering import lowering_pb2
@@ -215,6 +215,7 @@ class Variant:
     circuit: Path
     images: Path
     descriptor: Path
+    bindings: Path | None = None
 
     @property
     def flag(self) -> str:
@@ -821,6 +822,7 @@ def variant_files(
     `name_<pdk>_schematic_circuit` writes them; and its PDK's descriptor.
     Named `name`, which its diagnostics name."""
     package = schematic.package
+    bindings_msg = child_cells.schematic_bindings_of(schematic)
     written = {
         "parameters": parameters.SerializeToString(deterministic=True),
         "circuit": package.SerializeToString(deterministic=True),
@@ -828,6 +830,7 @@ def variant_files(
             deterministic=True
         ),
         "descriptor": pdk.descriptor.SerializeToString(deterministic=True),
+        "bindings": bindings_msg.SerializeToString(deterministic=True),
     }
     for kind, data in written.items():
         (work / f"{kind}.binpb").write_bytes(data)
@@ -841,6 +844,7 @@ def variant_files(
         circuit=work / "circuit.binpb",
         images=work / "images.binpb",
         descriptor=work / "descriptor.binpb",
+        bindings=work / "bindings.binpb",
     )
 
 

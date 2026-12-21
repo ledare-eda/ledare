@@ -230,3 +230,39 @@ message Span {
   uint32 end_line = 3;
   uint32 end_column = 4;
 }
+
+// Span-free, build-label-free schematic bindings emitted alongside a resolved
+// circuit package (`script_circuit --bindings=<path>`). Carries the elaborated
+// module name, ports in schematic order (with `no_connect` and group
+// membership), ordered port groups, and instances sorted by name (with their
+// child parameter field and explicitly left-open pins). Comment, whitespace,
+// and schematic-layout edits leave these bytes identical.
+message SchematicBindings {
+  // Elaborated module name in the package (with content-hash suffix).
+  string module = 1;
+  // Ports in schematic order (matching `Module.ports`).
+  repeated PortBinding ports = 2;
+  // Distinct non-empty port group names in schematic order.
+  repeated string port_group_order = 3;
+  // Instances sorted by `name` for deterministic encoding.
+  repeated InstanceBinding instances = 4;
+}
+
+message PortBinding {
+  string name = 1;
+  bool no_connect = 2;
+  string group = 3;
+}
+
+message InstanceBinding {
+  string name = 1;
+  string child_field = 2;
+  // Pins explicitly left open via `no_connect(...)`, sorted by `pin`.
+  repeated OpenPin open_pins = 3;
+}
+
+message OpenPin {
+  string pin = 1;
+  // Resolved net name for the open pin (explicit or synthesized `<inst>.<pin>`).
+  string net = 2;
+}

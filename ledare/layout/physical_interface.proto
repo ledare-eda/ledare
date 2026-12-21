@@ -1,0 +1,521 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// Physical block interfaces as data: versioned protobuf records separating the
+// public physical interface contract (`PhysicalInterface`), the private
+// drawing-to-shape provenance (`DrawingBindings`), and the inspection/judgment
+// output (`InterfaceReport`), alongside producer-supplied child expectations
+// (`ExpectedInterfaceIdentity`).
+//
+// `PhysicalInterface` is a deterministic public build product: it carries NO
+// source spans, NO local filesystem paths, NO diagnostic text, and NO report
+// evidence. All repeated fields use deterministic order and no map fields are
+// used anywhere in this schema.
+
+syntax = "proto3";
+
+package ledare;
+
+import "ledare/circuit/circuit.proto";
+import "ledare/layout/cell.proto";
+
+// Orientation axis for landmarks, straight sites, and designated conductors.
+enum Axis {
+  AXIS_UNSPECIFIED = 0;
+  AXIS_HORIZONTAL = 1;
+  AXIS_VERTICAL = 2;
+}
+
+// Form of a `connect` requirement on a port's sites.
+enum ConnectForm {
+  CONNECT_FORM_UNSPECIFIED = 0;
+  CONNECT_FORM_ANY_OF = 1;
+  CONNECT_FORM_ALL_OF = 2;
+}
+
+// Public physical contract of a block's layout on one PDK.
+//
+// Deterministic and self-contained for standalone viewing and hierarchical
+// composition: contains zero source spans, zero local filesystem paths, zero
+// diagnostic prose, and zero check/report evidence.
+message PhysicalInterface {
+  // Schema format version (currently 1).
+  uint32 format_version = 1;
+  // Interface semantics version (currently 1).
+  uint32 semantics_version = 2;
+  // Exact target, PDK, circuit, cell, declaration, and direct-child bindings.
+  InterfaceIdentity identity = 3;
+  // Local integer-nm bounding box of the block's top cell.
+  Rect outline = 4;
+  // Ordered port groups copied from the resolved schematic, in schematic order.
+  repeated PortGroup port_groups = 5;
+  // Published local line landmarks, in authored order.
+  repeated Landmark landmarks = 6;
+  // Interface ports in schematic order (matching `Module.ports`).
+  repeated InterfacePort ports = 7;
+  // Published local guarantees (abutment, published positions, mating offers).
+  repeated Guarantee guarantees = 8;
+  // Own and forwarded integration requirements imposed on a parent.
+  repeated Requirement requirements = 9;
+}
+
+// Exact binding of an interface or report to its target, PDK, circuit, cell,
+// resolved declarations, and direct children.
+message InterfaceIdentity {
+  // Canonical repository-qualified Bazel label, e.g.
+  // "@@//blocks/inverter:inverter".
+  string target_label = 1;
+  // Process short name, e.g. "gf180mcuD" or "sky130A".
+  string pdk = 2;
+  // SHA-256 hex digest of the compiled PDK descriptor / layout rules.
+  string pdk_rules_digest = 3;
+  // SHA-256 hex digest of the canonical schematic circuit package.
+  string circuit_digest = 4;
+  // Top cell name in the drawn library (matching `Library.top`).
+  string top_cell = 5;
+  // Deterministic fingerprint of the top cell (`cell_fingerprint::fingerprints`).
+  string cell_fingerprint = 6;
+  // SHA-256 hex digest of the span-free, label-free resolved declarations.
+  string declarations_digest = 7;
+  // Direct child interface digests, sorted by `field`.
+  repeated ChildInterfaceDigest child_interfaces = 8;
+  // True only for unchecked projections (external GDS or unmigrated legacy
+  // blocks without checked interface declarations). Checked consumers and the
+  // checked publishing gate refuse `unchecked = true`.
+  bool unchecked = 9;
+  // Present only for projections of `ExternalGds` cells, preserving the GDS
+  // cell identity for inspection.
+  ExternalGdsIdentity external_gds = 10;
+  // SHA-256 hex digest of the canonical `SchematicBindings` when supplied,
+  // binding the interface to the exact instance-to-field occurrence map,
+  // port order/groups, and open-pin metadata.
+  string bindings_digest = 11;
+}
+
+// Identity of an `ExternalGds` top cell preserved on an unchecked projection.
+message ExternalGdsIdentity {
+  // Cell name inside the external GDS (`ExternalGds.cell`).
+  string gds_cell = 1;
+  // SHA-256 hex digest of `ExternalGds.gds` bytes.
+  string gds_digest = 2;
+}
+
+// Binding from one direct child parameter field to its selected child target
+// and consumed interface digest.
+message ChildInterfaceDigest {
+  string field = 1;
+  // Canonical repository-qualified Bazel label of the child target.
+  string target_label = 2;
+  // SHA-256 hex digest of the child's deterministic `PhysicalInterface`.
+  string interface_digest = 3;
+}
+
+// Producer-supplied expectation passed beside a child cell/interface pair so
+// swapping two policies on identical geometry or presenting a stale cell is
+// always detected.
+message ExpectedInterfaceIdentity {
+  string target_label = 1;
+  string pdk = 2;
+  string interface_digest = 3;
+  string top_cell = 4;
+  string cell_fingerprint = 5;
+}
+
+// Named ordered group of schematic ports, copied from the resolved schematic.
+message PortGroup {
+  string name = 1;
+  repeated string ports = 2;
+}
+
+// Local line landmark in exact quarter-nm coordinates.
+message Landmark {
+  string name = 1;
+  Axis axis = 2;
+  int64 coordinate_quarter_nm = 3;
+}
+
+// Public access description of one schematic port.
+message InterfacePort {
+  string name = 1;
+  // Enclosing port group name, or empty if ungrouped.
+  string group = 2;
+  // Whether a parent is permitted to leave this port unconnected.
+  bool can_leave_open = 3;
+  // True iff this port exposes exactly one unnamed site (`sites[0].key == ""`).
+  bool single_unnamed_site = 4;
+  // Access sites in authored order.
+  repeated Site sites = 5;
+}
+
+// One physical access site belonging to an `InterfacePort`.
+message Site {
+  // Site key local to the port; empty iff `InterfacePort.single_unnamed_site`.
+  string key = 1;
+  // Conductor layer name, e.g. "m1", "m2", "m3".
+  string layer = 2;
+  // Canonical non-empty orthogonal region of accessible metal on `layer`.
+  CanonicalRegion region = 3;
+  // Known orientation of a straight site (including a square with a directed
+  // source) for `midline`, without offering any mating end. Unspecified if the
+  // site is not straight.
+  Axis straight_orientation = 4;
+  // Optional designated conductor strip for mating/continuation.
+  DesignatedConductor designated = 5;
+  // Whether this site is optional extra access beyond required feeds.
+  bool optional_site = 6;
+  // Direct child site origins contributing to this site (supports multi-source
+  // unions).
+  repeated SiteOrigin origins = 7;
+}
+
+// Canonical representation of an orthogonal planar region in integer nm:
+// disjoint sorted vertical slabs `[x0, x1]` with strictly disjoint sorted
+// merged y-intervals `[y0, y1]`, adjacent slabs with identical y-intervals
+// coalesced. Two regions have equal planar coverage iff their canonical slabs
+// are identical.
+message CanonicalRegion {
+  repeated RegionSlab slabs = 1;
+}
+
+message RegionSlab {
+  int64 x0 = 1;
+  int64 x1 = 2;
+  repeated YInterval y_intervals = 3;
+}
+
+message YInterval {
+  int64 y0 = 1;
+  int64 y1 = 2;
+}
+
+// Designated conductor strip within a site, preserving full strip bounds and
+// offered mating/continuation ends across placement.
+message DesignatedConductor {
+  Axis orientation = 1;
+  int64 x0 = 2;
+  int64 y0 = 3;
+  int64 x1 = 4;
+  int64 y1 = 5;
+  repeated MatingEnd mating_ends = 6;
+}
+
+message MatingEnd {
+  Port.Edge side = 1;
+  bool continuable = 2;
+}
+
+// Direct child origin of a forwarded or unioned site.
+message SiteOrigin {
+  string instance = 1;
+  string port = 2;
+  string site_key = 3;
+}
+
+// Published guarantee on the block's boundary.
+message Guarantee {
+  oneof kind {
+    AbutmentGuarantee abutment = 1;
+    PublishedPositionGuarantee published_position = 2;
+    MatingOfferGuarantee mating_offer = 3;
+  }
+}
+
+message AbutmentGuarantee {
+  repeated Port.Edge edges = 1;
+}
+
+message PublishedPositionGuarantee {
+  string landmark = 1;
+  Axis axis = 2;
+  int64 coordinate_nm = 3;
+}
+
+message MatingOfferGuarantee {
+  string port = 1;
+  string site_key = 2;
+  Port.Edge side = 3;
+  bool continuable = 4;
+}
+
+// Integration obligation published to the enclosing parent.
+message Requirement {
+  // Parent-visible port name this requirement applies to.
+  string port = 1;
+  // Whether this requirement originated locally or was forwarded from a direct
+  // child instance/port.
+  RequirementOrigin origin = 2;
+  oneof kind {
+    ConnectRequirement connect = 3;
+    WholeForwardRequirement whole_forward = 4;
+  }
+}
+
+message RequirementOrigin {
+  oneof source {
+    OwnRequirementOrigin own = 1;
+    ChildRequirementOrigin child = 2;
+  }
+}
+
+message OwnRequirementOrigin {}
+
+message ChildRequirementOrigin {
+  string instance = 1;
+  string child_port = 2;
+}
+
+message ConnectRequirement {
+  ConnectForm form = 1;
+  repeated string site_keys = 2;
+}
+
+message WholeForwardRequirement {
+  string instance = 1;
+  string child_port = 2;
+  repeated string site_keys = 3;
+}
+
+// Source location private to `DrawingBindings` and `InterfaceReport` (never
+// carried inside `PhysicalInterface`).
+message SourceLocation {
+  string file = 1;
+  uint32 line = 2;
+  uint32 column = 3;
+  uint32 end_line = 4;
+  uint32 end_column = 5;
+}
+
+// Private drawing-to-shape provenance emitted during drawing and consumed by
+// interface checking and inspection (never part of `PhysicalInterface`).
+message DrawingBindings {
+  uint32 format_version = 1;
+  InterfaceIdentity identity = 2;
+  // Authored source spans and local handles, including `along` handles.
+  repeated SourceHandle source_handles = 3;
+  // Run-to-shape contributions, keeping overlapping contributions distinct even
+  // at identical coordinates.
+  repeated RunContribution run_contributions = 4;
+  // Actual child instance placements and their resolved child bindings.
+  repeated PlacedInstanceBinding instances = 5;
+  // Device/row terminal pieces attributed to their owning scopes and shapes.
+  repeated TerminalPiece terminal_pieces = 6;
+  // Wire and via ownership indexed by layer and net.
+  repeated LayerOwnership layer_ownership = 7;
+  // Forwarded child site copies re-exported by this cell.
+  repeated ForwardedCopy forwarded_copies = 8;
+  // Post-lowering finishing provenance (relaxed strips, end pads, notch fill).
+  repeated FinishingProvenance finishing_provenance = 9;
+  // Site-to-backing-pin and extraction-point associations keeping overlapping
+  // contributions distinct even at identical coordinates.
+  repeated SiteBacking site_backings = 10;
+}
+
+message SourceHandle {
+  string handle = 1;
+  string kind = 2;
+  string scope = 3;
+  SourceLocation location = 4;
+  // Optional local `along` handle retained outside `PhysicalInterface`.
+  string along_handle = 5;
+  Axis orientation = 6;
+}
+
+enum ContributionKind {
+  CONTRIBUTION_KIND_UNSPECIFIED = 0;
+  CONTRIBUTION_WIRE = 1;
+  CONTRIBUTION_VIA_PAD = 2;
+  CONTRIBUTION_VIA_CUT = 3;
+  CONTRIBUTION_TERMINAL = 4;
+  CONTRIBUTION_END_PAD = 5;
+  CONTRIBUTION_RELAXED_STRIP = 6;
+  CONTRIBUTION_NOTCH_FILL = 7;
+  CONTRIBUTION_FORWARDED_COPY = 8;
+}
+
+message RunContribution {
+  string contribution_id = 1;
+  string run_id = 2;
+  string scope = 3;
+  string layer = 4;
+  string net = 5;
+  Rect rect = 6;
+  uint32 shape_index = 7;
+  ContributionKind kind = 8;
+}
+
+message PlacedInstanceBinding {
+  string instance = 1;
+  string scope = 2;
+  string child_field = 3;
+  string child_target_label = 4;
+  string child_top_cell = 5;
+  string child_interface_digest = 6;
+  int64 x = 7;
+  int64 y = 8;
+  int32 rotation = 9;
+  bool mirror = 10;
+}
+
+message TerminalPiece {
+  string piece_id = 1;
+  string scope = 2;
+  string owner = 3;
+  string terminal = 4;
+  string layer = 5;
+  string net = 6;
+  Rect rect = 7;
+  uint32 shape_index = 8;
+}
+
+message LayerOwnership {
+  string layer = 1;
+  string net = 2;
+  string owner_id = 3;
+  string via_name = 4;
+  string scope = 5;
+  Rect rect = 6;
+  uint32 shape_index = 7;
+  bool is_via_cut = 8;
+  bool is_via_pad = 9;
+}
+
+message ForwardedCopy {
+  string scope = 1;
+  string instance = 2;
+  string child_port = 3;
+  string child_site_key = 4;
+  string parent_port = 5;
+  string parent_site_key = 6;
+  string layer = 7;
+  Rect rect = 8;
+  uint32 pin_index = 9;
+}
+
+enum FinishingKind {
+  FINISHING_KIND_UNSPECIFIED = 0;
+  FINISHING_RELAXED_STRIP = 1;
+  FINISHING_END_PAD = 2;
+  FINISHING_NOTCH_FILL = 3;
+}
+
+message FinishingProvenance {
+  FinishingKind kind = 1;
+  string scope = 2;
+  string layer = 3;
+  string net = 4;
+  Rect rect = 5;
+  uint32 shape_index = 6;
+  string owner_id = 7;
+  string reason = 8;
+}
+
+message SiteBacking {
+  string port = 1;
+  string site_key = 2;
+  repeated uint32 pin_indices = 3;
+  repeated uint32 shape_indices = 4;
+  repeated string contribution_ids = 5;
+  repeated ExtractionPoint extraction_points = 6;
+}
+
+message ExtractionPoint {
+  string layer = 1;
+  int64 x_nm = 2;
+  int64 y_nm = 3;
+  double weight = 4;
+}
+
+// Inspection and judgment report for a physical interface, written even when a
+// check fails so viewers and diagnostics never depend on validation success.
+message InterfaceReport {
+  uint32 format_version = 1;
+  uint32 semantics_version = 2;
+  InterfaceIdentity identity = 3;
+  // True iff all checked obligations and local guarantees passed.
+  bool passed = 4;
+  // True iff the block was checked under a physical interface contract; false
+  // for external-GDS or unmigrated legacy projections.
+  bool checked = 5;
+  // Optional human-readable summary for inspection.
+  string summary = 6;
+  // Per-declaration and per-occurrence check entries.
+  repeated InterfaceCheckEntry entries = 7;
+  // SHA-256 hex digest of the emitted candidate `PhysicalInterface`
+  // (`interface_digest(&candidate)`), binding this report to the complete
+  // candidate payload (ports, sites, policy, guarantees, requirements,
+  // landmarks, outline, and identity).
+  string candidate_digest = 8;
+  // SHA-256 hex digest of the canonical `SchematicBindings` when supplied,
+  // or empty when no bindings were supplied.
+  string bindings_digest = 9;
+}
+
+enum InterfaceCheckEntryKind {
+  INTERFACE_CHECK_ENTRY_KIND_UNSPECIFIED = 0;
+  INTERFACE_CHECK_ENTRY_DECLARATION = 1;
+  INTERFACE_CHECK_ENTRY_OCCURRENCE = 2;
+  INTERFACE_CHECK_ENTRY_GUARANTEE = 3;
+  INTERFACE_CHECK_ENTRY_REQUIREMENT = 4;
+  INTERFACE_CHECK_ENTRY_EXTERNAL_PROJECTION = 5;
+}
+
+enum InterfaceCheckStatus {
+  INTERFACE_CHECK_STATUS_UNSPECIFIED = 0;
+  INTERFACE_CHECK_STATUS_SATISFIED_LOCALLY = 1;
+  INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT = 2;
+  INTERFACE_CHECK_STATUS_DELIBERATELY_UNUSED = 3;
+  INTERFACE_CHECK_STATUS_VIOLATED = 4;
+  INTERFACE_CHECK_STATUS_UNCHECKED = 5;
+  INTERFACE_CHECK_STATUS_PASSED = 6;
+}
+
+message InterfaceCheckEntry {
+  // Stable selection key for viewers and diagnostics.
+  string key = 1;
+  InterfaceCheckEntryKind kind = 2;
+  InterfaceCheckStatus status = 3;
+  string occurrence_path = 4;
+  string port = 5;
+  string site_key = 6;
+  repeated AttachmentEvent attachment_events = 7;
+  repeated ComponentPath component_paths = 8;
+  repeated string covering_requirements = 9;
+  Counterexample counterexample = 10;
+  repeated MeasuredWitness witnesses = 11;
+  repeated InterfaceDiagnostic diagnostics = 12;
+}
+
+message AttachmentEvent {
+  string instance = 1;
+  string port = 2;
+  string site_key = 3;
+  string layer = 4;
+  Rect rect = 5;
+  uint32 cut_count = 6;
+  string parent_net = 7;
+}
+
+message ComponentPath {
+  repeated string nodes = 1;
+}
+
+message Counterexample {
+  string description = 1;
+  repeated string connected_sites = 2;
+  repeated string unfed_branches = 3;
+}
+
+message MeasuredWitness {
+  string label = 1;
+  string unit = 2;
+  int64 actual = 3;
+  int64 requested = 4;
+  string detail = 5;
+}
+
+message InterfaceDiagnostic {
+  string message = 1;
+  string rule = 2;
+  SourceLocation declaring_location = 3;
+  SourceLocation using_location = 4;
+}

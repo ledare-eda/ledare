@@ -82,7 +82,7 @@ use std::process::ExitCode;
 use buffa::Message;
 use part_rust_proto::ledare::stick::Part;
 use rows_placing::{Failed, Form, Placement};
-use rows_step::{Called, Named, Source};
+use rows_step::{Called, ChildBindingSpec, Named, Source};
 
 /// The flags that the step reads once each, each required.
 const FLAGS: [&str; 11] = [
@@ -106,16 +106,30 @@ const CELLS: &str = "--cells";
 /// calls, `<part.binpb>|<cells.binpb>`, none where it calls none.
 const CALLEE: &str = "--callee";
 
+/// The flag that the step reads once for each child's binding, either
+/// `legacy|<field>|<target_label>` (legacy child) or
+/// `checked|<field>|<interface.binpb>|<expected_identity.binpb>|<target_label>`
+/// (checked child), 1-to-1 with `--cells`. Keeping `target_label` last lets
+/// diagnostic labels contain `|` unambiguously.
+const CHILD_BINDING: &str = "--child-binding";
+
 /// The flags that the step reads once each where they are given: a
-/// subcell's part, or the subcells of the block and their cells, and where
-/// to write the request.
-const OPTIONAL: [&str; 4] = ["--part", "--subcells", "--subcell-cells", "--request"];
+/// subcell's part, or the subcells of the block and their cells, schematic
+/// instance bindings, and where to write the request.
+const OPTIONAL: [&str; 5] = [
+    "--part",
+    "--subcells",
+    "--subcell-cells",
+    "--request",
+    "--schematic-bindings",
+];
 
 fn main() -> ExitCode {
     let Flags {
         flags,
         cells,
         callees,
+        child_bindings,
     } = match flags(std::env::args().skip(1)) {
         Ok(found) => found,
         Err(error) => {
@@ -127,6 +141,7 @@ fn main() -> ExitCode {
         flags: &flags,
         cells: &cells,
         callees: &callees,
+        child_bindings: &child_bindings,
     };
     let failed = match rows_step::placed(&files)
         .map_err(rows_step::Failure::failed)
@@ -168,6 +183,15 @@ fn written(flags: &BTreeMap<String, String>, placed: &Placement) -> Result<(), F
     Ok(())
 }
 
+/// One parsed `--child-binding` CLI entry.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct ChildBindingFlag {
+    pub field: String,
+    pub target_label: String,
+    pub interface_path: Option<String>,
+    pub expected_identity_path: Option<String>,
+}
+
 /// The flags that the step reads ([`flags`]).
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Flags {
@@ -178,6 +202,8 @@ pub(crate) struct Flags {
     /// The values of [`CALLEE`], each a part's path and its cells', in the
     /// order given.
     pub callees: Vec<(String, String)>,
+    /// The values of [`CHILD_BINDING`], 1-to-1 with `cells` when non-empty.
+    pub child_bindings: Vec<ChildBindingFlag>,
 }
 
 /// Each flag's value, `--flag=value`, by its flag: every one of [`FLAGS`],
@@ -190,6 +216,7 @@ pub(crate) fn flags(args: impl IntoIterator<Item = String>) -> Result<Flags, Str
     let mut found = BTreeMap::new();
     let mut cells = Vec::new();
     let mut callees = Vec::new();
+    let mut child_bindings = Vec::new();
     for arg in args {
         let Some((flag, value)) = arg.split_once('=') else {
             return Err(format!("{arg}: not --flag=value"));
@@ -209,6 +236,41 @@ pub(crate) fn flags(args: impl IntoIterator<Item = String>) -> Result<Flags, Str
             };
             callees.push((part.to_string(), cells.to_string()));
             continue;
+        }
+        if flag == CHILD_BINDING {
+            if let Some(rest) = value.strip_prefix("legacy|") {
+                let parts: Vec<&str> = rest.splitn(2, '|').collect();
+                if let [field, target] = parts.as_slice()
+                    && !target.is_empty()
+                {
+                    child_bindings.push(ChildBindingFlag {
+                        field: (*field).to_string(),
+                        target_label: (*target).to_string(),
+                        interface_path: None,
+                        expected_identity_path: None,
+                    });
+                    continue;
+                }
+            } else if let Some(rest) = value.strip_prefix("checked|") {
+                let parts: Vec<&str> = rest.splitn(4, '|').collect();
+                if let [field, iface, expected, target] = parts.as_slice()
+                    && !iface.is_empty()
+                    && !expected.is_empty()
+                    && !target.is_empty()
+                {
+                    child_bindings.push(ChildBindingFlag {
+                        field: (*field).to_string(),
+                        target_label: (*target).to_string(),
+                        interface_path: Some((*iface).to_string()),
+                        expected_identity_path: Some((*expected).to_string()),
+                    });
+                    continue;
+                }
+            }
+            return Err(format!(
+                "{arg}: give --child-binding=legacy|<field>|<target_label> or \
+                 --child-binding=checked|<field>|<interface>|<expected_identity>|<target_label>"
+            ));
         }
         if !FLAGS.contains(&flag) && !OPTIONAL.contains(&flag) {
             return Err(format!("{flag} is no flag of place_rows"));
@@ -237,10 +299,18 @@ pub(crate) fn flags(args: impl IntoIterator<Item = String>) -> Result<Flags, Str
                 .to_string(),
         );
     }
+    if !child_bindings.is_empty() && child_bindings.len() != cells.len() {
+        return Err(format!(
+            "--child-binding count ({}) must match --cells count ({})",
+            child_bindings.len(),
+            cells.len()
+        ));
+    }
     Ok(Flags {
         flags: found,
         cells,
         callees,
+        child_bindings,
     })
 }
 
@@ -278,6 +348,7 @@ struct Files<'a> {
     flags: &'a BTreeMap<String, String>,
     cells: &'a [String],
     callees: &'a [(String, String)],
+    child_bindings: &'a [ChildBindingFlag],
 }
 
 impl Files<'_> {
@@ -362,6 +433,24 @@ impl Source for Files<'_> {
 
     fn circuit(&self) -> Result<Named, Failed> {
         read(self.flag("--circuit"))
+    }
+
+    fn bindings(&self) -> Result<Option<Named>, Failed> {
+        self.flags
+            .get("--schematic-bindings")
+            .map(|path| read(path))
+            .transpose()
+    }
+
+    fn child_bindings(&self) -> Box<dyn Iterator<Item = Result<ChildBindingSpec, Failed>> + '_> {
+        Box::new(self.child_bindings.iter().map(|spec| {
+            Ok(ChildBindingSpec {
+                field: spec.field.clone(),
+                target_label: spec.target_label.clone(),
+                interface: spec.interface_path.as_deref().map(read),
+                expected_identity: spec.expected_identity_path.as_deref().map(read),
+            })
+        }))
     }
 
     fn pdk_descriptor(&self) -> Result<Named, Failed> {

@@ -17,6 +17,7 @@ load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare:spec_check_test.bzl", "spec_runner_report_test", "spec_runner_simulations_test", "spec_simulations_test")
 load("//ledare:values.bzl", "ledare_values")
 load("//ledare/layout:layout.bzl", "block_layout", "layout_gds")
+load("//ledare/layout:physical_interface_boundary_test.bzl", "block_physical_interfaces_test", "physical_interface_actions_test")
 load("//ledare/spec:simulation.bzl", "spec_pool", "symmetry_pool")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
 load("//ledare/tests:fixtures.bzl", "fixture_block", "fixture_variant")
@@ -4839,6 +4840,25 @@ fails_to_build_test(
     name = "unjudged_drawn_matching_index_test",
     message = "//ledare/tests/known_failure_test:unjudged has no layout, so its matching index takes no `drawn`",
     target_under_test = ":unjudged_drawn_matching_index",
+)
+
+# Physical interface unfinished `_library` alias verification: `unfinished_library`
+# carries canonical label and its legacy `block_layout` emits inspection
+# candidate + report without publishing an unchecked physical_interface.
+block_physical_interfaces_test(
+    name = "unfinished_library_physical_interfaces_test",
+    label = "@@//ledare/tests/known_failure_test:unfinished",
+    target_under_test = ":unfinished_library",
+)
+
+physical_interface_actions_test(
+    name = "unfinished_physical_interface_actions_test",
+    bindings = "ledare/tests/known_failure_test/unfinished_gf180mcuD_bindings.binpb",
+    candidate = "ledare/tests/known_failure_test/unfinished_gf180mcuD_interface_candidate.binpb",
+    label = "@@//ledare/tests/known_failure_test:unfinished",
+    pdk = "gf180mcuD",
+    report = "ledare/tests/known_failure_test/unfinished_gf180mcuD_interface_report.binpb",
+    target_under_test = ":unfinished_gf180mcuD_layout",
 )
 
 license_check(name = "license_query")

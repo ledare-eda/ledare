@@ -28,7 +28,7 @@ from google.protobuf.message import Message
 from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
-from ledare.layout import block_golden, golden_pb2
+from ledare.layout import block_golden, golden_pb2, physical_interface_pb2
 from ledare.layout.block_golden_test_pb2 import Parameters, Stage
 from ledare.layout.cell import Cell
 from ledare.layout.child_cells import ChildLayout, Drawer
@@ -523,6 +523,69 @@ class ParentEntriesTest(unittest.TestCase):
             "whose cells a stick diagram drawn in a tool's process is given",
             without.error,
         )
+
+    def test_size_variants_preserve_checked_contracts_only_for_unchanged_children(
+        self,
+    ) -> None:
+        """Varying a parent-local MosfetSize keeps checked child contracts active,
+        while varying a child's own MosfetSize strips only that child's stale
+        base contract."""
+        params: dict[str, Message] = {
+            "gf180mcuD": Parameters(input=_size(1000), stage=Stage(load=_size(1000)))
+        }
+        pdks = _pdks(params)
+        bad_iface = physical_interface_pb2.PhysicalInterface(
+            format_version=1,
+            semantics_version=1,
+            identity=physical_interface_pb2.InterfaceIdentity(
+                target_label="@@//pkg:stage",
+                pdk="gf180mcuD",
+                top_cell="stage",
+                cell_fingerprint="0" * 64,
+                pdk_rules_digest="0" * 64,
+                circuit_digest="0" * 64,
+                declarations_digest="0" * 64,
+            ),
+        )
+        bad_ident = physical_interface_pb2.ExpectedInterfaceIdentity(
+            target_label="@@//pkg:stage",
+            pdk="gf180mcuD",
+            interface_digest="f" * 64,
+            top_cell="stage",
+            cell_fingerprint="0" * 64,
+        )
+        declared = (
+            ChildLayout(
+                "stage",
+                stage_layout(),
+                target_label="@@//pkg:stage",
+                physical_interface=bad_iface,
+                expected_identity=bad_ident,
+            ),
+        )
+        parent = staged_layout()
+        entries_by_name = {
+            e.name: e
+            for e in block_golden.entries(
+                parent,
+                params,
+                pdks=pdks,
+                changes=["width*3/2"],
+                children=declared,
+            )
+        }
+        # Parent-local `input` changed -> `stage` is unchanged, so its invalid
+        # checked contract stays attached and fails validation!
+        parent_only = entries_by_name["gf180mcuD input width*3/2"]
+        self.assertIsNone(parent_only.drawing)
+        self.assertIn("@@//pkg:stage", parent_only.error)
+        self.assertIn("malformed physical interface", parent_only.error)
+
+        # Child `stage.load` changed -> `stage`'s stale base contract is stripped
+        # so the varied child draws cleanly at its new size.
+        child_varied = entries_by_name["gf180mcuD stage.load width*3/2"]
+        self.assertEqual(child_varied.error, "")
+        self.assertIsNotNone(child_varied.drawing)
 
 
 class FailedTest(unittest.TestCase):

@@ -613,6 +613,7 @@ fn room_on(space_nm: i64, shapes: &[Flat]) -> Result<Room, Stop> {
             .expect("the parameters' message"),
         tech: tech::Tech::new(pdk).expect("it has layout rules"),
         package: Default::default(),
+        bindings: None,
         children: child_cells::Children::new(Vec::new()),
         subcells: Vec::new(),
         declarations: Default::default(),

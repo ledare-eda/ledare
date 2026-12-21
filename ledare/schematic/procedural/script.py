@@ -156,6 +156,7 @@ class ScriptGenerator(Generator[P]):
             descriptor.write_bytes(pdk.descriptor.SerializeToString(deterministic=True))
             circuit = directory / "circuit.binpb"
             sources = directory / "sources.binpb"
+            bindings_path = directory / "bindings.binpb"
             _run(
                 self.finish,
                 [
@@ -166,6 +167,7 @@ class ScriptGenerator(Generator[P]):
                     f"--circuit={circuit}",
                     f"--images={directory / 'images.binpb'}",
                     f"--sources={sources}",
+                    f"--bindings={bindings_path}",
                 ],
                 self.script,
             )
@@ -174,6 +176,9 @@ class ScriptGenerator(Generator[P]):
             )
             package = circuit_pb2.Package.FromString(circuit.read_bytes())
             expanded = declarations_pb2.IntentSources.FromString(sources.read_bytes())
+            bindings = declarations_pb2.SchematicBindings.FromString(
+                bindings_path.read_bytes()
+            )
         return Block(
             package,
             _blocks={
@@ -181,10 +186,14 @@ class ScriptGenerator(Generator[P]):
                 for part in declarations.parts
                 if part.WhichOneof("part") == "instance"
             },
-            _child_fields={
-                part.name: part.instance.child
-                for part in declarations.parts
-                if part.WhichOneof("part") == "instance"
+            _child_fields={ib.name: ib.child_field for ib in bindings.instances},
+            _no_connect_ports=frozenset(
+                pb.name for pb in bindings.ports if pb.no_connect
+            ),
+            _open_pins={
+                ib.name: tuple((op.pin, op.net) for op in ib.open_pins)
+                for ib in bindings.instances
+                if ib.open_pins
             },
             _intent_sources=_sources(expanded),
         )

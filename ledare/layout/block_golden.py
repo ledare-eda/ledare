@@ -95,7 +95,7 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -338,6 +338,52 @@ def without_listing(text: str) -> str:
     return _LISTING.sub("", text, count=1)
 
 
+def _params_equal(a: Any, b: Any) -> bool:
+    if isinstance(a, Message) and isinstance(b, Message):
+        return a.DESCRIPTOR is b.DESCRIPTOR and a.SerializeToString(
+            deterministic=True
+        ) == b.SerializeToString(deterministic=True)
+    return bool(a == b)
+
+
+def _strip_changed_contracts(
+    children: Sequence[ChildLayout],
+    base_params: Any,
+    varied_params: Any,
+) -> tuple[ChildLayout, ...]:
+    """Keep published child contracts on children whose parameter submessages
+    are unchanged by a size variant, stripping contracts only on subtrees
+    whose parameters were mutated."""
+    result: list[ChildLayout] = []
+    for child in children:
+        base_sub = (
+            getattr(base_params, child.field, None) if base_params is not None else None
+        )
+        varied_sub = (
+            getattr(varied_params, child.field, None)
+            if varied_params is not None
+            else None
+        )
+        if (
+            base_sub is not None
+            and varied_sub is not None
+            and _params_equal(base_sub, varied_sub)
+        ):
+            result.append(child)
+        else:
+            result.append(
+                replace(
+                    child,
+                    children=_strip_changed_contracts(
+                        child.children, base_sub, varied_sub
+                    ),
+                    physical_interface=None,
+                    expected_identity=None,
+                )
+            )
+    return tuple(result)
+
+
 def _entry(
     name: str,
     generator: Drawer,
@@ -346,16 +392,22 @@ def _entry(
     unrecognised: list[str],
     children: Sequence[ChildLayout],
     variant: bool = False,
+    base_parameters: Message | None = None,
 ) -> Entry:
     """The entry `name` of what `generator` draws from the parameters that
     `make` makes on `pdk`: its drawing, or the error that kept it from
     being drawn, without its rows' listing if it is a size `variant`."""
     try:
         params = make()
+        effective_children = (
+            _strip_changed_contracts(children, base_parameters, params)
+            if variant and base_parameters is not None and children
+            else children
+        )
         # A parent's children drawn first; a block without any draws alone.
         layout = (
-            child_cells.draw(generator, params, pdk, children)
-            if children
+            child_cells.draw(generator, params, pdk, effective_children)
+            if effective_children
             else generator.draw(params, pdk)
         )
     except ValueError as error:
@@ -378,7 +430,7 @@ def entries(
     pdks: Mapping[str, pdk_lib.Pdk],
     changes: Sequence[str] = (),
     shard: Shard = Shard(),
-    children: Sequence[ChildLayout] = (),
+    children: Sequence[ChildLayout] | Mapping[str, Sequence[ChildLayout]] = (),
 ) -> Iterator[Entry]:
     """What `generator` draws on each PDK from its `parameters`, by the PDK's
     name; or, given `changes` (names in CHANGES), from the variants that
@@ -386,7 +438,7 @@ def entries(
     variant's; parameters without sizes for `changes` to vary are an error.
     The blocks that a layout places are drawn first, by `children`, the
     layouts of the children that the block's target declares, and theirs
-    (child_cells.drawn).
+    (child_cells.drawn), either shared across processes or keyed by PDK name.
     The fingers of a layout that aren't the schematic's go into
     `unrecognised`, by entry (see fingers.py). Only entries assigned to
     `shard` are made and drawn."""
@@ -405,6 +457,9 @@ def entries(
                 f"no PDK loaded for {pdk_name!r}; pass --pdk-manifest={pdk_name}=<rlocation>"
             )
         pdk = pdks[pdk_name]
+        pdk_children = (
+            children.get(pdk_name, ()) if isinstance(children, Mapping) else children
+        )
         if not changes:
             pending.append(
                 functools.partial(
@@ -414,14 +469,22 @@ def entries(
                     functools.partial(copy.deepcopy, p),
                     pdk,
                     found,
-                    children,
+                    pdk_children,
                 )
             )
         for variant, make in variants(p, pdk.grid_nm, changes) if changes else ():
             name = f"{pdk.name} {variant}"
             pending.append(
                 functools.partial(
-                    _entry, name, generator, make, pdk, found, children, variant=True
+                    _entry,
+                    name,
+                    generator,
+                    make,
+                    pdk,
+                    found,
+                    pdk_children,
+                    variant=True,
+                    base_parameters=p,
                 )
             )
     for make_entry in shard.select(pending):
@@ -532,6 +595,21 @@ def main(argv: Sequence[str]) -> None:
         "block's target declares, at any depth, which draws the blocks that it "
         "places",
     )
+    p.add_argument(
+        "--child-target",
+        action="append",
+        default=[],
+        dest="child_targets",
+        help="<path>|<canonical target label>, the target label of a declared child",
+    )
+    p.add_argument(
+        "--child-contract",
+        action="append",
+        default=[],
+        dest="child_contracts",
+        help="<path>|<pdk>|<interface rlocation>|<identity rlocation>, published "
+        "checked physical interface and producer expectation for a declared child",
+    )
     # A file of arguments, one a line, named by its path in the runfiles:
     # the test gets all of its own so (`layout_golden_test` in
     # ledare/ledare.bzl), and `bazel run` adds `--update` or `--dump`.
@@ -559,6 +637,18 @@ def main(argv: Sequence[str]) -> None:
     for arg in args.pdk_manifests:
         name, _, rlocation = arg.partition("=")
         loaded_pdks[name] = pdk_lib.from_manifest(_runfile(rlocation))
+    resolve = references.resolver(_runfile)
+    children_by_pdk = {
+        pdk_name: child_cells.child_layouts(
+            args.child_layouts,
+            resolve,
+            targets=args.child_targets,
+            contracts=args.child_contracts,
+            pdk=pdk_name,
+            locate=_runfile,
+        )
+        for pdk_name in params
+    }
     drawn = entries(
         generator,
         params,
@@ -566,9 +656,7 @@ def main(argv: Sequence[str]) -> None:
         pdks=loaded_pdks,
         changes=args.changes,
         shard=shard,
-        children=child_cells.child_layouts(
-            args.child_layouts, references.resolver(_runfile)
-        ),
+        children=children_by_pdk,
     )
     sys.exit(handed_over(args, drawn, unrecognised, shard=shard))
 

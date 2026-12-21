@@ -46,11 +46,20 @@ impl std::error::Error for BboxError {}
 
 /// The pins of the cell made at `at` of `tree`: its geometry's, or of a cell
 /// drawn elsewhere its `external_gds`'s.
-fn pins(tree: &Tree, at: usize) -> &[Pin] {
+pub fn pins(tree: &Tree, at: usize) -> &[Pin] {
     match &tree.message(at).body {
         Some(cell::Body::Geometry(geometry)) => &geometry.pins,
         Some(cell::Body::ExternalGds(external)) => &external.pins,
         None => &[],
+    }
+}
+
+/// The declared pins of an `ExternalGds` cell made at `at` of `tree`, or
+/// `None` if cell `at` is not an `ExternalGds` cell.
+pub fn external_gds_pins(tree: &Tree, at: usize) -> Option<&[Pin]> {
+    match &tree.message(at).body {
+        Some(cell::Body::ExternalGds(external)) => Some(&external.pins),
+        _ => None,
     }
 }
 

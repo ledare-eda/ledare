@@ -229,6 +229,7 @@ fn drawn(coverage: same_metal::Coverage, tag: &str) -> (Drawing, Inputs) {
         parameters: empty_parameters(),
         tech,
         package,
+        bindings: None,
         children: Children::new([]),
         subcells: Vec::new(),
         declarations,

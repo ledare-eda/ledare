@@ -6,7 +6,7 @@ load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
-load("//ledare:dependency_test.bzl", "no_dependency_test")
+load("//ledare:dependency_test.bzl", "no_dependency_test", "no_target_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:parallel.bzl", "parallel_py_test")
 load("//ledare/layout/stick/cases:cases.bzl", "stick_args", "stick_data")
@@ -38,9 +38,13 @@ py_library(
         ":cells",
         ":errors",
         ":golden_py_pb2",
+        ":physical_interface_py_pb2",
         "//ledare:parameters",
+        "//ledare/circuit",
+        "//ledare/layout/model:physical_interface_extension",
         "//ledare/pdk",
         "//ledare/schematic",
+        "//ledare/schematic/procedural:declarations_py_pb2",
         "//third_party/python:protobuf",
     ],
 )
@@ -421,6 +425,31 @@ buffa_rust_library(
     proto = ":cell_proto",
     deps = [
         "//ledare:parameters_rust_proto",
+        "//ledare/circuit:circuit_rust_proto",
+    ],
+)
+
+# Physical block interfaces, private drawing bindings, and interface reports
+# (physical_interface.proto), beside cell.proto.
+proto_library(
+    name = "physical_interface_proto",
+    srcs = ["physical_interface.proto"],
+    deps = [
+        ":cell_proto",
+        "//ledare/circuit:circuit_proto",
+    ],
+)
+
+py_proto_library(
+    name = "physical_interface_py_pb2",
+    deps = [":physical_interface_proto"],
+)
+
+buffa_rust_library(
+    name = "physical_interface_rust_proto",
+    proto = ":physical_interface_proto",
+    deps = [
+        ":cell_rust_proto",
         "//ledare/circuit:circuit_rust_proto",
     ],
 )
@@ -836,6 +865,7 @@ py_test(
         ":child_cells",
         ":errors",
         ":golden_py_pb2",
+        ":physical_interface_py_pb2",
         "//ledare:parameters_py_pb2",
         "//ledare:units_py_pb2",
         "//ledare/circuit:circuit_py_pb2",
@@ -896,18 +926,22 @@ py_test(
     python_version = PYTHON_VERSION,
     deps = [
         ":cell_py_pb2",
+        ":cells",
         ":child_cells",
         ":child_cells_test_py_pb2",
         ":errors",
+        ":physical_interface_py_pb2",
         ":references",
         "//ledare:units",
         "//ledare:units_py_pb2",
         "//ledare/layout/drawers:diagram_drawer",
+        "//ledare/layout/model:physical_interface_extension",
         "//ledare/layout/stick:diagram",
         "//ledare/layout/stick/cases:case_drawing",
         "//ledare/layout/stick/cases:fixture_goldens",
         "//ledare/pdk",
         "//ledare/pdk:testing",
+        "//ledare/schematic/procedural:declarations_py_pb2",
         "//ledare/schematic/procedural:testing",
         "//ledare/tests/chain_fixture:chain",
         "//ledare/tests/chain_fixture:chain_description",
@@ -2508,6 +2542,7 @@ py_library(
     visibility = ["//ledare/tests:__subpackages__"],
     deps = [
         ":child_cells",
+        ":physical_interface_py_pb2",
         ":references",
         "//ledare/layout/draw:drawing_lines",
         "//ledare/layout/drawers:diagram_drawer",
@@ -2558,6 +2593,44 @@ py_test(
         "//ledare:runfiles",
         "@rules_python//python/runfiles",
     ],
+)
+
+# Physical interface Bazel dependency boundary: emission/validation,
+# row placement, and procedural layout host binaries have zero dependency edge
+# to sign-off, spec/bench, or simulation packages, and `draw` has zero edge to
+# matching judgment, sign-off judges, bench/spec runners, or simulation.
+no_target_test(
+    name = "physical_interface_tools_boundary_test",
+    size = "small",
+    forbidden_packages = [
+        "ledare/signoff",
+        "ledare/sim",
+        "ledare/spec",
+    ],
+    programs = [
+        "//ledare/layout/model:physical_interface_tool",
+        "//ledare/layout/procedural:script_layout",
+        "//ledare/layout/rows:place_rows",
+    ],
+    why = "Physical interface emission/validation, placement, and procedural layout tools must not depend on sign-off, spec/bench, or simulation packages.",
+)
+
+no_target_test(
+    name = "draw_no_matching_bench_sim_test",
+    size = "small",
+    forbidden_packages = [
+        "ledare/signoff/drc",
+        "ledare/signoff/electromigration",
+        "ledare/signoff/judge",
+        "ledare/signoff/matching",
+        "ledare/signoff/symmetry",
+        "ledare/sim",
+        "ledare/spec/format",
+        "ledare/spec/measurements",
+        "ledare/spec/runner",
+    ],
+    programs = ["//ledare/layout/draw:draw"],
+    why = "The layout drawing/routing program must not depend on matching judgment, sign-off judges, bench/spec runners, or simulation.",
 )
 
 license_check(name = "license_query")

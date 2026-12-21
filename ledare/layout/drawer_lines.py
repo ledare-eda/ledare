@@ -40,7 +40,7 @@ from pathlib import Path
 
 from python.runfiles import runfiles
 
-from ledare.layout import cell_pb2, references
+from ledare.layout import cell_pb2, physical_interface_pb2, references
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.draw import drawing_lines
 from ledare.layout.drawers.diagram_drawer import DiagramLayout, limit_words
@@ -67,6 +67,7 @@ _FILES = frozenset(
         "--circuit-in",
         "--images",
         "--pdk-descriptor",
+        "--schematic-bindings",
         "--diagram",
         "--script",
         "--part",
@@ -107,6 +108,17 @@ def normal(line: list[str]) -> list[str]:
             continue
         if flag == "--child-cells" and equals:
             found.append(f"{flag}={value.rpartition('|')[0]}")
+        elif flag == "--child-binding" and equals:
+            if value.startswith("checked|"):
+                parts = value.split("|", 4)
+                if len(parts) == 5:
+                    found.append(
+                        f"{flag}=checked|{parts[1]}|<interface>|<identity>|{parts[4]}"
+                    )
+                else:
+                    found.append(word)
+            else:
+                found.append(word)
         elif flag == "--callee" and equals:
             found.append(f"{flag}={Path(value.partition('|')[0]).parent.name}")
         elif equals and flag in _FILES:
@@ -162,7 +174,45 @@ def children_given(line: list[str]) -> ChildCells:
     an argument of no target or no path, and for cells that hold a
     subcell's cell, which a child's own layout flattens (Sol's review of
     Commit 6597fdc5c)."""
+    bindings: list[
+        tuple[
+            str | None,
+            str,
+            physical_interface_pb2.PhysicalInterface | None,
+            physical_interface_pb2.ExpectedInterfaceIdentity | None,
+        ]
+    ] = []
+    for word in line:
+        if not word.startswith("--child-binding="):
+            continue
+        given = word.removeprefix("--child-binding=")
+        if given.startswith("legacy|"):
+            parts = given.split("|", 2)
+            if len(parts) == 3 and parts[2]:
+                bindings.append((parts[1] or None, parts[2], None, None))
+                continue
+        elif given.startswith("checked|"):
+            parts = given.split("|", 4)
+            if len(parts) == 5 and parts[2] and parts[3] and parts[4]:
+                bindings.append(
+                    (
+                        parts[1] or None,
+                        parts[4],
+                        physical_interface_pb2.PhysicalInterface.FromString(
+                            Path(parts[2]).read_bytes()
+                        ),
+                        physical_interface_pb2.ExpectedInterfaceIdentity.FromString(
+                            Path(parts[3]).read_bytes()
+                        ),
+                    )
+                )
+                continue
+        raise ValueError(
+            f"--child-binding={given}: give legacy|<field>|<target_label> or "
+            "checked|<field>|<interface>|<expected_identity>|<target_label>"
+        )
     found = []
+    cell_index = 0
     for word in line:
         if not word.startswith("--child-cells="):
             continue
@@ -185,7 +235,28 @@ def children_given(line: list[str]) -> ChildCells:
                 f"{', '.join(held)}, which a child's own layout flattens: give the "
                 "cells that the child's layout drew"
             )
-        found.append(ChildCell.of_library(library, f"{target}'s layout"))
+        field_name: str | None = None
+        target_label: str | None = None
+        iface: physical_interface_pb2.PhysicalInterface | None = None
+        expected: physical_interface_pb2.ExpectedInterfaceIdentity | None = None
+        if cell_index < len(bindings):
+            field_name, target_label, iface, expected = bindings[cell_index]
+        cell_index += 1
+        found.append(
+            ChildCell.of_library(
+                library,
+                f"{target}'s layout",
+                field=field_name,
+                target_label=target_label,
+                physical_interface=iface,
+                expected_identity=expected,
+            )
+        )
+    if bindings and len(bindings) != cell_index:
+        raise ValueError(
+            f"--child-binding count ({len(bindings)}) does not match "
+            f"--child-cells count ({cell_index})"
+        )
     return ChildCells(found)
 
 

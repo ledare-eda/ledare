@@ -131,3 +131,68 @@ fn a_refusal_names_the_block_its_process_and_its_diagram() {
         format!("{BLOCK}: the rows that its stick diagram declares can't be placed:\nwhy")
     );
 }
+
+#[test]
+fn child_binding_flags_parse_two_part_and_four_part_and_check_count() {
+    let base: Vec<String> = FLAGS.iter().map(|f| format!("{f}=x")).collect();
+    let with = |extra: &[&str]| {
+        let mut all = base.clone();
+        all.extend(extra.iter().map(|a| a.to_string()));
+        flags(all)
+    };
+    let parsed = with(&[
+        "--cells=a.binpb",
+        "--cells=b.binpb",
+        "--child-binding=legacy|first|//pkg:a|pipe",
+        "--child-binding=checked|second|b_iface.binpb|b_ident.binpb|//pkg:b|pipe",
+    ])
+    .expect("legacy and checked bindings");
+    assert_eq!(parsed.child_bindings.len(), 2);
+    assert_eq!(parsed.child_bindings[0].field, "first");
+    assert_eq!(parsed.child_bindings[0].target_label, "//pkg:a|pipe");
+    assert_eq!(parsed.child_bindings[0].interface_path, None);
+    assert_eq!(parsed.child_bindings[1].target_label, "//pkg:b|pipe");
+    assert_eq!(
+        parsed.child_bindings[1].interface_path.as_deref(),
+        Some("b_iface.binpb")
+    );
+    assert_eq!(
+        parsed.child_bindings[1].expected_identity_path.as_deref(),
+        Some("b_ident.binpb")
+    );
+    // Empty-field checked binding (`checked||interface|expected_identity|target_label`) parses cleanly.
+    let unqual = with(&[
+        "--cells=a.binpb",
+        "--child-binding=checked||a_iface.binpb|a_ident.binpb|//pkg:a",
+    ])
+    .expect("empty-field checked binding");
+    assert_eq!(unqual.child_bindings.len(), 1);
+    assert_eq!(unqual.child_bindings[0].field, "");
+    assert_eq!(unqual.child_bindings[0].target_label, "//pkg:a");
+    assert_eq!(
+        unqual.child_bindings[0].interface_path.as_deref(),
+        Some("a_iface.binpb")
+    );
+    assert_eq!(
+        unqual.child_bindings[0].expected_identity_path.as_deref(),
+        Some("a_ident.binpb")
+    );
+    // Count mismatch with --cells is refused.
+    assert!(
+        with(&[
+            "--cells=a.binpb",
+            "--child-binding=legacy|a|//a",
+            "--child-binding=legacy|b|//b"
+        ])
+        .is_err()
+    );
+    // Missing tag or empty target_label is refused.
+    assert!(with(&["--cells=a.binpb", "--child-binding=a|//a"]).is_err());
+    assert!(
+        with(&[
+            "--cells=a.binpb",
+            "--child-binding=checked||a_iface.binpb|a_ident.binpb|"
+        ])
+        .is_err()
+    );
+}

@@ -320,6 +320,7 @@ fn build_placed_rows(
         parameters,
         tech,
         package,
+        bindings: None,
         children: Children::new(Vec::new()),
         subcells: Vec::new(),
         declarations: declared,

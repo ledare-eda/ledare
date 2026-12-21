@@ -565,6 +565,7 @@ fn draw_inverter_unfinalized(cfg: InverterConfig<'_>) -> (Drawing, Inputs, Modul
         parameters: empty_parameters(),
         tech,
         package,
+        bindings: None,
         children: Children::new([]),
         subcells: Vec::new(),
         declarations,
@@ -803,6 +804,7 @@ fn place_and_wire_two(
         parameters: empty_parameters(),
         tech,
         package,
+        bindings: None,
         children: Children::new(child_entries),
         subcells: Vec::new(),
         declarations,
@@ -960,6 +962,7 @@ impl WideCase {
                     modules: vec![module],
                     ..Default::default()
                 },
+                bindings: None,
                 children: Children::new([]),
                 subcells: Vec::new(),
                 declarations: Declarations::default(),
@@ -1015,6 +1018,7 @@ impl WideCase {
                 modules: vec![child_module.clone()],
                 ..Default::default()
             },
+            bindings: None,
             children: Children::new([]),
             subcells: Vec::new(),
             declarations: Declarations::default(),
@@ -1081,6 +1085,7 @@ impl WideCase {
                 modules: vec![parent_module, child_module],
                 ..Default::default()
             },
+            bindings: None,
             children: Children::new([Child::new(
                 child_lib.clone(),
                 child_bytes,
@@ -1309,6 +1314,7 @@ fn mim_capacitor_of_tight_cut_array_sizes_draws_without_wide_stub_refusal() {
                 modules: vec![cap_mod],
                 ..Default::default()
             },
+            bindings: None,
             children: Children::new([]),
             subcells: Vec::new(),
             declarations: Declarations {
@@ -1524,6 +1530,7 @@ fn every_device_and_port_is_checked_with_rows_description() {
         parameters: empty_parameters(),
         tech,
         package,
+        bindings: None,
         children: Children::new([]),
         subcells: Vec::new(),
         declarations,
@@ -1927,6 +1934,7 @@ fn a_childs_pin_ends_no_piece_in_its_parent() {
             modules: vec![parent_module, child_module],
             ..Default::default()
         },
+        bindings: None,
         children: Children::new([Child::new(
             child_lib.clone(),
             child_bytes,
@@ -2079,6 +2087,7 @@ fn external_gds_chain_named(top: &str) -> (Drawing, Inputs) {
             modules: vec![parent_mod, child_mod.clone()],
             ..Default::default()
         },
+        bindings: None,
         children: Children::new([Child::new(
             child_lib,
             child_bytes,
@@ -2407,6 +2416,7 @@ fn draw_resistor_rows(bodies: &[&str], tag: &str) -> (Drawing, Inputs) {
         parameters: empty_parameters(),
         tech,
         package,
+        bindings: None,
         children: Children::new([]),
         subcells: Vec::new(),
         declarations,
@@ -2613,6 +2623,7 @@ fn expect_sibling_conflict(pdk_env: &str, tag: &str) -> (BuiltCell, BuiltCell) {
         parameters: empty_parameters(),
         tech: tech_of(pdk_env),
         package,
+        bindings: None,
         children: Children::new([
             Child::new(lib1.clone(), b1.clone(), "inverter_layout".to_string()),
             Child::new(
@@ -2846,6 +2857,7 @@ fn layout_conflicts_across_hierarchy_levels_fail_at_finish_and_leave_later_layou
                 modules: vec![nested_mod, two_mod, m1.clone(), m2.clone()],
                 ..Default::default()
             },
+            bindings: None,
             children: Children::new([
                 Child::new(inner_lib.clone(), inner_bytes, "two_layout".to_string()),
                 Child::new(lib2_std.clone(), b2_std, "inverter_layout".to_string()),
@@ -2903,6 +2915,7 @@ fn every_instance_is_placed() {
         parameters: empty_parameters(),
         tech: tech_of("GF180MCUD"),
         package,
+        bindings: None,
         children: Children::new([
             Child::new(lib1.clone(), b1, "inverter_1um".to_string()),
             Child::new(lib2.clone(), b2, "inverter_4um".to_string()),
@@ -3112,6 +3125,7 @@ fn beside_a_childs_pin(external: bool) -> (Drawing, Inputs) {
             modules: vec![top, leaf],
             ..Default::default()
         },
+        bindings: None,
         children: Children::new([Child::new(child, bytes, "leaf".to_string())]),
         subcells: Vec::new(),
         declarations: Declarations::default(),

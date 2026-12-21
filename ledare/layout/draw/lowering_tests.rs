@@ -405,6 +405,7 @@ fn bare_inputs() -> Inputs {
             ..Default::default()
         },
         children: child_cells::Children::new(Vec::new()),
+        bindings: None,
         subcells: Vec::new(),
         declarations: Default::default(),
         statements: Default::default(),

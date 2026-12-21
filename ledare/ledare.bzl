@@ -12,7 +12,7 @@ load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:runfiles.bzl", _rlocationpath = "rlocationpath")
-load("//ledare/layout:layout.bzl", "LedareCellsInfo", "LedareCircuitInfo", "LedareExtractionInfo", "LedareLayoutInfo", "LedareLvsInfo", "block_layout", "extraction_result", "layout_extraction", "layout_gds", "layout_lvs", "layout_process", "layout_view")
+load("//ledare/layout:layout.bzl", "LedareCellsInfo", "LedareCircuitInfo", "LedareExtractionInfo", "LedareLayoutInfo", "LedareLvsInfo", "block_layout", "extraction_result", "layout_extraction", "layout_gds", "layout_lvs", "layout_output_files", "layout_process", "layout_view")
 load("//ledare/lint:pdk_names.bzl", "BLOCK_CODE")
 load("//ledare/schematic/procedural:script.bzl", "FINISH", "GENERATOR_FILE_ATTRS", "SCHEMATIC_KINDS", "generator_file_action", "generator_identity_action", "schematic_kind", "schematic_problems", "schematic_stem", "script_circuit_actions")
 load("//ledare/signoff/table:table.bzl", "signoff_table_binary", "signoff_table_consistency_test")
@@ -616,14 +616,25 @@ def _single_file(target):
     return files[0]
 
 _BlockCellsInfo = provider(
-    doc = """A block's cells on each process on which it has a layout, as
-its layout actions drew them, which its `name_cells` gathers from its
-`name_<pdk>_gds` (LedareCellsInfo), for the layout actions of the blocks
-that place it (`_children_cells`).""",
+    doc = """A block's cells, optional published physical interfaces, and optional
+producer-generated interface identity expectations on each process on which it
+has a layout, as its layout actions drew and validated them, which its
+`name_cells` gathers from its `name_<pdk>_gds` (LedareCellsInfo), for the layout
+actions of the blocks that place it (`_children_cells`). Keyed by canonical
+repository-qualified `label` so cross-repository blocks never collide.""",
     fields = {
         "block": "The block's label, as its LedareBlockInfo's `block`.",
         "cells": """Dict from each of the block's processes to the File of
 its cells there, a binary Library; empty for a block without a layout.""",
+        "interface_identities": """Dict from each of the block's processes to
+the File of its producer-generated ExpectedInterfaceIdentity there, or None for
+a legacy layout without checked interface declarations; has the exact same PDK
+keys as `cells` (empty for a block without a layout).""",
+        "label": "The canonical repository-qualified Label of this block or variant.",
+        "physical_interfaces": """Dict from each of the block's processes to
+the File of its published PhysicalInterface there, or None for a legacy layout
+without checked interface declarations; has the exact same PDK keys as `cells`
+(empty for a block without a layout).""",
     },
 )
 
@@ -634,7 +645,19 @@ def _output_group_validation(target):
     return None
 
 def _block_cells_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
     found = [target[LedareCellsInfo] for target in ctx.attr.gds]
+    cells_map = {cells.pdk: cells.cells for cells in found}
+    interfaces_map = {cells.pdk: cells.physical_interface for cells in found}
+    identities_map = {cells.pdk: cells.interface_identity for cells in found}
+    for pdk_key in cells_map:
+        if (interfaces_map[pdk_key] == None) != (identities_map[pdk_key] == None):
+            fail("%s: PDK %s has mismatched physical_interface (%r) and interface_identity (%r)" % (
+                info.label,
+                pdk_key,
+                interfaces_map[pdk_key],
+                identities_map[pdk_key],
+            ))
     validations = [
         v
         for v in [_output_group_validation(ctx.attr.block)] + [
@@ -644,8 +667,11 @@ def _block_cells_impl(ctx):
         if v
     ]
     providers = [_BlockCellsInfo(
-        block = ctx.attr.block[LedareBlockInfo].block,
-        cells = {cells.pdk: cells.cells for cells in found},
+        block = info.block,
+        cells = cells_map,
+        interface_identities = identities_map,
+        label = info.label,
+        physical_interfaces = interfaces_map,
     )]
     if validations:
         providers.append(OutputGroupInfo(_validation = depset(transitive = validations)))
@@ -675,6 +701,7 @@ _SchematicCircuitInfo = provider(
 `name_<pdk>_schematic_render` (`_schematic_render`) and
 `name_<pdk>_schematic_view` (`_schematic_view`).""",
     fields = {
+        "bindings": "The File of the span-free SchematicBindings (`name_<pdk>_bindings.binpb`), or None.",
         "circuit": "The File of the circuit, a binary Package.",
         "declarations": "The File of the declarations (`name_<pdk>_declarations.binpb`) for a schematic file (`.schi` or `.schi.star`), or None.",
         "pdk": "The process.",
@@ -689,9 +716,11 @@ which its `name_schematic_circuits` gathers from its
 `name_<pdk>_schematic_circuit`, for the front ends' actions of the blocks
 whose schematic files place it (`_children_circuits`).""",
     fields = {
+        "bindings": "Dict from each of the block's processes to the File of its span-free SchematicBindings there.",
         "block": "The block's label, as its LedareBlockInfo's `block`.",
         "circuits": """Dict from each of the block's processes to the File
 of its circuit there, a binary Package.""",
+        "label": "The canonical repository-qualified Label of this block or variant.",
         "symbols": """Dict from each of the block's processes to the File
 of its schematic Symbol there (for `.schi` and `.schi.star` blocks; empty
 otherwise). Never carries `scene`, so editing a child's internal drawing does
@@ -700,10 +729,13 @@ not rebuild a parent.""",
 )
 
 def _block_circuits_impl(ctx):
+    info = ctx.attr.block[LedareBlockInfo]
     found = [target[_SchematicCircuitInfo] for target in ctx.attr.circuits]
     return [_BlockCircuitsInfo(
-        block = ctx.attr.block[LedareBlockInfo].block,
+        bindings = {circuit.pdk: circuit.bindings for circuit in found if circuit.bindings},
+        block = info.block,
         circuits = {circuit.pdk: circuit.circuit for circuit in found},
+        label = info.label,
         symbols = {circuit.pdk: circuit.symbol for circuit in found if circuit.symbol},
     )]
 
@@ -987,17 +1019,40 @@ def _children_of(targets, cells = [], circuits = []):
       schematic is a file, empty without `circuits` or for one of
       Python's.
     """
-    drawn = {found.block: found.cells for found in [target[_BlockCellsInfo] for target in cells]}
-    built = {found.block: found.circuits for found in [target[_BlockCircuitsInfo] for target in circuits]}
-    built_symbols = {found.block: found.symbols for found in [target[_BlockCircuitsInfo] for target in circuits]}
+    drawn = {found.label: found.cells for found in [target[_BlockCellsInfo] for target in cells]}
+    drawn_interfaces = {found.label: found.physical_interfaces for found in [target[_BlockCellsInfo] for target in cells]}
+    drawn_identities = {found.label: found.interface_identities for found in [target[_BlockCellsInfo] for target in cells]}
+    built = {found.label: found.circuits for found in [target[_BlockCircuitsInfo] for target in circuits]}
+    built_symbols = {found.label: found.symbols for found in [target[_BlockCircuitsInfo] for target in circuits]}
     children = {}
     for field, target in targets.items():
         info = target[LedareBlockInfo]
+        child_cells = drawn.get(info.label, {})
+        child_interfaces = drawn_interfaces.get(info.label, {})
+        child_identities = drawn_identities.get(info.label, {})
+        cell_keys = sorted(child_cells.keys())
+        if cell_keys != sorted(child_interfaces.keys()) or cell_keys != sorted(child_identities.keys()):
+            fail("%s: child `%s` has mismatched PDK keys (cells=%r, physical_interfaces=%r, interface_identities=%r)" % (
+                info.label,
+                field,
+                cell_keys,
+                sorted(child_interfaces.keys()),
+                sorted(child_identities.keys()),
+            ))
+        for pdk_key in cell_keys:
+            if (child_interfaces[pdk_key] == None) != (child_identities[pdk_key] == None):
+                fail("%s: child `%s` on %s has mismatched physical_interface and interface_identity" % (
+                    info.label,
+                    field,
+                    pdk_key,
+                ))
         children[field] = struct(
             info = info,
-            cells = drawn.get(info.block, {}),
-            circuits = built.get(info.block, {}),
-            symbols = built_symbols.get(info.block, {}),
+            cells = child_cells,
+            physical_interfaces = child_interfaces,
+            interface_identities = child_identities,
+            circuits = built.get(info.label, {}),
+            symbols = built_symbols.get(info.label, {}),
         )
     return children
 
@@ -1729,7 +1784,10 @@ def _schematic_circuit_impl(ctx):
     pdk = ctx.attr.pdk
     check_process(info, pdk)
     pdk_info = info.pdks[pdk]
-    files = [ctx.outputs.circuit, ctx.outputs.images]
+    bindings = ctx.outputs.bindings or ctx.actions.declare_file(
+        ctx.label.name.removesuffix("_schematic_circuit") + "_bindings.binpb",
+    )
+    files = [ctx.outputs.circuit, ctx.outputs.images, bindings]
 
     # A schematic file's circuit, from its front end's action and the finish's,
     # from the parameters in binary, programs in Rust that run no Python.
@@ -1746,8 +1804,12 @@ def _schematic_circuit_impl(ctx):
         finish = ctx.attr._finish[DefaultInfo].files_to_run,
         circuit = ctx.outputs.circuit,
         images = ctx.outputs.images,
+        bindings = bindings,
     )
-    groups = {"declarations": depset([out.declarations])}
+    groups = {
+        "bindings": depset([out.bindings]),
+        "declarations": depset([out.declarations]),
+    }
     if out.scene:
         groups["scene"] = depset([out.scene])
     if out.symbol:
@@ -1756,6 +1818,7 @@ def _schematic_circuit_impl(ctx):
         DefaultInfo(files = depset(files), data_runfiles = ctx.runfiles(files = files)),
         _SchematicCircuitInfo(
             pdk = pdk,
+            bindings = out.bindings,
             circuit = ctx.outputs.circuit,
             declarations = out.declarations,
             scene = out.scene,
@@ -1763,20 +1826,29 @@ def _schematic_circuit_impl(ctx):
         ),
         # For the checks of a target without a layout, in the
         # place of the circuit that its layout would draw.
-        LedareCircuitInfo(block = info.block, circuit = ctx.outputs.circuit, declarations = out.declarations, pdk = pdk, pdk_info = pdk_info),
+        LedareCircuitInfo(
+            bindings = out.bindings,
+            block = info.block,
+            circuit = ctx.outputs.circuit,
+            declarations = out.declarations,
+            pdk = pdk,
+            pdk_info = pdk_info,
+        ),
         OutputGroupInfo(**groups),
     ]
 
 # A block's or a variant's circuit on a process from its schematic file
-# (`name_<pdk>_schematic_circuit.binpb`, a binary Package) and the images of
+# (`name_<pdk>_schematic_circuit.binpb`, a binary Package), the images of
 # its nets under its schematic's pairs (`name_<pdk>_net_images.binpb`, a
-# binary NetImages), written by its front end's and finish's actions
-# (script_circuit_actions in ledare/schematic/procedural/script.bzl), whose
-# declarations (`name_<pdk>_declarations.binpb`) are its `declarations` output
-# group.
+# binary NetImages), and its span-free schematic instance bindings
+# (`name_<pdk>_bindings.binpb`, a binary SchematicBindings), written by its
+# front end's and finish's actions (script_circuit_actions in
+# ledare/schematic/procedural/script.bzl), whose declarations
+# (`name_<pdk>_declarations.binpb`) are its `declarations` output group.
 _schematic_circuit = rule(
     implementation = _schematic_circuit_impl,
     attrs = {
+        "bindings": attr.output(),
         # The block's or the variant's `name` (`name_library`).
         "block": attr.label(mandatory = True, providers = [LedareBlockInfo]),
         "circuit": attr.output(mandatory = True),
@@ -3730,6 +3802,21 @@ def _block_impl(ctx):
     # Its `block` holds no repository, which this target's label does.
     target_label = Label("@@%s%s" % (ctx.label.repo_name, ctx.attr.block))
 
+    if ctx.attr.interface_declarations and (ctx.attr.layoutless or not shared.layout):
+        fail("%s: interface_declarations requires a layout" % ctx.attr.block)
+    if base and not ctx.attr.layoutless:
+        interface_declarations = {
+            pdk: f
+            for pdk, f in base.interface_declarations.items()
+            if pdk in ctx.attr.processes
+        }
+    else:
+        interface_declarations = {}
+    for pdk, target in ctx.attr.interface_declarations.items():
+        if pdk not in ctx.attr.processes:
+            fail("%s: interface_declarations lists process %r not in %r" % (ctx.attr.block, pdk, ctx.attr.processes))
+        interface_declarations[pdk] = _single_file(target)
+
     # Nothing here reaches the runfiles of what depends on the block: a
     # check that needs a file gets it from this provider, as the matching
     # test gets the parameter files of the blocks that it knows as drawn by
@@ -3747,6 +3834,7 @@ def _block_impl(ctx):
         exceptions = exceptions_info.checks,
         guideline_files = exceptions_info.guidelines,
         inheritable_effective_inputs = inheritable_effective_inputs,
+        interface_declarations = interface_declarations,
         label = target_label,
         owner = base.owner if base else target_label,
         generator = shared.generator,
@@ -3955,6 +4043,10 @@ _BLOCK_ATTRS = dict(GENERATOR_FILE_ATTRS, **{
     # place of its own extraction's (`ledare_variant`'s
     # `inherit_estimates`).
     "inherit_estimates": attr.bool(),
+    # Optional per-PDK authored binary `PhysicalInterface` declarations
+    # (`interface_declarations`), inherited by laid-out variants unless
+    # overridden per PDK.
+    "interface_declarations": attr.string_keyed_label_dict(allow_files = [".binpb"]),
     # A fixture's own program that edits what its layout actions drew
     # (`ledare_block`'s `layout_edit`), made by `ledare_layout_edit`,
     # which a variant takes from its block.
@@ -4479,8 +4571,8 @@ def _drawer_reference(info, path, draws = True):
         runfiles = drawing_runfiles,
     )
 
-def _child_layout_arguments(children, path):
-    """The `--child-layout` arguments of a parent's `children`, at any depth.
+def _child_layout_arguments(children, path, processes = ()):
+    """The `--child-layout`, `--child-target`, and `--child-contract` arguments of `children`.
 
     Each `--child-layout=<path>|<reference>`: the path of fields from
     the parent's parameters to a child's, "first", or "first.stage" for the
@@ -4494,14 +4586,23 @@ def _child_layout_arguments(children, path):
     layouts lay out one schematic generator, as a block's and its low-offset
     variant's do, don't leave which draws a child in doubt.
 
+    Each `--child-target=<path>|<label>` carries the child's canonical target
+    label, and for each process in `processes` where a child publishes a
+    checked physical interface, `--child-contract=<path>|<pdk>|<iface>|<ident>`
+    carries its validated `PhysicalInterface` and `ExpectedInterfaceIdentity`
+    files so in-process drawing validates and caches against the published
+    child contract.
+
     Args:
       children: Dict from a field to its child, as `_children_of` gives it.
       path: The function that gives a File's path as the tool finds it.
+      processes: Optional sequence of PDK names whose checked child contracts
+        should be emitted alongside `--child-layout`.
 
     Returns:
       A struct of `args`, a parent's before its children's, `files`,
-      those that the diagrams' and the scripts' references name, and
-      `runfiles`, those carried by their drawing programs.
+      those that the diagrams', scripts', and checked contracts' references
+      name, and `runfiles`, those carried by their drawing programs.
     """
     args = []
     files = []
@@ -4517,11 +4618,32 @@ def _child_layout_arguments(children, path):
         for prefix, found in level:
             for field, child in found.items():
                 if child.info.layout:
+                    child_path = prefix + field
                     reference = _drawer_reference(child.info, path)
-                    args.append("--child-layout=%s%s|%s" % (prefix, field, reference.reference))
+                    args.append("--child-layout=%s|%s" % (child_path, reference.reference))
+                    args.append("--child-target=%s|%s" % (child_path, str(child.info.label)))
                     files += reference.files
                     runfiles += reference.runfiles
-                    below.append((prefix + field + ".", child.info.children))
+                    for pdk in processes:
+                        iface = child.physical_interfaces.get(pdk)
+                        ident = child.interface_identities.get(pdk)
+                        if (iface == None) != (ident == None):
+                            fail("child `%s` (%s) on %s has mismatched physical_interface (%r) and interface_identity (%r)" % (
+                                child_path,
+                                child.info.label,
+                                pdk,
+                                iface,
+                                ident,
+                            ))
+                        if iface != None:
+                            args.append("--child-contract=%s|%s|%s|%s" % (
+                                child_path,
+                                pdk,
+                                path(iface),
+                                path(ident),
+                            ))
+                            files.extend([iface, ident])
+                    below.append((child_path + ".", child.info.children))
         level = below
     if level:
         fail("a block's children are nested more than 100 deep")
@@ -5159,6 +5281,7 @@ def _ledare_block_impl(
         processes,
         layout,
         layout_edit,
+        interface_declarations,
         exceptions,
         unfinished,
         unsimulated,
@@ -5202,6 +5325,13 @@ def _ledare_block_impl(
     if simulation_stages < 1:
         fail("simulation_stages: %s's simulation_stages is %d, not a positive int" % (name, simulation_stages))
     spec = verification != None
+
+    if interface_declarations:
+        if not layout:
+            fail("interface_declarations: %s has no layout" % name)
+        unknown = [p for p in interface_declarations if p not in processes]
+        if unknown:
+            fail("interface_declarations: %s lists processes %r not in %r" % (name, unknown, processes))
 
     # Its layout, a stick diagram or a procedural layout (`layout`), told
     # apart by its extension. Its BUILD file fails to load
@@ -5358,6 +5488,7 @@ def _ledare_block_impl(
         subcell_depth = subcell_depth,
         layout_script = layout_script,
         diagram_descriptors = ":" + name + "_parameters_descriptors" if layout else None,
+        interface_declarations = interface_declarations,
         script = schematic,
         script_descriptors = ":" + name + "_parameters_descriptors",
         parameters_message = parameters_message,
@@ -5412,6 +5543,7 @@ def _ledare_block_impl(
         raw_requirements_files = raw_requirements_files,
         stages = simulation_stages,
         children = children,
+        interface_declarations = interface_declarations,
     )
 
     # The circuit that the block's generator builds from its parameters,
@@ -6064,6 +6196,15 @@ read the reasons from files of their own.""",
 notice is written into the layout golden. Only with `layout_golden`.""",
             configurable = False,
         ),
+        "interface_declarations": attr.string_keyed_label_dict(
+            doc = """Optional map from PDK name to a binary `PhysicalInterface`
+declaration proto (`.binpb`) that opts the block's layout on that PDK into
+checked physical interface emission and strict publication via
+`LedarePhysicalInterfaceValidate`. Blocks without `interface_declarations` stay
+geometry-only and publish no unchecked `PhysicalInterface`.""",
+            default = {},
+            configurable = False,
+        ),
         "layout": attr.label(
             doc = """The block's stick diagram, `<block>.stk` in this package, or
 its procedural layout, a Starlark script, `<block>.stk.star` in
@@ -6305,6 +6446,7 @@ def _ledare_variant_impl(
         children,
         clear,
         inherit_estimates,
+        interface_declarations = None,
         child_forms = None,
         sweep = "",
         estimates = None,
@@ -6353,6 +6495,7 @@ def _ledare_variant_impl(
     size = "small" if size == None else size
     shard_count = 1 if shard_count == None else shard_count
     inherit_estimates = False if inherit_estimates == None else inherit_estimates
+    interface_declarations = {} if interface_declarations == None else interface_declarations
     children = {} if children == None else children
     clear = [] if clear == None else clear
     for path in clear:
@@ -6378,6 +6521,12 @@ def _ledare_variant_impl(
     golden_problem = layout_golden_problem(name, layout, layout_golden, golden_spdx, here, variant = True)
     if golden_problem:
         fail(golden_problem)
+    if interface_declarations:
+        if not layout:
+            fail("interface_declarations: %s has no layout" % name)
+        unknown = [p for p in interface_declarations if p not in processes]
+        if unknown:
+            fail("interface_declarations: %s lists processes %r not in %r" % (name, unknown, processes))
     forms_problem = child_forms_problem(name, layout, child_forms)
     if forms_problem:
         fail(forms_problem)
@@ -6530,6 +6679,8 @@ def _ledare_variant_impl(
         block_extra["child_forms_stated"] = True
         if forms:
             block_extra["child_forms"] = forms
+    if interface_declarations:
+        block_extra["interface_declarations"] = interface_declarations
     (_sweep_block if sweep else _block)(
         name = library,
         testonly = testonly,
@@ -6586,6 +6737,7 @@ def _ledare_variant_impl(
             _schematic_circuit(
                 name = name + "_" + pdk + "_schematic_circuit",
                 testonly = testonly,
+                bindings = name + "_" + pdk + "_bindings.binpb",
                 block = ":" + library,
                 pdk = pdk,
                 circuit = name + "_" + pdk + "_schematic_circuit.binpb",
@@ -6641,6 +6793,7 @@ def _ledare_variant_impl(
         base = block,
         children = children,
         child_forms = forms,
+        interface_declarations = interface_declarations,
     )
 
 def _variant_child_forms_impl(name, visibility, child_forms):
@@ -6805,6 +6958,14 @@ processes. False, the default, for its own, as a reason is about the
 block's sizes and use. With it, the variant names no `exceptions` of its
 own, whose declines and overrides the block's would hide; a sweep's
 variants inherit their block's so.""",
+            configurable = False,
+        ),
+        "interface_declarations": attr.string_keyed_label_dict(
+            doc = """Optional dict from PDK name to a binary `PhysicalInterface`
+declarations file (`.binpb`) overriding the base block's declarations on those
+processes. Laid-out variants automatically inherit their base block's
+`interface_declarations` on any process not overridden here.""",
+            allow_files = [".binpb"],
             configurable = False,
         ),
         "layout": attr.bool(
@@ -8585,7 +8746,7 @@ _lvs_arguments = rule(
     },
 )
 
-def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, unsimulated = [], test_tags = [], testonly = None, manual = False):
+def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, unsimulated = [], test_tags = [], testonly = None, manual = False, interface_declarations = None):
     """A block's layout on `pdk`, what checks it, and its GDS for others.
 
     The layout's rule reads the layout, a diagram or a script, and the
@@ -8619,6 +8780,10 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         (`_block_checks`), or None for the package's default.
       manual: Whether its build targets that a wildcard would build are
         `manual` too, of a sweep's variant (`_block_checks`' `swept`).
+      interface_declarations: Optional label of a binary `PhysicalInterface`
+        declarations file for `pdk`; when provided, `block_layout` runs checked
+        interface emission and strict publication validation, publishing both
+        `<name>_physical_interface.binpb` and `<name>_interface_identity.binpb`.
     """
 
     # What its build targets that a wildcard would build are tagged.
@@ -8637,6 +8802,13 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
     )
     layout = ":" + layout_name(name)
     gds = name + ".gds"
+    checked_interface_attrs = {}
+    if interface_declarations != None:
+        checked_interface_attrs = {
+            "interface_declarations": interface_declarations,
+            "interface_identity": name + "_interface_identity.binpb",
+            "physical_interface": name + "_physical_interface.binpb",
+        }
     block_layout(
         name = layout_name(name),
         testonly = testonly,
@@ -8651,6 +8823,29 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         parameters_binary = ":" + name + "_parameters_binary",
         schematic_circuit = ":" + name + "_schematic_circuit",
         tags = built_tags,
+        visibility = private,
+        **checked_interface_attrs
+    )
+
+    # Unvalidated candidate PhysicalInterface and InterfaceReport written even
+    # when validation fails so inspection never depends on validation success.
+    # Exposed via `layout_output_files` (rather than `filegroup`) so placing
+    # them in `data` does not inherit `block_layout`'s default runfiles and
+    # pull `LedarePhysicalInterfaceValidate` into inspection consumers.
+    layout_output_files(
+        name = name + "_interface_candidate",
+        testonly = testonly,
+        layout = layout,
+        output_group = "interface_candidate",
+        tags = ["manual"],
+        visibility = private,
+    )
+    layout_output_files(
+        name = name + "_interface_report",
+        testonly = testonly,
+        layout = layout,
+        output_group = "interface_report",
+        tags = ["manual"],
         visibility = private,
     )
 
@@ -10421,7 +10616,7 @@ def _golden_arguments_impl(ctx):
     check_layout(info)
     rlocation = lambda file: _rlocationpath(ctx, file)
     own = _drawer_reference(info, rlocation)
-    placed = _child_layout_arguments(info.children, rlocation)
+    placed = _child_layout_arguments(info.children, rlocation, processes = ctx.attr.processes)
     out = _arguments_file(ctx, [
         "--layout=" + own.reference,
         "--source=" + ctx.attr.source,
@@ -10774,7 +10969,8 @@ def _block_checks(
         undrawable = False,
         base = None,
         children = {},
-        child_forms = {}):
+        child_forms = {},
+        interface_declarations = {}):
     """Every check of a block, its sweep and its description.
 
     And its parameters in binary and its circuit from its schematic alone,
@@ -10873,6 +11069,10 @@ def _block_checks(
       child_forms: Dict from child field to stated simulation form on a
         layoutless variant (`ledare_variant`'s `child_forms`), or None/empty
         when no child forms are carried.
+      interface_declarations: Optional dict mapping PDK name to a binary
+        `PhysicalInterface` declarations label; PDKs listed here run checked
+        interface emission and strict publication validation, while unlisted
+        PDKs stay geometry-only with unvalidated inspection outputs.
     """
 
     # What its tests are tagged beside each one's check's tag.
@@ -11009,6 +11209,7 @@ def _block_checks(
         _schematic_circuit(
             name = schematic_circuit_name(checks_name(name, pdk)),
             testonly = testonly,
+            bindings = name + "_" + pdk + "_bindings.binpb",
             block = block,
             pdk = pdk,
             circuit = name + "_" + pdk + "_schematic_circuit.binpb",
@@ -11272,6 +11473,7 @@ def _block_checks(
             test_tags = test_tags,
             testonly = testonly,
             manual = swept,
+            interface_declarations = interface_declarations.get(pdk),
         )
         _layout_checks(
             name = checks_name(name, pdk),
