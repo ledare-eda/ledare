@@ -4,6 +4,22 @@
 second_ring = p().second_ring
 
 layout(
+    interface = interface(
+        ports = [
+            port("pg", edge_part(pg, "top")),
+            port("ng", edge_part(ng, "bottom")),
+            port("lx", edge_part(lx, "bottom")),
+            port("vdd", edge_part(vdd, "top")),
+            port("vss", edge_part(vss, "bottom")),
+        ],
+        guarantees = [
+            reaches("pg", to = "top"),
+            reaches("ng", to = "bottom"),
+            reaches("lx", to = "bottom"),
+            reaches("vdd", to = "top"),
+            reaches("vss", to = "bottom"),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -19,11 +35,11 @@ layout(
                     ringbot,
                     outer_bot,
                 ),
-                pg := column("pg", to = "top", pin = "top"),
-                ng := column("ng", to = "bottom", pin = "bottom"),
-                vdd := column("vdd", to = "top", pin = "top"),
-                lx := column("lx", to = "bottom", pin = "bottom"),
-                vss := column("vss", to = "bottom", pin = "bottom"),
+                pg := column("pg", to = "top"),
+                ng := column("ng", to = "bottom"),
+                vdd := column("vdd", to = "top"),
+                lx := column("lx", to = "bottom"),
+                vss := column("vss", to = "bottom"),
                 well := column("vdd", layer = "m4"),
                 right_end(
                     vdd_upper,

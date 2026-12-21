@@ -4,6 +4,16 @@
 gf180 = pdk() == "gf180mcuD"
 
 layout(
+    interface = interface(
+        ports = [
+            port("ibias", between_joins(ibias, ibias_r1, ibias_r0)),
+            port("outa", outa),
+            port("outb", outb),
+            port("outc", outc),
+            port("outd", outd),
+            port("vss", between_joins(vss, vss_r0, tap0)),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -14,11 +24,11 @@ layout(
                 outa_right := column("outa"),
                 right_end(tap3, r5, r4, tap2, r3, r2, tap1, r1, r0, tap0),
                 shield_left := column("vss"),
-                ibias := column("ibias", pin = [ibias_r1, ibias_r0]),
+                ibias := column("ibias"),
                 shield_right := column("vss"),
-                vss := column("vss", pin = [vss_r0, tap0]),
-                outc := column("outc", pin = True),
-                outd := column("outd", pin = True),
+                vss := column("vss"),
+                outc := column("outc"),
+                outd := column("outd"),
             ],
             rows = [
                 tap3 := rail("vss"),
@@ -55,8 +65,8 @@ layout(
                     sd = "down",
                     dummies = 1,
                 ),
-                t_outb := track(wire("outb", outb_left, outb_right, layer = "m4", pin = True)),
-                t_outa := track(wire("outa", outa_left, outa_right, layer = "m4", pin = True)),
+                t_outb := track(outb := wire("outb", outb_left, outb_right, layer = "m4")),
+                t_outa := track(outa := wire("outa", outa_left, outa_right, layer = "m4")),
                 r2 := row(
                     "M2 M2 M0 | M0 M1 M1",
                     above = [

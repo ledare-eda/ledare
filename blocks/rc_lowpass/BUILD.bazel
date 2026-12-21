@@ -94,6 +94,7 @@ ledare_verification(
 
 ledare_block(
     name = "rc_lowpass",
+    checked_interface = True,
     exceptions = "rc_lowpass_exceptions.txtpb",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "rc_lowpass.stk",
