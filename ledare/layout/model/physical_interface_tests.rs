@@ -3910,3 +3910,40 @@ fn maximal_rectangles_shapes_and_eight_orientation_invariance() {
     assert_eq!(missing_leg.bounds(), inverted_u.bounds());
     assert_ne!(inverted_u.reflect(Some(3270), None).unwrap(), missing_leg);
 }
+
+#[test]
+fn complement_in_c_shape_and_ring_discovers_interior_cavities() {
+    let c_shape = Region::from_rects([
+        rect(0, 0, 440, 3000),
+        rect(0, 2560, 3000, 3000),
+        rect(0, 0, 3000, 440),
+    ])
+    .unwrap();
+    let outer = rect(-1, -1, 3001, 3001);
+    let comp = c_shape.complement_in(&outer);
+    assert!(comp.intersect(&c_shape).is_empty());
+    assert_eq!(comp.union(&c_shape), Region::from_rects([outer]).unwrap());
+    let rects = comp.maximal_rectangles();
+    assert!(
+        rects.contains(&rect(440, 440, 3001, 2560)),
+        "C-shape complement must include interior cavity rect, got {rects:?}"
+    );
+    assert!(rects.contains(&rect(-1, -1, 3001, 0)));
+    assert!(rects.contains(&rect(-1, 3000, 3001, 3001)));
+
+    let ring = Region::from_rects([
+        rect(0, 0, 440, 3000),
+        rect(2560, 0, 3000, 3000),
+        rect(0, 0, 3000, 440),
+        rect(0, 2560, 3000, 3000),
+    ])
+    .unwrap();
+    let ring_comp = ring.complement_in(&outer);
+    assert!(ring_comp.intersect(&ring).is_empty());
+    assert_eq!(ring_comp.union(&ring), Region::from_rects([outer]).unwrap());
+    let ring_rects = ring_comp.maximal_rectangles();
+    assert!(
+        ring_rects.contains(&rect(440, 440, 2560, 2560)),
+        "Ring complement must include interior hole rect, got {ring_rects:?}"
+    );
+}

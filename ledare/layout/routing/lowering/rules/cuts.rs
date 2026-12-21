@@ -356,10 +356,22 @@ struct Contact<'t> {
     enclosures: Enclosures,
     around: (i64, i64),
     layers: (String, String),
-    /// Exact rectilinear site region and its layer when this via stands at a
-    /// nonrectangular checked site, used to clip cuts, verify cut enclosure,
-    /// and bound added matched metal to the exact region.
-    site_region: Option<(String, physical_interface::Region)>,
+    /// Exact rectilinear checked-site regions and their layers when this via
+    /// stands at one or more checked sites (independently per conductor layer),
+    /// used to clip cuts, verify cut enclosure, and bound added matched metal
+    /// to each exact region.
+    site_regions: Vec<(String, physical_interface::Region)>,
+}
+
+/// Per-`(via, layer)` pin-window and exact checked-site constraints for cut
+/// filling. A via that simultaneously stands at a direct terminal on one
+/// conductor layer and serves as an `access()` landing on another carries an
+/// independent entry for each layer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PinLanding {
+    pub window: Option<Shape>,
+    pub region: Option<physical_interface::Region>,
+    pub from_access: bool,
 }
 
 /// The cuts that `contact_cuts` fills, by contact, in the contacts' order,
@@ -438,8 +450,7 @@ pub fn contact_cuts(
     around: &Ordered<String, Around>,
     spaced: Option<&Asked>,
     shields: &[Shielded],
-    windows: &Ordered<String, Shape>,
-    pin_regions: &Ordered<String, physical_interface::Region>,
+    pin_landings: &Ordered<(String, String), PinLanding>,
 ) -> Result<Vec<Footprint>, Error> {
     let mut base: HashMap<&str, Vec<&Shape>> = HashMap::new();
     for shape in base_shapes {
@@ -482,8 +493,7 @@ pub fn contact_cuts(
             nets,
             around,
             &landings,
-            windows,
-            pin_regions,
+            pin_landings,
         )? {
             Some(contact) => {
                 places.insert(&via.name, contacts.len());
@@ -668,26 +678,23 @@ fn access_pins(graph: &Graph) -> HashMap<&str, &str> {
         .collect()
 }
 
-/// The window of each via at a pin whose metal holds it, by the via's
-/// name (`pin_windows`): of a passive row's or a cell's terminal, or a row
-/// of cells' rail pin (`Rows::within`), the pin's metal, its layer and its
-/// rectangle, where `terminals` puts it, as the rows that a lowering moves
-/// stand, within which [`contact_cuts`] fills the via's cuts on that layer.
-/// Includes `access()` landing vias so cuts filled while landing inside a
-/// checked site stay within that site's window.
-pub fn pin_windows(
+/// Per-`(via, layer)` pin windows and exact checked-site regions for every
+/// via standing at a passive row's or cell's terminal, a row of cells' rail
+/// pin, or an `access()` landing pin, tracked independently per conductor
+/// layer so a via directly at an upper-layer terminal that also lands an
+/// `access()` from a lower-layer site keeps both layers' constraints.
+pub fn pin_landings(
     request: &Request,
     graph: &Graph,
     terminals: &Ordered<String, Shape>,
-) -> Ordered<String, Shape> {
-    let mut found = Ordered::new();
-    let Some(native) = request.placed.native_rows.as_ref() else {
-        return found;
-    };
-    let within = native.within();
-    if within.is_empty() {
-        return found;
-    }
+    pin_sites: &Ordered<String, lowered_rows::SiteInfo>,
+) -> Ordered<(String, String), PinLanding> {
+    let mut found: Ordered<(String, String), PinLanding> = Ordered::new();
+    let within: BTreeSet<String> = request
+        .placed
+        .native_rows
+        .as_ref()
+        .map_or_else(BTreeSet::new, |native| native.within());
     let mut sources: HashMap<&str, &str> = HashMap::new();
     for node in &graph.nodes {
         if let Some(Kind::Pin(pin)) = &node.kind {
@@ -695,52 +702,64 @@ pub fn pin_windows(
         }
     }
     let accesses = access_pins(graph);
-    for node in &graph.nodes {
-        let Some(Kind::Via(via)) = &node.kind else {
-            continue;
+    let mut insert = |via_name: &str, pin_name: &str, from_access: bool| {
+        let Some(terminal) = terminals.get(pin_name) else {
+            return;
         };
-        let Some(at) = via
-            .at
-            .as_deref()
-            .filter(|at| sources.contains_key(at))
-            .or_else(|| accesses.get(via.name.as_str()).copied())
-        else {
-            continue;
-        };
-        if sources.get(at).is_some_and(|s| within.contains(*s))
-            && let Some(terminal) = terminals.get(at)
-        {
-            found.insert(via.name.clone(), terminal.clone());
+        let window = sources
+            .get(pin_name)
+            .is_some_and(|s| within.contains(*s))
+            .then(|| terminal.clone());
+        let region = pin_sites.get(pin_name).map(|s| s.region.clone());
+        if window.is_none() && region.is_none() {
+            return;
         }
-    }
-    found
-}
-
-/// Exact nonrectangular site regions by via name for vias standing at checked
-/// nonrectangular pins (including `access()` landing vias), in final
-/// translated coordinates (`pin_sites`).
-pub fn pin_site_regions(
-    graph: &Graph,
-    pin_sites: &Ordered<String, lowered_rows::SiteInfo>,
-) -> Ordered<String, physical_interface::Region> {
-    let mut found = Ordered::new();
-    let accesses = access_pins(graph);
+        let key = (via_name.to_string(), terminal.layer.clone());
+        if let Some(existing) = found.get_mut(&key) {
+            if let (Some(a), Some(b)) = (&existing.window, &window)
+                && let Ok(inter) = Rect::checked(
+                    a.rect.x0.max(b.rect.x0),
+                    a.rect.y0.max(b.rect.y0),
+                    a.rect.x1.min(b.rect.x1),
+                    a.rect.y1.min(b.rect.y1),
+                )
+            {
+                existing.window = Some(Shape::new(&a.layer, inter, &a.net));
+            } else if existing.window.is_none() {
+                existing.window = window;
+            }
+            existing.region = match (&existing.region, region) {
+                (Some(a), Some(b)) => Some(a.intersect(&b)),
+                (Some(a), None) => Some(a.clone()),
+                (None, b) => b,
+            };
+            existing.from_access &= from_access;
+        } else {
+            found.insert(
+                key,
+                PinLanding {
+                    window,
+                    region,
+                    from_access,
+                },
+            );
+        }
+    };
     for node in &graph.nodes {
         let Some(Kind::Via(via)) = &node.kind else {
             continue;
         };
-        let Some(at) = via
+        let direct = via
             .at
             .as_deref()
-            .filter(|at| pin_sites.contains_key(*at))
-            .or_else(|| accesses.get(via.name.as_str()).copied())
-        else {
-            continue;
-        };
-        if let Some(site) = pin_sites.get(at)
-            && !site.region.is_rectangle()
+            .filter(|at| terminals.contains_key(*at) || pin_sites.contains_key(*at));
+        if let Some(at) = direct {
+            insert(&via.name, at, false);
+        }
+        if let Some(&acc) = accesses.get(via.name.as_str())
+            && Some(acc) != direct
         {
-            found.insert(via.name.clone(), site.region.clone());
+            insert(&via.name, acc, true);
         }
     }
     found
@@ -779,8 +798,7 @@ fn contact<'t>(
     nets: &Ordered<String, String>,
     around: &Ordered<String, Around>,
     landings: &BTreeSet<&str>,
-    windows: &Ordered<String, Shape>,
-    pin_regions: &Ordered<String, physical_interface::Region>,
+    pin_landings: &Ordered<(String, String), PinLanding>,
 ) -> Result<Option<Contact<'t>>, Error> {
     let tech = given.tech;
     // `proofs::checked` derives a net for every via before cuts are filled.
@@ -796,24 +814,24 @@ fn contact<'t>(
     {
         return Ok(None);
     }
-    // For an `access()` landing via, clip cut filling to its target pin's
-    // window/site region whenever the landing cut stands inside that site;
-    // landings that escaped strictly clear of the site stay unconstrained by
-    // the bypassed site boundary.
-    let window = windows.get(via.name.as_str()).filter(|win| {
-        if !landings.contains(via.name.as_str()) {
-            return true;
+    // Resolve per-layer pin window and exact checked-site region independently
+    // for each conductor layer of the cut. A direct terminal landing always
+    // constrains its layer; an `access()` landing constrains its layer whenever
+    // the landing cut stands inside that site (escaped landings stay
+    // unconstrained by the bypassed site boundary).
+    let active_on = |layer: &str| -> Option<&PinLanding> {
+        let landing = pin_landings.get(&(via.name.clone(), layer.to_string()))?;
+        if !landing.from_access {
+            return Some(landing);
         }
-        match pin_regions.get(via.name.as_str()) {
+        let inside = match &landing.region {
             Some(reg) => reg.overlaps_interior_rect(&r),
-            None => win.rect.overlaps(&r),
-        }
-    });
+            None => landing.window.as_ref().is_some_and(|w| w.rect.overlaps(&r)),
+        };
+        inside.then_some(landing)
+    };
     let region_on = |layer: &str| -> Option<&physical_interface::Region> {
-        let win = window?;
-        (win.layer == layer)
-            .then(|| pin_regions.get(via.name.as_str()))
-            .flatten()
+        active_on(layer).and_then(|l| l.region.as_ref())
     };
     let landed = |layer: &str| -> Result<Vec<Rect>, Error> {
         let mut routes = Vec::new();
@@ -856,24 +874,19 @@ fn contact<'t>(
     let mut below = sides_and_ends(tech, &via.bottom, &cut.name)?;
     let mut above = sides_and_ends(tech, &cut.above, &cut.name)?;
     let (mut lows, mut highs) = (landed(&via.bottom)?, landed(&cut.above)?);
-    // At a pin that holds the via, the metal on the pin's layer within the
-    // pin's window (or exact site region when nonrectangular) alone, below the
-    // cut or above it, so that every cut and its enclosure stands within the
-    // site.
-    let mut site_region = None;
-    if let Some(window) = window {
-        if let Some(reg) = pin_regions.get(via.name.as_str()) {
-            if window.layer == via.bottom {
-                lows = within_region(&lows, reg);
-                site_region = Some((via.bottom.clone(), reg.clone()));
-            } else if window.layer == cut.above {
-                highs = within_region(&highs, reg);
-                site_region = Some((cut.above.clone(), reg.clone()));
-            }
-        } else if window.layer == via.bottom {
-            lows = within(&lows, &window.rect);
-        } else if window.layer == cut.above {
-            highs = within(&highs, &window.rect);
+    // At each pin that holds the via on a conductor layer, clip metal on that
+    // layer to the pin's exact site region (or window) so every cut and its
+    // enclosure stands within every active site independently.
+    let mut site_regions: Vec<(String, physical_interface::Region)> = Vec::new();
+    for (layer, shapes) in [(&via.bottom, &mut lows), (&cut.above, &mut highs)] {
+        let Some(landing) = active_on(layer) else {
+            continue;
+        };
+        if let Some(reg) = &landing.region {
+            *shapes = within_region(shapes, reg);
+            site_regions.push((layer.clone(), reg.clone()));
+        } else if let Some(window) = &landing.window {
+            *shapes = within(shapes, &window.rect);
         }
     }
     if least.0 != 0 {
@@ -894,7 +907,7 @@ fn contact<'t>(
         enclosures: Enclosures { below, above },
         around: least,
         layers: (via.bottom.clone(), cut.above.clone()),
-        site_region,
+        site_regions,
     }))
 }
 
@@ -1050,7 +1063,7 @@ fn fitting_cuts(given: &Given<'_>, contacts: &[Contact<'_>]) -> Result<Filled, E
             c.cut.array_cuts.into(),
         )
         .map_err(|error| Error::Layout(error.to_string()))?;
-        if let Some((site_layer, region)) = &c.site_region {
+        for (site_layer, region) in &c.site_regions {
             let enclosure = if *site_layer == c.layers.0 {
                 c.enclosures.below
             } else {
@@ -1368,10 +1381,9 @@ fn matched_metal(
             drawn = enclosing(c, &cuts);
             let mut keeps = true;
             for shape in &drawn {
-                if let Some((site_layer, region)) = &c.site_region
-                    && shape.layer == *site_layer
-                    && !region.contains_rect(&shape.rect)
-                {
+                if c.site_regions.iter().any(|(site_layer, region)| {
+                    shape.layer == *site_layer && !region.contains_rect(&shape.rect)
+                }) {
                     keeps = false;
                     break;
                 }

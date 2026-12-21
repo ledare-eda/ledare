@@ -355,9 +355,11 @@ rust_library(
 # and the pairs ruled out that their discovery and their Unproven report,
 # built in OR-Tools' configuration alone, as the crate reads the reading's,
 # which links the solver, which `passes_rust_test` runs there.
+# Medium (300 s): ~65 s single-threaded across ~300 lowering, site-choice,
+# and dual-PDK nonrectangular access tests (small's 60 s limit is exceeded).
 rust_test(
     name = "passes_rust_unit_test",
-    size = "small",
+    size = "medium",
     crate = ":passes_rust",
     data = REQUEST_TESTING_DATA,
     edition = RUST_EDITION,
@@ -377,7 +379,7 @@ rust_test(
 
 native_test(
     name = "passes_rust_test",
-    size = "small",
+    size = "medium",
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],

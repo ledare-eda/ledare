@@ -873,11 +873,9 @@ fn access_lane<S: Solver + Clone>(
         return refused("access needs a native pin, via and vertical side");
     }
     let terminal = terminal.clone();
-    let nonrect_site = lanes
-        .pin_sites
-        .get(access.pin.as_str())
-        .filter(|s| !s.region.is_rectangle());
-    let covered = match nonrect_site {
+    let checked_site = lanes.pin_sites.get(access.pin.as_str());
+    let nonrect_site = checked_site.filter(|s| !s.region.is_rectangle());
+    let covered = match checked_site {
         Some(site) => {
             let rects = lanes
                 .placed_shapes
@@ -2036,41 +2034,85 @@ pub fn correspondences<S: Solver + Clone>(
                     c.name
                 )));
             }
-            let site_pin = |name: &str| -> String {
+            let site_pins = |name: &str| -> Vec<String> {
                 let pt = point(name);
+                let mut found: Vec<String> = Vec::new();
                 if terminals.contains_key(&pt) {
-                    return pt;
+                    found.push(pt.clone());
                 }
-                let mut pins = graph
-                    .accesses
-                    .iter()
-                    .filter(|acc| point(&acc.landing) == pt)
-                    .map(|acc| acc.pin.as_str());
-                if let Some(first_pin) = pins.next()
-                    && pins.all(|p| p == first_pin)
-                {
-                    return first_pin.to_string();
+                for acc in &graph.accesses {
+                    if point(&acc.landing) == pt
+                        && terminals.contains_key(acc.pin.as_str())
+                        && !found.iter().any(|p| p == &acc.pin)
+                    {
+                        found.push(acc.pin.clone());
+                    }
                 }
-                pt
+                found
             };
-            let (pa, pb) = (site_pin(a), site_pin(b));
-            let paired_checked_site = pin_sites.contains_key(&pa) || pin_sites.contains_key(&pb);
-            if let (Some(ta), Some(tb)) = (terminals.get(&pa), terminals.get(&pb))
-                && !site_regions_mirror(
-                    ta,
-                    pin_sites.get(&pa),
-                    tb,
-                    pin_sites.get(&pb),
-                    transform,
-                    pin_frames.get(&pa) == pin_frames.get(&pb),
-                    pin_rows.get(&pa) == pin_rows.get(&pb),
-                )
-            {
-                return Err(Error::Layout(format!(
-                    "{}: {a} and {b} have exact site regions that are not {transform} images of \
-                     each other",
-                    c.name
-                )));
+            let (pins_a, pins_b) = (site_pins(a), site_pins(b));
+            let mut site_pairs: Vec<(String, String)> = Vec::new();
+            if pins_a.len() == 1 && pins_b.len() == 1 {
+                site_pairs.push((pins_a[0].clone(), pins_b[0].clone()));
+            } else {
+                for pa in &pins_a {
+                    let ta = terminals.get(pa.as_str()).expect("site pin terminal");
+                    let matched: Vec<&String> = pins_b
+                        .iter()
+                        .filter(|pb| {
+                            terminals
+                                .get(pb.as_str())
+                                .is_some_and(|tb| tb.layer == ta.layer)
+                        })
+                        .collect();
+                    if matched.is_empty() && pin_sites.contains_key(pa.as_str()) {
+                        return Err(Error::Layout(format!(
+                            "{}: {a} and {b} have exact site regions that are not {transform} \
+                             images of each other",
+                            c.name
+                        )));
+                    }
+                    for pb in matched {
+                        site_pairs.push((pa.clone(), pb.clone()));
+                    }
+                }
+                for pb in &pins_b {
+                    if !pin_sites.contains_key(pb.as_str()) {
+                        continue;
+                    }
+                    let tb = terminals.get(pb.as_str()).expect("site pin terminal");
+                    if !pins_a.iter().any(|pa| {
+                        terminals
+                            .get(pa.as_str())
+                            .is_some_and(|ta| ta.layer == tb.layer)
+                    }) {
+                        return Err(Error::Layout(format!(
+                            "{}: {a} and {b} have exact site regions that are not {transform} \
+                             images of each other",
+                            c.name
+                        )));
+                    }
+                }
+            }
+            for (pa, pb) in &site_pairs {
+                if let (Some(ta), Some(tb)) =
+                    (terminals.get(pa.as_str()), terminals.get(pb.as_str()))
+                    && !site_regions_mirror(
+                        ta,
+                        pin_sites.get(pa.as_str()),
+                        tb,
+                        pin_sites.get(pb.as_str()),
+                        transform,
+                        pin_frames.get(pa.as_str()) == pin_frames.get(pb.as_str()),
+                        pin_rows.get(pa.as_str()) == pin_rows.get(pb.as_str()),
+                    )
+                {
+                    return Err(Error::Layout(format!(
+                        "{}: {a} and {b} have exact site regions that are not {transform} images \
+                         of each other",
+                        c.name
+                    )));
+                }
             }
             let wide = |v: i64| i128::from(v);
             for (axis, twice_total) in [
@@ -2120,16 +2162,23 @@ pub fn correspondences<S: Solver + Clone>(
                 } else {
                     Relating::Alike
                 };
-                if paired_checked_site
-                    && let (Some(ta), Some(tb)) = (terminals.get(&pa), terminals.get(&pb))
-                {
+                for (pa, pb) in &site_pairs {
+                    if !(pin_sites.contains_key(pa.as_str()) || pin_sites.contains_key(pb.as_str()))
+                    {
+                        continue;
+                    }
+                    let (Some(ta), Some(tb)) =
+                        (terminals.get(pa.as_str()), terminals.get(pb.as_str()))
+                    else {
+                        continue;
+                    };
                     let (a0, b0, b1, movers) = if axis == "x" {
                         (ta.rect.x0, tb.rect.x0, tb.rect.x1, pin_frames)
                     } else {
                         (ta.rect.y0, tb.rect.y0, tb.rect.y1, pin_rows)
                     };
-                    let m_a = movers.get(&pa);
-                    let m_b = movers.get(&pb);
+                    let m_a = movers.get(pa.as_str());
+                    let m_b = movers.get(pb.as_str());
                     let moved_at = |v: Option<&String>| {
                         v.map_or(0_i128, |n| {
                             i128::from(*rows_at.get(n.as_str()).expect("an offset"))

@@ -181,15 +181,16 @@ pub struct Pads {
     /// Of each node's `caps`, by place, whether it is a pad of a non-choice
     /// via with multiple feasible pad orientations on a nonrectangular site.
     fixed_orient_caps: HashMap<String, Vec<bool>>,
-    /// Non-choice vias at a nonrectangular checked site with two feasible pad
-    /// orientations `[default, turned]` on `orient_layer[via]`.
+    /// Non-choice vias at checked sites with multiple feasible pad orientations
+    /// on `orient_layers[via]`.
     pub fixed_orient_pads: Ordered<String, Vec<Vec<Shape>>>,
     pub fixed_orient_fps: Ordered<String, Vec<Footprint>>,
     pub fixed_orient_rows: Ordered<String, Vec<Vec<Wide>>>,
     pub fixed_orient_at: Ordered<String, Vec<String>>,
-    /// Pin layer whose pad orientation is kept open for a multi-orientation
-    /// via (either choice or non-choice) at a nonrectangular checked site.
-    pub orient_layer: Ordered<String, String>,
+    /// Conductor layers whose pad orientation is kept open for a
+    /// multi-orientation via (either choice or non-choice) standing at one or
+    /// more checked sites.
+    pub orient_layers: Ordered<String, Vec<String>>,
     /// Each via's own pads and cuts about its point, as it draws them, at
     /// its first option's room where the solve chooses its cuts: what a
     /// within holds of it, never what else stands at its node, as the
@@ -302,25 +303,25 @@ impl Pads {
     }
 
     /// Like [`caps_of`], additionally including all feasible pad orientations
-    /// on `orient_layer` for multi-orientation vias owned by `node` itself
+    /// on `orient_layers` for multi-orientation vias owned by `node` itself
     /// (such as `access()` landing vias) so access-lane obstacle clearance
     /// conservatively covers every orientation the solver may select.
     pub fn caps_of_for_lane(&self, node: &str, pick: &Pick) -> Vec<Shape> {
         let mut out = self.caps_of(node, pick);
-        if let Some(layer) = self.orient_layer.get(node) {
+        if let Some(layers) = self.orient_layers.get(node) {
             if let Some((choice, _)) = self.chosen_of.get(node)
                 && let Some(k) = picked(pick, &choice.name)
                 && let Some(by_opt) = self.option_orientations.get(node)
                 && by_opt[k].len() > 1
             {
                 for shapes in &by_opt[k][1..] {
-                    out.extend(shapes.iter().filter(|s| s.layer == *layer).cloned());
+                    out.extend(shapes.iter().filter(|s| layers.contains(&s.layer)).cloned());
                 }
             } else if let Some(orients) = self.fixed_orient_pads.get(node)
                 && orients.len() > 1
             {
                 for shapes in &orients[1..] {
-                    out.extend(shapes.iter().filter(|s| s.layer == *layer).cloned());
+                    out.extend(shapes.iter().filter(|s| layers.contains(&s.layer)).cloned());
                 }
             }
         }
@@ -378,10 +379,7 @@ impl Pads {
         if candidates.len() <= 1 {
             return 0;
         }
-        let Some(layer) = self.orient_layer.get(via) else {
-            return 0;
-        };
-        let Some(fp) = fps.iter().find(|f| f.layer == *layer) else {
+        let Some(layers) = self.orient_layers.get(via) else {
             return 0;
         };
         let (Some(&vx), Some(&vy)) = (
@@ -390,21 +388,35 @@ impl Pads {
         ) else {
             return 0;
         };
-        let Ok(solved) = fp.shape(coordinates) else {
+        let mut solved_by_layer: Vec<(&str, Region)> = Vec::with_capacity(layers.len());
+        for layer in layers {
+            let Some(fp) = fps.iter().find(|f| f.layer == *layer) else {
+                continue;
+            };
+            let Ok(solved) = fp.shape(coordinates) else {
+                return 0;
+            };
+            solved_by_layer.push((
+                layer.as_str(),
+                Region {
+                    x0: i128::from(solved.rect.x0) - vx,
+                    y0: i128::from(solved.rect.y0) - vy,
+                    x1: i128::from(solved.rect.x1) - vx,
+                    y1: i128::from(solved.rect.y1) - vy,
+                },
+            ));
+        }
+        if solved_by_layer.is_empty() {
             return 0;
-        };
-        let rel = Region {
-            x0: i128::from(solved.rect.x0) - vx,
-            y0: i128::from(solved.rect.y0) - vy,
-            x1: i128::from(solved.rect.x1) - vx,
-            y1: i128::from(solved.rect.y1) - vy,
-        };
+        }
         let grid = i128::from(grid);
         candidates
             .iter()
             .position(|shapes| {
-                pad_box_on_layer(shapes, layer)
-                    .is_some_and(|raw| round_out_region(raw, grid) == rel)
+                solved_by_layer.iter().all(|(layer, rel)| {
+                    pad_box_on_layer(shapes, layer)
+                        .is_some_and(|raw| round_out_region(raw, grid) == *rel)
+                })
             })
             .unwrap_or(0)
     }
@@ -1136,7 +1148,7 @@ fn pads(
         fixed_orient_fps: Ordered::new(),
         fixed_orient_rows: Ordered::new(),
         fixed_orient_at: Ordered::new(),
-        orient_layer: Ordered::new(),
+        orient_layers: Ordered::new(),
         own: Ordered::new(),
         end_rooms: Ordered::new(),
         room_ways: Ordered::new(),
@@ -1208,33 +1220,48 @@ fn via_pads(read: &Read, pad_sets: &mut Pads, n: &Via, padded: &Padded) -> Resul
         around,
     )?;
     let landed: Vec<String> = landed.into_iter().collect();
-    // The pin that it stands at (or the checked site pin that an `access()`
-    // landing via may land inside, even when the via is aliased at a junction),
-    // which holds its pads on its layer.
-    let access_pin = read
-        .graph
-        .accesses
-        .iter()
-        .find(|a| a.landing == n.name)
-        .map(|a| a.pin.as_str());
+    // Track participating pin constraints independently per conductor layer so
+    // a via standing directly at an upper-layer terminal while also serving as
+    // an `access()` landing from a lower-layer checked site evaluates pad
+    // orientations on both layers independently.
     let direct_pin =
         n.at.as_deref()
             .filter(|at| read.terminals.contains_key(*at));
-    let is_access_landing = direct_pin.is_none() && access_pin.is_some();
-    let pin_name = direct_pin.or_else(|| access_pin.filter(|p| read.pin_sites.contains_key(*p)));
-    let pin = pin_name.and_then(|at| read.terminals.get(at));
-    let nonrect_cover: Option<Vec<Rect>> = pin_name
-        .and_then(|at| read.nonrectangular_site(at))
-        .map(|site| site.region.maximal_rectangles());
+    let mut participating_pins: Vec<(&Shape, Option<Vec<Rect>>, bool)> = Vec::new();
+    if let Some(at) = direct_pin
+        && let Some(pin) = read.terminals.get(at)
+    {
+        let cover = read
+            .nonrectangular_site(at)
+            .map(|site| site.region.maximal_rectangles());
+        participating_pins.push((pin, cover, false));
+    }
+    for acc in &read.graph.accesses {
+        if acc.landing != n.name
+            || Some(acc.pin.as_str()) == direct_pin
+            || !read.pin_sites.contains_key(acc.pin.as_str())
+        {
+            continue;
+        }
+        let Some(pin) = read.terminals.get(acc.pin.as_str()) else {
+            continue;
+        };
+        if participating_pins
+            .iter()
+            .any(|(existing, _, _)| existing.layer == pin.layer)
+        {
+            continue;
+        }
+        let cover = read
+            .nonrectangular_site(acc.pin.as_str())
+            .map(|site| site.region.maximal_rectangles());
+        participating_pins.push((pin, cover, true));
+    }
     let grid = i128::from(tech.grid());
     // Each way's feasible pad orientations, one cut or two along either axis:
-    // on a rectangular pin, as their layers run else along the pin (`fits_pin`);
-    // on a nonrectangular checked site (direct or `access()` landing), retain
-    // both default and turned pad orientations whenever both are distinct and
-    // feasible, so placement and order constraints select between them. For an
-    // `access()` landing on a checked site where only the turned pad fits inside
-    // the site, keep both default (for escaped clear landings) and turned (for
-    // in-site landings) when they differ on the pin's layer.
+    // evaluate each participating pin layer independently and take the
+    // Cartesian product of feasible orientations across layers (usually 1 or 2,
+    // at most 4 when two overlying checked sites both admit two orientations).
     let drawn_orientations = |regions: &Ordered<String, Region>| -> Result<Vec<Vec<Shape>>, Error> {
         let regions = regions_held(n, regions)?;
         pads_held(tech, n, &regions, around)?;
@@ -1252,50 +1279,100 @@ fn via_pads(read: &Read, pad_sets: &mut Pads, n: &Via, padded: &Padded) -> Resul
             )?))
         };
         let pads = draw(Vec::new())?;
-        let Some(pin) = pin else {
+        if participating_pins.is_empty() {
             return Ok(vec![pads]);
-        };
-        let turned = vec![(
-            pin.layer.clone(),
-            !primitives::default_horizontal(tech, &pin.layer),
-        )];
-        let pads_distinct = |along: &[Shape]| match (
-            pad_box_on_layer(&pads, &pin.layer),
-            pad_box_on_layer(along, &pin.layer),
-        ) {
-            (Some(a), Some(b)) => round_out_region(a, grid) != round_out_region(b, grid),
-            _ => false,
-        };
-        match &nonrect_cover {
-            None => {
-                if fits_pin(&pads, pin) {
-                    return Ok(vec![pads]);
-                }
-                let along = draw(turned)?;
-                if fits_pin(&along, pin) {
-                    if is_access_landing && pads_distinct(&along) {
-                        Ok(vec![pads, along])
+        }
+        let mut per_layer_turns: Vec<(&str, Vec<bool>)> = Vec::new();
+        for (pin, nonrect_cover, is_access_pin) in &participating_pins {
+            let turned = vec![(
+                pin.layer.clone(),
+                !primitives::default_horizontal(tech, &pin.layer),
+            )];
+            let pads_distinct = |along: &[Shape]| match (
+                pad_box_on_layer(&pads, &pin.layer),
+                pad_box_on_layer(along, &pin.layer),
+            ) {
+                (Some(a), Some(b)) => round_out_region(a, grid) != round_out_region(b, grid),
+                _ => false,
+            };
+            let flags: Vec<bool> = match nonrect_cover {
+                None => {
+                    if fits_pin(&pads, pin) {
+                        vec![false]
                     } else {
-                        Ok(vec![along])
+                        let along = draw(turned)?;
+                        if fits_pin(&along, pin) {
+                            if *is_access_pin && pads_distinct(&along) {
+                                vec![false, true]
+                            } else {
+                                vec![true]
+                            }
+                        } else {
+                            vec![false]
+                        }
                     }
-                } else {
-                    Ok(vec![pads])
+                }
+                Some(rects) => {
+                    let along = draw(turned)?;
+                    let def_fits = fits_pin_region(&pads, pin, rects, grid);
+                    let rot_fits = fits_pin_region(&along, pin, rects, grid);
+                    let distinct = pads_distinct(&along);
+                    match (def_fits, rot_fits) {
+                        (true, true) if distinct => vec![false, true],
+                        (false, true) if *is_access_pin && distinct => vec![false, true],
+                        (true, _) => vec![false],
+                        (false, true) => vec![true],
+                        (false, false) => vec![false],
+                    }
+                }
+            };
+            per_layer_turns.push((pin.layer.as_str(), flags));
+        }
+        let mut combos: Vec<primitives::Horizontal> = vec![Vec::new()];
+        for (layer, flags) in per_layer_turns {
+            let mut next = Vec::with_capacity(combos.len() * flags.len());
+            for combo in &combos {
+                for &turn in &flags {
+                    let mut entry = combo.clone();
+                    if turn {
+                        entry.push((
+                            layer.to_string(),
+                            !primitives::default_horizontal(tech, layer),
+                        ));
+                    }
+                    next.push(entry);
                 }
             }
-            Some(rects) => {
-                let along = draw(turned)?;
-                let def_fits = fits_pin_region(&pads, pin, rects, grid);
-                let rot_fits = fits_pin_region(&along, pin, rects, grid);
-                let distinct = pads_distinct(&along);
-                match (def_fits, rot_fits) {
-                    (true, true) if distinct => Ok(vec![pads, along]),
-                    (false, true) if is_access_landing && distinct => Ok(vec![pads, along]),
-                    (true, _) => Ok(vec![pads]),
-                    (false, true) => Ok(vec![along]),
-                    (false, false) => Ok(vec![pads]),
-                }
+            combos = next;
+        }
+        let mut out = Vec::with_capacity(combos.len());
+        for combo in combos {
+            if combo.is_empty() {
+                out.push(pads.clone());
+            } else {
+                out.push(draw(combo)?);
             }
         }
+        Ok(out)
+    };
+    let varying_layers_in = |sets: &[&[Vec<Shape>]]| -> Vec<String> {
+        let mut varying = Vec::new();
+        for (pin, _, _) in &participating_pins {
+            let differs = sets.iter().any(|orients| {
+                if orients.len() <= 1 {
+                    return false;
+                }
+                let first =
+                    pad_box_on_layer(&orients[0], &pin.layer).map(|r| round_out_region(r, grid));
+                orients[1..].iter().any(|shapes| {
+                    pad_box_on_layer(shapes, &pin.layer).map(|r| round_out_region(r, grid)) != first
+                })
+            });
+            if differs {
+                varying.push(pin.layer.clone());
+            }
+        }
+        varying
     };
     let base_orients = drawn_orientations(&regions)?;
     let mut pads = base_orients[0].clone();
@@ -1325,20 +1402,22 @@ fn via_pads(read: &Read, pad_sets: &mut Pads, n: &Via, padded: &Padded) -> Resul
             let two = via_rows::two_cuts(tech, n, &regions, &axes, around)?;
             way_orients.insert(axis, drawn_orientations(&two)?);
         }
+        let all_way_slices: Vec<&[Vec<Shape>]> =
+            way_orients.iter().map(|(_, os)| os.as_slice()).collect();
+        let varying_layers = varying_layers_in(&all_way_slices);
         let mut ways: Ordered<Way, Vec<Shape>> = Ordered::new();
         for (w, orients) in way_orients.iter() {
             if orients.len() == 1 {
                 ways.insert(*w, orients[0].clone());
             } else {
-                // Combine all feasible orientations on `pin.layer` into the
+                // Combine all feasible orientations on `varying_layers` into the
                 // way's shape list so `open_orders` and `sides` (which take
                 // `Rect::bounding` per layer) cover both default and rotated pads.
-                let pin_layer = &pin.expect("nonrect pin").layer;
                 let mut combined = orients[0].clone();
                 combined.extend(
                     orients[1..]
                         .iter()
-                        .flat_map(|o| o.iter().filter(|s| s.layer == *pin_layer))
+                        .flat_map(|o| o.iter().filter(|s| varying_layers.contains(&s.layer)))
                         .cloned(),
                 );
                 ways.insert(*w, combined);
@@ -1357,23 +1436,23 @@ fn via_pads(read: &Read, pad_sets: &mut Pads, n: &Via, padded: &Padded) -> Resul
             .collect();
         pads = by_option[0].clone();
         if by_option_orients.iter().any(|os| os.len() > 1) {
+            let opt_slices: Vec<&[Vec<Shape>]> =
+                by_option_orients.iter().map(Vec::as_slice).collect();
+            let opt_varying = varying_layers_in(&opt_slices);
             pad_sets
                 .option_orientations
                 .insert(n.name.clone(), by_option_orients);
-            pad_sets
-                .orient_layer
-                .insert(n.name.clone(), pin.expect("nonrect pin").layer.clone());
+            pad_sets.orient_layers.insert(n.name.clone(), opt_varying);
         }
         pad_sets.kind_pads.insert(n.name.clone(), ways);
         pad_sets.option_pads.insert(n.name.clone(), by_option);
         pad_sets.option_within.insert(n.name.clone(), within);
     } else if base_orients.len() > 1 {
+        let varying = varying_layers_in(&[base_orients.as_slice()]);
         pad_sets
             .fixed_orient_pads
             .insert(n.name.clone(), base_orients);
-        pad_sets
-            .orient_layer
-            .insert(n.name.clone(), pin.expect("nonrect pin").layer.clone());
+        pad_sets.orient_layers.insert(n.name.clone(), varying);
     }
     Ok((pads, sized, regions))
 }
@@ -1559,11 +1638,13 @@ fn via_placed<S: Solver + Clone>(
                 tech.grid(),
                 "pad",
             );
-            let pin_layer = pad_sets
-                .orient_layer
+            let pin_prefixes: Vec<String> = pad_sets
+                .orient_layers
                 .get(n.name.as_str())
-                .expect("orient layer");
-            let pin_prefix = format!("$pad.{}.{pin_layer}.", n.name);
+                .expect("orient layers")
+                .iter()
+                .map(|l| format!("$pad.{}.{l}.", n.name))
+                .collect();
             let mut orient_rows: Vec<Vec<Vec<Wide>>> = Vec::with_capacity(ranges.len());
             let by = option_rows
                 .by
@@ -1581,8 +1662,9 @@ fn via_placed<S: Solver + Clone>(
                     .map(|rows| {
                         rows.iter()
                             .filter(|d| {
-                                d.before.starts_with(&pin_prefix)
-                                    || d.after.starts_with(&pin_prefix)
+                                pin_prefixes
+                                    .iter()
+                                    .any(|p| d.before.starts_with(p) || d.after.starts_with(p))
                             })
                             .cloned()
                             .collect()
@@ -1595,7 +1677,7 @@ fn via_placed<S: Solver + Clone>(
             }
             let determined_vars: Vec<String> = variables
                 .into_iter()
-                .filter(|var| !var.starts_with(&pin_prefix))
+                .filter(|var| !pin_prefixes.iter().any(|p| var.starts_with(p)))
                 .collect();
             footprints.extend(fps.iter().cloned());
             pad_sets.choice_fps.insert(n.name.clone(), fps);
@@ -5169,7 +5251,7 @@ fn cell_edges<S: Solver + Clone>(
         let mut out: Vec<Shape> = pad_sets.fixed_caps(node).cloned().collect();
         let layers = pad_sets.layers.get(node).expect("a node's metals");
         for v in pad_sets.fixed_orient_at.get(node).into_iter().flatten() {
-            let orient_layer = pad_sets.orient_layer.get(v.as_str());
+            let orient_layers = pad_sets.orient_layers.get(v.as_str());
             let shapes = &pad_sets
                 .fixed_orient_pads
                 .get(v.as_str())
@@ -5178,13 +5260,14 @@ fn cell_edges<S: Solver + Clone>(
                 shapes
                     .iter()
                     .filter(|s| {
-                        (node == v || layers.contains(&s.layer)) && orient_layer != Some(&s.layer)
+                        (node == v || layers.contains(&s.layer))
+                            && !orient_layers.is_some_and(|ls| ls.contains(&s.layer))
                     })
                     .cloned(),
             );
         }
         for v in pad_sets.choice_at.get(node).into_iter().flatten() {
-            let orient_layer = pad_sets.orient_layer.get(v.as_str());
+            let orient_layers = pad_sets.orient_layers.get(v.as_str());
             let choice = &pad_sets
                 .chosen_of
                 .get(v.as_str())
@@ -5205,7 +5288,8 @@ fn cell_edges<S: Solver + Clone>(
                 option
                     .iter()
                     .filter(|s| {
-                        (node == v || layers.contains(&s.layer)) && orient_layer != Some(&s.layer)
+                        (node == v || layers.contains(&s.layer))
+                            && !orient_layers.is_some_and(|ls| ls.contains(&s.layer))
                     })
                     .cloned(),
             );
@@ -5219,7 +5303,7 @@ fn cell_edges<S: Solver + Clone>(
             picks
                 .iter()
                 .map(|pick| -> Result<Vec<Shape>, Error> {
-                    let mut caps = if pad_sets.orient_layer.is_empty() {
+                    let mut caps = if pad_sets.orient_layers.is_empty() {
                         pad_sets.caps_of(n, pick)
                     } else {
                         caps_without_orient(n, Some(pick))
@@ -5232,7 +5316,7 @@ fn cell_edges<S: Solver + Clone>(
                 .collect::<Result<Vec<_>, Error>>()?,
         );
     }
-    let mut caps = if pad_sets.orient_layer.is_empty() {
+    let mut caps = if pad_sets.orient_layers.is_empty() {
         pad_sets.caps.clone()
     } else {
         let mut filtered: Ordered<String, Vec<Shape>> = Ordered::new();
@@ -5266,7 +5350,7 @@ fn cell_edges<S: Solver + Clone>(
         boxed,
         read.tech,
     )?;
-    if !pad_sets.orient_layer.is_empty() {
+    if !pad_sets.orient_layers.is_empty() {
         let abutting: BTreeSet<&str> = read
             .request
             .placed
@@ -5274,87 +5358,90 @@ fn cell_edges<S: Solver + Clone>(
             .iter()
             .map(|e| e.name())
             .collect();
-        for (v, layer) in pad_sets.orient_layer.iter() {
-            let Some(fp) = pad_sets
-                .choice_fps
-                .get(v.as_str())
-                .or_else(|| pad_sets.fixed_orient_fps.get(v.as_str()))
-                .and_then(|fps| fps.iter().find(|f| f.layer == *layer))
-            else {
-                continue;
-            };
-            let margin = if !abutting.is_empty() {
-                let mut widest: i128 = 0;
-                if let Some(by_opt) = pad_sets.option_orientations.get(v.as_str()) {
-                    for s in by_opt
-                        .iter()
-                        .flatten()
-                        .flatten()
-                        .filter(|s| s.layer == *layer)
-                    {
-                        let w = (i128::from(s.rect.x1) - i128::from(s.rect.x0))
-                            .min(i128::from(s.rect.y1) - i128::from(s.rect.y0));
-                        widest = widest.max(w);
+        for (v, layers) in pad_sets.orient_layers.iter() {
+            for layer in layers {
+                let Some(fp) = pad_sets
+                    .choice_fps
+                    .get(v.as_str())
+                    .or_else(|| pad_sets.fixed_orient_fps.get(v.as_str()))
+                    .and_then(|fps| fps.iter().find(|f| f.layer == *layer))
+                else {
+                    continue;
+                };
+                let margin = if !abutting.is_empty() {
+                    let mut widest: i128 = 0;
+                    if let Some(by_opt) = pad_sets.option_orientations.get(v.as_str()) {
+                        for s in by_opt
+                            .iter()
+                            .flatten()
+                            .flatten()
+                            .filter(|s| s.layer == *layer)
+                        {
+                            let w = (i128::from(s.rect.x1) - i128::from(s.rect.x0))
+                                .min(i128::from(s.rect.y1) - i128::from(s.rect.y0));
+                            widest = widest.max(w);
+                        }
+                    } else if let Some(orients) = pad_sets.fixed_orient_pads.get(v.as_str()) {
+                        for s in orients.iter().flatten().filter(|s| s.layer == *layer) {
+                            let w = (i128::from(s.rect.x1) - i128::from(s.rect.x0))
+                                .min(i128::from(s.rect.y1) - i128::from(s.rect.y0));
+                            widest = widest.max(w);
+                        }
                     }
-                } else if let Some(orients) = pad_sets.fixed_orient_pads.get(v.as_str()) {
-                    for s in orients.iter().flatten().filter(|s| s.layer == *layer) {
-                        let w = (i128::from(s.rect.x1) - i128::from(s.rect.x0))
-                            .min(i128::from(s.rect.y1) - i128::from(s.rect.y0));
-                        widest = widest.max(w);
-                    }
-                }
-                if widest > 0 {
-                    graph_rows::end_margin(read.tech, layer, &fp.net, widest)?
-                } else {
-                    0
-                }
-            } else {
-                0
-            };
-            for (side, axis, outward) in [
-                ("left", "x", false),
-                ("right", "x", true),
-                ("bottom", "y", false),
-                ("top", "y", true),
-            ] {
-                for (edge, is_box) in [(format!("$box.{side}"), true), (format!("${side}"), false)]
-                {
-                    let held = if is_box {
-                        constraints.cell_box.contains_key(edge.as_str())
-                    } else {
-                        constraints.extent.contains_key(edge.as_str())
-                    };
-                    if !held {
-                        continue;
-                    }
-                    let keep_margin = if !is_box && abutting.contains(side) {
-                        margin
+                    if widest > 0 {
+                        graph_rows::end_margin(read.tech, layer, &fp.net, widest)?
                     } else {
                         0
-                    };
-                    let whose = if is_box { "cell's box's" } else { "cell's" };
-                    let reason = format!("{v} within the {whose} {side} edge");
-                    let named = names(&[v.as_str()]);
-                    if outward {
-                        let expr = if axis == "x" { &fp.x1 } else { &fp.y1 };
-                        constraints.add(
-                            &expr.variable,
-                            &edge,
-                            expr.offset + keep_margin,
-                            &reason,
-                            &named,
-                            "",
-                        )?;
-                    } else {
-                        let expr = if axis == "x" { &fp.x0 } else { &fp.y0 };
-                        constraints.add(
-                            &edge,
-                            &expr.variable,
-                            -expr.offset + keep_margin,
-                            &reason,
-                            &named,
-                            "",
-                        )?;
+                    }
+                } else {
+                    0
+                };
+                for (side, axis, outward) in [
+                    ("left", "x", false),
+                    ("right", "x", true),
+                    ("bottom", "y", false),
+                    ("top", "y", true),
+                ] {
+                    for (edge, is_box) in
+                        [(format!("$box.{side}"), true), (format!("${side}"), false)]
+                    {
+                        let held = if is_box {
+                            constraints.cell_box.contains_key(edge.as_str())
+                        } else {
+                            constraints.extent.contains_key(edge.as_str())
+                        };
+                        if !held {
+                            continue;
+                        }
+                        let keep_margin = if !is_box && abutting.contains(side) {
+                            margin
+                        } else {
+                            0
+                        };
+                        let whose = if is_box { "cell's box's" } else { "cell's" };
+                        let reason = format!("{v} within the {whose} {side} edge");
+                        let named = names(&[v.as_str()]);
+                        if outward {
+                            let expr = if axis == "x" { &fp.x1 } else { &fp.y1 };
+                            constraints.add(
+                                &expr.variable,
+                                &edge,
+                                expr.offset + keep_margin,
+                                &reason,
+                                &named,
+                                "",
+                            )?;
+                        } else {
+                            let expr = if axis == "x" { &fp.x0 } else { &fp.y0 };
+                            constraints.add(
+                                &edge,
+                                &expr.variable,
+                                -expr.offset + keep_margin,
+                                &reason,
+                                &named,
+                                "",
+                            )?;
+                        }
                     }
                 }
             }
@@ -6269,140 +6356,89 @@ fn access_landing_options(
         }
     }
 
-    // 2. Landing pad escaped strictly clear of the entire site bounding span
-    //    on `side` (no x-restriction).
-    match side {
-        AccessSide::DOWN => {
-            options.push(vec![Wide::new(
-                &vy,
-                row,
-                row_at - (i128::from(bounds.y0) - fp.y1),
-                &format!("{site_desc}: {} landing clear below site", access.landing),
-                &names,
-            )]);
-        }
-        AccessSide::UP => {
-            options.push(vec![Wide::new(
-                row,
-                &vy,
-                (i128::from(bounds.y1) - fp.y0) - row_at,
-                &format!("{site_desc}: {} landing clear above site", access.landing),
-                &names,
-            )]);
-        }
-        _ => return options,
+    // 2. Landing pad escaped strictly clear of `site.region` on `side`:
+    //    compute the exact maximal empty rectangles of `R^2 \ site.region`
+    //    using a 1 nm sentinel box around `bounds` (edges touching the sentinel
+    //    remain unbounded). This uniformly covers escaping strictly clear of
+    //    the entire site, stepped corners, C-shape cavities, and ring holes.
+    if !matches!(side, AccessSide::DOWN | AccessSide::UP) {
+        return options;
     }
-
-    // 3. On nonrectangular sites with stepped slab boundaries, allow escaping
-    //    into clear x-bands beyond a local slab boundary without needing to
-    //    clear taller/deeper distant legs.
-    if !site.region.is_rectangle() {
-        let slabs = site.region.slabs();
-        let mut step_ys: BTreeSet<i64> = BTreeSet::new();
-        for s in slabs {
-            match side {
-                AccessSide::DOWN => {
-                    if let Some(first) = s.y_intervals.first()
-                        && first.y0 > bounds.y0
-                    {
-                        step_ys.insert(first.y0);
-                    }
-                }
-                AccessSide::UP => {
-                    if let Some(last) = s.y_intervals.last()
-                        && last.y1 < bounds.y1
-                    {
-                        step_ys.insert(last.y1);
-                    }
-                }
-                _ => {}
+    let outer = Rect::new(
+        bounds.x0.saturating_sub(1),
+        bounds.y0.saturating_sub(1),
+        bounds.x1.saturating_add(1),
+        bounds.y1.saturating_add(1),
+    );
+    let complement = site.region.complement_in(&outer);
+    for r in complement.maximal_rectangles() {
+        let lo_x = (r.x0 > outer.x0).then_some(r.x0);
+        let hi_x = (r.x1 < outer.x1).then_some(r.x1);
+        let lo_y = (r.y0 > outer.y0).then_some(r.y0);
+        let hi_y = (r.y1 < outer.y1).then_some(r.y1);
+        let matches_side = match side {
+            AccessSide::DOWN => hi_y.is_some(),
+            AccessSide::UP => lo_y.is_some(),
+            _ => false,
+        };
+        if !matches_side
+            || !lo_x.is_none_or(|x| x < bounds.x1)
+            || !hi_x.is_none_or(|x| x > bounds.x0)
+        {
+            continue;
+        }
+        if let (Some(lx0), Some(hx1)) = (lo_x, hi_x) {
+            let dx_lo = ceil_div(i128::from(lx0) - fp.x0 - frame_at);
+            let dx_hi = ceil_div(frame_at - (i128::from(hx1) - fp.x1));
+            if dx_lo + dx_hi > 0 {
+                continue;
             }
         }
-        for y_cut in step_ys {
-            let mut blockers: Vec<(i64, i64)> = Vec::new();
-            for s in slabs {
-                let blocks = match side {
-                    AccessSide::DOWN => s.y_intervals.first().is_some_and(|iv| iv.y0 < y_cut),
-                    AccessSide::UP => s.y_intervals.last().is_some_and(|iv| iv.y1 > y_cut),
-                    _ => false,
-                };
-                if blocks {
-                    if let Some(last) = blockers.last_mut()
-                        && s.x0 <= last.1
-                    {
-                        last.1 = last.1.max(s.x1);
-                    } else {
-                        blockers.push((s.x0, s.x1));
-                    }
-                }
-            }
-            let mut bands: Vec<(Option<i64>, Option<i64>)> = Vec::new();
-            let mut cur: Option<i64> = None;
-            for (bx0, bx1) in blockers {
-                bands.push((cur, Some(bx0)));
-                cur = Some(bx1);
-            }
-            bands.push((cur, None));
-            for (lo, hi) in bands {
-                if !lo.is_none_or(|x| x < bounds.x1) || !hi.is_none_or(|x| x > bounds.x0) {
-                    continue;
-                }
-                if let (Some(lx0), Some(hx1)) = (lo, hi) {
-                    let dx_lo = ceil_div(i128::from(lx0) - fp.x0 - frame_at);
-                    let dx_hi = ceil_div(frame_at - (i128::from(hx1) - fp.x1));
-                    if dx_lo + dx_hi > 0 {
-                        continue;
-                    }
-                }
-                let mut edges = Vec::new();
-                if let Some(lx0) = lo {
-                    edges.push(Wide::new(
-                        frame,
-                        &vx,
-                        i128::from(lx0) - fp.x0 - frame_at,
-                        &format!("{site_desc}: {} landing clear band lower x", access.landing),
-                        &names,
-                    ));
-                }
-                if let Some(hx1) = hi {
-                    edges.push(Wide::new(
-                        &vx,
-                        frame,
-                        frame_at - (i128::from(hx1) - fp.x1),
-                        &format!("{site_desc}: {} landing clear band upper x", access.landing),
-                        &names,
-                    ));
-                }
-                match side {
-                    AccessSide::DOWN => {
-                        edges.push(Wide::new(
-                            &vy,
-                            row,
-                            row_at - (i128::from(y_cut) - fp.y1),
-                            &format!(
-                                "{site_desc}: {} landing clear below step {y_cut}",
-                                access.landing
-                            ),
-                            &names,
-                        ));
-                    }
-                    AccessSide::UP => {
-                        edges.push(Wide::new(
-                            row,
-                            &vy,
-                            (i128::from(y_cut) - fp.y0) - row_at,
-                            &format!(
-                                "{site_desc}: {} landing clear above step {y_cut}",
-                                access.landing
-                            ),
-                            &names,
-                        ));
-                    }
-                    _ => {}
-                }
-                options.push(edges);
+        if let (Some(ly0), Some(hy1)) = (lo_y, hi_y) {
+            let dy_lo = ceil_div(i128::from(ly0) - fp.y0 - row_at);
+            let dy_hi = ceil_div(row_at - (i128::from(hy1) - fp.y1));
+            if dy_lo + dy_hi > 0 {
+                continue;
             }
         }
+        let mut edges = Vec::new();
+        if let Some(lx0) = lo_x {
+            edges.push(Wide::new(
+                frame,
+                &vx,
+                i128::from(lx0) - fp.x0 - frame_at,
+                &format!("{site_desc}: {} landing clear lower x", access.landing),
+                &names,
+            ));
+        }
+        if let Some(hx1) = hi_x {
+            edges.push(Wide::new(
+                &vx,
+                frame,
+                frame_at - (i128::from(hx1) - fp.x1),
+                &format!("{site_desc}: {} landing clear upper x", access.landing),
+                &names,
+            ));
+        }
+        if let Some(ly0) = lo_y {
+            edges.push(Wide::new(
+                row,
+                &vy,
+                (i128::from(ly0) - fp.y0) - row_at,
+                &format!("{site_desc}: {} landing clear above {ly0}", access.landing),
+                &names,
+            ));
+        }
+        if let Some(hy1) = hi_y {
+            edges.push(Wide::new(
+                &vy,
+                row,
+                row_at - (i128::from(hy1) - fp.y1),
+                &format!("{site_desc}: {} landing clear below {hy1}", access.landing),
+                &names,
+            ));
+        }
+        options.push(edges);
     }
     options
 }
@@ -6897,7 +6933,10 @@ fn accesses_bounded<'a>(
             .get(pin.as_str())
             .map_or(&[][..], Vec::as_slice)
         {
-            if pad_sets.orient_layer.get(v.as_str()) == Some(&term.layer)
+            if pad_sets
+                .orient_layers
+                .get(v.as_str())
+                .is_some_and(|ls| ls.contains(&term.layer))
                 && let Some(orients) = pad_sets.fixed_orient_pads.get(v.as_str())
             {
                 record(orients);
@@ -6908,7 +6947,10 @@ fn accesses_bounded<'a>(
             .get(pin.as_str())
             .map_or(&[][..], Vec::as_slice)
         {
-            if pad_sets.orient_layer.get(v.as_str()) == Some(&term.layer)
+            if pad_sets
+                .orient_layers
+                .get(v.as_str())
+                .is_some_and(|ls| ls.contains(&term.layer))
                 && let Some(by_opt) = pad_sets.option_orientations.get(v.as_str())
             {
                 for orients_k in by_opt {
@@ -6920,18 +6962,18 @@ fn accesses_bounded<'a>(
     // The shapes and pins as placed, which the accesses' bounds read, for
     // the room too, after the single-cut pass moves them with its rows.
     // For multi-orientation `access()` landing vias, include all feasible
-    // orientations on `orient_layer` so lane obstacle clearance covers every
+    // orientations on `orient_layers` so lane obstacle clearance covers every
     // orientation the solver may select.
     let mut lane_caps = pad_sets.caps.clone();
     for access in &read.graph.accesses {
         let v = access.landing.as_str();
-        if let Some(layer) = pad_sets.orient_layer.get(v)
+        if let Some(layers) = pad_sets.orient_layers.get(v)
             && let Some(orients) = pad_sets.fixed_orient_pads.get(v)
             && orients.len() > 1
             && let Some(entry) = lane_caps.get_mut(v)
         {
             for shapes in &orients[1..] {
-                entry.extend(shapes.iter().filter(|s| s.layer == *layer).cloned());
+                entry.extend(shapes.iter().filter(|s| layers.contains(&s.layer)).cloned());
             }
         }
     }

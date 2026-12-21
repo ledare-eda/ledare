@@ -270,24 +270,18 @@ fn terminal_of<'a>(given: &'a Given<'_>, access: &NativeAccess) -> &'a Shape {
         .unwrap_or_else(|| panic!("access pin {} has no terminal", access.pin))
 }
 
-/// Exact nonrectangular site region for `pin`, or `None` for rectangular or
-/// unchecked terminals.
-fn nonrectangular_site<'a>(
-    given: &'a Given<'_>,
-    pin: &str,
-) -> Option<&'a physical_interface::Region> {
-    given
-        .pin_sites
-        .get(pin)
-        .filter(|site| !site.region.is_rectangle())
-        .map(|site| &site.region)
+/// Exact site region for a checked site (`pin_sites`) on `pin`, whether
+/// rectangular or nonrectangular, so native metal union coverage does not
+/// depend on how child metal is subdivided into rectangles.
+fn checked_site<'a>(given: &'a Given<'_>, pin: &str) -> Option<&'a physical_interface::Region> {
+    given.pin_sites.get(pin).map(|site| &site.region)
 }
 
-/// For a nonrectangular checked site `site` on `(terminal.layer, terminal.net)`,
-/// checks exact union coverage by `given.base_shapes` and returns the covering
-/// metal's maximal rectangles together with the union of their `piece_joints`.
-/// Returns `None` when existing same-net metal does not cover `site`.
-fn nonrectangular_covering_bars(
+/// For a checked site `site` on `(terminal.layer, terminal.net)`, checks exact
+/// union coverage by `given.base_shapes` and returns the covering metal's
+/// maximal rectangles together with the union of their `piece_joints`. Returns
+/// `None` when existing same-net metal does not cover `site`.
+fn checked_site_covering_bars(
     given: &Given<'_>,
     terminal: &Shape,
     site: &physical_interface::Region,
@@ -359,9 +353,9 @@ fn native_joins(given: &Given<'_>, footprints: &mut Vec<Footprint>) -> Result<()
         let gap = i128::from(tech.space(&terminal.layer, None)?);
         let min_width = i128::from(tech.width(&terminal.layer)?);
         let landing_y = format!("{}.y", access.landing);
-        if let Some(site) = nonrectangular_site(given, &access.pin) {
+        if let Some(site) = checked_site(given, &access.pin) {
             let Some((bars, bar_joints)) =
-                nonrectangular_covering_bars(given, terminal, site, Some(&piece_joints))
+                checked_site_covering_bars(given, terminal, site, Some(&piece_joints))
             else {
                 return Err(Error::Layout(format!(
                     "{}: native access window is not covered by existing same-net metal where \
@@ -534,7 +528,7 @@ fn native_notches(
         [(pad.x0, x), (pad.y0, y), (pad.x1, x), (pad.y1, y)].map(|(e, at)| i128::from(e) + at);
     let joins = joins_at(given, footprints, layer, &access.landing);
     let landing_y = format!("{}.y", access.landing);
-    let site = nonrectangular_site(given, &access.pin);
+    let site = checked_site(given, &access.pin);
     let mut fills: Vec<Footprint> = Vec::new();
     for s in given.base_shapes {
         let r = &s.rect;
@@ -605,7 +599,7 @@ fn held_pins(given: &Given<'_>, shape: &Shape) -> BTreeSet<String> {
         .filter(|(pin, t)| {
             t.layer == shape.layer
                 && t.net == shape.net
-                && match nonrectangular_site(given, pin) {
+                && match checked_site(given, pin) {
                     Some(region) => region.overlaps_interior_rect(&shape.rect),
                     None => shape.rect.contains(&t.rect),
                 }
@@ -732,8 +726,8 @@ fn native_ends(given: &Given<'_>, footprints: &[Footprint]) -> Result<Vec<Footpr
             if terminal.layer != first.layer {
                 continue;
             }
-            let native_bars: Vec<Rect> = match nonrectangular_site(given, end) {
-                Some(site) => match nonrectangular_covering_bars(given, terminal, site, None) {
+            let native_bars: Vec<Rect> = match checked_site(given, end) {
+                Some(site) => match checked_site_covering_bars(given, terminal, site, None) {
                     Some((bars, _)) => bars,
                     None => continue,
                 },
@@ -761,7 +755,7 @@ fn native_ends(given: &Given<'_>, footprints: &[Footprint]) -> Result<Vec<Footpr
                     .filter(|(pin, t)| {
                         t.layer == terminal.layer
                             && t.net == terminal.net
-                            && match nonrectangular_site(given, pin) {
+                            && match checked_site(given, pin) {
                                 Some(region) => region.overlaps_interior_rect(&native),
                                 None => native.contains(&t.rect),
                             }

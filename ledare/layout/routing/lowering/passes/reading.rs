@@ -725,10 +725,7 @@ fn native_area(
         let same_net = drawn_on
             .get(&(terminal.net.as_str(), terminal.layer.as_str()))
             .map_or(&[][..], Vec::as_slice);
-        if let Some(site) = pin_sites
-            .get(pin.name.as_str())
-            .filter(|s| !s.region.is_rectangle())
-        {
+        if let Some(site) = pin_sites.get(pin.name.as_str()) {
             if let Ok(metal) =
                 physical_interface::Region::from_rects(same_net.iter().map(|s| s.rect))
                 && metal.contains_region(&site.region)

@@ -2682,8 +2682,12 @@ fn realized<S: Solver + Clone>(
         &assembled.around,
         Some(&read.spaced),
         &shields_of(&read.request.stated),
-        &cuts::pin_windows(read.request, &read.graph, &moved.terminals),
-        &cuts::pin_site_regions(&read.graph, &moved.pin_sites),
+        &cuts::pin_landings(
+            read.request,
+            &read.graph,
+            &moved.terminals,
+            &moved.pin_sites,
+        ),
     )?;
     clusters_checked(tech, &footprints, &moved.base_shapes, &coordinates)?;
     declared_checked(read, assembled, &moved, &footprints, &coordinates, &one)?;

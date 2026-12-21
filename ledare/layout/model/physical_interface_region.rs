@@ -185,6 +185,62 @@ impl Region {
         Self { slabs }
     }
 
+    /// Returns the exact canonical complement `outer \ self` (points inside
+    /// `outer` that do not lie in `self`). Returns [`Region::empty`] if
+    /// `outer` is empty.
+    pub fn complement_in(&self, outer: &Rect) -> Self {
+        if outer.x0 >= outer.x1 || outer.y0 >= outer.y1 {
+            return Self::empty();
+        }
+        let full_y = vec![YInterval {
+            y0: outer.y0,
+            y1: outer.y1,
+        }];
+        let mut slabs: Vec<Slab> = Vec::new();
+        let mut cur_x = outer.x0;
+        let start = self.slabs.partition_point(|slab| slab.x1 <= outer.x0);
+        for slab in &self.slabs[start..] {
+            if slab.x0 >= outer.x1 {
+                break;
+            }
+            let sx0 = slab.x0.max(outer.x0);
+            let sx1 = slab.x1.min(outer.x1);
+            if sx0 > cur_x {
+                push_coalesced_slab(&mut slabs, cur_x, sx0, full_y.clone());
+            }
+            if sx0 < sx1 {
+                let mut cur_y = outer.y0;
+                let mut y_intervals: Vec<YInterval> = Vec::new();
+                let y_start = slab.y_intervals.partition_point(|iv| iv.y1 <= outer.y0);
+                for iv in &slab.y_intervals[y_start..] {
+                    if iv.y0 >= outer.y1 {
+                        break;
+                    }
+                    let iy0 = iv.y0.max(outer.y0);
+                    let iy1 = iv.y1.min(outer.y1);
+                    if iy0 > cur_y {
+                        y_intervals.push(YInterval { y0: cur_y, y1: iy0 });
+                    }
+                    cur_y = cur_y.max(iy1);
+                }
+                if cur_y < outer.y1 {
+                    y_intervals.push(YInterval {
+                        y0: cur_y,
+                        y1: outer.y1,
+                    });
+                }
+                if !y_intervals.is_empty() {
+                    push_coalesced_slab(&mut slabs, sx0, sx1, y_intervals);
+                }
+                cur_x = sx1;
+            }
+        }
+        if cur_x < outer.x1 {
+            push_coalesced_slab(&mut slabs, cur_x, outer.x1, full_y);
+        }
+        Self { slabs }
+    }
+
     /// Returns the exact canonical intersection of `self` and `other`.
     pub fn intersect(&self, other: &Self) -> Self {
         if self.is_empty() || other.is_empty() {
