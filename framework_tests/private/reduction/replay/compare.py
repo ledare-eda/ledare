@@ -58,8 +58,8 @@ def _comparable(index: Compiled) -> None:
     def member_name(i: int, name: str) -> str:
         if not name:
             return ""
-        prefix, _, suffix = name.partition("_")
-        slot = prefix if prefix.startswith("m") and prefix[1:].isdigit() else ""
+        prefix, sep, suffix = name.partition("_")
+        slot = prefix if sep and prefix.startswith("m") and prefix[1:].isdigit() else ""
         session = index.members[i].session
         assert slots.setdefault((session, slot), i) == i, "two members in one slot"
         assert owners.setdefault(i, slot) == slot, "one member in two slots"
@@ -71,7 +71,10 @@ def _comparable(index: Compiled) -> None:
         m.key = ""
         m.session = sessions.setdefault((m.set, m.session), str(len(sessions)))
         for rec in m.records:
-            rec.record = member_name(j, rec.record)
+            # A stress read-back can describe the whole session. Compare
+            # its name verbatim. It does not occupy a member slot.
+            if not rec.shared:
+                rec.record = member_name(j, rec.record)
     for entry in index.simulations:
         i = entry.member
         assert entry.seed in index.members[i].seeds

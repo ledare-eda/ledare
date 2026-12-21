@@ -956,12 +956,12 @@ timeout -k 60 -s INT 7200 bazel test --test_output=all \
 ```
 
 For another experiment, load `sizing_test` in the same way and copy an
-invocation from `sizing_examples`. Choose one geometry, one process and
-one-stage tests. The comparison requires a smaller deck, a flat extraction and
-observations at the testbench boundary. It assumes every wire holding coupling
-has a port or device terminal and only the generated testbench top changes name.
-A probe or break inside the DUT can fail during compilation. Building an
-intermediate trial report alone skips the checks.
+invocation from `sizing_examples`. Choose one geometry and one process on a
+block with a one-stage spec. The comparison requires a smaller deck, a flat
+extraction and observations at the testbench boundary. It assumes every wire
+holding coupling has a port or device terminal and only the generated testbench
+top changes name. A probe or break inside the DUT can fail during compilation.
+Building an intermediate trial report alone skips the checks.
 
 ### More calls on the same layouts
 

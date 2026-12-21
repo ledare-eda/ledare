@@ -45,6 +45,7 @@ class Comparison(unittest.TestCase):
         for i in range(2):
             m = index.members.add(key=str(i), session="abc", seeds=[1])
             m.records.add(record=f"m{i}_read_back_0", seed=1)
+            m.records.add(record="read_back_1", seed=1, shared=True)
             index.simulations.add(member=i, seed=1).outputs.analyses.append(
                 f"m{i}_0_0.arrow"
             )
@@ -68,6 +69,9 @@ class Comparison(unittest.TestCase):
         _comparable(index)
         _comparable(other)
         self.assertEqual(index, other)
+        wrong = deepcopy(other)
+        wrong.members[1].records[1].record = "different"
+        self.assertNotEqual(index, wrong)
         other.simulations[1].estimates.append("extra")
         self.assertNotEqual(index, other)
 
