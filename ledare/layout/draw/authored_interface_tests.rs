@@ -3999,3 +3999,158 @@ fn checked_abutment_policy_records_in_span_forwarded_instances_only() {
         "only the in-span forwarded instance X1 must be recorded, not out-of-span X2"
     );
 }
+
+#[test]
+fn checked_abutment_policy_excludes_continuations_of_forwarded_and_exported_sources() {
+    use circuit_rust_proto::ledare::port;
+    use geometry::Side;
+    use graph_rust_proto::ledare::routing::{Node, Pin, node};
+    use lowering_rust_proto::ledare::lowering::ToEdge;
+
+    let outline = Rect::new(0, 0, 2000, 2000);
+    // Row `body` places child site `body.X1.vdd` (forwarded as `vdd`) and tap
+    // row `vss` places unexported local tap rail `vss.rail` (not exported).
+    let rows = Rows {
+        rows: vec![
+            Row {
+                name: "body".into(),
+                contacts: vec![Contact {
+                    name: "body.X1.vdd".into(),
+                    device: "X1".into(),
+                    terminal: "vdd".into(),
+                    shape: MessageField::some(shape("m1", "vdd", 400, 1500, 1600, 1800)),
+                    checked_site: true,
+                    site_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                    site_designated_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                    site_designated_rect: MessageField::some(ProtoRect {
+                        x0: 400,
+                        y0: 1500,
+                        x1: 1600,
+                        y1: 1800,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            Row {
+                name: "vss".into(),
+                rail: MessageField::some(Contact {
+                    name: "vss.rail".into(),
+                    shape: MessageField::some(shape("m1", "vss", 400, 200, 1600, 500)),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let graph = Graph {
+        nodes: vec![
+            Node {
+                kind: Some(node::Kind::Pin(Box::new(Pin {
+                    name: "p_vdd_l".into(),
+                    source: "body.X1.vdd".into(),
+                    continues: true,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            Node {
+                kind: Some(node::Kind::Pin(Box::new(Pin {
+                    name: "p_vss_l".into(),
+                    source: "vss.rail".into(),
+                    continues: true,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        segments: vec![
+            Segment {
+                name: "vdd_l".into(),
+                start: "p_vdd_l".into(),
+                end: "b_vdd_l".into(),
+                layer: "m1".into(),
+                direction: EnumValue::from(Direction::LEFT),
+                ..Default::default()
+            },
+            Segment {
+                name: "vss_l".into(),
+                start: "p_vss_l".into(),
+                end: "b_vss_l".into(),
+                layer: "m1".into(),
+                direction: EnumValue::from(Direction::LEFT),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let drawn = Drawn {
+        shapes: vec![
+            drawn_shape("vdd_l", "m1", "vdd", 0, 1500, 400, 1800),
+            drawn_shape("vss_l", "m1", "vss", 0, 200, 400, 500),
+        ],
+        to_edges: vec![
+            ToEdge {
+                segment: "vdd_l".into(),
+                side: EnumValue::from(port::Edge::LEFT),
+                shape: MessageField::some(shape("m1", "vdd", 0, 1500, 400, 1800)),
+                ..Default::default()
+            },
+            ToEdge {
+                segment: "vss_l".into(),
+                side: EnumValue::from(port::Edge::LEFT),
+                shape: MessageField::some(shape("m1", "vss", 0, 200, 400, 500)),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let authored = AuthoredInterface {
+        explicit_interface: true,
+        ports: vec![AuthoredPort {
+            name: "vdd".into(),
+            sites: vec![AuthoredSite {
+                leaves: vec![AuthoredAccessLeaf {
+                    label: "site(\"X1.vdd\")".into(),
+                    kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
+                        AuthoredChildSite {
+                            contact: "body.X1.vdd".into(),
+                            row: "body".into(),
+                            instance: "X1".into(),
+                            child_port: "vdd".into(),
+                            ..Default::default()
+                        },
+                    ))),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let policy = checked_abutment_policy_inner(&authored, &graph, &drawn, &rows, outline);
+    let left_ends = policy
+        .sides
+        .iter()
+        .find(|(s, _)| *s == Side::Left)
+        .map(|(_, ends)| ends.as_slice())
+        .unwrap_or(&[]);
+    assert_eq!(
+        left_ends.len(),
+        1,
+        "only the genuinely unexported tap-rail continuation (vss_l) may be exempted, not the \
+         unoffered continuation of forwarded site body.X1.vdd: {left_ends:?}"
+    );
+    assert_eq!(left_ends[0].net, "vss");
+    assert_eq!(left_ends[0].strip, Rect::new(0, 200, 400, 500));
+    assert!(
+        left_ends[0]
+            .contributors
+            .contains(&Rect::new(400, 200, 1600, 500)),
+        "unexported tap-rail continuation must recover its in-span tap rail body"
+    );
+}
