@@ -151,18 +151,23 @@ pub fn model(
 // is (C R C)ii / Cii², including the losses on the *other* plates.
 // Solve this small, dimensionless system by elimination with pivoting.
 fn series(c: &[Vec<f64>], driving: &[f64]) -> Result<Vec<f64>, String> {
-    let mut a: Vec<Vec<f64>> = c
+    let a: Vec<Vec<f64>> = c
         .iter()
         .enumerate()
         .map(|(i, row)| row.iter().map(|v| (v / row[i]).powi(2)).collect())
         .collect();
-    let mut rhs = driving.to_vec();
+    solve(a, driving.to_vec())
+        .ok_or_else(|| "series resistances are not independently determined".into())
+}
+
+/// Solve a small row-scaled square system with partial pivoting.
+pub(crate) fn solve(mut a: Vec<Vec<f64>>, mut rhs: Vec<f64>) -> Option<Vec<f64>> {
     for k in 0..a.len() {
         let pivot = (k..a.len())
             .max_by(|&i, &j| a[i][k].abs().total_cmp(&a[j][k].abs()))
             .unwrap();
         if a[pivot][k].abs() < 1e-12 {
-            return Err("series resistances are not independently determined".into());
+            return None;
         }
         a.swap(pivot, k);
         rhs.swap(pivot, k);
@@ -184,7 +189,7 @@ fn series(c: &[Vec<f64>], driving: &[f64]) -> Result<Vec<f64>, String> {
             .sum();
         rhs[i] = (rhs[i] - rest) / a[i][i];
     }
-    Ok(rhs)
+    rhs.iter().all(|x| x.is_finite()).then_some(rhs)
 }
 
 fn add(cards: &mut Cards, kind: char, a: &str, b: &str, value: f64) -> Result<(), String> {

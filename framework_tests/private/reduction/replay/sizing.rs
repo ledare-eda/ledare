@@ -29,7 +29,12 @@ fn main() {
     let mut stage = StageSimulations::default();
     stage.fixtures.push(block.dut.as_option().unwrap().clone());
     let old = apply(&mut stage, Method::Full);
-    let new = apply(&mut stage, Method::Automatic);
+    let sizing = match array_model::apply(&mut stage.fixtures[0], &block.pdk) {
+        array_model::Trial::Wiring => Method::Automatic,
+        // Full counts the current cards without further changes.
+        array_model::Trial::Full | array_model::Trial::Reduced { .. } => Method::Full,
+    };
+    let new = apply(&mut stage, sizing);
     *block.dut.get_or_insert_default() = stage.fixtures.pop().unwrap();
     // A spec can read layout().coupling alongside its simulations.
     // Recompute the table from the same cards the trial will simulate.

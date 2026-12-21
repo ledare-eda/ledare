@@ -1001,3 +1001,211 @@ difference. Even at the tighter tolerance, the maximum difference between the
 two switch node waveforms stayed at 25.27–25.28 mV. Keep the original warning. A
 single coarse replay does not separate solver sensitivity from the error of the
 reduced circuit.
+
+## 2026-12-21 — Keeping every capacitor in a reduced array
+
+The fitted port model above removes the PDK capacitors. That wins most on
+circuit size, but it loses per-unit mismatch, geometry and the device model's
+dependence on bias. The
+[plate experiment](../../ledare/circuit/reduction/wiring/plates.rs) keeps all
+three. Start with the extraction and the mapping of units to devices. Use the
+capacitor class's nominal density and the drawn unit area to estimate the
+charging currents **only while choosing the wires**. The resulting simulation
+still uses the extracted device cards. Only their connections can change.
+
+### Choosing which parts of a wire to keep
+
+Require a passive array of known capacitor units. Every resistor-connected
+component must have one port. The solver treats the return wire like every other
+plate. An observation inside a plate, an unrecognized circuit topology, an
+unsuccessful fit or insufficient savings can leave the original in place.
+Inconsistent device metadata is an error. The private check supports 2 to 24
+ports and at most four million node–port pairs. These are experiment limits.
+
+Consider a slow ramp on one port with all the others held. Let H copy each
+port's voltage onto its entire wire, C be the nominal nodal capacitance matrix
+including the wiring, and G the conductance matrix. Put Q = CH. Set U to zero at
+ports and solve GU = Q on the other rows. A column of Q gives the charging
+currents under a unit ramp. Its column of U gives the associated voltage drops.
+At small complex frequency s the port admittance is
+
+```
+Y(s) = s K − s² M + O(s³),   K = Hᵀ Q,   M = Qᵀ U.
+```
+
+K gives the low-frequency capacitive divider. The diagonal Mjj is the loss under
+drive j. In particular Re(1/Yjj) tends to Mjj/Kjj². The other entries matter to
+current ratios and settling. Two models can agree in every driving-point
+resistance and still disagree on those entries.
+
+The [algorithm](../../ledare/circuit/reduction/wiring/plates/flow.rs) uses one
+factorization per wire for all the drives.
+
+1. Divide the wire into 24 voltage bands, evenly spaced in the square root of
+   the drop relative to its maximum on that wire's own ramp. Keep the port
+   separate. Under each **other** drive i, check each edge's share (Ua − Ub)²/(R
+   Mii) of that drive's total loss. Protect both ends above 1% and cut bands at
+   their voltages. Combine only connected pieces in one band. Identical voltages
+   on different branches need not imply a shared tap.
+2. Sum each group's charge and assign a mean drop weighted by the local charging
+   current. For each crossing resistor multiply R by the ratio of the new drop
+   to the old. This preserves that edge's current in the chosen excitation. Keep
+   the original R where the old drop is negligible or the new drop would vanish
+   or change sign. Combine parallel edges and reconnect the original devices and
+   wire capacitors. Each wire keeps its total coupling to every other wire.
+3. Recompute the coarse wires' contributions to M. Scaling every R in one wire
+   scales that wire's contribution linearly. Solve for positive scales matching
+   the diagonal at the driven ports with loss in their own wire. Hold the other
+   scales at one. Reject singular systems, scales outside [0.8, 1.25] or
+   sub-milliohm resistors.
+4. Check **every** entry of M. Require |ΔMij| ≤ 0.005 √(Mii Mjj) and |ΔMij|/Kjj
+   ≤ 0.6 ps. If necessary try 0.5%, 0.25%, 0.1% and 0.05% for the protection
+   threshold. Take the first acceptable circuit meeting the same node and card
+   savings screens as Automatic.
+
+All emitted R and C are passive. The fit checks on M are low-frequency screens
+on a nominal linear approximation. They give no bound on a PDK device's
+nonlinear response, on a comparator decision or on a waveform error at arbitrary
+frequency.
+
+### What the electrical checks selected
+
+On the downstream 12-bit gf180mcuD array, drive each of 14 signal ports
+separately by 1 V AC, with all other ports held. Measure the admittance from
+source currents including the PDK models. Report the largest relative change in
+Re(1/Yjj) at 10 MHz and the largest |ΔYij|/|Yjj| at 1 GHz. Across these models,
+the 1 MHz weighing point can lose precision in the small real current on lightly
+loaded plates. These are comparisons with the same full extraction, with no
+change to fixtures or parameters.
+
+| Model with all 1,028 PDK devices | Nodes | Cards | R change at 10 MHz | Y error at 1 GHz |
+| -- | -- | -- | -- | -- |
+| Full | 3053 | 8262 | — | — |
+| One ladder per plate, 16 bands and diagonal calibration | 124 | 1347 | 1.122% | 2.95% |
+| Connected pieces, 32 bands and calibration | 468 | 2086 | 0.456% | 0.376% |
+| Connected pieces, protected edges and calibration | 503 | 2165 | 0.00942% | 0.103% |
+
+The size of the first reduction alone made it a tempting choice. Its resistance
+error before calibration reached 37%. The connected pieces kept separate paths
+to different parts of the array, and protecting edges that carry the smaller
+plates' return currents improved their driving resistances. In a separate check,
+scaling the unit density uniformly by ±20% with the last wiring held fixed
+changed the maximum relative diagonal loss error to at most 0.057% on this
+array.
+
+For the last model, the maximum paired change across 200 top-drive mismatch
+samples was 0.000021 ppm in the sum of the plate current ratios, 0.0000042 LSB
+in a DNL entry and 0.0000029 LSB in an INL entry. The standard deviation of the
+largest absolute INL was 0.21534807 LSB with the full extraction and 0.21534800
+LSB with the reduced wiring. The simulator commands, mismatch seeds and active
+parameter overrides agreed for all 200 pairs.
+
+A second development set used the in-tree CDAC at five to ten bits, with two
+unit sizes per PDK and the matching list of permitted single cuts for each
+geometry. Of 24 attempted layouts, the eight larger gf180mcuD drawings failed
+the DE.3 area check. The five- and six-bit cases on both processes kept Full. On
+the eight changed seven- to ten-bit sky130A cases the same electrical check gave
+at most 0.207% in resistance and 0.090% in normalized admittance. This is a
+different family of arrays from the downstream 12-bit design.
+
+### Fresh layouts of the 12-bit child
+
+Freeze the model before drawing another 16 variants, changing the access wire
+width, tile wire width, shield width, unit aspect ratio or row spacing. All 16
+produced an extraction. The 1.5 µm tile top wire kept Full. Exclude that
+fallback from the electrical and speed comparisons. Each of the remaining 15
+went from 3,053 nodes and 8,262 cards to 504–795 nodes and 2,167–2,816 cards.
+For the same 14 drives at 1, 10, 100 and 1,000 MHz the largest resistance change
+at 10 MHz was 0.0131% and the largest normalized admittance change at 1 GHz was
+0.132%. All 15 AC batches ran faster, with a median ratio of 1.88× for
+compilation and solving in one order-alternated pair per layout. That omits the
+cost of drawing, extraction and reduction.
+
+Replay both of the child's own linearity and settling tests at their planned 1
+MHz, including all 4,096 codes for each DNL and INL calculation. Run the
+downstream measurement program and report action on both sides. All 105 verdicts
+agreed, including two failures. The 1 µm shield had 0.27328 LSB DNL against 0.25
+LSB, and the 8 µm access wire had a top time constant of 1,067 ps against 830
+ps. The largest changes in the reported figures were 0.0000057 LSB DNL,
+0.0000015 LSB INL, 5.84 × 10⁻¹⁰ in gain, 0.0021 ps on the slowest bottom plate
+and 0.00028 ps on the top plate.
+
+### In a schematic parent
+
+Run four downstream ADC transients with the same 12-bit child. Remove the
+schematic stand-in whenever substituting any extraction or fit. The control with
+the stand-in uses the schematic array and its 33.5 µm square MIM in the parent.
+Keep one warm-up per run and measure 52 conversions on 26 DC levels, including
+inputs deliberately close to a transition. Read codes after conversion. Sample
+the top plate at the comparator's decision edge, comparing through the last
+common bit trial when the two codes differ. Integrate the reference supply's
+power on each solver's own grid over the same conversion windows.
+
+| Array | Different codes | Common bit trials | Largest top change, LSB | Total reference energy change | Full time / trial time |
+| -- | -- | -- | -- | -- | -- |
+| Schematic and stand-in | 11 | 604 | 0.284 | −10.36% | 1.41× |
+| Device-free port fit | 0 | 624 | 0.00203 | +0.0272% | 1.37× |
+| Calibrated 16-band ladder | 1 | 622 | 0.00120 | −0.00040% | 1.32× |
+| Protected connected pieces | 0 | 624 | 0.000035 | −0.00011% | 1.26× |
+
+These are selected inputs. The fraction changing code does not estimate an ADC
+error rate. The four Full runs took 5,456 s total and the last model 4,332 s.
+The runs shared the machine with other work. In a separate balanced timing check
+on the first conversion of one run, the last model won eight of eight pairs with
+a median ratio of 1.37× wall and 1.31× CPU. The device-free fit won 1.50× and
+1.42× respectively, with no per-unit mismatch left to sample.
+
+Count a trial as settled when the top plate stays within 0.25 LSB of its value
+0.5 ns before the next bit starts. Measure the time left before the comparator
+edge. With the protected pieces, the minimum across all bit trials stayed at
+6.01669 ns. An individual bit's margin could still move by one 100 ps maximum
+time step. A brief excursion can change which sample is last outside that band.
+This made one bit look 27 ns different with the device-free fit. Repeating that
+conversion at a 25 ps maximum step and `reltol=1e-5` brought its largest
+difference over the twelve bits to 0.120 ns with that fit and 0.00570 ns with
+the protected pieces.
+
+Check the one code disagreement the same way, keeping the preceding conversions.
+At 2.034705 V the original Full run gave 2555 then 2556. The 16-band ladder gave
+2556 twice. At the finer setting **Full itself** gave 2556 twice. The protected
+pieces followed Full at both settings. A one-code difference near a transition
+calls for checking both simulations.
+
+### Repeating the array checks
+
+The downstream converter and the twelve-bit layout are external experiments. For
+an in-tree example, put the following in
+`scratch/research/plate_example/BUILD.bazel`. It draws an eight-bit sky130A
+array. The two sides of the comparison have the same unit capacitors. The
+private [DUT action](../../framework_tests/private/reduction/replay/sizing.rs)
+tries the array model on capacitor arrays before planning the simulations. The
+action keeps the full extraction when an array does not qualify.
+
+```bzl
+load("//framework_tests/private/reduction/array:plates.bzl", "plates_example")
+
+package(default_testonly = True)
+
+plates_example(name = "plates")
+```
+
+Check the plans before solving. Run the block's own linearity and mismatch tests
+on both circuits. The separate AC test drives all ten signal ports in turn at 1,
+10, 100 and 1,000 MHz.
+
+```sh
+timeout -k 60 -s INT 3600 bazel test --test_output=all \
+    //scratch/research/plate_example:plates_preflight
+timeout -k 60 -s INT 5400 bazel test --test_output=all \
+    //scratch/research/plate_example:plates \
+    //scratch/research/plate_example:plates_ac
+```
+
+On this example the array went from 757 to 273 nodes and 2,063 to 895 cards. The
+maximum relative change in driving resistance was 0.05493% at 10 MHz. The
+largest normalized admittance change over the frequency grid was 0.00797% at 1
+GHz. The gain changed by less than 2.48 × 10⁻¹³. All six limits agreed,
+including the two failures. The 50 mismatch samples gave changes below 5.48 ×
+10⁻¹² LSB in the reported 3σ DNL and 1.07 × 10⁻¹² LSB in the 3σ INL. These are
+differences between the two simulations at the same seeds. They say little about
+the uncertainty in a 3σ estimate from 50 samples.
