@@ -21,10 +21,10 @@ def half(n, d, g, s):
     """
     place_rows([rail("ground", s), row("m", n, sd = "up")])
     [gate_pin] = gate("m", g)
-    wire = segment("gate_wire", gate_pin, boundary("gate_edge", layer = "m1", side = "bottom"), layer = "m1", direction = "down")
+    wire = segment("gate_wire", gate_pin, boundary("gate_edge", layer = "m1", side = "left"), layer = "m1", direction = "left")
     [drain] = contacts("m", d)
     route = access("drain", drain, layer = "m3", side = "up")
-    d_wire = segment("d_wire", route.landing, boundary("d_edge", layer = "m3", side = "top"), layer = "m3", direction = "up")
+    d_wire = segment("d_wire", route.landing, boundary("d_edge", layer = "m3", side = "right"), layer = "m3", direction = "right")
     [src] = contacts("m", s)
     rail_pin = terminal("ground_t", source = "ground.rail")
     segment("source", src, rail_pin, layer = "m1", direction = "up")

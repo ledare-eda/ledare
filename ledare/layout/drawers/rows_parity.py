@@ -243,7 +243,13 @@ def _line(
             at.mkdir(parents=True)
             (at / "part.binpb").write_bytes(s.part.SerializeToString())
             (at / "cells.binpb").write_bytes(s.cells.SerializeToString())
-            given.append(f"--callee={at / 'part.binpb'}|{at / 'cells.binpb'}")
+            if s.HasField("interface"):
+                (at / "interface.binpb").write_bytes(s.interface.SerializeToString())
+                given.append(
+                    f"--callee={at / 'part.binpb'}|{at / 'cells.binpb'}|{at / 'interface.binpb'}"
+                )
+            else:
+                given.append(f"--callee={at / 'part.binpb'}|{at / 'cells.binpb'}")
     else:
         parts, drawn = work / "subcells", work / "subcell_cells"
         for s in subcells:
@@ -254,6 +260,10 @@ def _line(
             (drawn / s.part.name / "cells.binpb").write_bytes(
                 s.cells.SerializeToString()
             )
+            if s.HasField("interface"):
+                (drawn / s.part.name / "interface.binpb").write_bytes(
+                    s.interface.SerializeToString()
+                )
         parts.mkdir(exist_ok=True)
         drawn.mkdir(exist_ok=True)
         given += [f"--subcells={parts}", f"--subcell-cells={drawn}"]

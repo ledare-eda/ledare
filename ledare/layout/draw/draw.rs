@@ -311,7 +311,16 @@ fn main() -> ExitCode {
         return failed(&arguments, Stage::FINISH, Failure::Refused(words));
     }
     // Check authored `interface(...)` sites, landmarks, and `line_at` positions
-    // against the finished cell before emitting outputs.
+    // against the finished cell before emitting outputs. If file serialization
+    // (e.g., GDS writing) already failed before producing `--cells`, surface
+    // that failure directly rather than reporting `--cells` as unavailable.
+    if let Some(written) = checked.written.as_ref()
+        && written.failure.is_some()
+        && !written.files.iter().any(|(flag, _)| *flag == "--cells")
+        && let Some(failure) = checked.written.take().and_then(|w| w.failure)
+    {
+        return failed(&arguments, Stage::FILES, failure);
+    }
     let authored_interface: Option<physical_interface_rust_proto::ledare::PhysicalInterface> =
         if expanded.authored_interface.is_set()
             || arguments.get("--authored-interface-out").is_some()

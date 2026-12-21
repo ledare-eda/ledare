@@ -8923,7 +8923,11 @@ impl<'a> Checker<'a> {
             } else {
                 seen_ports.insert(port.name.as_str(), port);
             }
-            if !self.facts.ports.contains_key(&port.name) {
+            let port_allowed = self.facts.ports.contains_key(&port.name)
+                || (!self.facts.cut
+                    && !self.facts.check_ports_pinned
+                    && self.facts.net_problem(&port.name).is_none());
+            if !port_allowed {
                 match &port.body {
                     PortBody::Forward {
                         instance,
