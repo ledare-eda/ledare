@@ -312,6 +312,7 @@ impl Finishing<'_, '_> {
     }
 
     /// Builds the checked abutting-edge exemption policy (offered mating ends
+    /// with recovered backing conductors for forwarded child/subcell sites,
     /// plus BFS-connected unexported local meeting wires) when this cell has
     /// an explicit checked interface; returns `Ok(None)` for legacy layouts.
     pub(crate) fn checked_eligible_abutment(
@@ -327,8 +328,37 @@ impl Finishing<'_, '_> {
             Side::Left => 2,
             Side::Right => 3,
         };
+        let wanted_instances: HashSet<&str> = policy
+            .sides
+            .iter()
+            .flat_map(|(_, ends)| ends)
+            .flat_map(|e| e.forwarded_instances.iter().map(String::as_str))
+            .collect();
+        let forwarded_shapes = if wanted_instances.is_empty() {
+            HashMap::new()
+        } else {
+            let blocks = cells::blocks_of(&self.inputs.package);
+            cells::flattened_instances(&self.placed, &wanted_instances, self.module, &blocks)
+                .map_err(|u| self.unwalked(u))?
+        };
         for (side, ends) in &policy.sides {
-            by_side[side_idx(*side)].extend(ends.iter().cloned());
+            for end in ends {
+                let mut resolved = end.clone();
+                if !resolved.forwarded_instances.is_empty() {
+                    let candidates: Vec<Rect> = resolved
+                        .forwarded_instances
+                        .iter()
+                        .filter_map(|inst| forwarded_shapes.get(inst))
+                        .flatten()
+                        .filter(|s| {
+                            !s.relaxed_strip && s.layer == resolved.layer && s.net == resolved.net
+                        })
+                        .map(|s| s.rect)
+                        .collect();
+                    resolved.collect_in_span_contributors(*side, candidates);
+                }
+                by_side[side_idx(*side)].push(resolved);
+            }
         }
         // Preserve the existing local exception for explicit unexported local
         // meeting wires (e.g. unexported tap rails continuing to the edge),
@@ -368,37 +398,25 @@ impl Finishing<'_, '_> {
                 continue;
             };
             let wire_rect = cell_tree::rect(shape.rect.as_option());
-            let (span_lo, span_hi) = along(&wire_rect, side);
             // Collect all pre-finishing cell-0 shapes on `(layer, net)` that
             // fit strictly within this unexported wire's transverse span and
             // edge-connect to it (e.g. the native tap rail body behind its
             // left/right continuation segments).
-            let mut contributors = vec![wire_rect];
-            let mut queue = std::collections::VecDeque::from([wire_rect]);
-            while let Some(cur) = queue.pop_front() {
-                for (layer, rect, net) in &own_pre_relax {
-                    if *layer != shape.layer || *net != shape.net {
-                        continue;
-                    }
-                    let (lo, hi) = along(rect, side);
-                    if lo < span_lo || hi > span_hi {
-                        continue;
-                    }
-                    if contributors.contains(rect) {
-                        continue;
-                    }
-                    if relaxed_room::rects_edge_connected(&cur, rect) {
-                        contributors.push(*rect);
-                        queue.push_back(*rect);
-                    }
-                }
-            }
-            by_side[side_idx(side)].push(relaxed_room::EligibleEnd {
+            let mut end = relaxed_room::EligibleEnd {
                 layer: shape.layer.clone(),
                 net: shape.net.clone(),
                 strip: wire_rect,
-                contributors,
-            });
+                contributors: vec![wire_rect],
+                forwarded_instances: Vec::new(),
+            };
+            end.collect_in_span_contributors(
+                side,
+                own_pre_relax
+                    .iter()
+                    .filter(|(layer, _, net)| *layer == shape.layer && *net == shape.net)
+                    .map(|(_, rect, _)| *rect),
+            );
+            by_side[side_idx(side)].push(end);
         }
         let sides = SIDES
             .iter()

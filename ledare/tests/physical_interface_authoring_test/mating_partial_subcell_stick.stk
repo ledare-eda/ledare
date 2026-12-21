@@ -1,0 +1,83 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Private-subcell Stick wrapper forwarding an `edge_part(a_pin, "top")` partial column with top
+    mating offers and `abut("top")`.
+"""
+
+pin_width = {"gf180mcuD": 300, "sky130A": 340}[pdk()]
+
+
+def leaf_part():
+    """Checked private subcell exporting only the top `edge_part` of a full-height M3 column."""
+    return layout(
+        interface = interface(
+            ports = [
+                port("a", edge_part(a_pin, "top")),
+                port("y", y_pin),
+                port("vdd", vdd),
+                port("vss", vss),
+            ],
+            guarantees = [
+                abut("top"),
+                reaches("a", to = "top"),
+                reaches("y", to = "top"),
+                continuable("vdd"),
+                continuable("vss"),
+            ],
+        ),
+        frames = [
+            frame(
+                columns = [
+                    a_pin := column("a", min_width = pin_width, to = ["top", "bottom"]),
+                    left_end(vdd, pmos, nmos, vss),
+                    y_pin := column("y", min_width = pin_width, to = ["top", "bottom"]),
+                    right_end(vdd, pmos, nmos, vss),
+                ],
+                rows = [
+                    vdd := rail("vdd", contacts(pmos, "vdd"), to = ["left", "right"]),
+                    pmos := row(
+                        "MP",
+                        below = [t_y_pmos := track(wire("y", y_pin, contacts(pmos, "y")))],
+                        sd = "up",
+                    ),
+                    t_a := track(wire("a", a_pin, gate(pmos, "a"), gate(nmos, "a"))),
+                    nmos := row(
+                        "MN",
+                        below = [t_y_nmos := track(wire("y", y_pin, contacts(nmos, "y")))],
+                        sd = "down",
+                    ),
+                    vss := rail("vss", contacts(nmos, "vss"), to = ["left", "right"]),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    interface = interface(
+        ports = [
+            port("a", contact_set(body, "a")),
+            port("y", contact_set(body, "y")),
+            port("vdd", contact_set(body, "vdd")),
+            port("vss", contact_set(body, "vss")),
+        ],
+        guarantees = [
+            abut("top"),
+            reaches("a", to = "top"),
+            reaches("y", to = "top"),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(body),
+                right_end(body),
+            ],
+            rows = [
+                body := cells(leaf_part()),
+            ],
+        ),
+    ],
+)
