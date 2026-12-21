@@ -3685,3 +3685,73 @@ fn whole_forward_resolved_connects_validation_and_publication_gate() {
         );
     }
 }
+
+#[test]
+fn validate_for_publication_accepts_net_and_per_choice_coverage_entries() {
+    use physical_interface_rust_proto::ledare::ComponentPath;
+
+    let tree = make_drawn_tree("cmp", "gf180mcuD", 400);
+    let iface = make_checked_interface(&tree, "@@//blocks/cmp:cmp");
+    let pdk_digest = iface.identity.as_option().unwrap().pdk_rules_digest.clone();
+    let report = InterfaceReport {
+        format_version: FORMAT_VERSION,
+        semantics_version: SEMANTICS_VERSION,
+        identity: iface.identity.clone(),
+        passed: true,
+        checked: true,
+        candidate_digest: interface_digest(&iface),
+        summary: "ok".to_string(),
+        entries: vec![
+            InterfaceCheckEntry {
+                key: "external_wiring:net:vdd".to_string(),
+                kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT),
+                status: EnumValue::from(
+                    InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT,
+                ),
+                port: "vdd".to_string(),
+                covering_requirements: vec!["port(\"vdd\")".to_string()],
+                component_paths: vec![ComponentPath {
+                    nodes: vec!["wire:bus:m4".to_string(), "site:XL.vdd:left@m3".to_string()],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            InterfaceCheckEntry {
+                key: "external_wiring:coverage:vdd:0".to_string(),
+                kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT),
+                status: EnumValue::from(
+                    InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT,
+                ),
+                occurrence_path: "XL".to_string(),
+                port: "vdd".to_string(),
+                required_declaration: "XL.vdd requires any_of [\"left\", \"bus\"]".to_string(),
+                covering_requirements: vec!["port(\"vdd\")".to_string()],
+                component_paths: vec![ComponentPath {
+                    nodes: vec!["wire:bus:m4".to_string(), "site:XL.vdd:left@m3".to_string()],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            InterfaceCheckEntry {
+                key: "external_wiring:coverage:vdd:1".to_string(),
+                kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT),
+                status: EnumValue::from(
+                    InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT,
+                ),
+                occurrence_path: "XL".to_string(),
+                port: "vdd".to_string(),
+                required_declaration: "XL.vdd requires any_of [\"left\", \"right\"]".to_string(),
+                covering_requirements: vec!["port(\"vdd\")".to_string()],
+                component_paths: vec![ComponentPath {
+                    nodes: vec!["wire:bus:m4".to_string(), "site:XL.vdd:left@m3".to_string()],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    validate_for_publication(&iface, &report, &tree, &pdk_digest, None)
+        .expect("report with both net summary and per-choice coverage entries must publish");
+}

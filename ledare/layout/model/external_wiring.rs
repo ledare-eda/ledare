@@ -50,7 +50,7 @@ use physical_interface_rust_proto::ledare::{
     AttachmentEvent, ComponentPath, ConnectForm, ConnectRequirement, ContributionKind,
     Counterexample, DrawingBindings, ForwardedCopy, InterfaceCheckEntry, InterfaceCheckEntryKind,
     InterfaceCheckStatus, InterfaceDiagnostic, InterfacePort, LayerOwnership, MeasuredWitness,
-    PhysicalInterface, Requirement, Site, SourceLocation, requirement,
+    PhysicalInterface, PrivateSite, Requirement, Site, SourceLocation, requirement,
 };
 
 /// Connected-component identifier within a single net's external wiring graph.
@@ -654,6 +654,9 @@ struct InternalChoice {
     /// `TerminalPiece` (`occurrence_path` is empty).
     terminal_owner: String,
     terminal_scope: String,
+    /// Schematic device names parsed from `TerminalPiece.endpoints` as a
+    /// fallback when `terminal_owner` is generic (such as `"rows"`) or empty.
+    terminal_devices: Vec<String>,
 }
 
 /// Lookup table resolving declaring and using [`SourceLocation`]s for
@@ -762,6 +765,25 @@ impl<'a> LocationLookup<'a> {
             .or_else(|| self.interface_loc())
     }
 
+    fn scoped_site_decl(&self, scope: &str, port: &str, site_key: &str) -> Option<SourceLocation> {
+        let key = if site_key.is_empty() {
+            port.to_string()
+        } else {
+            format!("{port}:{site_key}")
+        };
+        self.by_scope_kind_handle
+            .get(&(scope, "site", key.as_str()))
+            .or_else(|| self.by_scope_kind_handle.get(&(scope, "port", port)))
+            .or_else(|| self.by_scope_kind_handle.get(&(scope, "forward", port)))
+            .or_else(|| {
+                self.by_scope_kind_handle
+                    .get(&(scope, "interface", "interface"))
+            })
+            .copied()
+            .cloned()
+            .or_else(|| self.site_decl(port, site_key))
+    }
+
     fn instance_use(&self, inst: &str) -> Option<SourceLocation> {
         if inst.is_empty() {
             return None;
@@ -807,12 +829,12 @@ impl<'a> LocationLookup<'a> {
         let local_owner = strip_scope_prefix(scope, owner);
         self.by_scope_kind_handle
             .get(&(scope, "device", local_owner))
-            .or_else(|| self.by_scope_handle.get(&(scope, local_owner)))
             .or_else(|| self.by_scope_kind_handle.get(&(scope, "device", owner)))
+            .or_else(|| self.by_scope_handle.get(&(scope, local_owner)))
             .or_else(|| self.by_scope_handle.get(&(scope, owner)))
             .or_else(|| self.by_kind_handle.get(&("device", local_owner)))
-            .or_else(|| self.by_handle.get(local_owner))
             .or_else(|| self.by_kind_handle.get(&("device", owner)))
+            .or_else(|| self.by_handle.get(local_owner))
             .or_else(|| self.by_handle.get(owner))
             .copied()
             .cloned()
@@ -823,6 +845,11 @@ impl<'a> LocationLookup<'a> {
             self.instance_use(&ic.occurrence_path)
         } else {
             self.terminal_use(&ic.terminal_scope, &ic.terminal_owner)
+                .or_else(|| {
+                    ic.terminal_devices
+                        .iter()
+                        .find_map(|dev| self.terminal_use(&ic.terminal_scope, dev))
+                })
         }
     }
 }
@@ -862,12 +889,53 @@ struct NetGraph {
     nodes: Vec<GraphNode>,
     adj: Vec<Vec<usize>>,
     comp_of: Vec<CompId>,
+    /// External components computed excluding every still-deferred (failed)
+    /// via stack so an invalid via landing can never manufacture support for
+    /// a private site.
+    verified_comp_of: Vec<CompId>,
     placed_sites: Vec<PlacedSiteInfo>,
     child_site_index: HashMap<(String, String, String), usize>,
     shape_to_nodes: HashMap<u32, Vec<usize>>,
     finishing_shapes: Vec<FinishingShapeInfo>,
     attachments: Vec<AttachmentEvent>,
     landing_violations: Vec<InterfaceCheckEntry>,
+}
+
+/// Eligible same-layer support on one `(net, layer)` for unconditional
+/// `PrivateSite` connected-support validation (strictly excluding finishing
+/// additions, forwarded copies, and failed deferred vias; verified native via
+/// pads are retained separately and permitted only for pure parent/subcell
+/// private sites overlapping zero placed child sites).
+struct PrivateLayerSupport {
+    /// Planar support per verified component from `ParentWire`,
+    /// `ParentTerminal`, and `ChildSite` nodes only (never via pads).
+    region_by_comp: BTreeMap<CompId, Region>,
+    /// Eligible parent wire/terminal rectangles with `(comp_id, label, rect)`.
+    parent_shapes: Vec<(CompId, String, Rect)>,
+    /// Verified non-deferred parent via pads with `(comp_id, label, rect)`
+    /// (used only when a private site overlaps zero placed child sites, e.g.
+    /// a native MIM capacitor top-plate via landing pad).
+    parent_via_pads: Vec<(CompId, String, Rect)>,
+    /// Placed checked child sites with `(comp_id, instance, display_name, region)`.
+    child_sites: Vec<(CompId, String, String, Region)>,
+}
+
+impl PrivateLayerSupport {
+    fn overlaps_wire_or_child(&self, region: &Region) -> bool {
+        self.child_sites
+            .iter()
+            .any(|(_, _, _, sreg)| sreg.overlaps_interior(region))
+            || self
+                .parent_shapes
+                .iter()
+                .any(|(_, _, rect)| region.overlaps_interior_rect(rect))
+    }
+
+    fn overlaps_via_pad(&self, region: &Region) -> bool {
+        self.parent_via_pads
+            .iter()
+            .any(|(_, _, rect)| region.overlaps_interior_rect(rect))
+    }
 }
 
 impl NetGraph {
@@ -1006,6 +1074,73 @@ impl NetGraph {
             }
         }
         self.comp_of.iter().position(|&c| c == comp)
+    }
+
+    /// Extracts eligible same-layer support (`ParentWire`, `ParentTerminal`,
+    /// placed `ChildSite`, and verified non-deferred `ParentViaPad` nodes
+    /// grouped by verified external component, strictly excluding finishing
+    /// shapes, forwarded copies, and failed deferred vias) on `layer` for
+    /// private-site validation.
+    fn private_layer_support(&self, layer: &str) -> Option<PrivateLayerSupport> {
+        let mut rects_by_comp: BTreeMap<CompId, Vec<Rect>> = BTreeMap::new();
+        let mut parent_shapes: Vec<(CompId, String, Rect)> = Vec::new();
+        let mut parent_via_pads: Vec<(CompId, String, Rect)> = Vec::new();
+        let mut child_sites: Vec<(CompId, String, String, Region)> = Vec::new();
+
+        for (nid, node) in self.nodes.iter().enumerate() {
+            let cid = self.verified_comp_of[nid];
+            if cid == usize::MAX {
+                continue;
+            }
+            match &node.kind {
+                GraphNodeKind::ParentWire { layer: l, rect }
+                | GraphNodeKind::ParentTerminal { layer: l, rect }
+                    if l == layer =>
+                {
+                    rects_by_comp.entry(cid).or_default().push(*rect);
+                    parent_shapes.push((cid, node.label.clone(), *rect));
+                }
+                GraphNodeKind::ParentViaPad { layer: l, rect } if l == layer => {
+                    parent_via_pads.push((cid, node.label.clone(), *rect));
+                }
+                _ => {}
+            }
+        }
+        for site in &self.placed_sites {
+            if site.layer != layer {
+                continue;
+            }
+            let cid = self.verified_comp_of[site.node_id];
+            if cid == usize::MAX {
+                continue;
+            }
+            rects_by_comp
+                .entry(cid)
+                .or_default()
+                .extend(site.region.rects().iter().copied());
+            child_sites.push((
+                cid,
+                site.instance.clone(),
+                site.display_name(),
+                site.region.clone(),
+            ));
+        }
+        if parent_shapes.is_empty() && parent_via_pads.is_empty() && child_sites.is_empty() {
+            return None;
+        }
+        let region_by_comp: BTreeMap<CompId, Region> = rects_by_comp
+            .into_iter()
+            .filter_map(|(cid, rects)| {
+                let reg = Region::from_rects(rects).ok()?;
+                (!reg.is_empty()).then_some((cid, reg))
+            })
+            .collect();
+        Some(PrivateLayerSupport {
+            region_by_comp,
+            parent_shapes,
+            parent_via_pads,
+            child_sites,
+        })
     }
 }
 
@@ -1253,6 +1388,15 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
 
     // 2. Build the external wiring graph ONCE per net and evaluate attachments,
     //    public exports/unions, policy coverage, and derived `can_leave_open`.
+    let private_layers: HashSet<&str> = input
+        .drawing_bindings
+        .private_sites
+        .iter()
+        .map(|ps| ps.layer.as_str())
+        .collect();
+    let mut private_support_by_net: BTreeMap<String, BTreeMap<String, PrivateLayerSupport>> =
+        BTreeMap::new();
+
     for net in &all_nets {
         let net_graph = build_net_graph(
             net,
@@ -1269,6 +1413,18 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
             &inst_connections,
             &locations,
         );
+
+        if !private_layers.is_empty() {
+            let mut per_layer: BTreeMap<String, PrivateLayerSupport> = BTreeMap::new();
+            for &layer in &private_layers {
+                if let Some(support) = net_graph.private_layer_support(layer) {
+                    per_layer.insert(layer.to_string(), support);
+                }
+            }
+            if !per_layer.is_empty() {
+                private_support_by_net.insert(net.clone(), per_layer);
+            }
+        }
 
         if !net_graph.landing_violations.is_empty() {
             passed = false;
@@ -1330,6 +1486,7 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
                         site_key: single_site_key,
                         terminal_owner: String::new(),
                         terminal_scope: String::new(),
+                        terminal_devices: Vec::new(),
                     });
                 }
             }
@@ -1362,6 +1519,17 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
             let piece_label = format!("terminal:{ep_label}@{}({})", tp.layer, tp.piece_id);
             let mut components = BTreeSet::new();
             components.insert(comp);
+            let mut terminal_devices: Vec<String> = Vec::new();
+            for ep in &logical_eps {
+                if !ep.starts_with("tap:")
+                    && !ep.starts_with("dummy:")
+                    && let Some((dev, _)) = ep.split_once('.')
+                    && !dev.is_empty()
+                    && !terminal_devices.iter().any(|existing| existing == dev)
+                {
+                    terminal_devices.push(dev.to_string());
+                }
+            }
             internal_choices.push(InternalChoice {
                 components,
                 members: vec![(node_id, comp, piece_label)],
@@ -1370,6 +1538,7 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
                 site_key: tp.piece_id.clone(),
                 terminal_owner: tp.owner.clone(),
                 terminal_scope: tp.scope.clone(),
+                terminal_devices,
             });
         }
 
@@ -1509,6 +1678,7 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
                         attachment_events: net_graph.attachments.clone(),
                         component_paths: choice_paths,
                         covering_requirements: vec![pc.declaration.clone()],
+                        required_declaration: ic.declaration.clone(),
                         ..Default::default()
                     });
                 } else {
@@ -1538,6 +1708,7 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
                             using_location: opt_loc(using_loc),
                             ..Default::default()
                         }],
+                        required_declaration: ic.declaration.clone(),
                         ..Default::default()
                     });
                 }
@@ -1558,9 +1729,8 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
                     covering_requirements: covering_decls,
                     ..Default::default()
                 });
-            } else {
-                entries.extend(per_choice_entries);
             }
+            entries.extend(per_choice_entries);
         } else {
             // Internal net (not exported as a port of the parent).
             if internal_choices.is_empty() {
@@ -1712,6 +1882,18 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
                     }
                 }
             }
+        }
+    }
+
+    // 3. Unconditionally validate connected support for every individual
+    //    `PrivateSite` across all flattened private subcells, even when no via
+    //    landing was deferred on that site.
+    for ps in &input.drawing_bindings.private_sites {
+        if let Err(violation) =
+            validate_private_site_support(ps, &private_support_by_net, &locations)
+        {
+            passed = false;
+            entries.push(*violation);
         }
     }
 
@@ -2468,11 +2650,9 @@ fn build_net_graph(
     // Second pass: evaluate deferred vias against verified private-subcell
     // surfaces backed by baseline external components (excluding all
     // still-deferred vias' own pads and cuts).
+    let mut failed_via_excluded: Option<Vec<bool>> = None;
     if !deferred_vias.is_empty() {
-        let has_private_sites = drawing_bindings
-            .private_sites
-            .iter()
-            .any(|ps| ps.port == net);
+        let has_private_sites = !drawing_bindings.private_sites.is_empty();
         if has_private_sites {
             loop {
                 let mut excluded = vec![false; nodes.len()];
@@ -2490,12 +2670,11 @@ fn build_net_graph(
                     let Some(site_indices) = sites_by_layer.get(layer.as_str()) else {
                         continue;
                     };
-                    let private_on_layer: Vec<&physical_interface_rust_proto::ledare::PrivateSite> =
-                        drawing_bindings
-                            .private_sites
-                            .iter()
-                            .filter(|ps| ps.port == net && ps.layer == *layer)
-                            .collect();
+                    let private_on_layer: Vec<&PrivateSite> = drawing_bindings
+                        .private_sites
+                        .iter()
+                        .filter(|ps| ps.layer == *layer)
+                        .collect();
                     if private_on_layer.is_empty() {
                         continue;
                     }
@@ -2542,9 +2721,14 @@ fn build_net_graph(
                         if ps_reg.is_empty() {
                             continue;
                         }
-                        if let Some((_, comp_sites)) = verified_components
-                            .iter()
-                            .find(|(comp_reg, _)| comp_reg.contains_region(&ps_reg))
+                        if let Some((_, comp_sites)) =
+                            verified_components.iter().find(|(comp_reg, comp_sites)| {
+                                comp_reg.contains_region(&ps_reg)
+                                    && site_indices.iter().all(|&s_idx| {
+                                        !placed_sites[s_idx].region.overlaps_interior(&ps_reg)
+                                            || comp_sites.contains(&s_idx)
+                                    })
+                            })
                         {
                             surfaces.push(CompositeLandingSurface {
                                 region: ps_reg,
@@ -2595,6 +2779,16 @@ fn build_net_graph(
                     break;
                 }
             }
+        }
+
+        // Record failed via nodes so private-site validation cannot rely on
+        // invalid via landings to bridge components.
+        if !deferred_vias.is_empty() {
+            let mut excluded = vec![false; nodes.len()];
+            for d in &deferred_vias {
+                d.vg.mark_nodes_excluded(&mut excluded);
+            }
+            failed_via_excluded = Some(excluded);
         }
 
         // Report failed requested landings even when another route supplies the
@@ -2667,6 +2861,10 @@ fn build_net_graph(
         neighbors.dedup();
     }
     let comp_of = compute_components(&adj);
+    let verified_comp_of = match failed_via_excluded {
+        Some(ref excluded) => compute_components_excluding(&adj, excluded),
+        None => comp_of.clone(),
+    };
 
     // Sort attachments deterministically.
     attachments.sort_by(|a, b| {
@@ -2692,6 +2890,7 @@ fn build_net_graph(
         nodes,
         adj,
         comp_of,
+        verified_comp_of,
         placed_sites,
         child_site_index,
         shape_to_nodes,
@@ -2699,6 +2898,248 @@ fn build_net_graph(
         attachments,
         landing_violations,
     }
+}
+
+/// Validates that one flattened private subcell site (`PrivateSite`) has its
+/// exact advertised region wholly backed on `ps.layer` by a single verified
+/// external component (using non-excluded parent wire/terminal metal and placed
+/// child sites in that single component, strictly excluding via pads, finishing
+/// strips, forwarded copies, and failed deferred vias).
+fn validate_private_site_support(
+    ps: &PrivateSite,
+    private_support_by_net: &BTreeMap<String, BTreeMap<String, PrivateLayerSupport>>,
+    locations: &LocationLookup<'_>,
+) -> Result<(), Box<InterfaceCheckEntry>> {
+    let site_label = if ps.site_key.is_empty() {
+        format!("{}.{}", ps.scope, ps.port)
+    } else {
+        format!("{}.{}:{}", ps.scope, ps.port, ps.site_key)
+    };
+    let declaring_loc = locations.scoped_site_decl(&ps.scope, &ps.port, &ps.site_key);
+    let make_err = |msg: String, rule: &str, using_loc: Option<SourceLocation>| {
+        let resolved_using = using_loc.or_else(|| declaring_loc.clone());
+        Box::new(InterfaceCheckEntry {
+            key: format!(
+                "external_wiring:private_site:{}:{}:{}",
+                ps.scope, ps.port, ps.site_key
+            ),
+            kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION),
+            status: EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
+            occurrence_path: ps.scope.clone(),
+            port: ps.port.clone(),
+            site_key: ps.site_key.clone(),
+            diagnostics: vec![InterfaceDiagnostic {
+                message: msg,
+                rule: rule.to_string(),
+                declaring_location: opt_loc(declaring_loc.clone()),
+                using_location: opt_loc(resolved_using),
+                ..Default::default()
+            }],
+            ..Default::default()
+        })
+    };
+
+    let Some(proto_reg) = ps.region.as_option() else {
+        return Err(make_err(
+            format!("private site `{site_label}` has no canonical region"),
+            "export_support",
+            None,
+        ));
+    };
+    let Ok(ps_reg) = Region::from_proto_normalized(proto_reg) else {
+        return Err(make_err(
+            format!("private site `{site_label}` has an invalid canonical region"),
+            "export_support",
+            None,
+        ));
+    };
+    if ps_reg.is_empty() {
+        return Err(make_err(
+            format!("private site `{site_label}` has an empty canonical region"),
+            "export_support",
+            None,
+        ));
+    }
+
+    // Match the private site to the net whose non-excluded conductors or placed
+    // child sites overlap `ps_reg` on `ps.layer` (handling renamed private
+    // ports cleanly), falling back to verified native via pads (when no child
+    // site or wire overlaps) and finally to `ps.port`.
+    let mut overlapping_nets: Vec<(&str, &PrivateLayerSupport)> = private_support_by_net
+        .iter()
+        .filter_map(|(net, layers)| {
+            let support = layers.get(ps.layer.as_str())?;
+            support
+                .overlaps_wire_or_child(&ps_reg)
+                .then_some((net.as_str(), support))
+        })
+        .collect();
+    if overlapping_nets.is_empty() {
+        overlapping_nets = private_support_by_net
+            .iter()
+            .filter_map(|(net, layers)| {
+                let support = layers.get(ps.layer.as_str())?;
+                support
+                    .overlaps_via_pad(&ps_reg)
+                    .then_some((net.as_str(), support))
+            })
+            .collect();
+    }
+
+    if overlapping_nets.len() > 1 {
+        let net_names: Vec<&str> = overlapping_nets.iter().map(|&(n, _)| n).collect();
+        return Err(make_err(
+            format!(
+                "private site `{site_label}` on `{}` spans conductors across multiple distinct \
+                 nets [{}] instead of one single external component",
+                ps.layer,
+                net_names.join(", ")
+            ),
+            "export_union",
+            None,
+        ));
+    }
+
+    let Some((matched_net, layer_support)) = overlapping_nets.first().copied().or_else(|| {
+        private_support_by_net
+            .get(ps.port.as_str())
+            .and_then(|layers| layers.get(ps.layer.as_str()))
+            .map(|support| (ps.port.as_str(), support))
+    }) else {
+        return Err(make_err(
+            format!(
+                "private site `{site_label}` on `{}` leaves an uncovered gap with no non-excluded \
+                 same-layer supporting metal on `{}`",
+                ps.layer, ps.layer
+            ),
+            "export_gap",
+            None,
+        ));
+    };
+
+    let mut child_comps: BTreeMap<CompId, Vec<String>> = BTreeMap::new();
+    let mut child_instances: Vec<String> = Vec::new();
+    for (cid, inst, display, reg) in &layer_support.child_sites {
+        if reg.overlaps_interior(&ps_reg) {
+            child_comps.entry(*cid).or_default().push(display.clone());
+            if !child_instances.contains(inst) {
+                child_instances.push(inst.clone());
+            }
+        }
+    }
+
+    // Verified native via pads (e.g. a MIM capacitor's native `capm_via` top
+    // landing pad inside a pure device-level private subcell) are permitted
+    // ONLY when the private site overlaps zero placed checked child sites; via
+    // pads are strictly excluded whenever any placed child site participates.
+    let allow_native_via_pads = child_comps.is_empty();
+
+    let mut all_comps: BTreeMap<CompId, Vec<String>> = child_comps.clone();
+    for (cid, label, rect) in &layer_support.parent_shapes {
+        if ps_reg.overlaps_interior_rect(rect) {
+            let list = all_comps.entry(*cid).or_default();
+            if !list.contains(label) {
+                list.push(label.clone());
+            }
+        }
+    }
+    if allow_native_via_pads {
+        for (cid, label, rect) in &layer_support.parent_via_pads {
+            if ps_reg.overlaps_interior_rect(rect) {
+                let list = all_comps.entry(*cid).or_default();
+                if !list.contains(label) {
+                    list.push(label.clone());
+                }
+            }
+        }
+    }
+
+    let first_child_use = child_instances
+        .iter()
+        .find_map(|inst| locations.instance_use(inst));
+
+    if child_comps.len() > 1 {
+        let groups: Vec<String> = child_comps
+            .iter()
+            .map(|(cid, ops)| format!("component #{cid}: [{}]", ops.join(", ")))
+            .collect();
+        return Err(make_err(
+            format!(
+                "private site `{site_label}` on `{}` (net `{matched_net}`) combines child site \
+                 operands that lack a genuine external join ({})",
+                ps.layer,
+                groups.join("; ")
+            ),
+            "export_union",
+            first_child_use,
+        ));
+    }
+
+    if all_comps.len() > 1 {
+        let groups: Vec<String> = all_comps
+            .iter()
+            .map(|(cid, ops)| format!("component #{cid}: [{}]", ops.join(", ")))
+            .collect();
+        return Err(make_err(
+            format!(
+                "private site `{site_label}` on `{}` (net `{matched_net}`) spans disconnected \
+                 external components ({}) without a genuine external join",
+                ps.layer,
+                groups.join("; ")
+            ),
+            "export_union",
+            first_child_use,
+        ));
+    }
+
+    let Some((&comp, _)) = all_comps.iter().next() else {
+        return Err(make_err(
+            format!(
+                "private site `{site_label}` on `{}` (net `{matched_net}`) leaves an uncovered \
+                 gap with no non-excluded same-layer supporting metal (finishing strips, \
+                 forwarded copies, and via pads cannot support a private site)",
+                ps.layer
+            ),
+            "export_gap",
+            first_child_use,
+        ));
+    };
+
+    let covered = if allow_native_via_pads {
+        let mut rects: Vec<Rect> = layer_support
+            .region_by_comp
+            .get(&comp)
+            .map(|r| r.rects().to_vec())
+            .unwrap_or_default();
+        for &(cid, _, rect) in &layer_support.parent_via_pads {
+            if cid == comp {
+                rects.push(rect);
+            }
+        }
+        Region::from_rects(rects)
+            .ok()
+            .is_some_and(|support| support.contains_region(&ps_reg))
+    } else {
+        layer_support
+            .region_by_comp
+            .get(&comp)
+            .is_some_and(|support| support.contains_region(&ps_reg))
+    };
+    if !covered {
+        return Err(make_err(
+            format!(
+                "private site `{site_label}` on `{}` (net `{matched_net}`) leaves an uncovered \
+                 gap not backed by non-excluded same-layer metal in component #{comp} (finishing \
+                 strips, forwarded copies, via pads, and bridges on other layers cannot fill a \
+                 gap on `{}`)",
+                ps.layer, ps.layer
+            ),
+            "export_gap",
+            first_child_use,
+        ));
+    }
+
+    Ok(())
 }
 
 /// Connected same-layer surface formed by genuine wire-to-site joins or a
