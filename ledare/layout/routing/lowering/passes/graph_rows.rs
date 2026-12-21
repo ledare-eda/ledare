@@ -2098,49 +2098,45 @@ pub fn correspondences<S: Solver + Clone>(
             };
             let (pins_a, pins_b) = (site_pins(a), site_pins(b));
             let mut site_pairs: Vec<(String, String)> = Vec::new();
-            if pins_a.len() == 1 && pins_b.len() == 1 {
-                site_pairs.push((pins_a[0].0.clone(), pins_b[0].0.clone()));
-            } else {
-                for (pa, acc_a) in &pins_a {
-                    let ta = terminals.get(pa.as_str()).expect("site pin terminal");
-                    let matched: Vec<&String> = pins_b
-                        .iter()
-                        .filter(|(pb, acc_b)| {
-                            *acc_b == *acc_a
-                                && terminals
-                                    .get(pb.as_str())
-                                    .is_some_and(|tb| tb.layer == ta.layer)
-                        })
-                        .map(|(pb, _)| pb)
-                        .collect();
-                    if matched.is_empty() && pin_sites.contains_key(pa.as_str()) {
-                        return Err(Error::Layout(format!(
-                            "{}: {a} and {b} have exact site regions that are not {transform} \
-                             images of each other",
-                            c.name
-                        )));
-                    }
-                    for pb in matched {
-                        site_pairs.push((pa.clone(), pb.clone()));
-                    }
-                }
-                for (pb, acc_b) in &pins_b {
-                    if !pin_sites.contains_key(pb.as_str()) {
-                        continue;
-                    }
-                    let tb = terminals.get(pb.as_str()).expect("site pin terminal");
-                    if !pins_a.iter().any(|(pa, acc_a)| {
-                        *acc_a == *acc_b
+            for (pa, acc_a) in &pins_a {
+                let ta = terminals.get(pa.as_str()).expect("site pin terminal");
+                let matched: Vec<&String> = pins_b
+                    .iter()
+                    .filter(|(pb, acc_b)| {
+                        *acc_b == *acc_a
                             && terminals
-                                .get(pa.as_str())
-                                .is_some_and(|ta| ta.layer == tb.layer)
-                    }) {
-                        return Err(Error::Layout(format!(
-                            "{}: {a} and {b} have exact site regions that are not {transform} \
-                             images of each other",
-                            c.name
-                        )));
-                    }
+                                .get(pb.as_str())
+                                .is_some_and(|tb| tb.layer == ta.layer)
+                    })
+                    .map(|(pb, _)| pb)
+                    .collect();
+                if matched.is_empty() && pin_sites.contains_key(pa.as_str()) {
+                    return Err(Error::Layout(format!(
+                        "{}: {a} and {b} have exact site regions that are not {transform} images \
+                         of each other",
+                        c.name
+                    )));
+                }
+                for pb in matched {
+                    site_pairs.push((pa.clone(), pb.clone()));
+                }
+            }
+            for (pb, acc_b) in &pins_b {
+                if !pin_sites.contains_key(pb.as_str()) {
+                    continue;
+                }
+                let tb = terminals.get(pb.as_str()).expect("site pin terminal");
+                if !pins_a.iter().any(|(pa, acc_a)| {
+                    *acc_a == *acc_b
+                        && terminals
+                            .get(pa.as_str())
+                            .is_some_and(|ta| ta.layer == tb.layer)
+                }) {
+                    return Err(Error::Layout(format!(
+                        "{}: {a} and {b} have exact site regions that are not {transform} images \
+                         of each other",
+                        c.name
+                    )));
                 }
             }
             for (pa, pb) in &site_pairs {

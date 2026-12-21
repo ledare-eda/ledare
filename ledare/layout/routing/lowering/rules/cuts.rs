@@ -372,14 +372,13 @@ pub struct SiteClamp {
 }
 
 /// Per-`(via, layer)` pin-window and exact checked-site constraints for cut
-/// filling. Direct terminal landings (`via.at`) and `access()` landings are
-/// kept separate so a bypassed same-layer `access()` source never narrows a
-/// direct landing's usable site when the landing cut stands outside the
-/// bypassed source.
+/// filling. Direct terminal landings (`via.at`) and all `access()` landings
+/// sharing the via are kept separate so each bypassed `access()` source never
+/// narrows another active site when the landing cut stands outside it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PinLanding {
     pub direct: Option<SiteClamp>,
-    pub access: Option<SiteClamp>,
+    pub access: Vec<SiteClamp>,
 }
 
 /// The cuts that `contact_cuts` fills, by contact, in the contacts' order,
@@ -677,13 +676,17 @@ impl Given<'_> {
     }
 }
 
-/// Maps each `access()` landing via name to its target pin name.
-fn access_pins(graph: &Graph) -> HashMap<&str, &str> {
-    graph
-        .accesses
-        .iter()
-        .map(|a| (a.landing.as_str(), a.pin.as_str()))
-        .collect()
+/// Maps each `access()` landing via name to all target pin names sharing it,
+/// in graph order without duplicates.
+fn access_pins(graph: &Graph) -> HashMap<&str, Vec<&str>> {
+    let mut found: HashMap<&str, Vec<&str>> = HashMap::new();
+    for a in &graph.accesses {
+        let entry = found.entry(a.landing.as_str()).or_default();
+        if !entry.contains(&a.pin.as_str()) {
+            entry.push(a.pin.as_str());
+        }
+    }
+    found
 }
 
 /// Per-`(via, layer)` pin windows and exact checked-site regions for every
@@ -749,7 +752,9 @@ pub fn pin_landings(
         let key = (via_name.to_string(), terminal.layer.clone());
         let entry = found.setdefault(key, PinLanding::default);
         if from_access {
-            merge_clamp(&mut entry.access, clamp);
+            if !entry.access.contains(&clamp) {
+                entry.access.push(clamp);
+            }
         } else {
             merge_clamp(&mut entry.direct, clamp);
         }
@@ -765,10 +770,10 @@ pub fn pin_landings(
         if let Some(at) = direct {
             insert(&via.name, at, false);
         }
-        if let Some(&acc) = accesses.get(via.name.as_str())
-            && Some(acc) != direct
-        {
-            insert(&via.name, acc, true);
+        for &acc in accesses.get(via.name.as_str()).into_iter().flatten() {
+            if Some(acc) != direct {
+                insert(&via.name, acc, true);
+            }
         }
     }
     found
@@ -836,7 +841,7 @@ fn contact<'t>(
         if let Some(direct) = &landing.direct {
             out.push(direct);
         }
-        if let Some(acc) = &landing.access {
+        for acc in &landing.access {
             let inside = match &acc.region {
                 Some(reg) => reg.overlaps_interior_rect(&r),
                 None => acc.window.as_ref().is_some_and(|w| w.rect.overlaps(&r)),

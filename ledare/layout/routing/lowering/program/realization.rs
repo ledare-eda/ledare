@@ -284,35 +284,46 @@ fn checked_site<'a>(given: &'a Given<'_>, pin: &str) -> Option<&'a physical_inte
 }
 
 /// For a checked site `site` on `(terminal.layer, terminal.net)`, checks exact
-/// union coverage by `given.base_shapes` and returns the covering metal's
-/// maximal rectangles together with the union of their `piece_joints`. Returns
-/// `None` when existing same-net metal does not cover `site`.
+/// union coverage by `given.base_shapes` and returns the covering connected
+/// component's maximal rectangles together with the union of its
+/// `piece_joints`. Returns `None` when existing same-net metal does not cover
+/// `site`. Using the connected component union makes notch and join fills
+/// invariant to how same-net backing metal is subdivided into rectangles.
 fn checked_site_covering_bars(
     given: &Given<'_>,
     terminal: &Shape,
     site: &physical_interface::Region,
     piece_joints: Option<&[BTreeSet<String>]>,
 ) -> Option<(Vec<Rect>, BTreeSet<String>)> {
-    let mut all_rects: Vec<Rect> = Vec::new();
-    let mut site_rects: Vec<Rect> = Vec::new();
-    let mut joints: BTreeSet<String> = BTreeSet::new();
+    let mut same_net: Vec<(usize, Rect)> = Vec::new();
     for (idx, s) in given.base_shapes.iter().enumerate() {
         if s.layer == terminal.layer && s.net == terminal.net {
-            all_rects.push(s.rect);
-            if site.overlaps_interior_rect(&s.rect) {
-                site_rects.push(s.rect);
-                if let Some(pj) = piece_joints {
+            same_net.push((idx, s.rect));
+        }
+    }
+    let metal = physical_interface::Region::from_rects(same_net.iter().map(|(_, r)| *r)).ok()?;
+    if !metal.contains_region(site) {
+        return None;
+    }
+    let mut bars: Vec<Rect> = Vec::new();
+    let mut joints: BTreeSet<String> = BTreeSet::new();
+    for comp in metal.connected_components() {
+        if !comp.overlaps_interior(site) {
+            continue;
+        }
+        bars.extend(comp.maximal_rectangles());
+        if let Some(pj) = piece_joints {
+            for &(idx, r) in &same_net {
+                if comp.overlaps_interior_rect(&r) {
                     joints.extend(pj[idx].iter().cloned());
                 }
             }
         }
     }
-    let metal = physical_interface::Region::from_rects(all_rects).ok()?;
-    if !metal.contains_region(site) {
+    if bars.is_empty() {
         return None;
     }
-    let covering = physical_interface::Region::from_rects(site_rects).ok()?;
-    Some((covering.maximal_rectangles(), joints))
+    Some((bars, joints))
 }
 
 /// `footprints` with the fill between each access's pad and its native bar
@@ -536,16 +547,46 @@ fn native_notches(
     let joins = joins_at(given, footprints, layer, &access.landing);
     let landing_y = format!("{}.y", access.landing);
     let site = checked_site(given, &access.pin);
-    let mut fills: Vec<Footprint> = Vec::new();
-    for s in given.base_shapes {
-        let r = &s.rect;
-        let holds_access_pin = match site {
-            Some(region) => region.overlaps_interior_rect(r),
-            None => r.contains(&terminal.rect),
-        };
-        if s.layer != *layer || s.net != terminal.net || holds_access_pin {
-            continue;
+    // On checked sites, evaluate disconnected same-net components as merged
+    // maximal rectangles (skipping components that already merge with `site`,
+    // which `native_joins` handles) so notch fills do not depend on how
+    // backing metal is subdivided.
+    let candidates: Vec<(Rect, BTreeSet<String>)> = if let Some(region) = site {
+        let same_net: Vec<&Shape> = given
+            .base_shapes
+            .iter()
+            .filter(|s| s.layer == *layer && s.net == terminal.net)
+            .collect();
+        let mut merged = Vec::new();
+        if let Ok(metal) = physical_interface::Region::from_rects(same_net.iter().map(|s| s.rect)) {
+            for comp in metal.connected_components() {
+                if comp.overlaps_interior(region) {
+                    continue;
+                }
+                for r in comp.maximal_rectangles() {
+                    let mut held = BTreeSet::new();
+                    for s in &same_net {
+                        if r.overlaps(&s.rect) {
+                            held.extend(held_pins(given, s));
+                        }
+                    }
+                    merged.push((r, held));
+                }
+            }
         }
+        merged
+    } else {
+        given
+            .base_shapes
+            .iter()
+            .filter(|s| {
+                s.layer == *layer && s.net == terminal.net && !s.rect.contains(&terminal.rect)
+            })
+            .map(|s| (s.rect, held_pins(given, s)))
+            .collect()
+    };
+    let mut fills: Vec<Footprint> = Vec::new();
+    for (r, pin_joints) in &candidates {
         let (left, right) = (i128::from(r.x0).max(px0), i128::from(r.x1).min(px1));
         if right <= left {
             continue;
@@ -569,7 +610,7 @@ fn native_notches(
             continue;
         }
         let mut joined = joins.clone();
-        joined.extend(held_pins(given, s));
+        joined.extend(pin_joints.iter().cloned());
         let fill = Footprint {
             owner: format!("$native_notch:{}:{}", access.name, fills.len()),
             layer: layer.clone(),

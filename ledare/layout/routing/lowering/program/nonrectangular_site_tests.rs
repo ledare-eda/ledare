@@ -3540,3 +3540,324 @@ fn same_layer_direct_and_escaped_access_keeps_symmetry_and_cut_filling_both_pdks
         }
     }
 }
+
+#[test]
+fn split_backing_straddled_by_via_pad_fills_notch_both_pdks() {
+    for pdk in PDKS {
+        let l_site =
+            ExactRegion::from_rects([Rect::new(0, 0, 440, 2200), Rect::new(0, 0, 2200, 440)])
+                .expect("L-shape m3");
+        for split in [false, true] {
+            let mut m = empty_request(pdk);
+            add_checked_site_pin(
+                &mut m, "row_l", "p", "XL", "y", "sole", "sig", "m3", &l_site,
+            );
+            if let Some(graph::Node {
+                kind: Some(graph::node::Kind::Pin(pin)),
+                ..
+            }) = m.graph.get_or_insert_default().nodes.last_mut()
+            {
+                pin.native_area = EnumValue::from(graph::pin::NativeArea::AUTO);
+            }
+            if split {
+                add_drawn(&mut m, "m3", "sig", Rect::new(0, -1200, 1100, 0));
+                add_drawn(&mut m, "m3", "sig", Rect::new(1100, -1200, 2200, 0));
+            } else {
+                add_drawn(&mut m, "m3", "sig", Rect::new(0, -1200, 2200, 0));
+            }
+            add_rect_pin(
+                &mut m,
+                "dst",
+                "sig",
+                "m4",
+                Rect::new(2800, -1820, 3400, -1420),
+            );
+            add_single_cuts(&mut m, "sig", "v");
+            m.graph
+                .get_or_insert_default()
+                .nodes
+                .push(request_testing::via("v", "m3", "m4", None, None));
+            m.graph
+                .get_or_insert_default()
+                .segments
+                .push(request_testing::segment(
+                    "acc_esc",
+                    "m3",
+                    "p",
+                    "v",
+                    Direction::DOWN,
+                    0,
+                    false,
+                ));
+            m.graph
+                .get_or_insert_default()
+                .segments
+                .push(request_testing::segment(
+                    "s_out",
+                    "m4",
+                    "v",
+                    "dst",
+                    Direction::RIGHT,
+                    0,
+                    false,
+                ));
+            m.graph
+                .get_or_insert_default()
+                .accesses
+                .push(graph::NativeAccess {
+                    name: "acc_l".into(),
+                    pin: "p".into(),
+                    landing: "v".into(),
+                    side: EnumValue::from(AccessSide::DOWN),
+                    ..Default::default()
+                });
+            m.objects
+                .get_or_insert_default()
+                .objects
+                .push(request_testing::object(
+                    "xband",
+                    request_testing::rect(1095, -2000, 1105, 2200),
+                ));
+            m.graph.get_or_insert_default().withins.push(graph::Within {
+                name: "hold_x".into(),
+                item: "v".into(),
+                object: "xband".into(),
+                points: true,
+                end: EnumValue::from(WithinEnd::NEITHER),
+                ..Default::default()
+            });
+
+            lower_and_replay(&m).unwrap_or_else(|e| {
+                panic!(
+                    "{pdk} (split={split}): via pad straddling split backing seam must fill \
+                     notch identically to unsplit: {e:?}"
+                )
+            });
+        }
+    }
+}
+
+#[test]
+fn singleton_symmetry_refuses_mismatched_direct_vs_access_roles_and_shared_access_keeps_all_clamps()
+{
+    for pdk in PDKS {
+        // 1. Direct via `a` at checked L-site `p` cannot pair with access-only
+        //    via `b` from mirrored L-site `q`.
+        {
+            let p_site =
+                ExactRegion::from_rects([Rect::new(0, 0, 440, 2200), Rect::new(0, 0, 2200, 440)])
+                    .expect("left L");
+            let q_site = ExactRegion::from_rects([
+                Rect::new(5560, 0, 6000, 2200),
+                Rect::new(3800, 0, 6000, 440),
+            ])
+            .expect("right L");
+            let mut m = empty_request(pdk);
+            add_checked_site_pin(
+                &mut m, "row_pq", "p", "XL", "y", "sole", "sig", "m3", &p_site,
+            );
+            add_checked_site_pin(
+                &mut m, "row_pq", "q", "XR", "y", "sole", "sig", "m3", &q_site,
+            );
+            add_single_cuts(&mut m, "sig", "va");
+            add_single_cuts(&mut m, "sig", "vb");
+            m.graph
+                .get_or_insert_default()
+                .nodes
+                .push(request_testing::via("va", "m3", "m4", Some("p"), None));
+            m.graph
+                .get_or_insert_default()
+                .nodes
+                .push(request_testing::via("vb", "m3", "m4", None, None));
+            m.graph
+                .get_or_insert_default()
+                .segments
+                .push(request_testing::segment(
+                    "esc_b",
+                    "m3",
+                    "q",
+                    "vb",
+                    Direction::DOWN,
+                    0,
+                    false,
+                ));
+            m.graph
+                .get_or_insert_default()
+                .segments
+                .push(request_testing::segment(
+                    "bridge",
+                    "m4",
+                    "va",
+                    "vb",
+                    Direction::RIGHT,
+                    0,
+                    false,
+                ));
+            m.graph
+                .get_or_insert_default()
+                .accesses
+                .push(graph::NativeAccess {
+                    name: "acc_q".into(),
+                    pin: "q".into(),
+                    landing: "vb".into(),
+                    side: EnumValue::from(AccessSide::DOWN),
+                    ..Default::default()
+                });
+            m.graph
+                .get_or_insert_default()
+                .correspondences
+                .push(graph::Correspondence {
+                    name: "mismatch_role".into(),
+                    transform: EnumValue::from(Transform::MIRROR_X),
+                    about: MessageField::some(graph::Pair {
+                        first: "p".into(),
+                        second: "q".into(),
+                        ..Default::default()
+                    }),
+                    pairs: vec![graph::Pair {
+                        first: "va".into(),
+                        second: "vb".into(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                });
+
+            let err = lower_and_replay(&m).expect_err(&format!(
+                "{pdk}: pairing a direct checked-site via with an access-only via must be refused"
+            ));
+            let Stopped::Failed(failure) = err;
+            let text = format!("{failure:?}");
+            assert!(
+                text.contains("exact site regions"),
+                "{pdk}: expected exact site symmetry refusal, got {text}"
+            );
+        }
+
+        // 2. Shared access landing between two checked sites keeps both clamps
+        //    regardless of access declaration order.
+        let p_site =
+            ExactRegion::from_rects([Rect::new(0, 0, 440, 2200), Rect::new(0, 0, 2200, 440)])
+                .expect("upper L");
+        let q_site = ExactRegion::from_rects([Rect::new(0, -1800, 2200, -1360)]).expect("lower q");
+        for reversed in [false, true] {
+            let mut m = empty_request(pdk);
+            add_checked_site_pin(
+                &mut m, "row_pq", "p", "XU", "y", "sole", "sig", "m3", &p_site,
+            );
+            if let Some(graph::Node {
+                kind: Some(graph::node::Kind::Pin(pin)),
+                ..
+            }) = m.graph.get_or_insert_default().nodes.last_mut()
+            {
+                pin.native_area = EnumValue::from(graph::pin::NativeArea::AUTO);
+            }
+            add_drawn(&mut m, "m3", "sig", Rect::new(0, 0, 3600, 440));
+            add_checked_site_pin(
+                &mut m, "row_pq", "q", "XL", "y", "sole", "sig", "m3", &q_site,
+            );
+            if let Some(graph::Node {
+                kind: Some(graph::node::Kind::Pin(pin)),
+                ..
+            }) = m.graph.get_or_insert_default().nodes.last_mut()
+            {
+                pin.native_area = EnumValue::from(graph::pin::NativeArea::AUTO);
+            }
+            add_rect_pin(&mut m, "dst", "sig", "m4", Rect::new(3800, 0, 4400, 440));
+            add_single_cuts(&mut m, "sig", "v");
+            m.graph
+                .get_or_insert_default()
+                .nodes
+                .push(request_testing::via("v", "m3", "m4", None, None));
+            m.graph
+                .get_or_insert_default()
+                .segments
+                .push(request_testing::segment(
+                    "esc_p",
+                    "m3",
+                    "p",
+                    "v",
+                    Direction::DOWN,
+                    0,
+                    false,
+                ));
+            m.graph
+                .get_or_insert_default()
+                .segments
+                .push(request_testing::segment(
+                    "esc_q",
+                    "m3",
+                    "q",
+                    "v",
+                    Direction::UP,
+                    0,
+                    false,
+                ));
+            m.graph
+                .get_or_insert_default()
+                .segments
+                .push(request_testing::segment(
+                    "s_out",
+                    "m4",
+                    "v",
+                    "dst",
+                    Direction::RIGHT,
+                    400,
+                    false,
+                ));
+            let acc_p = graph::NativeAccess {
+                name: "acc_p".into(),
+                pin: "p".into(),
+                landing: "v".into(),
+                side: EnumValue::from(AccessSide::DOWN),
+                ..Default::default()
+            };
+            let acc_q = graph::NativeAccess {
+                name: "acc_q".into(),
+                pin: "q".into(),
+                landing: "v".into(),
+                side: EnumValue::from(AccessSide::UP),
+                ..Default::default()
+            };
+            let accs = if reversed {
+                vec![acc_q, acc_p]
+            } else {
+                vec![acc_p, acc_q]
+            };
+            m.graph.get_or_insert_default().accesses.extend(accs);
+            m.objects
+                .get_or_insert_default()
+                .objects
+                .push(request_testing::object(
+                    "xband",
+                    request_testing::rect(1000, 0, 2000, 440),
+                ));
+            m.graph.get_or_insert_default().withins.push(graph::Within {
+                name: "hold_x".into(),
+                item: "v".into(),
+                object: "xband".into(),
+                end: EnumValue::from(WithinEnd::NEITHER),
+                ..Default::default()
+            });
+
+            let drawn = lower_and_replay(&m).unwrap_or_else(|e| {
+                panic!("{pdk} (reversed={reversed}): shared access landing must lower: {e:?}")
+            });
+            let cuts: Vec<Rect> = drawn
+                .shapes
+                .iter()
+                .filter(|(owner, s)| owner == "v" && s.layer == "via3")
+                .map(|(_, s)| s.rect)
+                .collect();
+            assert!(
+                !cuts.is_empty(),
+                "{pdk} (reversed={reversed}): expected cuts"
+            );
+            for cut in &cuts {
+                assert!(
+                    cut.x1 <= 2200 && p_site.contains_rect(cut),
+                    "{pdk} (reversed={reversed}): shared access cut {cut:?} escaped p_site (x <= 2200)"
+                );
+            }
+        }
+    }
+}

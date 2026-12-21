@@ -420,7 +420,7 @@ impl ContactInput {
                     window: Some(window),
                     region: None,
                 }),
-                access: None,
+                access: Vec::new(),
             },
         );
     }
@@ -434,7 +434,7 @@ impl ContactInput {
                     window: Some(window),
                     region: Some(region),
                 }),
-                access: None,
+                access: Vec::new(),
             },
         );
     }
@@ -1790,7 +1790,8 @@ fn access_landing_pin_windows_and_site_regions_clip_inside_site_and_skip_when_es
                      via (acc_v, m3)"
                 )
             });
-            let acc = landing.access.as_ref().expect("access clamp");
+            assert_eq!(landing.access.len(), 1);
+            let acc = &landing.access[0];
             assert!(landing.direct.is_none() && acc.window.is_some() && acc.region.is_some());
             c.pin_landings = landings;
 
@@ -2126,7 +2127,7 @@ fn escaped_same_layer_access_preserves_direct_landing_cut_filling() {
         let entry = landings
             .get(&("v".to_string(), "m3".to_string()))
             .expect("v m3 entry");
-        assert!(entry.direct.is_some() && entry.access.is_some());
+        assert!(entry.direct.is_some() && !entry.access.is_empty());
         c.pin_landings = landings;
 
         let one_cut = Rect::new(1000, 220 - size / 2, 1000 + size, 220 + size / 2);
