@@ -1214,3 +1214,419 @@ including the two failures. The 50 mismatch samples gave changes below 5.48 ×
 10⁻¹² LSB in the reported 3σ DNL and 1.07 × 10⁻¹² LSB in the 3σ INL. These are
 differences between the two simulations at the same seeds. They say little about
 the uncertainty in a 3σ estimate from 50 samples.
+
+## 2026-12-21 — Fresh sizing candidates and circuit decisions
+
+### Noise, output range and a moving limit
+
+Set each finger to 2 µm on the ordinary [OTA](../../blocks/ota/ota.spec). Sweep
+the input, load and bias counts together through (12, 8, 2), (24, 16, 2), (36,
+24, 4) and (48, 32, 8) on each process. Keep the two smallest gf180mcuD layouts
+at Full by the size rule. On the other six, replay the block's operating point,
+frequency response, integrated noise and DC output swing. Add the common-mode
+recovery test omitted above, using the earlier gf180mcuD fully differential OTA
+with 20.4 µm inputs and 3 µm loads. The separate common-mode loop-gain
+measurement still needs an internal break.
+
+The 990 pairs included 90 noise sweeps, 90 DC sweeps and 450 common-mode
+transients. We checked the compiled simulator requests, including the active
+seeds and overrides. All 1,710 limits passed on both sides. Of these, 450
+compare with a limit computed from that side's own simulation. The worst
+condition stayed the same in all 58 summaries. For each expectation and process,
+compare every pair of sizes by the margin at its worst condition. All 63 strict
+orderings agreed.
+
+| Quantity | Largest difference |
+| -- | -: |
+| Integrated output noise | 12.3 nV |
+| Low and high output limits | 0.919 and 4.30 µV |
+| Systematic offset | 0.164 µV |
+| DC gain | 0.0000754 dB |
+| Phase margin | 0.000145° |
+| Common-mode recovery level | 47.6 nV |
+| Common-mode settling time | 0 at the measured resolution |
+
+As a check on timing outside the isolated solver harness, the Bazel profile
+captured all 60 simulator actions per side for each of the four sky130A sizes.
+Summed action durations fell from 7,581 to 4,664 seconds. The per-layout ratios
+were 1.55×, 1.72×, 1.62× and 1.60×. These are concurrent action totals on a
+loaded machine. Neither elapsed build time nor speedup of an individual noise
+analysis can be inferred from them.
+
+### Changing device counts and wiring together
+
+Preselect 48 variations, four per block and process combination. Change finger
+counts against rail widths on a header switch, segment devices and change track
+widths on a buck stage, vary compensation capacitors, nulling resistors and
+driver segmentation on two OTAs, and change routing, unit or steering geometry
+on a folded cascode, a low-offset OTA, a mirror bank and a current DAC. Run the
+existing layout and extraction on every candidate. Do not repair rejected
+geometries. Use the same private `sizing_test` comparison, including the cases
+where limits fail in Full.
+
+Thirteen did not yield a usable layout and plan. Of the 35 built, the sizing
+rule kept one fully differential OTA at Full. Two of the mirror bank choices
+gave exactly the same extraction cards as an earlier default. Of the 34 with
+reductions, 32 thus provided new circuits. In the Bazel profile the median
+durations of the layout and extraction actions for those 34 were 3.68 and 0.65
+seconds. They exclude other steps, queueing and solver time.
+
+For the 32 new circuits, take the planned transient closest to typical, or an AC
+sweep where no transient is available. Repeat six paired trials per circuit in
+alternating order. With the **previous** automatic model the median of the
+per-circuit wall-time ratios was 1.295×, with a range of 0.981–3.053×. The
+corresponding CPU median was 1.295×. The smaller model was faster in 172 of the
+192 pairs. Include compilation, solve and model preparation. These are
+single-call timings, separate from the cost of drawing or checking the complete
+spec.
+
+Across the 32 new circuits the compiled plans gave 21,771 paired simulations.
+The analysis commands, active parameter changes and seeds agreed in every pair.
+The earlier automatic model agreed with Full on 51,713 of 51,715 reported
+checks. It preserved all 132 failures and introduced two more, both on one buck
+stage. Six other buck readings moved by more than 1% of the comparison scale. We
+investigate these below. No verdict changed among the 601 expectation summaries
+or the 32 whole designs. Eight summaries changed which condition was worst. A
+summary can hide an error because another condition fails on both sides.
+
+Compare candidates on the same block, process and expectation by the margin of
+that worst condition. Use relative margin where the report defines one, absolute
+margin elsewhere. In 719 strict pairwise orderings there were five reversals. In
+184 groups with at least two candidates, three winners changed. All five
+reversals were on the compensated Miller OTA. The Full readings in each reversed
+pair differed by less than 2 × 10⁻⁸ dB in gain, 10 fA in current or 15 pV in
+offset. These are essentially ties. The counts share layouts, conditions and
+simulations. They are evidence about these sizing decisions. They cannot be
+treated as independent trials.
+
+As a check on the single-call timings, 30 of those layouts had equal, nonzero
+counts of simulator actions in the two build profiles. Summing the 4,327
+recorded durations on each side gave 26,309 seconds in Full and 22,564 in the
+earlier model. The median per-layout ratio was 1.19× and 27 of the 30 totals
+fell. The cache and concurrent load affect these counts and durations. We
+excluded one layout missing both sides and one missing the reduced side.
+
+## 2026-12-21 — Following the current through a wide switch
+
+The first clear counterexample to the automatic sizing rule came from changing a
+buck stage's geometry. The limit on the high-side switch's drop is 2% of the
+supply. At two operating points the old model rejected a passing drop.
+Tightening the relative tolerance to 10⁻⁹ reproduced both disagreements. Keeping
+the gates intact made no difference. On the first point, reducing **either** the
+supply wire alone or the switch node alone was enough to cross the limit.
+
+| Drop as a percentage of supply | Full | Previous automatic | Revised automatic |
+| -- | -: | -: | -: |
+| sky130A, TT, −40 °C, 1.62 V | 1.998886 | 2.001787 | 1.998874 |
+| sky130A, TT, 27 °C, 1.62 V | 1.997569 | 2.000490 | 1.997569 |
+
+These two readings changed in a sweep. A second test deliberately looks for a
+disagreement in **each** condition, however small the error. On a
+[power switch](../../blocks/power_switch/power_switch.spec), replace the load
+current by a voltage source that holds the output at 99% of the supply. Its
+current is the load at which the design just passes. Do this separately on Full,
+the previous automatic model and Bounded. Return to the ordinary current source
+and load Full and the previous model at the midpoint of their two boundary
+currents, then 0.1% to either side of that midpoint. The sweep used 29 earlier
+switch layouts and seven new ones, with 45 conditions each.
+
+- Bounded overestimated the allowable current at all 1,620 points, by 1.67% to
+  32.27%. The previous automatic rule moved it by at most 0.0643% in either
+  direction.
+- As predicted from the voltage clamp, every pair disagreed at its own midpoint.
+  There were 1,080 false passes and 540 false failures. Even the larger of the
+  two margins there was within 3.24 parts per million of the supply. All 1,620
+  pairs passed on the lower side and failed on the upper side. This is a way of
+  measuring the width and direction of the error. The midpoint counts say
+  nothing about the frequency of mistakes in use.
+
+### A second current distribution
+
+In the two pilot switches we read the current of each extracted finger at the
+clamp and solved the two wires with those currents. Dividing each channel's
+remaining voltage drop by its current gave resistances whose standard deviations
+were 2.22% and 3.56% of their means. Across the 60 gf180mcuD fingers and 96
+sky130A fingers, respectively, the correlations of resistance with
+`1/(sa + l/2) + 1/(sb + l/2)` were −0.9998 and −0.9989. These are distances from
+the channel center to the diffusion edges, also used in the
+[stress calculation](../../ledare/toolbox/ngspice/compile/writer/stress.rs). The
+fit uses the geometry. It needs no device currents, model coefficients, choice
+of bias or prior simulation.
+
+[Spokes](../../ledare/circuit/reduction/wiring/fit/spokes.rs) adds a second
+linear solve to the uniform-current experiment. Average the inverse-distance sum
+at a shared contact and standardize it across contacts, counting each finger.
+Call the result `t`. For unit-total uniform injection `q`, solve for the drops
+`v` as before. Also find the voltages under the zero-total injection `q t` by
+subtracting two nonnegative solves. Record the power dissipated by that second
+excitation.
+
+Cluster the contacts by both standardized drop and geometry, with up to eight
+groups. Suppose a fraction `f` of the contacts forms a group with means `vᵢ` and
+`tᵢ`. Give the wire a common stem of resistance `s` and each group a branch of
+`(vᵢ − s)/f`. At uniform current the drop at that group is exactly `vᵢ`. The
+second pattern dissipates `Σ f (vᵢ − s) tᵢ²`. Match this to the original power
+by choosing `s`, clipping to the interval that keeps the resistors passive and
+printable. For a body on the same wire, the two arms share a resistance given by
+the original cross impedance. Use a ladder of up to eight taps on the body arm.
+Interpolate each wire capacitor on a segment of the fitted tree using its
+responses to the current drives. All original PDK devices remain, including the
+stress parameters of **each** finger.
+
+Merely using more ladder taps helped little on the two pilot switches. Replacing
+the ladder arms with four independent branches without fitting the second
+current pattern brought the largest boundary error on the other 34 switches down
+from 642 to 169 ppm. On all 36, eight geometry-based branches reduced the median
+per-layout maximum from 44.0 to 4.84 ppm and the maximum from 642 to 16.6 ppm.
+Twelve improved the median to 2.44 ppm but raised the maximum to 31.2 ppm. One
+body tap could work at DC and still lose the shape of a switching edge. This led
+to the separate body ladder.
+
+### Fresh switch layouts
+
+Before drawing, fix the rule above, the 24 new geometries, the measurements and
+two targets. Reduce the largest boundary error on at least 80% of the eligible
+switches and keep the error under 100 ppm at every sampled point. The variations
+change length, width and finger count together. Two layouts did not build. One
+87-node switch stayed Full under both rules. Another had 119 nodes, small enough
+that the additional taps put it back below the 100-node saving required for
+selection. The remaining 20 distinct switches, ten per PDK, all improved.
+
+| Error in the current for a 1% drop, ppm | Previous median | Revised median | Previous maximum | Revised maximum |
+| -- | -: | -: | -: | -: |
+| gf180mcuD | 21.17 | 1.28 | 34.13 | 6.99 |
+| sky130A | 427.49 | 6.49 | 734.31 | 20.52 |
+| Together | 92.93 | 4.17 | 734.31 | 20.52 |
+
+Each entry summarizes the **maximum over 45 conditions per layout**. The corner
+giving the smallest allowable current remained the same in all 20 cases. That
+minimum changed by at most 6.28 ppm. In the actual loaded tests both methods
+agreed with Full on all 4,000 comparisons, including 165 failures. Each switch
+contributes two limits at 45 powered and 45 off-state points, and two limits at
+ten gate-energy points. The largest revised absolute errors in those three
+quantities were below 0.144 µV, 0.476 pA and 2.00 fJ.
+
+The table below gives maxima over all 200 transients. Wake-up is the first
+rising half-supply crossing of the switched rail after the gate starts to fall.
+Compare voltages by interpolation at the union of both time grids. The tight run
+quarters the maximum step and sets `reltol` to 10⁻⁶ on both sides.
+
+| Two simulations | Peak rail difference (mV) | Wake-up difference (ps) | Gate energy difference (ppm) |
+| -- | -: | -: | -: |
+| Full and previous, planned | 99.48 | 1.087 | 382 |
+| Full and revised, planned | 70.62 | 0.303 | 389 |
+| Full and previous, tight | 87.30 | 0.957 | 10.03 |
+| Full and revised, tight | 4.33 | 0.026 | 0.22 |
+| Full planned and Full tight | 111.79 | 0.621 | 1,080 |
+
+The 20 circuits together went from 8,441 to 687 nodes and 28,298 to 2,835 cards.
+The previous model used only 277 nodes and 2,112 cards. Time a planned transient
+on each design six times, using each permutation of the three methods once.
+Include compilation, solve and the median of seven preparations for the reduced
+methods. The median of the per-design paired wall-time ratios was 1.40× over
+Full (1.22–1.83×), with wins in 114/120 pairs. The corresponding CPU ratio was
+1.41×. Directly against the previous rule the wall-time ratio was 0.96×. The
+additional taps cost a little simulation time. These timings are on a shared
+machine.
+
+To reproduce the clamp on the two default geometries, run
+
+```sh
+timeout -k 60 -s INT 3600 bazel test \
+  //framework_tests/private/reduction/switch:switch_test \
+  --test_arg=--scope=limit --test_output=all
+```
+
+Compare Full, Matched (the previous automatic choice on these switches) and
+Automatic. On gf180mcuD the largest boundary error fell from 23.0 to 2.20 ppm,
+and on sky130A from 490 to 12.3 ppm.
+
+### Two switches on a wire
+
+The high-side device in the failing
+[buck stage](../../blocks/buck_stage/buck_stage.spec) has 550 fingers. On the
+first failing condition, the drops in the two wires under uniform current had a
+correlation of 0.961 across the fingers. A finger near the supply feed also
+tended to be near the output feed. Even if the wiring loss for a uniform current
+is right, concentrating the contacts at their mean voltage changes how the
+device shares current among the fingers. Replacing the channels by the
+individual resistances measured in Full and solving the linear network predicted
+a 1,439 ppm change in drop for the previous model. The simulator measured 1,451
+ppm.
+
+An alternative [mesh](../../ledare/circuit/reduction/wiring/fit/balanced.rs)
+preserves both the mean impedance matrix and the spread of channel voltages. As
+in Bands, partition each channel's contacts by their drops when it alone carries
+unit current shared equally among its fingers. Write `A[b,i]` for the fraction
+of terminal group `i` in band `b`, `Z` for the impedance matrix of the bands and
+`B = Aᵀ Z A` for the original group matrix. Averaging within each band loses
+some variance.
+
+For each channel, expand its own bands' drops about their mean by the ratio of
+the original to the banded standard deviation. Let `D` be the correction to
+`Z A`, zero on the other bands. Because `Aᵀ D = 0`, we can apply the correction
+without changing the mean.
+
+```text
+L = I + D B⁻¹ Aᵀ
+Z* = L Z Lᵀ
+Z* A = Z A + D
+Aᵀ Z* A = B
+```
+
+The transformation preserves reciprocity and positive definiteness. Accept it
+only if the result can be built with positive resistors within the original
+resistor count. Try up to eight voltage bands per channel, tapering to five if
+necessary, with up to four for a body. Skip scaling a flat response and refuse
+an expansion over 35%. Project the wiring capacitances using the transformed
+responses, with the same passive interpolation and conservation checks as
+before. The fit matches the spread under the selected drives. It makes no claim
+to preserve every correlation or to bound the voltage error in operation.
+
+Applying this mesh wherever possible **hurt all 16** of the isolated switches
+whose Spokes model it changed in a 36-layout comparison. Choose by connectivity.
+Where exactly two MOS devices each have at least 24 distinct internal channel
+nodes on a shared wire, try the mesh on that wire and the devices' other channel
+ends. This covers the two power switches in a half bridge. The fit accepts one
+channel, one channel with its own body, or two channels. For one channel, try
+Spokes if the mesh was skipped or refused. Both require more than 16 nodes on
+the wire and at least 16 finger contacts at eight or more internal nodes per
+channel group. In all other cases use the previous Ladder algorithm. Matching
+protection, observation checks, the interior pass and the whole-circuit savings
+test still apply. The private library calls this first pass `Distributed`. The
+selection `Matched` now denotes that pass with the matching guard in automatic
+sizing. The explicit Matched control in the experiments still uses Ladder.
+
+The development panel had six sky130A and eight gf180mcuD buck stages. Each
+supplied 45 high-side and 45 low-side operating points with two checks apiece.
+The new rule agreed with Full on 2,520/2,520, including 14 failures, recovering
+both disagreements above. The worst relative drop error across both sides fell
+from 0.972% to 0.0730%. Of the 14 per-layout maxima, all six improved on sky130A
+and two of eight on gf180mcuD. On gf180mcuD the largest high-side error rose
+slightly, from 0.07279% to 0.07297%.
+
+For switching, use the planned conditions closest to nominal and to slow, hot,
+low supply. All 168 limits agreed and all passed. Repeat the nominal pair with
+half the maximum step and `reltol` of 10⁻⁶. The table reports the largest
+difference from Full at the **same** solver settings. The tighter run reduced
+the error of the new method relative to the old one in gate energy and both
+current measures on all 14 designs. On the planned grid only three designs
+improved in gate energy.
+
+| Error | Planned, previous | Planned, revised | Tight, previous | Tight, revised |
+| -- | -: | -: | -: | -: |
+| Gate energy, % | 0.5214 | 0.5704 | 0.1045 | 0.0319 |
+| Period average current, % | 0.01391 | 0.01292 | 0.00754 | 0.00269 |
+| Period minimum current, % | 0.02563 | 0.02467 | 0.00862 | 0.00313 |
+| Undershoot, mV | 9.65 | 9.14 | 1.262 | 0.506 |
+| Switch node waveform, mV | 113.1 | 104.6 | 108.6 | 33.5 |
+| Output waveform, mV | 0.128 | 0.121 | 0.119 | 0.049 |
+
+Revisit all six switching warnings in the structural sweep, plus the gf180mcuD
+warning in the earlier spec replay. The revised method still showed large
+differences on the planned grid. Across the five inductor drift warnings the
+largest difference dropped from 26.5 ppm to 0.039 ppm with the tighter settings,
+then below 0.017 ppm with a quarter of the planned maximum step. At the sky130A
+fast, cold, high-supply point the undershoot difference fell from 11.20 mV to
+0.0013 mV and then 0.0019 mV. At the gf180mcuD fast, cold, low-supply point the
+difference fell from 11.30 mV to 0.591 mV and then 0.582 mV. There the largest
+instantaneous difference on the switch node still reached 25.3 mV. An accurate
+peak measurement does not imply matching waveforms.
+
+Finally, replay the whole structural sweep through the ordinary spec runner with
+Distributed. Of the 32 distinct reduced layouts, seven switches and three buck
+stages changed. Recheck all 21,771 compiled pairs. Now all 51,715 verdicts
+agreed, including the 132 failures. Nine summaries changed worst condition. The
+same five near ties reversed. The private comparison test still failed on two
+buck stages. It flagged the previous six switching differences and a seventh at
+the sky130A slow, cold, low-supply corner, where the inductor drift moved by
+12.1 ppm against a 1,000 ppm limit.
+
+### Another 24 buck stages
+
+Fix that choice between the mesh and Spokes before drawing another 12 new
+designs on each process. Change both devices' sizes and finger counts together
+with wire, rail and output widths. Seven layouts failed to build. Ten on
+gf180mcuD and seven on sky130A built and reduced. As above, check the device
+cards and all analysis commands on both sides against Full, with the same
+overrides and seeds. Each design gives 90 operating points. Check for positive
+drop and for meeting the drop budget separately.
+
+Both the previous and revised methods agreed with Full on **3,060 of 3,060
+checks**, including 21 failures. Both kept the same order in all 132 comparisons
+of the worst drop of one layout with another's on the same process, comparing
+each side separately. The table gives relative errors in the drop itself. Take
+the largest absolute relative error over conditions on each layout before
+computing each median.
+
+| Process and side | Previous median, % | Revised median, % | Previous maximum, % | Revised maximum, % |
+| -- | -: | -: | -: | -: |
+| sky130A high | 0.13405 | 0.00292 | 0.18267 | 0.00591 |
+| sky130A low | 0.03185 | 0.05246 | 0.06533 | 0.06498 |
+| gf180mcuD high | 0.01908 | 0.01321 | 0.05866 | 0.05871 |
+| gf180mcuD low | 0.00569 | 0.00419 | 0.01078 | 0.00763 |
+
+We wanted every drop within 0.1% and both the median and maximum, taking the
+worse of the two sides on each circuit, to improve on each process. The first
+target held across the panel, up from 10/17. The second held on sky130A. On
+gf180mcuD the worst error rose from 0.05866% to 0.05871%. On sky130A the low
+side became less accurate on five of the seven layouts. A passive realization
+and accurate response to uniform current still leave room for error when the
+devices switch or draw nonuniform current.
+
+### Repeating the sizing comparisons
+
+The
+[structural sweep](../../framework_tests/private/reduction/replay/sweeps.bzl)
+lists all 48 original selections. The
+[power sweeps](../../framework_tests/private/reduction/replay/power.bzl) include
+all 24 new switches and 24 new buck stages, including the geometries that did
+not build. For example, put the following in a scratch package's BUILD file.
+
+```starlark
+load("//framework_tests/private/reduction/replay:power.bzl", "BRIDGES", "SWITCHES")
+load("//framework_tests/private/reduction/replay:replay.bzl", "sizing_test")
+load("//framework_tests/private/reduction/replay:sweeps.bzl", "structural_cases")
+
+sizing_test(
+    name = "header",
+    block = "//blocks/power_switch",
+    pdk = "sky130A",
+    parameters = SWITCHES["sky130A"][6],
+    tests = ["test_drop", "test_off_current", "test_gate_energy"],
+)
+
+sizing_test(
+    name = "bridge",
+    block = "//blocks/buck_stage",
+    pdk = "gf180mcuD",
+    parameters = BRIDGES["gf180mcuD"][11],
+    tests = ["test_high_side_drop", "test_low_side_drop"],
+)
+
+case = structural_cases("sky130A", 0)["switch"]
+
+sizing_test(
+    name = "step",
+    block = case["block"],
+    pdk = "sky130A",
+    parameters = case["parameters"],
+    tests = case["tests"],
+)
+```
+
+With the package at `scratch/power`, these commands first check the pairs of
+plans and then run the measurements.
+
+```sh
+timeout -k 60 -s INT 3600 bazel test \
+  //scratch/power:header_preflight //scratch/power:bridge_preflight \
+  //scratch/power:step_preflight
+timeout -k 60 -s INT 10800 bazel test --test_output=all \
+  //scratch/power:header //scratch/power:bridge //scratch/power:step
+```
+
+These comparisons use the current automatic rule. To include all switching tests
+on a buck stage, add `test_switching` to its tests. The 1% warning in the
+comparison test can fail even when the two specs agree. The focused
+voltage-clamp measurement and the spec comparison exercise different loads.

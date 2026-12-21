@@ -5,12 +5,12 @@
 //! measure the on-state drop at a constant current and the gate energy in
 //! a sleep cycle with a resistive load. Also time the domain's wake-up.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 use std::time::Instant;
 
-use circuit_rust_proto::ledare::source_value;
+use circuit_rust_proto::ledare::{VoltageSource, device, module, source_value};
 use compile_rust_proto::ledare::sim::{Drive, analysis};
 use reduction_experiment::{Method, Trace, apply, current, integral, methods, voltage};
 use simulations_rust_proto::ledare::sim::StageSimulations;
@@ -71,9 +71,53 @@ fn selected(path: &Path, pdk: &str) -> StageSimulations {
     stage
 }
 
+// At a voltage drop of 1% of the supply, measure the load current
+// directly. One operating point per condition gives the continuous
+// decision boundary, including the distance to the design load.
+fn clamped(path: &Path) -> StageSimulations {
+    let mut stage: StageSimulations = build_decode::decode(&fs::read(path).unwrap()).unwrap();
+    stage
+        .simulations
+        .retain(|call| call.invocation.starts_with("drop/"));
+    assert_eq!(stage.simulations.len(), 45);
+    let mut used = BTreeSet::new();
+    for call in &stage.simulations {
+        assert!(call.simulation.drives.is_empty());
+        assert_eq!(call.simulation.analyses.len(), 1);
+        assert!(matches!(
+            call.simulation.analyses[0].kind,
+            Some(analysis::Kind::Op(_))
+        ));
+        if used.insert(call.fixture) {
+            let fixture = &mut stage.fixtures[call.fixture as usize];
+            let mut value = voltage(fixture, "VDD").clone();
+            value.dc *= 0.99;
+            let pkg = fixture.testbench.get_or_insert_default();
+            let top = pkg.modules.iter_mut().find(|m| m.name == pkg.top).unwrap();
+            let Some(module::Body::Netlist(net)) = &mut top.body else {
+                panic!("expected fixture");
+            };
+            let load = net.devices.iter_mut().find(|d| d.name == "LOAD").unwrap();
+            let Some(device::Kind::CurrentSource(old)) = &load.kind else {
+                panic!("expected load current");
+            };
+            assert_eq!(old.p, "vvdd");
+            assert_eq!(old.n, "gnd");
+            load.kind = Some(device::Kind::VoltageSource(Box::new(VoltageSource {
+                p: old.p.clone(),
+                n: old.n.clone(),
+                value: value.into(),
+                ..Default::default()
+            })));
+        }
+    }
+    stage
+}
+
 #[derive(Default)]
 struct Readings {
     fraction: Vec<f64>,
+    limits: Vec<f64>,
     energy: Vec<f64>,
     wake: Vec<f64>,
     traces: Vec<Trace>,
@@ -93,6 +137,19 @@ fn check(method: Method, base: &Readings, sample: &Readings) {
             })
             .fold(0., f64::max)
     };
+    if !base.limits.is_empty() {
+        let peak = maximum(&base.limits, &sample.limits, true) * 1e4;
+        let lowest = |limits: &[f64]| limits.iter().copied().fold(f64::INFINITY, f64::min);
+        let change = (lowest(&sample.limits) / lowest(&base.limits) - 1.) * 1e6;
+        println!(
+            "  {method:?} load at 1% drop, largest change {peak:.4} ppm, minimum changed {change:+.4} ppm"
+        );
+        if method == Method::Automatic {
+            // Empirical limit on these two switches only.
+            assert!(peak < 100.);
+        }
+        return;
+    }
     let drop = maximum(&base.fraction, &sample.fraction, true);
     let flips = base
         .fraction
@@ -125,12 +182,17 @@ fn measure(
     pdk: &str,
     original: &StageSimulations,
     method: Method,
+    clamp: bool,
 ) -> Readings {
     let mut stage = original.clone();
     let start = Instant::now();
     let stats = apply(&mut stage, method);
     let (cards, nodes) = (stats.cards, stats.nodes);
-    let label = format!("{method:?}");
+    let label = if clamp {
+        format!("clamp_{method:?}")
+    } else {
+        format!("{method:?}")
+    };
     let elapsed = start.elapsed();
     let root = directory(&format!("switch_{pdk}_{label}"));
     let start = Instant::now();
@@ -163,6 +225,17 @@ fn measure(
             assert!(samples.iter().all(|x| x.is_finite()));
             samples
         };
+        let source_current = |name: &str| {
+            values(
+                a.currents
+                    .iter()
+                    .find(|i| i.name == name)
+                    .unwrap()
+                    .values
+                    .vector
+                    .unwrap(),
+            )
+        };
         let vvdd = values(
             a.voltages
                 .iter()
@@ -186,6 +259,15 @@ fn measure(
                 let [v] = vvdd.as_slice() else {
                     panic!("one operating point")
                 };
+                if clamp {
+                    assert!((v / supply - 0.99).abs() < 1e-10);
+                    let load = source_current("LOAD");
+                    assert_eq!(load.len(), 1);
+                    assert!(load[0] > 0.);
+                    readings.limits.push(load[0]);
+                    println!("  load at 1% drop {:.9} mA", load[0] * 1e3);
+                    continue;
+                }
                 let drop = supply - v;
                 assert!(drop > 0.);
                 readings.fraction.push(drop / supply);
@@ -219,15 +301,7 @@ fn measure(
                     (t.last().unwrap() - stop).abs() < stop * 1e-10,
                     "truncated gate cycle"
                 );
-                let i = values(
-                    a.currents
-                        .iter()
-                        .find(|i| i.name == "VSLEEP")
-                        .unwrap()
-                        .values
-                        .vector
-                        .unwrap(),
-                );
+                let i = source_current("VSLEEP");
                 // Ngspice measures current into the gate driver.
                 let energy = -supply * integral(&t, &i, rise, fall);
                 assert_eq!(t.len(), vvdd.len());
@@ -253,16 +327,44 @@ fn measure(
             _ => panic!("DC or transient"),
         }
     }
-    assert_eq!(readings.fraction.len(), 7);
-    assert_eq!(readings.energy.len(), 3);
+    if clamp {
+        assert_eq!(readings.limits.len(), 45);
+    } else {
+        assert_eq!(readings.fraction.len(), 7);
+        assert_eq!(readings.energy.len(), 3);
+    }
     readings
 }
 
 fn main() {
     let args = arguments();
+    let clamp = args.contains_key("scope");
+    if clamp {
+        assert_eq!(args["scope"], ["limit"], "expected --scope=limit");
+    }
+    let defaults: &[Method] = if clamp {
+        &[Method::Matched, Method::Automatic]
+    } else {
+        &[
+            Method::Threshold,
+            Method::Bounded,
+            Method::Shorted,
+            Method::Terminals,
+            Method::Mean,
+            Method::Bands,
+            Method::Ladder,
+            Method::Automatic,
+        ]
+    };
     for pdk in args.get("only-pdk").unwrap_or(&args["pdk"]) {
-        let mut stage = selected(&of(&args, "stage", pdk), pdk);
+        let path = of(&args, "stage", pdk);
+        let mut stage = if clamp {
+            clamped(&path)
+        } else {
+            selected(&path, pdk)
+        };
         if let Some(refine) = args.get("refine") {
+            assert!(!clamp, "the current limit needs only operating points");
             assert_eq!(refine.len(), 1);
             let factor = refine[0].parse::<f64>().unwrap();
             assert!(factor >= 1. && factor.is_finite());
@@ -280,19 +382,8 @@ fn main() {
             }
         }
         let mut reference = None;
-        for method in methods(
-            &args,
-            &[
-                Method::Threshold,
-                Method::Bounded,
-                Method::Shorted,
-                Method::Terminals,
-                Method::Mean,
-                Method::Bands,
-                Method::Ladder,
-            ],
-        ) {
-            let result = measure(&args, pdk, &stage, method);
+        for method in methods(&args, defaults) {
+            let result = measure(&args, pdk, &stage, method, clamp);
             if method == Method::Full {
                 reference = Some(result);
             } else {

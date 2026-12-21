@@ -697,3 +697,111 @@ fn transport_a_coupling_across_both_stages() {
         close(caps[&pair], 0.025);
     }
 }
+
+#[test]
+fn shared_channels_obey_match_and_observation_guards() {
+    let mut deck = String::from("R0 n hub 1.5\nR1 hub a 0.6\nR2 hub c 1.3\n");
+    let mut fingers = BTreeMap::new();
+    for (arm, owner) in [("a", 1), ("c", 2)] {
+        for j in 0..96 {
+            let r = 10 + j * 7 % 96;
+            deck.push_str(&format!(
+                "R{arm}{j} {arm} {arm}{j} {r}\nX{arm}{j} {arm}{j} g{owner} tail b fet\n"
+            ));
+            fingers.insert(format!("X{arm}{j}"), format!("M{owner}"));
+        }
+    }
+    let module = extraction(deck.trim());
+    let original = circuit_cards::body(&module).unwrap();
+    let plain = schematic(vec![mos("M1", "g1", "tail"), mos("M2", "g2", "tail")]);
+    let matched = matched_pair();
+    let source = Source {
+        schematic: &plain,
+        fingers: &fingers,
+        observed: &BTreeSet::new(),
+    };
+    let raw = source
+        .model(&module, Method::Distributed, Guard::Matched)
+        .unwrap();
+    let taps = |cards: &Cards| {
+        cards
+            .cards
+            .iter()
+            .filter_map(|card| match &card.element {
+                Some(Element::Device(device)) => Some(device.nets[0].clone()),
+                _ => None,
+            })
+            .collect::<BTreeSet<_>>()
+    };
+    assert_eq!(taps(&raw).len(), 16);
+    assert_eq!(source.sizing(&module).unwrap().cards, raw);
+    let source = Source {
+        schematic: &matched,
+        ..source
+    };
+    assert_eq!(
+        source
+            .model(&module, Method::Distributed, Guard::None)
+            .unwrap(),
+        raw
+    );
+    assert_eq!(&source.sizing(&module).unwrap().cards, original);
+    // An individually observed contact creates a separate group and
+    // disqualifies this wire from the two-channel approximation.
+    let source = Source {
+        observed: &BTreeSet::from(["a5".into()]),
+        ..source
+    };
+    let kept = source
+        .model(&module, Method::Distributed, Guard::None)
+        .unwrap();
+    assert!(taps(&kept).contains("a5"));
+    assert_eq!(
+        kept,
+        source.model(&module, Method::Ladder, Guard::None).unwrap()
+    );
+}
+
+#[test]
+fn use_geometry_only_with_complete_contact_data() {
+    let mut deck = String::new();
+    let mut fingers = BTreeMap::new();
+    for j in 0..128 {
+        let r = 5 + j * 7 % 47;
+        let sa = 1 + j % 11;
+        deck.push_str(&format!(
+            "R{j} n p{j} {r}\nX{j} p{j} g s b fet sa={sa}u sb=6u l=200n\n"
+        ));
+        fingers.insert(format!("X{j}"), "M".into());
+    }
+    let schematic = schematic(vec![mos("M", "g", "s")]);
+    let source = Source {
+        schematic: &schematic,
+        fingers: &fingers,
+        observed: &BTreeSet::new(),
+    };
+    let run = |text: &str, geometry| {
+        let module = extraction(text.trim());
+        let ordinary = source
+            .model(&module, Method::Ladder, Guard::Matched)
+            .unwrap();
+        let detailed = source
+            .model(&module, Method::Distributed, Guard::Matched)
+            .unwrap();
+        assert_eq!(detailed != ordinary, geometry);
+        assert_eq!(source.sizing(&module).unwrap().cards, detailed);
+        detailed
+            .cards
+            .iter()
+            .filter_map(|c| match &c.element {
+                Some(Element::Device(d)) => Some((c.name.clone(), d.nets.clone())),
+                _ => None,
+            })
+            .collect::<BTreeMap<_, _>>()
+    };
+    let normal = run(&deck, true);
+    let reversed = deck.lines().rev().collect::<Vec<_>>().join("\n");
+    assert_eq!(normal, run(&reversed, true));
+    assert_eq!(normal.len(), 128);
+    run(&deck.replacen(" sb=6u", "", 1), false);
+}
