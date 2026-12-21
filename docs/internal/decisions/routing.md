@@ -9256,45 +9256,45 @@ of its rows joins, which `resolve` lists in the `Variant` for the expansion; a
 port that the diagram pins keeps its own pin, as the DAC comparator's `vdd` and
 `vss` do while the statement passes everything else of its comparator and
 arrays, the bottom plates whatever their number. After schematic `Port.edge` was
-retired (layout_library.md, "**Port edges belong to a block's physical
-interface, not to the schematic.**"), `pass_through` pins each passed contact
-directly without schematic-edge filtering, and blocks that export edge-specific
-pins declare them in their physical `interface(...)`. A `pass_through` that
-passes no port is refused, and a row is passed through, and excluded from the
-fill, once. *Rejected:* `inner`/`outer` positional parts of a set in a meet or
-line-up (a part's count depends on placed contact positions, which `meet` and
-`line_up` themselves move; `only`/`without` names schematic pins statically
-before placement); a meet of either order (the placement moves `b`'s cells under
-`a`'s, and the statement reads as it acts); a meet that implies its rows' gap,
-or one left to the placement's refusal (the gap would be said by a statement
-that doesn't name it, and a missing gap would surface only at the placement,
-after the front end has passed the diagram); a whole mirrored row as `b` (the
-placement moves only a half with its image); a meet within one of several frames
-(the placement refuses it, so the front end would pass what can't be placed);
-refusing a port that is pinned and passed through (the DAC's rows join `vdd` and
-`vss`, which its wires pin, and a diagram can't list the ports that it passes
-where their number follows a parameter); the expansion finding the ports passed
-(the front end reads the pins and the schematic's ports already, and refuses a
-statement that passes none); naming a fill exclusion's instances or passive
-devices (a diagram names rows, and each instance or passive device stands in its
-row); parsing `Contact.name` to filter a `contact_set` (instead, `Contact`
-carries structured `device` and base `terminal` fields so neither placement nor
-expansion parses contact names); overloading `contact_set`'s net argument with
-`"instance.pin"`, indexing contacts by position, or adding a separate selector
-word (`only`/`without` matches existing `monte_carlo` and schematic
-matching-preset nomenclature, supports both inclusion and exclusion, and stays
-stable as cells are reordered); a meet held by the rows' placement alone (a
-lowering that places the rows again moves them, and the drawn cell is what
-touches); a meet's neighbours, order and pinned gap asked of a line-up, or a set
-in one line-up alone (they are what touching asks, and a line-up joins nothing);
-a line-up written into `Expanded.meets`, or into a field of `Expanded`'s own
-(the touch check would refuse pins that don't touch, and nothing after the
-placement reads a line-up); a refusal at the statement of a whole row moved off
-the axis under a `mirror_x` (the front end can't tell a move of 0 from another;
-proposals/done/line_up.md, "Not chosen"); the front end's own check of a cycle
-of rows placing each other (the placement refuses it naming its rows, after the
-statement's line, and holds the meets and line-ups in one order, which the front
-end would have to repeat).
+retired (layout_library.md, "**Where a parent joins a port belongs to the
+layout's physical interface, not the schematic.**"), `pass_through` pins each
+passed contact directly without schematic-edge filtering, and blocks that export
+edge-specific pins declare them in their physical `interface(...)`. A
+`pass_through` that passes no port is refused, and a row is passed through, and
+excluded from the fill, once. *Rejected:* `inner`/`outer` positional parts of a
+set in a meet or line-up (a part's count depends on placed contact positions,
+which `meet` and `line_up` themselves move; `only`/`without` names schematic
+pins statically before placement); a meet of either order (the placement moves
+`b`'s cells under `a`'s, and the statement reads as it acts); a meet that
+implies its rows' gap, or one left to the placement's refusal (the gap would be
+said by a statement that doesn't name it, and a missing gap would surface only
+at the placement, after the front end has passed the diagram); a whole mirrored
+row as `b` (the placement moves only a half with its image); a meet within one
+of several frames (the placement refuses it, so the front end would pass what
+can't be placed); refusing a port that is pinned and passed through (the DAC's
+rows join `vdd` and `vss`, which its wires pin, and a diagram can't list the
+ports that it passes where their number follows a parameter); the expansion
+finding the ports passed (the front end reads the pins and the schematic's ports
+already, and refuses a statement that passes none); naming a fill exclusion's
+instances or passive devices (a diagram names rows, and each instance or passive
+device stands in its row); parsing `Contact.name` to filter a `contact_set`
+(instead, `Contact` carries structured `device` and base `terminal` fields so
+neither placement nor expansion parses contact names); overloading
+`contact_set`'s net argument with `"instance.pin"`, indexing contacts by
+position, or adding a separate selector word (`only`/`without` matches existing
+`monte_carlo` and schematic matching-preset nomenclature, supports both
+inclusion and exclusion, and stays stable as cells are reordered); a meet held
+by the rows' placement alone (a lowering that places the rows again moves them,
+and the drawn cell is what touches); a meet's neighbours, order and pinned gap
+asked of a line-up, or a set in one line-up alone (they are what touching asks,
+and a line-up joins nothing); a line-up written into `Expanded.meets`, or into a
+field of `Expanded`'s own (the touch check would refuse pins that don't touch,
+and nothing after the placement reads a line-up); a refusal at the statement of
+a whole row moved off the axis under a `mirror_x` (the front end can't tell a
+move of 0 from another; proposals/done/line_up.md, "Not chosen"); the front
+end's own check of a cycle of rows placing each other (the placement refuses it
+naming its rows, after the statement's line, and holds the meets and line-ups in
+one order, which the front end would have to repeat).
 
 **Stick diagrams narrow a row of schematic instances' or a passive row's
 contacts with `only = [...]` or `without = [...]` on `contacts(...)` and
@@ -10892,16 +10892,16 @@ that reaches no edge. `pin = "top"` or `"bottom"` exports the piece from that
 edge to the nearest join, and `pin = [a, b]` the piece between two joins. The
 text says where the pin ends, by the column's joins and its `to`, and nothing
 else decides it; `finish` checks the pin as any other, on its net and reaching
-the edge that the schematic names. A whole column's pin that joins one line and
-runs on to no edge has no height, and is refused. *Rejected:* exporting the
-whole column for every port on one, which the audit's gap 1 proposed (it changed
-existing layouts' pins, and the crossing cases' latch then failed its symmetry
-check on sky130A); a port at each end of the column (two ports read as two
-pins); a form of its own for a column that reaches one edge (two forms for one
-rule); a whole pin only on a column that reaches an edge (an exception to the
-rule, and any other port's wire may stand away from the edges too); a pin's
-reach stated apart from the column, as the rows engine's `Port(reach=...)` (the
-text would no longer show which metal is the pin).
+any edge that the layout's physical interface declares. A whole column's pin
+that joins one line and runs on to no edge has no height, and is refused.
+*Rejected:* exporting the whole column for every port on one, which the audit's
+gap 1 proposed (it changed existing layouts' pins, and the crossing cases' latch
+then failed its symmetry check on sky130A); a port at each end of the column
+(two ports read as two pins); a form of its own for a column that reaches one
+edge (two forms for one rule); a whole pin only on a column that reaches an edge
+(an exception to the rule, and any other port's wire may stand away from the
+edges too); a pin's reach stated apart from the column, as the rows engine's
+`Port(reach=...)` (the text would no longer show which metal is the pin).
 
 **A strap's `pin` makes it, or its piece between two columns, a pin, as a wire's
 does; a strap on one terminal alone is the terminal's own metal as its pin, with

@@ -3194,9 +3194,9 @@ a shape that needs more space around it (wide metal, a MIM capacitor's bottom
 plate: the crate `spacing`'s `obstacles_of`), what it needs less the half that a
 neighbour's narrow shape keeps. Exempt are the wires that the routing ends at
 that edge and exports (a wire exported as a port's pin, a strap) or that take a
-rail on to it, and a pin of a port that the schematic joins there, whose extent
-along the edge an allowed shape covers: a wire at the edge that is no pin meets
-nothing. The lowering keeps the margins where it places the edges that its
+rail on to it, and offered mating ends on checked physical interfaces, whose
+extent along the edge an allowed shape covers: a wire at the edge that is no pin
+meets nothing. The lowering keeps the margins where it places the edges that its
 boundaries reach, and `finish` checks them from the drawn cell
 (draw/finishing_techniques.rs's `abutment`), and records the sides in the cell
 (`Geometry.abutting`), so that a parent that places it reads from the child's

@@ -1817,7 +1817,9 @@ test("Mask mode highlights full net polygons (including shared-track wires), net
     anchored: false,
     freedom: "free",
     lBox: [-59, 86, -51, 94],
-    pBox: [-800, 2450, -500, 2750],
+    // Deliberately wider than the lowered polygon below so the gold-edge check
+    // at (-800, 2600) verifies polygon highlighting rather than the pBox fallback.
+    pBox: [-1100, 2250, -200, 2950],
     detail: "Via v0.",
     heldBy: [],
     leftOpen: [],
