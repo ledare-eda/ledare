@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-load("@rules_rust//rust:defs.bzl", "rust_library")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//framework_tests/private/reduction:comparison.bzl", "comparison_test")
 load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
@@ -41,7 +41,6 @@ rust_library(
     srcs = ["array_model.rs"],
     crate_root = "array_model.rs",
     edition = RUST_EDITION,
-    tags = ["manual"],
     visibility = [
         "//framework_tests/private/reduction/replay:__pkg__",
         "//scratch:__subpackages__",
@@ -53,6 +52,15 @@ rust_library(
         "//ledare/quantity:quantity_rust",
         "//ledare/sim/compile:compile_rust_proto",
     ],
+)
+
+# Only synthetic fixtures. No layouts or simulations.
+rust_test(
+    name = "array_model_test",
+    size = "small",
+    args = ["--test-threads=1"],
+    crate = ":array_model",
+    edition = RUST_EDITION,
 )
 
 license_check(name = "license_query")

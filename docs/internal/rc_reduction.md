@@ -1018,9 +1018,14 @@ still uses the extracted device cards. Only their connections can change.
 Require a passive array of known capacitor units. Every resistor-connected
 component must have one port. The solver treats the return wire like every other
 plate. An observation inside a plate, an unrecognized circuit topology, an
-unsuccessful fit or insufficient savings can leave the original in place.
-Inconsistent device metadata is an error. The private check supports 2 to 24
-ports and at most four million node–port pairs. These are experiment limits.
+unsuccessful fit or insufficient savings can leave the original in place. The
+paired replay checks the schematic first. A resistor or another device kind goes
+through the general wiring experiment. If the mismatch annotations omit
+capacitor units, the array stays at Full. The fit itself rejects inconsistent
+device metadata. The private check supports 2 to 24 ports and at most four
+million node–port pairs. These are experiment limits. Calibration needs
+independent equations for the lossy wires. A two-port capacitor with resistance
+on both plates has only one independent loss and stays at Full.
 
 Consider a slow ramp on one port with all the others held. Let H copy each
 port's voltage onto its entire wire, C be the nominal nodal capacitance matrix
@@ -1078,7 +1083,7 @@ the 1 MHz weighing point can lose precision in the small real current on lightly
 loaded plates. These are comparisons with the same full extraction, with no
 change to fixtures or parameters.
 
-| Model with all 1,028 PDK devices | Nodes | Cards | R change at 10 MHz | Y error at 1 GHz |
+| Model with all 1,028 PDK devices | Nodes | Cards | R change at 10 MHz, upper bound | Y error at 1 GHz, upper bound |
 | -- | -- | -- | -- | -- |
 | Full | 3053 | 8262 | — | — |
 | One ladder per plate, 16 bands and diagonal calibration | 124 | 1347 | 1.122% | 2.95% |
@@ -1094,11 +1099,11 @@ changed the maximum relative diagonal loss error to at most 0.057% on this
 array.
 
 For the last model, the maximum paired change across 200 top-drive mismatch
-samples was 0.000021 ppm in the sum of the plate current ratios, 0.0000042 LSB
-in a DNL entry and 0.0000029 LSB in an INL entry. The standard deviation of the
-largest absolute INL was 0.21534807 LSB with the full extraction and 0.21534800
-LSB with the reduced wiring. The simulator commands, mismatch seeds and active
-parameter overrides agreed for all 200 pairs.
+samples was at most 0.000021 ppm in the sum of the plate current ratios,
+0.0000042 LSB in a DNL entry and 0.0000029 LSB in an INL entry. The standard
+deviation of the largest absolute INL was 0.21534807 LSB with the full
+extraction and 0.21534800 LSB with the reduced wiring. The simulator commands,
+mismatch seeds and active parameter overrides agreed for all 200 pairs.
 
 A second development set used the in-tree CDAC at five to ten bits, with two
 unit sizes per PDK and the matching list of permitted single cuts for each
@@ -1116,10 +1121,10 @@ produced an extraction. The 1.5 µm tile top wire kept Full. Exclude that
 fallback from the electrical and speed comparisons. Each of the remaining 15
 went from 3,053 nodes and 8,262 cards to 504–795 nodes and 2,167–2,816 cards.
 For the same 14 drives at 1, 10, 100 and 1,000 MHz the largest resistance change
-at 10 MHz was 0.0131% and the largest normalized admittance change at 1 GHz was
-0.132%. All 15 AC batches ran faster, with a median ratio of 1.88× for
-compilation and solving in one order-alternated pair per layout. That omits the
-cost of drawing, extraction and reduction.
+at 10 MHz was below 0.0131% and the largest normalized admittance change at 1
+GHz was below 0.132%. All 15 AC batches ran faster, with a median ratio of 1.88×
+for compilation and solving in one order-alternated pair per layout. That omits
+the cost of drawing, extraction and reduction.
 
 Replay both of the child's own linearity and settling tests at their planned 1
 MHz, including all 4,096 codes for each DNL and INL calculation. Run the
@@ -1202,9 +1207,9 @@ timeout -k 60 -s INT 5400 bazel test --test_output=all \
 ```
 
 On this example the array went from 757 to 273 nodes and 2,063 to 895 cards. The
-maximum relative change in driving resistance was 0.05493% at 10 MHz. The
-largest normalized admittance change over the frequency grid was 0.00797% at 1
-GHz. The gain changed by less than 2.48 × 10⁻¹³. All six limits agreed,
+maximum relative change in driving resistance was below 0.05493% at 10 MHz. The
+largest normalized admittance change over the frequency grid was below 0.00797%
+at 1 GHz. The gain changed by less than 2.49 × 10⁻¹³. All six limits agreed,
 including the two failures. The 50 mismatch samples gave changes below 5.48 ×
 10⁻¹² LSB in the reported 3σ DNL and 1.07 × 10⁻¹² LSB in the 3σ INL. These are
 differences between the two simulations at the same seeds. They say little about
