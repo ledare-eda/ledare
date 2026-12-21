@@ -429,6 +429,7 @@ pub fn build(inputs: &Inputs<'_>) -> Result<Scene, String> {
         inputs.interface_report,
         &netlist.net_index,
         &ctx.prop_points,
+        inputs.pdk_layers,
     );
     overlays::attach_child_boundary_overlays(
         &child_boundaries,

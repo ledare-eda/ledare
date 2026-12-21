@@ -8,6 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use cell_rust_proto::ledare::RelaxationStatement;
+use gds_view::PdkLayers;
 use graph_rust_proto::ledare::routing::{boundary, node, segment};
 use lowering_rust_proto::ledare::lowering::cut_choice;
 use placed_rust_proto::ledare::rows::{Rows, gap};
@@ -1041,6 +1042,27 @@ pub(super) fn cut_layer_between(bottom: &str, top: &str) -> Option<&'static str>
     }
 }
 
+/// Whether cut layer `cut` joins conductor `layer`: by the PDK's own cuts where
+/// its descriptor names `cut`, else by the layer names of [`cut_layer_between`].
+pub(super) fn cut_joins_layer(pdk: Option<&PdkLayers>, cut: &str, layer: &str) -> bool {
+    if let Some(joined) = pdk.and_then(|p| p.cut_conductors.get(cut)) {
+        return joined.contains(layer);
+    }
+    let metal = |name: &str| name.strip_prefix('m').and_then(|n| n.parse::<u32>().ok());
+    match cut {
+        "contact" | "licon" => matches!(layer, "diff" | "poly" | "tap" | "li" | "m1"),
+        "mcon" => matches!(layer, "li" | "m1"),
+        "capm_via" => matches!(layer, "capm" | "cap2m") || metal(layer).is_some(),
+        _ => match (
+            cut.strip_prefix("via").and_then(|n| n.parse::<u32>().ok()),
+            metal(layer),
+        ) {
+            (Some(via), Some(level)) => level == via || level == via + 1,
+            _ => false,
+        },
+    }
+}
+
 pub(super) fn fallback_prop_seg(
     prop_points: &BTreeMap<String, (f64, f64)>,
     start: &str,
@@ -1158,9 +1180,11 @@ pub(super) fn map_prop_rect_to_logical(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
 
-    use super::{cut_layer_between, slice_run_box, union_rect_slice};
+    use gds_view::PdkLayers;
+
+    use super::{cut_joins_layer, cut_layer_between, slice_run_box, union_rect_slice};
 
     #[test]
     fn maps_adjacent_layer_pairs_to_cut_layers() {
@@ -1169,6 +1193,42 @@ mod tests {
         assert_eq!(cut_layer_between("m1", "m2"), Some("via1"));
         assert_eq!(cut_layer_between("capm", "m4"), Some("capm_via"));
         assert_eq!(cut_layer_between("m1", "m4"), None);
+    }
+
+    #[test]
+    fn cut_joins_only_the_conductors_it_lands_on() {
+        // Without a descriptor, every pair that `cut_layer_between` names is
+        // joined at both ends, and a via skips no level.
+        for (bottom, top) in [
+            ("poly", "li"),
+            ("diff", "m1"),
+            ("li", "m1"),
+            ("m1", "m2"),
+            ("m2", "m3"),
+            ("m5", "m6"),
+            ("capm", "m4"),
+        ] {
+            let cut = cut_layer_between(bottom, top).unwrap();
+            assert!(cut_joins_layer(None, cut, bottom), "{cut} on {bottom}");
+            assert!(cut_joins_layer(None, cut, top), "{cut} on {top}");
+        }
+        assert!(!cut_joins_layer(None, "via1", "m3"));
+        assert!(!cut_joins_layer(None, "via2", "m1"));
+        assert!(!cut_joins_layer(None, "mcon", "m2"));
+        assert!(!cut_joins_layer(None, "m1", "m1"));
+
+        // A descriptor's cuts decide where it names the cut: GF180MCU's
+        // contact lands on `m1` and never on `li`.
+        let pdk = PdkLayers {
+            cut_conductors: BTreeMap::from([(
+                "contact".to_owned(),
+                BTreeSet::from(["diff".to_owned(), "poly".to_owned(), "m1".to_owned()]),
+            )]),
+            ..PdkLayers::default()
+        };
+        assert!(cut_joins_layer(Some(&pdk), "contact", "m1"));
+        assert!(!cut_joins_layer(Some(&pdk), "contact", "li"));
+        assert!(cut_joins_layer(Some(&pdk), "via2", "m3"));
     }
 
     #[test]

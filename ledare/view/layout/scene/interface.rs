@@ -158,6 +158,8 @@ pub struct AttachmentEventItem {
     pub parent_net: String,
     pub pad_rects: Vec<[f64; 4]>,
     pub cut_rects: Vec<[f64; 4]>,
+    /// The cut layer of each of `cut_rects`, in its order.
+    pub cut_layers: Vec<String>,
 }
 
 /// Counterexample hookup showing how a permitted parent connection leaves an
@@ -1051,7 +1053,7 @@ pub fn build_interface_scene(opts: &InterfaceBuildOptions<'_>) -> InterfaceScene
                 inspector: InspectorFields {
                     rule: site_rule.to_owned(),
                     source: handle_loc
-                        .get(&("site", s.key.as_str()))
+                        .get(&("site", site_source_handle(&p.name, &s.key).as_str()))
                         .cloned()
                         .unwrap_or_default(),
                     owner: owner_label.clone(),
@@ -1195,6 +1197,7 @@ pub fn build_interface_scene(opts: &InterfaceBuildOptions<'_>) -> InterfaceScene
                 },
                 source: handle_loc
                     .get(&("port", p.name.as_str()))
+                    .or_else(|| handle_loc.get(&("forward", p.name.as_str())))
                     .cloned()
                     .unwrap_or_default(),
                 owner: owner_label.clone(),
@@ -2888,6 +2891,7 @@ pub(crate) fn convert_attachment(ev: &AttachmentEvent) -> AttachmentEventItem {
         parent_net: ev.parent_net.clone(),
         pad_rects: Vec::new(),
         cut_rects: Vec::new(),
+        cut_layers: Vec::new(),
     }
 }
 
@@ -2990,6 +2994,16 @@ pub(crate) fn format_site_display(port: &str, site_key: &str) -> String {
         port.to_owned()
     } else {
         format!("{port}.{site_key}")
+    }
+}
+
+/// The handle under which `DrawingBindings` records a site's authored span:
+/// `port:site`, or the bare port for its single unnamed site.
+fn site_source_handle(port: &str, site_key: &str) -> String {
+    if site_key.is_empty() {
+        port.to_owned()
+    } else {
+        format!("{port}:{site_key}")
     }
 }
 

@@ -3484,6 +3484,7 @@ fn deduplicates_via_cuts_and_excludes_forwarded_copy_attachments() {
         "via cuts must not double-count"
     );
     assert_eq!(vdd.attachments[0].cut_rects.len(), 2);
+    assert_eq!(vdd.attachments[0].cut_layers, ["via3", "via3"]);
     assert_eq!(vdd.attachments[0].pad_rects.len(), 1);
 
     let a = &cb.ports.iter().find(|p| p.child_port == "a").unwrap().sites[0];
@@ -4975,4 +4976,481 @@ fn child_drawn_from_its_interface_draws_each_site_once_beside_a_legacy_cell() {
             .any(|l| l.text == "in" && l.p == [200.0, 1500.0]),
         "the caps row's contact keeps its label: {contact_labels:?}"
     );
+}
+
+// =============================================================================
+// Attachment cuts by layer, child interfaces by field, and site sources
+// =============================================================================
+
+/// A parent that places `instance` at its origin in row `r0`, wired by
+/// `connections` (child port, parent net), drawn as `bindings` record it.
+fn build_bound_child_scene(
+    instance: &str,
+    child_interfaces: &BTreeMap<String, PhysicalInterface>,
+    bindings: &DrawingBindings,
+    report: Option<&InterfaceReport>,
+    connections: &[(&str, &str)],
+) -> layout_view::scene::Scene {
+    let rows = Rows {
+        rows: vec![Row {
+            name: "r0".to_owned(),
+            envelope: MessageField::some(rect(0, 0, 2000, 3000)),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let expanded = Expanded {
+        graph: MessageField::some(Graph::default()),
+        frames: vec![FrameIndex {
+            label: "core".to_owned(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let circuit = Package {
+        top: "top".to_owned(),
+        modules: vec![Module {
+            name: "top".to_owned(),
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                instances: vec![Instance {
+                    name: instance.to_owned(),
+                    connections: connections
+                        .iter()
+                        .map(|&(port, net)| Connection {
+                            port: port.to_owned(),
+                            net: net.to_owned(),
+                            ..Default::default()
+                        })
+                        .collect(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    build_scene(&Inputs {
+        title: "bound_child",
+        pdk_name: "demo",
+        expanded: &expanded,
+        rows_initial: &rows,
+        rows_lowered: Some(&rows),
+        drawn: None,
+        declarations: None,
+        rows_statements: None,
+        circuit: Some(&circuit),
+        cells: None,
+        source_name: "",
+        source_text: None,
+        pdk_layers: None,
+        layer_properties: None,
+        physical_interface: None,
+        drawing_bindings: Some(bindings),
+        interface_report: report,
+        child_interfaces: Some(child_interfaces),
+        private_subcell: None,
+        enclosing_wiring_check: None,
+    })
+    .expect("scene builds")
+}
+
+/// A child interface of one port, `vdd`, whose unnamed site is a strip on
+/// `layer`.
+fn single_site_interface(top_cell: &str, layer: &str) -> PhysicalInterface {
+    PhysicalInterface {
+        format_version: 1,
+        semantics_version: 1,
+        identity: MessageField::some(identity(
+            &format!("@@//blocks/{top_cell}:{top_cell}"),
+            top_cell,
+            false,
+        )),
+        outline: MessageField::some(rect(0, 0, 2000, 3000)),
+        ports: vec![InterfacePort {
+            name: "vdd".to_owned(),
+            single_unnamed_site: true,
+            sites: vec![Site {
+                key: String::new(),
+                layer: layer.to_owned(),
+                region: MessageField::some(rect_region(200, 0, 600, 3000)),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
+/// A parent via cut on `layer` and net `vdd`, in the run's contributions and
+/// in the layers' ownership as a draw records each shape.
+fn vdd_cut(layer: &str, shape_index: u32, r: [i64; 4]) -> (RunContribution, LayerOwnership) {
+    (
+        RunContribution {
+            contribution_id: format!("c:{layer}"),
+            run_id: "w_vdd".to_owned(),
+            layer: layer.to_owned(),
+            net: "vdd".to_owned(),
+            rect: MessageField::some(rect(r[0], r[1], r[2], r[3])),
+            shape_index,
+            kind: EnumValue::from(ContributionKind::CONTRIBUTION_VIA_CUT),
+            ..Default::default()
+        },
+        LayerOwnership {
+            layer: layer.to_owned(),
+            net: "vdd".to_owned(),
+            owner_id: "w_vdd".to_owned(),
+            rect: MessageField::some(rect(r[0], r[1], r[2], r[3])),
+            shape_index,
+            is_via_cut: true,
+            ..Default::default()
+        },
+    )
+}
+
+fn bindings_with_cuts(cuts: &[(&str, u32, [i64; 4])]) -> DrawingBindings {
+    let (run_contributions, layer_ownership) = cuts
+        .iter()
+        .map(|&(layer, shape_index, r)| vdd_cut(layer, shape_index, r))
+        .unzip();
+    DrawingBindings {
+        format_version: 1,
+        instances: vec![PlacedInstanceBinding {
+            instance: "X1".to_owned(),
+            child_field: "inv".to_owned(),
+            child_top_cell: "inv".to_owned(),
+            ..Default::default()
+        }],
+        run_contributions,
+        layer_ownership,
+        ..Default::default()
+    }
+}
+
+fn vdd_site(scene: &layout_view::scene::Scene) -> &layout_view::scene::ChildSiteItem {
+    &scene.child_boundaries[0]
+        .ports
+        .iter()
+        .find(|p| p.child_port == "vdd")
+        .expect("the child's vdd port")
+        .sites[0]
+}
+
+#[test]
+fn cut_between_lower_layers_attaches_nothing_to_a_site_above_them() {
+    // A `via1` cut of the site's net lies under the child's `m3` site. It
+    // joins `m1` to `m2`, so nothing attaches to the site.
+    let mut child_interfaces = BTreeMap::new();
+    child_interfaces.insert("inv".to_owned(), single_site_interface("inv", "m3"));
+    let bindings = bindings_with_cuts(&[("via1", 11, [320, 1100, 480, 1260])]);
+
+    let scene =
+        build_bound_child_scene("X1", &child_interfaces, &bindings, None, &[("vdd", "vdd")]);
+    let site = vdd_site(&scene);
+    assert_eq!(site.layer, "m3");
+    assert!(
+        site.attachments.is_empty(),
+        "a via1 cut is no attachment on m3: {:?}",
+        site.attachments
+    );
+
+    // The same cut does attach to a site on a layer that it joins.
+    let mut on_m2 = BTreeMap::new();
+    on_m2.insert("inv".to_owned(), single_site_interface("inv", "m2"));
+    let scene = build_bound_child_scene("X1", &on_m2, &bindings, None, &[("vdd", "vdd")]);
+    let site = vdd_site(&scene);
+    assert_eq!(site.attachments.len(), 1);
+    assert_eq!(site.attachments[0].kind, "via");
+    assert_eq!(site.attachments[0].cut_count, 1);
+    assert_eq!(site.attachments[0].cut_layers, ["via1"]);
+}
+
+#[test]
+fn coincident_cuts_attach_only_the_one_that_lands_on_the_site_layer() {
+    // A stacked via from `m1` to `m3` has a `via1` cut and a `via2` cut at the
+    // same coordinates. Only `via2` lands on the `m3` site.
+    const CUT: [i64; 4] = [320, 1100, 480, 1260];
+    let mut child_interfaces = BTreeMap::new();
+    child_interfaces.insert("inv".to_owned(), single_site_interface("inv", "m3"));
+    let bindings = bindings_with_cuts(&[("via1", 11, CUT), ("via2", 12, CUT)]);
+    let cut_f = [320.0, 1100.0, 480.0, 1260.0];
+
+    // Drawn shapes alone.
+    let scene =
+        build_bound_child_scene("X1", &child_interfaces, &bindings, None, &[("vdd", "vdd")]);
+    let site = vdd_site(&scene);
+    assert_eq!(site.attachments.len(), 1);
+    assert_eq!(site.attachments[0].cut_count, 1);
+    assert_eq!(site.attachments[0].cut_rects, [cut_f]);
+    assert_eq!(site.attachments[0].cut_layers, ["via2"]);
+
+    // With the checker's report, whose count of one cut stands.
+    let report = InterfaceReport {
+        checked: true,
+        passed: true,
+        entries: vec![InterfaceCheckEntry {
+            key: "external_wiring:net:vdd".to_owned(),
+            kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT),
+            status: EnumValue::from(
+                InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT,
+            ),
+            port: "vdd".to_owned(),
+            attachment_events: vec![AttachmentEvent {
+                instance: "X1".to_owned(),
+                port: "vdd".to_owned(),
+                layer: "m3".to_owned(),
+                rect: MessageField::some(rect(CUT[0], CUT[1], CUT[2], CUT[3])),
+                cut_count: 1,
+                parent_net: "vdd".to_owned(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let scene = build_bound_child_scene(
+        "X1",
+        &child_interfaces,
+        &bindings,
+        Some(&report),
+        &[("vdd", "vdd")],
+    );
+    let site = vdd_site(&scene);
+    assert_eq!(site.attachments.len(), 1);
+    assert_eq!(site.attachments[0].kind, "via");
+    assert_eq!(
+        site.attachments[0].cut_count, 1,
+        "the report's count stands"
+    );
+    assert_eq!(site.attachments[0].cut_rects, [cut_f]);
+    assert_eq!(site.attachments[0].cut_layers, ["via2"]);
+
+    // Each cut rectangle's layer is serialized beside it.
+    let json = layout_view::json::json(&scene, None, None);
+    let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
+    let att = &parsed["childBoundaries"][0]["ports"][0]["sites"][0]["attachments"][0];
+    assert_eq!(att["cutCount"], 1);
+    assert_eq!(att["cutLayers"], serde_json::json!(["via2"]));
+    assert_eq!(att["cutRects"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn report_wire_join_takes_no_cuts_from_a_via_that_overlaps_it() {
+    // The checker reports a same-layer join (no cuts) and, apart from it, a
+    // landing of one `via2` cut. The join stays a wire touch, and the site's
+    // cuts sum to the report's one.
+    const CUT: [i64; 4] = [320, 1100, 480, 1260];
+    let mut child_interfaces = BTreeMap::new();
+    child_interfaces.insert("inv".to_owned(), single_site_interface("inv", "m3"));
+    let bindings = bindings_with_cuts(&[("via2", 12, CUT)]);
+    let event = |r: [i64; 4], cut_count: u32| AttachmentEvent {
+        instance: "X1".to_owned(),
+        port: "vdd".to_owned(),
+        layer: "m3".to_owned(),
+        rect: MessageField::some(rect(r[0], r[1], r[2], r[3])),
+        cut_count,
+        parent_net: "vdd".to_owned(),
+        ..Default::default()
+    };
+    let report = InterfaceReport {
+        checked: true,
+        passed: true,
+        entries: vec![InterfaceCheckEntry {
+            key: "external_wiring:net:vdd".to_owned(),
+            kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT),
+            status: EnumValue::from(
+                InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT,
+            ),
+            port: "vdd".to_owned(),
+            attachment_events: vec![event([200, 1000, 600, 1400], 0), event(CUT, 1)],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let scene = build_bound_child_scene(
+        "X1",
+        &child_interfaces,
+        &bindings,
+        Some(&report),
+        &[("vdd", "vdd")],
+    );
+    let site = vdd_site(&scene);
+    let summary: Vec<(&str, u32, usize)> = site
+        .attachments
+        .iter()
+        .map(|a| (a.kind.as_str(), a.cut_count, a.cut_rects.len()))
+        .collect();
+    assert_eq!(summary, [("wire_touch", 0, 0), ("via", 1, 1)]);
+}
+
+#[test]
+fn child_interface_resolves_by_bound_field_before_instance_name() {
+    // Instance `x1` is bound to child field `buf`. Another child's field is
+    // named `x1`, and its interface is not this instance's.
+    let mut child_interfaces = BTreeMap::new();
+    child_interfaces.insert("buf".to_owned(), single_site_interface("buf_cell", "m3"));
+    child_interfaces.insert("x1".to_owned(), single_site_interface("other_cell", "m1"));
+    let bindings = DrawingBindings {
+        format_version: 1,
+        instances: vec![PlacedInstanceBinding {
+            instance: "x1".to_owned(),
+            child_field: "buf".to_owned(),
+            child_top_cell: "buf_cell".to_owned(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let scene =
+        build_bound_child_scene("x1", &child_interfaces, &bindings, None, &[("vdd", "vdd")]);
+    assert_eq!(scene.child_boundaries.len(), 1);
+    let cb = &scene.child_boundaries[0];
+    assert_eq!(cb.instance, "x1");
+    assert_eq!(cb.top_cell, "buf_cell");
+    assert_eq!(cb.target_label, "@@//blocks/buf_cell:buf_cell");
+    assert_eq!(vdd_site(&scene).layer, "m3");
+
+    // With no binding, the instance's own name still finds its interface.
+    let unbound = DrawingBindings {
+        format_version: 1,
+        ..Default::default()
+    };
+    let rows = Rows {
+        rows: vec![Row {
+            name: "r0".to_owned(),
+            envelope: MessageField::some(rect(0, 0, 2000, 3000)),
+            placed_instances: vec![placed_rust_proto::ledare::rows::PlacedInstance {
+                instance: "x1".to_owned(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let expanded = Expanded {
+        graph: MessageField::some(Graph::default()),
+        ..Default::default()
+    };
+    let scene = build_scene(&Inputs {
+        title: "unbound_child",
+        pdk_name: "demo",
+        expanded: &expanded,
+        rows_initial: &rows,
+        rows_lowered: Some(&rows),
+        drawn: None,
+        declarations: None,
+        rows_statements: None,
+        circuit: None,
+        cells: None,
+        source_name: "",
+        source_text: None,
+        pdk_layers: None,
+        layer_properties: None,
+        physical_interface: None,
+        drawing_bindings: Some(&unbound),
+        interface_report: None,
+        child_interfaces: Some(&child_interfaces),
+        private_subcell: None,
+        enclosing_wiring_check: None,
+    })
+    .expect("scene builds");
+    assert_eq!(scene.child_boundaries[0].top_cell, "other_cell");
+}
+
+#[test]
+fn site_sources_resolve_by_port_and_site_handles() {
+    // A draw records a site's authored span under `port:site`, or under the
+    // bare port for its single unnamed site, and a forwarded port's under the
+    // kind `forward`.
+    let site = |key: &str, x0: i64| Site {
+        key: key.to_owned(),
+        layer: "m2".to_owned(),
+        region: MessageField::some(rect_region(x0, 0, x0 + 200, 1000)),
+        ..Default::default()
+    };
+    let iface = PhysicalInterface {
+        format_version: 1,
+        semantics_version: 1,
+        identity: MessageField::some(identity("@@//blocks/ota:ota", "ota", false)),
+        outline: MessageField::some(rect(0, 0, 3000, 1000)),
+        ports: vec![
+            InterfacePort {
+                name: "vdd".to_owned(),
+                sites: vec![site("left", 0), site("right", 400)],
+                ..Default::default()
+            },
+            InterfacePort {
+                name: "inp".to_owned(),
+                single_unnamed_site: true,
+                sites: vec![site("", 800)],
+                ..Default::default()
+            },
+            // A port whose name is another port's site key.
+            InterfacePort {
+                name: "left".to_owned(),
+                single_unnamed_site: true,
+                sites: vec![site("", 1200)],
+                ..Default::default()
+            },
+            InterfacePort {
+                name: "bias".to_owned(),
+                single_unnamed_site: true,
+                sites: vec![site("", 1600)],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let handle = |handle: &str, kind: &str, line: u32| SourceHandle {
+        handle: handle.to_owned(),
+        kind: kind.to_owned(),
+        location: MessageField::some(SourceLocation {
+            file: "ota.stk".to_owned(),
+            line,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let bindings = DrawingBindings {
+        format_version: 1,
+        source_handles: vec![
+            handle("vdd", "port", 10),
+            handle("vdd:left", "site", 11),
+            handle("inp", "port", 13),
+            handle("inp", "site", 13),
+            handle("left", "port", 14),
+            handle("left", "site", 15),
+            handle("bias", "forward", 16),
+        ],
+        ..Default::default()
+    };
+    let scene = build_interface_scene(&InterfaceBuildOptions {
+        interface: Some(&iface),
+        drawing_bindings: Some(&bindings),
+        authored_interface: None,
+        report: None,
+        occurrence_path: "",
+        is_private_subcell: false,
+        enclosing_wiring_check: None,
+        title_fallback: "ota",
+        pdk_fallback: "demo",
+    });
+    let port = |name: &str| scene.ports.iter().find(|p| p.name == name).unwrap();
+    let site_source = |name: &str, key: &str| {
+        port(name)
+            .sites
+            .iter()
+            .find(|s| s.key == key)
+            .unwrap()
+            .inspector
+            .source
+            .as_str()
+    };
+    assert_eq!(site_source("vdd", "left"), "ota.stk:11");
+    assert_eq!(site_source("inp", ""), "ota.stk:13");
+    assert_eq!(site_source("left", ""), "ota.stk:15");
+    // `vdd:right` has no span of its own, and takes none from port `left`.
+    assert_eq!(site_source("vdd", "right"), "");
+    assert_eq!(port("vdd").inspector.source, "ota.stk:10");
+    assert_eq!(port("bias").inspector.source, "ota.stk:16");
 }

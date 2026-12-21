@@ -19,6 +19,7 @@ use circuit_rust_proto::ledare::{Module, module, port};
 use expansion_rust_proto::ledare::stick::{
     AuthoredLine, AuthoredLineSource, Expanded, authored_line, authored_line_source,
 };
+use gds_view::PdkLayers;
 use graph_rust_proto::ledare::routing::{Graph, node, segment};
 use lowering_rust_proto::ledare::lowering::Drawn;
 use physical_interface_rust_proto::ledare::{
@@ -41,6 +42,7 @@ use super::interface::{
 };
 use super::mask::CellTransform;
 use super::mask::passives::is_cut_layer;
+use super::routing::cut_joins_layer;
 use crate::logical::{
     ChildFeatureInput, ChildPlacementInput, LogicalChildLayout, LogicalLayout,
     PromisedAxisCoincidence,
@@ -158,6 +160,8 @@ pub struct ChildSiteAttachment {
     pub cut_count: u32,
     pub pad_rects: Vec<[f64; 4]>,
     pub cut_rects: Vec<[f64; 4]>,
+    /// The cut layer of each of `cut_rects`, in its order.
+    pub cut_layers: Vec<String>,
 }
 
 /// One placed child site in Logical and Proportional coordinates.
@@ -660,6 +664,7 @@ pub(crate) fn build_child_boundaries(
     report: Option<&InterfaceReport>,
     net_index: &BTreeMap<String, usize>,
     prop_points: &BTreeMap<String, (f64, f64)>,
+    pdk_layers: Option<&PdkLayers>,
 ) -> Vec<ChildBoundaryScene> {
     let report_entries: &[InterfaceCheckEntry] = report.map_or(&[], |r| r.entries.as_slice());
 
@@ -998,6 +1003,7 @@ pub(crate) fn build_child_boundaries(
                     prop_points,
                     &occ_entries,
                     &parent_shapes,
+                    pdk_layers,
                 );
                 let unoccupied_metal_present = site_has_unoccupied_metal(&t_rects, &attachments);
 
@@ -1061,6 +1067,7 @@ pub(crate) fn build_child_boundaries(
                                 logical,
                                 prop_points,
                                 &parent_shapes,
+                                pdk_layers,
                             )
                         {
                             used_by_parent = true;
@@ -1443,21 +1450,28 @@ fn resolve_child_interface<'a>(
     geom_pl: Option<&cell_rust_proto::ledare::Placement>,
     circuit_inst: Option<&circuit_rust_proto::ledare::Instance>,
 ) -> Option<&'a PhysicalInterface> {
+    // The binding states which child the instance is, and the build keys the
+    // interfaces by child field: that comes before the instance's own name,
+    // which another child's field may share.
+    let bound = |key: &str| {
+        if key.is_empty() {
+            None
+        } else {
+            child_interfaces.get(key)
+        }
+    };
+    if let Some(b) = binding
+        && let Some(ci) = bound(&b.child_field).or_else(|| bound(&b.child_target_label))
+    {
+        return Some(ci);
+    }
     if let Some(ci) = child_interfaces.get(inst_name) {
         return Some(ci);
     }
-    if let Some(b) = binding {
-        for key in [
-            b.child_field.as_str(),
-            b.child_top_cell.as_str(),
-            b.child_target_label.as_str(),
-        ] {
-            if !key.is_empty()
-                && let Some(ci) = child_interfaces.get(key)
-            {
-                return Some(ci);
-            }
-        }
+    if let Some(b) = binding
+        && let Some(ci) = bound(&b.child_top_cell)
+    {
+        return Some(ci);
     }
     if let Some(pl) = geom_pl
         && !pl.cell.is_empty()
@@ -2363,10 +2377,13 @@ fn collect_site_attachments(
     prop_points: &BTreeMap<String, (f64, f64)>,
     occ_entries: &[&InterfaceCheckEntry],
     parent_shapes: &[ParentShapeInfo<'_>],
+    pdk_layers: Option<&PdkLayers>,
 ) -> Vec<ChildSiteAttachment> {
     let mut out: Vec<ChildSiteAttachment> = Vec::new();
     let mut pad_rects_all: Vec<[f64; 4]> = Vec::new();
-    let mut cut_rects_all: Vec<[f64; 4]> = Vec::new();
+    // Only the cuts that land on the site's own layer attach to it: a `via1`
+    // cut under an `m3` site joins `m1` to `m2`, whatever it overlaps.
+    let mut cuts_all: Vec<([f64; 4], &str)> = Vec::new();
 
     if !parent_net.is_empty() {
         for sh in parent_shapes {
@@ -2377,7 +2394,9 @@ fn collect_site_attachments(
                 continue;
             }
             if sh.is_via_cut {
-                cut_rects_all.push(rect_i64_to_f64(sh.rect));
+                if cut_joins_layer(pdk_layers, sh.layer, &site.layer) {
+                    cuts_all.push((rect_i64_to_f64(sh.rect), sh.layer));
+                }
             } else if sh.is_via_pad && sh.layer == site.layer {
                 pad_rects_all.push(rect_i64_to_f64(sh.rect));
             }
@@ -2409,12 +2428,19 @@ fn collect_site_attachments(
                     .copied()
                     .filter(|&pr| rects_overlap_f64_or_touch(pr, p_rect))
                     .collect();
-                let matching_cuts: Vec<[f64; 4]> = cut_rects_all
-                    .iter()
-                    .copied()
-                    .filter(|&cr| rects_overlap_f64_or_touch(cr, p_rect))
-                    .collect();
-                let kind = if ev.cut_count > 0 || !matching_cuts.is_empty() {
+                // The report's count is the checker's own: a same-layer
+                // join has no cuts, and a landing has exactly its via's cuts
+                // on this layer, however many others overlap it.
+                let matching_cuts: Vec<([f64; 4], &str)> = if ev.cut_count > 0 {
+                    cuts_all
+                        .iter()
+                        .copied()
+                        .filter(|&(cr, _)| rects_overlap_f64_or_touch(cr, p_rect))
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                let kind = if ev.cut_count > 0 {
                     "via"
                 } else {
                     "wire_touch"
@@ -2436,9 +2462,13 @@ fn collect_site_attachments(
                     parent_net: ev.parent_net.clone(),
                     p_rect,
                     l_point,
-                    cut_count: ev.cut_count.max(matching_cuts.len() as u32),
+                    cut_count: ev.cut_count,
                     pad_rects: matching_pads,
-                    cut_rects: matching_cuts,
+                    cut_rects: matching_cuts.iter().map(|&(r, _)| r).collect(),
+                    cut_layers: matching_cuts
+                        .iter()
+                        .map(|&(_, layer)| layer.to_owned())
+                        .collect(),
                 });
             }
         }
@@ -2447,14 +2477,14 @@ fn collect_site_attachments(
     // 2. Fallback when no InterfaceReport events were supplied: infer actual
     //    parent via pads/cuts or touching parent wires from Drawn / DrawingBindings.
     if out.is_empty() && !parent_net.is_empty() {
-        if !cut_rects_all.is_empty() || !pad_rects_all.is_empty() {
+        if !cuts_all.is_empty() || !pad_rects_all.is_empty() {
             let mut bbox = [
                 f64::INFINITY,
                 f64::INFINITY,
                 f64::NEG_INFINITY,
                 f64::NEG_INFINITY,
             ];
-            for r in pad_rects_all.iter().chain(&cut_rects_all) {
+            for r in pad_rects_all.iter().chain(cuts_all.iter().map(|(r, _)| r)) {
                 bbox[0] = bbox[0].min(r[0]);
                 bbox[1] = bbox[1].min(r[1]);
                 bbox[2] = bbox[2].max(r[2]);
@@ -2477,9 +2507,13 @@ fn collect_site_attachments(
                 parent_net: parent_net.to_owned(),
                 p_rect: bbox,
                 l_point,
-                cut_count: cut_rects_all.len() as u32,
+                cut_count: cuts_all.len() as u32,
                 pad_rects: pad_rects_all,
-                cut_rects: cut_rects_all,
+                cut_rects: cuts_all.iter().map(|&(r, _)| r).collect(),
+                cut_layers: cuts_all
+                    .iter()
+                    .map(|&(_, layer)| layer.to_owned())
+                    .collect(),
             });
         } else {
             for sh in parent_shapes {
@@ -2512,6 +2546,7 @@ fn collect_site_attachments(
                         cut_count: 0,
                         pad_rects: Vec::new(),
                         cut_rects: Vec::new(),
+                        cut_layers: Vec::new(),
                     });
                     break;
                 }
@@ -2730,6 +2765,7 @@ fn trace_continued_route(
     logical: &LogicalLayout,
     prop_points: &BTreeMap<String, (f64, f64)>,
     parent_shapes: &[ParentShapeInfo<'_>],
+    pdk_layers: Option<&PdkLayers>,
 ) -> Option<ContinuedRouteItem> {
     if parent_net.is_empty() {
         return None;
@@ -2916,7 +2952,10 @@ fn trace_continued_route(
         }
         // Detect stopping terminal at frontier (e.g. overlapping via cut).
         let stop_via = parent_shapes.iter().find(|sh| {
-            sh.net == parent_net && sh.is_via_cut && rects_touch_or_overlap_i64(sh.rect, frontier)
+            sh.net == parent_net
+                && sh.is_via_cut
+                && cut_joins_layer(pdk_layers, sh.layer, layer)
+                && rects_touch_or_overlap_i64(sh.rect, frontier)
         });
         stopping_terminal = stop_via
             .map(|v| format!("via `{}`", v.owner))
