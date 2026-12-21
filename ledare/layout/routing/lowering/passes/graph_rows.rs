@@ -2208,8 +2208,18 @@ pub fn correspondences<S: Solver + Clone>(
                     Relating::Alike
                 };
                 for (pa, pb) in &site_pairs {
-                    if !(pin_sites.contains_key(pa.as_str()) || pin_sites.contains_key(pb.as_str()))
-                    {
+                    // Only nonrectangular checked sites tie the correspondence's
+                    // axis/centre to their exact site regions; rectangular sites
+                    // have no arms or cavities that fix a free symmetry axis, so
+                    // routed attachment points stay free to choose an on-grid
+                    // centre even when the rectangular pin midpoint is half-grid.
+                    let has_nonrect = pin_sites
+                        .get(pa.as_str())
+                        .is_some_and(|s| s.region.single_rect().is_none())
+                        || pin_sites
+                            .get(pb.as_str())
+                            .is_some_and(|s| s.region.single_rect().is_none());
+                    if !has_nonrect {
                         continue;
                     }
                     let (Some(ta), Some(tb)) =

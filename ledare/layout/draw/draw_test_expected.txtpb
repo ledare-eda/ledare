@@ -13701,7 +13701,7 @@ cases {
     refusal: "drawn_4904cf8cd96f:\n  exclude_fill(\"held\", why=\'Keep the fill out of the held transistor\'): held states no area of its own, which the statement would merge with the others\'\n\nRows:\nNative rows (top to bottom):\ninstances(\'held\', name=\'y\'): active y = 0 to 2.815 um\nminimum gaps (nm): ()"
     terminal: "refuse"
   }
-  requests: "fcf9b440228e9af8e518682c8313e401d13e36a11a98a9cce2b6a0beac58c585"
+  requests: "066a6a324101b0ab64c76eade70a9ead475d253326897ca7df083adfd1f0c841"
 }
 cases {
   name: "__main__.LoweringTest.test_a_fill_exclusion_names_a_subcell_alike#1"
@@ -13743,7 +13743,7 @@ cases {
     refusal: "drawn_4904cf8cd96f:\n  exclude_fill(\"held\", why=\'Keep the fill out of the held transistor\'): held states no area of its own, which the statement would merge with the others\'\n\nRows:\nNative rows (top to bottom):\ninstances(\'held\', name=\'y\'): active y = 0 to 2.815 um\nminimum gaps (nm): ()"
     terminal: "refuse"
   }
-  requests: "fcf9b440228e9af8e518682c8313e401d13e36a11a98a9cce2b6a0beac58c585"
+  requests: "066a6a324101b0ab64c76eade70a9ead475d253326897ca7df083adfd1f0c841"
 }
 cases {
   name: "__main__.LoweringTest.test_a_fill_exclusion_names_a_subcell_alike#2"
@@ -13752,7 +13752,7 @@ cases {
   stderr {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram\'s own layout, apart from its subcells (step draw): nothing that reads the layout can be built until it can.\ndrawn_4904cf8cd96f:\n  exclude_fill(\"held\", why=\'Keep the fill out of the held transistor\'): held states no area of its own, which the statement would merge with the others\'\n\nRows:\nNative rows (top to bottom):\ninstances(\'held\', name=\'y\'): active y = 0 to 2.815 um\nminimum gaps (nm): ()\n"
   }
-  requests: "fcf9b440228e9af8e518682c8313e401d13e36a11a98a9cce2b6a0beac58c585"
+  requests: "066a6a324101b0ab64c76eade70a9ead475d253326897ca7df083adfd1f0c841"
   written { flag: "--gds" left: NOTHING }
   written { flag: "--cells" left: NOTHING }
   written { flag: "--drawing" left: NOTHING }
@@ -14096,7 +14096,7 @@ cases {
     }
     lowerings: 1
   }
-  requests: "9ac13f549f881fadfde464644bd9afd5a28fcf832b265c01fd940b79024cd673"
+  requests: "1ee06e850afc0e1efd76612af4b942836f860c163533d442defc34f3e6f69702"
 }
 cases {
   name: "__main__.LoweringTest.test_a_scripts_build_lines_are_drawn_alike_level_by_level#3"
@@ -14153,13 +14153,13 @@ cases {
     checked { name: "areas" }
     terminal: "freeze"
   }
-  requests: "9ac13f549f881fadfde464644bd9afd5a28fcf832b265c01fd940b79024cd673"
+  requests: "1ee06e850afc0e1efd76612af4b942836f860c163533d442defc34f3e6f69702"
 }
 cases {
   name: "__main__.LoweringTest.test_a_scripts_build_lines_are_drawn_alike_level_by_level#4"
   stdout {}
   stderr {}
-  requests: "9ac13f549f881fadfde464644bd9afd5a28fcf832b265c01fd940b79024cd673"
+  requests: "1ee06e850afc0e1efd76612af4b942836f860c163533d442defc34f3e6f69702"
   written {
     flag: "--gds"
     left: FILE
@@ -14274,7 +14274,7 @@ cases {
     }
     lowerings: 1
   }
-  requests: "518ac2fa7778f2f8f2ea5dfd16a6b18769992906631ee1fb442ee45fb6afd5d7"
+  requests: "102218cf435779b3a35b34f54e1cf72b132cc37327929160f1cbf3c4e0e96c83"
 }
 cases {
   name: "__main__.LoweringTest.test_a_scripts_build_lines_are_drawn_alike_level_by_level#8"
@@ -14326,13 +14326,13 @@ cases {
     checked { name: "areas" }
     terminal: "freeze"
   }
-  requests: "518ac2fa7778f2f8f2ea5dfd16a6b18769992906631ee1fb442ee45fb6afd5d7"
+  requests: "102218cf435779b3a35b34f54e1cf72b132cc37327929160f1cbf3c4e0e96c83"
 }
 cases {
   name: "__main__.LoweringTest.test_a_scripts_build_lines_are_drawn_alike_level_by_level#9"
   stdout {}
   stderr {}
-  requests: "518ac2fa7778f2f8f2ea5dfd16a6b18769992906631ee1fb442ee45fb6afd5d7"
+  requests: "102218cf435779b3a35b34f54e1cf72b132cc37327929160f1cbf3c4e0e96c83"
   written { flag: "--gds" left: NOTHING }
   written {
     flag: "--cells"
@@ -14711,7 +14711,7 @@ cases {
   name: "__main__.LoweringTest.test_a_subcells_own_drawing_writes_its_files_alike#0"
   stdout {}
   stderr {}
-  requests: "53bc40f8676f88db32234e91247189b24477ac8461c9a10e05807b4c56195103"
+  requests: "e58f8ed24fa6c8c7f49ea26b3886108bd857245f5e182783a1a45a8e562d21f3"
   written { flag: "--gds" left: NOTHING }
   written {
     flag: "--cells"
@@ -14809,7 +14809,7 @@ cases {
     checked { name: "areas" }
     terminal: "flatten"
   }
-  requests: "d7b47cf6a1c5934b239b621983340047dc9461af98f52d7f8c20ba5e5fd64990"
+  requests: "d6cc51e258c250a28a14bdd947dca00f72923ffbfc0e3cec59da30e3e696c6e6"
 }
 cases {
   name: "__main__.LoweringTest.test_a_subcells_records_past_64_bits_are_refused_alike#1"
@@ -14821,7 +14821,7 @@ cases {
   failed_class: "OverflowError"
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
-  requests: "d7b47cf6a1c5934b239b621983340047dc9461af98f52d7f8c20ba5e5fd64990"
+  requests: "d6cc51e258c250a28a14bdd947dca00f72923ffbfc0e3cec59da30e3e696c6e6"
   written { flag: "--gds" left: NOTHING }
   written { flag: "--cells" left: NOTHING }
   written { flag: "--drawing" left: NOTHING }
@@ -14887,7 +14887,7 @@ cases {
     checked { name: "areas" }
     terminal: "flatten"
   }
-  requests: "d7b47cf6a1c5934b239b621983340047dc9461af98f52d7f8c20ba5e5fd64990"
+  requests: "d6cc51e258c250a28a14bdd947dca00f72923ffbfc0e3cec59da30e3e696c6e6"
 }
 cases {
   name: "__main__.LoweringTest.test_a_subcells_records_past_64_bits_are_refused_alike#3"
@@ -14899,7 +14899,7 @@ cases {
   failed_class: "OverflowError"
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
-  requests: "d7b47cf6a1c5934b239b621983340047dc9461af98f52d7f8c20ba5e5fd64990"
+  requests: "d6cc51e258c250a28a14bdd947dca00f72923ffbfc0e3cec59da30e3e696c6e6"
   written { flag: "--gds" left: NOTHING }
   written { flag: "--cells" left: NOTHING }
   written { flag: "--drawing" left: NOTHING }
@@ -14965,7 +14965,7 @@ cases {
     checked { name: "areas" }
     terminal: "flatten"
   }
-  requests: "d7b47cf6a1c5934b239b621983340047dc9461af98f52d7f8c20ba5e5fd64990"
+  requests: "d6cc51e258c250a28a14bdd947dca00f72923ffbfc0e3cec59da30e3e696c6e6"
 }
 cases {
   name: "__main__.LoweringTest.test_a_subcells_records_past_64_bits_are_refused_alike#5"
@@ -14977,7 +14977,7 @@ cases {
   failed_class: "OverflowError"
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
-  requests: "d7b47cf6a1c5934b239b621983340047dc9461af98f52d7f8c20ba5e5fd64990"
+  requests: "d6cc51e258c250a28a14bdd947dca00f72923ffbfc0e3cec59da30e3e696c6e6"
   written { flag: "--gds" left: NOTHING }
   written { flag: "--cells" left: NOTHING }
   written { flag: "--drawing" left: NOTHING }
@@ -15043,7 +15043,7 @@ cases {
     checked { name: "areas" }
     terminal: "flatten"
   }
-  requests: "d7b47cf6a1c5934b239b621983340047dc9461af98f52d7f8c20ba5e5fd64990"
+  requests: "d6cc51e258c250a28a14bdd947dca00f72923ffbfc0e3cec59da30e3e696c6e6"
 }
 cases {
   name: "__main__.LoweringTest.test_a_subcells_records_past_64_bits_are_refused_alike#7"
@@ -15055,7 +15055,7 @@ cases {
   failed_class: "OverflowError"
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
-  requests: "d7b47cf6a1c5934b239b621983340047dc9461af98f52d7f8c20ba5e5fd64990"
+  requests: "d6cc51e258c250a28a14bdd947dca00f72923ffbfc0e3cec59da30e3e696c6e6"
   written { flag: "--gds" left: NOTHING }
   written { flag: "--cells" left: NOTHING }
   written { flag: "--drawing" left: NOTHING }
@@ -15121,7 +15121,7 @@ cases {
     checked { name: "areas" }
     terminal: "flatten"
   }
-  requests: "d7b47cf6a1c5934b239b621983340047dc9461af98f52d7f8c20ba5e5fd64990"
+  requests: "d6cc51e258c250a28a14bdd947dca00f72923ffbfc0e3cec59da30e3e696c6e6"
 }
 cases {
   name: "__main__.LoweringTest.test_a_subcells_records_past_64_bits_are_refused_alike#9"
@@ -15133,7 +15133,7 @@ cases {
   failed_class: "OverflowError"
   failed_input: "drawn_4904cf8cd96f"
   said: "a coordinate past the 64 bits that a Rect or a Transform holds"
-  requests: "d7b47cf6a1c5934b239b621983340047dc9461af98f52d7f8c20ba5e5fd64990"
+  requests: "d6cc51e258c250a28a14bdd947dca00f72923ffbfc0e3cec59da30e3e696c6e6"
   written { flag: "--gds" left: NOTHING }
   written { flag: "--cells" left: NOTHING }
   written { flag: "--drawing" left: NOTHING }
@@ -15220,7 +15220,7 @@ cases {
     checked { name: "areas" }
     terminal: "flatten"
   }
-  requests: "d7b47cf6a1c5934b239b621983340047dc9461af98f52d7f8c20ba5e5fd64990"
+  requests: "d6cc51e258c250a28a14bdd947dca00f72923ffbfc0e3cec59da30e3e696c6e6"
 }
 cases {
   name: "__main__.LoweringTest.test_a_subcells_records_past_64_bits_are_refused_alike#13"
@@ -15229,7 +15229,7 @@ cases {
   stderr {
     whole: "The layout of //ledare/tests/stick_block_test:drawn on gf180mcuD can\'t be drawn from its stick diagram\'s own layout, apart from its subcells (step draw): nothing that reads the layout can be built until it can.\nValue out of range: 2147483648\n"
   }
-  requests: "d7b47cf6a1c5934b239b621983340047dc9461af98f52d7f8c20ba5e5fd64990"
+  requests: "d6cc51e258c250a28a14bdd947dca00f72923ffbfc0e3cec59da30e3e696c6e6"
   written { flag: "--gds" left: NOTHING }
   written { flag: "--cells" left: NOTHING }
   written { flag: "--drawing" left: NOTHING }
@@ -16005,7 +16005,7 @@ cases {
     checked { name: "areas" }
     terminal: "freeze"
   }
-  requests: "fcf9b440228e9af8e518682c8313e401d13e36a11a98a9cce2b6a0beac58c585"
+  requests: "066a6a324101b0ab64c76eade70a9ead475d253326897ca7df083adfd1f0c841"
 }
 cases {
   name: "__main__.LoweringTest.test_subcells_are_flattened_alike#1"
@@ -16058,7 +16058,7 @@ cases {
     checked { name: "areas" }
     terminal: "freeze"
   }
-  requests: "fcf9b440228e9af8e518682c8313e401d13e36a11a98a9cce2b6a0beac58c585"
+  requests: "066a6a324101b0ab64c76eade70a9ead475d253326897ca7df083adfd1f0c841"
 }
 cases {
   name: "__main__.LoweringTest.test_subcells_are_flattened_alike#2"
@@ -16113,7 +16113,7 @@ cases {
     checked { name: "areas" }
     terminal: "flatten"
   }
-  requests: "fcf9b440228e9af8e518682c8313e401d13e36a11a98a9cce2b6a0beac58c585"
+  requests: "066a6a324101b0ab64c76eade70a9ead475d253326897ca7df083adfd1f0c841"
 }
 cases {
   name: "__main__.LoweringTest.test_the_drawn_is_written_again_as_python_writes_it#0"

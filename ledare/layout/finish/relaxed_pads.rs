@@ -62,18 +62,22 @@ const CORNER_NECK: &str = "same-net corner neck";
 const SPACING: &str = "metal or cut spacing, or abutment";
 
 /// Whether `shape` (a candidate pad or notch fill) at `cut` exits the exact
-/// rectilinear region of the checked child access site(s) that `cut` lands on.
+/// rectilinear region of any nonrectangular checked child access site that
+/// `cut` lands on.
 ///
-/// Only sites matching `(shape.layer, shape.net)` whose exact region contains
-/// `cut.rect` constrain `shape`. If at least one such site exists, `shape` is
-/// allowed only when some matching site's exact region contains `shape.rect`.
+/// Rectangular sites retain standard G13 relaxed enclosures (required
+/// pre-finishing pad containment is enforced during lowering and external
+/// wiring). Nonrectangular sites matching `(shape.layer, shape.net)` whose
+/// exact region contains `cut.rect` constrain `shape` so finishing metal never
+/// spills outside the exact region or into a notch/cavity.
 pub fn checked_site_blocks(room: &Room, cut: &Kept, shape: &Kept) -> bool {
     if room.checked_sites.is_empty() {
         return false;
     }
     let mut landed = false;
     for site in &room.checked_sites {
-        if site.layer == shape.layer
+        if site.region.single_rect().is_none()
+            && site.layer == shape.layer
             && site.net == shape.net
             && site.region.contains_rect(&cut.rect)
         {

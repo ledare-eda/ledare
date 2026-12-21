@@ -1616,9 +1616,16 @@ impl Finishing<'_, '_> {
                     else {
                         continue;
                     };
+                    // Only nonrectangular checked child sites constrain G13
+                    // finishing additions (preventing relaxed pads, notch
+                    // fills, or widening strips from spilling into site
+                    // notches/cavities). Rectangular checked sites already
+                    // enforce required via-pad containment before finishing
+                    // and retain standard G13 widening and relaxed enclosures.
                     if let Ok(region) =
                         physical_interface::Region::from_proto_normalized(proto_region)
                         && !region.is_empty()
+                        && region.single_rect().is_none()
                     {
                         checked_sites.push(relaxed_room::CheckedSite {
                             layer: shape.layer.clone(),

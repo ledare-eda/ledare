@@ -1692,7 +1692,8 @@ fn blocker_in(
         let mut inside_site = false;
         let mut kept_in_site = false;
         for site in &room.checked_sites {
-            if site.layer == line.layer
+            if site.region.single_rect().is_none()
+                && site.layer == line.layer
                 && site.net == line.net
                 && site.region.contains_rect(&line.rect)
             {
