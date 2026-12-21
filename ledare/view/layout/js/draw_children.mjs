@@ -31,6 +31,7 @@ import {
   isAttachmentCutVisible,
   isLayerVisible,
   isValidRectOrSeam,
+  layerStackRank,
   resolveSiteLayerStyle,
   traceInterfaceLoops,
 } from "./interface_geom.mjs";
@@ -421,12 +422,187 @@ function childLabelEnds(view, focus) {
   return next;
 }
 
-// Foreground pass: draws exact transformed child site polygons (Proportional)
-// or solved logical boxes (Logical), actual parent attachments (pads & cuts)
-// vs unoccupied metal, mating/continuable end marks, continued-route highlights,
-// deconflicted site labels, and physical-scale detail indicators. Between the
-// two, a site's polygon, pads and cuts ride the site's own box from the one
-// to the other, and the marks that one end alone draws fade into the other's.
+// The metal of one placed child's site: its exact transformed polygon
+// (Proportional), its solved box (Logical), or the polygon carried by the
+// site's box between the two, and the site's hit target. `dim` draws it as a
+// focus on something else leaves it.
+function drawSiteMetal(view, entry, dim) {
+  const { site, style, siteHi } = entry;
+  const ctx = view.context;
+  const t = view.modeT;
+  const r = view.ratio;
+  const atL = atLogicalEnd(view);
+  const atP = atPhysicalEnd(view);
+  const mid = !atL && !atP;
+  const w = atL ? 0 : atP ? 1 : visualFromModeT(view, t);
+  const isViol = site.status === "violated";
+  const pLoops = site._pLoops || [];
+  const morph = mid ? siteMorph(site, t) : null;
+  const exact = atP && pLoops.length > 0;
+  const morphed = morph !== null && pLoops.length > 0;
+  const strokeCol = siteHi
+    ? FOCUS_GOLD
+    : isViol
+      ? VIOLATED_STROKE
+      : style.frame;
+  const markAlpha = dim ? 0.35 : 1;
+
+  ctx.save();
+  ctx.globalAlpha = dim ? 0.32 : 1;
+
+  if (exact || morphed) {
+    // Exact seam-free transformed union polygon preserving holes/notches:
+    // as it lies in Proportional, or carried by the site's box on the
+    // way there.
+    traceInterfaceLoops(view, ctx, exact ? pLoops : morph.loops(pLoops));
+    const fillP = site.unoccupiedMetalPresent ? (dim ? 0.25 : 0.45) : 0;
+    const fillAlpha = exact ? fillP : lerp(dim ? 0.22 : 0.38, fillP, w);
+    if (fillAlpha > 0) {
+      ctx.fillStyle = style.fill;
+      ctx.globalAlpha = fillAlpha;
+      ctx.fill("evenodd");
+    }
+    if (!exact || site.unoccupiedMetalPresent) {
+      ctx.globalAlpha = markAlpha;
+    }
+    const widthP = siteHi ? 2.2 : isViol ? 1.8 : 1.3;
+    const widthL = siteHi ? 2.1 : isViol ? 1.7 : 1.2;
+    ctx.strokeStyle = strokeCol;
+    ctx.lineWidth = (exact ? widthP : lerp(widthL, widthP, w)) * r;
+    ctx.setLineDash(site.optionalSite ? [4 * r, 3 * r] : []);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    if (site.selectionKey && exact) {
+      view.hitTargets.push({
+        kind: "selection",
+        sel: site.selectionKey,
+        id: selectionKeyId(site.selectionKey),
+        hitType: "site-loops",
+        loops: pLoops,
+        hitRects: site.pHitRects || [],
+        priority: 7,
+        area: siteArea(site),
+        rank: style.index,
+      });
+    } else if (site.selectionKey) {
+      const [hx0, hy1] = worldToDevice(view, morph.box[0], morph.box[1]);
+      const [hx1, hy0] = worldToDevice(view, morph.box[2], morph.box[3]);
+      view.hitTargets.push({
+        kind: "selection",
+        sel: site.selectionKey,
+        id: selectionKeyId(site.selectionKey),
+        x0: hx0 - 2 * r,
+        y0: hy0 - 2 * r,
+        x1: hx1 + 2 * r,
+        y1: hy1 + 2 * r,
+        priority: 7,
+      });
+    }
+  } else {
+    // Logical projection (or mid-morph toward physical bounds).
+    const box =
+      site._pBounds && t > 0
+        ? lerpRect(site.lBox, site._pBounds, t)
+        : site.lBox;
+    const [sx0, sy1] = worldToDevice(view, box[0], box[1]);
+    const [sx1, sy0] = worldToDevice(view, box[2], box[3]);
+    const rw = Math.max(5 * r, sx1 - sx0);
+    const rh = Math.max(5 * r, sy1 - sy0);
+    const bx = (sx0 + sx1 - rw) * 0.5;
+    const by = (sy0 + sy1 - rh) * 0.5;
+    ctx.fillStyle = style.fill;
+    ctx.globalAlpha = dim ? 0.22 : 0.38;
+    ctx.fillRect(bx, by, rw, rh);
+    ctx.globalAlpha = markAlpha;
+    ctx.strokeStyle = strokeCol;
+    ctx.lineWidth = (siteHi ? 2.1 : isViol ? 1.7 : 1.2) * r;
+    ctx.setLineDash(site.optionalSite ? [3.5 * r, 2.5 * r] : []);
+    ctx.strokeRect(bx, by, rw, rh);
+    ctx.setLineDash([]);
+
+    if (site.selectionKey) {
+      view.hitTargets.push({
+        kind: "selection",
+        sel: site.selectionKey,
+        id: selectionKeyId(site.selectionKey),
+        x0: bx - 2 * r,
+        y0: by - 2 * r,
+        x1: bx + rw + 2 * r,
+        y1: by + rh + 2 * r,
+        priority: 7,
+      });
+    }
+  }
+
+  ctx.restore();
+}
+
+// The metal of the placed children's sites, for drawing among the block's own
+// shapes in the stack's order: `layer(i)` draws the sites on the view's layer
+// `i`, and `rest()` those on layers that the palette does not hold, above them
+// all. A higher layer's metal then lies over a lower's, whichever of the
+// child and the block it is, and whatever the order of the child's ports. The
+// marks on the sites (attachments, mating ends, labels) are drawn over the
+// whole (`drawChildBoundariesForeground`).
+//
+// With a focus that dims the scene, `part` names the sites to draw: `"dimmed"`
+// the ones that the focus leaves, drawn in full under the scene's veil, which
+// dims them with the shapes about them; `"lit"` the ones it lights, drawn
+// over the veil. Without one every site is drawn, as it is.
+export function childSiteMetal(view, focus) {
+  const data = view.data;
+  const resolved =
+    focus && focus.kind !== "layer" ? resolveSelectionFocus(focus, data) : null;
+  const hasFocus = Boolean(focus && focus.kind !== "layer");
+  const isSel = (sel) =>
+    Boolean(resolved && sel && resolved.selIds.has(selectionKeyId(sel)));
+  const entries = [];
+  for (const cb of data.childBoundaries || []) {
+    for (const cp of cb.ports || []) {
+      const portHi = isSel(cp.selectionKey);
+      for (const site of cp.sites || []) {
+        const style = resolveSiteLayerStyle(data, site.layer);
+        if (!style.visible) continue;
+        const siteHi = portHi || isSel(site.selectionKey);
+        entries.push({
+          site,
+          style,
+          siteHi,
+          dimmed: hasFocus && !siteHi,
+          rank: layerStackRank(data, site.layer),
+        });
+      }
+    }
+  }
+  const top = data.layers.length;
+  const drawWhere = (onLayer, part) => {
+    for (const entry of entries) {
+      if (!onLayer(entry.rank)) continue;
+      if (part === "dimmed" ? !entry.dimmed : part === "lit" && entry.dimmed) {
+        continue;
+      }
+      drawSiteMetal(view, entry, entry.dimmed && part !== "dimmed");
+    }
+  };
+  // Layers that the palette does not hold, in their own order.
+  const above = [...new Set(entries.map((entry) => entry.rank))]
+    .filter((rank) => rank >= top)
+    .sort((a, b) => a - b);
+  return {
+    layer: (index, part = "all") => drawWhere((rank) => rank === index, part),
+    rest: (part = "all") => {
+      for (const rank of above) drawWhere((own) => own === rank, part);
+    },
+  };
+}
+
+// Foreground pass: draws, over the sites' metal (`childSiteMetal`) and the
+// block's own shapes, the actual parent attachments (pads & cuts), mating and
+// continuable end marks, continued-route highlights, deconflicted site labels,
+// and physical-scale detail indicators. Between Logical and Proportional a
+// site's pads and cuts ride the site's own box from the one to the other, and
+// the marks that one end alone draws fade into the other's.
 export function drawChildBoundariesForeground(view, focus) {
   view.childLabelBoxes = [];
   view.childAttachmentBoxes = [];
@@ -545,102 +721,14 @@ export function drawChildBoundariesForeground(view, focus) {
         const pLoops = site._pLoops || [];
         const morph = mid ? siteMorph(site, t) : null;
         const exact = atP && pLoops.length > 0;
-        const morphed = morph !== null && pLoops.length > 0;
-        const strokeCol = siteHi
-          ? FOCUS_GOLD
-          : isViol
-            ? VIOLATED_STROKE
-            : style.frame;
-        // What marks at either end's own coordinates are drawn with now.
+        // What marks at either end's own coordinates are drawn with now. The
+        // site's metal is drawn before them, in the stack's order
+        // (`childSiteMetal`).
         const markAlpha = dim ? 0.35 : 1;
 
         ctx.save();
-        ctx.globalAlpha = dim ? 0.32 : 1;
-
-        if (exact || morphed) {
-          // Exact seam-free transformed union polygon preserving holes/notches:
-          // as it lies in Proportional, or carried by the site's box on the
-          // way there.
-          traceInterfaceLoops(view, ctx, exact ? pLoops : morph.loops(pLoops));
-          const fillP = site.unoccupiedMetalPresent ? (dim ? 0.25 : 0.45) : 0;
-          const fillAlpha = exact ? fillP : lerp(dim ? 0.22 : 0.38, fillP, w);
-          if (fillAlpha > 0) {
-            ctx.fillStyle = style.fill;
-            ctx.globalAlpha = fillAlpha;
-            ctx.fill("evenodd");
-          }
-          if (!exact || site.unoccupiedMetalPresent) {
-            ctx.globalAlpha = markAlpha;
-          }
-          const widthP = siteHi ? 2.2 : isViol ? 1.8 : 1.3;
-          const widthL = siteHi ? 2.1 : isViol ? 1.7 : 1.2;
-          ctx.strokeStyle = strokeCol;
-          ctx.lineWidth = (exact ? widthP : lerp(widthL, widthP, w)) * r;
-          ctx.setLineDash(site.optionalSite ? [4 * r, 3 * r] : []);
-          ctx.stroke();
-          ctx.setLineDash([]);
-
-          if (site.selectionKey && exact) {
-            view.hitTargets.push({
-              kind: "selection",
-              sel: site.selectionKey,
-              id: selectionKeyId(site.selectionKey),
-              hitType: "site-loops",
-              loops: pLoops,
-              hitRects: site.pHitRects || [],
-              priority: 7,
-              area: siteArea(site),
-              rank: style.index,
-            });
-          } else if (site.selectionKey) {
-            const [hx0, hy1] = worldToDevice(view, morph.box[0], morph.box[1]);
-            const [hx1, hy0] = worldToDevice(view, morph.box[2], morph.box[3]);
-            view.hitTargets.push({
-              kind: "selection",
-              sel: site.selectionKey,
-              id: selectionKeyId(site.selectionKey),
-              x0: hx0 - 2 * r,
-              y0: hy0 - 2 * r,
-              x1: hx1 + 2 * r,
-              y1: hy1 + 2 * r,
-              priority: 7,
-            });
-          }
-        } else {
-          // Logical projection (or mid-morph toward physical bounds).
-          const box =
-            site._pBounds && t > 0
-              ? lerpRect(site.lBox, site._pBounds, t)
-              : site.lBox;
-          const [sx0, sy1] = worldToDevice(view, box[0], box[1]);
-          const [sx1, sy0] = worldToDevice(view, box[2], box[3]);
-          const rw = Math.max(5 * r, sx1 - sx0);
-          const rh = Math.max(5 * r, sy1 - sy0);
-          const bx = (sx0 + sx1 - rw) * 0.5;
-          const by = (sy0 + sy1 - rh) * 0.5;
-          ctx.fillStyle = style.fill;
-          ctx.globalAlpha = dim ? 0.22 : 0.38;
-          ctx.fillRect(bx, by, rw, rh);
-          ctx.globalAlpha = markAlpha;
-          ctx.strokeStyle = strokeCol;
-          ctx.lineWidth = (siteHi ? 2.1 : isViol ? 1.7 : 1.2) * r;
-          ctx.setLineDash(site.optionalSite ? [3.5 * r, 2.5 * r] : []);
-          ctx.strokeRect(bx, by, rw, rh);
-          ctx.setLineDash([]);
-
-          if (site.selectionKey) {
-            view.hitTargets.push({
-              kind: "selection",
-              sel: site.selectionKey,
-              id: selectionKeyId(site.selectionKey),
-              x0: bx - 2 * r,
-              y0: by - 2 * r,
-              x1: bx + rw + 2 * r,
-              y1: by + rh + 2 * r,
-              priority: 7,
-            });
-          }
-        }
+        ctx.globalAlpha =
+          exact && !site.unoccupiedMetalPresent ? (dim ? 0.32 : 1) : markAlpha;
 
         // Actual parent attachments (distinct from unoccupied metal!): pads
         // and cuts as Proportional draws them, a square at the attachment's

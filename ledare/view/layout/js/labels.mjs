@@ -173,6 +173,65 @@ export function repelLabels(items, canvasW, canvasH, ratio, obstacles = []) {
   return placed;
 }
 
+// Places the labels of lines so that none lies on another. A label is a box
+// about (`x`, `y`) that may be moved along one axis alone (`axis`: `"y"` for
+// the label at the end of a horizontal line, `"x"` for a vertical line's), so
+// that it stays beside the line it names. The labels are placed in their
+// order, which the focus does not change: each keeps its place where that is
+// free, and otherwise takes the nearest place along its axis that clears the
+// labels before it, the later side of two equally near. Every label lies
+// inside the canvas. Returns each label's centre, and whether it was moved.
+export function placeLineLabels(items, canvasW, canvasH, ratio) {
+  const edge = 2 * ratio;
+  const gap = 4 * ratio;
+  const placed = [];
+  const hits = (x, y, w, h, p) =>
+    Math.abs(x - p.x) < (w + p.w) * 0.5 + gap - 1e-6 &&
+    Math.abs(y - p.y) < (h + p.h) * 0.5 + gap - 1e-6;
+  for (const item of items) {
+    const { w, h } = item;
+    const along = item.axis === "x";
+    const clampX = (v) =>
+      Math.max(edge + w * 0.5, Math.min(canvasW - edge - w * 0.5, v));
+    const clampY = (v) =>
+      Math.max(edge + h * 0.5, Math.min(canvasH - edge - h * 0.5, v));
+    const x0 = clampX(item.x);
+    const y0 = clampY(item.y);
+    const free = (x, y) => !placed.some((p) => hits(x, y, w, h, p));
+    let x = x0;
+    let y = y0;
+    if (!free(x0, y0)) {
+      // The places just beyond each label that stands in this one's way.
+      const base = along ? x0 : y0;
+      const places = [];
+      for (const p of placed) {
+        const reach = along ? (w + p.w) * 0.5 + gap : (h + p.h) * 0.5 + gap;
+        const at = along ? p.x : p.y;
+        for (const raw of [at + reach, at - reach]) {
+          const v = along ? clampX(raw) : clampY(raw);
+          places.push({ v, d: Math.abs(v - base), later: v > base });
+        }
+      }
+      places.sort((a, b) => a.d - b.d || Number(b.later) - Number(a.later));
+      for (const { v } of places) {
+        const cx = along ? v : x0;
+        const cy = along ? y0 : v;
+        if (free(cx, cy)) {
+          x = cx;
+          y = cy;
+          break;
+        }
+      }
+    }
+    placed.push({ x, y, w, h });
+  }
+  return placed.map((p, i) => ({
+    x: p.x,
+    y: p.y,
+    moved: Math.abs(p.x - items[i].x) > 0.5 || Math.abs(p.y - items[i].y) > 0.5,
+  }));
+}
+
 // The colour that marks what is focused, the same in every mode: gold for a
 // net, a device or a statement, and white for a routing item (a track, a
 // column, a row, a via), whose order-only limits are amber (`#fde68a`), a

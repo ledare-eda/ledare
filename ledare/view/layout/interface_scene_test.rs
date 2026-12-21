@@ -2715,9 +2715,9 @@ fn json_serialization_roundtrip_and_mask_only_unchanged() {
         "ChildBoundaryScene list must round-trip losslessly through json::json"
     );
 
-    // Summary lists Interface before Logical, Proportional, Mask.
+    // Summary lists the modes in the mode bar's order, Interface last.
     let summary_text = layout_view::summary::render(&scene, false);
-    assert!(summary_text.contains("Modes: Interface, Logical, Proportional"));
+    assert!(summary_text.contains("Modes: Logical, Proportional, Interface\n"));
     assert!(summary_text.contains("Physical Interface:"));
     assert!(summary_text.contains("Child Interface Boundaries:"));
 
@@ -2893,11 +2893,13 @@ fn full_render_all_with_interface_bindings_report_and_child_interfaces() {
     assert_eq!(rendered.scene.child_boundaries[0].instance, "X_leaf");
     assert!(rendered.html.contains(r#""hasInterface":true"#));
     assert!(rendered.html.contains(r#""childBoundaries":["#));
-    assert!(
-        rendered
-            .summary
-            .contains("Modes: Interface, Logical, Proportional")
-    );
+    let modes_line = rendered
+        .summary
+        .lines()
+        .find(|line| line.starts_with("Modes: "))
+        .expect("summary lists the modes");
+    assert!(modes_line.starts_with("Modes: Logical, Proportional"));
+    assert!(modes_line.ends_with("Interface"));
     assert!(rendered.summary.contains("passed=true"));
 
     // Standalone private subcell render_all without expanded/rows/gds.

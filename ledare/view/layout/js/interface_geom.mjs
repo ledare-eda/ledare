@@ -704,6 +704,48 @@ export function anyAttachmentCutVisible(data, att) {
   return isAttachmentCutVisible(data, att, null, 0);
 }
 
+// The usual names of a stack's layers, bottom to top: the order of layers that
+// the view's palette does not hold.
+const FALLBACK_STACK_ORDER = [
+  "diff",
+  "tap",
+  "poly",
+  "li",
+  "m1",
+  "m2",
+  "m3",
+  "m4",
+  "m5",
+  "m6",
+  "capm",
+];
+
+// A layer's place in the metal stack, bottom to top, by which metal is drawn
+// so that a higher layer's lies over a lower's whatever the order in which
+// its ports are declared. It is the layer's index in the view's layers, which
+// are in the stack's order; a layer that the palette does not hold stands
+// above them all, in the order of the usual names, an unknown name last.
+export function layerStackRank(data, layerName) {
+  const indices = layerIndicesForName(data, layerName);
+  if (indices.length > 0) return indices[0];
+  const base = (data?.layers || []).length;
+  const at = FALLBACK_STACK_ORDER.indexOf(String(layerName || ""));
+  return base + (at >= 0 ? at : FALLBACK_STACK_ORDER.length);
+}
+
+// `items` from the stack's bottom to its top, each on the layer that
+// `layerOf` names, those of one layer in the order given.
+export function inLayerStackOrder(data, items, layerOf) {
+  return items
+    .map((item, at) => ({
+      item,
+      at,
+      rank: layerStackRank(data, layerOf(item)),
+    }))
+    .sort((a, b) => a.rank - b.rank || a.at - b.at)
+    .map((entry) => entry.item);
+}
+
 // Resolves a Ledare layer name to its palette layer object and fallback colors.
 export function resolveSiteLayerStyle(data, layerName) {
   const layers = data?.layers || [];

@@ -6,8 +6,8 @@
 // shared-source highlights, exact seam-free nonrectangular site unions with
 // cavity-excluding hit testing, required vs optional access, offered mating
 // (`reaches`) and outward-arrow `continuable` ends vs incidental edge metal,
-// actual attachments, per-side coverage badges, private subcell cut indicator,
-// and declaration-only failed-drawing state.
+// a private subcell cut's attachments, per-side coverage badges, private
+// subcell cut indicator, and declaration-only failed-drawing state.
 
 import * as G from "../gds/gds_render.mjs";
 import { BG, MONO } from "./constants.mjs";
@@ -15,6 +15,7 @@ import { worldToDevice } from "./camera.mjs";
 import {
   drawAttachmentRectOrSeam,
   edgeTouchIntervals,
+  inLayerStackOrder,
   isAttachmentCutVisible,
   isLayerVisible,
   isValidRectOrSeam,
@@ -23,13 +24,19 @@ import {
   traceInterfaceLoops,
 } from "./interface_geom.mjs";
 import {
+  interfaceDrawsAttachments,
   interfaceVerdictBadge,
   resolveInterfaceVerdict,
   resolveSelectionFocus,
   selectionKeyId,
   statusMeta,
 } from "./interface_model.mjs";
-import { FOCUS_GOLD, activeFocus, repelLabels } from "./labels.mjs";
+import {
+  FOCUS_GOLD,
+  activeFocus,
+  placeLineLabels,
+  repelLabels,
+} from "./labels.mjs";
 import { drawSetMarkers, stipplePatternFrom } from "./draw_mask.mjs";
 
 const OUTLINE_FILL = "#0d1624";
@@ -100,6 +107,15 @@ function siteArea(site, loops) {
   return b ? Math.abs((b[2] - b[0]) * (b[3] - b[1])) : Infinity;
 }
 
+// A pill's width and height for `text`, as `drawPill` draws it.
+function pillSize(ctx, text, r) {
+  ctx.save();
+  ctx.font = `600 ${8.5 * r}px ${MONO}`;
+  const w = ctx.measureText(text).width + 8 * r;
+  ctx.restore();
+  return { w, h: 13.5 * r };
+}
+
 function drawPill(
   ctx,
   cx,
@@ -111,11 +127,9 @@ function drawPill(
   bg = "#0b1220",
   align = "center",
 ) {
+  const { w, h } = pillSize(ctx, text, r);
   ctx.save();
   ctx.font = `600 ${8.5 * r}px ${MONO}`;
-  const tw = ctx.measureText(text).width;
-  const w = tw + 8 * r;
-  const h = 13.5 * r;
   const x = align === "left" ? cx : align === "right" ? cx - w : cx - w * 0.5;
   const y = cy - h * 0.5;
   ctx.fillStyle = bg;
@@ -614,6 +628,7 @@ export function drawInterface(view) {
 
   // 3. Exact-region nonrectangular sites (background & highlighted passes).
   const attachmentObstacles = [];
+  const drawsAttachments = interfaceDrawsAttachments(iface);
 
   const drawSiteRecord = (rec, lifted) => {
     const { site, style, selHi, secHi } = rec;
@@ -686,8 +701,8 @@ export function drawInterface(view) {
     }
 
     // Actual attachment markers (pads, direct mating seams, and cuts) distinct
-    // from unoccupied metal.
-    for (const att of site.attachments || []) {
+    // from unoccupied metal, where the scene is a placed cut's.
+    for (const att of drawsAttachments ? site.attachments || [] : []) {
       const attLayerVis = isLayerVisible(data, att.layer || site.layer);
       if (attLayerVis) {
         const pads =
@@ -773,16 +788,27 @@ export function drawInterface(view) {
     }
   };
 
-  for (const rec of siteRecords) {
+  // The sites are drawn from the stack's bottom to its top, so that a higher
+  // layer's metal lies over a lower's whatever the order of their ports.
+  const stacked = inLayerStackOrder(data, siteRecords, (rec) => rec.site.layer);
+  for (const rec of stacked) {
     if (!hasFocus || !rec.active) drawSiteRecord(rec, !hasFocus);
   }
   if (hasFocus) {
-    for (const rec of siteRecords) {
+    for (const rec of stacked) {
       if (rec.active) drawSiteRecord(rec, true);
     }
   }
 
   // 4. Named landmarks, `line_at` ticks, and DrawingBindings shared-source links.
+  //    Each landmark's badge stands at its line's end, with a diamond prefix
+  //    (`◇`) so a landmark named `signal` never looks identical to a port
+  //    named `signal`. The badges of landmarks whose lines end at one place
+  //    (two names for one line) are set apart across their lines, a
+  //    horizontal line's up or down and a vertical line's left or right, each
+  //    led to from its line's end. The lines are drawn first and the badges
+  //    over them, so that no line crosses another landmark's name.
+  const landmarkMarks = [];
   for (const lm of iface.landmarks || []) {
     if (!lm.line) continue;
     const [lx0, ly0] = worldToDevice(view, lm.line[0], lm.line[1]);
@@ -792,11 +818,34 @@ export function drawInterface(view) {
     const len = Math.hypot(dx, dy) || 1;
     const ux = (dx / len) * 10 * r;
     const uy = (dy / len) * 10 * r;
-    const ex0 = lx0 - ux;
-    const ey0 = ly0 - uy;
-    const ex1 = lx1 + ux;
-    const ey1 = ly1 + uy;
-
+    const horizontal = Math.abs(dx) >= Math.abs(dy);
+    const text = `◇ ${lm.name}`;
+    landmarkMarks.push({
+      lm,
+      lx0,
+      ly0,
+      lx1,
+      ly1,
+      ex0: lx0 - ux,
+      ey0: ly0 - uy,
+      ex1: lx1 + ux,
+      ey1: ly1 + uy,
+      text,
+      label: {
+        x: lx1 + ux + (horizontal ? 18 * r : 0),
+        y: ly1 + uy + (horizontal ? 0 : -8 * r),
+        axis: horizontal ? "y" : "x",
+        ...pillSize(ctx, text, r),
+      },
+    });
+  }
+  const landmarkPlaces = placeLineLabels(
+    landmarkMarks.map((mark) => mark.label),
+    canvas.width,
+    canvas.height,
+    r,
+  );
+  const landmarkState = (lm) => {
     const lmHi = isSelected(lm.selectionKey);
     const lmSec = isSecondary(lm.selectionKey);
     const tick = lm.publishedPosition || null;
@@ -811,7 +860,12 @@ export function drawInterface(view) {
           : lmSec
             ? SHARED_SOURCE_STROKE
             : LANDMARK_STROKE;
-
+    return { tick, tickHi, active, failed, strokeCol };
+  };
+  landmarkMarks.forEach((mark, mi) => {
+    const { ex0, ey0, ex1, ey1, label } = mark;
+    const { active, strokeCol } = landmarkState(mark.lm);
+    const place = landmarkPlaces[mi];
     ctx.save();
     ctx.globalAlpha = hasFocus && !active ? 0.35 : 1;
     ctx.strokeStyle = strokeCol;
@@ -822,14 +876,38 @@ export function drawInterface(view) {
     ctx.lineTo(ex1, ey1);
     ctx.stroke();
     ctx.setLineDash([]);
+    if (place.moved) {
+      // The leader: from the line's end to the badge's nearest edge.
+      const nx = Math.max(
+        place.x - label.w * 0.5,
+        Math.min(place.x + label.w * 0.5, ex1),
+      );
+      const ny = Math.max(
+        place.y - label.h * 0.5,
+        Math.min(place.y + label.h * 0.5, ey1),
+      );
+      if (Math.hypot(nx - ex1, ny - ey1) > 0.5) {
+        ctx.lineWidth = (active ? 1.8 : 1.3) * r;
+        ctx.beginPath();
+        ctx.moveTo(ex1, ey1);
+        ctx.lineTo(nx, ny);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  });
+  landmarkMarks.forEach((mark, mi) => {
+    const { lm, lx0, ly0, lx1, ly1, ex0, ey0, ex1, ey1 } = mark;
+    const { tick, tickHi, active, failed, strokeCol } = landmarkState(lm);
+    const place = landmarkPlaces[mi];
 
-    // Landmark badge with diamond prefix (`◇`) so a landmark named `signal`
-    // never looks identical to a port named `signal`.
+    ctx.save();
+    ctx.globalAlpha = hasFocus && !active ? 0.35 : 1;
     const pillBox = drawPill(
       ctx,
-      ex1 + (Math.abs(dx) >= Math.abs(dy) ? 18 * r : 0),
-      ey1 + (Math.abs(dy) > Math.abs(dx) ? -8 * r : 0),
-      `◇ ${lm.name}`,
+      place.x,
+      place.y,
+      mark.text,
       strokeCol,
       strokeCol,
       r,
@@ -950,7 +1028,7 @@ export function drawInterface(view) {
       }
     }
     ctx.restore();
-  }
+  });
 
   // 5. Per-side coverage indicators for the active port (when focused).
   if (

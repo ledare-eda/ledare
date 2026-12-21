@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // Entry point for Ledare's unified interactive layout viewer
-// (Interface / Logical / Proportional / Mask), bundled by esbuild into one
+// (Logical / Proportional / Mask / Interface), bundled by esbuild into one
 // inline zero-global browser IIFE.
 //
 // Canvas 2D rendering, zoom/pan/fit, readout, and mode switching run in plain

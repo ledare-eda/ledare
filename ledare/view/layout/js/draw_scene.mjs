@@ -41,6 +41,7 @@ import { drawOverlays } from "./draw_overlays.mjs";
 import { drawRails } from "./draw_rails.mjs";
 import { drawInterface, syncDeclarationBanner } from "./draw_interface.mjs";
 import {
+  childSiteMetal,
   drawChildBoundariesBackdrop,
   drawChildBoundariesForeground,
 } from "./draw_children.mjs";
@@ -504,10 +505,18 @@ function drawRoutingScene(view) {
 
   drawChildBoundariesBackdrop(view, hasActiveHighlight ? focus : null);
 
+  // The placed children's site metal is drawn among the block's own shapes,
+  // layer by layer from the stack's bottom: a child's site under the block's
+  // shapes on its layer, and both under every higher layer's. The marks on
+  // the sites, the vias and the rails are drawn over the whole.
+  const childMetal = childSiteMetal(view, hasActiveHighlight ? focus : null);
+
   if (!hasActiveHighlight) {
     for (let i = 0; i < data.layers.length; i++) {
+      childMetal.layer(i);
       drawShapeSet(view, i, () => true, true);
     }
+    childMetal.rest();
     drawChildBoundariesForeground(view, null);
     drawVias(view, null);
     drawRails(view, null);
@@ -537,6 +546,8 @@ function drawRoutingScene(view) {
   }
   const bgSplitNeeded = !useMerged && (unordNets.size > 0 || unordHasNullNet);
   for (let i = 0; i < data.layers.length; i++) {
+    // The sites that the focus leaves, under the veil with these shapes.
+    childMetal.layer(i, "dimmed");
     if (!bgSplitNeeded) {
       drawShapeSet(
         view,
@@ -563,6 +574,7 @@ function drawRoutingScene(view) {
       );
     }
   }
+  childMetal.rest("dimmed");
 
   // 2. Gentle dimming veil (`G.HOVER_DIM = 0.48`).
   context.save();
@@ -584,6 +596,8 @@ function drawRoutingScene(view) {
   // 4. Lifted foreground pass: order-only limits, symmetry mates, and
   //    primary focus at full KLayout brightness.
   for (let i = 0; i < data.layers.length; i++) {
+    // The sites that the focus lights, among the shapes it lights.
+    childMetal.layer(i, "lit");
     drawShapeSet(
       view,
       i,
@@ -594,6 +608,7 @@ function drawRoutingScene(view) {
       useMerged,
     );
   }
+  childMetal.rest("lit");
 
   // Emphasis strokes for order-only limits (amber), symmetry mates
   // (sky blue), and the focus itself in its colour, as Mask strokes them:
@@ -625,7 +640,8 @@ function drawRoutingScene(view) {
     );
   }
 
-  // 5. Placed child boundaries, static vias, header rails, and semantic overlays.
+  // 5. The marks on placed children's sites, static vias, header rails, and
+  //    semantic overlays.
   drawChildBoundariesForeground(view, focus);
   drawVias(view, focus);
   drawRails(view, focus);

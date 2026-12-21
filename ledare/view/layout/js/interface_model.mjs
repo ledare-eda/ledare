@@ -1492,6 +1492,33 @@ export function resolveSelectionFocus(focus, data) {
   return out;
 }
 
+// Whether the Interface scene draws its sites' attachments. A block's own
+// interface is what it offers its parent, and the attachments recorded on its
+// sites are its own wiring onto the children whose sites it forwards: they
+// are drawn on those children, where the wiring is drawn too (Logical,
+// Proportional), and listed in the site's inspector. A private subcell's cut
+// is a placed boundary, and its attachments are its parent's onto it.
+export function interfaceDrawsAttachments(iface) {
+  return Boolean(iface && iface.isPrivateSubcell);
+}
+
+// Whether a port is one that its parent must bridge: a checked block's port
+// with `can_leave_open` false, whose branches inside the block are joined by
+// what the parent connects alone. Nearly every port may be left open, so the
+// lists mark the exception.
+export function portMustBridge(iface, port) {
+  return Boolean(
+    iface &&
+    port &&
+    iface.checked &&
+    !iface.isPrivateSubcell &&
+    port.canLeaveOpen === false,
+  );
+}
+
+const MUST_BRIDGE_TITLE =
+  "can_leave_open is false: this port's branches are not joined inside the block. The parent must bridge them, and cannot leave the port open.";
+
 // Helper to create a uniform sidebar row item.
 function makeRow(fields) {
   return {
@@ -1510,6 +1537,8 @@ function makeRow(fields) {
     tree: false,
     missing: false,
     badge: "",
+    badgeClass: "",
+    badgeTitle: "",
     statusBadge: "",
     statusClass: "",
     mainText: "",
@@ -1571,8 +1600,8 @@ export function buildInterfacePortListItems(view, collapsedGroups) {
     const st = statusMeta(port.status);
     const ni = netIdxByName.get(port.name);
     const net = ni !== undefined ? view.data.nets[ni] : null;
+    const mustBridge = portMustBridge(iface, port);
     const subParts = [];
-    if (port.canLeaveOpen) subParts.push("can_leave_open");
     if (iface.isPrivateSubcell) subParts.push("private cut");
     const siteCount = (port.sites || []).length;
     if (siteCount > 1) subParts.push(`${siteCount} sites`);
@@ -1596,14 +1625,16 @@ export function buildInterfacePortListItems(view, collapsedGroups) {
       nested: depth > 0,
       depth,
       missing: port.status === "violated",
-      badge: port.canLeaveOpen ? "OPEN-OK" : "",
+      badge: mustBridge ? "MUST BRIDGE" : "",
+      badgeClass: mustBridge ? "pill-bridge" : "",
+      badgeTitle: mustBridge ? MUST_BRIDGE_TITLE : "",
       statusBadge: st.badge,
       statusClass: st.cls,
       mainText: port.name,
       subText,
       dotColor: net?.color || "",
       accent: port.status === "violated" ? "acc-warn" : "",
-      title: `${port.name} (${st.label})${subText ? ` — ${subText}` : ""}`,
+      title: `${port.name} (${st.label})${subText ? ` — ${subText}` : ""}${mustBridge ? ` — ${MUST_BRIDGE_TITLE}` : ""}`,
     });
     if (folded) return;
 
@@ -2408,6 +2439,7 @@ export function buildSelectionInspectorModel(view, focus, empty) {
       const tags = inspectorFieldTags(port.inspector);
       if (port.group) tags.push(`group: ${port.group}`);
       if (port.canLeaveOpen) tags.push("can_leave_open");
+      if (portMustBridge(iface, port)) tags.push("must bridge");
       if (iface?.isPrivateSubcell) tags.push("private subcell cut");
 
       const leftItems = [];
@@ -2523,9 +2555,15 @@ export function buildSelectionInspectorModel(view, focus, empty) {
         );
       }
 
+      // A block's own site lists the placed child sites that its wiring
+      // lands on, which the canvas draws on the children alone.
       const rightItems = [];
       for (const att of site.attachments || []) {
-        rightItems.push(`Attachment: ${formatAttachmentLine(att)}`);
+        const onChild =
+          att.instance && att.instance !== (iface?.occurrencePath || "")
+            ? ` on \`${att.instance}.${att.port}${att.siteKey ? `.${att.siteKey}` : ""}\``
+            : "";
+        rightItems.push(`Attachment${onChild}: ${formatAttachmentLine(att)}`);
       }
       for (const w of entry.guarantee?.witnesses || []) {
         rightItems.push(

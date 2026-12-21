@@ -4,11 +4,28 @@
 // The symbol legend under the stage: which of its entries the view's scenes
 // hold, so that the legend explains what the canvas draws and nothing else.
 
-import { resolveSiteLayerStyle } from "./interface_geom.mjs";
+import {
+  isAttachmentCutVisible,
+  isLayerVisible,
+  resolveSiteLayerStyle,
+} from "./interface_geom.mjs";
+import { interfaceDrawsAttachments } from "./interface_model.mjs";
+
+// Whether a drawn site's attachment is drawn: its pad or seam on a shown
+// layer, or a cut of its on one.
+function attachmentShown(data, site, att) {
+  return (
+    isLayerVisible(data, att.layer || site.layer) ||
+    (att.cutRects || []).some((cr, ci) =>
+      isAttachmentCutVisible(data, att, cr, ci),
+    )
+  );
+}
 
 // The routing scene's entries (Logical and Proportional) that the scene
-// holds: a column header's freedom mark, a via and its cut dots, and the
-// limits, order and symmetry that a focused item's overlays draw.
+// holds: a column header's freedom mark, a via and its cut dots, the limits,
+// order and symmetry that a focused item's overlays draw, and the block's
+// attachments onto its placed children's sites on shown layers.
 export function routingLegendKeys(data) {
   const keys = new Set();
   if (!data || (!data.hasLogical && !data.hasProp)) return keys;
@@ -42,12 +59,28 @@ export function routingLegendKeys(data) {
     for (const ov of st.overlays || []) noteOverlay(ov);
   }
   if ((data.axes || []).length > 0) keys.add("sym");
+  for (const cb of data.childBoundaries || []) {
+    for (const cp of cb.ports || []) {
+      for (const site of cp.sites || []) {
+        if (!resolveSiteLayerStyle(data, site.layer).visible) continue;
+        if (
+          (site.attachments || []).some((att) =>
+            attachmentShown(data, site, att),
+          )
+        ) {
+          keys.add("attach");
+        }
+      }
+    }
+  }
   return keys;
 }
 
 // The Interface scene's entries that the scene draws: abutting edges and
 // landmarks, and of the sites on shown layers their mating ends, optional
-// access, incidental edge metal and violations.
+// access, incidental edge metal and violations, and a private subcell cut's
+// attachments. A block's own interface draws no attachment (they are its
+// wiring onto its children), so its legend has no entry for one.
 export function interfaceLegendKeys(data) {
   const keys = new Set();
   const iface = data ? data.interface : null;
@@ -70,6 +103,12 @@ export function interfaceLegendKeys(data) {
       if (!resolveSiteLayerStyle(data, site.layer).visible) continue;
       if (site.optionalSite) keys.add("opt");
       if (site.status === "violated") keys.add("viol");
+      if (
+        interfaceDrawsAttachments(iface) &&
+        (site.attachments || []).some((att) => attachmentShown(data, site, att))
+      ) {
+        keys.add("attach");
+      }
       if (iface.outline && (site.incidentalEdgeSides || []).length > 0) {
         keys.add("incidental");
       }

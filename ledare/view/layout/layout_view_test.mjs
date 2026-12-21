@@ -6489,7 +6489,7 @@ function plainObj(v) {
   return v == null ? v : JSON.parse(JSON.stringify(v));
 }
 
-test("Interface view mode sits before Logical/Proportional/Mask, switches by click and keyboard, and renders private subcell indicator", async () => {
+test("Interface view mode sits after Logical/Proportional/Mask, switches by click and keyboard, and renders private subcell indicator", async () => {
   const data = sampleInterfaceSceneData();
   const { window, root } = await mountFixture(1000, 600, data, {
     shadow: true,
@@ -6500,7 +6500,8 @@ test("Interface view mode sits before Logical/Proportional/Mask, switches by cli
   const modeBtns = Array.from(
     sr.querySelectorAll(".bar .seg.mode button:not(.hidden)"),
   ).map((b) => b.textContent.trim());
-  assert.deepEqual(modeBtns, ["Interface", "Logical", "Proportional", "Mask"]);
+  // In the order of their keys, the modes that share a camera together.
+  assert.deepEqual(modeBtns, ["Logical", "Proportional", "Mask", "Interface"]);
   assert.equal(api.view.mode, "logical");
 
   // Switch to Interface via button click.
@@ -6746,14 +6747,36 @@ test("Ports and Interface sidebar list ordered port_groups, repeated connect pol
   assert.match(row2Insp, /Connecting only b1\.a leaves right_wing unfed/);
   assert.match(row2Insp, /right_wing/);
 
-  // Verify `all_of`, `all_sites`, `whole_forward`, `can_leave_open`, and
-  // `optional_site` badges are all present as readable text.
+  // Verify `all_of`, `all_sites`, `whole_forward` and `optional_site` badges
+  // are all present as readable text.
   const panelText = sr.querySelector("ul.panel").textContent;
   assert.match(panelText, /all_of/);
   assert.match(panelText, /all_sites/);
   assert.match(panelText, /whole_fwd/);
-  assert.match(panelText, /OPEN-OK/);
   assert.match(panelText, /OPT/);
+
+  // A port that may be left open, as nearly every port may, says nothing of
+  // it in its row: `clk` has no badge. A port whose branches its parent must
+  // join is the exception that the row marks: `busy`, with why in its tip.
+  assert.doesNotMatch(panelText, /OPEN-OK|can_leave_open/);
+  const portRow = (name) =>
+    sr.querySelector(
+      `button.row-btn[data-sel-kind="port"][data-sel-key="${name}"]`,
+    );
+  assert.equal(portRow("clk").querySelector(".pill"), null);
+  assert.doesNotMatch(portRow("clk").title, /can_leave_open|bridge/);
+  const bridge = portRow("busy").querySelector(".pill");
+  assert.equal(bridge.textContent, "MUST BRIDGE");
+  assert.equal(bridge.classList.contains("pill-bridge"), true);
+  assert.match(bridge.title, /parent must bridge/);
+  assert.match(bridge.title, /cannot leave the port open/);
+  // The inspector keeps the whole of it for either port.
+  portRow("clk").click();
+  await tick(window);
+  assert.match(sr.querySelector(".inspector").textContent, /can_leave_open/);
+  portRow("busy").click();
+  await tick(window);
+  assert.match(sr.querySelector(".inspector").textContent, /must bridge/);
 
   // Click optional site `busy.extra`: inspector labels extra access and
   // incidental edge metal (not offered).
@@ -9861,7 +9884,8 @@ test("Direct vertical and horizontal mating seams render and hit-test in Proport
   ctx.stroke = origStroke;
   assert.ok(goldStrokes > 0, "selected vertical seam strokes in gold");
 
-  // Interface mode: unselected and selected seams render and hit-test cleanly.
+  // Interface mode draws the block's own sites without the seams, which are
+  // the block's wiring onto its children; the sites hit-test at their edges.
   api.select(null);
   let whiteSeamStrokes = 0;
   ctx.stroke = (...args) => {
@@ -9869,11 +9893,19 @@ test("Direct vertical and horizontal mating seams render and hit-test in Proport
     return origStroke(...args);
   };
   api.setMode("interface", true);
+  assert.equal(whiteSeamStrokes, 0, "no seam on the block's own interface");
+
+  // A private subcell's cut is a placed boundary, and Interface draws its
+  // parent's seams onto it.
+  view.data.interface.isPrivateSubcell = true;
+  api.pin(null);
   ctx.stroke = origStroke;
   assert.ok(
     whiteSeamStrokes >= 2,
-    `expected vertical + horizontal white seam strokes in Interface mode, got ${whiteSeamStrokes}`,
+    `expected vertical + horizontal white seam strokes on a private cut, got ${whiteSeamStrokes}`,
   );
+  view.data.interface.isPrivateSubcell = false;
+  api.pin(null);
   assert.deepEqual(
     plainObj(api.hitTest(...worldToCanvasPx(view, 0, 6280))?.sel),
     { occurrencePath: "", resourceKind: "site", publicKey: "vdd:left" },
@@ -11208,6 +11240,7 @@ test("The legend shows the entries that the view's scenes hold and no others, an
     "unord",
     "sym",
     "cuts",
+    "attach",
   ]);
   assert.deepEqual(all(root, "interface"), [
     "abut",
@@ -11216,14 +11249,19 @@ test("The legend shows the entries that the view's scenes hold and no others, an
     "cont",
     "opt",
     "incidental",
+    "attach",
     "viol",
   ]);
+  // The block's attachments onto its placed children are the routing
+  // scene's: its own interface draws none, though its sites record the seam
+  // between the children, and has no entry for one.
   assert.deepEqual(shown(root, "routing"), [
     "free",
     "free-via",
     "hard",
     "sym",
     "cuts",
+    "attach",
   ]);
   assert.deepEqual(shown(root, "interface"), ["landmark"]);
   assert.equal(root.classList.contains("no-legend"), false);
@@ -11232,9 +11270,29 @@ test("The legend shows the entries that the view's scenes hold and no others, an
   for (const mode of ["interface", "prop", "mask", "logical"]) {
     api.setMode(mode, true);
     assert.deepEqual(shown(root, "interface"), ["landmark"], mode);
-    assert.equal(shown(root, "routing").length, 5, mode);
+    assert.equal(shown(root, "routing").length, 6, mode);
   }
+  // Without the children's layer the attachments are not drawn, and the
+  // entry goes with them.
+  const childLayer = api.view.data.layers[1];
+  assert.equal(childLayer.name, "m1");
+  childLayer.visible = false;
+  api.pin(null);
+  assert.equal(shown(root, "routing").includes("attach"), false);
+  childLayer.visible = true;
+  api.pin(null);
+  assert.equal(shown(root, "routing").includes("attach"), true);
   window.close();
+
+  // A private subcell's cut is a placed boundary: Interface draws its
+  // parent's attachments onto it, and its legend has the entry.
+  const cutData = interfaceBlockSceneData();
+  cutData.initialMode = "interface";
+  cutData.interface.isPrivateSubcell = true;
+  cutData.interface.occurrencePath = "XSUB";
+  const cut = await mountFixture(1000, 600, cutData);
+  assert.deepEqual(shown(cut.root, "interface"), ["landmark", "attach"]);
+  cut.window.close();
 
   // Each feature the interface draws brings its entry.
   const rich = interfaceBlockSceneData();
@@ -11304,6 +11362,7 @@ test("The legend shows the entries that the view's scenes hold and no others, an
   m1.visible = true;
   full.root._layoutView.pin(null);
   assert.equal(shown(full.root, "interface").length, 7);
+  assert.equal(shown(full.root, "interface").includes("attach"), false);
   full.window.close();
 
   // An Interface-only view of plain sites draws none of them: every entry is
@@ -11400,5 +11459,384 @@ test("The toolbar keeps to one row: a title that would wrap is hidden, and the c
 
   // Unmeasured (a view in a hidden tab), nothing is hidden.
   assert.deepEqual(await layOut(0), { title: false, meta: false });
+  window.close();
+});
+
+test("Interface draws a block's own boundary without its wiring onto its children, which Proportional and Logical draw on the children", async () => {
+  // The block's `vdd` sites record the seam at which its children X1 and X2
+  // meet, and each child's site a via of the block's.
+  const data = interfaceBlockSceneData();
+  data.initialMode = "interface";
+  const { window, root } = await mountFixture(1000, 600, data);
+  const api = root._layoutView;
+  const view = api.view;
+  const ctx = view.context;
+  const legendShown = () =>
+    Array.from(root.querySelectorAll(".legend [data-legend]"))
+      .filter((el) => !el.hidden && el.dataset.legend === "attach")
+      .map((el) => (el.closest(".legend-interface") ? "interface" : "routing"));
+  // What a redraw strokes and fills in the attachment's white.
+  const whites = (redraw) => {
+    let count = 0;
+    const stroke = ctx.stroke.bind(ctx);
+    const strokeRect = ctx.strokeRect.bind(ctx);
+    ctx.stroke = (...args) => {
+      if (ctx.strokeStyle === "#f8fafc") count += 1;
+      return stroke(...args);
+    };
+    ctx.strokeRect = (...args) => {
+      if (ctx.strokeStyle === "#f8fafc") count += 1;
+      return strokeRect(...args);
+    };
+    redraw();
+    ctx.stroke = stroke;
+    ctx.strokeRect = strokeRect;
+    return count;
+  };
+  const seamTargets = () =>
+    view.hitTargets.filter(
+      (t) => t.hitType === "segment" && t.sel && t.sel.resourceKind === "site",
+    );
+
+  // Interface: no attachment, no target of one, no entry in its legend, idle
+  // or with a site that records one selected.
+  assert.equal(view.mode, "interface");
+  assert.equal(
+    whites(() => api.pin(null)),
+    0,
+  );
+  assert.equal(seamTargets().length, 0);
+  assert.equal(view.childAttachmentBoxes.length, 0);
+  assert.deepEqual(legendShown(), ["routing"]);
+  assert.equal(
+    root
+      .querySelector(".legend .legend-interface [data-legend=attach]")
+      .hasAttribute("hidden"),
+    true,
+  );
+  assert.equal(
+    whites(() =>
+      api.select({
+        occurrencePath: "",
+        resourceKind: "site",
+        publicKey: "vdd:left",
+      }),
+    ),
+    0,
+  );
+  assert.equal(view.mode, "interface");
+  api.select(null);
+  // The sites that meet at the seam are hit on either side of it.
+  const [seamX, seamY] = worldToCanvasPx(view, 0, 2600);
+  assert.equal(api.hitTest(seamX - 3, seamY).sel.publicKey, "vdd:left");
+  assert.equal(api.hitTest(seamX + 3, seamY).sel.publicKey, "vdd:right");
+  // The inspector still lists a site's attachments.
+  api.select({
+    occurrencePath: "",
+    resourceKind: "site",
+    publicKey: "vdd:left",
+  });
+  await tick(window);
+  assert.match(
+    root.querySelector(".inspector").textContent,
+    /Attachment on X1\.vdd: m1 · net vdd/,
+  );
+  api.select(null);
+
+  // Proportional, in Interface's own frame: each child's via pad is drawn on
+  // the child's site, in white, and the routing legend names it.
+  const before = cameraOf(view);
+  assert.ok(whites(() => api.setMode("prop", true)) >= 2);
+  assert.deepEqual(cameraOf(view), before);
+  assert.deepEqual(
+    Array.from(view.childAttachmentBoxes, (b) => b.instance).sort(),
+    ["X1", "X2"],
+  );
+  assert.equal(
+    root.querySelector(".legend .legend-routing [data-legend=attach]").hidden,
+    false,
+  );
+  // Logical draws its square at each attachment.
+  api.setMode("logical", true);
+  assert.equal(view.childAttachmentBoxes.length, 2);
+
+  // Back in Interface the picture is the one it was.
+  api.setMode("interface", true);
+  assert.equal(view.childAttachmentBoxes.length, 0);
+  assert.equal(seamTargets().length, 0);
+  window.close();
+});
+
+test("Landmarks whose lines end at one place have their names set apart, each legible, at desktop and medium widths", async () => {
+  const boxOf = (view, name) => {
+    const found = view.hitTargets.filter(
+      (t) =>
+        t.sel &&
+        t.sel.resourceKind === "landmark" &&
+        t.sel.publicKey === name &&
+        t.hitType !== "segment",
+    );
+    assert.equal(found.length, 1, `one badge target for ${name}`);
+    return found[0];
+  };
+  const overlap = (a, b) =>
+    a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+  const landmark = (name, line) => ({
+    name,
+    axis: line[1] === line[3] ? "horizontal" : "vertical",
+    coordinateQuarterNm: 6000,
+    coordinateNm: 1500,
+    line,
+    selectionKey: {
+      occurrencePath: "",
+      resourceKind: "landmark",
+      publicKey: name,
+    },
+    publishedPosition: null,
+    sharedSources: [],
+    inspector: {
+      rule: "landmark",
+      source: "",
+      owner: "ota",
+      units: "nm",
+      status: "passed",
+      detail: "",
+    },
+  });
+
+  for (const [width, height] of [
+    [1440, 900],
+    [728, 656],
+  ]) {
+    const at = `${width}x${height}`;
+    const data = interfaceBlockSceneData();
+    data.initialMode = "interface";
+    // Two names for the block's mid-height, as a comparator's two halves
+    // give it, and two for its centre line.
+    data.interface.landmarks = [
+      landmark("left_mid", [-3000, 1500, 3000, 1500]),
+      landmark("right_mid", [-3000, 1500, 3000, 1500]),
+      landmark("centre", [0, 0, 0, 3000]),
+      landmark("axis", [0, 0, 0, 3000]),
+      landmark("low", [-3000, 300, 3000, 300]),
+    ];
+    const { window, root } = await mountFixture(width, height, data);
+    const api = root._layoutView;
+    const view = api.view;
+    const r = view.ratio;
+    const names = ["left_mid", "right_mid", "centre", "axis", "low"];
+    const boxes = Object.fromEntries(names.map((n) => [n, boxOf(view, n)]));
+
+    // No badge lies on another, and each is inside the canvas.
+    for (let i = 0; i < names.length; i++) {
+      for (let j = i + 1; j < names.length; j++) {
+        assert.equal(
+          overlap(boxes[names[i]], boxes[names[j]]),
+          false,
+          `${at}: ${names[i]} on ${names[j]}`,
+        );
+      }
+      const b = boxes[names[i]];
+      assert.ok(
+        b.x0 >= 0 &&
+          b.y0 >= 0 &&
+          b.x1 <= view.canvas.width &&
+          b.y1 <= view.canvas.height,
+        `${at}: ${names[i]} inside the canvas`,
+      );
+    }
+
+    // The first name of a line stands at the line's end; the second is set
+    // apart across the line: a horizontal line's under it, in its column,
+    // and a vertical line's beside it, in its row.
+    const [, lineY] = worldToCanvasPx(view, 3000, 1500);
+    const mid = (b) => [(b.x0 + b.x1) * 0.5, (b.y0 + b.y1) * 0.5];
+    const [lmX, lmY] = mid(boxes.left_mid);
+    const [rmX] = mid(boxes.right_mid);
+    assert.ok(Math.abs(lmY - lineY) < 1, `${at}: left_mid on its line`);
+    assert.ok(Math.abs(rmX - lmX) < 1, `${at}: right_mid in left_mid's column`);
+    assert.ok(
+      boxes.right_mid.y0 >= boxes.left_mid.y1 + 3 * r,
+      `${at}: right_mid under left_mid`,
+    );
+    const [cX, cY] = mid(boxes.centre);
+    const [, aY] = mid(boxes.axis);
+    assert.ok(Math.abs(aY - cY) < 1, `${at}: axis in centre's row`);
+    assert.ok(
+      boxes.axis.x0 >= boxes.centre.x1 + 3 * r,
+      `${at}: axis beside centre`,
+    );
+    const [lineX] = worldToCanvasPx(view, 0, 3000);
+    assert.ok(Math.abs(cX - lineX) < 1, `${at}: centre over its line`);
+    // A landmark with room keeps its place at its line's end.
+    const [, lowY] = worldToCanvasPx(view, 3000, 300);
+    assert.ok(Math.abs(mid(boxes.low)[1] - lowY) < 1, `${at}: low`);
+
+    // Each name is hit where it is drawn, and its place does not depend on
+    // which landmark is selected.
+    for (const name of names) {
+      const b = boxes[name];
+      const hit = api.hitTest((b.x0 + b.x1) * 0.5, (b.y0 + b.y1) * 0.5);
+      assert.equal(hit.sel.publicKey, name, `${at}: ${name} hit at its badge`);
+    }
+    api.select({
+      occurrencePath: "",
+      resourceKind: "landmark",
+      publicKey: "right_mid",
+    });
+    for (const name of names) {
+      const b = boxOf(view, name);
+      assert.deepEqual(
+        [b.x0, b.y0, b.x1, b.y1],
+        [boxes[name].x0, boxes[name].y0, boxes[name].x1, boxes[name].y1],
+        `${at}: ${name} stays where it was`,
+      );
+    }
+    window.close();
+  }
+});
+
+test("Metal is drawn from the stack's bottom to its top: a placed child's sites among the block's shapes, and Interface's sites, whatever their ports' order", async () => {
+  // Layers that fill with their own colour on the view's own canvas, so that
+  // a fill tells its layer.
+  const colours = ["#3ea853", "#3b82f6", "#ec4899"];
+  const data = interfaceBlockSceneData();
+  data.initialMode = "prop";
+  data.layers = data.layers.map((row, i) => {
+    const next = row.slice();
+    next[3] = colours[i];
+    next[6] = null; // No stipple.
+    next[9] = 0; // Not transparent.
+    return next;
+  });
+  // X1's site is on m2 and X2's on m1: the higher layer is declared first.
+  data.childBoundaries[0].ports[0].sites[0].layer = "m2";
+  data.childBoundaries[1].ports[0].sites[0].layer = "m1";
+  // The block's own ports too: `a` on m2 before `vdd` on m1.
+  data.interface.ports.reverse();
+  const { window, root } = await mountFixture(1000, 600, data);
+  const api = root._layoutView;
+  const view = api.view;
+  const ctx = view.context;
+  assert.deepEqual(
+    Array.from(view.data.layers, (layer) => layer.name),
+    ["diff", "m1", "m2"],
+  );
+
+  // What a redraw fills, in order: a child's site (its polygon by the
+  // even-odd rule in Proportional, its box in Logical) or the block's own
+  // shapes, each with its layer, and the veil that a focus draws.
+  const fills = (redraw) => {
+    const seen = [];
+    const fill = ctx.fill.bind(ctx);
+    const fillRect = ctx.fillRect.bind(ctx);
+    const layerOf = () => colours.indexOf(String(ctx.fillStyle).toLowerCase());
+    ctx.fill = (...args) => {
+      const layer = layerOf();
+      if (layer >= 0) {
+        seen.push({ who: args[0] === "evenodd" ? "child" : "block", layer });
+      }
+      return fill(...args);
+    };
+    ctx.fillRect = (x, y, w, h) => {
+      const layer = layerOf();
+      if (w === view.canvas.width && h === view.canvas.height) {
+        if (ctx.globalAlpha < 1) seen.push({ who: "veil", layer: -1 });
+      } else if (layer >= 0) {
+        seen.push({ who: "child", layer });
+      }
+      return fillRect(x, y, w, h);
+    };
+    redraw();
+    ctx.fill = fill;
+    ctx.fillRect = fillRect;
+    return seen;
+  };
+  // Bottom to top, and on one layer the children's sites under the block's
+  // shapes.
+  const stacked = (seen, what) => {
+    for (let i = 1; i < seen.length; i++) {
+      const a = seen[i - 1];
+      const b = seen[i];
+      assert.ok(
+        a.layer < b.layer ||
+          (a.layer === b.layer && !(a.who === "block" && b.who === "child")),
+        `${what}: ${a.who} on ${a.layer} before ${b.who} on ${b.layer}`,
+      );
+    }
+  };
+  const children = (seen) =>
+    seen.filter((f) => f.who === "child").map((f) => f.layer);
+
+  for (const mode of ["prop", "logical"]) {
+    api.setMode(mode, true);
+    const idle = fills(() => api.pin(null));
+    assert.deepEqual(children(idle), [1, 2], `${mode}: m1 site, then m2`);
+    assert.ok(
+      idle.some((f) => f.who === "block" && f.layer === 2),
+      `${mode}: the block draws m2 shapes`,
+    );
+    assert.ok(
+      idle.some((f) => f.who === "block" && f.layer < 2),
+      `${mode}: the block draws shapes under m2`,
+    );
+    stacked(idle, mode);
+    // The block's m2 shapes are drawn after the child's m1 site, not under
+    // it.
+    assert.ok(
+      idle.findIndex((f) => f.who === "block" && f.layer === 2) >
+        idle.findIndex((f) => f.who === "child" && f.layer === 1),
+      `${mode}: the block's m2 over the child's m1`,
+    );
+
+    // Under a focus: the site it leaves under the veil, the site it lights
+    // over it, each among its pass's shapes in the stack's order.
+    const lit = fills(() =>
+      api.select({
+        occurrencePath: "X2",
+        resourceKind: "site",
+        publicKey: "a",
+      }),
+    );
+    const veil = lit.findIndex((f) => f.who === "veil");
+    assert.ok(veil > 0, `${mode}: the focus draws its veil`);
+    assert.deepEqual(children(lit.slice(0, veil)), [2], `${mode}: X1 dimmed`);
+    assert.deepEqual(children(lit.slice(veil + 1)), [1], `${mode}: X2 lit`);
+    stacked(lit.slice(0, veil), `${mode} under the veil`);
+    stacked(lit.slice(veil + 1), `${mode} over the veil`);
+    // Each site is hit as before: the target does not depend on the order.
+    const sites = view.hitTargets.filter(
+      (t) => t.sel && t.sel.resourceKind === "site" && t.sel.occurrencePath,
+    );
+    assert.deepEqual(
+      Array.from(
+        sites,
+        (t) => `${t.sel.occurrencePath}.${t.sel.publicKey}`,
+      ).sort(),
+      ["X1.y", "X2.a"],
+      `${mode}: one target for each child site`,
+    );
+    api.select(null);
+  }
+
+  // Interface: its sites' targets are pushed as the sites are drawn. `a` on
+  // m2 is declared first and drawn last.
+  const siteOrder = () =>
+    Array.from(
+      view.hitTargets.filter((t) => t.hitType === "site-loops"),
+      (t) => `${t.sel.publicKey}@${t.rank}`,
+    );
+  api.setMode("interface", true);
+  assert.deepEqual(siteOrder(), ["vdd:left@1", "vdd:right@1", "a@2"]);
+  // Under a focus the sites it leaves are drawn first and the ones it lights
+  // after, each in the stack's order.
+  api.select({ occurrencePath: "", resourceKind: "port", publicKey: "vdd" });
+  assert.deepEqual(siteOrder(), ["a@2", "vdd:left@1", "vdd:right@1"]);
+  api.select({ occurrencePath: "", resourceKind: "site", publicKey: "a" });
+  assert.deepEqual(siteOrder(), ["vdd:left@1", "vdd:right@1", "a@2"]);
+  // Where `a` crosses `vdd.left` the smaller site is hit, as before.
+  api.select(null);
+  const [ox, oy] = worldToCanvasPx(view, -1850, 2600);
+  assert.equal(api.hitTest(ox, oy).sel.publicKey, "a");
   window.close();
 });
