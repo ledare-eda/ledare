@@ -5268,3 +5268,516 @@ fn a_conflicts_sites_go_both_ways_and_an_alternative_is_ruled_out_or_of_a_confli
     alternative.conflict = MessageField::none();
     assert_eq!(conflict_of_message(&both).expect_err("refused"), words);
 }
+
+#[test]
+fn bound_lines_decode_all_sources_and_refuse_malformed_fields() {
+    use lowering::__buffa::oneof::bound_line::Source as S;
+    use lowering::__buffa::oneof::line_term::Kind as TK;
+    use lowering::__buffa::oneof::mirror_source::Kind as MK;
+    use request::{BoundLine, LineAxis, LineSource, LineTerm, MirrorSource, PlacedLine};
+
+    let mut base = request();
+    let seg_term = |name: &str| lowering::LineTerm {
+        kind: Some(TK::Segment(name.into())),
+        ..Default::default()
+    };
+    let placed_msg = |row: &str, frame: &str, q: i64| lowering::PlacedLine {
+        row: row.into(),
+        frame: frame.into(),
+        local_quarter_nm: q,
+        ..Default::default()
+    };
+    placed(&mut base).bound_lines = vec![
+        lowering::BoundLine {
+            label: "wire_y".into(),
+            axis: EnumValue::from(lowering::LineAxis::Y),
+            at_nm: -250,
+            source: Some(S::Single(Box::new(seg_term("w1")))),
+            ..Default::default()
+        },
+        lowering::BoundLine {
+            label: "bisector_y".into(),
+            axis: EnumValue::from(lowering::LineAxis::Y),
+            at_nm: 500,
+            source: Some(S::Midpoint(Box::new(lowering::LineMidpoint {
+                first: MessageField::some(lowering::LineTerm {
+                    kind: Some(TK::RailRow("mid".into())),
+                    ..Default::default()
+                }),
+                second: MessageField::some(lowering::LineTerm {
+                    kind: Some(TK::Placed(Box::new(placed_msg("upper", "f0", 401)))),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        },
+        lowering::BoundLine {
+            label: "mirror_all".into(),
+            axis: EnumValue::from(lowering::LineAxis::Y),
+            at_nm: 300,
+            source: Some(S::Mirror(Box::new(lowering::MirrorAxis {
+                name: "m".into(),
+                sources: vec![
+                    lowering::MirrorSource {
+                        kind: Some(MK::FrameOrigin(String::new())),
+                        ..Default::default()
+                    },
+                    lowering::MirrorSource {
+                        kind: Some(MK::RailRow("mid".into())),
+                        ..Default::default()
+                    },
+                    lowering::MirrorSource {
+                        kind: Some(MK::PassiveRows(Box::new(lowering::PassiveRowPair {
+                            upper: "top_cap".into(),
+                            lower: "bot_cap".into(),
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    },
+                    lowering::MirrorSource {
+                        kind: Some(MK::Placed(Box::new(placed_msg("sub", "", -12)))),
+                        ..Default::default()
+                    },
+                    lowering::MirrorSource {
+                        kind: Some(MK::Correspondence("sym".into())),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        },
+    ];
+    let decoded = request_of_message(&base).expect("valid bound lines");
+    assert_eq!(
+        decoded.placed.bound_lines,
+        vec![
+            BoundLine {
+                label: "wire_y".into(),
+                axis: LineAxis::Y,
+                at_nm: -250,
+                source: LineSource::Single(LineTerm::Segment("w1".into())),
+            },
+            BoundLine {
+                label: "bisector_y".into(),
+                axis: LineAxis::Y,
+                at_nm: 500,
+                source: LineSource::Midpoint {
+                    first: LineTerm::RailRow("mid".into()),
+                    second: LineTerm::Placed(PlacedLine {
+                        row: "upper".into(),
+                        frame: "f0".into(),
+                        local_quarter_nm: 401,
+                        source_id: String::new(),
+                    }),
+                },
+            },
+            BoundLine {
+                label: "mirror_all".into(),
+                axis: LineAxis::Y,
+                at_nm: 300,
+                source: LineSource::Mirror {
+                    name: "m".into(),
+                    sources: vec![
+                        MirrorSource::FrameOrigin(String::new()),
+                        MirrorSource::RailRow("mid".into()),
+                        MirrorSource::PassiveRows {
+                            upper: "top_cap".into(),
+                            lower: "bot_cap".into(),
+                        },
+                        MirrorSource::Placed(PlacedLine {
+                            row: "sub".into(),
+                            frame: String::new(),
+                            local_quarter_nm: -12,
+                            source_id: String::new(),
+                        }),
+                        MirrorSource::Correspondence("sym".into()),
+                    ],
+                },
+            },
+        ]
+    );
+
+    let bad = |line: lowering::BoundLine| {
+        let mut m = request();
+        placed(&mut m).bound_lines = vec![line];
+        request_of_message(&m).expect_err("refused")
+    };
+    assert_eq!(
+        bad(lowering::BoundLine {
+            label: String::new(),
+            axis: EnumValue::from(lowering::LineAxis::Y),
+            source: Some(S::Single(Box::new(seg_term("w")))),
+            ..Default::default()
+        }),
+        "request.placed.bound_lines[0].label: empty"
+    );
+    assert_eq!(
+        bad(lowering::BoundLine {
+            label: "x".into(),
+            axis: EnumValue::from(lowering::LineAxis::LINE_AXIS_UNSPECIFIED),
+            source: Some(S::Single(Box::new(seg_term("w")))),
+            ..Default::default()
+        }),
+        "request.placed.bound_lines[0].axis: unspecified"
+    );
+    assert_eq!(
+        bad(lowering::BoundLine {
+            label: "x".into(),
+            axis: EnumValue::from(lowering::LineAxis::X),
+            source: None,
+            ..Default::default()
+        }),
+        "request.placed.bound_lines[0].source: unset"
+    );
+    assert_eq!(
+        bad(lowering::BoundLine {
+            label: "x".into(),
+            axis: EnumValue::from(lowering::LineAxis::X),
+            source: Some(S::Single(Box::default())),
+            ..Default::default()
+        }),
+        "request.placed.bound_lines[0].single.kind: unset"
+    );
+    assert_eq!(
+        bad(lowering::BoundLine {
+            label: "x".into(),
+            axis: EnumValue::from(lowering::LineAxis::X),
+            source: Some(S::Single(Box::new(seg_term("")))),
+            ..Default::default()
+        }),
+        "request.placed.bound_lines[0].single.segment: empty"
+    );
+    assert_eq!(
+        bad(lowering::BoundLine {
+            label: "x".into(),
+            axis: EnumValue::from(lowering::LineAxis::Y),
+            source: Some(S::Midpoint(Box::new(lowering::LineMidpoint {
+                first: MessageField::some(seg_term("a")),
+                second: MessageField::none(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }),
+        "request.placed.bound_lines[0].midpoint.second: unset"
+    );
+    assert_eq!(
+        bad(lowering::BoundLine {
+            label: "x".into(),
+            axis: EnumValue::from(lowering::LineAxis::Y),
+            source: Some(S::Mirror(Box::new(lowering::MirrorAxis {
+                name: "m".into(),
+                sources: Vec::new(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }),
+        "request.placed.bound_lines[0].mirror.sources: empty"
+    );
+    assert_eq!(
+        bad(lowering::BoundLine {
+            label: "x".into(),
+            axis: EnumValue::from(lowering::LineAxis::Y),
+            source: Some(S::Mirror(Box::new(lowering::MirrorAxis {
+                name: "m".into(),
+                sources: vec![lowering::MirrorSource {
+                    kind: Some(MK::PassiveRows(Box::new(lowering::PassiveRowPair {
+                        upper: "u".into(),
+                        lower: String::new(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }),
+        "request.placed.bound_lines[0].mirror.sources[0].passive_rows.lower: empty"
+    );
+}
+
+#[test]
+fn bound_lines_reject_duplicate_canonical_positions_and_allow_distinct_coincident_lines() {
+    use lowering::__buffa::oneof::bound_line::Source as S;
+    use lowering::__buffa::oneof::line_term::Kind as TK;
+    use lowering::__buffa::oneof::mirror_source::Kind as MK;
+
+    let seg_term = |name: &str| lowering::LineTerm {
+        kind: Some(TK::Segment(name.into())),
+        ..Default::default()
+    };
+    let single =
+        |label: &str, axis: lowering::LineAxis, at_nm: i64, seg: &str| lowering::BoundLine {
+            label: label.into(),
+            axis: EnumValue::from(axis),
+            at_nm,
+            source: Some(S::Single(Box::new(seg_term(seg)))),
+            ..Default::default()
+        };
+    let mid =
+        |label: &str, axis: lowering::LineAxis, at_nm: i64, a: &str, b: &str| lowering::BoundLine {
+            label: label.into(),
+            axis: EnumValue::from(axis),
+            at_nm,
+            source: Some(S::Midpoint(Box::new(lowering::LineMidpoint {
+                first: MessageField::some(seg_term(a)),
+                second: MessageField::some(seg_term(b)),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+    let mirror = |label: &str, axis: lowering::LineAxis, at_nm: i64, name: &str, srcs: Vec<MK>| {
+        lowering::BoundLine {
+            label: label.into(),
+            axis: EnumValue::from(axis),
+            at_nm,
+            source: Some(S::Mirror(Box::new(lowering::MirrorAxis {
+                name: name.into(),
+                sources: srcs
+                    .into_iter()
+                    .map(|k| lowering::MirrorSource {
+                        kind: Some(k),
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }
+    };
+
+    // 1. Duplicate single segment under different labels -> rejected.
+    let mut dup_single = request();
+    placed(&mut dup_single).bound_lines = vec![
+        single("first_alias", lowering::LineAxis::Y, 200, "w1"),
+        single("second_alias", lowering::LineAxis::Y, 200, "w1"),
+    ];
+    let err = request_of_message(&dup_single).expect_err("duplicate single rejected");
+    assert!(
+        err.contains("request.placed.bound_lines")
+            && err.contains("duplicate y position")
+            && err.contains("'first_alias'")
+            && err.contains("'second_alias'"),
+        "unexpected error: {err}"
+    );
+
+    // 2. Reversed bisector operands under different labels -> rejected.
+    let mut dup_mid = request();
+    placed(&mut dup_mid).bound_lines = vec![
+        mid("mid_ab", lowering::LineAxis::Y, 400, "s_a", "s_b"),
+        mid("mid_ba", lowering::LineAxis::Y, 400, "s_b", "s_a"),
+    ];
+    let err = request_of_message(&dup_mid).expect_err("reversed midpoint rejected");
+    assert!(
+        err.contains("request.placed.bound_lines")
+            && err.contains("duplicate y position")
+            && err.contains("'mid_ab'")
+            && err.contains("'mid_ba'"),
+        "unexpected error: {err}"
+    );
+
+    // 3. Reordered / deduplicated mirror source sets under different labels/names -> rejected.
+    let mut dup_mirror = request();
+    placed(&mut dup_mirror).bound_lines = vec![
+        mirror(
+            "m1",
+            lowering::LineAxis::Y,
+            500,
+            "alpha",
+            vec![MK::RailRow("mid".into()), MK::Correspondence("sym".into())],
+        ),
+        mirror(
+            "m2",
+            lowering::LineAxis::Y,
+            500,
+            "beta",
+            vec![
+                MK::Correspondence("sym".into()),
+                MK::RailRow("mid".into()),
+                MK::RailRow("mid".into()),
+            ],
+        ),
+    ];
+    let err = request_of_message(&dup_mirror).expect_err("canonical mirror duplicate rejected");
+    assert!(
+        err.contains("request.placed.bound_lines")
+            && err.contains("duplicate y position")
+            && err.contains("'m1'")
+            && err.contains("'m2'"),
+        "unexpected error: {err}"
+    );
+
+    // 4. Distinct sources that happen to coincide at the same coordinate (and same node on
+    //    different axes) MUST be permitted!
+    let mut distinct = request();
+    placed(&mut distinct).bound_lines = vec![
+        single("w1_at_400", lowering::LineAxis::Y, 400, "w1"),
+        single("w2_at_400", lowering::LineAxis::Y, 400, "w2"),
+        mid("mid_at_400", lowering::LineAxis::Y, 400, "w1", "w2"),
+        lowering::BoundLine {
+            label: "node_x".into(),
+            axis: EnumValue::from(lowering::LineAxis::X),
+            at_nm: 400,
+            source: Some(S::Single(Box::new(lowering::LineTerm {
+                kind: Some(TK::Node("p".into())),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        },
+        lowering::BoundLine {
+            label: "node_y".into(),
+            axis: EnumValue::from(lowering::LineAxis::Y),
+            at_nm: 400,
+            source: Some(S::Single(Box::new(lowering::LineTerm {
+                kind: Some(TK::Node("p".into())),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        },
+    ];
+    let decoded = request_of_message(&distinct).expect("distinct coincident lines permitted");
+    assert_eq!(decoded.placed.bound_lines.len(), 5);
+
+    // 5. Distinct coincident `PlacedLine` landmarks (two different rows at the
+    //    same horizontal coordinate, and two distinct `source_id` landmarks on
+    //    the exact same row/frame/coordinate, including inside midpoints and
+    //    mirrors) MUST be permitted; duplicate `source_id` (even with different
+    //    anchor spelling) MUST be rejected.
+    let placed_term = |row: &str, frame: &str, q: i64, id: &str| lowering::LineTerm {
+        kind: Some(TK::Placed(Box::new(lowering::PlacedLine {
+            row: row.into(),
+            frame: frame.into(),
+            local_quarter_nm: q,
+            source_id: id.into(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let mut distinct_placed = request();
+    placed(&mut distinct_placed).bound_lines = vec![
+        lowering::BoundLine {
+            label: "row_u_x".into(),
+            axis: EnumValue::from(lowering::LineAxis::X),
+            at_nm: 1000,
+            source: Some(S::Single(Box::new(placed_term("row_u", "", 4000, "")))),
+            ..Default::default()
+        },
+        lowering::BoundLine {
+            label: "row_l_x".into(),
+            axis: EnumValue::from(lowering::LineAxis::X),
+            at_nm: 1000,
+            source: Some(S::Single(Box::new(placed_term("row_l", "", 4000, "")))),
+            ..Default::default()
+        },
+        lowering::BoundLine {
+            label: "child1_same_row".into(),
+            axis: EnumValue::from(lowering::LineAxis::X),
+            at_nm: 1000,
+            source: Some(S::Single(Box::new(placed_term(
+                "row_u", "", 4000, "X1.clk",
+            )))),
+            ..Default::default()
+        },
+        lowering::BoundLine {
+            label: "child2_same_row".into(),
+            axis: EnumValue::from(lowering::LineAxis::X),
+            at_nm: 1000,
+            source: Some(S::Single(Box::new(placed_term(
+                "row_u", "", 4000, "X2.clk",
+            )))),
+            ..Default::default()
+        },
+        lowering::BoundLine {
+            label: "mid_child1".into(),
+            axis: EnumValue::from(lowering::LineAxis::X),
+            at_nm: 1000,
+            source: Some(S::Midpoint(Box::new(lowering::LineMidpoint {
+                first: MessageField::some(placed_term("row_u", "", 4000, "X1.clk")),
+                second: MessageField::some(seg_term("w1")),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        },
+        lowering::BoundLine {
+            label: "mid_child2".into(),
+            axis: EnumValue::from(lowering::LineAxis::X),
+            at_nm: 1000,
+            source: Some(S::Midpoint(Box::new(lowering::LineMidpoint {
+                first: MessageField::some(placed_term("row_u", "", 4000, "X2.clk")),
+                second: MessageField::some(seg_term("w1")),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        },
+        lowering::BoundLine {
+            label: "mirror_child1".into(),
+            axis: EnumValue::from(lowering::LineAxis::X),
+            at_nm: 1000,
+            source: Some(S::Mirror(Box::new(lowering::MirrorAxis {
+                name: "mx1".into(),
+                sources: vec![lowering::MirrorSource {
+                    kind: Some(MK::Placed(Box::new(lowering::PlacedLine {
+                        row: "row_u".into(),
+                        frame: String::new(),
+                        local_quarter_nm: 4000,
+                        source_id: "X1.sym".into(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        },
+        lowering::BoundLine {
+            label: "mirror_child2".into(),
+            axis: EnumValue::from(lowering::LineAxis::X),
+            at_nm: 1000,
+            source: Some(S::Mirror(Box::new(lowering::MirrorAxis {
+                name: "mx2".into(),
+                sources: vec![lowering::MirrorSource {
+                    kind: Some(MK::Placed(Box::new(lowering::PlacedLine {
+                        row: "row_u".into(),
+                        frame: String::new(),
+                        local_quarter_nm: 4000,
+                        source_id: "X2.sym".into(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        },
+    ];
+    let decoded = request_of_message(&distinct_placed)
+        .expect("distinct coincident placed lines must be permitted");
+    assert_eq!(decoded.placed.bound_lines.len(), 8);
+
+    // Same `source_id` under different anchor spellings -> duplicate rejected.
+    let mut dup_id = request();
+    placed(&mut dup_id).bound_lines = vec![
+        lowering::BoundLine {
+            label: "a".into(),
+            axis: EnumValue::from(lowering::LineAxis::X),
+            at_nm: 1000,
+            source: Some(S::Single(Box::new(placed_term(
+                "row_u", "", 4000, "X1.clk",
+            )))),
+            ..Default::default()
+        },
+        lowering::BoundLine {
+            label: "b".into(),
+            axis: EnumValue::from(lowering::LineAxis::X),
+            at_nm: 1000,
+            source: Some(S::Single(Box::new(placed_term("", "f0", 4000, "X1.clk")))),
+            ..Default::default()
+        },
+    ];
+    let err = request_of_message(&dup_id).expect_err("duplicate source_id rejected");
+    assert!(
+        err.contains("duplicate x position") && err.contains("'X1.clk'"),
+        "unexpected error: {err}"
+    );
+}

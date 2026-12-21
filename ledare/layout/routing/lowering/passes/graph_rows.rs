@@ -29,6 +29,8 @@
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+pub mod bound_lines;
+
 use buffa::EnumValue;
 use constraints::{CELL_BOX, Constraints};
 use exact::{Ordered, floor_div_wide};
@@ -1160,7 +1162,7 @@ fn limit_of(
 }
 
 /// Whether `node` is a boundary on a side that `axis` crosses.
-fn across(node: Option<&Node>, axis: &str) -> bool {
+pub fn across(node: Option<&Node>, axis: &str) -> bool {
     match boundary_of(node) {
         None => false,
         Some(b) => {

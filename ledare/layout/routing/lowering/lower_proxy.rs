@@ -357,6 +357,59 @@ fn collect_avoid(request: &Request) -> BTreeSet<String> {
             avoid_nonempty(&mut avoid, &anchor.row);
         }
     }
+    if let Some(placed) = request.placed.as_option() {
+        let avoid_term = |avoid: &mut BTreeSet<String>, term: &lowering::LineTerm| {
+            use lowering::__buffa::oneof::line_term::Kind as K;
+            match &term.kind {
+                Some(K::Segment(s)) => avoid_nonempty(avoid, s),
+                Some(K::Node(n)) => avoid_nonempty(avoid, n),
+                Some(K::RailRow(r)) => avoid_nonempty(avoid, r),
+                Some(K::Placed(p)) => {
+                    avoid_nonempty(avoid, &p.row);
+                    avoid_nonempty(avoid, &p.frame);
+                    avoid_nonempty(avoid, &p.source_id);
+                }
+                None => {}
+            }
+        };
+        for line in &placed.bound_lines {
+            use lowering::__buffa::oneof::bound_line::Source as S;
+            use lowering::__buffa::oneof::mirror_source::Kind as M;
+            avoid_nonempty(&mut avoid, &line.label);
+            match &line.source {
+                Some(S::Single(term)) => avoid_term(&mut avoid, term),
+                Some(S::Midpoint(mid)) => {
+                    if let Some(first) = mid.first.as_option() {
+                        avoid_term(&mut avoid, first);
+                    }
+                    if let Some(second) = mid.second.as_option() {
+                        avoid_term(&mut avoid, second);
+                    }
+                }
+                Some(S::Mirror(mirror)) => {
+                    avoid_nonempty(&mut avoid, &mirror.name);
+                    for src in &mirror.sources {
+                        match &src.kind {
+                            Some(M::FrameOrigin(f)) => avoid_nonempty(&mut avoid, f),
+                            Some(M::RailRow(r)) => avoid_nonempty(&mut avoid, r),
+                            Some(M::PassiveRows(p)) => {
+                                avoid_nonempty(&mut avoid, &p.upper);
+                                avoid_nonempty(&mut avoid, &p.lower);
+                            }
+                            Some(M::Placed(p)) => {
+                                avoid_nonempty(&mut avoid, &p.row);
+                                avoid_nonempty(&mut avoid, &p.frame);
+                                avoid_nonempty(&mut avoid, &p.source_id);
+                            }
+                            Some(M::Correspondence(c)) => avoid_nonempty(&mut avoid, c),
+                            None => {}
+                        }
+                    }
+                }
+                None => {}
+            }
+        }
+    }
 
     if let Some(graph) = request.graph.as_option() {
         let avoid_node = |avoid: &mut BTreeSet<String>,
@@ -754,14 +807,55 @@ fn rename_first_request(request: &mut Request) -> Result<Option<RenamedFirst>, S
     request.stated = renaming::renamed_statements(&request.stated, |old| {
         names.get(old).cloned().unwrap_or_else(|| old.to_string())
     });
-    if let Some(rows) = request
-        .placed
-        .as_option_mut()
-        .and_then(|p| p.native_rows.as_option_mut())
-    {
-        rename_rows(rows, &names)?;
+    if let Some(placed) = request.placed.as_option_mut() {
+        rename_bound_lines(&mut placed.bound_lines, &names);
+        if let Some(rows) = placed.native_rows.as_option_mut() {
+            rename_rows(rows, &names)?;
+        }
     }
     Ok(Some((original, names)))
+}
+
+/// Renames graph segment, node, and correspondence references inside
+/// `Placed.bound_lines` through `names`, keeping diagnostic labels, mirror
+/// names, and native row/frame identifiers intact.
+fn rename_bound_lines(bound_lines: &mut [lowering::BoundLine], names: &BTreeMap<String, String>) {
+    let map = |name: &mut String| {
+        if let Some(renamed) = names.get(name.as_str()) {
+            *name = renamed.clone();
+        }
+    };
+    let rename_term = |term: &mut lowering::LineTerm| {
+        use lowering::__buffa::oneof::line_term::Kind as K;
+        match &mut term.kind {
+            Some(K::Segment(s)) => map(s),
+            Some(K::Node(n)) => map(n),
+            Some(K::RailRow(_) | K::Placed(_)) | None => {}
+        }
+    };
+    for line in bound_lines {
+        use lowering::__buffa::oneof::bound_line::Source as S;
+        use lowering::__buffa::oneof::mirror_source::Kind as M;
+        match &mut line.source {
+            Some(S::Single(term)) => rename_term(term),
+            Some(S::Midpoint(mid)) => {
+                if let Some(first) = mid.first.as_option_mut() {
+                    rename_term(first);
+                }
+                if let Some(second) = mid.second.as_option_mut() {
+                    rename_term(second);
+                }
+            }
+            Some(S::Mirror(mirror)) => {
+                for src in &mut mirror.sources {
+                    if let Some(M::Correspondence(c)) = &mut src.kind {
+                        map(c);
+                    }
+                }
+            }
+            None => {}
+        }
+    }
 }
 
 fn rewrite_request(

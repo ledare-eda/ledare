@@ -22,6 +22,7 @@
 //! (`Projected`), each value of that graph's, which `passes` draws or carries
 //! in its decision, unchanged.
 
+mod bound_lines;
 mod choices;
 mod combinations;
 mod guards;
@@ -31,7 +32,7 @@ mod orders;
 mod project;
 mod reconcile;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use constraints::Constraints;
 use exact::Ordered;
@@ -41,7 +42,6 @@ use graph_rust_proto::ledare::routing::{Graph, Node, SpatialOrder};
 use metric::Solver;
 use reading::{Read, RowsHeld};
 use request::Request;
-use shapes::Shape;
 use sites::Sites;
 use statements::single_vias;
 use tech::Tech;
@@ -52,6 +52,7 @@ use crate::site_locals::{Local, Uncond, local};
 use crate::site_orders::Ordering;
 use crate::{Discovery, Error, How};
 
+pub use bound_lines::is_pending_site_correspondence;
 pub use choices::merge_coupled_choices;
 pub use joins::canonicalize_merged_runs;
 pub use project::Projected;
@@ -66,6 +67,7 @@ struct Context<'a, S: Solver + Clone> {
     locals: &'a [Local<S>],
     live: &'a [usize],
     private: &'a [BTreeSet<String>],
+    shared_centres: &'a HashSet<String>,
     solver: S,
 }
 
@@ -268,8 +270,11 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
     let mut locals = build_locals(given, &uncond, &solver)?;
 
     // 2. Install site binaries, per-alternative local rows, and extract probes.
-    let private = guards::privates(&uncond, &locals);
-    let reach = locals::compute_reach(read, placed, found.constraints.grid);
+    let deferred =
+        bound_lines::collect_deferred_bound_lines(given.request, &given.base.graph, given.sites);
+    let shared_centres = bound_lines::shared_centre_vars(&deferred, given.sites);
+    let private = guards::privates(&uncond, &locals, &shared_centres);
+    let reach = locals::compute_reach(given, read, placed, found.constraints.grid);
     locals::apply_site_binaries_and_locals(
         given,
         &mut found.constraints,
@@ -293,6 +298,7 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
         locals: &locals,
         live: &live,
         private: &private,
+        shared_centres: &shared_centres,
         solver: solver.clone(),
     };
     let mut state = State {
@@ -330,9 +336,12 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
                 error => Error::from(error),
             });
         }
-        let mut shapes: Vec<Shape> = read.base_shapes.clone();
-        shapes.extend(read.terminals.iter().map(|(_, s)| s.clone()));
-        let big = placing::big(&shapes);
+        let big = crate::solve_big(
+            read,
+            &given.request.placed.bound_lines,
+            placed,
+            given.sites.graph.correspondences.len(),
+        );
         let in_solve = if room {
             row_places::InSolve {
                 spans: Vec::new(),
@@ -390,6 +399,17 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
             &joins,
             &cross_runs,
         )?;
+        let deferred_centres = bound_lines::emit_deferred_bound_lines(
+            &mut state.found.constraints,
+            &deferred,
+            given.sites,
+            read,
+            &held_rows,
+            &locals,
+            &live,
+            &mut state.ordering,
+            tech.grid(),
+        )?;
         let assembled_choices = choices::assemble_cut_choices(
             &ctx,
             &mut state,
@@ -443,6 +463,7 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
             &keep_off,
             &cross_cl,
             &assembled_choices,
+            &deferred_centres,
             decided,
             point,
         )?;

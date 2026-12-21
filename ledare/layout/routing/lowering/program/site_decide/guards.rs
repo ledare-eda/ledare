@@ -364,10 +364,13 @@ pub(super) fn guarded_edge<S: Solver + Clone>(
 
 /// The variables of each alternative's model that no other alternative's
 /// and not `D_uncond`'s name (`privates`), by the alternative's place:
-/// its private items', which are 0 where it isn't drawn.
+/// its private items', which are 0 where it isn't drawn. Shared variables
+/// (such as `$centre.*` of deferred-bound or cross-orbit correspondences) are
+/// never treated as private to one alternative.
 pub(super) fn privates<S: Solver + Clone>(
     uncond: &Uncond,
     locals: &[Local<S>],
+    shared: &std::collections::HashSet<String>,
 ) -> Vec<BTreeSet<String>> {
     let mut count: HashMap<&str, usize> = HashMap::new();
     for l in locals.iter().filter(|l| l.dead.is_none()) {
@@ -383,7 +386,9 @@ pub(super) fn privates<S: Solver + Clone>(
             }
             l.variables
                 .difference(&uncond.variables)
-                .filter(|v| count.get(v.as_str()) == Some(&1) && *v != "$zero")
+                .filter(|v| {
+                    count.get(v.as_str()) == Some(&1) && *v != "$zero" && !shared.contains(*v)
+                })
                 .cloned()
                 .collect()
         })
@@ -403,6 +408,7 @@ pub(super) fn anchor_shared_alt_vars<S: Solver + Clone>(
         for v in ctx.locals[n].variables.difference(&ctx.uncond.variables) {
             if v != "$zero"
                 && !metric::binary(v)
+                && !ctx.shared_centres.contains(v)
                 && !state.found.constraints.pinned.contains_key(v.as_str())
             {
                 shared_var_alts

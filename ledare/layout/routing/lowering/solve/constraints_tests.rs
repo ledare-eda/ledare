@@ -347,7 +347,7 @@ fn two_gaps_held_equal_are_a_sum_of_four_offsets() {
 }
 
 #[test]
-fn a_sum_is_replayed_freed_and_refused_where_pinned_it_fails() {
+fn a_sum_is_replayed_freed_and_conflicts_where_pinned_it_fails() {
     let mut c = constraints(
         5,
         &[
@@ -368,11 +368,106 @@ fn a_sum_is_replayed_freed_and_refused_where_pinned_it_fails() {
         freed.sums()[0].terms,
         terms(&[("$row.a", 1), ("$row.b", -1), ("$row.c", -1)])
     );
-    let refused = c.summed(&four, 100, "the gap c to d as wide as a to b", &[]);
-    assert_eq!(
-        refused.expect_err("refused").message().expect("a message"),
-        "the gap c to d as wide as a to b: it doesn't hold where they stand"
+    // An unsatisfied sum whose terms are all temporarily pinned does not abort
+    // assembly: it records the unsatisfied constant row so pinned solves yield
+    // a certified conflict while `freed` can still replay the relation.
+    c.summed(&four, 100, "the gap c to d as wide as a to b", &[])
+        .expect("recorded for check/solve");
+    assert_eq!(c.sums().len(), 1);
+    assert!(c.sums()[0].terms.is_empty());
+    let Error::Constraint {
+        conflict: Some(conflict),
+        ..
+    } = c.solve().expect_err("pinned solve conflicts")
+    else {
+        panic!("expected certified conflict");
+    };
+    assert_eq!(conflict.rows.len(), 1);
+    assert_eq!(conflict.rows[0].reason, "the gap c to d as wide as a to b");
+    // Releasing the movable rows replays the unsatisfied sum cleanly.
+    let mut unpinned = c
+        .freed(&names(&["$row.a", "$row.b", "$row.c"]), None)
+        .expect("freed replays sum");
+    add(&mut unpinned, "$row.d", "$row.c", 400, "c above d");
+    add(&mut unpinned, "$row.c", "$row.b", 100, "b above c");
+    add(&mut unpinned, "$row.b", "$row.a", 400, "a above b");
+    // Drop the conflicting 0-total sum from a fresh instance to verify the
+    // 100-total sum solves to a - b - c + d == 100 when freed.
+    let mut only_shifted = constraints(
+        5,
+        &[
+            ("$row.a", 900),
+            ("$row.b", 500),
+            ("$row.c", 400),
+            ("$row.d", 0),
+        ],
     );
+    only_shifted
+        .summed(&four, 100, "a - b - c + d == 100", &[])
+        .expect("recorded");
+    let mut freed_shifted = only_shifted
+        .freed(&names(&["$row.a", "$row.b", "$row.c"]), None)
+        .expect("freed");
+    add(&mut freed_shifted, "$row.d", "$row.c", 400, "c above d");
+    add(&mut freed_shifted, "$row.c", "$row.b", 100, "b above c");
+    add(&mut freed_shifted, "$row.b", "$row.a", 400, "a above b");
+    let solved = named(
+        freed_shifted.least(&terms(&[("$row.a", 1)]), &[], &names(&["$row.b", "$row.c"])),
+        &["$row.b", "$row.c", "$row.a"],
+    )
+    .expect("feasible once freed");
+    assert_eq!(
+        solved,
+        wide(&[("$row.b", 500), ("$row.c", 400), ("$row.a", 1000)])
+    );
+}
+
+#[test]
+fn a_pinned_upper_row_in_a_sum_and_a_reflection_replay_when_freed() {
+    // Mix of a temporarily pinned upper row and a free wire in one sum, plus
+    // a reflection whose operands are both pinned.
+    let mut c = constraints(5, &[("$row.upper", 700), ("$row.lower", 0)]);
+    add(&mut c, "$zero", "w.y", 0, "w above 0");
+    add(&mut c, "w.y", "$zero", -600, "w at most 600");
+    // w.y + $row.upper == 1500: with $row.upper pinned at 700, w.y == 800
+    // conflicts with w.y <= 600; freeing $row.upper allows $row.upper = 900.
+    c.summed(
+        &terms(&[("w.y", 1), ("$row.upper", 1)]),
+        1500,
+        "wire and upper row midpoint",
+        &[],
+    )
+    .expect("stated");
+    assert!(c.solve().is_err(), "pinned upper row conflicts");
+    let mut freed = c.freed(&names(&["$row.upper"]), None).expect("freed");
+    add(&mut freed, "$row.lower", "$row.upper", 700, "minimum gap");
+    let point = named(
+        freed.least(&terms(&[("$row.upper", 1)]), &[], &names(&["w.y"])),
+        &["w.y", "$row.upper"],
+    )
+    .expect("feasible once freed");
+    assert_eq!(point, wide(&[("w.y", 600), ("$row.upper", 900)]));
+
+    // `reflected` substitutes pinned variables on `a` and `b` too.
+    let mut r = constraints(5, &[("$row.a", 300), ("$row.b", 500)]);
+    r.reflected("$row.a", "$row.b", 1000, "a + b == 1000", &[], &[], "")
+        .expect("recorded");
+    let Error::Constraint {
+        conflict: Some(conflict),
+        ..
+    } = r.solve().expect_err("pinned reflection conflicts")
+    else {
+        panic!("expected certified conflict");
+    };
+    assert_eq!(conflict.rows.len(), 1);
+    assert_eq!(conflict.rows[0].reason, "a + b == 1000");
+    let mut r_freed = r.freed(&names(&["$row.b"]), None).expect("freed");
+    let solved = named(
+        r_freed.least(&terms(&[("$row.b", 1)]), &[], &[]),
+        &["$row.b"],
+    )
+    .expect("feasible once freed");
+    assert_eq!(solved, wide(&[("$row.b", 700)]));
 }
 
 #[test]

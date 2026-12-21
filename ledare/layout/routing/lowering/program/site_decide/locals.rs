@@ -14,6 +14,7 @@ use keep_off::{
 use metric::Solver;
 use placing::Footprint;
 use reading::Read;
+use request::BoundLine;
 use shapes::Shape;
 
 use super::Context;
@@ -26,26 +27,38 @@ use crate::site_symmetry::{one_of_each, orbits_bound};
 /// (`reach_of`): `placing::big`, more than any distance between two of its
 /// coordinates, past the farthest edge from the origin of the shapes,
 /// terminals, placed objects and row/frame envelopes that it draws on, plus
-/// any explicit row/frame gap or latch-up margins (`extra_nm`); exact, in 128
-/// bits.
-pub(super) fn reach_of(shapes: &[Shape], extra_nm: i128, grid: i64) -> i128 {
+/// any explicit row/frame gap or latch-up margins (`placed.reach_margin()`),
+/// delegated to [`request::bound_lines_reach_units`] so bound-line displacement
+/// uses the exact same conservative calculation as [`crate::solve_big`].
+pub(super) fn reach_of(
+    shapes: &[Shape],
+    bound_lines: &[BoundLine],
+    placed: Option<&lowered_rows::Rows>,
+    correspondences: usize,
+    grid: i64,
+) -> Option<i128> {
     let farthest = shapes
         .iter()
         .flat_map(|s| [s.rect.x0, s.rect.y0, s.rect.x1, s.rect.y1])
         .map(|edge| i128::from(edge).abs())
         .max()
         .unwrap_or(0);
-    let span = placing::big(shapes)
-        .saturating_add(farthest)
-        .saturating_add(extra_nm.max(0));
-    -exact::floor_div_wide(-span, i128::from(grid))
+    request::bound_lines_reach_units(
+        placing::big(shapes),
+        farthest,
+        bound_lines,
+        placed,
+        correspondences,
+        grid,
+    )
 }
 
 pub(super) fn compute_reach(
+    given: &Given<'_>,
     read: &Read<'_>,
     placed: Option<&lowered_rows::Rows>,
     grid: i64,
-) -> i128 {
+) -> Option<i128> {
     let mut shapes: Vec<Shape> = read.base_shapes.clone();
     shapes.extend(read.terminals.iter().map(|(_, s)| s.clone()));
     shapes.extend(read.objects.iter().map(|(_, o)| Shape::new("", o.rect, "")));
@@ -60,7 +73,9 @@ pub(super) fn compute_reach(
     }
     reach_of(
         &shapes,
-        placed.map_or(0, lowered_rows::Rows::reach_margin),
+        &given.request.placed.bound_lines,
+        placed,
+        given.sites.graph.correspondences.len(),
         grid,
     )
 }
@@ -111,7 +126,7 @@ pub(super) fn apply_site_binaries_and_locals<S: Solver + Clone>(
     uncond: &Uncond,
     locals: &mut [Local<S>],
     private: &[BTreeSet<String>],
-    reach: i128,
+    reach: Option<i128>,
 ) -> Result<(), Error> {
     one_of_each(constraints, given.sites)?;
     orbits_bound(constraints, given.sites)?;
@@ -284,29 +299,33 @@ fn bound_private_vars<S: Solver + Clone>(
     private: &BTreeSet<String>,
     g: &str,
     site_names: &[String],
-    reach: i128,
+    reach: Option<i128>,
 ) -> Result<(), Error> {
     for v in private {
         if metric::binary(v) {
             continue;
         }
-        let (lo, hi) = match bounds.of(v)? {
-            (Some(lo), Some(hi)) => (lo, hi),
-            (Some(lo), None) => (lo, reach.max(lo)),
-            (None, Some(hi)) => ((-reach).min(hi), hi),
-            (None, None) => (-reach, reach),
+        let found_bounds = match (bounds.of(v)?, reach) {
+            ((Some(lo), Some(hi)), _) => Some((lo, hi)),
+            ((Some(lo), None), Some(r)) => Some((lo, r.max(lo))),
+            ((None, Some(hi)), Some(r)) => Some(((-r).min(hi), hi)),
+            ((None, None), Some(r)) => Some((-r, r)),
+            (_, None) => None,
         };
-        if !try_add_lp_bounds(
-            constraints,
-            v,
-            g,
-            lo,
-            hi,
-            &format!("{v} at {lo} when drawn, 0 otherwise"),
-            &format!("{v} lower bound when drawn, 0 otherwise"),
-            &format!("{v} upper bound when drawn, 0 otherwise"),
-            site_names,
-        ) {
+        let bounded = found_bounds.is_some_and(|(lo, hi)| {
+            try_add_lp_bounds(
+                constraints,
+                v,
+                g,
+                lo,
+                hi,
+                &format!("{v} at {lo} when drawn, 0 otherwise"),
+                &format!("{v} lower bound when drawn, 0 otherwise"),
+                &format!("{v} upper bound when drawn, 0 otherwise"),
+                site_names,
+            )
+        });
+        if !bounded {
             constraints.add_row(
                 row(
                     vec![(v.clone(), 1)],
@@ -437,7 +456,7 @@ fn local_rows<S: Solver + Clone>(
     local: &mut Local<S>,
     private: &BTreeSet<String>,
     n: usize,
-    reach: i128,
+    reach: Option<i128>,
 ) -> Result<(), Error> {
     let g = local.guard.clone();
     let site = local.choice[0].0.clone();
@@ -574,6 +593,8 @@ pub(super) fn apply_keep_off<S: Solver + Clone>(
         let mut guarded = Guarded {
             footprints,
             probes: &mut probes,
+            bound_lines: Some(&ctx.given.request.placed.bound_lines),
+            correspondences: Some(ctx.given.sites.graph.correspondences.len()),
         };
         kept_off_guarded(
             read.request,

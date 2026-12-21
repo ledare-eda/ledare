@@ -72,7 +72,10 @@ use lowering_rust_proto::ledare::lowering;
 use num_bigint::BigInt;
 use placed::Align;
 use placed_rust_proto::ledare::rows as view;
-use request::{Circuit, Drawing, Edge, Placed, Request, RoomRequest, Rule};
+use request::{
+    BoundLine, Circuit, Drawing, Edge, LineAxis, LineSource, LineTerm, MirrorSource, Placed,
+    PlacedLine, Request, RoomRequest, Rule,
+};
 use results::{
     Band, Before, Candidates, Choices, Clusters, Crossing, CutChoice, DecidedBounds, DecidedLevels,
     Decision, Discovery, Drawn, Found, FrameGap, FrameGapTaken, GapTaken, Kept, LandingBound,
@@ -261,6 +264,17 @@ fn placed_of(message: &lowering::Placed, field: &str) -> Result<Placed, String> 
         terminals.into_iter().map(Ok),
         shape_repr,
     )?;
+    let bound_lines = message
+        .bound_lines
+        .iter()
+        .enumerate()
+        .map(|(i, line)| bound_line_of(line, &format!("{field}.bound_lines[{i}]")))
+        .collect::<Result<Vec<_>, String>>()?;
+    check_unique_bound_lines(
+        &bound_lines,
+        native_rows.as_ref(),
+        &format!("{field}.bound_lines"),
+    )?;
     Ok(Placed {
         shapes,
         extent,
@@ -269,7 +283,305 @@ fn placed_of(message: &lowering::Placed, field: &str) -> Result<Placed, String> 
         matched_terminals: matched_terminals.into_iter().collect(),
         frozen: message.frozen,
         native_rows,
+        bound_lines,
     })
+}
+
+fn bound_line_of(message: &lowering::BoundLine, field: &str) -> Result<BoundLine, String> {
+    use lowering::__buffa::oneof::bound_line::Source as S;
+    if message.label.is_empty() {
+        return Err(format!("{field}.label: empty"));
+    }
+    let axis = match word(&message.axis, &format!("{field}.axis"))? {
+        lowering::LineAxis::X => LineAxis::X,
+        _ => LineAxis::Y,
+    };
+    let source = match message.source.as_ref() {
+        None => return Err(format!("{field}.source: unset")),
+        Some(S::Single(term)) => {
+            LineSource::Single(line_term_of(term, &format!("{field}.single"))?)
+        }
+        Some(S::Midpoint(mid)) => {
+            let first = required(mid.first.as_option(), "first", &format!("{field}.midpoint"))?;
+            let second = required(
+                mid.second.as_option(),
+                "second",
+                &format!("{field}.midpoint"),
+            )?;
+            LineSource::Midpoint {
+                first: line_term_of(first, &format!("{field}.midpoint.first"))?,
+                second: line_term_of(second, &format!("{field}.midpoint.second"))?,
+            }
+        }
+        Some(S::Mirror(mirror)) => {
+            if mirror.sources.is_empty() {
+                return Err(format!("{field}.mirror.sources: empty"));
+            }
+            let sources = mirror
+                .sources
+                .iter()
+                .enumerate()
+                .map(|(i, s)| mirror_source_of(s, &format!("{field}.mirror.sources[{i}]")))
+                .collect::<Result<Vec<_>, String>>()?;
+            LineSource::Mirror {
+                name: mirror.name.clone(),
+                sources,
+            }
+        }
+    };
+    Ok(BoundLine {
+        label: message.label.clone(),
+        axis,
+        at_nm: message.at_nm,
+        source,
+    })
+}
+
+fn line_term_of(message: &lowering::LineTerm, field: &str) -> Result<LineTerm, String> {
+    use lowering::__buffa::oneof::line_term::Kind as K;
+    match message.kind.as_ref() {
+        None => Err(format!("{field}.kind: unset")),
+        Some(K::Segment(name)) => {
+            if name.is_empty() {
+                return Err(format!("{field}.segment: empty"));
+            }
+            Ok(LineTerm::Segment(name.clone()))
+        }
+        Some(K::Node(name)) => {
+            if name.is_empty() {
+                return Err(format!("{field}.node: empty"));
+            }
+            Ok(LineTerm::Node(name.clone()))
+        }
+        Some(K::RailRow(name)) => {
+            if name.is_empty() {
+                return Err(format!("{field}.rail_row: empty"));
+            }
+            Ok(LineTerm::RailRow(name.clone()))
+        }
+        Some(K::Placed(placed)) => Ok(LineTerm::Placed(PlacedLine {
+            row: placed.row.clone(),
+            frame: placed.frame.clone(),
+            local_quarter_nm: placed.local_quarter_nm,
+            source_id: placed.source_id.clone(),
+        })),
+    }
+}
+
+fn mirror_source_of(message: &lowering::MirrorSource, field: &str) -> Result<MirrorSource, String> {
+    use lowering::__buffa::oneof::mirror_source::Kind as K;
+    match message.kind.as_ref() {
+        None => Err(format!("{field}.kind: unset")),
+        // Empty `frame_origin` is allowed for unframed single-frame `mirror_x` at x = 0.
+        Some(K::FrameOrigin(name)) => Ok(MirrorSource::FrameOrigin(name.clone())),
+        Some(K::RailRow(name)) => {
+            if name.is_empty() {
+                return Err(format!("{field}.rail_row: empty"));
+            }
+            Ok(MirrorSource::RailRow(name.clone()))
+        }
+        Some(K::PassiveRows(pair)) => {
+            if pair.upper.is_empty() {
+                return Err(format!("{field}.passive_rows.upper: empty"));
+            }
+            if pair.lower.is_empty() {
+                return Err(format!("{field}.passive_rows.lower: empty"));
+            }
+            Ok(MirrorSource::PassiveRows {
+                upper: pair.upper.clone(),
+                lower: pair.lower.clone(),
+            })
+        }
+        Some(K::Placed(placed)) => Ok(MirrorSource::Placed(PlacedLine {
+            row: placed.row.clone(),
+            frame: placed.frame.clone(),
+            local_quarter_nm: placed.local_quarter_nm,
+            source_id: placed.source_id.clone(),
+        })),
+        Some(K::Correspondence(name)) => {
+            if name.is_empty() {
+                return Err(format!("{field}.correspondence: empty"));
+            }
+            Ok(MirrorSource::Correspondence(name.clone()))
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+enum CanonicalPlaced {
+    /// Explicit occurrence/landmark identity (`PlacedLine.source_id`), kept
+    /// separate from the affine anchor so distinct coincident landmarks stay
+    /// distinct even on the same row/frame while duplicate bindings to one
+    /// landmark collide regardless of anchor spelling.
+    Identified(String),
+    /// Anonymous placed line (`source_id` empty): preserves `row` so distinct
+    /// rows (or a row-anchored line vs a frame/fixed line) stay distinct even
+    /// when they share a horizontal anchor and coordinate, while normalizing a
+    /// redundant `frame` from `row.frame` on framed layouts (`!Rows.frames.is_empty()`).
+    Anonymous {
+        row: String,
+        frame: String,
+        local_quarter_nm: i64,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+enum CanonicalTerm {
+    Segment(String),
+    Node(String),
+    RailRow(String),
+    Placed(CanonicalPlaced),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+enum CanonicalMirrorSource {
+    FrameOrigin(String),
+    RailRow(String),
+    PassiveRows { upper: String, lower: String },
+    Placed(CanonicalPlaced),
+    Correspondence(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum CanonicalLineSource {
+    Single(CanonicalTerm),
+    Midpoint(CanonicalTerm, CanonicalTerm),
+    Mirror(Vec<CanonicalMirrorSource>),
+}
+
+fn canonical_placed(placed: &PlacedLine, rows: Option<&Rows>) -> CanonicalPlaced {
+    if !placed.source_id.is_empty() {
+        return CanonicalPlaced::Identified(placed.source_id.clone());
+    }
+    let frame = if !placed.frame.is_empty() || placed.row.is_empty() {
+        placed.frame.clone()
+    } else {
+        rows.filter(|r| !r.frames.is_empty())
+            .and_then(|r| r.rows.iter().find(|row| row.name == placed.row))
+            .map(|row| row.frame.clone())
+            .unwrap_or_default()
+    };
+    CanonicalPlaced::Anonymous {
+        row: placed.row.clone(),
+        frame,
+        local_quarter_nm: placed.local_quarter_nm,
+    }
+}
+
+fn canonical_term(term: &LineTerm, rows: Option<&Rows>) -> CanonicalTerm {
+    match term {
+        LineTerm::Segment(s) => CanonicalTerm::Segment(s.clone()),
+        LineTerm::Node(n) => CanonicalTerm::Node(n.clone()),
+        LineTerm::RailRow(r) => CanonicalTerm::RailRow(r.clone()),
+        LineTerm::Placed(p) => CanonicalTerm::Placed(canonical_placed(p, rows)),
+    }
+}
+
+fn canonical_mirror_source(source: &MirrorSource, rows: Option<&Rows>) -> CanonicalMirrorSource {
+    match source {
+        MirrorSource::FrameOrigin(f) => CanonicalMirrorSource::FrameOrigin(f.clone()),
+        MirrorSource::RailRow(r) => CanonicalMirrorSource::RailRow(r.clone()),
+        MirrorSource::PassiveRows { upper, lower } => CanonicalMirrorSource::PassiveRows {
+            upper: upper.clone(),
+            lower: lower.clone(),
+        },
+        MirrorSource::Placed(p) => CanonicalMirrorSource::Placed(canonical_placed(p, rows)),
+        MirrorSource::Correspondence(c) => CanonicalMirrorSource::Correspondence(c.clone()),
+    }
+}
+
+fn canonical_line_source(source: &LineSource, rows: Option<&Rows>) -> CanonicalLineSource {
+    match source {
+        LineSource::Single(term) => CanonicalLineSource::Single(canonical_term(term, rows)),
+        LineSource::Midpoint { first, second } => {
+            let a = canonical_term(first, rows);
+            let b = canonical_term(second, rows);
+            if a <= b {
+                CanonicalLineSource::Midpoint(a, b)
+            } else {
+                CanonicalLineSource::Midpoint(b, a)
+            }
+        }
+        LineSource::Mirror { sources, .. } => {
+            let set: BTreeSet<CanonicalMirrorSource> = sources
+                .iter()
+                .map(|s| canonical_mirror_source(s, rows))
+                .collect();
+            CanonicalLineSource::Mirror(set.into_iter().collect())
+        }
+    }
+}
+
+fn describe_canonical_placed(placed: &CanonicalPlaced) -> String {
+    match placed {
+        CanonicalPlaced::Identified(id) => format!("placed({})", quoted(id)),
+        CanonicalPlaced::Anonymous {
+            row,
+            frame,
+            local_quarter_nm,
+        } => format!(
+            "placed(row={}, frame={}, q={})",
+            quoted(row),
+            quoted(frame),
+            local_quarter_nm
+        ),
+    }
+}
+
+fn describe_term(term: &CanonicalTerm) -> String {
+    match term {
+        CanonicalTerm::Segment(s) => format!("segment {}", quoted(s)),
+        CanonicalTerm::Node(n) => format!("node {}", quoted(n)),
+        CanonicalTerm::RailRow(r) => format!("rail {}", quoted(r)),
+        CanonicalTerm::Placed(p) => describe_canonical_placed(p),
+    }
+}
+
+fn describe_mirror_source(source: &CanonicalMirrorSource) -> String {
+    match source {
+        CanonicalMirrorSource::FrameOrigin(f) => format!("frame_origin({})", quoted(f)),
+        CanonicalMirrorSource::RailRow(r) => format!("rail {}", quoted(r)),
+        CanonicalMirrorSource::PassiveRows { upper, lower } => {
+            format!("passive_rows({}, {})", quoted(upper), quoted(lower))
+        }
+        CanonicalMirrorSource::Placed(p) => describe_canonical_placed(p),
+        CanonicalMirrorSource::Correspondence(c) => format!("correspondence {}", quoted(c)),
+    }
+}
+
+fn describe_canonical_source(source: &CanonicalLineSource) -> String {
+    match source {
+        CanonicalLineSource::Single(term) => describe_term(term),
+        CanonicalLineSource::Midpoint(a, b) => {
+            format!("midpoint({}, {})", describe_term(a), describe_term(b))
+        }
+        CanonicalLineSource::Mirror(sources) => {
+            let parts: Vec<String> = sources.iter().map(describe_mirror_source).collect();
+            format!("mirror([{}])", parts.join(", "))
+        }
+    }
+}
+
+fn check_unique_bound_lines(
+    bound_lines: &[BoundLine],
+    rows: Option<&Rows>,
+    field: &str,
+) -> Result<(), String> {
+    let mut seen: HashMap<(LineAxis, CanonicalLineSource), &str> = HashMap::new();
+    for line in bound_lines {
+        let canonical = canonical_line_source(&line.source, rows);
+        let key = (line.axis, canonical.clone());
+        if let Some(prev) = seen.insert(key, line.label.as_str()) {
+            return Err(format!(
+                "{field}: duplicate {} position for {} ({} and {})",
+                line.axis.name(),
+                describe_canonical_source(&canonical),
+                quoted(prev),
+                quoted(&line.label)
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn drawing_of(message: &lowering::Drawing, field: &str) -> Result<Drawing, String> {

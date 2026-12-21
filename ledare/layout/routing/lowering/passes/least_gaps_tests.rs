@@ -630,16 +630,20 @@ mod rooms {
             for name in [
                 "p.y", "$top", "$bottom", "p.x", "$left", "$right", "$row.y", "$row.x", "$frame.y",
             ] {
-                let found = with_made(&c, |made| {
-                    reported(made, &native, &conflict(&[(name, 1)]), &[], true)
-                })
-                .expect("diagnostic");
-                // Vertical coordinates/edges can change in a stack;
-                // frames additionally move horizontal coordinates/edges.
-                // Row/frame offsets carry no axis, even if named x or y.
-                let eligible = matches!(name, "p.y" | "$top" | "$bottom")
+                let conf = conflict(&[(name, 1)]);
+                // Without `bound_lines` (`allow_offsets = false`), `reported`
+                // checks coordinate/edge axes alone: row/frame offsets carry no
+                // axis, even if named x or y.
+                let axis_eligible = matches!(name, "p.y" | "$top" | "$bottom")
                     || (framed && matches!(name, "p.x" | "$left" | "$right"));
-                assert_eq!(found.is_some(), eligible, "{name}, framed={framed}");
+                assert_eq!(
+                    across_rows(&conf, framed),
+                    axis_eligible,
+                    "across_rows {name}, framed={framed}"
+                );
+                let found = with_made(&c, |made| reported(made, &native, &conf, &[], true))
+                    .expect("diagnostic");
+                assert_eq!(found.is_some(), axis_eligible, "{name}, framed={framed}");
                 if let Some(room) = found {
                     assert_eq!(
                         gaps(&room),
@@ -650,6 +654,21 @@ mod rooms {
                         }
                     );
                 }
+                // With `bound_lines` (`allow_offsets = true`), `reported_for`
+                // also offers a room when a conflict directly names `$row.*`, or
+                // `$frame.*` in a framed layout.
+                let with_offsets = with_made(&c, |made| {
+                    reported_for(made, &native, &conf, &[], true, true)
+                })
+                .expect("diagnostic");
+                let offset_eligible = axis_eligible
+                    || name.starts_with("$row.")
+                    || (framed && name.starts_with("$frame."));
+                assert_eq!(
+                    with_offsets.is_some(),
+                    offset_eligible,
+                    "allow_offsets {name}, framed={framed}"
+                );
             }
         }
     }
@@ -790,28 +809,51 @@ mod rooms {
     fn the_lowest_moved_frame_envelope_decides_the_room_span() {
         let native = frames();
         let mut c = constraints(&native);
-        c.reflected(
+        // Relative depth sum across the two top-aligned frames:
+        // (left_top - left_bottom) + (right_top - right_bottom) == 1200.
+        // At placement each span is 300 (left_top=0, left_bottom=-300;
+        // right_top=0, right_bottom=-300), so downward moves l, r >= 0 sum
+        // to 600. The bottom envelopes are (left_top - 800 - l) and
+        // (right_top - 400 - r) with left_top == right_top, so the frame
+        // span is max(800+l, 400+r) + top_above. With r = 600 - l this is
+        // uniquely minimized at l = 100, r = 500, giving gaps [300, 700].
+        // Ignoring span and minimizing the first frame's gap picks l=0, r=600
+        // (span 1000); using row bottoms instead balances l=r=300 (span 1100).
+        c.summed(
+            &[
+                ("$row.left_top".into(), 1),
+                ("$row.left_bottom".into(), -1),
+                ("$row.right_top".into(), 1),
+                ("$row.right_bottom".into(), -1),
+            ],
+            1200,
+            "600 more depth across both frames",
+            &[],
+        )
+        .expect("sum on grid");
+        let room = searched(&c, &native, false, &[]);
+        assert_eq!(gaps(&room), [300, 700]);
+        assert!(room.framed);
+        assert_eq!(room.frames.len(), 1);
+        assert_eq!((room.frames[0].placed, room.frames[0].least), (900, 900));
+
+        // By contrast, an *absolute* sum `left_bottom + right_bottom == -1200`
+        // keeps the first frame's bottom row (`left_bottom`) anchored at -300
+        // (matching `row_places::frames_free` and `place_again`), forcing
+        // `right_bottom == -900` and therefore gaps [200, 800].
+        let mut abs = constraints(&native);
+        abs.reflected(
             "$row.left_bottom",
             "$row.right_bottom",
             -1200,
-            "600 more depth",
+            "absolute sum of bottom rows",
             &[],
             &[],
             "",
         )
         .expect("sum on grid");
-        let room = searched(&c, &native, false, &[]);
-        // Downward moves l,r>=0 sum to 600. The bottom envelopes are
-        // -800-l and -400-r, so the depth is max(800+l,400+r).
-        // With r=600-l this is max(800+l,1000-l), uniquely minimized
-        // at l=100,r=500, depth 900. Ignoring span and minimizing the
-        // first row's move picks l=0,r=600, depth 1000; using row bottoms
-        // instead balances l=r=300, depth 1100. The frame width stays
-        // least, so its 900 nm horizontal gap is unchanged.
-        assert_eq!(gaps(&room), [300, 700]);
-        assert!(room.framed);
-        assert_eq!(room.frames.len(), 1);
-        assert_eq!((room.frames[0].placed, room.frames[0].least), (900, 900));
+        let abs_room = searched(&abs, &native, false, &[]);
+        assert_eq!(gaps(&abs_room), [200, 800]);
     }
 
     /// What the room's search (`lowest_room`) gives of `c` on `native`, of
@@ -1249,6 +1291,197 @@ mod rooms {
         difference(&mut c, "$row.r0", "$row.r2", 500, "r2 needs room above r0");
         let room = searched(&c, &rows, true, &[]);
         assert_eq!(gaps(&room), [400]);
+    }
+
+    #[test]
+    fn aligned_middle_rail_frames_keep_first_frames_bottom_anchor_in_least_gaps() {
+        // Coordinate frame consistency: frame 0 has 3 rows (`left_top`, `left_mid`, `left_bot`)
+        // with a free gap below `left_mid` (anchored at `left_bot = 0`). Frame 1
+        // has 2 rows (`right_mid`, `right_bot`) aligned to `left_mid` — tested
+        // under both `Align::Named` and `Align::Links`.
+        // Requiring an absolute y target on:
+        //   (a) a track alone (`y == 500`),
+        //   (b) the middle rail (`$row.left_mid == 500`),
+        //   (c) the aligned frame's row (`$row.right_mid == 500`)
+        // must all widen the lower gap of frame 0 from 200 nm to 400 nm (moving
+        // `left_mid` and `right_mid` from 300 nm to 500 nm while keeping
+        // `left_bot == 0`), matching `row_places::frames_free` and `place_again`.
+        let make_rows = |use_links: bool| {
+            let gap = |nm: i64| placed::Gap {
+                gap: Some(Gap::AtLeast(nm)),
+                ..Default::default()
+            };
+            let align = if use_links {
+                placed::__buffa::oneof::align::Align::Links(Box::new(placed::align::Links {
+                    links: vec![placed::align::Link {
+                        frame: 1,
+                        reference: 0,
+                        row: "right_mid".into(),
+                        ref_row: "left_mid".into(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }))
+            } else {
+                placed::__buffa::oneof::align::Align::Rows(Box::new(placed::align::Named {
+                    rows: vec!["left_mid".into(), "right_mid".into()],
+                    ..Default::default()
+                }))
+            };
+            decoded(placed::Rows {
+                rows: vec![
+                    placed::Row {
+                        name: "left_top".into(),
+                        frame: "left".into(),
+                        offset: 600,
+                        envelope: buffa::MessageField::some(rect(0, 600, 100, 700)),
+                        ..Default::default()
+                    },
+                    placed::Row {
+                        name: "left_mid".into(),
+                        frame: "left".into(),
+                        offset: 300,
+                        envelope: buffa::MessageField::some(rect(0, 300, 100, 400)),
+                        ..Default::default()
+                    },
+                    placed::Row {
+                        name: "left_bot".into(),
+                        frame: "left".into(),
+                        offset: 0,
+                        envelope: buffa::MessageField::some(rect(0, 0, 100, 100)),
+                        ..Default::default()
+                    },
+                    placed::Row {
+                        name: "right_mid".into(),
+                        frame: "right".into(),
+                        offset: 300,
+                        envelope: buffa::MessageField::some(rect(1000, 300, 1100, 400)),
+                        ..Default::default()
+                    },
+                    placed::Row {
+                        name: "right_bot".into(),
+                        frame: "right".into(),
+                        offset: 0,
+                        envelope: buffa::MessageField::some(rect(1000, 0, 1100, 100)),
+                        ..Default::default()
+                    },
+                ],
+                frames: vec![
+                    placed::Frame {
+                        name: "left".into(),
+                        rows: vec!["left_top".into(), "left_mid".into(), "left_bot".into()],
+                        offset: 0,
+                        envelope: buffa::MessageField::some(rect(0, 0, 100, 700)),
+                        extent: buffa::MessageField::some(rect(0, 0, 100, 700)),
+                        ..Default::default()
+                    },
+                    placed::Frame {
+                        name: "right".into(),
+                        rows: vec!["right_mid".into(), "right_bot".into()],
+                        offset: 1000,
+                        envelope: buffa::MessageField::some(rect(1000, 0, 1100, 400)),
+                        extent: buffa::MessageField::some(rect(1000, 0, 1100, 400)),
+                        ..Default::default()
+                    },
+                ],
+                least: vec![200, 200, 200],
+                stated: vec![gap(200), gap(200), gap(200)],
+                frame_gaps: vec![placed::Gap {
+                    gap: Some(Gap::AtLeast(900)),
+                    ..Default::default()
+                }],
+                align: buffa::MessageField::some(placed::Align {
+                    align: Some(align),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            })
+        };
+        for use_links in [false, true] {
+            let native = make_rows(use_links);
+            // Case 1: absolute target on middle rail itself (`$row.left_mid == 500`).
+            let mut on_rail = constraints(&native);
+            difference(&mut on_rail, "$zero", "$row.left_mid", 500, "rail >= 500");
+            difference(&mut on_rail, "$row.left_mid", "$zero", -500, "rail <= 500");
+            assert_eq!(
+                gaps(&searched(&on_rail, &native, false, &[])),
+                [200, 400, 200],
+                "use_links={use_links}, on_rail"
+            );
+
+            // Case 2: absolute target on aligned frame's row (`$row.right_mid == 500`).
+            let mut on_aligned = constraints(&native);
+            difference(
+                &mut on_aligned,
+                "$zero",
+                "$row.right_mid",
+                500,
+                "right_mid >= 500",
+            );
+            difference(
+                &mut on_aligned,
+                "$row.right_mid",
+                "$zero",
+                -500,
+                "right_mid <= 500",
+            );
+            assert_eq!(
+                gaps(&searched(&on_aligned, &native, false, &[])),
+                [200, 400, 200],
+                "use_links={use_links}, on_aligned"
+            );
+
+            // Case 3: track tied to `$row.left_mid` with absolute y == 500.
+            let mut on_track = constraints(&native);
+            difference(&mut on_track, "$row.left_mid", "t.y", 0, "track >= rail");
+            difference(&mut on_track, "t.y", "$row.left_mid", 0, "track <= rail");
+            difference(&mut on_track, "$zero", "t.y", 500, "track >= 500");
+            difference(&mut on_track, "t.y", "$zero", -500, "track <= 500");
+            assert_eq!(
+                gaps(&searched(&on_track, &native, false, &[])),
+                [200, 400, 200],
+                "use_links={use_links}, on_track"
+            );
+
+            // Case 4: infeasible absolute target below minimum gap (`$row.left_mid == 200`).
+            // Minimum `left_mid` is `left_bot + 100 + 200 = 300`, so `200` has no room.
+            let mut infeasible = constraints(&native);
+            difference(
+                &mut infeasible,
+                "$zero",
+                "$row.left_mid",
+                200,
+                "rail >= 200",
+            );
+            difference(
+                &mut infeasible,
+                "$row.left_mid",
+                "$zero",
+                -200,
+                "rail <= 200",
+            );
+            let empty = request_testing::graph::Graph::default();
+            let room = search(&infeasible, &native, &empty)
+                .expect("no fault")
+                .expect("infeasible room report");
+            assert!(
+                room.gaps.is_none(),
+                "use_links={use_links}, infeasible target below floor has no gaps"
+            );
+            let conflict = room
+                .conflict
+                .as_ref()
+                .expect("infeasible room carries a certified conflict");
+            assert!(
+                conflict
+                    .rows
+                    .iter()
+                    .any(|r| r.reason.contains("left_mid above left_bot"))
+                    && conflict.rows.iter().any(|r| r.reason == "rail <= 200"),
+                "use_links={use_links}, conflict rows: {:?}",
+                conflict.rows
+            );
+        }
     }
 }
 

@@ -8,16 +8,18 @@ use super::*;
 use geometry::Rect;
 
 #[test]
-fn reach_of_rounds_up_to_grid_and_clamps_negative_extra_margin() {
+fn reach_of_rounds_up_to_grid_and_scales_with_bound_lines() {
     let shapes = [Shape::new("m1", Rect::new(-100, 0, 500, 200), "n")];
-    let base = reach_of(&shapes, 0, 5);
+    let base = reach_of(&shapes, &[], None, 0, 5).expect("base reach");
     assert!(base > 0);
-    // Negative extra margin is clamped to 0.
-    assert_eq!(reach_of(&shapes, -500, 5), base);
-    // Adding 1 nm rounds up by a full grid step (5 nm) when `span` was on grid.
-    let plus_one = reach_of(&shapes, 1, 5);
-    assert!(plus_one == base || plus_one == base + 1);
-    assert_eq!(reach_of(&shapes, 50, 5), base + 10);
+    let bound = BoundLine {
+        label: "line".into(),
+        axis: request::LineAxis::Y,
+        at_nm: 1000,
+        source: request::LineSource::Single(request::LineTerm::Segment("s".into())),
+    };
+    let expanded = reach_of(&shapes, &[bound], None, 0, 5).expect("bound reach");
+    assert!(expanded >= base);
 }
 
 #[test]

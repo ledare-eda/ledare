@@ -508,6 +508,7 @@ pub(super) fn project_solution<S: Solver + Clone>(
     keep_off: &KeepOffState<S>,
     cross_cl: &CrossClusters,
     assembled_choices: &AssembledChoices,
+    deferred_centres: &[String],
     mut decided: Decided,
     point: HashMap<String, i128>,
 ) -> Result<Projected, Error> {
@@ -570,6 +571,14 @@ pub(super) fn project_solution<S: Solver + Clone>(
     let mut taken_vars: HashSet<&str> = ctx.uncond.variables.iter().map(String::as_str).collect();
     for &n in &active {
         taken_vars.extend(ctx.locals[n].variables.iter().map(String::as_str));
+    }
+    for v in deferred_centres {
+        taken_vars.insert(v.as_str());
+    }
+    let active_cross_centres =
+        super::bound_lines::active_cross_centre_vars(ctx.given.sites, &site_choices);
+    for v in &active_cross_centres {
+        taken_vars.insert(v.as_str());
     }
     let mut kept_point = Ordered::new();
     for (name, value) in decided.point.iter() {
