@@ -11,12 +11,18 @@ layout(
             port("d", edge_part(d_col, "top")),
             port("g", edge_part(g_col, "bottom")),
             port("s", s_col, when = not railed and not tapped),
-            port("s", w_s, when = railed),
-            port("s", ground, when = tapped),
+            port("s", w_s, when = railed and not tapped),
+            port("s", ground, when = tapped and not railed),
+            port("s", sites = {"rail": w_s, "tap": ground}, when = railed and tapped),
         ],
         guarantees = [
-            continuable("s", when = railed),
-            continuable("s", when = tapped),
+            continuable("s", when = railed and not tapped),
+            continuable("s", when = tapped and not railed),
+            continuable("s", site = "rail", when = railed and tapped),
+            continuable("s", site = "tap", when = railed and tapped),
+        ],
+        requires_from_parent = [
+            connect("s", any_of = ["rail", "tap"], when = railed and tapped),
         ],
     ),
     frames = [

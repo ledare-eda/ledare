@@ -18,7 +18,7 @@ layout(
         ports = [
             port("top", top_col),
             port("bn", w_bn),
-            port("vss", tie),
+            port("vss", run_at_end(tie, "right")),
             port("bp", w_bp),
         ],
     ),

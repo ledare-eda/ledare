@@ -516,9 +516,9 @@ class PhysicalInterfaceOutputsTest(unittest.TestCase):
         self.assertEqual(
             col_locs,
             {
-                "d_col": (26, 17, 36, 18),
-                "g_col": (37, 17, 37, 75),
-                "s_col": (39, 17, 39, 84),
+                "d_col": (32, 17, 42, 18),
+                "g_col": (43, 17, 43, 75),
+                "s_col": (45, 17, 45, 84),
             },
         )
 

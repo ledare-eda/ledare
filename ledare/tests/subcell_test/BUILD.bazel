@@ -129,6 +129,7 @@ ledare_verification(
 # holds none of the subcells' pins.
 fixture_block(
     name = "cut_paired",
+    checked_interface = True,
     exceptions = ":cut_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "cut_paired.stk",

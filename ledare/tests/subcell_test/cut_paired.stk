@@ -19,6 +19,14 @@ def load():
         vss at two pins that are each other's images, bias at one on the axis.
     """
     return layout(
+        interface = interface(
+            ports = [
+                port("vss", sites = {"left": vl, "right": vr}),
+                port("outn", n),
+                port("bias", edge_part(b, "bottom")),
+                port("outp", p),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
@@ -26,7 +34,6 @@ def load():
                         "vss",
                         min_width = pin_width,
                         to = ["top", "bottom"],
-                        pin = True,
                         why = """
                             the block's vias land on the pin columns from m4 by via3, and the
                             lowering holds a via's pad within the pin: on sky130A 330 nm, via2's pad
@@ -34,12 +41,12 @@ def load():
                             drawn.stk's
                         """,
                     ),
-                    n := column("outn", min_width = pin_width, to = ["top", "bottom"], pin = True),
+                    n := column("outn", min_width = pin_width, to = ["top", "bottom"]),
                     left_end(ground, m),
-                    b := column("bias", min_width = pin_width, to = "bottom", pin = "bottom"),
+                    b := column("bias", min_width = pin_width, to = "bottom"),
                     right_end(ground, m),
-                    p := column("outp", min_width = pin_width, to = ["top", "bottom"], pin = True),
-                    vr := column("vss", min_width = pin_width, to = ["top", "bottom"], pin = True),
+                    p := column("outp", min_width = pin_width, to = ["top", "bottom"]),
+                    vr := column("vss", min_width = pin_width, to = ["top", "bottom"]),
                 ],
                 rows = [
                     ground := rail("vss", contacts(m, "vss"), vl, vr),
@@ -71,18 +78,28 @@ def pair():
         passes through.
     """
     return layout(
+        interface = interface(
+            ports = [
+                port("vss", sites = {"left": vl, "right": vr}),
+                port("outn", n),
+                port("inp", edge_part(i, "bottom")),
+                port("clk", edge_part(c, "bottom")),
+                port("inn", edge_part(j, "bottom")),
+                port("outp", p),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
-                    vl := column("vss", min_width = pin_width, to = ["top", "bottom"], pin = True),
-                    n := column("outn", min_width = pin_width, to = ["top", "bottom"], pin = True),
-                    i := column("inp", min_width = pin_width, to = "bottom", pin = "bottom"),
+                    vl := column("vss", min_width = pin_width, to = ["top", "bottom"]),
+                    n := column("outn", min_width = pin_width, to = ["top", "bottom"]),
+                    i := column("inp", min_width = pin_width, to = "bottom"),
                     left_end(ground, m),
-                    c := column("clk", min_width = pin_width, to = "bottom", pin = "bottom"),
+                    c := column("clk", min_width = pin_width, to = "bottom"),
                     right_end(ground, m),
-                    j := column("inn", min_width = pin_width, to = "bottom", pin = "bottom"),
-                    p := column("outp", min_width = pin_width, to = ["top", "bottom"], pin = True),
-                    vr := column("vss", min_width = pin_width, to = ["top", "bottom"], pin = True),
+                    j := column("inn", min_width = pin_width, to = "bottom"),
+                    p := column("outp", min_width = pin_width, to = ["top", "bottom"]),
+                    vr := column("vss", min_width = pin_width, to = ["top", "bottom"]),
                 ],
                 rows = [
                     ground := rail("vss", contacts(m, "vss"), vl, vr),
@@ -112,15 +129,29 @@ def pair():
 
 
 layout(
+    interface = interface(
+        ports = [
+            port("vss", sites = {"left": vl, "right": vr}),
+            port("outn", n),
+            port("outp", p),
+            port("bias", contact_set(loads, "bias")),
+            port("inp", contact_set(inputs, "inp")),
+            port("inn", contact_set(inputs, "inn")),
+            port("clk", contact_set(inputs, "clk")),
+        ],
+        requires_from_parent = [
+            connect("vss", any_of = ["left", "right"]),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                vl := column("vss", pin = True),
-                n := column("outn", pin = True),
+                vl := column("vss"),
+                n := column("outn"),
                 left_end(loads, inputs),
                 right_end(loads, inputs),
-                p := column("outp", pin = True),
-                vr := column("vss", pin = True),
+                p := column("outp"),
+                vr := column("vss"),
             ],
             rows = [
                 loads := cells(
@@ -150,7 +181,6 @@ layout(
         ),
     ],
     statements = [
-        pass_through(loads, inputs),
         same_metal(["M1", "M2"], coverage = "equal"),
     ],
 )

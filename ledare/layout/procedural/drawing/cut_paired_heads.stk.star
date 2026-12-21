@@ -2,10 +2,11 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Two separately drawn subcells, `half` called for M1 and for M2, each with
-an m1 segment from its gate head to its bottom edge exported as its gate's
-pin, and the block's correspondence pairing the two gate pins: naming one
-subcell's head by its path without its partner's is refused when the block's
-layout pairs their pins, while naming both passes."""
+an m1 segment from its gate head to its left edge exported as its gate's pin
+(and its drain routed to its right edge on m3), and the block's correspondence
+pairing the two gate pins: naming one subcell's head by its path without its
+partner's is refused when the block's layout pairs their pins, while naming
+both passes."""
 
 def half(n, d, g, s):
     """One transistor with a pin on its head's metal.
