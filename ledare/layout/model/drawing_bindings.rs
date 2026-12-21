@@ -782,6 +782,7 @@ pub fn merge_flattened_subcell(
             piece_id: ns(&tp.piece_id),
             scope: scope_rewrite(&tp.scope),
             owner: tp.owner.clone(),
+            fallback_owner: tp.fallback_owner,
             terminal: tp.terminal.clone(),
             layer: tp.layer.clone(),
             net: tp.net.clone(),

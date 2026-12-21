@@ -2646,3 +2646,310 @@ fn external_wiring_private_union_terminal_locations_and_passing_choice_witnesses
         }
     }
 }
+
+#[test]
+fn private_forward_incidental_clip_and_explicit_row_named_rows_regressions_on_both_pdks() {
+    use std::collections::BTreeSet;
+
+    use buffa::{EnumValue, MessageField};
+    use cell_tree::Tree;
+    use circuit_rust_proto::ledare::Package;
+    use external_wiring::{ExternalWiringInput, PlacedChildInput, check_external_wiring};
+    use pdk_rust_proto::ledare::Pdk;
+    use physical_interface_rust_proto::ledare::{ContributionKind, PrivateSite, RunContribution};
+
+    for pdk in ["gf180mcuD", "sky130A"] {
+        // 1. Unchanged private forward of `buf_adj_any_script` where an outer M1
+        //    wire feeds `left` and incidentally clips `right` by exactly 50x100 nm:
+        //    must pass on both PDKs without false `export_union`, while a genuine
+        //    disconnected private union on the same dual-PDK bindings (as well as
+        //    end-to-end `private_union_single_landing_script`) still fails with
+        //    `export_union`.
+        let (clip_iface, _, clip_rep) = load_published("private_forward_clip_script", pdk);
+        assert!(
+            clip_rep.checked && clip_rep.passed,
+            "private_forward_clip_script/{pdk}: must pass and publish cleanly: {:?}",
+            clip_rep.entries
+        );
+        let (buf_iface, _, _) = load_published("buf_adj_any_script", pdk);
+        let clip_db: DrawingBindings = read_proto(&format!(
+            "PRIVATE_FORWARD_CLIP_SCRIPT_{}_BINDINGS",
+            pdk.to_uppercase()
+        ));
+        let pdk_proto: Pdk = read_proto(&format!("{}_DESCRIPTOR", pdk.to_uppercase()));
+        let pkg: Package = read_proto(&format!(
+            "PRIVATE_FORWARD_CLIP_SCRIPT_{}_CIRCUIT",
+            pdk.to_uppercase()
+        ));
+        let top_module = pkg
+            .modules
+            .iter()
+            .find(|m| m.name == pkg.top)
+            .unwrap_or_else(|| panic!("private_forward_clip_script/{pdk}: missing top module"));
+        let tree = Tree::read(read_bytes(&format!(
+            "PRIVATE_FORWARD_CLIP_SCRIPT_{}_CELLS",
+            pdk.to_uppercase()
+        )))
+        .expect("read cells tree");
+        let prints = physical_interface::tree_fingerprints(&tree).expect("tree fingerprints");
+        let placed_scan = physical_interface::placed_child_instances(&tree, &prints);
+        let x1_placed = placed_scan
+            .instances
+            .get("X1")
+            .unwrap_or_else(|| panic!("private_forward_clip_script/{pdk}: missing placed X1"));
+        let placed_children = [PlacedChildInput {
+            instance: "X1",
+            transform: x1_placed.transform,
+            interface: &buf_iface,
+        }];
+
+        let left_ps = clip_db
+            .private_sites
+            .iter()
+            .find(|ps| ps.port == "vdd" && ps.site_key == "left" && ps.layer == "m1")
+            .unwrap_or_else(|| {
+                panic!(
+                    "private_forward_clip_script/{pdk}: missing forwarded m1 left private site \
+                     in {:?}",
+                    clip_db.private_sites
+                )
+            });
+        let right_ps = clip_db
+            .private_sites
+            .iter()
+            .find(|ps| ps.port == "vdd" && ps.site_key == "right" && ps.layer == "m1")
+            .unwrap_or_else(|| {
+                panic!(
+                    "private_forward_clip_script/{pdk}: missing forwarded m1 right private site \
+                     in {:?}",
+                    clip_db.private_sites
+                )
+            });
+        let left_reg = physical_interface::Region::from_proto_normalized(
+            left_ps.region.as_option().expect("left region"),
+        )
+        .expect("normalized left region");
+        let right_reg = physical_interface::Region::from_proto_normalized(
+            right_ps.region.as_option().expect("right region"),
+        )
+        .expect("normalized right region");
+        let left_bounds = left_reg.bounds().expect("left bounds");
+        let right_bounds = right_reg.bounds().expect("right bounds");
+        let feed_rect = clip_db
+            .run_contributions
+            .iter()
+            .find(|rc| {
+                rc.net == "vdd"
+                    && rc.layer == "m1"
+                    && rc.kind.as_known() == Some(ContributionKind::CONTRIBUTION_WIRE)
+            })
+            .and_then(|rc| rc.rect.as_option())
+            .unwrap_or_else(|| {
+                panic!(
+                    "private_forward_clip_script/{pdk}: missing M1 feed wire contribution in {:?}",
+                    clip_db.run_contributions
+                )
+            });
+
+        // Build an outer M1 parent wire joined to `feed` across `left` that
+        // incidentally clips `right` by exactly 50x100 nm (< m1 min_width_nm
+        // on both gf180mcuD and sky130A).
+        let clip_rect = cell_rust_proto::ledare::Rect {
+            x0: feed_rect.x0,
+            y0: right_bounds.y1 - 100,
+            x1: right_bounds.x0 + 50,
+            y1: right_bounds.y1 + 200,
+            ..Default::default()
+        };
+        let ox = clip_rect.x1.min(right_bounds.x1) - clip_rect.x0.max(right_bounds.x0);
+        let oy = clip_rect.y1.min(right_bounds.y1) - clip_rect.y0.max(right_bounds.y0);
+        assert_eq!(
+            (ox, oy),
+            (50, 100),
+            "private_forward_clip_script/{pdk}: expected exact 50x100 nm clip on right site"
+        );
+        let mut db_with_clip = clip_db.clone();
+        db_with_clip.run_contributions.push(RunContribution {
+            contribution_id: "clip_arm".to_string(),
+            run_id: "clip_arm".to_string(),
+            net: "vdd".to_string(),
+            layer: "m1".to_string(),
+            rect: MessageField::some(clip_rect),
+            kind: EnumValue::Known(ContributionKind::CONTRIBUTION_WIRE),
+            ..Default::default()
+        });
+        let open_pins = BTreeSet::new();
+        let clip_res = check_external_wiring(&ExternalWiringInput {
+            candidate: &clip_iface,
+            tree: &tree,
+            pdk: &pdk_proto,
+            drawing_bindings: &db_with_clip,
+            top_module,
+            open_pins: &open_pins,
+            placed_children: &placed_children,
+        });
+        assert!(
+            clip_res.passed,
+            "private_forward_clip_script/{pdk}: incidental 50x100 nm M1 clip on right must not \
+             falsely fail export_union: {:?}",
+            clip_res.entries
+        );
+        assert_eq!(
+            clip_res.derived_can_leave_open.get("vdd").copied(),
+            Some(true),
+            "private_forward_clip_script/{pdk}: single-child any_of([left, right]) fed at left \
+             derives can_leave_open=true"
+        );
+        assert!(
+            clip_res.entries.iter().any(|e| {
+                e.port == "vdd"
+                    && e.status.as_known()
+                        == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT)
+            }),
+            "private_forward_clip_script/{pdk}: expected COVERED_BY_REQUIREMENT witness on vdd: \
+             {:?}",
+            clip_res.entries
+        );
+
+        // On the same dual-PDK bindings and clipping wire, a genuine unbridged
+        // private union spanning `left ∪ right` must still be rejected with
+        // `export_union`.
+        let mut db_unbridged_union = db_with_clip;
+        db_unbridged_union
+            .private_sites
+            .retain(|ps| !(ps.port == "vdd" && ps.layer == "m1"));
+        let union_reg = physical_interface::Region::from_rects([geometry::Rect::new(
+            left_bounds.x0.min(right_bounds.x0),
+            left_bounds.y0.min(right_bounds.y0),
+            left_bounds.x1.max(right_bounds.x1),
+            left_bounds.y1.max(right_bounds.y1),
+        )])
+        .expect("union region");
+        db_unbridged_union.private_sites.push(PrivateSite {
+            scope: left_ps.scope.clone(),
+            port: "vdd".to_string(),
+            site_key: "merged".to_string(),
+            layer: "m1".to_string(),
+            region: MessageField::some(union_reg.to_proto()),
+            ..Default::default()
+        });
+        let union_res = check_external_wiring(&ExternalWiringInput {
+            candidate: &clip_iface,
+            tree: &tree,
+            pdk: &pdk_proto,
+            drawing_bindings: &db_unbridged_union,
+            top_module,
+            open_pins: &open_pins,
+            placed_children: &placed_children,
+        });
+        assert!(
+            !union_res.passed,
+            "private_forward_clip_script/{pdk}: genuine unbridged private union must still fail"
+        );
+        assert!(
+            union_res.entries.iter().any(|e| {
+                e.status.as_known() == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+                    && e.diagnostics.iter().any(|d| d.rule == "export_union")
+            }),
+            "private_forward_clip_script/{pdk}: unbridged private union must report export_union: \
+             {:?}",
+            union_res.entries
+        );
+
+        // 2. Authored layouts with a user row literally named `"rows"` sharing
+        //    `MN` with an earlier row `"nmos_top"` (both nested private-subcell
+        //    script and single-level Stick) must resolve the `"rows"` terminal's
+        //    `using_location` to the `"rows"` declaration line, not `"nmos_top"`.
+        for (block, file_suffix, decl_line, pmos_line, top_line, rows_line) in [
+            (
+                "terminal_loc_rows_script_checked",
+                "terminal_loc_rows_script.stk.star",
+                132u32,
+                15u32,
+                16u32,
+                18u32,
+            ),
+            (
+                "terminal_loc_rows_stick_checked",
+                "terminal_loc_rows_stick.stk",
+                10u32,
+                43u32,
+                49u32,
+                61u32,
+            ),
+        ] {
+            let rep: InterfaceReport = read_proto(&format!(
+                "{}_{}_FAILED_REPORT",
+                block.to_uppercase(),
+                pdk.to_uppercase()
+            ));
+            assert!(
+                rep.checked && !rep.passed,
+                "{block}/{pdk}: unfed device gates on yl must fail"
+            );
+            let mp_entry = rep
+                .entries
+                .iter()
+                .find(|e| {
+                    e.port == "yl"
+                        && e.status.as_known()
+                            == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+                        && e.required_declaration.contains("MP.g")
+                })
+                .unwrap_or_else(|| {
+                    panic!(
+                        "{block}/{pdk}: missing violated entry for MP.g in {:?}",
+                        rep.entries
+                    )
+                });
+            let mp_diag = mp_entry
+                .diagnostics
+                .iter()
+                .find(|d| d.rule == "connect_coverage")
+                .expect("MP.g connect_coverage diagnostic");
+            assert_eq!(
+                mp_diag.using_location.as_option().map(|l| l.line),
+                Some(pmos_line),
+                "{block}/{pdk}: MP.g using_location must point to pmos row line {pmos_line}"
+            );
+
+            let mn_use_lines: Vec<u32> = rep
+                .entries
+                .iter()
+                .filter(|e| {
+                    e.port == "yl"
+                        && e.status.as_known()
+                            == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+                        && e.required_declaration.contains("MN.g")
+                })
+                .map(|e| {
+                    let diag = e
+                        .diagnostics
+                        .iter()
+                        .find(|d| d.rule == "connect_coverage")
+                        .expect("MN.g connect_coverage diagnostic");
+                    let decl = diag
+                        .declaring_location
+                        .as_option()
+                        .expect("declaring_location");
+                    assert!(
+                        decl.file.ends_with(file_suffix) && decl.line == decl_line,
+                        "{block}/{pdk}: expected declaring_location at {file_suffix}:{decl_line}, \
+                         got {decl:?}"
+                    );
+                    let use_loc = diag.using_location.as_option().expect("using_location");
+                    assert!(
+                        use_loc.file.ends_with(file_suffix),
+                        "{block}/{pdk}: unexpected using_location file {use_loc:?}"
+                    );
+                    use_loc.line
+                })
+                .collect();
+            assert!(
+                mn_use_lines.contains(&top_line) && mn_use_lines.contains(&rows_line),
+                "{block}/{pdk}: expected MN.g diagnostics pointing to both nmos_top ({top_line}) \
+                 and explicit row named `rows` ({rows_line}), got {mn_use_lines:?}"
+            );
+        }
+    }
+}

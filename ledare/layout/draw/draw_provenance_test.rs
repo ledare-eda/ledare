@@ -7319,3 +7319,114 @@ fn record_row_declaration_handles_separates_colliding_row_and_device_namespaces(
         );
     }
 }
+
+#[test]
+fn record_row_declaration_handles_and_flattening_preserve_explicit_rows_name_and_fallback_flag() {
+    use std::collections::HashMap;
+    use std::path::Path;
+
+    use draw_rows::provenance::DrawingProvenance;
+    use physical_interface::drawing_bindings::merge_flattened_subcell;
+    use physical_interface_rust_proto::ledare::FlattenedSubcell;
+    use placement_rust_proto::ledare::rows::{
+        CapacitorUnits, DeclaredFrame, DeclaredRow, Value, declared_row, value,
+    };
+
+    let str_val = |s: &str| {
+        MessageField::some(Value {
+            value: Some(value::Value::Str(s.to_string())),
+            ..Default::default()
+        })
+    };
+
+    let decls = Declarations {
+        frames: vec![DeclaredFrame {
+            rows: vec![
+                DeclaredRow {
+                    row: Some(declared_row::Row::CapacitorUnits(Box::new(
+                        CapacitorUnits {
+                            name: str_val("upper"),
+                            places: vec!["C1".to_string()],
+                            source: Some("units.stk.star:133".to_string()),
+                            ..Default::default()
+                        },
+                    ))),
+                    ..Default::default()
+                },
+                DeclaredRow {
+                    row: Some(declared_row::Row::CapacitorUnits(Box::new(
+                        CapacitorUnits {
+                            name: str_val("rows"),
+                            places: vec!["C1".to_string()],
+                            source: Some("units.stk.star:139".to_string()),
+                            ..Default::default()
+                        },
+                    ))),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let mut sub_prov = DrawingProvenance::default();
+    sub_prov.record_row_declaration_handles(&decls, Path::new("blocks/demo/units.stk.star"));
+    sub_prov.record_terminal_piece(
+        0,
+        "",
+        "rows",
+        false,
+        "cap_top_plate",
+        "m4",
+        "top",
+        &Rect::new(0, 0, 200, 200),
+        vec!["C1.a".to_string()],
+        true,
+    );
+    sub_prov.record_terminal_piece(
+        1,
+        "",
+        "rows",
+        true,
+        "tap",
+        "tap",
+        "vss",
+        &Rect::new(0, -300, 200, -100),
+        vec!["tap:rows:vss".to_string()],
+        true,
+    );
+    let sub_db = sub_prov.to_drawing_bindings("bank", "gf180mcuD", &Geometry::default());
+
+    assert!(sub_db.source_handles.iter().any(|sh| {
+        sh.scope.is_empty()
+            && sh.kind == "row"
+            && sh.handle == "rows"
+            && sh.location.as_option().map(|l| l.line) == Some(139)
+    }));
+    assert!(!sub_db.terminal_pieces[0].fallback_owner);
+    assert!(sub_db.terminal_pieces[1].fallback_owner);
+
+    let mut parent_db = DrawingBindings::default();
+    let flat = FlattenedSubcell {
+        instance: "bank".to_string(),
+        subcell_name: "bank".to_string(),
+        shape_count: 2,
+        ..Default::default()
+    };
+    let mut rep_pts = HashMap::new();
+    merge_flattened_subcell(&mut parent_db, &flat, &sub_db, &mut rep_pts)
+        .expect("merge_flattened_subcell");
+
+    assert!(parent_db.source_handles.iter().any(|sh| {
+        sh.scope == "bank"
+            && sh.kind == "row"
+            && sh.handle == "rows"
+            && sh.location.as_option().map(|l| l.line) == Some(139)
+    }));
+    assert_eq!(parent_db.terminal_pieces.len(), 2);
+    assert_eq!(parent_db.terminal_pieces[0].owner, "rows");
+    assert!(!parent_db.terminal_pieces[0].fallback_owner);
+    assert_eq!(parent_db.terminal_pieces[1].owner, "rows");
+    assert!(parent_db.terminal_pieces[1].fallback_owner);
+}

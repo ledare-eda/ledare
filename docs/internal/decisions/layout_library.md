@@ -4382,27 +4382,35 @@ from pre-finishing parent metal, terminals, cuts, and exact placed child-site
 regions (excluding direct child interiors, forwarded pin copies, and finishing
 additions):
 
-- **Stratified private-site via landing evaluation.** First-pass via resolution
-  admits ordinary single-site landings, same-layer wire+site composite landings,
-  pure parent-wire landings, and intermediate pass-through stack layers, while
-  deferring remaining child-overlapping vias without adding cut-to-site edges.
-  The second pass iterates to a fixed point: each iteration computes baseline
-  external components while excluding every cut and pad of all still-deferred
-  via stacks, admits a flattened `PrivateSite` as a composite landing surface
-  only when one baseline component wholly backs its canonical region on that
-  layer (allowing genuine cross-layer bridges such as independent M1-to-M2 vias
-  joined on M2), and attaches each qualifying composite via only to cuts whose
-  own rectangle physically overlaps each site. Failed deferred vias stay
-  excluded from verified components and report normalized scoped `via_landing`
-  keys without duplicate scope prefixes.
+- **Stratified private-site via landing evaluation and verified-only
+  connectivity.** First-pass via resolution admits ordinary single-site
+  landings, same-layer wire+site composite landings, pure parent-wire landings,
+  and intermediate pass-through stack layers, while deferring remaining
+  child-overlapping vias without adding cut-to-site edges. The second pass
+  iterates to a fixed point: each iteration computes baseline external
+  components while excluding every cut and pad of all still-deferred via stacks,
+  admits a flattened `PrivateSite` as a composite landing surface only when one
+  baseline component wholly backs its canonical region on that layer (allowing
+  genuine cross-layer bridges such as independent M1-to-M2 vias joined on M2),
+  and attaches each qualifying composite via only to cuts whose own rectangle
+  physically overlaps each site. Failed deferred via stacks have all incident
+  edges stripped from the net graph so rejected via landings stay excluded from
+  verified components used by policy coverage, `can_leave_open` derivation,
+  internal-net checks, `PrivateSite` validation, and witness path
+  reconstruction, and report normalized scoped `via_landing` keys without
+  duplicate scope prefixes.
 - **Unconditional `PrivateSite` connected-support check.** Every flattened
   `PrivateSite` in `DrawingBindings.private_sites` is validated after net-graph
   construction regardless of whether any via landing was deferred on that site.
-  Each private site must be wholly backed on its declared layer by one verified
-  external component (rejecting multi-net spans, unbridged child-site unions as
-  `export_union`, and uncovered same-layer gaps as `export_gap`, while strictly
-  excluding finishing strips, forwarded copies, failed deferred vias, and —
-  whenever any placed checked child site participates — via pads).
+  Each private site passes when a single verified external component's eligible
+  same-layer support wholly covers its canonical region (accepting pure
+  parent/subcell support or one child-site component plus same-component parent
+  metal, without treating unrelated incidental overlapping parent metal as a
+  required supporting operand). Only uncovered private sites fail: spans whose
+  uncovered area draws from multiple supporting components fail as
+  `export_union`, while uncovered same-layer shortfalls fail as `export_gap`,
+  strictly excluding finishing strips, forwarded copies, failed deferred vias,
+  and — whenever any placed checked child site participates — via pads.
 - **Per-choice witness identity in `InterfaceReport` kept out of
   `PhysicalInterface`.** Every internal choice (each expanded `any_of` /
   `all_of` child requirement and each parent `TerminalPiece`) keeps its own
@@ -4411,34 +4419,50 @@ additions):
   internal nets (`external_wiring:internal_choice:<net>:<idx>`), preserving
   independent `SATISFIED_LOCALLY` / `COVERED_BY_REQUIREMENT` / `VIOLATED`
   results and witness paths without adding any report fields or spans to
-  `PhysicalInterface`. On failing internal nets, the checker selects a genuine
+  `PhysicalInterface`. When one export on a net is invalid (such as an invalid
+  optional export), that invalid export is excluded from supplying valid
+  coverage (and any public choice referencing an invalid site is excluded from
+  covering internal requirements), while remaining valid exports and choices on
+  the same net still run policy coverage and emit their per-choice coverage
+  witnesses. On failing internal nets, the checker selects a genuine
   multi-endpoint main connected component (requiring at least two distinct
   logical endpoints whenever a connected child pin is present), marks choices
   reached by that component `SATISFIED_LOCALLY`, and reports only deduplicated,
   deterministically sorted disconnected branches in
   `Counterexample.unfed_branches`.
-- **Separate `row` vs `device` diagnostic handle namespaces.**
-  `DrawingProvenance::record_row_declaration_handles` records declared row names
-  under `kind = "row"` and schematic device names under `kind = "device"`,
-  preserving both kinds and their rewritten `scope` across
-  `merge_flattened_subcell` in private `DrawingBindings.source_handles` (never
-  in `PhysicalInterface`). `LocationLookup` resolves `TerminalPiece` diagnostics
-  against scoped `"row"` handles for named row owners and scoped `"device"`
-  handles for schematic device endpoints so a row whose name matches another
-  schematic device (such as an NMOS row named `"MP"` beside a PMOS device
-  `"MP"`) never collides.
+- **Separate `row` vs `device` diagnostic handle namespaces and explicit
+  fallback ownership.** `DrawingProvenance::record_row_declaration_handles`
+  records declared row names under `kind = "row"` and schematic device names
+  under `kind = "device"`, preserving both kinds and their rewritten `scope`
+  across `merge_flattened_subcell` in private `DrawingBindings.source_handles`
+  (never in `PhysicalInterface`). `TerminalPiece.fallback_owner` (likewise
+  private in `DrawingBindings`) distinguishes generic unowned native-rows
+  fallback ownership from an explicit user-declared row literally named
+  `"rows"`, so `LocationLookup` resolves explicit row owners against scoped
+  `"row"` handles (even when named `"rows"` or nested in subcell scopes) while
+  routing unowned fallback terminals directly to scoped `"device"` handles,
+  preventing collisions both between row names and schematic device names (such
+  as an NMOS row named `"MP"` beside a PMOS device `"MP"`) and between an
+  explicit `"rows"` row and generic fallback ownership.
 
 *Rejected:* evaluating composite private-site via landings in one pass over
-tentative cut edges (allows an unverified straddling via to bootstrap its own
-private-site support); checking `PrivateSite` support only when a via is
-deferred (lets unbridged private unions pass whenever parent vias land inside a
-single child site or only same-layer wires attach); emitting only a net-level
-summary entry on passing nets or listing every choice member as unfed on a
-failing internal net (drops per-choice auditability for overlapping `any_of`
-requirements and falsely blames connected branches or duplicates shared sites);
-storing row names and schematic device names under one shared `kind = "device"`
-namespace (deduplication drops the colliding row declaration and mispoints
-terminal diagnostics to the wrong row).
+tentative cut edges or leaving rejected via edges in the post-check graph
+(allows an unverified straddling via to bootstrap its own private-site support
+or supply downstream coverage, `SATISFIED_LOCALLY`, and witness paths); checking
+`PrivateSite` support only when a via is deferred (lets unbridged private unions
+pass whenever parent vias land inside a single child site or only same-layer
+wires attach) or requiring every incidentally overlapping parent wire to belong
+to the private site's component (falsely rejects a wholly supported site clipped
+by an unrelated wire); abandoning policy coverage for an entire net whenever one
+optional export is invalid (drops valid per-choice coverage witnesses for
+remaining exports on that net); emitting only a net-level summary entry on
+passing nets or listing every choice member as unfed on a failing internal net
+(drops per-choice auditability for overlapping `any_of` requirements and falsely
+blames connected branches or duplicates shared sites); storing row names and
+schematic device names under one shared `kind = "device"` namespace or
+identifying generic native-rows fallback by string-comparing `owner == "rows"`
+(deduplication drops colliding row declarations and mispoints explicit `"rows"`
+terminals to fallback containers).
 
 ## GDS and rendering
 

@@ -81,6 +81,9 @@ target: "out_dual_two_any_script"
 target: "out_dual_any_split_script"
 target: "internal_choice_pass_script"
 target: "internal_choice_fail_script"
+target: "private_forward_clip_script"
+target: "terminal_loc_rows_script"
+target: "terminal_loc_rows_stick"
 
 unchecked {
   check: "electromigration"
@@ -365,6 +368,24 @@ guideline_decline {
   pdk: "gf180mcuD"
   target: "internal_choice_fail_script"
   why: "dedicated top and bottom supply tap rails inside the receiver subcell keep it abuttable left and right"
+  item { name: "MN" }
+  item { name: "MP" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "terminal_loc_rows_script"
+  why: "dedicated top and bottom supply tap rails inside the receiver subcell keep it abuttable left and right"
+  item { name: "MN" }
+  item { name: "MP" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "terminal_loc_rows_stick"
+  why: "dedicated top and bottom supply tap rails keep the terminal-location rows fixture abuttable left and right"
   item { name: "MN" }
   item { name: "MP" }
 }

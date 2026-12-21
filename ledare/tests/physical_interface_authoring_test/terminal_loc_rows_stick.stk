@@ -1,0 +1,70 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
+
+layout(
+    interface = interface(
+        ports = [
+            port("al", site("XL.a")),
+            port("yl", site("XL.y", "right")),
+            port("yr", yr_pin),
+            port("vdd", site("XL.vdd")),
+            port("vss", site("XL.vss")),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                yl_col := column("yl", min_width = pin_width),
+                vdd_col := column("vdd", min_width = pin_width),
+                left_end(xl_row, vdd, pmos, nmos_top, vss, rows),
+                yr_pin := column("yr", min_width = pin_width, to = "bottom"),
+                right_end(xl_row, vdd, pmos, nmos_top, vss, rows),
+                vss_col := column("vss", min_width = pin_width),
+            ],
+            rows = [
+                xl_row := cells(
+                    "XL",
+                    above = [
+                        t_vdd := track(wire("vdd", vdd_col, contacts(xl_row, "vdd"), layer = "m4")),
+                        t_yl_top := track(
+                            wire(
+                                "yl",
+                                yl_col,
+                                contacts(xl_row, "yl", only_sites = ["left"]),
+                                layer = "m4",
+                            ),
+                        ),
+                        t_vss := track(wire("vss", contacts(xl_row, "vss"), vss_col, layer = "m4")),
+                    ],
+                ),
+                vdd := rail("vdd", contacts(pmos, "vdd"), vdd_col, to = ["left", "right"]),
+                pmos := row(
+                    "MP",
+                    below = [t_yr_pmos := track(wire("yr", yr_pin, contacts(pmos, "yr")))],
+                    sd = "up",
+                ),
+                t_yl := track(wire("yl", yl_col, gate(pmos, "yl"), gate(nmos_top, "yl"))),
+                nmos_top := row(
+                    "MN",
+                    below = [t_yr_nmos_top := track(wire("yr", yr_pin, contacts(nmos_top, "yr")))],
+                    sd = "down",
+                ),
+                vss := rail(
+                    "vss",
+                    contacts(nmos_top, "vss"),
+                    contacts(rows, "vss"),
+                    vss_col,
+                    to = ["left", "right"],
+                ),
+                rows := row(
+                    "MN",
+                    above = [t_yr_rows := track(wire("yr", yr_pin, contacts(rows, "yr")))],
+                    sd = "up",
+                ),
+                t_yl_rows := track(wire("yl", yl_col, gate(rows, "yl"))),
+            ],
+        ),
+    ],
+)

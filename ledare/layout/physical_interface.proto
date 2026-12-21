@@ -424,6 +424,10 @@ message TerminalPiece {
   // (`tap:`, `dummy:`) are namespaced by subcell path on flattening, while
   // schematic device terminals stay in the owning block's module namespace.
   repeated string endpoints = 9;
+  // True when `owner` is a generic native-rows fallback rather than an
+  // explicit user-declared row name, so a legal user row literally named
+  // `"rows"` is never mistaken for an unattributed fallback.
+  bool fallback_owner = 10;
 }
 
 message LayerOwnership {
