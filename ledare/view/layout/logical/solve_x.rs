@@ -17,8 +17,145 @@ use super::tracks::TracksData;
 use super::{
     CAP_UNIT_PITCH, CELL_CONTACT_PITCH, CHILD_EDGE_PAD, CHILD_FEATURE_GAP, CHILD_SIBLING_GAP,
     COL_PITCH, CONTACT_PITCH, FRAME_SEP, LogicalChildLayout, LogicalLayout, PlaceInput, RowKind,
-    UnpreservedRelation,
+    UnionFind, UnpreservedRelation,
 };
+
+/// Strictly monotone piecewise-linear coordinate mapper from physical nm to
+/// finalized logical coordinates, anchored at `[p_lo, p_hi] -> [l_lo, l_hi]`
+/// plus interior anchor points. Near-duplicate physical anchors are coalesced
+/// and order-inverting interior anchors are pooled via Pool Adjacent Violators
+/// so strict monotonicity and boundary enclosure always hold.
+#[derive(Debug, Clone)]
+pub(super) struct PiecewiseMonotoneMap {
+    anchors: Vec<(f64, f64)>,
+}
+
+impl PiecewiseMonotoneMap {
+    const PHYS_EPS: f64 = 2.0;
+    const LOG_EPS: f64 = 1e-6;
+
+    pub(super) fn new(p_lo: f64, l_lo: f64, p_hi: f64, l_hi: f64, interior: &[(f64, f64)]) -> Self {
+        let (p_lo, l_lo, p_hi, l_hi) = if p_lo <= p_hi {
+            (p_lo, l_lo, p_hi, l_hi)
+        } else {
+            (p_hi, l_hi, p_lo, l_lo)
+        };
+        let (l_lo, l_hi) = (l_lo.min(l_hi), l_lo.max(l_hi));
+        if p_hi - p_lo <= 1e-9 || l_hi - l_lo <= Self::LOG_EPS {
+            return Self {
+                anchors: vec![(p_lo, l_lo), (p_hi, l_hi)],
+            };
+        }
+
+        let mut pts: Vec<(f64, f64)> = interior
+            .iter()
+            .copied()
+            .filter(|&(p, l)| {
+                p.is_finite()
+                    && l.is_finite()
+                    && p > p_lo + Self::PHYS_EPS
+                    && p < p_hi - Self::PHYS_EPS
+            })
+            .map(|(p, l)| (p, l.clamp(l_lo, l_hi)))
+            .collect();
+        pts.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.total_cmp(&b.1)));
+
+        // Coalesce near-identical physical coordinates within `PHYS_EPS`.
+        #[derive(Clone, Copy)]
+        struct Block {
+            first_p: f64,
+            sum_p: f64,
+            sum_l: f64,
+            count: usize,
+        }
+        impl Block {
+            fn avg_p(self) -> f64 {
+                self.sum_p / self.count as f64
+            }
+            fn avg_l(self) -> f64 {
+                self.sum_l / self.count as f64
+            }
+        }
+        let mut coalesced: Vec<Block> = Vec::with_capacity(pts.len());
+        for (p, l) in pts {
+            if let Some(last) = coalesced.last_mut()
+                && p - last.first_p <= Self::PHYS_EPS
+            {
+                last.sum_p += p;
+                last.sum_l += l;
+                last.count += 1;
+            } else {
+                coalesced.push(Block {
+                    first_p: p,
+                    sum_p: p,
+                    sum_l: l,
+                    count: 1,
+                });
+            }
+        }
+
+        // Pool Adjacent Violators so interior anchors are strictly increasing
+        // in both physical and logical coordinates without flat plateaus.
+        let mut pav: Vec<Block> = Vec::with_capacity(coalesced.len());
+        for blk in coalesced {
+            pav.push(blk);
+            while pav.len() >= 2 {
+                let n = pav.len();
+                if pav[n - 2].avg_l() >= pav[n - 1].avg_l() - Self::LOG_EPS {
+                    let cur = pav.pop().expect("len >= 2");
+                    let prev = pav.last_mut().expect("len >= 1");
+                    prev.sum_p += cur.sum_p;
+                    prev.sum_l += cur.sum_l;
+                    prev.count += cur.count;
+                } else {
+                    break;
+                }
+            }
+        }
+
+        let mut anchors = Vec::with_capacity(pav.len() + 2);
+        anchors.push((p_lo, l_lo));
+        for blk in pav {
+            let ap = blk.avg_p();
+            let al = blk.avg_l();
+            if al > l_lo + Self::LOG_EPS && al < l_hi - Self::LOG_EPS {
+                anchors.push((ap, al));
+            }
+        }
+        anchors.push((p_hi, l_hi));
+        Self { anchors }
+    }
+
+    pub(super) fn map(&self, p: f64) -> f64 {
+        if self.anchors.is_empty() {
+            return 0.0;
+        }
+        if p <= self.anchors[0].0 {
+            return self.anchors[0].1;
+        }
+        let last = self.anchors.len() - 1;
+        if p >= self.anchors[last].0 {
+            return self.anchors[last].1;
+        }
+        let idx = self.anchors.partition_point(|&(ap, _)| ap < p);
+        if idx == 0 {
+            return self.anchors[0].1;
+        }
+        if idx >= self.anchors.len() {
+            return self.anchors[last].1;
+        }
+        let (p0, l0) = self.anchors[idx - 1];
+        let (p1, l1) = self.anchors[idx];
+        if (p - p1).abs() <= 0.0 {
+            return l1;
+        }
+        if p1 <= p0 {
+            return (l0 + l1) * 0.5;
+        }
+        let u = (p - p0) / (p1 - p0);
+        l0 + u * (l1 - l0)
+    }
+}
 
 pub(super) struct XPlacement {
     pub(super) contact_place_key: BTreeMap<String, String>,
@@ -327,9 +464,21 @@ pub(super) fn solve(
     let mut child_promised_landmarks: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut promised_x_key_map: BTreeMap<String, String> = BTreeMap::new();
     let mut child_promised_pairs: Vec<(String, String, String)> = Vec::new();
-    let mut promised_equal_set: BTreeSet<(String, String)> = BTreeSet::new();
 
     if !children.is_empty() {
+        // Identify vertical landmarks participating in hard parent-promised
+        // axis coincidences up front: only those landmarks enter `order::place`
+        // directly; free vertical landmarks are mapped afterward through each
+        // child's finalized site-anchored `PiecewiseMonotoneMap`.
+        for ch in *children {
+            for p in &ch.promised_axes {
+                if p.axis == "vertical" {
+                    record_promised_landmark(&p.first, &mut child_promised_landmarks);
+                    record_promised_landmark(&p.second, &mut child_promised_landmarks);
+                }
+            }
+        }
+
         let mut by_row: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
         for (ci_idx, ch) in children.iter().enumerate() {
             by_row.entry(ch.row.as_str()).or_default().push(ci_idx);
@@ -350,11 +499,16 @@ pub(super) fn solve(
                     continue;
                 }
                 if f.is_vertical_landmark {
-                    let key = format!("child.{}:lm:{}", ch.instance, f.landmark);
-                    let est = f.landmark_qnm.unwrap_or(0) as f64 / 4.0;
-                    at_nm.insert(key.clone(), est);
-                    promised_x_key_map.insert(key.clone(), key.clone());
-                    child_feature_keys.insert((ch.instance.clone(), f.id.clone()), vec![key]);
+                    let is_promised = child_promised_landmarks
+                        .get(&ch.instance)
+                        .is_some_and(|lms| lms.contains(&f.landmark));
+                    if is_promised {
+                        let key = format!("child.{}:lm:{}", ch.instance, f.landmark);
+                        let est = f.landmark_qnm.unwrap_or(0) as f64 / 4.0;
+                        at_nm.insert(key.clone(), est);
+                        promised_x_key_map.insert(key.clone(), key.clone());
+                        child_feature_keys.insert((ch.instance.clone(), f.id.clone()), vec![key]);
+                    }
                 } else {
                     let mut pks: Vec<String> = Vec::new();
                     for cname in &f.attached_contacts {
@@ -417,15 +571,13 @@ pub(super) fn solve(
             }
         }
 
-        // Collect hard parent-promised vertical axis coincidences first.
+        // Collect hard parent-promised vertical axis coincidences.
         let mut promised_on_axis: BTreeSet<String> = BTreeSet::new();
         for ch in *children {
             for p in &ch.promised_axes {
                 if p.axis != "vertical" {
                     continue;
                 }
-                record_promised_landmark(&p.first, &mut child_promised_landmarks);
-                record_promised_landmark(&p.second, &mut child_promised_landmarks);
                 if p.first == "parent:axis" || p.second == "parent:axis" {
                     let other = if p.first == "parent:axis" {
                         &p.second
@@ -450,8 +602,6 @@ pub(super) fn solve(
                     if ka != kb {
                         push_hard(&mut hard, at_nm, ka, kb, 0.0, p.reason.clone());
                         push_hard(&mut hard, at_nm, kb, ka, 0.0, p.reason.clone());
-                        promised_equal_set.insert((ka.clone(), kb.clone()));
-                        promised_equal_set.insert((kb.clone(), ka.clone()));
                     }
                     child_promised_pairs.push((
                         p.first.clone(),
@@ -588,26 +738,39 @@ pub(super) fn solve(
                 }
             }
             ordered.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.3.cmp(&b.3)));
-            for pair in ordered.windows(2) {
-                let (xa, ra, ref ka, ref ida, lm_a) = pair[0];
-                let (xb, rb, ref kb, ref idb, lm_b) = pair[1];
-                if ka == kb {
-                    continue;
+            // Group features sharing the same physical X (within 2 nm) so
+            // incidental equal-X features stay unconstrained against each other
+            // while every feature in one group stays left of every feature in
+            // the next group.
+            let mut groups: Vec<Vec<usize>> = Vec::new();
+            for idx in 0..ordered.len() {
+                if let Some(last) = groups.last_mut()
+                    && ordered[idx].0 - ordered[last[0]].0 <= 2.0
+                {
+                    last.push(idx);
+                } else {
+                    groups.push(vec![idx]);
                 }
-                if xb - xa > 2.0 {
-                    let disjoint_x = lm_a || lm_b || ra[2] <= rb[0];
-                    let gap = if disjoint_x { CHILD_FEATURE_GAP } else { 0.0 };
-                    push_hard(
-                        &mut hard,
-                        at_nm,
-                        ka,
-                        kb,
-                        gap,
-                        format!("child `{}` feature `{ida}` left of `{idb}`", ch.instance),
-                    );
-                } else if !promised_equal_set.contains(&(ka.clone(), kb.clone())) {
-                    // Incidental equal X without a parent promise: do NOT equate
-                    // `ka` and `kb`, allowing them to separate freely.
+            }
+            for pair in groups.windows(2) {
+                for &ia in &pair[0] {
+                    let (xa, ra, ref ka, ref ida, lm_a) = ordered[ia];
+                    for &ib in &pair[1] {
+                        let (xb, rb, ref kb, ref idb, lm_b) = ordered[ib];
+                        if ka == kb || xb - xa <= 2.0 {
+                            continue;
+                        }
+                        let disjoint_x = lm_a || lm_b || ra[2] <= rb[0];
+                        let gap = if disjoint_x { CHILD_FEATURE_GAP } else { 0.0 };
+                        push_hard(
+                            &mut hard,
+                            at_nm,
+                            ka,
+                            kb,
+                            gap,
+                            format!("child `{}` feature `{ida}` left of `{idb}`", ch.instance),
+                        );
+                    }
                 }
             }
         }
@@ -953,36 +1116,55 @@ pub(super) fn assign_nodes_and_contacts(
     }
 
     // Assemble solved LogicalChildLayout for each placed child interface
-    // boundary, guaranteeing attached wires land directly inside their site's
-    // logical geometry and recording any unpreserved geometric relation.
-    for ch in input.children {
+    // boundary in four stages:
+    // A. Compute per-child X boxes, discover attached wire/track Y extents, and
+    //    determine each child's expanded outline bounds.
+    // B. Build one shared finalized `PiecewiseMonotoneMap` per row (reconciling
+    //    cross-row horizontal `promised_axes` when needed) so aligned siblings
+    //    share consistent vertical landmark and unattached partial-Y extents.
+    // C. Finalize every child's site boxes, horizontal landmarks (via the
+    //    row's Y map), and vertical landmarks (preserving solved LP coordinates
+    //    for promised landmarks while mapping free landmarks via the child's
+    //    finalized site-anchored X map).
+    // D. Record any unpreserved geometric relations against the finalized boxes
+    //    and landmark coordinates.
+    struct SiteDraft<'a> {
+        feature: &'a super::ChildFeatureInput,
+        fx0: f64,
+        fx1: f64,
+        attached_y_range: Option<(f64, f64)>,
+        has_track_y_attachment: bool,
+    }
+    struct ChildDraft<'a> {
+        child: &'a super::ChildPlacementInput,
+        l_outline: [f64; 4],
+        sites: Vec<SiteDraft<'a>>,
+    }
+
+    // Stage A: per-child X geometry and attachment-expanded outline bounds.
+    let mut drafts: Vec<ChildDraft<'_>> = Vec::with_capacity(input.children.len());
+    let mut row_child_indices: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+
+    for (ci_idx, ch) in input.children.iter().enumerate() {
+        row_child_indices
+            .entry(ch.row.as_str())
+            .or_default()
+            .push(ci_idx);
         let cl = x_of(&format!("child.{}:L", ch.instance));
         let cr = x_of(&format!("child.{}:R", ch.instance));
         let ly0 = y_in_row(&ch.row, ch.outline_nm[1] as f64);
         let ly1 = y_in_row(&ch.row, ch.outline_nm[3] as f64);
         let mut l_outline = [cl.min(cr), ly0.min(ly1), cl.max(cr), ly0.max(ly1)];
-
-        let mut feature_l_box: BTreeMap<String, [f64; 4]> = BTreeMap::new();
-        let mut v_landmark_lx: BTreeMap<String, f64> = BTreeMap::new();
-        let mut h_landmark_ly: BTreeMap<String, f64> = BTreeMap::new();
-        let mut site_features: Vec<(&super::ChildFeatureInput, [f64; 4])> = Vec::new();
+        let mut sites: Vec<SiteDraft<'_>> = Vec::new();
 
         for f in &ch.features {
             if f.is_vertical_landmark || f.is_horizontal_landmark {
                 continue;
             }
 
-            // Site feature: compute Y from row Y anchors (or attached parent
-            // horizontal route Y) and X from attached parent route keys so a
-            // pin is never independently rescaled away from its attached wire.
-            let mut fy0 = y_in_row(&ch.row, f.rect_nm[1] as f64);
-            let mut fy1 = y_in_row(&ch.row, f.rect_nm[3] as f64);
-            if f.spans_y {
-                fy0 = fy0.min(l_outline[1]);
-                fy1 = fy1.max(l_outline[3]);
-            }
             let mut attached_node_ys: Vec<f64> = Vec::new();
             let mut attached_node_xs: Vec<f64> = Vec::new();
+            let mut has_track_y_attachment = false;
             for cname in &f.attached_contacts {
                 for (&nname, kind) in node_by_name {
                     if let node::Kind::Pin(pin) = kind
@@ -991,10 +1173,14 @@ pub(super) fn assign_nodes_and_contacts(
                     {
                         attached_node_xs.push(nx);
                         attached_node_ys.push(ny);
+                        if on_track.contains_key(&upright.find_ro(nname)) {
+                            has_track_y_attachment = true;
+                        }
                     }
                 }
             }
-            if !attached_node_ys.is_empty() {
+
+            let attached_y_range = if !attached_node_ys.is_empty() {
                 let min_ny = attached_node_ys
                     .iter()
                     .copied()
@@ -1003,14 +1189,12 @@ pub(super) fn assign_nodes_and_contacts(
                     .iter()
                     .copied()
                     .fold(f64::NEG_INFINITY, f64::max);
-                fy0 = fy0.min(min_ny - 3.0);
-                fy1 = fy1.max(max_ny + 3.0);
-            }
-            if fy1 - fy0 < 5.0 {
-                let mid = (fy0 + fy1) * 0.5;
-                fy0 = mid - 2.5;
-                fy1 = mid + 2.5;
-            }
+                l_outline[1] = l_outline[1].min(min_ny - 3.0);
+                l_outline[3] = l_outline[3].max(max_ny + 3.0);
+                Some((min_ny, max_ny))
+            } else {
+                None
+            };
 
             let (mut fx0, mut fx1) = if f.spans_x {
                 (l_outline[0], l_outline[2])
@@ -1080,19 +1264,272 @@ pub(super) fn assign_nodes_and_contacts(
                 fx0 = fx0.min(min_nx - 3.5);
                 fx1 = fx1.max(max_nx + 3.5);
             }
-            let lbox = [fx0.min(fx1), fy0.min(fy1), fx0.max(fx1), fy0.max(fy1)];
-            feature_l_box.insert(f.id.clone(), lbox);
+            let (fx0, fx1) = (fx0.min(fx1), fx0.max(fx1));
+            l_outline[0] = l_outline[0].min(fx0);
+            l_outline[2] = l_outline[2].max(fx1);
+
+            sites.push(SiteDraft {
+                feature: f,
+                fx0,
+                fx1,
+                attached_y_range,
+                has_track_y_attachment,
+            });
+        }
+
+        drafts.push(ChildDraft {
+            child: ch,
+            l_outline,
+            sites,
+        });
+    }
+
+    // Stage B: build one shared finalized vertical `PiecewiseMonotoneMap` per
+    // row from the row's finalized outline Y bounds and real attached partial-Y
+    // / interior track anchors.
+    struct RowYSpec {
+        p_lo: f64,
+        l_lo: f64,
+        p_hi: f64,
+        l_hi: f64,
+        interior: Vec<(f64, f64)>,
+        map: PiecewiseMonotoneMap,
+    }
+    let coalesce_pull = |pts: &mut Vec<(f64, f64)>, take_min: bool| -> Vec<(f64, f64)> {
+        pts.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.total_cmp(&b.1)));
+        let mut out_pts: Vec<(f64, f64)> = Vec::new();
+        for &(p, l) in pts.iter() {
+            if let Some(last) = out_pts.last_mut()
+                && p - last.0 <= PiecewiseMonotoneMap::PHYS_EPS
+            {
+                last.1 = if take_min {
+                    last.1.min(l)
+                } else {
+                    last.1.max(l)
+                };
+            } else {
+                out_pts.push((p, l));
+            }
+        }
+        out_pts
+    };
+
+    let mut row_y_specs: BTreeMap<String, RowYSpec> = BTreeMap::new();
+    for (&rname, indices) in &row_child_indices {
+        let mut p_lo = f64::INFINITY;
+        let mut p_hi = f64::NEG_INFINITY;
+        let mut l_lo = f64::INFINITY;
+        let mut l_hi = f64::NEG_INFINITY;
+        for &idx in indices {
+            let d = &drafts[idx];
+            p_lo = p_lo.min(d.child.outline_nm[1] as f64);
+            p_hi = p_hi.max(d.child.outline_nm[3] as f64);
+            l_lo = l_lo.min(d.l_outline[1]);
+            l_hi = l_hi.max(d.l_outline[3]);
+        }
+        let init_l_lo = y_in_row(rname, p_lo);
+        let init_l_hi = y_in_row(rname, p_hi);
+        let expanded_y = l_lo < init_l_lo - 1e-6 || l_hi > init_l_hi + 1e-6;
+        let base_map = PiecewiseMonotoneMap::new(p_lo, l_lo, p_hi, l_hi, &[]);
+
+        let mut bot_pulls: Vec<(f64, f64)> = Vec::new();
+        let mut top_pulls: Vec<(f64, f64)> = Vec::new();
+        let mut interior: Vec<(f64, f64)> = Vec::new();
+
+        for &idx in indices {
+            for s in &drafts[idx].sites {
+                let f = s.feature;
+                let Some((min_ny, max_ny)) = s.attached_y_range else {
+                    continue;
+                };
+                if f.spans_y {
+                    continue;
+                }
+                if f.on_top && !f.on_bottom {
+                    let py_bot = f.rect_nm[1] as f64;
+                    let ly_bot = min_ny - 3.0;
+                    if ly_bot < base_map.map(py_bot) - 1e-6 {
+                        bot_pulls.push((py_bot, ly_bot));
+                    }
+                } else if f.on_bottom && !f.on_top {
+                    let py_top = f.rect_nm[3] as f64;
+                    let ly_top = max_ny + 3.0;
+                    if ly_top > base_map.map(py_top) + 1e-6 {
+                        top_pulls.push((py_top, ly_top));
+                    }
+                } else if s.has_track_y_attachment || !expanded_y {
+                    interior.push((f.rect_nm[1] as f64, min_ny - 3.0));
+                    interior.push((f.rect_nm[3] as f64, max_ny + 3.0));
+                }
+            }
+        }
+        interior.extend(coalesce_pull(&mut bot_pulls, true));
+        interior.extend(coalesce_pull(&mut top_pulls, false));
+
+        let map = PiecewiseMonotoneMap::new(p_lo, l_lo, p_hi, l_hi, &interior);
+        row_y_specs.insert(
+            rname.to_owned(),
+            RowYSpec {
+                p_lo,
+                l_lo,
+                p_hi,
+                l_hi,
+                interior,
+                map,
+            },
+        );
+    }
+
+    // Stage B2: reconcile cross-row horizontal `promised_axes` when asymmetric
+    // vertical expansion across frames shifted aligned landmarks apart.
+    if !y.child_promised_pairs.is_empty() {
+        let mut h_uf = UnionFind::default();
+        let mut h_keys: BTreeSet<String> = BTreeSet::new();
+        for (a, b, _) in &y.child_promised_pairs {
+            if let (Some((ra, _)), Some((rb, _))) =
+                (y.promised_y_key_map.get(a), y.promised_y_key_map.get(b))
+                && row_y_specs.contains_key(ra)
+                && row_y_specs.contains_key(rb)
+            {
+                h_uf.join(a, b);
+                h_keys.insert(a.clone());
+                h_keys.insert(b.clone());
+            }
+        }
+        let mut comps: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for k in h_keys {
+            comps.entry(h_uf.find_ro(&k)).or_default().push(k);
+        }
+        let mut extra_row_anchors: BTreeMap<String, Vec<(f64, f64)>> = BTreeMap::new();
+        for members in comps.values() {
+            if members.len() < 2 {
+                continue;
+            }
+            let mut cur_ys: Vec<f64> = Vec::with_capacity(members.len());
+            let mut common_lo = f64::NEG_INFINITY;
+            let mut common_hi = f64::INFINITY;
+            for k in members {
+                if let Some((r, py)) = y.promised_y_key_map.get(k)
+                    && let Some(spec) = row_y_specs.get(r)
+                {
+                    cur_ys.push(spec.map.map(*py));
+                    common_lo = common_lo.max(spec.l_lo);
+                    common_hi = common_hi.min(spec.l_hi);
+                }
+            }
+            let min_y = cur_ys.iter().copied().fold(f64::INFINITY, f64::min);
+            let max_y = cur_ys.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+            if max_y - min_y > 1e-6 && common_hi > common_lo + 2.0 {
+                let avg_y = cur_ys.iter().sum::<f64>() / cur_ys.len() as f64;
+                let target_y = avg_y.clamp(common_lo + 1.0, common_hi - 1.0);
+                for k in members {
+                    if let Some((r, py)) = y.promised_y_key_map.get(k) {
+                        extra_row_anchors
+                            .entry(r.clone())
+                            .or_default()
+                            .push((*py, target_y));
+                    }
+                }
+            }
+        }
+        for (rname, extras) in extra_row_anchors {
+            if let Some(spec) = row_y_specs.get_mut(&rname) {
+                spec.interior.extend(extras);
+                spec.map = PiecewiseMonotoneMap::new(
+                    spec.p_lo,
+                    spec.l_lo,
+                    spec.p_hi,
+                    spec.l_hi,
+                    &spec.interior,
+                );
+            }
+        }
+    }
+
+    // Stage C: finalize every child's outline, site boxes, and horizontal &
+    // vertical landmarks through the finalized piecewise-monotone maps.
+    struct FinalizedChild<'a> {
+        child: &'a super::ChildPlacementInput,
+        l_outline: [f64; 4],
+        feature_l_box: BTreeMap<String, [f64; 4]>,
+        v_landmark_lx: BTreeMap<String, f64>,
+        h_landmark_ly: BTreeMap<String, f64>,
+        site_features: Vec<(&'a super::ChildFeatureInput, [f64; 4])>,
+    }
+    let mut finalized_children: Vec<FinalizedChild<'_>> = Vec::with_capacity(drafts.len());
+    let mut finalized_promised_y: BTreeMap<String, f64> = BTreeMap::new();
+
+    for d in &drafts {
+        let ch = d.child;
+        let row_y_map = &row_y_specs[&ch.row].map;
+        let mapped_y0 = row_y_map.map(ch.outline_nm[1] as f64);
+        let mapped_y1 = row_y_map.map(ch.outline_nm[3] as f64);
+        let mut l_outline = [
+            d.l_outline[0],
+            mapped_y0.min(mapped_y1),
+            d.l_outline[2],
+            mapped_y0.max(mapped_y1),
+        ];
+
+        let mut feature_l_box: BTreeMap<String, [f64; 4]> = BTreeMap::new();
+        let mut v_landmark_lx: BTreeMap<String, f64> = BTreeMap::new();
+        let mut h_landmark_ly: BTreeMap<String, f64> = BTreeMap::new();
+        let mut site_features: Vec<(&super::ChildFeatureInput, [f64; 4])> =
+            Vec::with_capacity(d.sites.len());
+
+        for s in &d.sites {
+            let f = s.feature;
+            let mapped_fy0 = row_y_map.map(f.rect_nm[1] as f64);
+            let mapped_fy1 = row_y_map.map(f.rect_nm[3] as f64);
+            let mut fy0 = mapped_fy0.min(mapped_fy1);
+            let mut fy1 = mapped_fy0.max(mapped_fy1);
+            if f.spans_y {
+                fy0 = fy0.min(l_outline[1]);
+                fy1 = fy1.max(l_outline[3]);
+            }
+            if let Some((min_ny, max_ny)) = s.attached_y_range {
+                fy0 = fy0.min(min_ny - 3.0);
+                fy1 = fy1.max(max_ny + 3.0);
+            }
+            if fy1 - fy0 < 5.0 {
+                let mid = (fy0 + fy1) * 0.5;
+                fy0 = mid - 2.5;
+                fy1 = mid + 2.5;
+                if l_outline[3] - l_outline[1] >= 5.0 {
+                    if fy0 < l_outline[1] {
+                        fy0 = l_outline[1];
+                        fy1 = fy0 + 5.0;
+                    } else if fy1 > l_outline[3] {
+                        fy1 = l_outline[3];
+                        fy0 = fy1 - 5.0;
+                    }
+                }
+            }
+            let lbox = [s.fx0, fy0.min(fy1), s.fx1, fy0.max(fy1)];
             site_features.push((f, lbox));
         }
 
-        // Expand logical child outline to enclose every site box (so attachment-
-        // extended sites stay inside their child outline), then re-sync full-span
-        // through-sites and landmarks to the finalized outline.
+        // Expand logical child outline to enclose every finalized site box and
+        // any promised vertical landmarks, then re-sync full-span through-sites.
         for (_, lbox) in &site_features {
             l_outline[0] = l_outline[0].min(lbox[0]);
             l_outline[1] = l_outline[1].min(lbox[1]);
             l_outline[2] = l_outline[2].max(lbox[2]);
             l_outline[3] = l_outline[3].max(lbox[3]);
+        }
+        let promised_v_lms = x.child_promised_landmarks.get(&ch.instance);
+        let mut x_interior_anchors: Vec<(f64, f64)> = Vec::new();
+        for f in &ch.features {
+            if f.is_vertical_landmark && promised_v_lms.is_some_and(|lms| lms.contains(&f.landmark))
+            {
+                let key = format!("child.{}:lm:{}", ch.instance, f.landmark);
+                let lx = x_of(&key);
+                l_outline[0] = l_outline[0].min(lx);
+                l_outline[2] = l_outline[2].max(lx);
+                v_landmark_lx.insert(f.landmark.clone(), lx);
+                let px = f.landmark_qnm.unwrap_or(0) as f64 / 4.0;
+                x_interior_anchors.push((px, lx));
+            }
         }
         for (f, lbox) in &mut site_features {
             if f.spans_x {
@@ -1104,26 +1541,74 @@ pub(super) fn assign_nodes_and_contacts(
                 lbox[3] = lbox[3].max(l_outline[3]);
             }
             feature_l_box.insert(f.id.clone(), *lbox);
+            finalized_promised_y.insert(
+                format!("child.{}:site:{}:{}", ch.instance, f.port, f.site_key),
+                (lbox[1] + lbox[3]) * 0.5,
+            );
         }
+
+        // Build per-child finalized X interpolator anchored at `p_outline`
+        // left/right, finalized non-spanning site X centers, and any solved
+        // promised vertical landmarks.
+        let outline_w_nm = (ch.outline_nm[2] - ch.outline_nm[0]).max(1);
+        for (f, lbox) in &site_features {
+            if f.spans_x {
+                continue;
+            }
+            let wide_edge_stub =
+                (f.on_left || f.on_right) && (f.rect_nm[2] - f.rect_nm[0]) * 2 >= outline_w_nm;
+            if wide_edge_stub {
+                continue;
+            }
+            let px_mid = (f.rect_nm[0] + f.rect_nm[2]) as f64 * 0.5;
+            let lx_mid = (lbox[0] + lbox[2]) * 0.5;
+            x_interior_anchors.push((px_mid, lx_mid));
+        }
+        let child_x_map = PiecewiseMonotoneMap::new(
+            ch.outline_nm[0] as f64,
+            l_outline[0],
+            ch.outline_nm[2] as f64,
+            l_outline[2],
+            &x_interior_anchors,
+        );
+
         for f in &ch.features {
             if f.is_vertical_landmark {
-                let key = format!("child.{}:lm:{}", ch.instance, f.landmark);
-                let lx = x_of(&key);
-                v_landmark_lx.insert(f.landmark.clone(), lx);
+                let lx = if let Some(&solved_lx) = v_landmark_lx.get(&f.landmark) {
+                    solved_lx
+                } else {
+                    let px = f.landmark_qnm.unwrap_or(0) as f64 / 4.0;
+                    let mapped_lx = child_x_map.map(px);
+                    v_landmark_lx.insert(f.landmark.clone(), mapped_lx);
+                    mapped_lx
+                };
                 feature_l_box.insert(f.id.clone(), [lx, l_outline[1], lx, l_outline[3]]);
             } else if f.is_horizontal_landmark {
                 let py = f.landmark_qnm.unwrap_or(0) as f64 / 4.0;
-                let ly = y_in_row(&ch.row, py);
+                let ly = row_y_map.map(py).clamp(l_outline[1], l_outline[3]);
                 h_landmark_ly.insert(f.landmark.clone(), ly);
+                finalized_promised_y.insert(format!("child.{}:lm:{}", ch.instance, f.landmark), ly);
                 feature_l_box.insert(f.id.clone(), [l_outline[0], ly, l_outline[2], ly]);
             }
         }
 
-        // Check whether Logical projection preserved all geometric relations:
-        // 1. Disjoint physical supports must never overlap into a false join.
-        // 2. Promised vertical axis coincidences must hold in solved X.
-        // 3. Any solver order conflict mentioning this instance triggers a
-        //    physical-scale detail indicator.
+        finalized_children.push(FinalizedChild {
+            child: ch,
+            l_outline,
+            feature_l_box,
+            v_landmark_lx,
+            h_landmark_ly,
+            site_features,
+        });
+    }
+
+    // Stage D: verify preserved geometric relations against finalized boxes
+    // and landmark coordinates.
+    for fc in finalized_children {
+        let ch = fc.child;
+        let l_outline = fc.l_outline;
+        let site_features = fc.site_features;
+
         let mut unpreserved_relations: Vec<UnpreservedRelation> = Vec::new();
         for i in 0..site_features.len() {
             for j in (i + 1)..site_features.len() {
@@ -1199,8 +1684,17 @@ pub(super) fn assign_nodes_and_contacts(
             if !a.starts_with(&child_prefix) && !b.starts_with(&child_prefix) {
                 continue;
             }
-            let ya = y.promised_y_key_map.get(a).map(|(r, py)| y_in_row(r, *py));
-            let yb = y.promised_y_key_map.get(b).map(|(r, py)| y_in_row(r, *py));
+            let lookup_y = |key: &str| {
+                finalized_promised_y.get(key).copied().or_else(|| {
+                    y.promised_y_key_map.get(key).map(|(r, py)| {
+                        row_y_specs
+                            .get(r)
+                            .map_or_else(|| y_in_row(r, *py), |spec| spec.map.map(*py))
+                    })
+                })
+            };
+            let ya = lookup_y(a);
+            let yb = lookup_y(b);
             if let (Some(va), Some(vb)) = (ya, yb)
                 && (va - vb).abs() > 0.5
             {
@@ -1256,9 +1750,9 @@ pub(super) fn assign_nodes_and_contacts(
                 instance: ch.instance.clone(),
                 row: ch.row.clone(),
                 l_outline,
-                feature_l_box,
-                v_landmark_lx,
-                h_landmark_ly,
+                feature_l_box: fc.feature_l_box,
+                v_landmark_lx: fc.v_landmark_lx,
+                h_landmark_ly: fc.h_landmark_ly,
                 promised_coincident_landmarks,
                 unpreserved_relations,
             },
@@ -1267,3 +1761,7 @@ pub(super) fn assign_nodes_and_contacts(
 
     (out, row_anchors)
 }
+
+#[cfg(test)]
+#[path = "solve_x_tests.rs"]
+mod tests;

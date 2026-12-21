@@ -63,6 +63,7 @@ rust_library(
         "logical/order.rs",
         "logical/order_tests.rs",
         "logical/solve_x.rs",
+        "logical/solve_x_tests.rs",
         "logical/solve_y.rs",
         "logical/tracks.rs",
         "scene/child_boundary.rs",
