@@ -2,6 +2,31 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port("g", contact_set(children, "g")),
+            port("a", contact_set(children, "a")),
+            port("y", contact_set(children, "y")),
+            port(
+                "vdd",
+                sites = {
+                    "x1": contact_set(children, "vdd", only = ["X1.vdd"]),
+                    "x2": contact_set(children, "vdd", only = ["X2.vdd"]),
+                },
+            ),
+            port(
+                "vss",
+                sites = {
+                    "x1": contact_set(children, "vss", only = ["X1.vss"]),
+                    "x2": contact_set(children, "vss", only = ["X2.vss"]),
+                },
+            ),
+        ],
+        requires_from_parent = [
+            connect("vdd", all_sites = True),
+            connect("vss", all_sites = True),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -12,8 +37,5 @@ layout(
                 children := cells("X1 X2"),
             ],
         ),
-    ],
-    statements = [
-        pass_through(children),
     ],
 )

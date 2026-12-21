@@ -14,6 +14,15 @@
 top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
 
 layout(
+    interface = interface(
+        ports = [
+            port("outn", w_on),
+            port("inp", w_gp),
+            port("vss", ground),
+            port("inn", w_gn),
+            port("outp", w_op),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -26,17 +35,13 @@ layout(
             rows = [
                 c1 := capacitors("C1", contacts = "right"),
                 rail_u := rail("vss", contacts(upper, "vss"), vss_col),
-                t_on := track(
-                    wire("outn", on_col, contacts(upper, "outn"), to = "left", pin = True),
-                ),
+                t_on := track(w_on := wire("outn", on_col, contacts(upper, "outn"), to = "left")),
                 upper := row("M1", sd = "up"),
-                t_gp := track(wire("inp", gate(upper, "inp"), to = "left", pin = True)),
-                ground := rail("vss", vss_col, pin = True),
-                t_gn := track(wire("inn", gate(lower, "inn"), to = "left", pin = True)),
+                t_gp := track(w_gp := wire("inp", gate(upper, "inp"), to = "left")),
+                ground := rail("vss", vss_col),
+                t_gn := track(w_gn := wire("inn", gate(lower, "inn"), to = "left")),
                 lower := row("M2", sd = "down"),
-                t_op := track(
-                    wire("outp", op_col, contacts(lower, "outp"), to = "left", pin = True),
-                ),
+                t_op := track(w_op := wire("outp", op_col, contacts(lower, "outp"), to = "left")),
                 rail_l := rail("vss", contacts(lower, "vss"), vss_col),
                 c2 := capacitors("C2", contacts = "right"),
             ],

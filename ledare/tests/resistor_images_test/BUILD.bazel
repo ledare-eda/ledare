@@ -70,6 +70,7 @@ ledare_exceptions(
 [
     ledare_block(
         name = name,
+        checked_interface = True,
         exceptions = ":resistor_images_exceptions",
         layout = layout,
         parameters_files = _PARAMETERS,
@@ -83,6 +84,7 @@ ledare_exceptions(
 [
     ledare_block(
         name = name,
+        checked_interface = True,
         exceptions = ":resistor_images_exceptions",
         layout = layout,
         parameters_files = {"gf180mcuD": "parameters.txtpb"},

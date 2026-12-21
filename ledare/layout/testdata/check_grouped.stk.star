@@ -5,7 +5,11 @@
 collected on m2, M1 diode-connected to the gates, vss exported on its first strap."""
 
 def layout():
-    """Place M2 M1 M2 over its tap and draw the collector, straps and diode."""
+    """Place M2 M1 M2 over its tap and draw the collector, straps and diode.
+
+    Returns:
+      The authored physical interface.
+    """
     place_rows([row("mirror", "M2 M1 M2", sd = "down"), rail("ground", "vss")])
     iout = collect("mirror.iout.sd.collect", contacts("mirror", "iout"), layer = "m2", side = "down")
     vss_straps = []
@@ -16,6 +20,10 @@ def layout():
     diode = segment("mirror.iin.sd.diode", contacts("mirror", "iin")[0], gate("mirror", "iin")[0], layer = "m1", direction = "up")
     above(bound("mirror"), iout.taps[0], name = "order.mirror.iout.sd.collect.via0.row.mirror")
     above(iout.taps[0], rail_bound("ground"), name = "order.native.ground.rail.mirror.iout.sd.collect.via0")
-    export("iout", iout.buses[0])
-    export("vss", vss_straps[0])
-    export("iin", diode)
+    return interface(
+        ports = [
+            port("iout", iout.buses[0]),
+            port("vss", vss_straps[0]),
+            port("iin", diode),
+        ],
+    )

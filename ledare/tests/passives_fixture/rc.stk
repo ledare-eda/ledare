@@ -15,6 +15,7 @@ top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
 pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
 
 layout(
+    interface = interface(ports = [port("a", a_col), port("b", b_col), port("vss", vss_col)]),
     frames = [
         frame(
             columns = [
@@ -25,7 +26,6 @@ layout(
                     "a",
                     min_width = pin_width,
                     to = ["top", "bottom"],
-                    pin = True,
                     why = """
                         a parent lands on the pin columns from m4 by via3, and the lowering holds a
                         via's pad within the pin: on sky130A 330 nm, via2's pad from m2 (via3's is
@@ -33,7 +33,7 @@ layout(
                         least
                     """,
                 ),
-                b_col := column("b", min_width = pin_width, to = ["top", "bottom"], pin = True),
+                b_col := column("b", min_width = pin_width, to = ["top", "bottom"]),
             ],
             rows = [
                 t_vss := track(wire("vss", body_col, vss_top := via(vss_col))),
@@ -48,7 +48,7 @@ layout(
             columns = [
                 left_end(cap),
                 right_end(cap),
-                vss_col := column("vss", min_width = pin_width, to = ["top", "bottom"], pin = True),
+                vss_col := column("vss", min_width = pin_width, to = ["top", "bottom"]),
             ],
             rows = [
                 t_wide := track(

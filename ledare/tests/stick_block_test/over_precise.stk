@@ -20,47 +20,29 @@ open_row = not crossed
 g_width = {"gf180mcuD": 500, "sky130A": 400}[pdk()]
 
 layout(
+    interface = interface(
+        ports = [
+            port("a", a_col, when = open_row),
+            port("n", n_col, when = open_row),
+            port("g", edge_part(g_col, "top"), when = crossed),
+            port("a", a_beside, when = crossed),
+            port("n", n_beside, when = crossed),
+            forward("X1.d1"),
+            forward("X1.d2"),
+            forward("X1.g", when = open_row),
+            forward("X1.s"),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(xp),
-                a_col := column(
-                    "a",
-                    layer = "m4",
-                    to = ["top", "bottom"],
-                    pin = True,
-                    when = open_row,
-                ),
-                n_col := column(
-                    "n",
-                    layer = "m4",
-                    to = ["top", "bottom"],
-                    pin = True,
-                    when = open_row,
-                ),
-                g_col := column(
-                    "g",
-                    layer = "m4",
-                    min_width = g_width,
-                    to = "top",
-                    pin = "top",
-                    when = crossed,
-                ),
+                a_col := column("a", layer = "m4", to = ["top", "bottom"], when = open_row),
+                n_col := column("n", layer = "m4", to = ["top", "bottom"], when = open_row),
+                g_col := column("g", layer = "m4", min_width = g_width, to = "top", when = crossed),
                 right_end(xp),
-                a_beside := column(
-                    "a",
-                    layer = "m4",
-                    to = ["top", "bottom"],
-                    pin = True,
-                    when = crossed,
-                ),
-                n_beside := column(
-                    "n",
-                    layer = "m4",
-                    to = ["top", "bottom"],
-                    pin = True,
-                    when = crossed,
-                ),
+                a_beside := column("a", layer = "m4", to = ["top", "bottom"], when = crossed),
+                n_beside := column("n", layer = "m4", to = ["top", "bottom"], when = crossed),
             ],
             rows = [
                 xp := cells(
@@ -76,7 +58,6 @@ layout(
         ),
     ],
     statements = [
-        pass_through(xp),
         allow_unrelated_conductors(
             ["X1/M1", "X1/M2"],
             why = "the parent's column of n crosses the pair",

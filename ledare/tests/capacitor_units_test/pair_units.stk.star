@@ -116,13 +116,6 @@ def _route_single():
         about = (top_pads[0], top_pads[-1]),
     )
 
-    export("bn", bn_segs[-1], run = True)
-    export("bp", side.counterpart(bn_segs[-1]), run = True)
-    export("top", top_segs[-1], run = True)
-    export("top", side.counterpart(top_segs[-1]), run = True)
-    export("vss", vss_segs[-1], run = True)
-    export("vss", side.counterpart(vss_segs[-1]), run = True)
-
     for k, track in enumerate(bn_tracks):
         above(bound("upper"), track, bound("tie"), name = "upper.bn.held%d" % k)
         above(bound("upper"), side.counterpart(track), bound("tie"), name = "upper.bp.held%d" % k)
@@ -142,6 +135,18 @@ def _route_single():
         side.counterpart(top_segs[0]),
         side.counterpart(vss_segs[0]),
         name = "right.tie",
+    )
+    return interface(
+        ports = [
+            port("bn", run(bn_segs[-1])),
+            port("bp", run(side.counterpart(bn_segs[-1]))),
+            port("top", sites = {"left": run(top_segs[-1]), "right": run(side.counterpart(top_segs[-1]))}),
+            port("vss", sites = {"left": run(vss_segs[-1]), "right": run(side.counterpart(vss_segs[-1]))}),
+        ],
+        requires_from_parent = [
+            connect("top", any_of = ["left", "right"]),
+            connect("vss", any_of = ["left", "right"]),
+        ],
     )
 
 def _foot_branch(name, foot, drop, direction):
@@ -318,13 +323,6 @@ def _route_centroid():
         about = (upper_top[0], lower_top[-1]),
     )
 
-    export("bn", bn_left_mid, run = True)
-    export("bp", bp_right_mid, run = True)
-    export("top", top_segs[-1], run = True)
-    export("top", side.counterpart(top_segs[-1]), run = True)
-    export("vss", vss_segs[-1], run = True)
-    export("vss", side.counterpart(vss_segs[-1]), run = True)
-
     # Every foot-stub track held directly beyond its row's bound, plus channel order.
     for tag, track in (
         ("u.ol", u_outer_track),
@@ -396,9 +394,25 @@ def _route_centroid():
     left_of(bn_left_bot1, bp_left_bot, name = "left.bot.cols")
     left_of(bn_right_top, bp_right_top0, name = "right.top.cols")
     left_of(bn_right_bot, bp_right_bot1, name = "right.bot.cols")
+    return interface(
+        ports = [
+            port("bn", run(bn_left_mid)),
+            port("bp", run(bp_right_mid)),
+            port("top", sites = {"left": run(top_segs[-1]), "right": run(side.counterpart(top_segs[-1]))}),
+            port("vss", sites = {"left": run(vss_segs[-1]), "right": run(side.counterpart(vss_segs[-1]))}),
+        ],
+        requires_from_parent = [
+            connect("top", any_of = ["left", "right"]),
+            connect("vss", any_of = ["left", "right"]),
+        ],
+    )
 
 def layout():
-    """One or two mirrored rows of capacitor units, their tie, and symmetric routes."""
+    """One or two mirrored rows of capacitor units, their tie, and symmetric routes.
+
+    Returns:
+      The authored physical interface.
+    """
     upper_legs = p().upper_legs or "down"
     lower_legs = p().lower_legs or "down"
     upper = capacitor_units("upper", p().upper, legs = upper_legs)
@@ -427,6 +441,6 @@ def layout():
         # cuts C(bn, vss)/C(bp, vss) asymmetry 60x, from 0.0646x to 0.0011x
         # limit, with 100 squares against 116 across the axis alone).
         top_to_bottom()
-        _route_centroid()
+        return _route_centroid()
     else:
-        _route_single()
+        return _route_single()

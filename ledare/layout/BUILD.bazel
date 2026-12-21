@@ -903,6 +903,7 @@ py_proto_library(
 # and the chain's.
 _CHILD_CELLS = [
     "testdata/placed_child.stk",
+    "testdata/placed_child_chain.stk",
     "testdata/child_cells_styled.stk",
 ]
 
@@ -2094,7 +2095,7 @@ py_test(
     size = "small",
     srcs = ["hierarchy_test.py"],
     data = [
-        "testdata/placed_child.stk",
+        "testdata/placed_child_pq.stk",
         "//ledare/layout/draw:finish_placed",
         "//ledare/layout/stick:stick_expand",
         "//ledare/layout/stick/cases:cases_descriptors",

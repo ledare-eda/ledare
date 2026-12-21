@@ -10,6 +10,16 @@
 top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
 
 layout(
+    interface = interface(
+        ports = [
+            port("inp", w_inp),
+            port("inn", w_inn),
+            port("outn", w_outn),
+            port("outp", w_outp),
+            port("mid", mid_col),
+            port("vss", ground),
+        ],
+    ),
     frames = [
         mos := frame(
             columns = [
@@ -20,37 +30,35 @@ layout(
             rows = [
                 rail_u := rail("vss", contacts(upper, "vss"), v_ru := via(vss_mos)),
                 t_on := track(
-                    wire(
+                    w_outn := wire(
                         "outn",
                         contacts(upper, "outn"),
                         contacts(c1, "outn"),
                         layer = top,
-                        pin = True,
                     ),
                 ),
                 upper := row("M1", sd = "up"),
-                t_gp := track(wire("inp", gate(upper, "inp"), to = "left", pin = True)),
-                ground := rail("vss", vss_mos, pin = True),
-                t_gn := track(wire("inn", gate(lower, "inn"), to = "left", pin = True)),
+                t_gp := track(w_inp := wire("inp", gate(upper, "inp"), to = "left")),
+                ground := rail("vss", vss_mos),
+                t_gn := track(w_inn := wire("inn", gate(lower, "inn"), to = "left")),
                 lower := row("M2", sd = "down"),
                 t_op := track(
-                    wire(
+                    w_outp := wire(
                         "outp",
                         contacts(lower, "outp"),
                         contacts(c2, "outp"),
                         layer = top,
-                        pin = True,
                     ),
                 ),
                 rail_l := rail("vss", contacts(lower, "vss"), v_rl := via(vss_mos)),
             ],
             symmetry = [
-                mirror_y(nets = schematic()),
+                sym_mos := mirror_y(nets = schematic()),
             ],
         ),
         caps := frame(
             columns = [
-                mid_col := column("mid", to = ["top", "bottom"], pin = True),
+                mid_col := column("mid", to = ["top", "bottom"]),
                 left_end(c1, c_mid, c2),
                 right_end(c1, c_mid, c2),
                 vss_col := column("vss"),
@@ -69,12 +77,12 @@ layout(
                 strap("mid", mid_col, contacts(c_mid, "mid"), layer = top),
             ],
             symmetry = [
-                mirror_y(nets = schematic()),
+                sym_caps := mirror_y(nets = schematic()),
             ],
         ),
     ],
     statements = [
-        align_axes(mos, caps),
+        align_lines(axis(sym_mos), axis(sym_caps)),
         above(vm_top, v_ru),
         above(v_rl, vm_bot),
         least_gap(mos, caps, 6000),

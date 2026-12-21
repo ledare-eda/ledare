@@ -17,13 +17,21 @@ top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
 def res_pair():
     """R1 and R2 in two tap-facing resistor rows with no `|`, mirrored top to bottom."""
     return layout(
+        interface = interface(
+            ports = [
+                port("com", com_col),
+                port("outn", s_outn),
+                port("outp", s_outp),
+                port("vss", vss_col),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
-                    com_col := column("com", to = ["top", "bottom"], pin = True),
+                    com_col := column("com", to = ["top", "bottom"]),
                     left_end(r1, b1, b2, r2),
                     right_end(r1, b1, b2, r2),
-                    vss_col := column("vss", to = ["top", "bottom"], pin = True),
+                    vss_col := column("vss", to = ["top", "bottom"]),
                 ],
                 rows = [
                     r1 := resistors("R1", b1 := rail("vss"), tap = "down"),
@@ -32,8 +40,8 @@ def res_pair():
                 straps = [
                     strap("com", com_col, contacts(r1, "com")),
                     strap("com", com_col, contacts(r2, "com")),
-                    strap("outn", contacts(r1, "outn"), pin = True),
-                    strap("outp", contacts(r2, "outp"), pin = True),
+                    s_outn := strap("outn", contacts(r1, "outn")),
+                    s_outp := strap("outp", contacts(r2, "outp")),
                     strap("vss", b1, vss_col, layer = "m2"),
                     strap("vss", b2, vss_col, layer = "m2"),
                 ],
@@ -46,6 +54,16 @@ def res_pair():
 
 
 layout(
+    interface = interface(
+        ports = [
+            port("com", contact_set(stage, "com")),
+            port("outn", contact_set(stage, "outn")),
+            port("outp", contact_set(stage, "outp")),
+            port("vss", contact_set(stage, "vss")),
+            port("cb_a", s_cb_a),
+            port("cb_b", cb_b_col),
+        ],
+    ),
     frames = [
         left := frame(
             columns = [
@@ -63,13 +81,13 @@ layout(
             columns = [
                 left_end(cb),
                 right_end(cb),
-                cb_b_col := column("cb_b", to = "bottom", pin = True),
+                cb_b_col := column("cb_b", to = "bottom"),
             ],
             rows = [
                 cb := capacitors("CB", contacts = "right"),
             ],
             straps = [
-                strap("cb_a", contacts(cb, "cb_a"), layer = top, pin = True),
+                s_cb_a := strap("cb_a", contacts(cb, "cb_a"), layer = top),
                 strap("cb_b", contacts(cb, "cb_b"), cb_b_col, layer = top),
             ],
         ),
@@ -77,6 +95,5 @@ layout(
     align = "bottom",
     statements = [
         least_gap(left, side, 6000),
-        pass_through(stage),
     ],
 )

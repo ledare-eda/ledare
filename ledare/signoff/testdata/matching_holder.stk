@@ -2,6 +2,16 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port("inp", contact_set(placed, "inp")),
+            port("inn", contact_set(placed, "inn")),
+            port("outn", contact_set(placed, "outn")),
+            port("outp", contact_set(placed, "outp")),
+            port("bias", contact_set(placed, "bias")),
+            port("vss", contact_set(placed, "vss")),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -12,8 +22,5 @@ layout(
                 placed := cells("X1"),
             ],
         ),
-    ],
-    statements = [
-        pass_through(placed),
     ],
 )

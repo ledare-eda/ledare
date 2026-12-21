@@ -11,14 +11,15 @@ landing_cuts = "two_x" if gf180 else None
 pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
 
 layout(
+    interface = interface(ports = [port("a", a_col), port("b", b_col), port("vss", vss_col)]),
     frames = [
         frame(
             columns = [
-                a_col := column("a", min_width = pin_width, to = ["top", "bottom"], pin = True),
+                a_col := column("a", min_width = pin_width, to = ["top", "bottom"]),
                 left_end(strip, body),
                 right_end(strip, body),
-                b_col := column("b", min_width = pin_width, to = ["top", "bottom"], pin = True),
-                vss_col := column("vss", min_width = pin_width, to = ["top", "bottom"], pin = True),
+                b_col := column("b", min_width = pin_width, to = ["top", "bottom"]),
+                vss_col := column("vss", min_width = pin_width, to = ["top", "bottom"]),
             ],
             rows = [
                 strip := resistors("R", body := rail("vss"), tap = "down"),

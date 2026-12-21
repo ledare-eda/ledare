@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(ports = [port("in", w_in), port("vss", w_vss), port("out", w_out)]),
     frames = [
         frame(
             columns = [
@@ -13,32 +14,29 @@ layout(
                     "XA",
                     above = [
                         t_in := track(
-                            wire(
+                            w_in := wire(
                                 "in",
                                 contacts(child, "in"),
                                 layer = "m4",
                                 to = ["left", "right"],
-                                pin = True,
                             ),
                         ),
                         t_vss := track(
-                            wire(
+                            w_vss := wire(
                                 "vss",
                                 contacts(child, "vss"),
                                 layer = "m4",
                                 to = ["left", "right"],
-                                pin = True,
                             ),
                         ),
                     ],
                     below = [
                         t_out := track(
-                            wire(
+                            w_out := wire(
                                 "out",
                                 contacts(child, "out"),
                                 layer = "m4",
                                 to = ["left", "right"],
-                                pin = True,
                             ),
                         ),
                     ],

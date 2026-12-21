@@ -10,14 +10,25 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("inp", edge_part(inp_pin, "top")),
+            port("inn", edge_part(inn_pin, "top")),
+            port("outn", edge_part(outn_pin, "bottom")),
+            port("outp", edge_part(outp_pin, "bottom")),
+            port("bias1", edge_part(bias1_pin, "top")),
+            port("bias2", edge_part(bias2_pin, "bottom")),
+            port("vss", ground),
+        ],
+    ),
     frames = [
         pair_frame := frame(
             columns = [
                 left_end(pair, ground),
-                inp_pin := column("inp", to = "top", pin = "top"),
-                outn_pin := column("outn", to = "bottom", pin = "bottom"),
-                outp_pin := column("outp", to = "bottom", pin = "bottom"),
-                inn_pin := column("inn", to = "top", pin = "top"),
+                inp_pin := column("inp", to = "top"),
+                outn_pin := column("outn", to = "bottom"),
+                outp_pin := column("outp", to = "bottom"),
+                inn_pin := column("inn", to = "top"),
                 right_end(pair, ground),
             ],
             rows = [
@@ -30,7 +41,7 @@ layout(
                     wire("outn", [contacts(pair, "outn"), outn_pin]),
                     wire("outp", [contacts(pair, "outp"), outp_pin]),
                 ),
-                ground := rail("vss", contacts(pair, "vss"), pin = True),
+                ground := rail("vss", contacts(pair, "vss")),
             ],
             symmetry = [
                 mirror_x(
@@ -42,8 +53,8 @@ layout(
         loads := frame(
             columns = [
                 left_end(upper, tie, lower),
-                bias1_pin := column("bias1", to = "top", pin = "top"),
-                bias2_pin := column("bias2", to = "bottom", pin = "bottom"),
+                bias1_pin := column("bias1", to = "top"),
+                bias2_pin := column("bias2", to = "bottom"),
                 right_end(upper, tie, lower),
             ],
             rows = [

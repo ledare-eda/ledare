@@ -8,15 +8,23 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("a", a_pin),
+            port("vdd", vdd_pin),
+            port("y", y_pin),
+            port("vss", vss_pin),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                a_pin := column("a", to = "top", pin = True),
-                vdd_pin := column("vdd", to = ["top", "bottom"], pin = True),
+                a_pin := column("a", to = "top"),
+                vdd_pin := column("vdd", to = ["top", "bottom"]),
                 left_end(pmos, vdd, vss, nmos),
-                y_pin := column("y", to = "top", pin = True),
+                y_pin := column("y", to = "top"),
                 right_end(pmos, vdd, vss, nmos),
-                vss_pin := column("vss", to = ["top", "bottom"], pin = True),
+                vss_pin := column("vss", to = ["top", "bottom"]),
             ],
             rows = [
                 t_a_pmos := track(wire("a", a_pin, gate(pmos, "a"))),

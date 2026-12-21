@@ -8,14 +8,22 @@ the blocks, which makes the two plates one to the decks, within MIMTM.11's
 area for two small ones."""
 
 def layout():
-    """Place the two capacitors and join their pins of vss on m4."""
+    """Place the two capacitors and join their pins of vss on m4.
+
+    Returns:
+      The authored physical interface.
+    """
     place_rows([cells("child", "X1 X2")])
-    export("b1", contacts("child", "b1")[0])
-    export("b2", contacts("child", "b2")[0])
     left, right = contacts("child", "vss")
     j1 = junction("left", layer = "m4")
     j2 = junction("right", layer = "m4")
     segment("stub1", left, j1, layer = "m4", direction = "down")
     segment("stub2", right, j2, layer = "m4", direction = "down")
     both = segment("both", j1, j2, layer = "m4", direction = "right")
-    export("vss", both)
+    return interface(
+        ports = [
+            port("b1", contacts("child", "b1")[0]),
+            port("b2", contacts("child", "b2")[0]),
+            port("vss", both),
+        ],
+    )

@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    interface = interface(
+        ports = [
+            port("a", contact_set(x1, "a")),
+            port("y", contact_set(x1, "y")),
+            port("vss", w_vss),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(x1),
+                right_end(x1),
+            ],
+            rows = [
+                x1 := cells(
+                    "X1",
+                    below = [
+                        t_vss := track(
+                            w_vss := wire(
+                                "vss",
+                                contacts(x1, "vss"),
+                                layer = "m1",
+                                to = ["left", "right"],
+                            ),
+                        ),
+                    ],
+                ),
+            ],
+        ),
+    ],
+)

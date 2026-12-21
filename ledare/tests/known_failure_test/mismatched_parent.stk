@@ -10,6 +10,7 @@
 """
 
 layout(
+    interface = interface(ports = [port("g", w_g), port("b", w_b), port("a", w_a), port("s", w_s)]),
     frames = [
         frame(
             columns = [
@@ -21,39 +22,35 @@ layout(
                     "X1",
                     above = [
                         t_g := track(
-                            wire(
+                            w_g := wire(
                                 "g",
                                 contacts(x1, "g", cuts = "one"),
                                 layer = "m4",
                                 to = ["left", "right"],
-                                pin = True,
                             ),
                         ),
                         t_b := track(
-                            wire(
+                            w_b := wire(
                                 "b",
                                 contacts(x1, "b"),
                                 layer = "m4",
                                 to = ["left", "right"],
-                                pin = True,
                             ),
                         ),
                         t_a := track(
-                            wire(
+                            w_a := wire(
                                 "a",
                                 contacts(x1, "a"),
                                 layer = "m4",
                                 to = ["left", "right"],
-                                pin = True,
                             ),
                         ),
                         t_s := track(
-                            wire(
+                            w_s := wire(
                                 "s",
                                 contacts(x1, "s"),
                                 layer = "m4",
                                 to = ["left", "right"],
-                                pin = True,
                             ),
                         ),
                     ],

@@ -17,14 +17,21 @@ def upper():
         net.
     """
     return layout(
+        interface = interface(
+            ports = [
+                port("vss", vss_pin),
+                port("in1", in_pin),
+                port("out1", out_pin),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
-                    vss_pin := column("vss", layer = top, to = ["top", "bottom"], pin = True),
-                    in_pin := column("in1", to = ["top", "bottom"], pin = True),
+                    vss_pin := column("vss", layer = top, to = ["top", "bottom"]),
+                    in_pin := column("in1", to = ["top", "bottom"]),
                     left_end(cap, load, body),
                     right_end(cap, load, body),
-                    out_pin := column("out1", to = ["top", "bottom"], pin = True),
+                    out_pin := column("out1", to = ["top", "bottom"]),
                 ],
                 rows = [
                     cap := capacitors("C1", contacts = "left"),
@@ -50,6 +57,12 @@ def upper():
 def wrap():
     """`capped` alone, its pins passed through."""
     return layout(
+        interface = interface(
+            ports = [
+                port("in2", contact_set(x, "in2")),
+                port("out2", contact_set(x, "out2")),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
@@ -61,22 +74,20 @@ def wrap():
                 ],
             ),
         ],
-        statements = [
-            pass_through(x),
-        ],
     )
 
 
 def capped():
     """C2, turned 90 in its row, pinning in2 and out2."""
     return layout(
+        interface = interface(ports = [port("in2", in_pin), port("out2", out_pin)]),
         frames = [
             frame(
                 columns = [
-                    in_pin := column("in2", layer = top, to = ["top", "bottom"], pin = True),
+                    in_pin := column("in2", layer = top, to = ["top", "bottom"]),
                     left_end(cap),
                     right_end(cap),
-                    out_pin := column("out2", layer = top, to = ["top", "bottom"], pin = True),
+                    out_pin := column("out2", layer = top, to = ["top", "bottom"]),
                 ],
                 rows = [
                     cap := capacitors("C2", contacts = "left", turned = {"C2": 90}),
@@ -91,6 +102,15 @@ def capped():
 
 
 layout(
+    interface = interface(
+        ports = [
+            port("vss", contact_set(a, "vss")),
+            port("in1", contact_set(a, "in1")),
+            port("out1", contact_set(a, "out1")),
+            port("in2", contact_set(b, "in2")),
+            port("out2", contact_set(b, "out2")),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -102,9 +122,5 @@ layout(
                 b := cells(wrap(), turned = {"wrap": 270}),
             ],
         ),
-    ],
-    statements = [
-        pass_through(a),
-        pass_through(b),
     ],
 )

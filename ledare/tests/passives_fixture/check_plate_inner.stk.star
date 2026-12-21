@@ -11,7 +11,11 @@ def layout():
         [capacitor_units("c", "C", legs = "down"), capacitors("d", "D", contacts = "right")],
         gaps = [least_gap("c", "d", 10000)],
     )
-    export("b", contacts("c", "b")[0])
-    export("vss", contacts("c", "vss")[0])
-    export("p", contacts("d", "p")[0])
-    export("n", contacts("d", "n")[0])
+    return interface(
+        ports = [
+            port("b", contacts("c", "b")[0]),
+            port("vss", contacts("c", "vss")[0]),
+            port("p", contacts("d", "p")[0]),
+            port("n", contacts("d", "n")[0]),
+        ],
+    )

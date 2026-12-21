@@ -10,19 +10,28 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("inp", inp_pin),
+            port("inn", inn_pin),
+            port("outp", outp_pin),
+            port("outn", outn_pin),
+            port("vss", ground),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(upper, ground, lower, c1, c2),
                 right_end(upper, ground, lower, c1, c2),
-                inp_pin := column("inp", to = ["top", "bottom"], pin = True),
-                inn_pin := column("inn", to = ["top", "bottom"], pin = True),
-                outp_pin := column("outp", to = ["top", "bottom"], pin = True),
-                outn_pin := column("outn", to = ["top", "bottom"], pin = True),
+                inp_pin := column("inp", to = ["top", "bottom"]),
+                inn_pin := column("inn", to = ["top", "bottom"]),
+                outp_pin := column("outp", to = ["top", "bottom"]),
+                outn_pin := column("outn", to = ["top", "bottom"]),
             ],
             rows = [
                 upper := row("M1", sd = "down"),
-                ground := rail("vss", contacts(upper, "vss"), contacts(lower, "vss"), pin = True),
+                ground := rail("vss", contacts(upper, "vss"), contacts(lower, "vss")),
                 lower := row("M2", sd = "up"),
                 c1 := capacitors("C1", contacts = "right"),
                 c2 := capacitors("C2", contacts = "right"),

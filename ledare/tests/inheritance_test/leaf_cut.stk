@@ -8,6 +8,13 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("d", edge_part(d_col, "top")),
+            port("g", edge_part(g_col, "bottom")),
+            port("s", s_col),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -16,15 +23,14 @@ layout(
                     "d",
                     min_width = 1000,
                     to = "top",
-                    pin = "top",
                     why = """
                         wide enough for two via3 cuts from a parent and a second via2 in the
                         parent_adds_second_cut fixture
                     """,
                 ),
-                g_col := column("g", min_width = 1000, to = "bottom", pin = "bottom"),
+                g_col := column("g", min_width = 1000, to = "bottom"),
                 right_end(ground, m1),
-                s_col := column("s", min_width = 1000, to = ["top", "bottom"], pin = True),
+                s_col := column("s", min_width = 1000, to = ["top", "bottom"]),
             ],
             rows = [
                 ground := rail("s", contacts(m1, "s"), s_col),

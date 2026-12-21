@@ -10,7 +10,11 @@ top = "m5" if pdk() == "gf180mcuD" else "m4"
 col = "m3"
 
 def layout():
-    """Places a half_turn capacitor pair frame beside an unmirrored frame."""
+    """Places a half_turn capacitor pair frame beside an unmirrored frame.
+
+    Returns:
+      The authored physical interface.
+    """
     c1 = capacitors("c1", "C1", contacts = "right")
     c2 = capacitors("c2", "C2", contacts = "left")
     left = frame(
@@ -47,15 +51,10 @@ def layout():
         layer = top,
         direction = "left",
     )
-    export("com", com_mid, run = True)
-    export("outn", contacts("c1", "outn")[0])
-    export("outp", contacts("c2", "outp")[0])
     left_of(bound("c1"), com_down)
     left_of(lower.counterpart(com_down), bound("c2"))
     above(bound("c1"), com_mid)
     above(com_mid, bound("c2"))
-    export("cb_a", contacts("cb", "cb_a")[0])
-    export("cb_b", contacts("cb", "cb_b")[0])
     vss_rail = segment(
         "vss.rail",
         terminal("tie.right", source = "tie.rail"),
@@ -64,4 +63,13 @@ def layout():
         direction = "right",
         continues = True,
     )
-    export("vss", vss_rail)
+    return interface(
+        ports = [
+            port("com", run(com_mid)),
+            port("outn", contacts("c1", "outn")[0]),
+            port("outp", contacts("c2", "outp")[0]),
+            port("cb_a", contacts("cb", "cb_a")[0]),
+            port("cb_b", contacts("cb", "cb_b")[0]),
+            port("vss", vss_rail),
+        ],
+    )

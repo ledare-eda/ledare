@@ -13,7 +13,11 @@ top = "m5" if pdk() == "gf180mcuD" else "m4"
 col = "m3"
 
 def caps():
-    """C1 and C2 in two capacitor rows with no middle rail, mirrored top to bottom."""
+    """C1 and C2 in two capacitor rows with no middle rail, mirrored top to bottom.
+
+    Returns:
+      The authored physical interface.
+    """
     top_to_bottom()
     place_rows(
         [
@@ -47,21 +51,33 @@ def caps():
         layer = col,
         direction = "up",
     )
-    export("com", com_mid, run = True)
-    export("outn", contacts("c1", "outn")[0])
-    export("outp", contacts("c2", "outp")[0])
     left_of(bound("c1"), com_mid, name = "c1.com")
     left_of(bound("c2"), com_mid, name = "c2.com")
+    return interface(
+        ports = [
+            port("com", run(com_mid)),
+            port("outn", contacts("c1", "outn")[0]),
+            port("outp", contacts("c2", "outp")[0]),
+        ],
+    )
 
 def wrapper():
     """Wraps `caps` alone and explicitly carries its axis with `top_to_bottom(axis = "inner")`."""
     top_to_bottom(axis = "inner")
     place_rows([cells("inner", caps)])
-    for net in ["com", "outn", "outp"]:
-        export(net, contacts("inner", net)[0])
+    return interface(
+        ports = [
+            port(net, contacts("inner", net)[0])
+            for net in ["com", "outn", "outp"]
+        ],
+    )
 
 def layout():
-    """Places the wrapped mirror_y capacitor subcell beside an unmirrored neighbour frame."""
+    """Places the wrapped mirror_y capacitor subcell beside an unmirrored neighbour frame.
+
+    Returns:
+      The authored physical interface.
+    """
     left = frame(
         "left",
         [cells("stage", wrapper)],
@@ -76,11 +92,6 @@ def layout():
         ],
     )
     place_rows([left, side], gaps = [least_gap("left", "side", 6000)], align = "bottom")
-    export("com", contacts("stage", "com")[0])
-    export("outn", contacts("stage", "outn")[0])
-    export("outp", contacts("stage", "outp")[0])
-    export("cb_a", contacts("cb", "cb_a")[0])
-    export("cb_b", contacts("cb", "cb_b")[0])
     vss_rail = segment(
         "vss.rail",
         terminal("tie.right", source = "tie.rail"),
@@ -89,4 +100,13 @@ def layout():
         direction = "right",
         continues = True,
     )
-    export("vss", vss_rail)
+    return interface(
+        ports = [
+            port("com", contacts("stage", "com")[0]),
+            port("outn", contacts("stage", "outn")[0]),
+            port("outp", contacts("stage", "outp")[0]),
+            port("cb_a", contacts("cb", "cb_a")[0]),
+            port("cb_b", contacts("cb", "cb_b")[0]),
+            port("vss", vss_rail),
+        ],
+    )

@@ -53,6 +53,7 @@ ledare_exceptions(
 [
     ledare_block(
         name = name,
+        checked_interface = True,
         exceptions = ":mixed_frame_exceptions",
         layout = name + ".stk",
         parameters_files = {"gf180mcuD": "parameters.txtpb"},

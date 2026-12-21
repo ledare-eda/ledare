@@ -7,11 +7,20 @@ parameters state for n's pin, across the capacitor's top plate, which
 sky130A's capm.10 refuses to straddle any m2, whatever its net."""
 
 def layout():
-    """Place the capacitor and run n across it on m2."""
+    """Place the capacitor and run n across it on m2.
+
+    Returns:
+      The authored physical interface.
+    """
     place_rows([cells("child", "X1")])
-    export("b", contacts("child", "b")[0])
-    export("vss", contacts("child", "vss")[0])
     left = boundary("left", layer = "m2", side = "left")
     right = boundary("right", layer = "m2", side = "right")
-    export("n", segment("across", left, right, layer = "m2", direction = "right"))
-    pins_at(p().pins)
+    across = segment("across", left, right, layer = "m2", direction = "right")
+    statement(line_at(midline(across), y = p().pin_y))
+    return interface(
+        ports = [
+            port("b", contacts("child", "b")[0]),
+            port("vss", contacts("child", "vss")[0]),
+            port("n", across),
+        ],
+    )

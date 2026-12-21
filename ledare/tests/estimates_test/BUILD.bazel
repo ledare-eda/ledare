@@ -400,6 +400,7 @@ ledare_verification(
 # reaches an action.
 fixture_block(
     name = "transistor",
+    checked_interface = True,
     exceptions = "transistor_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "transistor.stk",

@@ -44,6 +44,9 @@ def tile(g):
 
     Args:
       g: The tile's number, which names its row.
+
+    Returns:
+      The authored physical interface.
     """
     row = "r%d" % g
     units = capacitor_units(row, "C1 | C2", legs = "down")
@@ -63,21 +66,16 @@ def tile(g):
     track = segment(row + ".bn.track", bn_drop, landing, layer = above_plate, direction = "right")
     bn = _column("bn", [bn_drop])
     top_drop = via(row + ".top.drop", bottom = column, top = above_plate)
-    run = segment(row + ".top.run", top_drop, pads[0], layer = above_plate, direction = "right")
+    top_run = segment(row + ".top.run", top_drop, pads[0], layer = above_plate, direction = "right")
     top = _column("top", [top_drop])
 
     side = image(
         "right",
-        [landing, stub, bn_drop, track, top_drop, run] + bn + top,
+        [landing, stub, bn_drop, track, top_drop, top_run] + bn + top,
         kind = "mirror_x",
         attach = {bn_foot: bp_foot, pads[0]: pads[-1]},
         about = (pads[0], pads[-1]),
     )
-
-    export("bn", bn[-1], run = True)
-    export("bp", side.counterpart(bn[-1]), run = True)
-    export("top", top[-1], run = True)
-    export("top", side.counterpart(top[-1]), run = True)
 
     above(bound(row), track, name = row + ".bn.held")
     above(bound(row), side.counterpart(track), name = row + ".bp.held")
@@ -88,13 +86,27 @@ def tile(g):
         side.counterpart(top[0]),
         name = row + ".right",
     )
+    return interface(
+        ports = [
+            port("bn", run(bn[-1])),
+            port("bp", run(side.counterpart(bn[-1]))),
+            port(
+                "top",
+                sites = {
+                    "left": run(top[-1]),
+                    "right": run(side.counterpart(top[-1])),
+                },
+            ),
+        ],
+    )
 
 def _join(rows):
     """Each net's columns of the tiles of `rows` joined, top to bottom.
 
-    Each is joined straight down across the gaps between them, and the
-    first tile's pins are the cell's.
+    Each is joined straight down across the gaps between them, and returns
+    the port declarations exposing the first tile's pins.
     """
+    ports = []
     for net in ("bn", "bp", "top"):
         pins = [contacts(name, net) for name in rows]
         for k in range(len(pins[0])):
@@ -106,7 +118,11 @@ def _join(rows):
                     layer = column,
                     direction = "down",
                 )
-            export(net, pins[0][k])
+        if len(pins[0]) == 1:
+            ports.append(port(net, pins[0][0]))
+        else:
+            ports.append(port(net, sites = {"left": pins[0][0], "right": pins[0][1]}))
+    return ports
 
 def tiles():
     """The two tiles in a column, 20 um apart, their columns joined.
@@ -117,22 +133,33 @@ def tiles():
         [cells("t%d" % g, subcell(tile, g)) for g in range(2)],
         gaps = [exact_gap("t0", "t1", 20000)],
     )
-    _join(["t0", "t1"])
+    return interface(ports = _join(["t0", "t1"]))
 
 def layout():
-    """The two tiles, or `tiles`, over a tie, the substrate's."""
+    """The two tiles, or `tiles`, over a tie, the substrate's.
+
+    Returns:
+      The authored physical interface.
+    """
     if p().through:
         place_rows(
             [cells("col", tiles), rail("tie", "vss")],
             gaps = [exact_gap("col", "tie", 20000)],
         )
-        for net in ("bn", "bp", "top"):
-            for pin in contacts("col", net):
-                export(net, pin)
+        col_top = contacts("col", "top")
+        ports = [
+            port("bn", contacts("col", "bn")[0]),
+            port("bp", contacts("col", "bp")[0]),
+            port("top", sites = {"left": col_top[0], "right": col_top[1]}),
+        ]
     else:
         place_rows(
             [cells("t%d" % g, subcell(tile, g)) for g in range(2)] + [rail("tie", "vss")],
             gaps = [exact_gap("t0", "t1", 20000), exact_gap("t1", "tie", 20000)],
         )
-        _join(["t0", "t1"])
-    export("vss", terminal("tie.pin", source = "tie.rail"))
+        ports = _join(["t0", "t1"])
+    ports.append(port("vss", terminal("tie.pin", source = "tie.rail")))
+    return interface(
+        ports = ports,
+        requires_from_parent = [connect("top", any_of = ["left", "right"])],
+    )

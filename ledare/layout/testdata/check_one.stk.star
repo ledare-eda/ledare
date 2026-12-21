@@ -5,7 +5,11 @@
 full-height m3 pin straps on G, D and S."""
 
 def layout():
-    """Place M1 over its tap and draw its m1/m2/m3 routes and full-height pins."""
+    """Place M1 over its tap and draw its m1/m2/m3 routes and full-height pins.
+
+    Returns:
+      The authored physical interface.
+    """
     place_rows([row("nmos", "M1", sd = "down"), rail("ground", "s")])
     g_acc = access("nmos.g.gate.access", gate("nmos", "g")[0], layer = "m2", side = "up")
     d_acc = access("nmos.d.sd.access", contacts("nmos", "d")[0], layer = "m2", side = "down")
@@ -49,6 +53,10 @@ def layout():
     left_of(wg_b, wd_t, layers = ["m3"], name = "order.wire.G.top+2-bottom.wire.D.top-nmos+1")
     left_of(wg_t, wd_t, layers = ["m3"], name = "order.wire.G.top-top+2.wire.D.top-nmos+1")
 
-    export("g", wg_t, run = True)
-    export("d", wd_t, run = True)
-    export("s", ws_t, run = True)
+    return interface(
+        ports = [
+            port("g", run(wg_t)),
+            port("d", run(wd_t)),
+            port("s", run(ws_t)),
+        ],
+    )

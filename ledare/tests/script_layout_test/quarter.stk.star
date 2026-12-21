@@ -32,7 +32,11 @@ def _drain(drains):
     return foot, column
 
 def one():
-    """M1 over its tap; its gate's, its drain's and its ground's columns its pins."""
+    """M1 over its tap; its gate's, its drain's and its ground's columns its pins.
+
+    Returns:
+      The authored physical interface.
+    """
     place_rows([
         row("m", "M1", sd = "down"),
         rail("ground", "vss"),
@@ -77,20 +81,23 @@ def one():
         min_width = PIN_WIDTH,
     )
 
-    export("g", gate_column)
-    export("d", drain_column)
-    export("vss", ground)
-
     # The drain's foot between the row and its tap, and on m3 the gate's and
     # the drain's columns left of the ground's.
     above(bound("m"), foot, bound("ground"), name = "drain_lane")
     left_of(gate_column, ground, layers = ["m3"], name = "gate_ground")
     left_of(foot, ground, layers = ["m3"], name = "foot_ground")
     left_of(drain_column, ground, layers = ["m3"], name = "drain_ground")
+    return interface(
+        ports = [
+            port("g", gate_column),
+            port("d", drain_column),
+            port("vss", ground),
+        ],
+    )
 
 def layout():
     """The subcell, turned a quarter, and each of its pins passed through."""
     place_rows([cells("core", one, turned = {"one": 90})])
-    for net in ("g", "d", "vss"):
-        for pin in contacts("core", net):
-            export(net, pin)
+    return interface(
+        ports = [port(net, contacts("core", net)[0]) for net in ("g", "d", "vss")],
+    )

@@ -5,7 +5,11 @@
 on m2, each gate and drain fed to an m3 pin column at the top edge under mirror_x."""
 
 def layout():
-    """Place M1 | M2 over its tap and draw symmetric drain/gate columns and source bus."""
+    """Place M1 | M2 over its tap and draw symmetric drain/gate columns and source bus.
+
+    Returns:
+      The authored physical interface.
+    """
     place_rows([row("pair", "M1 | M2", sd = "down"), rail("b", "b")])
     s_col = collect("pair.s.sd.collect", contacts("pair", "s"), layer = "m2", side = "down")
     g1_acc = access("pair.g1.gate.access", gate("pair", "g1")[0], layer = "m2", side = "up")
@@ -68,9 +72,13 @@ def layout():
         about = (d1_pin, d2_pin),
     )
 
-    export("d1", c_d)
-    export("g1", c_g)
-    export("g2", c_h)
-    export("d2", c_e)
-    export("s", s_col.buses[0])
-    export("b", b_pin)
+    return interface(
+        ports = [
+            port("d1", c_d),
+            port("g1", c_g),
+            port("g2", c_h),
+            port("d2", c_e),
+            port("s", s_col.buses[0]),
+            port("b", b_pin),
+        ],
+    )

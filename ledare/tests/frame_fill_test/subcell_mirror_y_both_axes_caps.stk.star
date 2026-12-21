@@ -170,13 +170,6 @@ def _route_imaged_quad():
         about = (upper_top[0], lower_top[-1]),
     )
 
-    export("bn", bn_left_mid, run = True)
-    export("bp", bp_right_mid, run = True)
-    export("top", top_segs[-1], run = True)
-    export("top", side.counterpart(top_segs[-1]), run = True)
-    export("vss", vss_segs[-1], run = True)
-    export("vss", side.counterpart(vss_segs[-1]), run = True)
-
     above(u_track, bound("upper"), name = "u.l.held")
     above(side.counterpart(u_track), bound("upper"), name = "u.r.held")
     above(bound("lower"), l_track, name = "l.l.held")
@@ -207,19 +200,47 @@ def _route_imaged_quad():
     left_of(bn_left_mid, bp_left_bot, name = "left.bot.cols")
     left_of(bn_right_mid, bp_right_top, name = "right.top.cols")
     left_of(bn_right_bot, bp_right_mid, name = "right.bot.cols")
+    return interface(
+        ports = [
+            port("bn", run(bn_left_mid)),
+            port("bp", run(bp_right_mid)),
+            port(
+                "top",
+                sites = {
+                    "left": run(top_segs[-1]),
+                    "right": run(side.counterpart(top_segs[-1])),
+                },
+            ),
+            port(
+                "vss",
+                sites = {
+                    "left": run(vss_segs[-1]),
+                    "right": run(side.counterpart(vss_segs[-1])),
+                },
+            ),
+        ],
+    )
 
 def caps():
-    """C1 and C2 mirrored both left to right (`|`) and top to bottom (`images`)."""
+    """C1 and C2 mirrored both left to right (`|`) and top to bottom (`images`).
+
+    Returns:
+      The authored physical interface.
+    """
     top_to_bottom()
     upper = capacitor_units("upper", "C1 | C2", legs = "up")
     lower = capacitor_units("lower", "C2 | C1", legs = "down")
     exclude_fill("upper", "lower", why = "the paired rows share a fill exclusion")
     place_rows([upper, rail("tie", "vss"), lower], images = [("upper", "lower")])
     alike([("upper", "tie"), ("tie", "lower")], why = "symmetry")
-    _route_imaged_quad()
+    return _route_imaged_quad()
 
 def layout():
-    """Places the dual-axis capacitor subcell frame beside an unmirrored neighbour frame."""
+    """Places the dual-axis capacitor subcell frame beside an unmirrored neighbour frame.
+
+    Returns:
+      The authored physical interface.
+    """
     left = frame(
         "left",
         [cells("stage", caps)],
@@ -233,13 +254,19 @@ def layout():
         ],
     )
     place_rows([left, side], gaps = [least_gap("left", "side", 6000)], align = "bottom")
-    for pin in contacts("stage", "top"):
-        export("top", pin)
-    for pin in contacts("stage", "bn"):
-        export("bn", pin)
-    for pin in contacts("stage", "bp"):
-        export("bp", pin)
-    export("cb_a", contacts("cb", "cb_a")[0])
-    export("cb_b", contacts("cb", "cb_b")[0])
-    for pin in contacts("stage", "vss"):
-        export("vss", pin)
+    top_pins = contacts("stage", "top")
+    vss_pins = contacts("stage", "vss")
+    return interface(
+        ports = [
+            port("top", sites = {"left": top_pins[0], "right": top_pins[1]}),
+            port("bn", contacts("stage", "bn")[0]),
+            port("bp", contacts("stage", "bp")[0]),
+            port("cb_a", contacts("cb", "cb_a")[0]),
+            port("cb_b", contacts("cb", "cb_b")[0]),
+            port("vss", sites = {"left": vss_pins[0], "right": vss_pins[1]}),
+        ],
+        requires_from_parent = [
+            connect("top", any_of = ["left", "right"]),
+            connect("vss", any_of = ["left", "right"]),
+        ],
+    )

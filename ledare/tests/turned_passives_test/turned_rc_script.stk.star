@@ -16,8 +16,7 @@ top = "m5" if pdk() == "gf180mcuD" else "m4"
 def _strap(net, layer, stops):
     """`net`'s pin, a strap on `layer` from the cell's bottom edge to its top.
 
-    It passes through `stops`, from the bottom up; gives its top piece,
-    which it exports.
+    It passes through `stops`, from the bottom up; gives its top piece.
     """
     points = [boundary(net + "_pin.bottom", layer = layer, side = "bottom")] + stops
     points.append(boundary(net + "_pin.top", layer = layer, side = "top"))
@@ -30,11 +29,14 @@ def _strap(net, layer, stops):
             layer = layer,
             direction = "up",
         )
-    export(net, piece, run = True)
     return piece
 
 def layout():
-    """The turned rows, and each pin's strap with the routes that reach it."""
+    """The turned rows, and each pin's strap with the routes that reach it.
+
+    Returns:
+      The authored physical interface.
+    """
     place_rows([
         capacitors("cap", "C1", contacts = "left", turned = {"C1": p().c_turn}),
         resistors("loads", "R1 | R2", tap = "down", turned = {"R1": 90, "R2": 270}),
@@ -79,3 +81,11 @@ def layout():
     left_of(bound("loads"), out_pin, name = "out_pin.side")
     left_of(bound("cap"), out_pin, name = "out_pin.cap_side")
     left_of(out_pin, vss_pin, name = "pins")
+
+    return interface(
+        ports = [
+            port("in", run(in_pin)),
+            port("out", run(out_pin)),
+            port("vss", run(vss_pin)),
+        ],
+    )

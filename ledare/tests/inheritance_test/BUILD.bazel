@@ -23,7 +23,6 @@ proto_library(
     name = "inheritance_proto",
     srcs = ["inheritance.proto"],
     deps = [
-        "//ledare:parameters_proto",
         "//ledare:units_proto",
         "//ledare/circuit:circuit_proto",
     ],
@@ -207,6 +206,7 @@ ledare_exceptions(
 
 fixture_block(
     name = "leaf_cut",
+    checked_interface = True,
     exceptions = ":shared_exceptions",
     layout = "leaf_cut.stk",
     parameters = {"gf180mcuD": {
@@ -242,6 +242,7 @@ fixture_variant(
 
 fixture_block(
     name = "mixed_parent",
+    checked_interface = True,
     children = {"leaf": ":leaf_cut"},
     exceptions = ":shared_exceptions",
     layout = "mixed_parent.stk",
@@ -366,6 +367,7 @@ rules_for_tests.manual_tests_variant(
 
 fixture_block(
     name = "wb_child",
+    checked_interface = True,
     exceptions = ":shared_exceptions",
     layout = "wb_child.stk",
     parameters = {
@@ -386,6 +388,7 @@ fixture_block(
 
 fixture_block(
     name = "wb_parent",
+    checked_interface = True,
     children = {"wb": ":wb_child"},
     exceptions = ":shared_exceptions",
     layout = "wb_parent.stk",
@@ -541,6 +544,7 @@ cells_file(
 
 fixture_block(
     name = "level_leaf",
+    checked_interface = True,
     exceptions = ":shared_exceptions",
     layout = "mc_leaf.stk",
     parameters = {"gf180mcuD": {
@@ -556,6 +560,7 @@ fixture_block(
 
 fixture_block(
     name = "level_middle",
+    checked_interface = True,
     children = {"leaf": ":level_leaf"},
     exceptions = ":shared_exceptions",
     layout = "mc_middle.stk",
@@ -658,6 +663,7 @@ py_test(
 
 fixture_block(
     name = "tc_leaf",
+    checked_interface = True,
     exceptions = ":shared_exceptions",
     layout = "tc_leaf.stk",
     parameters = {"gf180mcuD": {
@@ -678,13 +684,10 @@ fixture_block(
     layout = "tc_parent.stk",
     layout_edit = ":tc_parent_edit",
     parameters = {"gf180mcuD": {
+        "d2_y": {"nm": 9000},
         "fingers": 24,
         "join_x1_well": True,
         "l": {"um": 0.28},
-        "pins": [{
-            "at": {"nm": 9000},
-            "port": "d2",
-        }],
         "w": {"um": 384},
     }},
     parameters_message = "ledare.tests.inheritance_test.TapParentParameters",
@@ -774,6 +777,7 @@ rules_for_tests.manual_tests_variant(
 
 fixture_block(
     name = "cap_fan_leaf",
+    checked_interface = True,
     exceptions = ":shared_exceptions",
     layout = "cap_fan_leaf.stk",
     parameters = {"gf180mcuD": {
@@ -790,6 +794,7 @@ fixture_block(
 
 fixture_block(
     name = "cap_fan_parent",
+    checked_interface = True,
     children = {"leaf": ":cap_fan_leaf"},
     exceptions = ":shared_exceptions",
     layout = "cap_fan_parent.stk",

@@ -16,6 +16,15 @@ pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
 def pair1():
     """MN1 and MN2 about their own axis, which pin every net that crosses the cut."""
     return layout(
+        interface = interface(
+            ports = [
+                port("inp1", edge_part(inp_pin, "top")),
+                port("inn1", edge_part(inn_pin, "top")),
+                port("outn1", edge_part(outn_pin, "bottom")),
+                port("outp1", edge_part(outp_pin, "bottom")),
+                port("vss", sites = {"left": vl, "right": vr}),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
@@ -23,19 +32,18 @@ def pair1():
                         "vss",
                         min_width = pin_width,
                         to = ["top", "bottom"],
-                        pin = True,
                         why = """
                             the placer's m4 lands on the pin by via3, whose m3 pad on sky130A is 320
                             nm across, wider than m3's least; on gf180mcuD m3's least holds it
                         """,
                     ),
                     left_end(top, pair, ground),
-                    inp_pin := column("inp1", to = "top", pin = "top"),
-                    outn_pin := column("outn1", to = "bottom", pin = "bottom"),
-                    outp_pin := column("outp1", to = "bottom", pin = "bottom"),
-                    inn_pin := column("inn1", to = "top", pin = "top"),
+                    inp_pin := column("inp1", to = "top"),
+                    outn_pin := column("outn1", to = "bottom"),
+                    outp_pin := column("outp1", to = "bottom"),
+                    inn_pin := column("inn1", to = "top"),
                     right_end(top, pair, ground),
-                    vr := column("vss", min_width = pin_width, to = ["top", "bottom"], pin = True),
+                    vr := column("vss", min_width = pin_width, to = ["top", "bottom"]),
                 ],
                 rows = [
                     top := rail("vss", vl, vr),
@@ -67,17 +75,26 @@ def pair1():
 def pair2():
     """MN3 and MN4 about their own axis, which pin every net that crosses the cut."""
     return layout(
+        interface = interface(
+            ports = [
+                port("inp2", edge_part(inp_pin, "top")),
+                port("inn2", edge_part(inn_pin, "top")),
+                port("outn2", edge_part(outn_pin, "bottom")),
+                port("outp2", edge_part(outp_pin, "bottom")),
+                port("vss", sites = {"left": vl, "right": vr}),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
-                    vl := column("vss", min_width = pin_width, to = ["top", "bottom"], pin = True),
+                    vl := column("vss", min_width = pin_width, to = ["top", "bottom"]),
                     left_end(top, pair, ground),
-                    inp_pin := column("inp2", to = "top", pin = "top"),
-                    outn_pin := column("outn2", to = "bottom", pin = "bottom"),
-                    outp_pin := column("outp2", to = "bottom", pin = "bottom"),
-                    inn_pin := column("inn2", to = "top", pin = "top"),
+                    inp_pin := column("inp2", to = "top"),
+                    outn_pin := column("outn2", to = "bottom"),
+                    outp_pin := column("outp2", to = "bottom"),
+                    inn_pin := column("inn2", to = "top"),
                     right_end(top, pair, ground),
-                    vr := column("vss", min_width = pin_width, to = ["top", "bottom"], pin = True),
+                    vr := column("vss", min_width = pin_width, to = ["top", "bottom"]),
                 ],
                 rows = [
                     top := rail("vss", vl, vr),
@@ -107,6 +124,19 @@ def pair2():
 
 
 layout(
+    interface = interface(
+        ports = [
+            port("inp1", contact_set(halves1, "inp1")),
+            port("inn1", contact_set(halves1, "inn1")),
+            port("outn1", contact_set(halves1, "outn1")),
+            port("outp1", contact_set(halves1, "outp1")),
+            port("inp2", contact_set(halves2, "inp2")),
+            port("inn2", contact_set(halves2, "inn2")),
+            port("outn2", contact_set(halves2, "outn2")),
+            port("outp2", contact_set(halves2, "outp2")),
+            port("vss", tie2),
+        ],
+    ),
     frames = [
         first := frame(
             columns = [
@@ -137,7 +167,7 @@ layout(
                         t_v2 := track(wire("vss", contacts(halves2, "vss"), vss2, layer = "m4")),
                     ],
                 ),
-                tie2 := rail("vss", vss2, pin = True),
+                tie2 := rail("vss", vss2),
             ],
         ),
     ],
@@ -146,6 +176,5 @@ layout(
     ],
     statements = [
         least_gap(first, second, 6000),
-        pass_through(halves1, halves2),
     ],
 )

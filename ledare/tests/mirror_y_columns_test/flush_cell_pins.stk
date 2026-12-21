@@ -14,22 +14,31 @@
 def pair():
     """M1 over ground over M2, exposing `outp` at top and `outn` at bottom on m3."""
     return layout(
+        interface = interface(
+            ports = [
+                port("outp", edge_part(sub_op, "top")),
+                port("outn", edge_part(sub_on, "bottom")),
+                port("inp", w_inp),
+                port("vss", ground),
+                port("inn", w_inn),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
                     left_end(rail_u, upper, ground, lower, rail_l),
                     right_end(rail_u, upper, ground, lower, rail_l),
                     vss_col := column("vss"),
-                    sub_op := column("outp", to = "top", pin = "top"),
-                    sub_on := column("outn", to = "bottom", pin = "bottom"),
+                    sub_op := column("outp", to = "top"),
+                    sub_on := column("outn", to = "bottom"),
                 ],
                 rows = [
                     rail_u := rail("vss", contacts(upper, "vss"), vss_col),
                     t_outp := track(wire("outp", contacts(upper, "outp"), sub_op)),
                     upper := row("M1", sd = "up"),
-                    t_inp := track(wire("inp", gate(upper, "inp"), to = "left", pin = True)),
-                    ground := rail("vss", vss_col, pin = True),
-                    t_inn := track(wire("inn", gate(lower, "inn"), to = "left", pin = True)),
+                    t_inp := track(w_inp := wire("inp", gate(upper, "inp"), to = "left")),
+                    ground := rail("vss", vss_col),
+                    t_inn := track(w_inn := wire("inn", gate(lower, "inn"), to = "left")),
                     lower := row("M2", sd = "down"),
                     t_outn := track(wire("outn", contacts(lower, "outn"), sub_on)),
                     rail_l := rail("vss", contacts(lower, "vss"), vss_col),
@@ -43,12 +52,21 @@ def pair():
 
 
 layout(
+    interface = interface(
+        ports = [
+            port("outp", edge_part(op_c, "top")),
+            port("outn", edge_part(on_c, "bottom")),
+            port("inp", contact_set(stage, "inp")),
+            port("vss", contact_set(stage, "vss")),
+            port("inn", contact_set(stage, "inn")),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(stage),
-                op_c := column("outp", to = "top", pin = "top"),
-                on_c := column("outn", to = "bottom", pin = "bottom"),
+                op_c := column("outp", to = "top"),
+                on_c := column("outn", to = "bottom"),
                 right_end(stage),
             ],
             rows = [
@@ -62,8 +80,5 @@ layout(
                 mirror_y(nets = schematic(), columns = {op_c: on_c}),
             ],
         ),
-    ],
-    statements = [
-        pass_through(stage),
     ],
 )

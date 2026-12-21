@@ -58,7 +58,6 @@ def _column(net, stops):
             direction = "up",
             min_width = PIN_WIDTH,
         )
-    export(net, piece, run = True)
     return piece
 
 def _leaf(row):
@@ -69,32 +68,47 @@ def _leaf(row):
     ba_column = _column("ba", [ba])
     left_of(top_column, bound(row), name = "top." + row)
     left_of(bound(row), ba_column, name = "ba." + row)
+    return interface(
+        ports = [
+            port("top", run(top_column)),
+            port("ba", run(ba_column)),
+        ],
+    )
 
 def t():
     """One unit of CA, which `s` places."""
-    _leaf("t")
+    return _leaf("t")
 
 def u():
     """One unit of CA, beside `s`."""
-    _leaf("u")
+    return _leaf("u")
 
 def s():
-    """One unit of CA over `t`, dropped onto `t`'s columns, its pins."""
+    """One unit of CA over `t`, dropped onto `t`'s columns, its pins.
+
+    Returns:
+      The authored physical interface.
+    """
     place_rows(
         [capacitor_units("s", "CA", legs = "down"), cells("ts", t)],
         gaps = [exact_gap("s", "ts", 25000)],
     )
     top, ba = _drops("s", [bound("ts")])
+    ports = []
     for net, drop in (("top", top), ("ba", ba)):
         [pin] = contacts("ts", net)
         segment(net + ".down", drop, pin, layer = column, direction = "down")
-        export(net, pin)
+        ports.append(port(net, pin))
+    return interface(ports = ports)
 
 def layout():
     """`s`, the block's own unit of CA and `u`, in a column, over a tie.
 
     Each net's pins are joined straight down through the block's own unit's
     drops.
+
+    Returns:
+      The authored physical interface.
     """
     place_rows(
         [
@@ -110,10 +124,12 @@ def layout():
         ],
     )
     top, ba = _drops("own", [bound("us")])
+    ports = []
     for net, drop in (("top", top), ("ba", ba)):
         [upper] = contacts("ss", net)
         [lower] = contacts("us", net)
         segment(net + ".upper", upper, drop, layer = column, direction = "down")
         segment(net + ".lower", drop, lower, layer = column, direction = "down")
-        export(net, upper)
-    export("vss", terminal("tie.pin", source = "tie.rail"))
+        ports.append(port(net, upper))
+    ports.append(port("vss", terminal("tie.pin", source = "tie.rail")))
+    return interface(ports = ports)

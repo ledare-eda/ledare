@@ -2,6 +2,27 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port(
+                "s",
+                sites = {
+                    "left": edge_part(w_s, "left"),
+                    "mid": between_joins(
+                        w_s,
+                        contact_set(stages, "s", only = ["X1.s"]),
+                        contact_set(stages, "s", only = ["X2.s"]),
+                    ),
+                    "right": edge_part(w_s, "right"),
+                },
+            ),
+            port("d", w_d),
+            port("g", w_g),
+        ],
+        requires_from_parent = [
+            connect("s", any_of = ["left", "mid", "right"]),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -13,30 +34,27 @@ layout(
                     "X1 X2",
                     above = [
                         t_s := track(
-                            wire(
+                            w_s := wire(
                                 "s",
                                 contacts(stages, "s"),
                                 layer = "m1",
                                 to = ["left", "right"],
-                                pin = True,
                             ),
                         ),
                         t_d := track(
-                            wire(
+                            w_d := wire(
                                 "d",
                                 contacts(stages, "d"),
                                 layer = "m4",
                                 to = ["left", "right"],
-                                pin = True,
                             ),
                         ),
                         t_g := track(
-                            wire(
+                            w_g := wire(
                                 "g",
                                 contacts(stages, "g"),
                                 layer = "m4",
                                 to = ["left", "right"],
-                                pin = True,
                             ),
                         ),
                     ],

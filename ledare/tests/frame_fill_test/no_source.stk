@@ -10,17 +10,28 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("inp", edge_part(inp_pin, "top")),
+            port("inn", edge_part(inn_pin, "top")),
+            port("outn", edge_part(outn_pin, "bottom")),
+            port("outp", edge_part(outp_pin, "bottom")),
+            port("bias1", bias1_pin),
+            port("bias2", bias2_pin),
+            port("vss", ground),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(pair, ground),
-                inp_pin := column("inp", to = "top", pin = "top"),
-                outn_pin := column("outn", to = "bottom", pin = "bottom"),
-                outp_pin := column("outp", to = "bottom", pin = "bottom"),
-                inn_pin := column("inn", to = "top", pin = "top"),
+                inp_pin := column("inp", to = "top"),
+                outn_pin := column("outn", to = "bottom"),
+                outp_pin := column("outp", to = "bottom"),
+                inn_pin := column("inn", to = "top"),
                 right_end(pair, ground),
-                bias1_pin := column("bias1", to = ["top", "bottom"], pin = True),
-                bias2_pin := column("bias2", to = ["top", "bottom"], pin = True),
+                bias1_pin := column("bias1", to = ["top", "bottom"]),
+                bias2_pin := column("bias2", to = ["top", "bottom"]),
             ],
             rows = [
                 t_gates := track(
@@ -32,7 +43,7 @@ layout(
                     wire("outn", [contacts(pair, "outn"), outn_pin]),
                     wire("outp", [contacts(pair, "outp"), outp_pin]),
                 ),
-                ground := rail("vss", contacts(pair, "vss"), pin = True),
+                ground := rail("vss", contacts(pair, "vss")),
             ],
             symmetry = [
                 mirror_x(

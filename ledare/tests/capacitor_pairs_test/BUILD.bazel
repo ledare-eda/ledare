@@ -51,6 +51,7 @@ ledare_exceptions(
 # are held at one height by axes_test.py.
 ledare_block(
     name = "beside",
+    checked_interface = True,
     exceptions = ":pairs_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "beside.stk",
@@ -110,6 +111,7 @@ py_test(
 # the transistors' rows.
 ledare_block(
     name = "one_frame",
+    checked_interface = True,
     exceptions = ":pairs_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "one_frame.stk",

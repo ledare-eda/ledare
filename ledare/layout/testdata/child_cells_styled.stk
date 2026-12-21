@@ -2,15 +2,23 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port("vdd", vdd_pin),
+            port("a", a_pin),
+            port("y", y_pin),
+            port("vss", vss_pin),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                vdd_pin := column("vdd", to = ["top", "bottom"], pin = True),
-                a_pin := column("a", to = "bottom" if p().stage else "top", pin = True),
+                vdd_pin := column("vdd", to = ["top", "bottom"]),
+                a_pin := column("a", to = "bottom" if p().stage else "top"),
                 left_end(vdd, pmos, nmos, vss),
                 right_end(vdd, pmos, nmos, vss),
-                y_pin := column("y", to = "top", pin = True),
-                vss_pin := column("vss", to = ["top", "bottom"], pin = True),
+                y_pin := column("y", to = "top"),
+                vss_pin := column("vss", to = ["top", "bottom"]),
             ],
             rows = [
                 vdd := rail("vdd", contacts(pmos, "vdd"), vdd_pin),

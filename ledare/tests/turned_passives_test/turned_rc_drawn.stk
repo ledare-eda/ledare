@@ -4,14 +4,15 @@
 top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
 
 layout(
+    interface = interface(ports = [port("in", in_pin), port("out", out_pin), port("vss", vss_pin)]),
     frames = [
         frame(
             columns = [
-                in_pin := column("in", to = ["top", "bottom"], pin = True),
+                in_pin := column("in", to = ["top", "bottom"]),
                 left_end(cap, loads, body),
                 right_end(cap, loads, body),
-                out_pin := column("out", to = ["top", "bottom"], pin = True),
-                vss_pin := column("vss", layer = top, to = ["top", "bottom"], pin = True),
+                out_pin := column("out", to = ["top", "bottom"]),
+                vss_pin := column("vss", layer = top, to = ["top", "bottom"]),
             ],
             rows = [
                 cap := capacitors("C1", contacts = "left", turned = {"C1": p().c_turn}),

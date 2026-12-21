@@ -52,7 +52,6 @@ def _column(net, stops):
             layer = column,
             direction = "up",
         )
-    export(net, piece, run = True)
     return piece
 
 def _nets(placed, row):
@@ -137,6 +136,9 @@ def tile(g):
 
     Args:
       g: The tile's number, 0 to 3, which picks its rows' tail.
+
+    Returns:
+      The authored physical interface.
     """
     names = ["r%d" % r for r in range(4)]
     declared = [
@@ -168,11 +170,20 @@ def tile(g):
     left_of(name = "columns", *([top_column] + columns))
     for row_name in names:
         left_of(name = "columns." + row_name, *([bound(row_name)] + columns))
+    return interface(
+        ports = [port("top", run(top_column))] + [
+            port(net, run(col))
+            for net, col in zip(_NETS + [tail], columns)
+        ],
+    )
 
 def layout():
     """The four tiles in a column, 20 um apart, over a tie.
 
     Each net's columns are joined across the gaps.
+
+    Returns:
+      The authored physical interface.
     """
     tiles = [subcell(tile, g) for g in range(4)]
     rows = ["t%d" % g for g in range(4)]
@@ -186,6 +197,7 @@ def layout():
     # Each net's columns, tile over tile, joined straight down across the
     # gaps; the top tile's pins, and the tail's of each tile that draws its
     # net alone, the block's.
+    ports = []
     for net in ["top"] + _NETS:
         pins = [contacts(row, net)[0] for row in rows]
         for g in range(3):
@@ -196,13 +208,14 @@ def layout():
                 layer = column,
                 direction = "down",
             )
-        export(net, pins[0])
+        ports.append(port(net, pins[0]))
     [b1_upper] = contacts(rows[1], "b1")
     [b1_lower] = contacts(rows[2], "b1")
     segment("b1.join", b1_upper, b1_lower, layer = column, direction = "down")
-    export("b1", b1_upper)
-    export("b0", contacts(rows[0], "b0")[0])
-    export("bd", contacts(rows[3], "bd")[0])
+    ports.append(port("b1", b1_upper))
+    ports.append(port("b0", contacts(rows[0], "b0")[0]))
+    ports.append(port("bd", contacts(rows[3], "bd")[0]))
 
     # The substrate's tie, its rail the block's pin.
-    export("vss", terminal("tie.pin", source = "tie.rail"))
+    ports.append(port("vss", terminal("tie.pin", source = "tie.rail")))
+    return interface(ports = ports)

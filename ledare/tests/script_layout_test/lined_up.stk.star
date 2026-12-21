@@ -36,7 +36,11 @@ def _order(word, label, first, second, layers = None):
     )
 
 def layout():
-    """The rows of cells, their line-up, the routing and its orders."""
+    """The rows of cells, their line-up, the routing and its orders.
+
+    Returns:
+      The authored physical interface.
+    """
     upper = cells("upper", "X1 X2", mirrored = ["X1", "X2"], turned = ["X1", "X2"])
     lower = cells("lower", "X3")
     line_up(contact_set("upper", "mid"), contact_set("lower", "mid"))
@@ -112,11 +116,6 @@ def layout():
     t_lm = segment("t_lm.mid~lower.X3.d-mid_col", mid3, mid_lm, layer = "m4", direction = "right")
     t_lg = segment("t_lg.d~d_col-lower.X3.g", d_lg, d3, layer = "m4", direction = "right")
 
-    export("d", d_col, run = True)
-    export("s", s_col, run = True)
-    export("g", g_pin)
-    export("s", t_s)
-
     # The orders that the diagram's columns and tracks state, each of its
     # own shapes alone: the columns left to right, the tracks from the top
     # down, and each against the rows beyond it.
@@ -163,3 +162,13 @@ def layout():
     _order("above", "above(upper, t_ls)", upper_bound, ls)
     _order("above", "above(upper, t_lm)", upper_bound, lm)
     _order("above", "above(upper, t_lg)", upper_bound, lg)
+    return interface(
+        ports = [
+            port("d", run(d_col)),
+            port("g", g_pin),
+            port("s", sites = {"col": run(s_col), "left": t_s}),
+        ],
+        requires_from_parent = [
+            connect("s", any_of = ["col", "left"]),
+        ],
+    )

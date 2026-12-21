@@ -9,15 +9,25 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("a1", a1_pin),
+            port("vdd", vdd1_pin),
+            port("y1", y1_pin),
+            port("vss", vss1_pin),
+            port("a2", a2_pin),
+            port("y2", y2_pin),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                a1_pin := column("a1", to = "top", pin = True),
-                vdd1_pin := column("vdd", to = ["top", "bottom"], pin = True),
+                a1_pin := column("a1", to = "top"),
+                vdd1_pin := column("vdd", to = ["top", "bottom"]),
                 left_end(vdd1, pmos1, nmos1, vss1),
-                y1_pin := column("y1", to = "top", pin = True),
+                y1_pin := column("y1", to = "top"),
                 right_end(vdd1, pmos1, nmos1, vss1),
-                vss1_pin := column("vss", to = ["top", "bottom"], pin = True),
+                vss1_pin := column("vss", to = ["top", "bottom"]),
             ],
             rows = [
                 vdd1 := rail("vdd", contacts(pmos1, "vdd"), vdd1_pin),
@@ -37,9 +47,9 @@ layout(
         ),
         frame(
             columns = [
-                a2_pin := column("a2", to = "top", pin = True),
+                a2_pin := column("a2", to = "top"),
                 left_end(vdd2, pmos2, nmos2, vss2),
-                y2_pin := column("y2", to = "top", pin = True),
+                y2_pin := column("y2", to = "top"),
                 right_end(vdd2, pmos2, nmos2, vss2),
             ],
             rows = [

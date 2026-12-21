@@ -5,7 +5,11 @@
 edge, y exported as the whole of its column from the NMOS drain to the top."""
 
 def layout():
-    """Place vdd/MP/MN/vss rows and draw the stage's m1-m3 routing."""
+    """Place vdd/MP/MN/vss rows and draw the stage's m1-m3 routing.
+
+    Returns:
+      The authored physical interface.
+    """
     place_rows([
         rail("vdd", "vdd"),
         row("pmos", "MP", sd = "up"),
@@ -68,7 +72,15 @@ def layout():
     left_of(wy_m, ww_t, layers = ["m3"], name = "order.wire.Y.pmos+1-nmos+1.wire.W.top-vss")
     left_of(wy_t, ww_t, layers = ["m3"], name = "order.wire.Y.top-pmos+1.wire.W.top-vss")
 
-    export("vdd", wv_t, run = True)
-    export("y", wy_t, run = True)
-    export("vss", ww_t, run = True)
-    export("a", wa_b)
+    return interface(
+        ports = [
+            port("vdd", run(wv_t)),
+            port("y", run(wy_t)),
+            port("vss", run(ww_t)),
+            port("a", wa_b),
+        ],
+        guarantees = [
+            reaches("a", to = "bottom"),
+            reaches("y", to = "top"),
+        ],
+    )

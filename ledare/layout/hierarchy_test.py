@@ -42,7 +42,7 @@ _FINISH_PLACED = own_path("ledare/layout/draw/finish_placed")
 _DRAW = own_path("ledare/layout/draw/draw")
 _STICK_EXPAND = own_path("ledare/layout/stick/expansion/stick_expand")
 _CASES_DESCRIPTORS = own_path("ledare/layout/stick/cases/cases_descriptors.binpb")
-_PLACED_CHILD = own_path("ledare/layout/testdata/placed_child.stk")
+_PLACED_CHILD = own_path("ledare/layout/testdata/placed_child_pq.stk")
 
 
 @dataclass(frozen=True)
@@ -602,7 +602,7 @@ class OwnShapesByDrawingTest(unittest.TestCase):
                 label="//ledare/layout:placed_child",
                 descriptors=descriptors,
                 path=diagram,
-                name="placed_child.stk",
+                name="placed_child_pq.stk",
                 parameters=units.um(1),
                 children=(child.cell,),
             )

@@ -33,7 +33,11 @@ def _joined(net):
     return pieces[0]
 
 def layout():
-    """The row of cells, its rails continued and pinned, and its ports' joins."""
+    """The row of cells, its rails continued and pinned, and its ports' joins.
+
+    Returns:
+      The authored physical interface.
+    """
     place_rows([cells("stages", "X1 X2")])
 
     x1_left, x1_right = _ends("stages.X1.s")
@@ -55,8 +59,13 @@ def layout():
         direction = "right",
         continues = True,
     )
-    export("s", outer_left)
-    export("s", outer_right)
-
-    export("d", _joined("d"))
-    export("g", _joined("g"))
+    return interface(
+        ports = [
+            port("s", sites = {"left": outer_left, "right": outer_right}),
+            port("d", _joined("d")),
+            port("g", _joined("g")),
+        ],
+        requires_from_parent = [
+            connect("s", any_of = ["left", "right"]),
+        ],
+    )

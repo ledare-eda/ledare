@@ -4,6 +4,14 @@
 """Places X1 (`cap_fan_leaf`) mirrored and passes its pins straight through."""
 
 layout(
+    interface = interface(
+        ports = [
+            forward("X1.vss"),
+            forward("X1.d"),
+            forward("X1.g_cap"),
+            forward("X1.clk_in"),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -14,8 +22,5 @@ layout(
                 x1 := cells("X1", mirrored = ["X1"]),
             ],
         ),
-    ],
-    statements = [
-        pass_through(x1),
     ],
 )
