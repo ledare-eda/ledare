@@ -605,6 +605,7 @@ fn placed_of(drawing: Drawing) -> Result<Placed, buffa::DecodeError> {
         // The state holds no request: `--placed-again` writes the last.
         again: _,
         unrouted: _,
+        provenance: _,
     } = drawing;
     fn lowered(objects: &[Object]) -> Vec<&[u8]> {
         objects

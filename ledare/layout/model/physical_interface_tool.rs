@@ -21,7 +21,7 @@
 //! subtree fingerprints.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use buffa::{EnumValue, Message, MessageField};
@@ -31,15 +31,18 @@ use cell_tree::Tree;
 use circuit_rust_proto::ledare::{Device, Module, Package, device, module, port};
 use declarations_rust_proto::ledare::procedural::SchematicBindings;
 use geometry::{Rect, Transform};
+use physical_interface::drawing_bindings::{
+    bind_authored_sites_to_drawing_bindings, merge_drawing_bindings_from_dirs,
+};
 use physical_interface::{
     FORMAT_VERSION, PlacedChildInstances, Region, SEMANTICS_VERSION, canonical_bytes,
     clear_unknown_fields_interface, expected_identity_of, interface_digest, normalize,
     placed_child_instances, project_external_gds, proto_rect, sha256_hex, tree_fingerprints,
-    validate_child_interface, validate_for_publication, validate_pdk_descriptor_with_metals,
-    validate_structure,
+    validate_child_interface, validate_drawing_bindings, validate_for_publication,
+    validate_pdk_descriptor_with_metals, validate_structure,
 };
 use physical_interface_rust_proto::ledare::{
-    Axis, ChildInterfaceDigest, ExpectedInterfaceIdentity, InterfaceCheckEntry,
+    Axis, ChildInterfaceDigest, DrawingBindings, ExpectedInterfaceIdentity, InterfaceCheckEntry,
     InterfaceCheckEntryKind, InterfaceCheckStatus, InterfaceDiagnostic, InterfaceIdentity,
     InterfacePort, InterfaceReport, MeasuredWitness, PhysicalInterface, PortGroup, Site, guarantee,
     requirement, requirement_origin,
@@ -1700,6 +1703,8 @@ fn run_emit(args: &[String]) -> Result<(), String> {
             | "--target-label"
             | "--pdk"
             | "--bindings"
+            | "--drawing-bindings"
+            | "--bound-drawing-bindings"
             | "--authored-interface"
             | "--candidate"
             | "--report" => {
@@ -1839,6 +1844,43 @@ fn run_emit(args: &[String]) -> Result<(), String> {
     let mut entries: Vec<InterfaceCheckEntry> = Vec::new();
     let mut bindings_ok = true;
     let mut children_ok = true;
+    let mut drawing_bindings_ok = true;
+
+    // Validate optional `--drawing-bindings` sidecar against the drawn cell
+    // tree without copying any drawing provenance into `PhysicalInterface`.
+    let mut validated_raw_db: Option<DrawingBindings> = None;
+    let mut raw_db_bytes_opt: Option<Vec<u8>> = None;
+    if let Some(db_path) = flags.get("--drawing-bindings") {
+        let db_bytes = read_bytes(db_path)?;
+        raw_db_bytes_opt = Some(db_bytes.clone());
+        let validation = build_decode::decode::<DrawingBindings>(&db_bytes)
+            .map_err(|e| format!("{db_path}: {e}"))
+            .and_then(|db| {
+                validate_drawing_bindings(&db, &tree)
+                    .map(|()| db)
+                    .map_err(|e| e.to_string())
+            });
+        match validation {
+            Ok(db) => {
+                validated_raw_db = Some(db);
+            }
+            Err(err) => {
+                if checked_mode {
+                    drawing_bindings_ok = false;
+                    entries.push(violated_entry(
+                        "drawing_bindings:validate",
+                        InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_DECLARATION,
+                        "drawing_bindings",
+                        format!("drawing bindings validation failed: {err}"),
+                    ));
+                } else {
+                    return Err(format!("--drawing-bindings: {err}"));
+                }
+            }
+        }
+    } else if flags.contains_key("--bound-drawing-bindings") {
+        return Err("--bound-drawing-bindings requires --drawing-bindings".to_string());
+    }
 
     // Determine consumed `placed_fields` from placed/bound occurrences FIRST so
     // unused declared children do not fail emission or enter `child_interfaces`.
@@ -2306,6 +2348,7 @@ fn run_emit(args: &[String]) -> Result<(), String> {
                 check_local_guarantees(&candidate, &tree, bounds, &support_by_site, &mut entries);
             let ok = children_ok
                 && bindings_ok
+                && drawing_bindings_ok
                 && version_ok
                 && boundary_ok
                 && normalize_ok
@@ -2437,6 +2480,7 @@ fn run_emit(args: &[String]) -> Result<(), String> {
                 }
                 let ok = children_ok
                     && bindings_ok
+                    && drawing_bindings_ok
                     && site_identities_ok
                     && normalize_ok
                     && structure_ok
@@ -2482,6 +2526,18 @@ fn run_emit(args: &[String]) -> Result<(), String> {
 
     write_bytes(candidate_path, &candidate.encode_to_vec())?;
     write_bytes(report_path, &report.encode_to_vec())?;
+    if let Some(bound_path) = flags.get("--bound-drawing-bindings") {
+        if let Some(raw_db) = validated_raw_db.as_ref() {
+            let bound_db = if checked_mode {
+                bind_authored_sites_to_drawing_bindings(raw_db, &candidate, &tree)
+            } else {
+                raw_db.clone()
+            };
+            write_bytes(bound_path, &bound_db.encode_to_vec())?;
+        } else if let Some(raw_bytes) = raw_db_bytes_opt.as_ref() {
+            write_bytes(bound_path, raw_bytes)?;
+        }
+    }
     Ok(())
 }
 
@@ -3098,15 +3154,79 @@ fn run_validate(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+fn run_merge_bindings(args: &[String]) -> Result<(), String> {
+    let mut flags: BTreeMap<String, String> = BTreeMap::new();
+    let mut subcell_dirs: Vec<PathBuf> = Vec::new();
+
+    for arg in args {
+        let Some((flag, value)) = arg.split_once('=') else {
+            return Err(format!("{arg}: expected --flag=value"));
+        };
+        if flag == "--subcell-bindings-dir" {
+            subcell_dirs.push(PathBuf::from(value));
+            continue;
+        }
+        match flag {
+            "--cells" | "--local-bindings" | "--output" => {
+                if flags.insert(flag.to_string(), value.to_string()).is_some() {
+                    return Err(format!("{flag} given twice"));
+                }
+            }
+            _ => return Err(format!("unknown flag {flag} for merge-bindings")),
+        }
+    }
+
+    let req = |name: &str| -> Result<&str, String> {
+        flags
+            .get(name)
+            .map(String::as_str)
+            .ok_or_else(|| format!("{name} is required"))
+    };
+
+    let cells_path = req("--cells")?;
+    let local_path = req("--local-bindings")?;
+    let output_path = req("--output")?;
+
+    let cells_bytes = read_bytes(cells_path)?;
+    let tree = Tree::read(cells_bytes).map_err(|e| format!("{cells_path}: {e}"))?;
+    if tree.cells().is_empty() {
+        return Err(format!("{cells_path}: drawn cell library has no top cell"));
+    }
+    let Some(cell::Body::Geometry(geom)) = &tree.message(0).body else {
+        return Err(format!(
+            "{cells_path}: top cell {:?} does not have a Geometry body",
+            tree.library().top
+        ));
+    };
+
+    let local_bytes = read_bytes(local_path)?;
+    let local = build_decode::decode::<DrawingBindings>(&local_bytes)
+        .map_err(|e| format!("{local_path}: {e}"))?;
+
+    if local.flattened_subcells.is_empty() {
+        validate_drawing_bindings(&local, &tree)
+            .map_err(|e| format!("{local_path}: drawing bindings failed validation: {e}"))?;
+        write_bytes(output_path, &local_bytes)?;
+        return Ok(());
+    }
+
+    let merged = merge_drawing_bindings_from_dirs(&local, geom, &subcell_dirs)?;
+    validate_drawing_bindings(&merged, &tree)
+        .map_err(|e| format!("merged drawing bindings failed validation: {e}"))?;
+    write_bytes(output_path, &merged.encode_to_vec())?;
+    Ok(())
+}
+
 fn run(argv: &[String]) -> Result<(), String> {
     let Some((subcmd, rest)) = argv.split_first() else {
-        return Err("expected subcommand `emit` or `validate`".to_string());
+        return Err("expected subcommand `emit`, `validate`, or `merge-bindings`".to_string());
     };
     match subcmd.as_str() {
         "emit" => run_emit(rest),
         "validate" => run_validate(rest),
+        "merge-bindings" => run_merge_bindings(rest),
         other => Err(format!(
-            "unknown subcommand `{other}` (expected `emit` or `validate`)"
+            "unknown subcommand `{other}` (expected `emit`, `validate`, or `merge-bindings`)"
         )),
     }
 }

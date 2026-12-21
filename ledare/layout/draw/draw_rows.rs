@@ -37,6 +37,9 @@ use statements::{Stated, Value};
 use std::collections::{BTreeMap, HashSet};
 use std::ffi::OsStr;
 
+#[path = "provenance.rs"]
+pub mod provenance;
+
 #[path = "row_cells.rs"]
 pub mod row_cells;
 
@@ -113,6 +116,9 @@ pub struct Drawing {
     /// fixture's own metal joins it is measured. The drawing program never
     /// sets it.
     pub unrouted: bool,
+    /// Private drawing-to-shape provenance collected during lowering,
+    /// `pass_through`, finishing, and subcell flattening.
+    pub provenance: provenance::DrawingProvenance,
 }
 
 /// The rows that `inputs` declare placed on a drawing of nothing drawn

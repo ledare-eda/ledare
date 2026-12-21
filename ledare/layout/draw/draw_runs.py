@@ -121,6 +121,11 @@ WRITTEN = (
     "--lowered-rows",
 )
 
+# Additive sidecar outputs redirected into `into` by `written_into` so build
+# command lines never attempt to write outside the test sandbox, without
+# altering `WRITTEN` expectations in `draw_test_expected.txtpb`.
+_SIDECAR_OUTPUTS = ("--drawing-bindings",)
+
 
 def written_into(argv: list[bytes], into: Path) -> list[bytes]:
     """`argv` with each file that the step writes in `into`, by its flag's
@@ -132,9 +137,9 @@ def written_into(argv: list[bytes], into: Path) -> list[bytes]:
         word = argv[k]
         flag, given, _ = word.partition(b"=")
         name = os.fsdecode(flag)
-        if name in WRITTEN and given:
+        if (name in WRITTEN or name in _SIDECAR_OUTPUTS) and given:
             found.append(flag + b"=" + bytes(into / name.lstrip("-")))
-        elif name in WRITTEN and k + 1 < len(argv):
+        elif (name in WRITTEN or name in _SIDECAR_OUTPUTS) and k + 1 < len(argv):
             found += [word, bytes(into / name.lstrip("-"))]
             k += 1
         else:

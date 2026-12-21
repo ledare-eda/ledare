@@ -305,9 +305,32 @@ message DrawingBindings {
   repeated ForwardedCopy forwarded_copies = 8;
   // Post-lowering finishing provenance (relaxed strips, end pads, notch fill).
   repeated FinishingProvenance finishing_provenance = 9;
-  // Site-to-backing-pin and extraction-point associations keeping overlapping
-  // contributions distinct even at identical coordinates.
+  // Site-to-backing-pin and geometric representative associations keeping
+  // overlapping contributions distinct even at identical coordinates.
   repeated SiteBacking site_backings = 10;
+  // Pure geometry metadata for subcells flattened during drawing so subcell
+  // provenance can be merged after drawing without coupling ancestor draw
+  // actions to subcell `DrawingBindings`. Must be empty in merged/validated
+  // `DrawingBindings`.
+  repeated FlattenedSubcell flattened_subcells = 11;
+  // Sorted unique cell-0 pin indices copied from a checked child outside every
+  // declared site (or recursively copied from a flattened subcell's
+  // unattributed pin). Retained explicitly by pin index so private subcell
+  // flattening never invents subcell-owned site attribution even when local
+  // routing or via pads overlap the copied pin.
+  repeated uint32 unattributed_copied_pins = 12;
+}
+
+message FlattenedSubcell {
+  string instance = 1;
+  string subcell_name = 2;
+  int64 x = 3;
+  int64 y = 4;
+  int32 rotation = 5;
+  bool mirror = 6;
+  uint32 shape_offset = 7;
+  uint32 shape_count = 8;
+  repeated string block_instances = 9;
 }
 
 message SourceHandle {
@@ -341,6 +364,11 @@ message RunContribution {
   Rect rect = 6;
   uint32 shape_index = 7;
   ContributionKind kind = 8;
+  // Ordered routing-graph segment handles composing this lowered wire run
+  // (e.g. `["in_link0", "in_across", "in_side.in_link0"]`, namespaced with the
+  // subcell path when flattened). Empty for non-wire contributions or native
+  // row wires without lowered routing segments.
+  repeated string segment_handles = 9;
 }
 
 message PlacedInstanceBinding {
@@ -365,6 +393,15 @@ message TerminalPiece {
   string net = 6;
   Rect rect = 7;
   uint32 shape_index = 8;
+  // Sorted unique logical endpoint identities served by this physical terminal
+  // piece: schematic device terminals `"<device>.<terminal>"` (e.g. `"M1.s"`,
+  // `"M2.s"`, `"M1.g"`, `"R1.a"`, `"C1.a"`, `"D1.c"`, with shared diffusions
+  // or shared heads listing every endpoint they serve), physical tap endpoints
+  // `"tap:<id>"` (shared across all touching subdivisions of one tap or guard
+  // ring), or dummy device pieces `"dummy:<id>"`. Physical-only endpoints
+  // (`tap:`, `dummy:`) are namespaced by subcell path on flattening, while
+  // schematic device terminals stay in the owning block's module namespace.
+  repeated string endpoints = 9;
 }
 
 message LayerOwnership {
@@ -389,6 +426,14 @@ message ForwardedCopy {
   string layer = 7;
   Rect rect = 8;
   uint32 pin_index = 9;
+  // Exact canonical region of the forwarded site slice in parent coordinates
+  // (`rect` holds its tight bounding box).
+  CanonicalRegion region = 10;
+  // Originating cell-0 pin index inside a placed subcell before flattening,
+  // retained on unmerged local placeholders so `merge-bindings` expands only
+  // the originating subcell pin's `SiteBacking`s when multiple subcell pins
+  // overlap on the same port and layer. Cleared once merged.
+  optional uint32 child_pin_index = 11;
 }
 
 enum FinishingKind {
@@ -407,22 +452,50 @@ message FinishingProvenance {
   uint32 shape_index = 6;
   string owner_id = 7;
   string reason = 8;
+  // Originating cell-0 shape index that this finishing strip, pad extension,
+  // notch fill, or gate end cap widened, enclosed, filled, or capped (shifted
+  // across subcell flattening). Absent only when the originating conductor or
+  // cut resides inside a placed child block outside cell 0's `Geometry.shapes`.
+  optional uint32 origin_shape_index = 9;
+  // Originating `RunContribution.contribution_id` of `origin_shape_index`
+  // (namespaced across subcell flattening), when available.
+  string origin_contribution_id = 10;
 }
 
 message SiteBacking {
   string port = 1;
   string site_key = 2;
+  // Backing indices into cell 0's `Geometry.pins`.
   repeated uint32 pin_indices = 3;
+  // Backing indices into cell 0's `Geometry.shapes`.
   repeated uint32 shape_indices = 4;
+  // Contributing `RunContribution.contribution_id` values overlapping this site.
   repeated string contribution_ids = 5;
-  repeated ExtractionPoint extraction_points = 6;
+  // Deterministic geometric interior representative points of this site in
+  // local coordinates (invariant across placement and flattening). These are
+  // geometric reference points, not Magic resistance-extraction points
+  // (`ledare.Extraction.PinPoint`); join against actual extraction outputs via
+  // `pin_indices` and `pin_shape_ordinals`.
+  repeated SitePoint representative_points = 6;
+  // Exact canonical region of the backed site in local coordinates.
+  CanonicalRegion region = 7;
+  // Conductor layer of the backed site when all backing slices share one
+  // layer, or empty otherwise.
+  string layer = 8;
+  // 0-based per-port pin-shape ordinals corresponding 1-to-1 with
+  // `pin_indices`, matching `ledare.Extraction.PinPoint.shape` in
+  // `ledare/circuit/extraction.proto` so downstream viewers and sign-off tools
+  // associate actual extracted pin points without introducing an extraction
+  // dependency into drawing.
+  repeated uint32 pin_shape_ordinals = 9;
 }
 
-message ExtractionPoint {
+// Geometric interior representative point of a backed site (distinct from
+// electrical extraction points in `ledare/circuit/extraction.proto`).
+message SitePoint {
   string layer = 1;
   int64 x_nm = 2;
   int64 y_nm = 3;
-  double weight = 4;
 }
 
 // Inspection and judgment report for a physical interface, written even when a

@@ -9,13 +9,17 @@
 //! `mark`, what the expansion says of the drawn cell, and `cells`, what it
 //! says of its rows of cells, each `meet` checked on the drawn cell (`met`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::os::unix::ffi::OsStrExt;
 
 use buffa::Message;
 use cell_rust_proto::ledare::{Geometry, Pin, Shape, cell, shape::Source};
 use circuit_rust_proto::ledare::{Module, module, port};
 use draw_inputs::{Failure, Inputs, os_unread, raised};
+use draw_rows::provenance::{
+    ForwardedPin, ForwardedSite, midpoint_site_point, originating_cell_transform,
+    originating_cell_transform_in_library, originating_site_point, transform_site_point,
+};
 use draw_rows::{Drawing, Object};
 use draw_state::Record;
 use draw_state::apply::{Apply, CellWrites};
@@ -288,9 +292,45 @@ impl Apply for Applying<'_> {
     }
 
     fn shapes(&mut self) -> Result<(), Refusal> {
+        let mut segment_to_run: HashMap<&str, (&str, &[String])> = HashMap::new();
+        for run in &self.drawn.runs {
+            for seg in &run.segments {
+                segment_to_run.insert(seg.as_str(), (run.name.as_str(), run.segments.as_slice()));
+            }
+            segment_to_run
+                .entry(run.name.as_str())
+                .or_insert((run.name.as_str(), run.segments.as_slice()));
+        }
+        let mut via_owners: HashSet<&str> = HashSet::new();
+        for owned in &self.drawn.shapes {
+            if let Some(shape) = owned.shape.as_option()
+                && self.tech.is_cut(&shape.layer)
+            {
+                via_owners.insert(owned.owner.as_str());
+            }
+        }
         for owned in &self.drawn.shapes {
             let shape = owned.shape.as_option().cloned().unwrap_or_default();
+            let shape_index = u32::try_from(self.drawing.cell.shapes.len())
+                .map_err(|_| raised(self.name, "OverflowError", "shapes past u32"))?;
             self.cell().add_shape(shape)?;
+            let pushed = &self.drawing.cell.shapes[shape_index as usize];
+            let owner = owned.owner.as_str();
+            let is_cut = self.tech.is_cut(&pushed.layer);
+            let (run_id, segment_handles) = match segment_to_run.get(owner) {
+                Some(&(run_name, segs)) => (Some(run_name), segs),
+                None => (None, &[][..]),
+            };
+            let is_via_owner = via_owners.contains(owner);
+            self.drawing.provenance.record_lowered_shape(
+                shape_index,
+                pushed,
+                owner,
+                run_id,
+                segment_handles,
+                is_cut,
+                is_via_owner,
+            );
         }
         Ok(())
     }
@@ -509,6 +549,9 @@ pub fn said(
     said: &Said<'_>,
 ) -> Result<(), Refusal> {
     let module = crate::top(inputs)?;
+    drawing
+        .provenance
+        .record_source_handles_from_expanded(expanded, inputs.source.path());
     mark(drawing, expanded);
     cells(drawing, inputs, module, expanded, said)
 }
@@ -568,15 +611,23 @@ impl<'a> Placing<'a> {
     }
 
     /// The instance whose cell has the rows' contact `name`
-    /// (as the Python drawing's `_placed` did): of the placements whose prefix begins the
-    /// name, the first in the rows' order. Each prefix ends at a dot, so
-    /// the name's own prefixes at its dots are the candidates.
-    fn instance(&self, name: &str) -> Option<&'a str> {
+    /// (as the Python drawing's `_placed` did) and the contact suffix after its
+    /// `<row>.<instance>.` prefix: of the placements whose prefix begins the
+    /// name, the first in the rows' order.
+    fn instance_and_rest<'b>(&self, name: &'b str) -> Option<(&'a str, &'b str)> {
         name.char_indices()
             .filter(|(_, c)| *c == '.')
-            .filter_map(|(at, _)| self.prefixes.get(&name[..=at]))
-            .min_by_key(|(order, _)| *order)
-            .map(|(_, instance)| *instance)
+            .filter_map(|(at, _)| {
+                self.prefixes
+                    .get(&name[..=at])
+                    .map(|&(order, instance)| (order, instance, &name[at + 1..]))
+            })
+            .min_by_key(|(order, _, _)| *order)
+            .map(|(_, instance, rest)| (instance, rest))
+    }
+
+    fn instance(&self, name: &str) -> Option<&'a str> {
+        self.instance_and_rest(name).map(|(instance, _)| instance)
     }
 }
 
@@ -721,10 +772,10 @@ fn cells(
         }
     }
     let pins_of = pins(rows);
-    let scopes = subcell_scopes(drawing)?;
+    let subcells = subcell_info(drawing)?;
     let placing = Placing::of(rows, &placed);
     for (port, contacts) in by_port {
-        let mut passed: Vec<(String, Shape, String)> = Vec::new();
+        let mut passed: Vec<(String, String, Shape, String, String)> = Vec::new();
         for name in &contacts {
             let instance = placing
                 .instance(name)
@@ -745,11 +796,22 @@ fn cells(
                         ),
                     )
                 })?;
+            let child_port = if !found.terminal.is_empty() {
+                found.terminal.clone()
+            } else {
+                port.clone()
+            };
             let shape = pins_of
                 .get(name.as_str())
                 .map(|s| (*s).clone())
                 .unwrap_or_default();
-            passed.push((instance, shape, found.scope.clone()));
+            passed.push((
+                instance,
+                child_port,
+                shape,
+                found.scope.clone(),
+                name.clone(),
+            ));
         }
         let edge = module
             .ports
@@ -763,18 +825,62 @@ fn cells(
                 )
             });
         if let (Some(edge), Some(bbox)) = (edge, box_) {
-            let reaching: Vec<(String, Shape, String)> = passed
+            let reaching: Vec<(String, String, Shape, String, String)> = passed
                 .iter()
-                .filter(|(_, s, _)| at_edge(&cell_tree::rect(s.rect.as_option()), &bbox, edge))
+                .filter(|(_, _, s, _, _)| {
+                    at_edge(&cell_tree::rect(s.rect.as_option()), &bbox, edge)
+                })
                 .cloned()
                 .collect();
             if !reaching.is_empty() {
                 passed = reaching;
             }
         }
-        for (instance, shape, scope) in passed {
-            let drawer = drawer(&scopes, &instance, &scope);
-            pass_pin(drawing, inputs, module, &shape, drawer, &port)?;
+        for (instance, child_port, shape, scope, contact_name) in passed {
+            let drawer = drawer(&subcells.scopes, &instance, &scope);
+            let pin_rect = cell_tree::rect(shape.rect.as_option());
+            let is_subcell = subcells.scopes.contains_key(&instance)
+                || inputs
+                    .subcells
+                    .iter()
+                    .any(|s| s.part.as_option().is_some_and(|p| p.name == instance));
+            let child_pin_index = if is_subcell {
+                resolve_subcell_pin_index(
+                    drawing,
+                    &subcells.pins,
+                    &placing,
+                    &contact_name,
+                    &instance,
+                    &child_port,
+                    &shape.layer,
+                    &pin_rect,
+                )
+            } else {
+                None
+            };
+            let forwarded = forwarded_child_sites(
+                drawing,
+                inputs,
+                module,
+                &instance,
+                &child_port,
+                &scope,
+                &shape.layer,
+                &pin_rect,
+                is_subcell,
+                child_pin_index,
+            );
+            pass_pin(
+                drawing,
+                inputs,
+                module,
+                &shape,
+                drawer,
+                &port,
+                &instance,
+                &child_port,
+                &forwarded,
+            )?;
         }
     }
     met(drawing, inputs, expanded, said, rows)?;
@@ -790,11 +896,246 @@ fn cells(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
+fn resolve_subcell_pin_index(
+    drawing: &Drawing,
+    subcell_pins: &HashMap<String, Vec<Pin>>,
+    placing: &Placing<'_>,
+    contact_name: &str,
+    instance: &str,
+    child_port: &str,
+    layer: &str,
+    pin_rect: &Rect,
+) -> Option<u32> {
+    let pins = subcell_pins.get(instance)?;
+    let (_, rest) = placing.instance_and_rest(contact_name)?;
+    let place: usize = if rest == child_port {
+        0
+    } else {
+        rest.strip_prefix(child_port)?
+            .strip_prefix('.')?
+            .parse::<usize>()
+            .ok()?
+    };
+    let (pin_idx, pin) = pins
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p.net == child_port)
+        .nth(place)?;
+    if pin.layer != layer {
+        return None;
+    }
+    if let Some(placement) = drawing.cell.placements.iter().find(|p| p.name == instance) {
+        let tf = Transform {
+            x: placement.x,
+            y: placement.y,
+            rotation: placement.rotation,
+            mirror: placement.mirror,
+        };
+        let local_rect = cell_tree::rect(pin.rect.as_option());
+        if tf.checked_rect(&local_rect) != Some(*pin_rect) {
+            return None;
+        }
+    }
+    u32::try_from(pin_idx).ok()
+}
+
+/// Resolves all child site attributions and transformed extraction points for a
+/// forwarded child or subcell pin.
+///
+/// When `is_subcell` is true, returns a placeholder `ForwardedSite` covering
+/// `pin_rect` with its originating `child_pin_index` and no premature
+/// extraction-point override; subcell provenance merging expands it against
+/// only the originating pin's resolved `SiteBacking`s without coupling ancestor
+/// `draw` actions to subcell `DrawingBindings`.
+///
+/// When `instance` is a checked schematic child with sites on
+/// `(child_port, layer)` whose exact intersection with `pin_rect` in
+/// child-local coordinates is non-empty, every matching site is emitted with
+/// its exact clipped canonical `Region` (preserving L/U and other
+/// nonrectangular shapes), bounding box, and transformed interior extraction
+/// point, sorted deterministically by `(child_site_key, rect)` independent of
+/// declaration order.
+#[allow(clippy::too_many_arguments)]
+fn forwarded_child_sites(
+    drawing: &Drawing,
+    inputs: &Inputs,
+    module: &Module,
+    instance: &str,
+    child_port: &str,
+    child_pin_scope: &str,
+    layer: &str,
+    pin_rect: &Rect,
+    is_subcell: bool,
+    child_pin_index: Option<u32>,
+) -> ForwardedPin {
+    let fallback_unnamed = |pts: Vec<physical_interface_rust_proto::ledare::SitePoint>,
+                            subcell_pin: Option<u32>| {
+        ForwardedPin {
+            sites: vec![ForwardedSite {
+                child_site_key: String::new(),
+                rect: *pin_rect,
+                region: physical_interface::Region::from_rects([*pin_rect]).ok(),
+                representative_points: pts,
+                child_pin_index: subcell_pin,
+            }],
+            unattributed_representative_points: Vec::new(),
+        }
+    };
+    if is_subcell {
+        return fallback_unnamed(Vec::new(), child_pin_index);
+    }
+    let Some(placement) = drawing.cell.placements.iter().find(|p| p.name == instance) else {
+        return fallback_unnamed(Vec::new(), None);
+    };
+    let tf = Transform {
+        x: placement.x,
+        y: placement.y,
+        rotation: placement.rotation,
+        mirror: placement.mirror,
+    };
+    let Some(inv) = tf.checked_inverse() else {
+        return fallback_unnamed(Vec::new(), None);
+    };
+    let Some(local_rect) = inv.checked_rect(pin_rect) else {
+        return fallback_unnamed(Vec::new(), None);
+    };
+
+    let resolved_child = match &module.body {
+        Some(circuit_rust_proto::ledare::module::Body::Netlist(netlist)) => netlist
+            .instances
+            .iter()
+            .find(|i| i.name == instance)
+            .map(|i| i.module.as_str()),
+        _ => None,
+    }
+    .and_then(|module_name| {
+        draw_rows::row_cells::resolve_child_instance_readonly(
+            instance,
+            module_name,
+            inputs.tech.name(),
+            inputs.bindings.as_ref(),
+            &inputs.children,
+        )
+        .ok()
+    });
+
+    // Resolve the placement transform from the originating descendant cell
+    // inside `child`'s `cells.binpb` (`child_pin_scope`) into `child`'s top
+    // cell so extraction-point selection stays invariant across arbitrary
+    // chains of checked and unchecked wrappers without reading any child's
+    // private `DrawingBindings`.
+    let identity = Transform {
+        x: 0,
+        y: 0,
+        rotation: 0,
+        mirror: false,
+    };
+    let origin_to_child = resolved_child
+        .map(|at| {
+            if let Some(tree) = inputs.children.made(at) {
+                originating_cell_transform(tree, child_pin_scope)
+            } else if let Some(lib) = inputs.children.child(at).library() {
+                originating_cell_transform_in_library(lib, child_pin_scope)
+            } else {
+                identity
+            }
+        })
+        .unwrap_or(identity);
+
+    if let Some(at) = resolved_child
+        && let Some(iface) = inputs.children.child(at).interface()
+    {
+        let mut matched: Vec<ForwardedSite> = Vec::new();
+        if let Some(port_iface) = iface.ports.iter().find(|p| p.name == child_port) {
+            for site in &port_iface.sites {
+                if site.layer != layer {
+                    continue;
+                }
+                let Some(site_proto) = site.region.as_option() else {
+                    continue;
+                };
+                let Ok(site_region) = physical_interface::Region::from_proto_normalized(site_proto)
+                else {
+                    continue;
+                };
+                let local_clipped_region = site_region.intersect_rect(&local_rect);
+                if local_clipped_region.is_empty() {
+                    continue;
+                }
+                let Ok(parent_region) = local_clipped_region.transform(&tf) else {
+                    continue;
+                };
+                let Some(parent_bounds) = parent_region.bounds() else {
+                    continue;
+                };
+                let representative_points = originating_site_point(
+                    &origin_to_child,
+                    layer,
+                    &local_clipped_region,
+                    &local_rect,
+                )
+                .and_then(|local_pt| transform_site_point(&tf, &local_pt))
+                .into_iter()
+                .collect();
+                matched.push(ForwardedSite {
+                    child_site_key: site.key.clone(),
+                    rect: parent_bounds,
+                    region: Some(parent_region),
+                    representative_points,
+                    child_pin_index: None,
+                });
+            }
+        }
+        if !matched.is_empty() {
+            matched.sort_by(|a, b| {
+                a.child_site_key.cmp(&b.child_site_key).then_with(|| {
+                    (a.rect.x0, a.rect.y0, a.rect.x1, a.rect.y1)
+                        .cmp(&(b.rect.x0, b.rect.y0, b.rect.x1, b.rect.y1))
+                })
+            });
+            return ForwardedPin {
+                sites: matched,
+                unattributed_representative_points: Vec::new(),
+            };
+        }
+        if iface.identity.as_option().is_some_and(|id| !id.unchecked) {
+            // A checked child's public access sites are exclusively those
+            // declared on its `PhysicalInterface`. A copied physical pin
+            // outside every declared site keeps its physical shape provenance
+            // (`RunContribution` and `LayerOwnership`) and transformed
+            // geometric representative point without fabricating an unnamed
+            // `ForwardedCopy`.
+            let local_pt = physical_interface::Region::from_rects([local_rect])
+                .ok()
+                .and_then(|reg| originating_site_point(&origin_to_child, layer, &reg, &local_rect))
+                .unwrap_or_else(|| midpoint_site_point(layer, &local_rect));
+            let transformed_pts = transform_site_point(&tf, &local_pt).into_iter().collect();
+            return ForwardedPin {
+                sites: Vec::new(),
+                unattributed_representative_points: transformed_pts,
+            };
+        }
+    }
+
+    // Unchecked direct child: select the geometric representative point in the
+    // originating descendant cell's frame and transform into parent coordinates
+    // so 1 nm parity is preserved across arbitrary chains of rotations and
+    // mirrors.
+    let local_pt = physical_interface::Region::from_rects([local_rect])
+        .ok()
+        .and_then(|reg| originating_site_point(&origin_to_child, layer, &reg, &local_rect))
+        .unwrap_or_else(|| midpoint_site_point(layer, &local_rect));
+    let transformed_pts = transform_site_point(&tf, &local_pt).into_iter().collect();
+    fallback_unnamed(transformed_pts, None)
+}
+
 /// The pin `pin` of the cell placed as `instance`, drawn by the drawing at
 /// `scope` in it, passed as port `port`'s own (`Layout.pass_pin`): a copy
 /// of its metal on the port's net, Ledare's, of the drawing that drew the
 /// pin, and the port's pin on it, as `_add_generated` and `_pin` refuse
 /// them.
+#[allow(clippy::too_many_arguments)]
 fn pass_pin(
     drawing: &mut Drawing,
     inputs: &Inputs,
@@ -802,11 +1143,15 @@ fn pass_pin(
     pin: &Shape,
     drawer: String,
     port: &str,
+    instance: &str,
+    child_port: &str,
+    forwarded: &ForwardedPin,
 ) -> Result<(), Failure> {
     let r = pin.rect.as_option().cloned().unwrap_or_default();
+    let pin_rect = Rect::new(r.x0, r.y0, r.x1, r.y1);
     let checked = spacing::Shape {
         layer: &pin.layer,
-        rect: Rect::new(r.x0, r.y0, r.x1, r.y1),
+        rect: pin_rect,
         net: port,
     };
     if let Some(problem) =
@@ -814,6 +1159,8 @@ fn pass_pin(
     {
         return Err(Failure::Refused(problem));
     }
+    let shape_index = u32::try_from(drawing.cell.shapes.len())
+        .map_err(|_| Failure::Unread("shapes past u32".to_string()))?;
     drawing.cell.shapes.push(Shape {
         layer: pin.layer.clone(),
         net: port.to_string(),
@@ -847,21 +1194,41 @@ fn pass_pin(
             ledare_literals::quoted(&pin.layer)
         )));
     }
+    let pin_index = u32::try_from(drawing.cell.pins.len())
+        .map_err(|_| Failure::Unread("pins past u32".to_string()))?;
     drawing.cell.pins.push(Pin {
         net: port.to_string(),
         layer: pin.layer.clone(),
         rect: pin.rect.clone(),
-        scope: drawer,
+        scope: drawer.clone(),
         ..Default::default()
     });
+    drawing.provenance.record_forwarded_pin(
+        shape_index,
+        pin_index,
+        &drawer,
+        instance,
+        child_port,
+        port,
+        &pin.layer,
+        &pin_rect,
+        &forwarded.sites,
+        &forwarded.unattributed_representative_points,
+    );
     Ok(())
 }
 
-/// The instances that each subcell's own cell places, by the subcell's
-/// instance's name, its part's, read once of the rows' subcells, for
-/// `drawer`.
-fn subcell_scopes(drawing: &Drawing) -> Result<HashMap<String, Vec<String>>, Failure> {
-    let mut found = HashMap::new();
+struct SubcellInfo {
+    scopes: HashMap<String, Vec<String>>,
+    pins: HashMap<String, Vec<Pin>>,
+}
+
+/// The instances and cell-0 pins that each subcell's own cell holds, keyed by
+/// the subcell's instance name (its part's name), read once from the rows'
+/// subcells for `drawer` and subcell pin-index resolution.
+fn subcell_info(drawing: &Drawing) -> Result<SubcellInfo, Failure> {
+    let mut scopes = HashMap::new();
+    let mut pins = HashMap::new();
     for held in &drawing.rows.subcells {
         let subcell = held
             .decoded()
@@ -869,19 +1236,23 @@ fn subcell_scopes(drawing: &Drawing) -> Result<HashMap<String, Vec<String>>, Fai
         let Some(part) = subcell.part.as_option() else {
             continue;
         };
-        let cells = subcell.cells.as_option();
-        let places: Vec<String> = cells
+        let geom = subcell
+            .cells
+            .as_option()
             .and_then(|lib| lib.cells.iter().rev().find(|c| c.name == lib.top))
             .and_then(|c| match &c.body {
-                Some(cell::Body::Geometry(g)) => Some(&g.placements),
+                Some(cell::Body::Geometry(g)) => Some(g),
                 _ => None,
-            })
-            .map(|p| p.iter().map(|i| i.name.clone()).collect())
+            });
+        let places: Vec<String> = geom
+            .map(|g| g.placements.iter().map(|i| i.name.clone()).collect())
             .unwrap_or_default();
+        let cell_pins: Vec<Pin> = geom.map(|g| g.pins.clone()).unwrap_or_default();
         // The first subcell of a name, as a search of them found it.
-        found.entry(part.name.clone()).or_insert(places);
+        scopes.entry(part.name.clone()).or_insert(places);
+        pins.entry(part.name.clone()).or_insert(cell_pins);
     }
-    Ok(found)
+    Ok(SubcellInfo { scopes, pins })
 }
 
 /// The path in the cell of the drawing at path `scope` in the cell placed

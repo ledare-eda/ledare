@@ -8,6 +8,7 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:layout_check_test.bzl", "layout_action_test")
 load("//ledare:ledare.bzl", "layout_golden_test", "ledare_exceptions", "ledare_verification", "rules_for_tests")
+load("//ledare/layout:physical_interface_boundary_test.bzl", "subcell_bindings_caching_test")
 load("//ledare/tests:fixtures.bzl", "fixture_block")
 load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
@@ -523,6 +524,7 @@ layout_action_test(
         "--choices": "ledare/tests/subcell_test/cut_gf180mcuD_choices.txtpb",
         "--circuit": "ledare/tests/subcell_test/cut_gf180mcuD_circuit.binpb",
         "--drawing": "ledare/tests/subcell_test/cut_gf180mcuD_drawing.binpb",
+        "--drawing-bindings": "ledare/tests/subcell_test/cut_gf180mcuD_stick_local_drawing_bindings.binpb",
         "--drawn": "ledare/tests/subcell_test/cut_gf180mcuD_stick_drawn.binpb",
         "--drawn-circuit": "ledare/tests/subcell_test/cut_gf180mcuD_drawn_circuit.binpb",
         "--gds": "ledare/tests/subcell_test/cut_gf180mcuD_drawn.gds",
@@ -536,6 +538,7 @@ layout_action_test(
     # block's.
     unread = [
         "ledare/tests/subcell_test/cut.stk",
+        "ledare/tests/subcell_test/cut_gf180mcuD_stick_level_1_bindings",
         "ledare/tests/subcell_test/cut_gf180mcuD_stick_level_1_choices",
         "ledare/tests/subcell_test/cut_gf180mcuD_stick_level_1_drawings",
         "ledare/tests/subcell_test/cut_gf180mcuD_stick_level_1_work",
@@ -908,6 +911,12 @@ layout_action_test(
     target_under_test = ":cut_nested_gf180mcuD_layout",
 )
 
+subcell_bindings_caching_test(
+    name = "cut_nested_subcell_bindings_caching_test",
+    expected_levels = 2,
+    target_under_test = ":cut_nested_gf180mcuD_layout",
+)
+
 # The block's `name` with `subcell_depth = 0`, which fails to build, saying
 # that a diagram's subcells have one level at least: its `name` alone, made
 # by the rule that a block's is. A depth too small for the diagram's calls
@@ -1080,6 +1089,52 @@ py_test(
         ":cut_nested",
         "//ledare/layout:drawer_lines",
         "//pdks/gf180mcuD:gf180mcuD_descriptor",
+    ],
+)
+
+[
+    filegroup(
+        name = "%s_gf180mcuD_drawing_bindings" % block,
+        testonly = True,
+        srcs = [":%s_gf180mcuD_layout" % block],
+        output_group = "drawing_bindings",
+    )
+    for block in (
+        "cut",
+        "cut_nested",
+        "cut_turned",
+    )
+]
+
+py_test(
+    name = "drawing_bindings_test",
+    size = "small",
+    srcs = ["drawing_bindings_test.py"],
+    data = [
+        ":cut_gf180mcuD_cells.binpb",
+        ":cut_gf180mcuD_drawing_bindings",
+        ":cut_nested_gf180mcuD_cells.binpb",
+        ":cut_nested_gf180mcuD_drawing_bindings",
+        ":cut_nested_gf180mcuD_drawing_lines",
+        ":cut_nested_gf180mcuD_drawing_lines_files",
+        ":cut_turned_gf180mcuD_cells.binpb",
+        ":cut_turned_gf180mcuD_drawing_bindings",
+    ],
+    env = {
+        "CUT_BINDINGS": "$(rlocationpath :cut_gf180mcuD_drawing_bindings)",
+        "CUT_CELLS": "$(rlocationpath :cut_gf180mcuD_cells.binpb)",
+        "CUT_NESTED_BINDINGS": "$(rlocationpath :cut_nested_gf180mcuD_drawing_bindings)",
+        "CUT_NESTED_CELLS": "$(rlocationpath :cut_nested_gf180mcuD_cells.binpb)",
+        "CUT_NESTED_DRAWING_LINES": "$(rlocationpath :cut_nested_gf180mcuD_drawing_lines)",
+        "CUT_TURNED_BINDINGS": "$(rlocationpath :cut_turned_gf180mcuD_drawing_bindings)",
+        "CUT_TURNED_CELLS": "$(rlocationpath :cut_turned_gf180mcuD_cells.binpb)",
+    },
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:physical_interface_py_pb2",
+        "//ledare/layout/model:physical_interface_extension",
+        "@rules_python//python/runfiles",
     ],
 )
 

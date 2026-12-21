@@ -9,9 +9,10 @@ load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//ledare:block_info_test.bzl", "block_info_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:layout_check_test.bzl", "layout_action_test")
-load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_exceptions", "ledare_verification", "rules_for_tests")
+load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_exceptions", "ledare_variant", "ledare_verification", "rules_for_tests")
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
+load("//ledare/layout:physical_interface_boundary_test.bzl", "physical_interface_actions_test", "subcell_bindings_caching_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/schematic/procedural:script.bzl", "generator_file")
 load("//ledare/sweep:sweep.bzl", "ledare_sweep")
@@ -20,6 +21,7 @@ load("//ledare/tests:pdk_parameters.bzl", "pdk_parameters_files")
 load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//LICENSES:lint.bzl", "license_check")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
@@ -72,6 +74,9 @@ ledare_exceptions(
     name = "shared_exceptions",
     src = "exceptions.txtpb",
     targets = [
+        ":checked_drawn_abutting_pin1",
+        ":checked_drawn_l",
+        ":checked_drawn_two_site",
         ":cut_across",
         ":diode_row",
         ":drawn",
@@ -79,17 +84,21 @@ ledare_exceptions(
         ":drawn_cut",
         ":drawn_nested",
         ":drawn_nested_flat",
+        ":drawn_nested_kw",
         ":drawn_turned",
         ":drawn_variant",
         ":lined_up",
-        ":paired",
-        ":paired_list",
         ":open_pin",
+        ":paired",
+        ":paired_l_child",
+        ":paired_list",
+        ":paired_wrapped",
         ":placing",
         ":quarter",
         ":sliced",
         ":sliced_row",
         ":stacked",
+        ":stacked_pin1_child",
     ],
 )
 
@@ -306,6 +315,7 @@ layout_action_test(
         "--cells": "ledare/tests/script_layout_test/drawn_gf180mcuD_cells.binpb",
         "--circuit": "ledare/tests/script_layout_test/drawn_gf180mcuD_circuit.binpb",
         "--drawing": "ledare/tests/script_layout_test/drawn_gf180mcuD_drawing.binpb",
+        "--drawing-bindings": "ledare/tests/script_layout_test/drawn_gf180mcuD_layout_script_local_drawing_bindings.binpb",
         "--drawn": "ledare/tests/script_layout_test/drawn_gf180mcuD_layout_script_drawn.binpb",
         "--drawn-circuit": "ledare/tests/script_layout_test/drawn_gf180mcuD_drawn_circuit.binpb",
         "--gds": "ledare/tests/script_layout_test/drawn_gf180mcuD_drawn.gds",
@@ -480,6 +490,7 @@ layout_action_test(
         "--cells": "ledare/tests/script_layout_test/paired_gf180mcuD_cells.binpb",
         "--circuit": "ledare/tests/script_layout_test/paired_gf180mcuD_circuit.binpb",
         "--drawing": "ledare/tests/script_layout_test/paired_gf180mcuD_drawing.binpb",
+        "--drawing-bindings": "ledare/tests/script_layout_test/paired_gf180mcuD_layout_script_local_drawing_bindings.binpb",
         "--drawn": "ledare/tests/script_layout_test/paired_gf180mcuD_layout_script_drawn.binpb",
         "--drawn-circuit": "ledare/tests/script_layout_test/paired_gf180mcuD_drawn_circuit.binpb",
         "--gds": "ledare/tests/script_layout_test/paired_gf180mcuD_drawn.gds",
@@ -1015,6 +1026,50 @@ ledare_block(
     deps = [":drawn_py_pb2"],
 )
 
+binary_proto(
+    name = "drawn_nested_kw_gf180mcuD_interface_declarations",
+    src = "drawn_nested_kw_gf180mcuD_interface.txtpb",
+    out = "drawn_nested_kw_gf180mcuD_interface_declarations.binpb",
+    message = "ledare.PhysicalInterface",
+    proto = "//ledare/layout:physical_interface_proto",
+)
+
+# Nested procedural subcell fixture whose level-2 callee is invoked with a
+# keyword argument (`subcell(pair, side = "left")`), giving a cut name
+# containing `=` (`pair(side=left)`). Checked with interface declarations so
+# the full draw -> merge-bindings -> emit -> validate pipeline is exercised
+# end to end.
+ledare_block(
+    name = "drawn_nested_kw",
+    exceptions = ":shared_exceptions",
+    interface_declarations = {"gf180mcuD": ":drawn_nested_kw_gf180mcuD_interface_declarations"},
+    layout = "drawn_nested_kw.stk.star",
+    parameters_files = {"gf180mcuD": _DRAWN_PARAMETERS["gf180mcuD"]},
+    parameters_message = "ledare.tests.script_layout_test.DrawnParameters",
+    pdks = PDKS,
+    schematic = "drawn_nested_kw.schi.star",
+    subcell_depth = 2,
+    verification = ":drawn_nested_verification",
+    deps = [":drawn_py_pb2"],
+)
+
+physical_interface_actions_test(
+    name = "drawn_nested_kw_physical_interface_actions_test",
+    candidate = "ledare/tests/script_layout_test/drawn_nested_kw_gf180mcuD_interface_candidate.binpb",
+    interface_identity = "ledare/tests/script_layout_test/drawn_nested_kw_gf180mcuD_interface_identity.binpb",
+    label = "@@//ledare/tests/script_layout_test:drawn_nested_kw",
+    pdk = "gf180mcuD",
+    physical_interface = "ledare/tests/script_layout_test/drawn_nested_kw_gf180mcuD_physical_interface.binpb",
+    report = "ledare/tests/script_layout_test/drawn_nested_kw_gf180mcuD_interface_report.binpb",
+    target_under_test = ":drawn_nested_kw_gf180mcuD_layout",
+)
+
+subcell_bindings_caching_test(
+    name = "drawn_nested_kw_subcell_bindings_caching_test",
+    expected_levels = 2,
+    target_under_test = ":drawn_nested_kw_gf180mcuD_layout",
+)
+
 ledare_verification(
     name = "cut_across_verification",
     bench = "drawn.bench",
@@ -1470,7 +1525,9 @@ _NESTED_UNREAD = [
     "ledare/tests/script_layout_test/drawn_nested_gf180mcuD_layout_script_subcells",
     "ledare/tests/script_layout_test/drawn_nested_gf180mcuD_layout_script_level_1_work",
     "ledare/tests/script_layout_test/drawn_nested_gf180mcuD_layout_script_level_1_drawings",
+    "ledare/tests/script_layout_test/drawn_nested_gf180mcuD_layout_script_level_1_bindings",
     "ledare/tests/script_layout_test/drawn_nested_gf180mcuD_layout_script_level_2_cells",
+    "ledare/tests/script_layout_test/drawn_nested_gf180mcuD_layout_script_level_2_bindings",
 ]
 
 _NESTED_PARTS = {
@@ -1513,6 +1570,7 @@ layout_action_test(
         "--cells": "ledare/tests/script_layout_test/drawn_nested_gf180mcuD_cells.binpb",
         "--circuit": "ledare/tests/script_layout_test/drawn_nested_gf180mcuD_circuit.binpb",
         "--drawing": "ledare/tests/script_layout_test/drawn_nested_gf180mcuD_drawing.binpb",
+        "--drawing-bindings": "ledare/tests/script_layout_test/drawn_nested_gf180mcuD_layout_script_local_drawing_bindings.binpb",
         "--drawn": "ledare/tests/script_layout_test/drawn_nested_gf180mcuD_layout_script_drawn.binpb",
         "--drawn-circuit": "ledare/tests/script_layout_test/drawn_nested_gf180mcuD_drawn_circuit.binpb",
         "--gds": "ledare/tests/script_layout_test/drawn_nested_gf180mcuD_drawn.gds",
@@ -1687,6 +1745,223 @@ fails_to_build_test(
     name = "draws_untested_for_tests_test",
     message = "depends on testonly target",
     target_under_test = ":draws_untested_for_tests",
+)
+
+py_test(
+    name = "drawn_nested_kw_drawer_lines_test",
+    size = "medium",
+    args = [
+        "$(rlocationpath :drawn_nested_kw_gf180mcuD_drawing_lines)",
+        "$(rlocationpath :drawn_nested_kw_gf180mcuD_layout_reference)",
+        "$(rlocationpath :drawn_nested_kw_gf180mcuD_cells.binpb)",
+    ],
+    data = [
+        ":drawn_nested_kw_gf180mcuD_cells.binpb",
+        ":drawn_nested_kw_gf180mcuD_drawing_lines",
+        ":drawn_nested_kw_gf180mcuD_drawing_lines_files",
+        ":drawn_nested_kw_gf180mcuD_layout_reference",
+    ],
+    main_module = "ledare.layout.drawer_lines",
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":drawn_nested_kw",
+        "//ledare/layout:drawer_lines",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+    ],
+)
+
+# Checked child variants and parent fixtures exercising exact nonrectangular
+# site forwarding, named site survival across private subcell cuts, and
+# collision-free `SiteBacking` key allocation.
+binary_proto(
+    name = "checked_drawn_l_gf180mcuD_interface_declarations",
+    src = "checked_drawn_l_gf180mcuD_interface.txtpb",
+    out = "checked_drawn_l_gf180mcuD_interface_declarations.binpb",
+    message = "ledare.PhysicalInterface",
+    proto = "//ledare/layout:physical_interface_proto",
+)
+
+ledare_variant(
+    name = "checked_drawn_l",
+    block = ":drawn",
+    exceptions = ":shared_exceptions",
+    interface_declarations = {"gf180mcuD": ":checked_drawn_l_gf180mcuD_interface_declarations"},
+    processes = ["gf180mcuD"],
+)
+
+ledare_variant(
+    name = "paired_l_child",
+    block = ":paired",
+    children = {"drawn": ":checked_drawn_l"},
+    exceptions = ":shared_exceptions",
+    processes = ["gf180mcuD"],
+)
+
+binary_proto(
+    name = "checked_drawn_two_site_gf180mcuD_interface_declarations",
+    src = "checked_drawn_two_site_gf180mcuD_interface.txtpb",
+    out = "checked_drawn_two_site_gf180mcuD_interface_declarations.binpb",
+    message = "ledare.PhysicalInterface",
+    proto = "//ledare/layout:physical_interface_proto",
+)
+
+ledare_variant(
+    name = "checked_drawn_two_site",
+    block = ":drawn",
+    exceptions = ":shared_exceptions",
+    interface_declarations = {"gf180mcuD": ":checked_drawn_two_site_gf180mcuD_interface_declarations"},
+    processes = ["gf180mcuD"],
+)
+
+fixture_block(
+    name = "paired_wrapped",
+    children = {"drawn": ":checked_drawn_two_site"},
+    exceptions = ":shared_exceptions",
+    layout = "paired_wrapped.stk.star",
+    parameters = {
+        "gf180mcuD": {"single_cuts": [{
+            "nets": [
+                "in",
+                "out",
+                "vss",
+            ],
+            "why": _PAIRED_CUTS,
+        }]},
+    },
+    parameters_message = "ledare.tests.script_layout_test.PairedParameters",
+    schematic = "paired.schi.star",
+    verification = ":paired_verification",
+    deps = [":paired_py_pb2"],
+)
+
+subcell_bindings_caching_test(
+    name = "paired_wrapped_subcell_bindings_caching_test",
+    expected_levels = 1,
+    target_under_test = ":paired_wrapped_gf180mcuD_layout",
+)
+
+binary_proto(
+    name = "checked_drawn_abutting_pin1_gf180mcuD_interface_declarations",
+    src = "checked_drawn_abutting_pin1_gf180mcuD_interface.txtpb",
+    out = "checked_drawn_abutting_pin1_gf180mcuD_interface_declarations.binpb",
+    message = "ledare.PhysicalInterface",
+    proto = "//ledare/layout:physical_interface_proto",
+)
+
+fixture_variant(
+    name = "checked_drawn_abutting_pin1",
+    block = ":drawn",
+    exceptions = ":shared_exceptions",
+    interface_declarations = {"gf180mcuD": ":checked_drawn_abutting_pin1_gf180mcuD_interface_declarations"},
+    parameters = {"gf180mcuD": {"abut": True}},
+)
+
+ledare_variant(
+    name = "stacked_pin1_child",
+    block = ":stacked",
+    children = {"drawn": ":checked_drawn_abutting_pin1"},
+    exceptions = ":shared_exceptions",
+    processes = ["gf180mcuD"],
+)
+
+[
+    filegroup(
+        name = "%s_gf180mcuD_drawing_bindings" % block,
+        testonly = True,
+        srcs = [":%s_gf180mcuD_layout" % block],
+        output_group = "drawing_bindings",
+    )
+    for block in (
+        "checked_drawn_l",
+        "checked_drawn_two_site",
+        "drawn",
+        "paired",
+        "paired_l_child",
+        "paired_wrapped",
+        "stacked_pin1_child",
+        "drawn_nested",
+        "drawn_nested_kw",
+        "drawn_turned",
+    )
+]
+
+filegroup(
+    name = "drawn_sky130A_drawing_bindings",
+    testonly = True,
+    srcs = [":drawn_sky130A_layout"],
+    output_group = "drawing_bindings",
+)
+
+py_test(
+    name = "drawing_bindings_test",
+    size = "small",
+    srcs = ["drawing_bindings_test.py"],
+    data = [
+        ":checked_drawn_l_gf180mcuD_cells.binpb",
+        ":checked_drawn_l_gf180mcuD_drawing_bindings",
+        ":checked_drawn_two_site_gf180mcuD_cells.binpb",
+        ":checked_drawn_two_site_gf180mcuD_drawing_bindings",
+        ":drawn_gf180mcuD_cells.binpb",
+        ":drawn_gf180mcuD_drawing_bindings",
+        ":drawn_nested_gf180mcuD_cells.binpb",
+        ":drawn_nested_gf180mcuD_drawing_bindings",
+        ":drawn_nested_kw_gf180mcuD_cells.binpb",
+        ":drawn_nested_kw_gf180mcuD_drawing_bindings",
+        ":drawn_nested_kw_gf180mcuD_drawing_lines",
+        ":drawn_nested_kw_gf180mcuD_drawing_lines_files",
+        ":drawn_nested_kw_gf180mcuD_interface_identity.binpb",
+        ":drawn_nested_kw_gf180mcuD_physical_interface.binpb",
+        ":drawn_sky130A_cells.binpb",
+        ":drawn_sky130A_drawing_bindings",
+        ":drawn_turned_gf180mcuD_cells.binpb",
+        ":drawn_turned_gf180mcuD_drawing_bindings",
+        ":paired_gf180mcuD_cells.binpb",
+        ":paired_gf180mcuD_drawing_bindings",
+        ":paired_gf180mcuD_extraction",
+        ":paired_l_child_gf180mcuD_cells.binpb",
+        ":paired_l_child_gf180mcuD_drawing_bindings",
+        ":paired_l_child_gf180mcuD_extraction",
+        ":paired_wrapped_gf180mcuD_cells.binpb",
+        ":paired_wrapped_gf180mcuD_drawing_bindings",
+        ":stacked_pin1_child_gf180mcuD_cells.binpb",
+        ":stacked_pin1_child_gf180mcuD_drawing_bindings",
+    ],
+    env = {
+        "CHECKED_L_BINDINGS": "$(rlocationpath :checked_drawn_l_gf180mcuD_drawing_bindings)",
+        "CHECKED_L_CELLS": "$(rlocationpath :checked_drawn_l_gf180mcuD_cells.binpb)",
+        "CHECKED_TWO_SITE_BINDINGS": "$(rlocationpath :checked_drawn_two_site_gf180mcuD_drawing_bindings)",
+        "CHECKED_TWO_SITE_CELLS": "$(rlocationpath :checked_drawn_two_site_gf180mcuD_cells.binpb)",
+        "DRAWN_BINDINGS": "$(rlocationpath :drawn_gf180mcuD_drawing_bindings)",
+        "DRAWN_CELLS": "$(rlocationpath :drawn_gf180mcuD_cells.binpb)",
+        "DRAWN_SKY130_BINDINGS": "$(rlocationpath :drawn_sky130A_drawing_bindings)",
+        "DRAWN_SKY130_CELLS": "$(rlocationpath :drawn_sky130A_cells.binpb)",
+        "NESTED_BINDINGS": "$(rlocationpath :drawn_nested_gf180mcuD_drawing_bindings)",
+        "NESTED_CELLS": "$(rlocationpath :drawn_nested_gf180mcuD_cells.binpb)",
+        "NESTED_KW_BINDINGS": "$(rlocationpath :drawn_nested_kw_gf180mcuD_drawing_bindings)",
+        "NESTED_KW_CELLS": "$(rlocationpath :drawn_nested_kw_gf180mcuD_cells.binpb)",
+        "NESTED_KW_DRAWING_LINES": "$(rlocationpath :drawn_nested_kw_gf180mcuD_drawing_lines)",
+        "NESTED_KW_IDENTITY": "$(rlocationpath :drawn_nested_kw_gf180mcuD_interface_identity.binpb)",
+        "NESTED_KW_INTERFACE": "$(rlocationpath :drawn_nested_kw_gf180mcuD_physical_interface.binpb)",
+        "PAIRED_BINDINGS": "$(rlocationpath :paired_gf180mcuD_drawing_bindings)",
+        "PAIRED_CELLS": "$(rlocationpath :paired_gf180mcuD_cells.binpb)",
+        "PAIRED_EXTRACTION": "$(rlocationpath :paired_gf180mcuD_extraction)",
+        "PAIRED_L_BINDINGS": "$(rlocationpath :paired_l_child_gf180mcuD_drawing_bindings)",
+        "PAIRED_L_CELLS": "$(rlocationpath :paired_l_child_gf180mcuD_cells.binpb)",
+        "PAIRED_L_EXTRACTION": "$(rlocationpath :paired_l_child_gf180mcuD_extraction)",
+        "PAIRED_WRAPPED_BINDINGS": "$(rlocationpath :paired_wrapped_gf180mcuD_drawing_bindings)",
+        "PAIRED_WRAPPED_CELLS": "$(rlocationpath :paired_wrapped_gf180mcuD_cells.binpb)",
+        "STACKED_PIN1_BINDINGS": "$(rlocationpath :stacked_pin1_child_gf180mcuD_drawing_bindings)",
+        "STACKED_PIN1_CELLS": "$(rlocationpath :stacked_pin1_child_gf180mcuD_cells.binpb)",
+        "TURNED_BINDINGS": "$(rlocationpath :drawn_turned_gf180mcuD_drawing_bindings)",
+        "TURNED_CELLS": "$(rlocationpath :drawn_turned_gf180mcuD_cells.binpb)",
+    },
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/circuit:extraction_py_pb2",
+        "//ledare/layout:physical_interface_py_pb2",
+        "//ledare/layout/model:physical_interface_extension",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 license_check(name = "license_query")

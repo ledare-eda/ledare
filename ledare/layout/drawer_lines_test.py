@@ -125,6 +125,24 @@ class ChildrenGivenTest(unittest.TestCase):
             ],
         )
 
+    def test_normal_normalizes_drawing_bindings_flag(self) -> None:
+        built = [
+            "draw",
+            "--drawing-bindings=bazel-out/bin/pkg/block_stick_local_drawing_bindings.binpb",
+        ]
+        in_process = [
+            "draw",
+            "--drawing-bindings=/tmp/work/drawn/drawing_bindings.binpb",
+        ]
+        self.assertEqual(normal(built), normal(in_process))
+        self.assertEqual(
+            normal(built),
+            [
+                "draw",
+                "--drawing-bindings",
+            ],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -21,6 +21,7 @@ use cell_rust_proto::ledare::{
 use draw_inputs::Failure;
 use draw_rows::Object;
 use geometry::{Intervals, Rect, Side};
+use physical_interface_rust_proto::ledare::{ContributionKind, FinishingKind};
 use relaxed_room::{Explained, KeepOff, Kept, Room};
 use statements::{Relaxation, Relaxed, Stated};
 
@@ -317,6 +318,39 @@ pub(crate) fn in_order(shapes: &[Flat]) -> Vec<Flat> {
             ))
     });
     sorted
+}
+
+/// Like [`in_order`], retaining each shape's original index in `shapes`
+/// (its cell-0 `Geometry.shapes` index when called on `self.own_shapes()`).
+fn in_order_indexed(shapes: &[Flat]) -> Vec<(u32, Flat)> {
+    let mut indexed: Vec<(u32, Flat)> = shapes
+        .iter()
+        .enumerate()
+        .filter_map(|(i, s)| u32::try_from(i).ok().map(|idx| (idx, s.clone())))
+        .collect();
+    indexed.sort_by(|(_, a), (_, b)| {
+        (
+            &a.layer,
+            a.rect.x0,
+            a.rect.y0,
+            a.rect.x1,
+            a.rect.y1,
+            &a.net,
+            a.relaxed_strip,
+            a.source,
+        )
+            .cmp(&(
+                &b.layer,
+                b.rect.x0,
+                b.rect.y0,
+                b.rect.x1,
+                b.rect.y1,
+                &b.net,
+                b.relaxed_strip,
+                b.source,
+            ))
+    });
+    indexed
 }
 
 /// A shape's message, of its layer, net and rectangle, as the records
@@ -1127,9 +1161,235 @@ impl Finishing<'_, '_> {
         })
     }
 
+    /// Finds the cell-0 `Geometry.shapes` index matching `(layer, net, rect,
+    /// scope)`, preferring a non-finishing shape (`!relaxed_strip`) when both
+    /// exist at identical coordinates.
+    fn find_own_shape_index(
+        &self,
+        layer: &str,
+        net: &str,
+        rect: &Rect,
+        scope: &str,
+    ) -> Option<u32> {
+        let mut fallback: Option<u32> = None;
+        for (i, s) in self.drawing.cell.shapes.iter().enumerate() {
+            if s.layer != layer || s.net != net || s.scope != scope {
+                continue;
+            }
+            if cell_tree::rect(s.rect.as_option()) != *rect {
+                continue;
+            }
+            let idx = u32::try_from(i).ok()?;
+            if !s.relaxed_strip {
+                return Some(idx);
+            }
+            fallback.get_or_insert(idx);
+        }
+        fallback
+    }
+
+    /// Returns whether two closed rectangles share at least one point
+    /// (overlapping interiors or touching edges/corners).
+    fn rects_touch(a: &Rect, b: &Rect) -> bool {
+        a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1
+    }
+
+    /// Looks up the cell-0 `Geometry.shapes` index for an `EndPad` outcome,
+    /// preferring its originating conductor `line` and falling back to its
+    /// `cut`.
+    fn outcome_origin_shape_index(
+        &self,
+        outcome: &relaxed_pads::EndPad,
+        cuts: &[relaxed_pads::Scoped],
+    ) -> Option<u32> {
+        let cut = &cuts[outcome.cut];
+        self.find_own_shape_index(
+            &outcome.line.shape.layer,
+            &outcome.line.shape.net,
+            &outcome.line.shape.rect,
+            &outcome.line.scope,
+        )
+        .or_else(|| {
+            self.find_own_shape_index(
+                &cut.shape.layer,
+                &cut.shape.net,
+                &cut.shape.rect,
+                &cut.scope,
+            )
+        })
+    }
+
+    /// Selects the `EndPad` outcome that produced `fill` among all outcomes
+    /// sharing `fill` in their proposal, resolving mirrored proposals to the
+    /// mirror member whose pad or conductor actually touches `fill` (or connects
+    /// to it through the proposal's fills) rather than attributing every shared
+    /// fill to the first member visited.
+    fn fill_owner_outcome<'a>(
+        current_idx: usize,
+        outcomes: &'a [relaxed_pads::EndPad],
+        fill: &Kept,
+    ) -> Option<&'a relaxed_pads::EndPad> {
+        let candidates: Vec<&relaxed_pads::EndPad> = std::iter::once(current_idx)
+            .chain((0..outcomes.len()).filter(|&i| i != current_idx))
+            .map(|i| &outcomes[i])
+            .filter(|o| o.pad.is_some() && o.fills.contains(fill))
+            .collect();
+        // Tier 1: outcome whose own pad on `(fill.layer, fill.net)` touches `fill`.
+        if let Some(&o) = candidates.iter().find(|o| {
+            o.pad.as_ref().is_some_and(|p| {
+                p.shape.layer == fill.layer
+                    && p.shape.net == fill.net
+                    && Self::rects_touch(&p.shape.rect, &fill.rect)
+            })
+        }) {
+            return Some(o);
+        }
+        // Tier 2: outcome whose originating conductor on `(fill.layer, fill.net)`
+        // touches `fill`.
+        if let Some(&o) = candidates.iter().find(|o| {
+            o.line.shape.layer == fill.layer
+                && o.line.shape.net == fill.net
+                && Self::rects_touch(&o.line.shape.rect, &fill.rect)
+        }) {
+            return Some(o);
+        }
+        // Tier 3: outcome whose pad or conductor connects to `fill` through
+        // chained fills in the same proposal.
+        let mut reachable: Vec<Rect> = vec![fill.rect];
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for other in &outcomes[current_idx].fills {
+                if other.layer == fill.layer
+                    && other.net == fill.net
+                    && !reachable.contains(&other.rect)
+                    && reachable.iter().any(|r| Self::rects_touch(r, &other.rect))
+                {
+                    reachable.push(other.rect);
+                    changed = true;
+                }
+            }
+        }
+        candidates.iter().copied().find(|o| {
+            o.pad.as_ref().is_some_and(|p| {
+                p.shape.layer == fill.layer
+                    && p.shape.net == fill.net
+                    && reachable
+                        .iter()
+                        .any(|r| Self::rects_touch(&p.shape.rect, r))
+            }) || (o.line.shape.layer == fill.layer
+                && o.line.shape.net == fill.net
+                && reachable
+                    .iter()
+                    .any(|r| Self::rects_touch(&o.line.shape.rect, r)))
+        })
+    }
+
+    /// Finds a cell-0 shape on `(layer, net)` touching or overlapping `rect`,
+    /// preferring non-finishing conductors (`!relaxed_strip`). Used for
+    /// mirror-partner notch fills and pads whose net differs from the driving
+    /// cut's line.
+    fn find_touching_own_shape_index(&self, layer: &str, net: &str, rect: &Rect) -> Option<u32> {
+        let mut fallback: Option<u32> = None;
+        for (i, s) in self.drawing.cell.shapes.iter().enumerate() {
+            if s.layer != layer || s.net != net {
+                continue;
+            }
+            let r = cell_tree::rect(s.rect.as_option());
+            if !Self::rects_touch(&r, rect) {
+                continue;
+            }
+            let idx = u32::try_from(i).ok()?;
+            if !s.relaxed_strip {
+                return Some(idx);
+            }
+            fallback.get_or_insert(idx);
+        }
+        fallback
+    }
+
+    /// Resolves `(origin_shape_index, owner_id, origin_contribution_id)` for a
+    /// finishing strip on `(layer, net, rect)`. Reuses `primary_origin` only
+    /// when its net matches `net` (avoiding cross-net attribution for
+    /// mirror-partner notch fills), otherwise falling back to a touching cell-0
+    /// shape on the strip's own `(layer, net)`.
+    fn resolve_finishing_origin(
+        &self,
+        primary_origin: Option<u32>,
+        layer: &str,
+        net: &str,
+        rect: &Rect,
+        fallback_scope: &str,
+        default_owner: &str,
+    ) -> (Option<u32>, String, Option<String>) {
+        let orig_idx = primary_origin
+            .filter(|&i| {
+                self.drawing
+                    .cell
+                    .shapes
+                    .get(i as usize)
+                    .is_some_and(|s| s.net == net)
+            })
+            .or_else(|| self.find_touching_own_shape_index(layer, net, rect));
+        let (owner_id, origin_contrib_id) =
+            self.finishing_origin(orig_idx, fallback_scope, net, default_owner);
+        (orig_idx, owner_id, origin_contrib_id)
+    }
+
+    /// Resolves `(owner_id, origin_contribution_id)` for a post-lowering
+    /// finishing shape from its originating cell-0 shape index (when drawn in
+    /// cell 0), falling back to a scoped child-net label or `default_owner`.
+    fn finishing_origin(
+        &self,
+        origin_shape_index: Option<u32>,
+        fallback_scope: &str,
+        fallback_net: &str,
+        default_owner: &str,
+    ) -> (String, Option<String>) {
+        if let Some(orig_idx) = origin_shape_index {
+            let (owner, contrib_id) = self.drawing.provenance.origin_of_shape(orig_idx);
+            if let Some(owner) = owner {
+                return (owner, contrib_id);
+            }
+            if let Some(shape) = self.drawing.cell.shapes.get(orig_idx as usize)
+                && !shape.scope.is_empty()
+            {
+                let label = if shape.net.is_empty() {
+                    shape.scope.clone()
+                } else {
+                    format!("{}.{}", shape.scope, shape.net)
+                };
+                return (label, contrib_id);
+            }
+            return (default_owner.to_string(), contrib_id);
+        }
+        if !fallback_scope.is_empty() {
+            let label = if fallback_net.is_empty() {
+                fallback_scope.to_string()
+            } else {
+                format!("{fallback_scope}.{fallback_net}")
+            };
+            return (label, None);
+        }
+        (default_owner.to_string(), None)
+    }
+
     /// `shape` drawn as Ledare's, a relaxed strip, as `_add_generated`
-    /// draws it: refused in `generated_problem`'s words.
-    fn add_strip(&mut self, layer: &str, rect: &Rect, net: &str) -> Result<(), Stop> {
+    /// draws it: refused in `generated_problem`'s words, and recorded in
+    /// `DrawingProvenance` with its exact `shape_index`.
+    #[allow(clippy::too_many_arguments)]
+    fn add_strip(
+        &mut self,
+        layer: &str,
+        rect: &Rect,
+        net: &str,
+        fin_kind: FinishingKind,
+        contrib_kind: ContributionKind,
+        owner_id: &str,
+        reason: &str,
+        origin_shape_index: Option<u32>,
+        origin_contribution_id: Option<&str>,
+    ) -> Result<(), Stop> {
         let checked = spacing::Shape {
             layer,
             rect: *rect,
@@ -1140,6 +1400,8 @@ impl Finishing<'_, '_> {
         {
             return Err(Stop::Failed(Failure::Refused(problem)));
         }
+        let shape_index = u32::try_from(self.drawing.cell.shapes.len())
+            .map_err(|_| Stop::Failed(Failure::Unread("shapes past u32".to_string())))?;
         self.drawing
             .cell
             .shapes
@@ -1151,6 +1413,18 @@ impl Finishing<'_, '_> {
                 relaxed_strip: true,
                 ..Default::default()
             });
+        self.drawing.provenance.record_finishing_shape(
+            shape_index,
+            fin_kind,
+            contrib_kind,
+            layer,
+            net,
+            rect,
+            owner_id,
+            reason,
+            origin_shape_index,
+            origin_contribution_id,
+        );
         Ok(())
     }
 
@@ -1320,9 +1594,10 @@ impl Finishing<'_, '_> {
         let mut width_outcomes: Vec<(Flat, String)> = Vec::new();
         if self.rules().relaxed_line_width_percent.is_some() {
             let obstacles = in_order(&self.flat()?);
-            let originals = in_order(&own);
+            let originals = in_order_indexed(&own);
             let room = self.room_of(&shared, bbox, &obstacles)?;
-            let drawn: Vec<relaxed_widths::Drawn> = originals.iter().map(drawn_of).collect();
+            let drawn: Vec<relaxed_widths::Drawn> =
+                originals.iter().map(|(_, s)| drawn_of(s)).collect();
             let obstacles_kept: Vec<Kept> = obstacles.iter().map(kept).collect();
             let images_set: HashMap<String, String> = images.clone();
             let found = relaxed_widths::widen_lines(
@@ -1336,8 +1611,18 @@ impl Finishing<'_, '_> {
             )
             .map_err(|f| self.room_failed(f))?;
             for w in found.widened {
-                let line = &originals[w.line];
+                let (orig_idx, line) = &originals[w.line];
+                let (owner_id, origin_contrib_id) = self.finishing_origin(
+                    Some(*orig_idx),
+                    &line.scope,
+                    &line.net,
+                    "relaxed_line_width",
+                );
                 for strip in &w.strips {
+                    let shape_index =
+                        u32::try_from(self.drawing.cell.shapes.len()).map_err(|_| {
+                            Stop::Failed(Failure::Unread("shapes past u32".to_string()))
+                        })?;
                     self.drawing
                         .cell
                         .shapes
@@ -1349,11 +1634,23 @@ impl Finishing<'_, '_> {
                             relaxed_strip: true,
                             ..Default::default()
                         });
+                    self.drawing.provenance.record_finishing_shape(
+                        shape_index,
+                        FinishingKind::FINISHING_RELAXED_STRIP,
+                        ContributionKind::CONTRIBUTION_RELAXED_STRIP,
+                        &line.layer,
+                        &line.net,
+                        strip,
+                        &owner_id,
+                        "relaxed_line_width",
+                        Some(*orig_idx),
+                        origin_contrib_id.as_deref(),
+                    );
                 }
                 widenings.push((line.clone(), w.nm, w.partial));
             }
             for (number, why) in found.outcomes {
-                width_outcomes.push((originals[number].clone(), why));
+                width_outcomes.push((originals[number].1.clone(), why));
             }
         }
         self.drawing.cell.g13_outcomes = width_outcomes
@@ -1448,13 +1745,62 @@ impl Finishing<'_, '_> {
         )
         .map_err(|s| self.pads_failed(s))?;
         let mut filled: HashSet<Kept> = HashSet::new();
-        for outcome in &enclosures {
+        for (outcome_idx, outcome) in enclosures.iter().enumerate() {
+            let orig_idx = self.outcome_origin_shape_index(outcome, &cuts_scoped);
             if let Some(pad) = &outcome.pad {
-                self.add_strip(&pad.shape.layer, &pad.shape.rect, &pad.shape.net)?;
+                let fallback_scope = if pad.shape.net == outcome.line.shape.net {
+                    outcome.line.scope.as_str()
+                } else {
+                    ""
+                };
+                let (pad_orig_idx, owner_id, origin_contrib_id) = self.resolve_finishing_origin(
+                    orig_idx,
+                    &pad.shape.layer,
+                    &pad.shape.net,
+                    &pad.shape.rect,
+                    fallback_scope,
+                    "relaxed_enclosure",
+                );
+                self.add_strip(
+                    &pad.shape.layer,
+                    &pad.shape.rect,
+                    &pad.shape.net,
+                    FinishingKind::FINISHING_END_PAD,
+                    ContributionKind::CONTRIBUTION_END_PAD,
+                    &owner_id,
+                    "relaxed_enclosure",
+                    pad_orig_idx,
+                    origin_contrib_id.as_deref(),
+                )?;
             }
             for fill in &outcome.fills {
                 if filled.insert(fill.clone()) {
-                    self.add_strip(&fill.layer, &fill.rect, &fill.net)?;
+                    let owner_outcome = Self::fill_owner_outcome(outcome_idx, &enclosures, fill);
+                    let primary_orig_idx = owner_outcome
+                        .and_then(|o| self.outcome_origin_shape_index(o, &cuts_scoped));
+                    let fallback_scope = owner_outcome
+                        .filter(|o| fill.net == o.line.shape.net)
+                        .map_or("", |o| o.line.scope.as_str());
+                    let (fill_orig_idx, owner_id, origin_contrib_id) = self
+                        .resolve_finishing_origin(
+                            primary_orig_idx,
+                            &fill.layer,
+                            &fill.net,
+                            &fill.rect,
+                            fallback_scope,
+                            "enclosure_notch_fill",
+                        );
+                    self.add_strip(
+                        &fill.layer,
+                        &fill.rect,
+                        &fill.net,
+                        FinishingKind::FINISHING_NOTCH_FILL,
+                        ContributionKind::CONTRIBUTION_NOTCH_FILL,
+                        &owner_id,
+                        "enclosure_notch_fill",
+                        fill_orig_idx,
+                        origin_contrib_id.as_deref(),
+                    )?;
                 }
             }
         }
@@ -1513,13 +1859,62 @@ impl Finishing<'_, '_> {
             &mut pad_index,
         )
         .map_err(|s| self.pads_failed(s))?;
-        for outcome in &end_pads {
+        for (outcome_idx, outcome) in end_pads.iter().enumerate() {
+            let orig_idx = self.outcome_origin_shape_index(outcome, &pad_cuts_scoped);
             if let Some(pad) = &outcome.pad {
-                self.add_strip(&pad.shape.layer, &pad.shape.rect, &pad.shape.net)?;
+                let fallback_scope = if pad.shape.net == outcome.line.shape.net {
+                    outcome.line.scope.as_str()
+                } else {
+                    ""
+                };
+                let (pad_orig_idx, owner_id, origin_contrib_id) = self.resolve_finishing_origin(
+                    orig_idx,
+                    &pad.shape.layer,
+                    &pad.shape.net,
+                    &pad.shape.rect,
+                    fallback_scope,
+                    "end_pad",
+                );
+                self.add_strip(
+                    &pad.shape.layer,
+                    &pad.shape.rect,
+                    &pad.shape.net,
+                    FinishingKind::FINISHING_END_PAD,
+                    ContributionKind::CONTRIBUTION_END_PAD,
+                    &owner_id,
+                    "end_pad",
+                    pad_orig_idx,
+                    origin_contrib_id.as_deref(),
+                )?;
             }
             for fill in &outcome.fills {
                 if filled.insert(fill.clone()) {
-                    self.add_strip(&fill.layer, &fill.rect, &fill.net)?;
+                    let owner_outcome = Self::fill_owner_outcome(outcome_idx, &end_pads, fill);
+                    let primary_orig_idx = owner_outcome
+                        .and_then(|o| self.outcome_origin_shape_index(o, &pad_cuts_scoped));
+                    let fallback_scope = owner_outcome
+                        .filter(|o| fill.net == o.line.shape.net)
+                        .map_or("", |o| o.line.scope.as_str());
+                    let (fill_orig_idx, owner_id, origin_contrib_id) = self
+                        .resolve_finishing_origin(
+                            primary_orig_idx,
+                            &fill.layer,
+                            &fill.net,
+                            &fill.rect,
+                            fallback_scope,
+                            "end_pad_notch_fill",
+                        );
+                    self.add_strip(
+                        &fill.layer,
+                        &fill.rect,
+                        &fill.net,
+                        FinishingKind::FINISHING_NOTCH_FILL,
+                        ContributionKind::CONTRIBUTION_NOTCH_FILL,
+                        &owner_id,
+                        "end_pad_notch_fill",
+                        fill_orig_idx,
+                        origin_contrib_id.as_deref(),
+                    )?;
                 }
             }
         }
@@ -1584,10 +1979,15 @@ impl Finishing<'_, '_> {
             })
             .collect();
         // The gates' end caps, a matched group's alike.
-        let gates: Vec<Flat> = self
+        let gates: Vec<(u32, Flat)> = self
             .own_shapes()
             .into_iter()
-            .filter(|s| s.layer == "poly" && s.source == generated && !s.relaxed_strip)
+            .enumerate()
+            .filter_map(|(i, s)| {
+                (s.layer == "poly" && s.source == generated && !s.relaxed_strip)
+                    .then(|| u32::try_from(i).ok().map(|idx| (idx, s)))
+                    .flatten()
+            })
             .collect();
         let mosfets = self.mosfets();
         let own_now = self.own_shapes();
@@ -1612,7 +2012,7 @@ impl Finishing<'_, '_> {
         let current = self.flat()?;
         let room = self.room_of(&shared, box_, &current)?;
         let current = in_order(&current);
-        let gates_kept: Vec<Kept> = gates.iter().map(kept).collect();
+        let gates_kept: Vec<Kept> = gates.iter().map(|(_, g)| kept(g)).collect();
         let current_kept: Vec<Kept> = current.iter().map(kept).collect();
         let caps = relaxed_caps::end_caps(
             tech,
@@ -1627,7 +2027,31 @@ impl Finishing<'_, '_> {
         .map_err(|f| self.room_failed(f))?;
         for cap in &caps {
             if let Some(strip) = &cap.strip {
-                self.add_strip(&strip.layer, &strip.rect, &strip.net)?;
+                let (gate_idx, gate) = &gates[cap.gate];
+                let fallback_scope = if strip.net == gate.net {
+                    gate.scope.as_str()
+                } else {
+                    ""
+                };
+                let (cap_orig_idx, owner_id, origin_contrib_id) = self.resolve_finishing_origin(
+                    Some(*gate_idx),
+                    &strip.layer,
+                    &strip.net,
+                    &strip.rect,
+                    fallback_scope,
+                    "gate_end_cap",
+                );
+                self.add_strip(
+                    &strip.layer,
+                    &strip.rect,
+                    &strip.net,
+                    FinishingKind::FINISHING_RELAXED_STRIP,
+                    ContributionKind::CONTRIBUTION_RELAXED_STRIP,
+                    &owner_id,
+                    "gate_end_cap",
+                    cap_orig_idx,
+                    origin_contrib_id.as_deref(),
+                )?;
             }
         }
         // What G13's check finds of the finished cell.
@@ -1755,7 +2179,7 @@ impl Finishing<'_, '_> {
         )
         .map_err(|f| self.room_failed(f))?
         {
-            let gate = &gates[f.shape];
+            let (_, gate) = &gates[f.shape];
             let (explanation, why) = wire_explanation(f.explained);
             g13.push(G13Line {
                 line: buffa::MessageField::some(shape_message(

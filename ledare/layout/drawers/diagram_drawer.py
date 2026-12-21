@@ -580,6 +580,7 @@ def block_outputs(work: Path, choices: bool = True) -> list[str]:
         *([f"--choices={work / 'choices.txtpb'}"] if choices else []),
         f"--drawn={work / 'drawn.binpb'}",
         f"--lowered-rows={work / 'lowered_rows.binpb'}",
+        f"--drawing-bindings={work / 'drawing_bindings.binpb'}",
         f"--placed-again={work / 'placed_again.binpb'}",
     ]
 
@@ -917,7 +918,7 @@ def drawn_by_program(
             )
             out = {
                 kind: work / f"level_{level}_{kind}" / at.name
-                for kind in ("cells", "drawings", "choices")
+                for kind in ("cells", "drawings", "choices", "bindings")
             }
             for directory in out.values():
                 directory.mkdir(parents=True)
@@ -936,6 +937,7 @@ def drawn_by_program(
                     f"--cells={out['cells'] / 'cells.binpb'}",
                     f"--drawing={out['drawings'] / 'drawing.binpb'}",
                     f"--choices={out['choices'] / 'choices.txtpb'}",
+                    f"--drawing-bindings={out['bindings'] / 'drawing_bindings.binpb'}",
                     *(
                         f"--callee={path}|{below / path.parent.name / 'cells.binpb'}"
                         for path in parts

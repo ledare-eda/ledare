@@ -354,6 +354,9 @@ message ColumnIndex {
   // runs that each stand where their rail does, the pins at both of the
   // rail's ends among them.
   repeated string nodes = 4;
+  // Its definition's text range, in bytes of the diagram's file.
+  uint32 start = 5;
+  uint32 end = 6;
 }
 
 // Where a name of the graph comes from in the diagram, or in a procedural

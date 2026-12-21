@@ -4248,6 +4248,129 @@ lookup; keying `_BlockCellsInfo` by repository-less `block` strings; passing
 `physical_interface` as an input to `layout_view`; putting `physical_interface`
 in `layout_gds`'s `_validation` output group.
 
+**Drawing provenance is emitted by `draw` as a private `DrawingBindings` sidecar
+before any shape unioning, shares its device-terminal predicate with
+connectivity through `DeviceTerminalMatcher`, preserves exact nonrectangular
+site regions and collision-free site keys, and merges flattened subcell
+provenance outside `draw` in `LedareMergeDrawingBindings` so ancestor `draw`
+actions never read subcell `DrawingBindings`.** Both stick diagrams and
+procedural `.stk.star` layouts draw cells through `//ledare/layout/draw:draw`,
+so accumulating provenance in `draw_rows::provenance::DrawingProvenance` on
+`Drawing` covers both authoring paths identically without altering drawn cells,
+GDS, layout goldens, LVS, extraction, matching, or sign-off reports. Every
+lowered wire segment, via cut (`tech.is_cut`), via pad, lowering notch fill,
+forwarded child pin (`pass_pin`), post-lowering finishing strip/end pad/notch
+fill/gate end cap (`finishing_relaxed.rs`), and native row shape records its
+exact `shape_index` (and `pin_index` for `ForwardedCopy`) before any unioning,
+keeping overlapping contributions at identical coordinates distinct across
+`run_contributions`, `layer_ownership`, and `site_backings`. Device and row
+terminal attribution (`terminal_pieces` and `CONTRIBUTION_TERMINAL`) uses
+`connectivity::DeviceTerminalMatcher`, extracted directly from
+`connectivity::floating` (`diff`, `tap`, `poly` overlapping netless `diff`
+channels, resistor heads touching bodies, and capacitor top/bottom plates
+overlapping their counterpart plates) while strictly excluding the pin-overlap
+fallback so pin-covered routing metal is never misclassified as a device
+terminal. Unrecorded native non-terminal conductors that tightly enclose
+unrecorded native cuts of the same `(net, scope)` under `Tech` enclosure/width/
+area rules (such as MIM capacitor top/bottom contact pads and device contact
+landing pads, excluding tap rails, guard rings, and multi-pad bridging straps)
+are classified as `CONTRIBUTION_VIA_PAD` with `is_via_pad = true` and a shared
+non-empty `via_name` (`native:<scope_or_owner>:<cut_layers>`). Column
+declaration spans are carried on `ColumnIndex.{start,end}` (with origin-based
+fallback to column boundary/segment origins) so column `SourceHandle` locations
+match their exact declarations. When `pass_pin` forwards a pin of a checked
+schematic child, every child site whose exact intersection
+(`Region::intersect_rect`) with the pin in child-local coordinates is non-empty
+emits a deterministic `ForwardedCopy` carrying both its transformed exact
+canonical `CanonicalRegion` (`ForwardedCopy.region`) and tight bounding box
+(`ForwardedCopy.rect`), sorted canonically by `(child_site_key, rect)`
+independent of child site declaration order, with child-local extraction points
+computed inside the exact clipped region via `Region::interior_point` (never in
+an empty notch of an L/U shape) and transformed via `transform_extraction_point`
+to preserve 1 nm parity under rotation and reflection. Shared
+`physical_interface::drawing_bindings::build_site_backings` records exact
+canonical `SiteBacking.region` and `SiteBacking.layer`, matches overlapping
+shapes and contributions against the exact region via
+`Region::overlaps_interior_rect` (so shapes in an empty notch are never
+attributed to that site), keys forwarded extraction points by full origin
+identity `(pin_index, instance, child_port, child_site_key)`, merges only slices
+sharing an explicit non-empty `parent_site_key`, and allocates site keys
+collision-free in two passes (authored `child_site_key`s first, disambiguated
+via `{instance}:{child_site_key}` or `pin_{order}:{child_site_key}` when needed;
+unnamed slices second as `""` when sole on a port or collision-free
+`pin_{order}` / `pin_{order}_{k}` so an authored site named `pin_1` never
+collides with an unnamed pin). To preserve the subcell caching invariant
+([routing.md](routing.md), "A diagram's subcells are drawn by chains of their
+own, ..."), no `draw` action (subcell or block) reads any subcell's
+`drawing_bindings.binpb` (no `--subcell-bindings` or `--callee-bindings` flags):
+each subcell `draw` writes its own `drawing_bindings.binpb` into its level's
+`bindings` directory (which no ancestor `LedareSubcellsLevel*` or `LedareLayout`
+action reads), and `finishing_records.rs::flatten_one` records pure
+geometry-only `FlattenedSubcell` metadata (`instance`, `subcell_name`,
+transform, `shape_offset`, `shape_count`, sorted `block_instances`) while
+`pass_pin` emits placeholder `ForwardedCopy` entries for forwarded subcell pins.
+In `layout.bzl`, block `draw` writes `local_drawing_bindings.binpb` and a
+lightweight post-draw action `LedareMergeDrawingBindings` runs
+`physical_interface_tool merge-bindings` taking
+`[cells, local_drawing_bindings]` plus every level's `bindings` directory in
+level order (`level_1` .. `level_depth`) to produce
+`<stem>_drawing_bindings.binpb` via shared
+`physical_interface::drawing_bindings::merge_drawing_bindings`. Merging resolves
+`flattened_subcells` recursively bottom-up: transforming rectangles and
+extraction points by the subcell `Transform`, shifting every `shape_index` by
+`shape_offset` (verified `< shape_count`), rewriting every `scope` with the same
+`scoped` rule used for `Shape.scope`, namespacing local IDs (`contribution_id`,
+`run_id`, `piece_id`, `owner_id`, `via_name`) by subcell path, rotating handle
+orientations on quarter turns, composing `PlacedInstanceBinding` transforms via
+`child_tf.checked_then(&subcell_tf)`, expanding caller `ForwardedCopy`
+placeholders against the subcell's `forwarded_copies` first (so direct schematic
+child `(instance, child_port, child_site_key)` origins survive flattening
+through arbitrarily many private subcells) and otherwise against the originating
+pin's `SiteBacking`s (restricted by `child_pin_index` so overlapping subcell
+pins never multiply sites, and preserving exact clipped regions and transformed
+interior extraction points without overwriting independently routed parent
+pins), rebuilding final `site_backings`, clearing `flattened_subcells`, and
+validating against the drawn cell tree. Editing a subcell's `why` note or
+comment (which shifts `SourceHandle` locations without changing `cells.binpb` or
+`part.binpb`) therefore reruns neither ancestor `LedareSubcellsLevel*` nor
+`LedareLayout` CP-SAT solves. For checked layouts with `interface_declarations`,
+`LedarePhysicalInterfaceEmit` additionally takes `--bound-drawing-bindings` to
+bind authored site regions and names onto `DrawingBindings.site_backings` in
+post-draw processing (preserving drawn cell pins and electrical extraction
+semantics, and keeping `draw` and `LedareMergeDrawingBindings` uncoupled from
+`interface_declarations`). `block_layout` exposes `drawing_bindings` on
+`LedareLayoutInfo` and `OutputGroupInfo(drawing_bindings)` and passes
+`--drawing-bindings` to `LedarePhysicalInterfaceEmit` (for a test fixture with
+`layout_edit`, whose edit mutates shapes and pins after `draw`, the pre-edit
+bindings remain under `<stem>_unedited_drawing_bindings.binpb` in the `edit`
+output group while `LedareLayoutInfo.drawing_bindings` is `None` and
+`--drawing-bindings` is omitted), where
+`physical_interface::validate_drawing_bindings` rejects any unmerged
+`flattened_subcells` and verifies every `shape_index`, `pin_index`,
+`(layer, net, rect, scope)`, `ForwardedCopy` rect and strict canonical `region`
+containment and uniqueness, `SiteBacking` `(port, site_key)` uniqueness, strict
+canonical `region`, extraction-point containment inside `region`,
+`contribution_id`, and non-subcell `PlacedInstanceBinding` against the drawn
+cell tree while keeping `LedarePhysicalInterfaceValidate` and
+`PhysicalInterface` completely isolated from drawing provenance. *Rejected:*
+recovering run or via ownership by post-hoc geometric unioning or
+reverse-engineering GDS/cells (loses distinct overlapping contributions and
+authored local handles); reusing `floating`'s pin-overlap fallback for
+`TerminalPiece` classification (mislabels pinned routing metal as device
+terminals); first-hit child site attribution in declaration order, collapsing
+multi-pin ports into one unnamed `SiteBacking`, or colliding authored site keys
+such as `pin_1` with unnamed pin keys (makes attribution order-dependent or
+silently merges distinct sites); approximating nonrectangular L/U sites by their
+bounding boxes (places extraction points in empty notches and attributes notch
+shapes to the site); recomputing integer midpoints in parent coordinates after
+rotation (shifts odd-span extraction points by 1 nm); passing subcell
+`drawing_bindings.binpb` into ancestor `draw` actions via `--callee-bindings` or
+`--subcell-bindings` (breaks subcell caching so comment/span edits inside a
+subcell invalidate ancestor CP-SAT draw solves); passing `drawing_bindings` into
+`LedarePhysicalInterfaceValidate` or copying handles/spans into
+`PhysicalInterface` (couples public interface publication and caching to private
+drawing provenance).
+
 ## GDS and rendering
 
 **Pins are pin-layer rectangles with labels, inside the metal.** Magic only

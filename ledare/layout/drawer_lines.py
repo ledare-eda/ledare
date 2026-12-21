@@ -80,6 +80,7 @@ _FILES = frozenset(
         "--gds",
         "--cells",
         "--drawing",
+        "--drawing-bindings",
         "--drawn-circuit",
         "--circuit",
         "--choices",

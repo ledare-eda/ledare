@@ -385,6 +385,200 @@ class PhysicalInterfaceOutputsTest(unittest.TestCase):
         self.assertIsNone(bad_entry.drawing)
         self.assertIn("digest", bad_entry.error or "")
 
+    def test_emitted_drawing_bindings_across_leaf_parent_variants_and_grandparent(
+        self,
+    ) -> None:
+        # 1. Stick leaf (`drawn`) and checked leaf (`checked_leaf`): validate index,
+        # geometry, scope, terminal pieces, via cut/pad separation, finishing
+        # provenance, and site backings against the actual drawn cells.
+        for label, db_env, cells_env in (
+            ("drawn", "DRAWN_DRAWING_BINDINGS", "DRAWN_CELLS"),
+            ("checked_leaf", "LEAF_DRAWING_BINDINGS", "LEAF_CELLS"),
+        ):
+            with self.subTest(label):
+                db_bytes = _read_rlocation(db_env)
+                cells_bytes = _read_rlocation(cells_env)
+                _physical_interface.validate_drawing_bindings(db_bytes, cells_bytes)
+                db = physical_interface_pb2.DrawingBindings.FromString(db_bytes)
+                self.assertEqual(db.format_version, 1)
+                self.assertEqual(db.identity.pdk, "gf180mcuD")
+                self.assertTrue(db.source_handles, label)
+                self.assertTrue(db.run_contributions, label)
+                self.assertTrue(db.terminal_pieces, label)
+                self.assertTrue(db.layer_ownership, label)
+                self.assertTrue(db.site_backings, label)
+                # Via cuts and via pads are strictly separated.
+                self.assertTrue(
+                    any(o.is_via_cut for o in db.layer_ownership),
+                    f"{label}: expected via cuts in layer_ownership",
+                )
+                self.assertTrue(
+                    any(o.is_via_pad for o in db.layer_ownership),
+                    f"{label}: expected via pads in layer_ownership",
+                )
+                self.assertTrue(
+                    all(not (o.is_via_cut and o.is_via_pad) for o in db.layer_ownership)
+                )
+                # GF180MCU finishing produces post-lowering finishing provenance.
+                self.assertTrue(db.finishing_provenance, label)
+                # Every site backing carries geometric representative points,
+                # per-port pin-shape ordinals, and contributions.
+                for sb in db.site_backings:
+                    self.assertTrue(sb.pin_indices, sb)
+                    self.assertEqual(
+                        len(sb.pin_shape_ordinals), len(sb.pin_indices), sb
+                    )
+                    self.assertTrue(sb.shape_indices, sb)
+                    self.assertTrue(sb.contribution_ids, sb)
+                    self.assertTrue(sb.representative_points, sb)
+
+        # 2. Checked parent and checked parent variant: verify distinct child target
+        # labels and child interface digests on PlacedInstanceBinding, and verify
+        # zero leakage of source handles or local paths into PhysicalInterface.
+        parent_db_bytes = _read_rlocation("PARENT_DRAWING_BINDINGS")
+        parent_cells_bytes = _read_rlocation("PARENT_CELLS")
+        _physical_interface.validate_drawing_bindings(
+            parent_db_bytes, parent_cells_bytes
+        )
+        parent_db = physical_interface_pb2.DrawingBindings.FromString(parent_db_bytes)
+        leaf_digest = _physical_interface.interface_digest(
+            _read_rlocation("LEAF_INTERFACE")
+        )
+        self.assertEqual(len(parent_db.instances), 1)
+        self.assertEqual(parent_db.instances[0].child_field, "drawn")
+        self.assertEqual(
+            parent_db.instances[0].child_target_label,
+            "@@//ledare/tests/stick_block_test:checked_leaf",
+        )
+        self.assertEqual(parent_db.instances[0].child_interface_digest, leaf_digest)
+        # `parent_drawn.stk` routes m4 tracks (`pin = True`) rather than forwarding
+        # child pins via `pass_through`, so all exported ports come from site backings.
+        self.assertFalse(parent_db.forwarded_copies)
+        self.assertEqual({sb.port for sb in parent_db.site_backings}, {"d", "g", "s"})
+
+        var_db_bytes = _read_rlocation("PARENT_VARIANT_DRAWING_BINDINGS")
+        var_cells_bytes = _read_rlocation("PARENT_VARIANT_CELLS")
+        _physical_interface.validate_drawing_bindings(var_db_bytes, var_cells_bytes)
+        var_db = physical_interface_pb2.DrawingBindings.FromString(var_db_bytes)
+        leaf_var_digest = _physical_interface.interface_digest(
+            _read_rlocation("LEAF_VARIANT_INTERFACE")
+        )
+        self.assertEqual(len(var_db.instances), 1)
+        self.assertEqual(
+            var_db.instances[0].child_target_label,
+            "@@//ledare/tests/stick_block_test:checked_leaf_variant",
+        )
+        self.assertEqual(var_db.instances[0].child_interface_digest, leaf_var_digest)
+        self.assertNotEqual(leaf_digest, leaf_var_digest)
+
+        # None of the private source handles from DrawingBindings leak into PhysicalInterface.
+        parent_canon = _physical_interface.canonical_public_bytes(
+            _read_rlocation("PARENT_INTERFACE")
+        )
+        for handle in parent_db.source_handles:
+            if handle.location.file:
+                self.assertNotIn(handle.location.file.encode("utf-8"), parent_canon)
+
+        # 3. Grandparent (`grandparent_drawn`): repeated placements of `parent_drawn`
+        # are recorded as distinct PlacedInstanceBinding entries with distinct positions.
+        gp_db_bytes = _read_rlocation("GP_DRAWING_BINDINGS")
+        gp_cells_bytes = _read_rlocation("GP_CELLS")
+        _physical_interface.validate_drawing_bindings(gp_db_bytes, gp_cells_bytes)
+        gp_db = physical_interface_pb2.DrawingBindings.FromString(gp_db_bytes)
+        self.assertEqual(len(gp_db.instances), 2)
+        self.assertEqual(
+            [inst.child_field for inst in gp_db.instances], ["parent", "parent"]
+        )
+        self.assertEqual(
+            len(
+                {
+                    (inst.x, inst.y, inst.rotation, inst.mirror)
+                    for inst in gp_db.instances
+                }
+            ),
+            2,
+        )
+
+    def test_drawn_column_source_handles_report_exact_declaration_spans(self) -> None:
+        drawn_db = physical_interface_pb2.DrawingBindings.FromString(
+            _read_rlocation("DRAWN_DRAWING_BINDINGS")
+        )
+        col_locs = {
+            h.handle: (
+                h.location.line,
+                h.location.column,
+                h.location.end_line,
+                h.location.end_column,
+            )
+            for h in drawn_db.source_handles
+            if h.kind == "column"
+        }
+        self.assertEqual(
+            col_locs,
+            {
+                "d_col": (13, 17, 24, 18),
+                "g_col": (25, 17, 25, 91),
+                "s_col": (27, 17, 32, 18),
+            },
+        )
+
+    def test_mim_native_via_pads_and_cuts_are_classified_distinctly_from_wires(
+        self,
+    ) -> None:
+        mim_db_bytes = _read_rlocation("MIM_DRAWING_BINDINGS")
+        mim_cells_bytes = _read_rlocation("MIM_CELLS")
+        _physical_interface.validate_drawing_bindings(mim_db_bytes, mim_cells_bytes)
+
+        mim_db = physical_interface_pb2.DrawingBindings.FromString(mim_db_bytes)
+        contrib_by_idx = {c.shape_index: c for c in mim_db.run_contributions}
+        owner_by_idx = {o.shape_index: o for o in mim_db.layer_ownership}
+
+        # Shapes 82-97 are the native `via4` cuts connecting the MIM bottom plate
+        # (`m4`) up to `m5`, and shape 98 is their mandatory `m5` enclosure pad.
+        for idx in range(82, 98):
+            self.assertEqual(
+                contrib_by_idx[idx].kind,
+                physical_interface_pb2.CONTRIBUTION_VIA_CUT,
+                f"shape {idx}",
+            )
+            self.assertEqual(contrib_by_idx[idx].layer, "via4")
+            self.assertTrue(owner_by_idx[idx].is_via_cut)
+            self.assertFalse(owner_by_idx[idx].is_via_pad)
+            self.assertTrue(owner_by_idx[idx].via_name)
+
+        self.assertEqual(
+            contrib_by_idx[98].kind,
+            physical_interface_pb2.CONTRIBUTION_VIA_PAD,
+        )
+        self.assertEqual(contrib_by_idx[98].layer, "m5")
+        self.assertTrue(owner_by_idx[98].is_via_pad)
+        self.assertFalse(owner_by_idx[98].is_via_cut)
+        self.assertTrue(owner_by_idx[98].via_name)
+        self.assertEqual(owner_by_idx[98].via_name, owner_by_idx[82].via_name)
+
+        # The MIM top-plate `m5` contact pad (shape 80) is also a native via pad,
+        # whereas the substrate tap `m1` rail (shape 16) and lowered routing
+        # columns/straps (shapes 101-104) remain wires.
+        self.assertEqual(
+            contrib_by_idx[80].kind,
+            physical_interface_pb2.CONTRIBUTION_VIA_PAD,
+        )
+        self.assertTrue(owner_by_idx[80].is_via_pad)
+        self.assertTrue(owner_by_idx[80].via_name)
+
+        self.assertEqual(
+            contrib_by_idx[16].kind,
+            physical_interface_pb2.CONTRIBUTION_WIRE,
+        )
+        self.assertFalse(owner_by_idx[16].is_via_pad)
+        for idx in (101, 102, 103, 104):
+            self.assertEqual(
+                contrib_by_idx[idx].kind,
+                physical_interface_pb2.CONTRIBUTION_WIRE,
+                f"shape {idx}",
+            )
+            self.assertFalse(owner_by_idx[idx].is_via_pad)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -48,6 +48,9 @@ impl TempDir {
 
     fn write(&self, name: &str, bytes: &[u8]) -> String {
         let p = self.path.join(name);
+        if let Some(parent) = p.parent() {
+            std::fs::create_dir_all(parent).unwrap();
+        }
         std::fs::write(&p, bytes).unwrap();
         p.to_string_lossy().into_owned()
     }
@@ -6752,5 +6755,512 @@ fn checked_multi_pin_port_refuses_inferred_pin_order_keys_and_whole_forward_enfo
             .any(|d| d.message.contains("SiteOrigin")),
         "expected SiteOrigin violation, got: {:?}",
         no_orig_report.entries
+    );
+}
+
+#[test]
+fn emit_validates_drawing_bindings_without_leaking_provenance_into_physical_interface() {
+    use physical_interface_rust_proto::ledare::{
+        ContributionKind, DrawingBindings, RunContribution, SourceHandle, SourceLocation,
+    };
+
+    let dir = TempDir::new("emit_drawing_bindings");
+    let leaf_bytes = simple_library("leaf", "gf180mcuD", false, vec![]);
+    let leaf_cells = dir.write("leaf_cells.binpb", &leaf_bytes);
+    let leaf_circuit = dir.write(
+        "leaf_circuit.binpb",
+        &simple_package("leaf", &[("a", ""), ("y", "")]),
+    );
+    let leaf_bindings = dir.write(
+        "leaf_bindings.binpb",
+        &simple_bindings("leaf", &[("a", false, ""), ("y", false, "")], &[]),
+    );
+    let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("gf180mcuD", 5));
+
+    // Build DrawingBindings with local source handles, file paths, and run contributions.
+    let valid_db = DrawingBindings {
+        format_version: FORMAT_VERSION,
+        identity: MessageField::some(InterfaceIdentity {
+            top_cell: "leaf".to_string(),
+            pdk: "gf180mcuD".to_string(),
+            ..Default::default()
+        }),
+        source_handles: vec![SourceHandle {
+            handle: "secret_local_wire".to_string(),
+            kind: "wire".to_string(),
+            along_handle: "local_track_0".to_string(),
+            location: MessageField::some(SourceLocation {
+                file: "/tmp/private/local/leaf.stk".to_string(),
+                line: 10,
+                column: 2,
+                end_line: 10,
+                end_column: 20,
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        run_contributions: vec![RunContribution {
+            contribution_id: "c:0".to_string(),
+            run_id: "r:0".to_string(),
+            layer: "m1".to_string(),
+            net: "a".to_string(),
+            rect: MessageField::some(rect_msg(0, 0, 500, 500)),
+            shape_index: 0,
+            kind: EnumValue::from(ContributionKind::CONTRIBUTION_WIRE),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let valid_db_path = dir.write("valid_db.binpb", &valid_db.encode_to_vec());
+
+    // Emit without --drawing-bindings and with --drawing-bindings; compare candidate bytes.
+    let cand_plain = dir.path_of("cand_plain.binpb");
+    let rep_plain = dir.path_of("rep_plain.binpb");
+    run(&[
+        s("emit"),
+        s("--checked"),
+        format!("--cells={leaf_cells}"),
+        format!("--circuit={leaf_circuit}"),
+        format!("--bindings={leaf_bindings}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--candidate={cand_plain}"),
+        format!("--report={rep_plain}"),
+    ])
+    .unwrap();
+
+    let cand_with = dir.path_of("cand_with.binpb");
+    let rep_with = dir.path_of("rep_with.binpb");
+    run(&[
+        s("emit"),
+        s("--checked"),
+        format!("--cells={leaf_cells}"),
+        format!("--circuit={leaf_circuit}"),
+        format!("--bindings={leaf_bindings}"),
+        format!("--drawing-bindings={valid_db_path}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--candidate={cand_with}"),
+        format!("--report={rep_with}"),
+    ])
+    .unwrap();
+
+    let iface_plain: PhysicalInterface =
+        build_decode::decode(&std::fs::read(&cand_plain).unwrap()).unwrap();
+    let iface_with: PhysicalInterface =
+        build_decode::decode(&std::fs::read(&cand_with).unwrap()).unwrap();
+    let rep_with_msg: InterfaceReport =
+        build_decode::decode(&std::fs::read(&rep_with).unwrap()).unwrap();
+    assert!(rep_with_msg.passed, "{:?}", rep_with_msg.entries);
+    let canon_plain = canonical_bytes(&iface_plain).unwrap();
+    let canon_with = canonical_bytes(&iface_with).unwrap();
+    assert_eq!(canon_plain, canon_with);
+    assert!(
+        !String::from_utf8_lossy(&canon_with).contains("secret_local_wire"),
+        "local handle must never leak into PhysicalInterface"
+    );
+    assert!(
+        !String::from_utf8_lossy(&canon_with).contains("/tmp/private/local"),
+        "local file path must never leak into PhysicalInterface"
+    );
+
+    // Corrupt DrawingBindings fails checked report (while still writing candidate+report)
+    // and fails legacy emit with an error.
+    let mut corrupt_db = valid_db;
+    corrupt_db.run_contributions[0].shape_index = 999;
+    let corrupt_db_path = dir.write("corrupt_db.binpb", &corrupt_db.encode_to_vec());
+
+    let cand_bad = dir.path_of("cand_bad.binpb");
+    let rep_bad = dir.path_of("rep_bad.binpb");
+    run(&[
+        s("emit"),
+        s("--checked"),
+        format!("--cells={leaf_cells}"),
+        format!("--circuit={leaf_circuit}"),
+        format!("--bindings={leaf_bindings}"),
+        format!("--drawing-bindings={corrupt_db_path}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--candidate={cand_bad}"),
+        format!("--report={rep_bad}"),
+    ])
+    .unwrap();
+    let bad_rep: InterfaceReport = build_decode::decode(&std::fs::read(&rep_bad).unwrap()).unwrap();
+    assert!(bad_rep.checked);
+    assert!(!bad_rep.passed);
+    assert!(
+        bad_rep
+            .entries
+            .iter()
+            .any(|e| e.key == "drawing_bindings:validate"),
+        "expected drawing_bindings:validate violation, got: {:?}",
+        bad_rep.entries
+    );
+
+    // Legacy (unchecked) mode returns Err immediately on invalid --drawing-bindings.
+    let err = run(&[
+        s("emit"),
+        format!("--cells={leaf_cells}"),
+        format!("--circuit={leaf_circuit}"),
+        format!("--drawing-bindings={corrupt_db_path}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/leaf:leaf"),
+        s("--pdk=gf180mcuD"),
+        format!("--candidate={cand_bad}"),
+        format!("--report={rep_bad}"),
+    ])
+    .unwrap_err();
+    assert!(err.contains("out of bounds"), "unexpected error: {err}");
+}
+
+#[test]
+fn merge_bindings_decouples_deepest_source_span_edits_from_intermediate_and_public_outputs() {
+    use physical_interface_rust_proto::ledare::{
+        ContributionKind, DrawingBindings, FlattenedSubcell, ForwardedCopy, LayerOwnership,
+        RunContribution, SiteBacking, SitePoint, SourceHandle, SourceLocation,
+    };
+
+    let dir = TempDir::new("merge_bindings_caching");
+    let pdk_desc = dir.write("pdk.binpb", &pdk_descriptor_bytes("gf180mcuD", 5));
+
+    // Top cell has 1 own pin/shape (index 0) plus 1 flattened outer shape (index 1)
+    // plus 1 flattened deepest inner shape (index 2).
+    let top_lib = Library {
+        pdk: "gf180mcuD".to_string(),
+        top: "top_block".to_string(),
+        cells: vec![Cell {
+            name: "top_block".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes: vec![
+                    Shape {
+                        layer: "m1".to_string(),
+                        net: "a".to_string(),
+                        rect: MessageField::some(rect_msg(0, 0, 400, 400)),
+                        scope: "outer/pair(side=left)".to_string(),
+                        ..Default::default()
+                    },
+                    Shape {
+                        layer: "m1".to_string(),
+                        net: "a".to_string(),
+                        rect: MessageField::some(rect_msg(0, 0, 400, 400)),
+                        scope: "outer".to_string(),
+                        ..Default::default()
+                    },
+                    Shape {
+                        layer: "m1".to_string(),
+                        net: "a".to_string(),
+                        rect: MessageField::some(rect_msg(0, 0, 400, 400)),
+                        scope: "outer/pair(side=left)".to_string(),
+                        ..Default::default()
+                    },
+                ],
+                pins: vec![Pin {
+                    layer: "m1".to_string(),
+                    net: "a".to_string(),
+                    rect: MessageField::some(rect_msg(0, 0, 400, 400)),
+                    scope: "outer/pair(side=left)".to_string(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let top_cells = dir.write("top_cells.binpb", &top_lib.encode_to_vec());
+    let top_circuit = dir.write("top_ckt.binpb", &simple_package("top_block", &[("a", "")]));
+    let top_bindings = dir.write(
+        "top_bindings.binpb",
+        &simple_bindings("top_block", &[("a", false, "")], &[]),
+    );
+
+    let l_region =
+        Region::from_rects([Rect::new(0, 0, 100, 400), Rect::new(100, 0, 400, 120)]).unwrap();
+    let full_region = Region::from_rects([Rect::new(0, 0, 400, 400)]).unwrap();
+
+    let make_inner = |line: u32| DrawingBindings {
+        format_version: FORMAT_VERSION,
+        identity: MessageField::some(InterfaceIdentity {
+            top_cell: "pair(side=left)".to_string(),
+            pdk: "gf180mcuD".to_string(),
+            ..Default::default()
+        }),
+        source_handles: vec![SourceHandle {
+            handle: "inner_wire".to_string(),
+            kind: "wire".to_string(),
+            location: MessageField::some(SourceLocation {
+                file: "top.stk.star".to_string(),
+                line,
+                column: 5,
+                end_line: line,
+                end_column: 25,
+                ..Default::default()
+            }),
+            orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+            ..Default::default()
+        }],
+        run_contributions: vec![RunContribution {
+            contribution_id: "c:0".to_string(),
+            run_id: "inner_wire".to_string(),
+            layer: "m1".to_string(),
+            net: "a".to_string(),
+            rect: MessageField::some(rect_msg(0, 0, 400, 400)),
+            shape_index: 0,
+            kind: EnumValue::from(ContributionKind::CONTRIBUTION_WIRE),
+            ..Default::default()
+        }],
+        layer_ownership: vec![LayerOwnership {
+            layer: "m1".to_string(),
+            net: "a".to_string(),
+            owner_id: "inner_wire".to_string(),
+            rect: MessageField::some(rect_msg(0, 0, 400, 400)),
+            shape_index: 0,
+            ..Default::default()
+        }],
+        site_backings: vec![SiteBacking {
+            port: "a".to_string(),
+            site_key: "L_site".to_string(),
+            pin_indices: vec![0],
+            pin_shape_ordinals: vec![0],
+            shape_indices: vec![0],
+            contribution_ids: vec!["c:0".to_string()],
+            representative_points: vec![SitePoint {
+                layer: "m1".to_string(),
+                x_nm: 50,
+                y_nm: 200,
+                ..Default::default()
+            }],
+            region: MessageField::some(l_region.to_proto()),
+            layer: "m1".to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    // Intermediate `outer` local DrawingBindings does NOT contain inner's handles;
+    // it only records pure geometry FlattenedSubcell + placeholder ForwardedCopy.
+    let outer_local = DrawingBindings {
+        format_version: FORMAT_VERSION,
+        identity: MessageField::some(InterfaceIdentity {
+            top_cell: "outer".to_string(),
+            pdk: "gf180mcuD".to_string(),
+            ..Default::default()
+        }),
+        run_contributions: vec![RunContribution {
+            contribution_id: "c:0".to_string(),
+            run_id: "outer_fwd".to_string(),
+            layer: "m1".to_string(),
+            net: "a".to_string(),
+            rect: MessageField::some(rect_msg(0, 0, 400, 400)),
+            shape_index: 0,
+            kind: EnumValue::from(ContributionKind::CONTRIBUTION_FORWARDED_COPY),
+            ..Default::default()
+        }],
+        forwarded_copies: vec![ForwardedCopy {
+            scope: "pair(side=left)".to_string(),
+            instance: "pair(side=left)".to_string(),
+            child_port: "a".to_string(),
+            parent_port: "a".to_string(),
+            layer: "m1".to_string(),
+            rect: MessageField::some(rect_msg(0, 0, 400, 400)),
+            region: MessageField::some(full_region.to_proto()),
+            pin_index: 0,
+            ..Default::default()
+        }],
+        site_backings: vec![SiteBacking {
+            port: "a".to_string(),
+            pin_indices: vec![0],
+            pin_shape_ordinals: vec![0],
+            shape_indices: vec![0],
+            contribution_ids: vec!["c:0".to_string()],
+            region: MessageField::some(full_region.to_proto()),
+            layer: "m1".to_string(),
+            ..Default::default()
+        }],
+        flattened_subcells: vec![FlattenedSubcell {
+            instance: "pair(side=left)".to_string(),
+            subcell_name: "pair(side=left)".to_string(),
+            shape_offset: 1,
+            shape_count: 1,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    // Top local DrawingBindings records outer as FlattenedSubcell + placeholder ForwardedCopy.
+    let top_local = DrawingBindings {
+        format_version: FORMAT_VERSION,
+        identity: MessageField::some(InterfaceIdentity {
+            top_cell: "top_block".to_string(),
+            pdk: "gf180mcuD".to_string(),
+            ..Default::default()
+        }),
+        run_contributions: vec![RunContribution {
+            contribution_id: "c:0".to_string(),
+            run_id: "top_fwd".to_string(),
+            scope: "outer/pair(side=left)".to_string(),
+            layer: "m1".to_string(),
+            net: "a".to_string(),
+            rect: MessageField::some(rect_msg(0, 0, 400, 400)),
+            shape_index: 0,
+            kind: EnumValue::from(ContributionKind::CONTRIBUTION_FORWARDED_COPY),
+            ..Default::default()
+        }],
+        forwarded_copies: vec![ForwardedCopy {
+            scope: "outer/pair(side=left)".to_string(),
+            instance: "outer".to_string(),
+            child_port: "a".to_string(),
+            parent_port: "a".to_string(),
+            layer: "m1".to_string(),
+            rect: MessageField::some(rect_msg(0, 0, 400, 400)),
+            region: MessageField::some(full_region.to_proto()),
+            pin_index: 0,
+            ..Default::default()
+        }],
+        site_backings: vec![SiteBacking {
+            port: "a".to_string(),
+            pin_indices: vec![0],
+            pin_shape_ordinals: vec![0],
+            shape_indices: vec![0],
+            contribution_ids: vec!["c:0".to_string()],
+            region: MessageField::some(full_region.to_proto()),
+            layer: "m1".to_string(),
+            ..Default::default()
+        }],
+        flattened_subcells: vec![FlattenedSubcell {
+            instance: "outer".to_string(),
+            subcell_name: "outer".to_string(),
+            shape_offset: 1,
+            shape_count: 2,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let outer_local_bytes = outer_local.encode_to_vec();
+    let top_local_bytes = top_local.encode_to_vec();
+    let level1_dir = dir.path_of("level_1_bindings");
+    let level2_dir = dir.path_of("level_2_bindings");
+    dir.write(
+        "level_1_bindings/outer/drawing_bindings.binpb",
+        &outer_local_bytes,
+    );
+    dir.write(
+        "level_2_bindings/pair(side=left)/drawing_bindings.binpb",
+        &make_inner(12).encode_to_vec(),
+    );
+    let top_local_path = dir.write("top_local.binpb", &top_local_bytes);
+
+    let merged1_path = dir.path_of("merged1.binpb");
+    run(&[
+        s("merge-bindings"),
+        format!("--cells={top_cells}"),
+        format!("--local-bindings={top_local_path}"),
+        format!("--subcell-bindings-dir={level1_dir}"),
+        format!("--subcell-bindings-dir={level2_dir}"),
+        format!("--output={merged1_path}"),
+    ])
+    .expect("first merge-bindings");
+
+    let merged1: DrawingBindings =
+        build_decode::decode(&std::fs::read(&merged1_path).unwrap()).unwrap();
+    assert!(merged1.flattened_subcells.is_empty());
+    assert_eq!(merged1.source_handles.len(), 1);
+    assert_eq!(merged1.source_handles[0].scope, "outer/pair(side=left)");
+    assert_eq!(
+        merged1.source_handles[0].location.as_option().unwrap().line,
+        12
+    );
+    // Exact named L-shaped site survived across 2 private subcell boundaries.
+    assert_eq!(merged1.site_backings.len(), 1);
+    assert_eq!(merged1.site_backings[0].site_key, "L_site");
+    let sb_reg =
+        Region::from_proto_strict(merged1.site_backings[0].region.as_option().unwrap()).unwrap();
+    assert_eq!(sb_reg, l_region);
+    assert_eq!(merged1.site_backings[0].pin_shape_ordinals, vec![0]);
+    assert_eq!(merged1.site_backings[0].representative_points.len(), 1);
+    assert_eq!(
+        (
+            merged1.site_backings[0].representative_points[0].x_nm,
+            merged1.site_backings[0].representative_points[0].y_nm
+        ),
+        (50, 200)
+    );
+
+    let cand1 = dir.path_of("cand1.binpb");
+    let rep1 = dir.path_of("rep1.binpb");
+    run(&[
+        s("emit"),
+        s("--checked"),
+        format!("--cells={top_cells}"),
+        format!("--circuit={top_circuit}"),
+        format!("--bindings={top_bindings}"),
+        format!("--drawing-bindings={merged1_path}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/top:top"),
+        s("--pdk=gf180mcuD"),
+        format!("--candidate={cand1}"),
+        format!("--report={rep1}"),
+    ])
+    .unwrap();
+
+    // Shift SourceHandle.location in the deepest subcell ONLY; intermediate
+    // outer_local and top_local remain completely untouched.
+    dir.write(
+        "level_2_bindings/pair(side=left)/drawing_bindings.binpb",
+        &make_inner(27).encode_to_vec(),
+    );
+    let merged2_path = dir.path_of("merged2.binpb");
+    run(&[
+        s("merge-bindings"),
+        format!("--cells={top_cells}"),
+        format!("--local-bindings={top_local_path}"),
+        format!("--subcell-bindings-dir={level1_dir}"),
+        format!("--subcell-bindings-dir={level2_dir}"),
+        format!("--output={merged2_path}"),
+    ])
+    .expect("second merge-bindings");
+
+    let merged2: DrawingBindings =
+        build_decode::decode(&std::fs::read(&merged2_path).unwrap()).unwrap();
+    assert_eq!(
+        merged2.source_handles[0].location.as_option().unwrap().line,
+        27
+    );
+    assert_eq!(
+        std::fs::read(dir.path_of("level_1_bindings/outer/drawing_bindings.binpb")).unwrap(),
+        outer_local_bytes,
+        "intermediate subcell local_drawing_bindings must stay untouched"
+    );
+    assert_eq!(
+        std::fs::read(&top_local_path).unwrap(),
+        top_local_bytes,
+        "top local_drawing_bindings must stay untouched"
+    );
+
+    let cand2 = dir.path_of("cand2.binpb");
+    let rep2 = dir.path_of("rep2.binpb");
+    run(&[
+        s("emit"),
+        s("--checked"),
+        format!("--cells={top_cells}"),
+        format!("--circuit={top_circuit}"),
+        format!("--bindings={top_bindings}"),
+        format!("--drawing-bindings={merged2_path}"),
+        format!("--pdk-descriptor={pdk_desc}"),
+        s("--target-label=@@//blocks/top:top"),
+        s("--pdk=gf180mcuD"),
+        format!("--candidate={cand2}"),
+        format!("--report={rep2}"),
+    ])
+    .unwrap();
+
+    assert_eq!(
+        std::fs::read(&cand1).unwrap(),
+        std::fs::read(&cand2).unwrap(),
+        "PhysicalInterface bytes must remain byte-identical when deepest subcell SourceHandle shifts"
     );
 }

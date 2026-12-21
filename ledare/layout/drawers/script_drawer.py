@@ -95,6 +95,7 @@ def drawn_by_program(
     child_words = diagram_drawer.children_given(children, work)
     for level in range(len(written), 0, -1):
         cells = work / f"level_{level}_cells"
+        bindings_dir = work / f"level_{level}_bindings"
         below = work / f"level_{level + 1}_cells"
         for at in written[level - 1]:
             parts = [
@@ -119,6 +120,8 @@ def drawn_by_program(
             )
             drawn_cells = cells / part.name / "cells.binpb"
             drawn_cells.parent.mkdir(parents=True)
+            drawn_bindings = bindings_dir / part.name / "drawing_bindings.binpb"
+            drawn_bindings.parent.mkdir(parents=True)
             diagram_drawer.run_drawing(
                 program,
                 [
@@ -132,6 +135,7 @@ def drawn_by_program(
                     f"--expanded={outputs.expanded}",
                     f"--cells={drawn_cells}",
                     f"--drawing={out / 'drawing.binpb'}",
+                    f"--drawing-bindings={drawn_bindings}",
                     *callees,
                 ],
                 deadline,

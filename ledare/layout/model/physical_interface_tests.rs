@@ -1733,3 +1733,1158 @@ fn validate_structure_rejects_cross_port_same_layer_overlapping_sites() {
         "unexpected error: {err}"
     );
 }
+
+#[test]
+fn validate_drawing_bindings_accepts_consistent_bindings_and_rejects_mismatches() {
+    use cell_rust_proto::ledare::{Cell, Geometry, Library, Pin, Placement, Shape};
+    use physical_interface_rust_proto::ledare::{
+        FinishingProvenance, ForwardedCopy, LayerOwnership, PlacedInstanceBinding, RunContribution,
+        SiteBacking, SitePoint, SourceHandle, SourceLocation, TerminalPiece,
+    };
+
+    let child_cell = Cell {
+        name: "leaf_child".to_string(),
+        body: Some(cell::Body::Geometry(Box::new(Geometry {
+            shapes: vec![Shape {
+                layer: "m1".to_string(),
+                net: "a".to_string(),
+                rect: MessageField::some(proto_rect(Rect::new(0, 0, 200, 200))),
+                ..Default::default()
+            }],
+            pins: vec![Pin {
+                layer: "m1".to_string(),
+                net: "a".to_string(),
+                rect: MessageField::some(proto_rect(Rect::new(0, 0, 200, 200))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let top_cell = Cell {
+        name: "top_block".to_string(),
+        body: Some(cell::Body::Geometry(Box::new(Geometry {
+            shapes: vec![
+                // 0: wire
+                Shape {
+                    layer: "m1".to_string(),
+                    net: "a".to_string(),
+                    rect: MessageField::some(proto_rect(Rect::new(0, 0, 400, 200))),
+                    scope: String::new(),
+                    ..Default::default()
+                },
+                // 1: overlapping contribution at identical coordinates
+                Shape {
+                    layer: "m1".to_string(),
+                    net: "a".to_string(),
+                    rect: MessageField::some(proto_rect(Rect::new(0, 0, 400, 200))),
+                    scope: String::new(),
+                    ..Default::default()
+                },
+                // 2: via cut
+                Shape {
+                    layer: "via1".to_string(),
+                    net: "a".to_string(),
+                    rect: MessageField::some(proto_rect(Rect::new(50, 50, 150, 150))),
+                    scope: String::new(),
+                    ..Default::default()
+                },
+                // 3: device terminal
+                Shape {
+                    layer: "diff".to_string(),
+                    net: "a".to_string(),
+                    rect: MessageField::some(proto_rect(Rect::new(0, 300, 200, 500))),
+                    scope: "sub".to_string(),
+                    ..Default::default()
+                },
+                // 4: finishing relaxed strip
+                Shape {
+                    layer: "m1".to_string(),
+                    net: "a".to_string(),
+                    rect: MessageField::some(proto_rect(Rect::new(0, 200, 400, 260))),
+                    relaxed_strip: true,
+                    scope: String::new(),
+                    ..Default::default()
+                },
+                // 5: forwarded copy shape
+                Shape {
+                    layer: "m1".to_string(),
+                    net: "a".to_string(),
+                    rect: MessageField::some(proto_rect(Rect::new(1000, 0, 1200, 200))),
+                    scope: "X1".to_string(),
+                    ..Default::default()
+                },
+            ],
+            pins: vec![
+                Pin {
+                    layer: "m1".to_string(),
+                    net: "a".to_string(),
+                    rect: MessageField::some(proto_rect(Rect::new(0, 0, 400, 200))),
+                    scope: String::new(),
+                    ..Default::default()
+                },
+                Pin {
+                    layer: "m1".to_string(),
+                    net: "a".to_string(),
+                    rect: MessageField::some(proto_rect(Rect::new(1000, 0, 1200, 200))),
+                    scope: "X1".to_string(),
+                    ..Default::default()
+                },
+            ],
+            placements: vec![Placement {
+                name: "X1".to_string(),
+                cell: "leaf_child".to_string(),
+                x: 1000,
+                y: 0,
+                rotation: 90,
+                mirror: true,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let lib = Library {
+        top: "top_block".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![child_cell, top_cell],
+        ..Default::default()
+    };
+    let tree = Tree::read(lib.encode_to_vec()).unwrap();
+
+    let valid = DrawingBindings {
+        format_version: FORMAT_VERSION,
+        identity: MessageField::some(InterfaceIdentity {
+            top_cell: "top_block".to_string(),
+            pdk: "gf180mcuD".to_string(),
+            ..Default::default()
+        }),
+        source_handles: vec![SourceHandle {
+            handle: "wire_a".to_string(),
+            kind: "wire".to_string(),
+            scope: String::new(),
+            location: MessageField::some(SourceLocation {
+                file: "top.stk".to_string(),
+                line: 3,
+                column: 1,
+                end_line: 3,
+                end_column: 12,
+                ..Default::default()
+            }),
+            along_handle: "t0".to_string(),
+            orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+            ..Default::default()
+        }],
+        run_contributions: vec![
+            RunContribution {
+                contribution_id: "c0".to_string(),
+                run_id: "r0".to_string(),
+                scope: String::new(),
+                layer: "m1".to_string(),
+                net: "a".to_string(),
+                rect: MessageField::some(proto_rect(Rect::new(0, 0, 400, 200))),
+                shape_index: 0,
+                kind: EnumValue::from(ContributionKind::CONTRIBUTION_WIRE),
+                ..Default::default()
+            },
+            RunContribution {
+                contribution_id: "c1".to_string(),
+                run_id: "r0".to_string(),
+                scope: String::new(),
+                layer: "m1".to_string(),
+                net: "a".to_string(),
+                rect: MessageField::some(proto_rect(Rect::new(0, 0, 400, 200))),
+                shape_index: 1,
+                kind: EnumValue::from(ContributionKind::CONTRIBUTION_VIA_PAD),
+                ..Default::default()
+            },
+            RunContribution {
+                contribution_id: "c2".to_string(),
+                run_id: String::new(),
+                scope: String::new(),
+                layer: "via1".to_string(),
+                net: "a".to_string(),
+                rect: MessageField::some(proto_rect(Rect::new(50, 50, 150, 150))),
+                shape_index: 2,
+                kind: EnumValue::from(ContributionKind::CONTRIBUTION_VIA_CUT),
+                ..Default::default()
+            },
+            RunContribution {
+                contribution_id: "c3".to_string(),
+                run_id: String::new(),
+                scope: "sub".to_string(),
+                layer: "diff".to_string(),
+                net: "a".to_string(),
+                rect: MessageField::some(proto_rect(Rect::new(0, 300, 200, 500))),
+                shape_index: 3,
+                kind: EnumValue::from(ContributionKind::CONTRIBUTION_TERMINAL),
+                ..Default::default()
+            },
+            RunContribution {
+                contribution_id: "c4".to_string(),
+                run_id: String::new(),
+                scope: String::new(),
+                layer: "m1".to_string(),
+                net: "a".to_string(),
+                rect: MessageField::some(proto_rect(Rect::new(0, 200, 400, 260))),
+                shape_index: 4,
+                kind: EnumValue::from(ContributionKind::CONTRIBUTION_RELAXED_STRIP),
+                ..Default::default()
+            },
+            RunContribution {
+                contribution_id: "c5".to_string(),
+                run_id: String::new(),
+                scope: "X1".to_string(),
+                layer: "m1".to_string(),
+                net: "a".to_string(),
+                rect: MessageField::some(proto_rect(Rect::new(1000, 0, 1200, 200))),
+                shape_index: 5,
+                kind: EnumValue::from(ContributionKind::CONTRIBUTION_FORWARDED_COPY),
+                ..Default::default()
+            },
+        ],
+        instances: vec![PlacedInstanceBinding {
+            instance: "X1".to_string(),
+            scope: String::new(),
+            child_field: "leaf".to_string(),
+            child_target_label: "@@//pkg:leaf".to_string(),
+            child_top_cell: "leaf_child".to_string(),
+            child_interface_digest: String::new(),
+            x: 1000,
+            y: 0,
+            rotation: 90,
+            mirror: true,
+            ..Default::default()
+        }],
+        terminal_pieces: vec![TerminalPiece {
+            piece_id: "sub/t0".to_string(),
+            scope: "sub".to_string(),
+            owner: "nmos".to_string(),
+            terminal: "diff".to_string(),
+            layer: "diff".to_string(),
+            net: "a".to_string(),
+            rect: MessageField::some(proto_rect(Rect::new(0, 300, 200, 500))),
+            shape_index: 3,
+            endpoints: vec!["M1.d".to_string()],
+            ..Default::default()
+        }],
+        layer_ownership: vec![
+            LayerOwnership {
+                layer: "m1".to_string(),
+                net: "a".to_string(),
+                owner_id: "v0".to_string(),
+                via_name: "v0".to_string(),
+                scope: String::new(),
+                rect: MessageField::some(proto_rect(Rect::new(0, 0, 400, 200))),
+                shape_index: 1,
+                is_via_cut: false,
+                is_via_pad: true,
+                ..Default::default()
+            },
+            LayerOwnership {
+                layer: "via1".to_string(),
+                net: "a".to_string(),
+                owner_id: "v0".to_string(),
+                via_name: "v0".to_string(),
+                scope: String::new(),
+                rect: MessageField::some(proto_rect(Rect::new(50, 50, 150, 150))),
+                shape_index: 2,
+                is_via_cut: true,
+                is_via_pad: false,
+                ..Default::default()
+            },
+        ],
+        forwarded_copies: vec![ForwardedCopy {
+            scope: "X1".to_string(),
+            instance: "X1".to_string(),
+            child_port: "a".to_string(),
+            child_site_key: String::new(),
+            parent_port: "a".to_string(),
+            parent_site_key: String::new(),
+            layer: "m1".to_string(),
+            rect: MessageField::some(proto_rect(Rect::new(1000, 0, 1200, 200))),
+            pin_index: 1,
+            ..Default::default()
+        }],
+        finishing_provenance: vec![FinishingProvenance {
+            kind: EnumValue::from(FinishingKind::FINISHING_RELAXED_STRIP),
+            scope: String::new(),
+            layer: "m1".to_string(),
+            net: "a".to_string(),
+            rect: MessageField::some(proto_rect(Rect::new(0, 200, 400, 260))),
+            shape_index: 4,
+            owner_id: "t_a".to_string(),
+            reason: "relaxed_line_width".to_string(),
+            origin_shape_index: Some(0),
+            origin_contribution_id: "c0".to_string(),
+            ..Default::default()
+        }],
+        site_backings: vec![SiteBacking {
+            port: "a".to_string(),
+            site_key: String::new(),
+            pin_indices: vec![0, 1],
+            pin_shape_ordinals: vec![0, 1],
+            shape_indices: vec![0, 1, 5],
+            contribution_ids: vec!["c0".to_string(), "c1".to_string(), "c5".to_string()],
+            representative_points: vec![SitePoint {
+                layer: "m1".to_string(),
+                x_nm: 200,
+                y_nm: 100,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    validate_drawing_bindings(&valid, &tree).expect("valid DrawingBindings must pass");
+
+    // Negative cases:
+    // 1. Out-of-bounds shape_index
+    let mut bad = valid.clone();
+    bad.run_contributions[0].shape_index = 99;
+    let err = validate_drawing_bindings(&bad, &tree).unwrap_err();
+    assert!(err.to_string().contains("out of bounds"), "{err}");
+
+    // 2. Rect mismatch on shape_index
+    let mut bad = valid.clone();
+    bad.run_contributions[0].rect = MessageField::some(proto_rect(Rect::new(0, 0, 401, 200)));
+    let err = validate_drawing_bindings(&bad, &tree).unwrap_err();
+    assert!(err.to_string().contains("rect"), "{err}");
+
+    // 3. Layer mismatch on shape_index
+    let mut bad = valid.clone();
+    bad.terminal_pieces[0].layer = "m1".to_string();
+    let err = validate_drawing_bindings(&bad, &tree).unwrap_err();
+    assert!(err.to_string().contains("layer"), "{err}");
+
+    // 4. Net mismatch on shape_index
+    let mut bad = valid.clone();
+    bad.finishing_provenance[0].net = "b".to_string();
+    let err = validate_drawing_bindings(&bad, &tree).unwrap_err();
+    assert!(err.to_string().contains("net"), "{err}");
+
+    // 5. Scope mismatch on shape_index
+    let mut bad = valid.clone();
+    bad.terminal_pieces[0].scope = "wrong_scope".to_string();
+    let err = validate_drawing_bindings(&bad, &tree).unwrap_err();
+    assert!(err.to_string().contains("scope"), "{err}");
+
+    // 6. Both is_via_cut and is_via_pad set
+    let mut bad = valid.clone();
+    bad.layer_ownership[0].is_via_cut = true;
+    let err = validate_drawing_bindings(&bad, &tree).unwrap_err();
+    assert!(err.to_string().contains("is_via_cut"), "{err}");
+
+    // 7. Out-of-bounds pin_index in forwarded_copies
+    let mut bad = valid.clone();
+    bad.forwarded_copies[0].pin_index = 5;
+    let err = validate_drawing_bindings(&bad, &tree).unwrap_err();
+    assert!(err.to_string().contains("pin_index"), "{err}");
+
+    // 8. Unknown contribution_id in site_backings
+    let mut bad = valid.clone();
+    bad.site_backings[0]
+        .contribution_ids
+        .push("missing".to_string());
+    let err = validate_drawing_bindings(&bad, &tree).unwrap_err();
+    assert!(err.to_string().contains("unknown contribution_id"), "{err}");
+
+    // 9. Duplicate contribution_id
+    let mut bad = valid.clone();
+    bad.run_contributions[1].contribution_id = "c0".to_string();
+    let err = validate_drawing_bindings(&bad, &tree).unwrap_err();
+    assert!(
+        err.to_string().contains("duplicate contribution_id"),
+        "{err}"
+    );
+
+    // 10. Placement mismatch on PlacedInstanceBinding
+    let mut bad = valid.clone();
+    bad.instances[0].rotation = 180;
+    let err = validate_drawing_bindings(&bad, &tree).unwrap_err();
+    assert!(err.to_string().contains("placement"), "{err}");
+
+    // 11. Missing PlacedInstanceBinding
+    let mut bad = valid.clone();
+    bad.instances.clear();
+    let err = validate_drawing_bindings(&bad, &tree).unwrap_err();
+    assert!(
+        err.to_string().contains("missing PlacedInstanceBinding"),
+        "{err}"
+    );
+
+    // 12. Format version mismatch
+    let mut bad = valid.clone();
+    bad.format_version = 99;
+    let err = validate_drawing_bindings(&bad, &tree).unwrap_err();
+    assert!(
+        matches!(err, InterfaceError::UnsupportedFormatVersion { .. }),
+        "{err}"
+    );
+
+    // 13. Multiple distinct child_site_keys partitioning one forwarded pin rect
+    // (each contained within pin.rect) pass validation.
+    let mut multi_site = valid.clone();
+    multi_site.forwarded_copies = vec![
+        ForwardedCopy {
+            scope: "X1".to_string(),
+            instance: "X1".to_string(),
+            child_port: "a".to_string(),
+            child_site_key: "north".to_string(),
+            parent_port: "a".to_string(),
+            parent_site_key: String::new(),
+            layer: "m1".to_string(),
+            rect: MessageField::some(proto_rect(Rect::new(1000, 100, 1200, 200))),
+            pin_index: 1,
+            ..Default::default()
+        },
+        ForwardedCopy {
+            scope: "X1".to_string(),
+            instance: "X1".to_string(),
+            child_port: "a".to_string(),
+            child_site_key: "south".to_string(),
+            parent_port: "a".to_string(),
+            parent_site_key: String::new(),
+            layer: "m1".to_string(),
+            rect: MessageField::some(proto_rect(Rect::new(1000, 0, 1200, 100))),
+            pin_index: 1,
+            ..Default::default()
+        },
+    ];
+    validate_drawing_bindings(&multi_site, &tree)
+        .expect("contained multi-site forwarded copies must pass");
+
+    // 14. ForwardedCopy rect extending outside the referenced pin rect is rejected.
+    let mut bad = multi_site.clone();
+    bad.forwarded_copies[0].rect = MessageField::some(proto_rect(Rect::new(1000, 100, 1201, 200)));
+    let err = validate_drawing_bindings(&bad, &tree).unwrap_err();
+    assert!(err.to_string().contains("not contained"), "{err}");
+
+    // 15. Duplicate (pin_index, instance, child_port, child_site_key) is rejected.
+    let mut bad = multi_site.clone();
+    bad.forwarded_copies[1].child_site_key = "north".to_string();
+    let err = validate_drawing_bindings(&bad, &tree).unwrap_err();
+    assert!(
+        err.to_string().contains("duplicate forwarded copy"),
+        "{err}"
+    );
+
+    // 16. Duplicate (port, site_key) in site_backings is rejected.
+    let mut bad = valid.clone();
+    bad.site_backings.push(valid.site_backings[0].clone());
+    let err = validate_drawing_bindings(&bad, &tree).unwrap_err();
+    assert!(err.to_string().contains("duplicate site_backing"), "{err}");
+
+    // 17. Mixing empty site_key with multiple site_backings on one port is rejected.
+    let mut bad = valid.clone();
+    let mut second = valid.site_backings[0].clone();
+    second.site_key = "pin_1".to_string();
+    bad.site_backings.push(second);
+    let err = validate_drawing_bindings(&bad, &tree).unwrap_err();
+    assert!(err.to_string().contains("empty site_key"), "{err}");
+
+    // 18. Non-empty flattened_subcells is rejected (must be merged before validation).
+    let mut bad = valid.clone();
+    bad.flattened_subcells
+        .push(physical_interface_rust_proto::ledare::FlattenedSubcell {
+            instance: "sub".to_string(),
+            subcell_name: "sub".to_string(),
+            ..Default::default()
+        });
+    let err = validate_drawing_bindings(&bad, &tree).unwrap_err();
+    assert!(err.to_string().contains("flattened_subcells"), "{err}");
+
+    // 19. ForwardedCopy with valid exact nonrectangular L-shaped region passes;
+    // mismatched bounds or non-canonical region fails.
+    let l_fwd_region =
+        Region::from_rects([Rect::new(1000, 0, 1080, 200), Rect::new(1080, 0, 1200, 80)]).unwrap();
+    let mut with_l = valid.clone();
+    with_l.forwarded_copies[0].region = MessageField::some(l_fwd_region.to_proto());
+    validate_drawing_bindings(&with_l, &tree)
+        .expect("exact L-shaped ForwardedCopy.region within pin rect must pass");
+
+    let mut bad_bounds = with_l.clone();
+    bad_bounds.forwarded_copies[0].rect =
+        MessageField::some(proto_rect(Rect::new(1000, 0, 1190, 200)));
+    let err = validate_drawing_bindings(&bad_bounds, &tree).unwrap_err();
+    assert!(err.to_string().contains("region bounds"), "{err}");
+
+    let mut bad_noncanon = with_l.clone();
+    bad_noncanon.forwarded_copies[0].region = MessageField::some(CanonicalRegion {
+        slabs: vec![
+            RegionSlab {
+                x0: 1000,
+                x1: 1100,
+                y_intervals: vec![YIntervalPb {
+                    y0: 0,
+                    y1: 200,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            RegionSlab {
+                x0: 1100,
+                x1: 1200,
+                y_intervals: vec![YIntervalPb {
+                    y0: 0,
+                    y1: 200,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    });
+    let err = validate_drawing_bindings(&bad_noncanon, &tree).unwrap_err();
+    assert!(err.to_string().contains("invalid region"), "{err}");
+
+    // 20. SiteBacking.region rejects representative points in an empty notch
+    // outside the exact region even when inside the bounding box.
+    let l_backing_region =
+        Region::from_rects([Rect::new(0, 0, 100, 200), Rect::new(100, 0, 400, 60)]).unwrap();
+    let mut with_backing_l = valid.clone();
+    with_backing_l.site_backings[0].layer = "m1".to_string();
+    with_backing_l.site_backings[0].region = MessageField::some(l_backing_region.to_proto());
+    with_backing_l.site_backings[0].representative_points = vec![SitePoint {
+        layer: "m1".to_string(),
+        x_nm: 50,
+        y_nm: 100,
+        ..Default::default()
+    }];
+    validate_drawing_bindings(&with_backing_l, &tree)
+        .expect("interior point inside L-shaped SiteBacking.region must pass");
+
+    // Point (250, 150) lies inside bounding box (0,0)-(400,200) but in the empty notch.
+    let mut bad_notch_pt = with_backing_l.clone();
+    bad_notch_pt.site_backings[0].representative_points[0].x_nm = 250;
+    bad_notch_pt.site_backings[0].representative_points[0].y_nm = 150;
+    let err = validate_drawing_bindings(&bad_notch_pt, &tree).unwrap_err();
+    assert!(
+        err.to_string().contains("outside site backing region"),
+        "{err}"
+    );
+
+    // Layer mismatch between representative point and SiteBacking.layer is rejected.
+    let mut bad_pt_layer = with_backing_l.clone();
+    bad_pt_layer.site_backings[0].representative_points[0].layer = "m2".to_string();
+    let err = validate_drawing_bindings(&bad_pt_layer, &tree).unwrap_err();
+    assert!(err.to_string().contains("site backing layer"), "{err}");
+
+    // Mismatched pin_shape_ordinals (length or per-port ordinal) is rejected.
+    let mut bad_ord_len = valid.clone();
+    bad_ord_len.site_backings[0].pin_shape_ordinals = vec![0];
+    let err = validate_drawing_bindings(&bad_ord_len, &tree).unwrap_err();
+    assert!(err.to_string().contains("pin_shape_ordinals"), "{err}");
+
+    let mut bad_ord_val = valid.clone();
+    bad_ord_val.site_backings[0].pin_shape_ordinals = vec![1, 0];
+    let err = validate_drawing_bindings(&bad_ord_val, &tree).unwrap_err();
+    assert!(
+        err.to_string().contains("expected per-port ordinal"),
+        "{err}"
+    );
+
+    // 21. Unresolved subcell child_pin_index on a ForwardedCopy is rejected.
+    let mut bad_child_pin = valid.clone();
+    bad_child_pin.forwarded_copies[0].child_pin_index = Some(0);
+    let err = validate_drawing_bindings(&bad_child_pin, &tree).unwrap_err();
+    assert!(err.to_string().contains("child_pin_index"), "{err}");
+
+    // 22. FinishingProvenance origin_shape_index and origin_contribution_id
+    // validation: self-reference, out-of-bounds, unknown contribution, and
+    // shape mismatch are all rejected.
+    let mut bad_self_orig = valid.clone();
+    bad_self_orig.finishing_provenance[0].origin_shape_index = Some(4);
+    let err = validate_drawing_bindings(&bad_self_orig, &tree).unwrap_err();
+    assert!(
+        err.to_string().contains("cannot equal shape_index"),
+        "{err}"
+    );
+
+    let mut bad_oob_orig = valid.clone();
+    bad_oob_orig.finishing_provenance[0].origin_shape_index = Some(99);
+    let err = validate_drawing_bindings(&bad_oob_orig, &tree).unwrap_err();
+    assert!(err.to_string().contains("out of bounds"), "{err}");
+
+    let mut bad_orig_cid = valid.clone();
+    bad_orig_cid.finishing_provenance[0].origin_contribution_id = "missing_cid".to_string();
+    let err = validate_drawing_bindings(&bad_orig_cid, &tree).unwrap_err();
+    assert!(
+        err.to_string().contains("unknown origin_contribution_id"),
+        "{err}"
+    );
+
+    let mut bad_orig_mismatch = valid.clone();
+    bad_orig_mismatch.finishing_provenance[0].origin_contribution_id = "c1".to_string();
+    let err = validate_drawing_bindings(&bad_orig_mismatch, &tree).unwrap_err();
+    assert!(err.to_string().contains("targets shape_index"), "{err}");
+}
+
+#[test]
+fn region_intersect_overlap_and_interior_point_on_l_and_u_shapes() {
+    // L-shape matching drawn's vss column cutout:
+    // (3915, 40)-(4000, 3645) U (4000, 40)-(4195, 500)
+    // Bounding box midpoint (4055, 1842) sits in the empty notch (4000, 500)-(4195, 3645).
+    let l_shape =
+        Region::from_rects([rect(3915, 40, 4000, 3645), rect(4000, 40, 4195, 500)]).unwrap();
+    assert_eq!(l_shape.slabs().len(), 2);
+    assert!(!l_shape.contains_point(4055, 1842));
+
+    let (lx, ly) = l_shape.interior_point().expect("L interior point");
+    assert!(
+        l_shape.contains_point(lx, ly),
+        "L interior_point ({lx}, {ly}) must lie inside L"
+    );
+    assert_ne!((lx, ly), (4055, 1842));
+    assert_eq!((lx, ly), (3957, 1842));
+
+    // Empty notch rectangle does NOT overlap L's open interior, while intersecting
+    // either leg does. Touching only along an edge does NOT overlap interior.
+    assert!(!l_shape.overlaps_interior_rect(&rect(4000, 500, 4195, 3645)));
+    assert!(!l_shape.overlaps_interior_rect(&rect(4000, 500, 4100, 1000)));
+    assert!(!l_shape.overlaps_interior_rect(&rect(4195, 40, 4300, 500)));
+    assert!(l_shape.overlaps_interior_rect(&rect(3950, 1000, 4150, 2000)));
+    assert!(l_shape.overlaps_interior_rect(&rect(4050, 100, 4150, 400)));
+
+    // intersect_rect preserves exact 2-slab L-shape and passes strict canonical check.
+    let full_clip = l_shape.intersect_rect(&rect(3915, 40, 4195, 3645));
+    assert_eq!(full_clip, l_shape);
+    assert_eq!(
+        Region::from_proto_strict(&full_clip.to_proto()).unwrap(),
+        l_shape
+    );
+    assert!(
+        l_shape
+            .intersect_rect(&rect(4000, 500, 4195, 3645))
+            .is_empty()
+    );
+
+    let partial_clip = l_shape.intersect_rect(&rect(3950, 200, 4100, 1000));
+    let expected_partial =
+        Region::from_rects([rect(3950, 200, 4000, 1000), rect(4000, 200, 4100, 500)]).unwrap();
+    assert_eq!(partial_clip, expected_partial);
+    assert_eq!(
+        Region::from_proto_strict(&partial_clip.to_proto()).unwrap(),
+        expected_partial
+    );
+
+    // U-shape: left leg [0, 100]x[0, 500], bottom [100, 300]x[0, 100], right leg [300, 400]x[0, 500].
+    // Bounding box midpoint (200, 250) lies strictly in the empty central notch!
+    let u_shape = Region::from_rects([
+        rect(0, 0, 100, 500),
+        rect(100, 0, 300, 100),
+        rect(300, 0, 400, 500),
+    ])
+    .unwrap();
+    assert_eq!(u_shape.slabs().len(), 3);
+    assert!(!u_shape.contains_point(200, 250));
+    assert!(!u_shape.overlaps_interior_rect(&rect(100, 100, 300, 500)));
+    assert!(u_shape.overlaps_interior_rect(&rect(150, 50, 250, 200)));
+
+    let (ux, uy) = u_shape.interior_point().expect("U interior point");
+    assert!(
+        u_shape.contains_point(ux, uy),
+        "U interior_point ({ux}, {uy}) must lie inside U"
+    );
+    assert_ne!((ux, uy), (200, 250));
+    // Equal-area left and right legs break ties deterministically to the left leg.
+    assert_eq!((ux, uy), (50, 250));
+
+    // Region::intersect between two nonrectangular regions yields exact canonical slabs
+    // and transforms cleanly under all 8 orthogonal orientations.
+    let bar_cut = Region::from_rects([rect(50, 0, 350, 300), rect(0, 400, 400, 500)]).unwrap();
+    let u_inter = u_shape.intersect(&bar_cut);
+    let expected_u_inter = Region::from_rects([
+        rect(50, 0, 100, 300),
+        rect(100, 0, 300, 100),
+        rect(300, 0, 350, 300),
+        rect(0, 400, 100, 500),
+        rect(300, 400, 400, 500),
+    ])
+    .unwrap();
+    assert_eq!(u_inter, expected_u_inter);
+    assert_eq!(
+        Region::from_proto_strict(&u_inter.to_proto()).unwrap(),
+        expected_u_inter
+    );
+
+    for tf in all_eight_orientations(1000, -500) {
+        let moved_l = l_shape.transform(&tf).unwrap();
+        let (mx, my) = moved_l.interior_point().unwrap();
+        assert!(moved_l.contains_point(mx, my));
+        let (tx, ty) = tf.point(lx, ly);
+        assert!(moved_l.contains_point(tx, ty));
+    }
+
+    // Single rectangle preserves exact integer midpoint (x0 + (x1 - x0) / 2, y0 + (y1 - y0) / 2).
+    let odd_rect = Region::from_rects([rect(-2540, -160, -2260, 1335)]).unwrap();
+    assert_eq!(odd_rect.interior_point(), Some((-2400, 587)));
+    assert_eq!(Region::empty().interior_point(), None);
+}
+
+#[test]
+fn site_representative_point_for_pin_and_authored_parent_forwarded_site_keys() {
+    use crate::drawing_bindings::{
+        bind_authored_sites_to_drawing_bindings, site_representative_point_for_pin,
+    };
+    use buffa::Message;
+    use cell_rust_proto::ledare::{Cell, Geometry, Library, Pin, Shape, cell};
+    use cell_tree::Tree;
+    use physical_interface_rust_proto::ledare::{
+        DrawingBindings, ForwardedCopy, InterfaceIdentity, InterfacePort, PhysicalInterface, Site,
+        SiteBacking, SiteOrigin, SitePoint,
+    };
+
+    // 1. Wide L-shape with slab boundary at 4100 nm covers the full pin's
+    // midpoint (4055, 1842), so `site_representative_point_for_pin` preserves
+    // (4055, 1842) rather than shifting to the largest slab's midpoint (4007, 1842).
+    let full_pin = rect(3915, 40, 4195, 3645);
+    let wide_l =
+        Region::from_rects([rect(3915, 40, 4100, 3645), rect(4100, 40, 4195, 500)]).unwrap();
+    let wide_pt = site_representative_point_for_pin("m3", &wide_l, &full_pin).expect("wide L pt");
+    assert_eq!((wide_pt.x_nm, wide_pt.y_nm), (4055, 1842));
+
+    // Narrow L-shape with slab boundary at 4000 nm leaves (4055, 1842) in the
+    // empty notch, so `site_representative_point_for_pin` falls back to interior (3957, 1842).
+    let narrow_l =
+        Region::from_rects([rect(3915, 40, 4000, 3645), rect(4000, 40, 4195, 500)]).unwrap();
+    let narrow_pt =
+        site_representative_point_for_pin("m3", &narrow_l, &full_pin).expect("narrow L pt");
+    assert_eq!((narrow_pt.x_nm, narrow_pt.y_nm), (3957, 1842));
+    assert!(narrow_l.contains_point(narrow_pt.x_nm, narrow_pt.y_nm));
+
+    // 2. Checked parent declaring `vss` sites `left` (origin X1.vss) and
+    // `right` (origin X2.vss) binds those authored `parent_site_key`s onto
+    // `forwarded_copies` as well as `site_backings`.
+    let r_left = rect(-4195, 200, -3915, 3805);
+    let r_right = rect(3915, 200, 4195, 3805);
+    let proto_r = |r: Rect| {
+        MessageField::some(cell_rust_proto::ledare::Rect {
+            x0: r.x0,
+            y0: r.y0,
+            x1: r.x1,
+            y1: r.y1,
+            ..Default::default()
+        })
+    };
+    let lib = Library {
+        top: "parent".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![Cell {
+            name: "parent".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                shapes: vec![
+                    Shape {
+                        layer: "m3".to_string(),
+                        net: "vss".to_string(),
+                        rect: proto_r(r_left),
+                        scope: "X1".to_string(),
+                        ..Default::default()
+                    },
+                    Shape {
+                        layer: "m3".to_string(),
+                        net: "vss".to_string(),
+                        rect: proto_r(r_right),
+                        scope: "X2".to_string(),
+                        ..Default::default()
+                    },
+                ],
+                pins: vec![
+                    Pin {
+                        layer: "m3".to_string(),
+                        net: "vss".to_string(),
+                        rect: proto_r(r_left),
+                        scope: "X1".to_string(),
+                        ..Default::default()
+                    },
+                    Pin {
+                        layer: "m3".to_string(),
+                        net: "vss".to_string(),
+                        rect: proto_r(r_right),
+                        scope: "X2".to_string(),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let lib_bytes = lib.encode_to_vec();
+    let tree = Tree::of(lib, lib_bytes).expect("parent tree");
+
+    let left_reg = Region::from_rects([r_left]).unwrap();
+    let right_reg = Region::from_rects([r_right]).unwrap();
+    let raw_db = DrawingBindings {
+        format_version: 1,
+        identity: MessageField::some(InterfaceIdentity {
+            top_cell: "parent".to_string(),
+            pdk: "gf180mcuD".to_string(),
+            ..Default::default()
+        }),
+        forwarded_copies: vec![
+            ForwardedCopy {
+                scope: "X1".to_string(),
+                instance: "X1".to_string(),
+                child_port: "vss".to_string(),
+                child_site_key: String::new(),
+                parent_port: "vss".to_string(),
+                parent_site_key: String::new(),
+                layer: "m3".to_string(),
+                rect: proto_r(r_left),
+                region: MessageField::some(left_reg.to_proto()),
+                pin_index: 0,
+                ..Default::default()
+            },
+            ForwardedCopy {
+                scope: "X2".to_string(),
+                instance: "X2".to_string(),
+                child_port: "vss".to_string(),
+                child_site_key: String::new(),
+                parent_port: "vss".to_string(),
+                parent_site_key: String::new(),
+                layer: "m3".to_string(),
+                rect: proto_r(r_right),
+                region: MessageField::some(right_reg.to_proto()),
+                pin_index: 1,
+                ..Default::default()
+            },
+        ],
+        site_backings: vec![
+            SiteBacking {
+                port: "vss".to_string(),
+                site_key: "pin_0".to_string(),
+                pin_indices: vec![0],
+                pin_shape_ordinals: vec![0],
+                shape_indices: vec![0],
+                layer: "m3".to_string(),
+                region: MessageField::some(left_reg.to_proto()),
+                representative_points: vec![SitePoint {
+                    layer: "m3".to_string(),
+                    x_nm: -4055,
+                    y_nm: 2002,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            SiteBacking {
+                port: "vss".to_string(),
+                site_key: "pin_1".to_string(),
+                pin_indices: vec![1],
+                pin_shape_ordinals: vec![1],
+                shape_indices: vec![1],
+                layer: "m3".to_string(),
+                region: MessageField::some(right_reg.to_proto()),
+                representative_points: vec![SitePoint {
+                    layer: "m3".to_string(),
+                    x_nm: 4055,
+                    y_nm: 2002,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    let authored = PhysicalInterface {
+        ports: vec![InterfacePort {
+            name: "vss".to_string(),
+            sites: vec![
+                Site {
+                    key: "left".to_string(),
+                    layer: "m3".to_string(),
+                    region: MessageField::some(left_reg.to_proto()),
+                    origins: vec![SiteOrigin {
+                        instance: "X1".to_string(),
+                        port: "vss".to_string(),
+                        site_key: String::new(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                Site {
+                    key: "right".to_string(),
+                    layer: "m3".to_string(),
+                    region: MessageField::some(right_reg.to_proto()),
+                    origins: vec![SiteOrigin {
+                        instance: "X2".to_string(),
+                        port: "vss".to_string(),
+                        site_key: String::new(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let bound = bind_authored_sites_to_drawing_bindings(&raw_db, &authored, &tree);
+    validate_drawing_bindings(&bound, &tree).expect("bound parent bindings must validate");
+    assert_eq!(
+        bound
+            .site_backings
+            .iter()
+            .map(|sb| sb.site_key.as_str())
+            .collect::<Vec<_>>(),
+        vec!["left", "right"]
+    );
+    assert_eq!(
+        bound
+            .forwarded_copies
+            .iter()
+            .map(|fc| (fc.instance.as_str(), fc.parent_site_key.as_str()))
+            .collect::<Vec<_>>(),
+        vec![("X1", "left"), ("X2", "right")]
+    );
+}
+
+#[test]
+fn merge_drawing_bindings_backfills_native_origins_for_leaf_and_namespaced_subcell() {
+    use crate::drawing_bindings::merge_drawing_bindings;
+    use physical_interface_rust_proto::ledare::{
+        FinishingProvenance, FlattenedSubcell, LayerOwnership, RunContribution,
+    };
+
+    // Leaf DrawingBindings whose finishing strip points to native shape 0
+    // (whose contribution c:10 and owner "r" were recorded after relax).
+    let leaf_raw = DrawingBindings {
+        format_version: FORMAT_VERSION,
+        finishing_provenance: vec![FinishingProvenance {
+            kind: EnumValue::from(FinishingKind::FINISHING_RELAXED_STRIP),
+            layer: "m1".to_string(),
+            net: "a".to_string(),
+            rect: MessageField::some(proto_rect(Rect::new(0, 200, 100, 230))),
+            shape_index: 1,
+            owner_id: "relaxed_line_width".to_string(),
+            reason: "relaxed_line_width".to_string(),
+            origin_shape_index: Some(0),
+            origin_contribution_id: String::new(),
+            ..Default::default()
+        }],
+        run_contributions: vec![
+            RunContribution {
+                contribution_id: "c:0".to_string(),
+                run_id: "relaxed_line_width".to_string(),
+                layer: "m1".to_string(),
+                net: "a".to_string(),
+                rect: MessageField::some(proto_rect(Rect::new(0, 200, 100, 230))),
+                shape_index: 1,
+                kind: EnumValue::from(ContributionKind::CONTRIBUTION_RELAXED_STRIP),
+                ..Default::default()
+            },
+            RunContribution {
+                contribution_id: "c:10".to_string(),
+                run_id: String::new(),
+                layer: "m1".to_string(),
+                net: "a".to_string(),
+                rect: MessageField::some(proto_rect(Rect::new(0, 0, 100, 200))),
+                shape_index: 0,
+                kind: EnumValue::from(ContributionKind::CONTRIBUTION_WIRE),
+                ..Default::default()
+            },
+        ],
+        layer_ownership: vec![
+            LayerOwnership {
+                layer: "m1".to_string(),
+                net: "a".to_string(),
+                rect: MessageField::some(proto_rect(Rect::new(0, 200, 100, 230))),
+                shape_index: 1,
+                owner_id: "relaxed_line_width".to_string(),
+                ..Default::default()
+            },
+            LayerOwnership {
+                layer: "m1".to_string(),
+                net: "a".to_string(),
+                rect: MessageField::some(proto_rect(Rect::new(0, 0, 100, 200))),
+                shape_index: 0,
+                owner_id: "r".to_string(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    let empty_geom = Geometry::default();
+    // 1. Leaf merge (no flattened subcells) resolves origin_contribution_id and owner_id.
+    let merged_leaf = merge_drawing_bindings(&leaf_raw, &empty_geom, &|_, _| {
+        Err("no subcells".to_string())
+    })
+    .expect("leaf merge");
+    assert_eq!(
+        merged_leaf.finishing_provenance[0].origin_contribution_id,
+        "c:10"
+    );
+    assert_eq!(merged_leaf.finishing_provenance[0].owner_id, "r");
+    assert_eq!(merged_leaf.run_contributions[0].run_id, "r");
+    assert_eq!(merged_leaf.layer_ownership[0].owner_id, "r");
+
+    // 2. Flattened subcell whose owner was already namespaced ("sub/relaxed_line_width")
+    // also resolves cleanly to the namespaced native owner ("sub/r").
+    let parent = DrawingBindings {
+        format_version: FORMAT_VERSION,
+        identity: MessageField::some(InterfaceIdentity {
+            pdk: "gf180mcuD".to_string(),
+            top_cell: "top".to_string(),
+            ..Default::default()
+        }),
+        flattened_subcells: vec![FlattenedSubcell {
+            instance: "sub".to_string(),
+            subcell_name: "sub_cell".to_string(),
+            shape_offset: 0,
+            shape_count: 2,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let merged_parent = merge_drawing_bindings(&parent, &empty_geom, &|_, _| Ok(leaf_raw.clone()))
+        .expect("parent merge");
+    assert_eq!(
+        merged_parent.finishing_provenance[0].origin_contribution_id,
+        "sub/c:10"
+    );
+    assert_eq!(merged_parent.finishing_provenance[0].owner_id, "sub/r");
+    assert_eq!(merged_parent.run_contributions[0].run_id, "sub/r");
+    assert_eq!(merged_parent.layer_ownership[0].owner_id, "sub/r");
+}
+
+#[test]
+fn merge_and_validate_segment_handles_and_terminal_endpoints() {
+    use crate::drawing_bindings::merge_drawing_bindings;
+    use physical_interface_rust_proto::ledare::{FlattenedSubcell, RunContribution, TerminalPiece};
+
+    // Subcell with a multi-segment run and both schematic & physical tap endpoints.
+    let sub_raw = DrawingBindings {
+        format_version: FORMAT_VERSION,
+        run_contributions: vec![RunContribution {
+            contribution_id: "c:0".to_string(),
+            run_id: "in_link0".to_string(),
+            layer: "m4".to_string(),
+            net: "in".to_string(),
+            rect: MessageField::some(proto_rect(Rect::new(0, 0, 1000, 200))),
+            shape_index: 0,
+            kind: EnumValue::from(ContributionKind::CONTRIBUTION_WIRE),
+            segment_handles: vec![
+                "in_link0".to_string(),
+                "in_across".to_string(),
+                "in_side.in_link0".to_string(),
+            ],
+            ..Default::default()
+        }],
+        terminal_pieces: vec![
+            TerminalPiece {
+                piece_id: "t:0".to_string(),
+                owner: "pair".to_string(),
+                terminal: "diff".to_string(),
+                layer: "diff".to_string(),
+                net: "tail".to_string(),
+                rect: MessageField::some(proto_rect(Rect::new(0, 0, 200, 200))),
+                shape_index: 1,
+                endpoints: vec!["M1.s".to_string(), "M2.s".to_string()],
+                ..Default::default()
+            },
+            TerminalPiece {
+                piece_id: "t:1".to_string(),
+                owner: "tap".to_string(),
+                terminal: "tap".to_string(),
+                layer: "tap".to_string(),
+                net: "vss".to_string(),
+                rect: MessageField::some(proto_rect(Rect::new(0, 300, 200, 500))),
+                shape_index: 2,
+                endpoints: vec!["tap:tap:vss".to_string()],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let parent = DrawingBindings {
+        format_version: FORMAT_VERSION,
+        identity: MessageField::some(InterfaceIdentity {
+            pdk: "gf180mcuD".to_string(),
+            top_cell: "top".to_string(),
+            ..Default::default()
+        }),
+        flattened_subcells: vec![FlattenedSubcell {
+            instance: "inner".to_string(),
+            subcell_name: "inner_cell".to_string(),
+            shape_offset: 0,
+            shape_count: 3,
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mk_shape = |layer: &str, net: &str, r: Rect, scope: &str| Shape {
+        layer: layer.to_string(),
+        net: net.to_string(),
+        rect: MessageField::some(proto_rect(r)),
+        scope: scope.to_string(),
+        ..Default::default()
+    };
+    let top_geom = Geometry {
+        shapes: vec![
+            mk_shape("m4", "in", Rect::new(0, 0, 1000, 200), "inner"),
+            mk_shape("diff", "tail", Rect::new(0, 0, 200, 200), "inner"),
+            mk_shape("tap", "vss", Rect::new(0, 300, 200, 500), "inner"),
+        ],
+        ..Default::default()
+    };
+    let lib = Library {
+        top: "top".to_string(),
+        pdk: "gf180mcuD".to_string(),
+        cells: vec![Cell {
+            name: "top".to_string(),
+            body: Some(cell::Body::Geometry(Box::new(top_geom.clone()))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let tree = Tree::read(lib.encode_to_vec()).expect("tree");
+
+    let merged = merge_drawing_bindings(&parent, &top_geom, &|_, _| Ok(sub_raw.clone()))
+        .expect("merge subcell");
+    validate_drawing_bindings(&merged, &tree).expect("merged bindings validate");
+    assert_eq!(
+        merged.run_contributions[0].segment_handles,
+        vec![
+            "inner/in_link0",
+            "inner/in_across",
+            "inner/in_side.in_link0"
+        ]
+    );
+    // Schematic endpoints keep module namespace; physical tap endpoint is namespaced.
+    assert_eq!(merged.terminal_pieces[0].endpoints, vec!["M1.s", "M2.s"]);
+    assert_eq!(
+        merged.terminal_pieces[1].endpoints,
+        vec!["tap:inner/tap:vss"]
+    );
+
+    // Reject duplicate segment handle.
+    let mut bad_dup_seg = merged.clone();
+    bad_dup_seg.run_contributions[0]
+        .segment_handles
+        .push("inner/in_across".to_string());
+    let err = validate_drawing_bindings(&bad_dup_seg, &tree).unwrap_err();
+    assert!(
+        err.to_string().contains("duplicate segment handle"),
+        "{err}"
+    );
+
+    // Reject empty endpoints.
+    let mut bad_empty_ep = merged.clone();
+    bad_empty_ep.terminal_pieces[0].endpoints.clear();
+    let err = validate_drawing_bindings(&bad_empty_ep, &tree).unwrap_err();
+    assert!(
+        err.to_string().contains("endpoints must be non-empty"),
+        "{err}"
+    );
+
+    // Reject unsorted/duplicate endpoints.
+    let mut bad_order_ep = merged.clone();
+    bad_order_ep.terminal_pieces[0].endpoints = vec!["M2.s".to_string(), "M1.s".to_string()];
+    let err = validate_drawing_bindings(&bad_order_ep, &tree).unwrap_err();
+    assert!(err.to_string().contains("sorted and unique"), "{err}");
+}
