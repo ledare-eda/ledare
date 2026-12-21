@@ -18,6 +18,14 @@ ports {
         y_intervals { y0: 2995 y1: 3800 }
       }
     }
+    designated {
+      orientation: AXIS_VERTICAL
+      x0: -1740
+      y0: 2995
+      x1: -1460
+      y1: 3800
+      mating_ends { side: TOP }
+    }
   }
 }
 ports {
@@ -32,6 +40,14 @@ ports {
         y_intervals { y0: 2995 y1: 3800 }
       }
     }
+    designated {
+      orientation: AXIS_VERTICAL
+      x0: 1460
+      y0: 2995
+      x1: 1740
+      y1: 3800
+      mating_ends { side: TOP }
+    }
   }
 }
 ports {
@@ -45,6 +61,14 @@ ports {
         x1: 2540
         y_intervals { y0: -360 y1: 1335 }
       }
+    }
+    designated {
+      orientation: AXIS_VERTICAL
+      x0: 2260
+      y0: -360
+      x1: 2540
+      y1: 1335
+      mating_ends { side: BOTTOM }
     }
   }
 }
@@ -61,6 +85,14 @@ ports {
         y_intervals { y0: -360 y1: 1335 }
       }
     }
+    designated {
+      orientation: AXIS_VERTICAL
+      x0: -2540
+      y0: -360
+      x1: -2260
+      y1: 1335
+      mating_ends { side: BOTTOM }
+    }
   }
 }
 ports {
@@ -75,5 +107,19 @@ ports {
         y_intervals { y0: 40 y1: 3800 }
       }
     }
+    designated {
+      orientation: AXIS_VERTICAL
+      x0: 3915
+      y0: 40
+      x1: 4195
+      y1: 3800
+      mating_ends { side: TOP }
+    }
   }
 }
+guarantees { abutment { edges: TOP edges: BOTTOM } }
+guarantees { mating_offer { port: "inp" side: TOP } }
+guarantees { mating_offer { port: "inn" side: TOP } }
+guarantees { mating_offer { port: "outp" side: BOTTOM } }
+guarantees { mating_offer { port: "outn" site_key: "pin_1" side: BOTTOM } }
+guarantees { mating_offer { port: "vss" side: TOP } }
