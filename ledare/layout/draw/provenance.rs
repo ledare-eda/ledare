@@ -22,6 +22,7 @@ use physical_interface_rust_proto::ledare::{
     ForwardedCopy, InterfaceIdentity, LayerOwnership, PlacedInstanceBinding, RunContribution,
     SiteBacking, SitePoint, SourceHandle, SourceLocation, TerminalPiece,
 };
+use placement_rust_proto::ledare::rows::{Declarations, declared_row};
 
 pub use physical_interface::drawing_bindings::{
     ForwardedOriginKey, midpoint_site_point, originating_cell_transform,
@@ -80,6 +81,39 @@ impl<'a> LineIndex<'a> {
             ..Default::default()
         }
     }
+}
+
+/// Parses a row declaration's `"file:line"` source string into a
+/// [`SourceLocation`], replacing generic/basename tags (such as `"layout"`)
+/// with `default_file` when available.
+fn parse_row_source(source: &str, default_file: &str) -> Option<SourceLocation> {
+    let (raw_file, raw_line) = source.rsplit_once(':')?;
+    let line: u32 = raw_line.trim().parse().ok()?;
+    if line == 0 {
+        return None;
+    }
+    let file = if !default_file.is_empty()
+        && (raw_file.is_empty()
+            || raw_file == "layout"
+            || Path::new(default_file)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|base| base == raw_file))
+    {
+        default_file.to_string()
+    } else if !raw_file.is_empty() {
+        raw_file.to_string()
+    } else {
+        default_file.to_string()
+    };
+    Some(SourceLocation {
+        file,
+        line,
+        column: 1,
+        end_line: line,
+        end_column: 1,
+        ..Default::default()
+    })
 }
 
 /// Resolves a column declaration's `(start, end)` byte span when `ColumnIndex`
@@ -334,6 +368,186 @@ impl DrawingProvenance {
                     orientation: EnumValue::from(Axis::AXIS_UNSPECIFIED),
                     ..Default::default()
                 });
+            }
+        }
+
+        if let Some(authored) = expanded.authored_interface.as_option() {
+            let mut push_authored = |handle: String, kind: &str, start: u32, end: u32| {
+                if handle.is_empty() || (start == 0 && end == 0) {
+                    return;
+                }
+                if seen.insert((handle.clone(), kind.to_string())) {
+                    self.source_handles.push(SourceHandle {
+                        handle,
+                        kind: kind.to_string(),
+                        scope: String::new(),
+                        location: MessageField::some(line_index.location(&file, start, end)),
+                        along_handle: String::new(),
+                        orientation: EnumValue::from(Axis::AXIS_UNSPECIFIED),
+                        ..Default::default()
+                    });
+                }
+            };
+            if authored.explicit_interface {
+                push_authored(
+                    "interface".to_string(),
+                    "interface",
+                    authored.start,
+                    authored.end,
+                );
+            }
+            for ap in &authored.ports {
+                let port_kind = if ap.whole_forward.is_set() {
+                    "forward"
+                } else {
+                    "port"
+                };
+                push_authored(ap.name.clone(), port_kind, ap.start, ap.end);
+                for site in &ap.sites {
+                    let site_handle = if site.key.is_empty() {
+                        ap.name.clone()
+                    } else {
+                        format!("{}:{}", ap.name, site.key)
+                    };
+                    let (start, end) = if site.start > 0 || site.end > 0 {
+                        (site.start, site.end)
+                    } else {
+                        (ap.start, ap.end)
+                    };
+                    push_authored(site_handle, "site", start, end);
+                }
+            }
+            for ac in &authored.connects {
+                push_authored(ac.port.clone(), "connect", ac.start, ac.end);
+            }
+            for lm in &authored.landmarks {
+                push_authored(lm.name.clone(), "landmark", lm.start, lm.end);
+            }
+            for c in &authored.continuables {
+                let h = if c.site_key.is_empty() {
+                    c.port.clone()
+                } else {
+                    format!("{}:{}", c.port, c.site_key)
+                };
+                push_authored(h, "continuable", c.start, c.end);
+            }
+            for r in &authored.reaches {
+                let h = if r.site_key.is_empty() {
+                    r.port.clone()
+                } else {
+                    format!("{}:{}", r.port, r.site_key)
+                };
+                push_authored(h, "reaches", r.start, r.end);
+            }
+            for la in &authored.line_positions {
+                let h = if !la.guaranteed_landmark.is_empty() {
+                    la.guaranteed_landmark.clone()
+                } else {
+                    la.label.clone()
+                };
+                push_authored(h, "line_at", la.start, la.end);
+            }
+        }
+    }
+
+    /// Records source locations for declared placed child instances, devices,
+    /// and tap rows from `declarations` using each row's `file:line` source.
+    pub fn record_row_declaration_handles(
+        &mut self,
+        declarations: &Declarations,
+        source_path: &Path,
+    ) {
+        let default_file = source_path.to_string_lossy().into_owned();
+        let mut seen: HashSet<(String, String)> = self
+            .source_handles
+            .iter()
+            .map(|h| (h.handle.clone(), h.kind.clone()))
+            .collect();
+        let mut push_loc = |handle: &str, kind: &str, source: Option<&str>| {
+            if handle.is_empty() || handle == "-" {
+                return;
+            }
+            let Some(loc) = source.and_then(|s| parse_row_source(s, &default_file)) else {
+                return;
+            };
+            if seen.insert((handle.to_string(), kind.to_string())) {
+                self.source_handles.push(SourceHandle {
+                    handle: handle.to_string(),
+                    kind: kind.to_string(),
+                    scope: String::new(),
+                    location: MessageField::some(loc),
+                    along_handle: String::new(),
+                    orientation: EnumValue::from(Axis::AXIS_UNSPECIFIED),
+                    ..Default::default()
+                });
+            }
+        };
+
+        for frame in &declarations.frames {
+            for row in &frame.rows {
+                match &row.row {
+                    Some(declared_row::Row::Instances(insts)) => {
+                        let src = insts.source.as_deref();
+                        for name in &insts.left {
+                            push_loc(name, "instance", src);
+                        }
+                        if let Some(right) = insts.right.as_option() {
+                            for name in &right.names {
+                                push_loc(name, "instance", src);
+                            }
+                        }
+                    }
+                    Some(declared_row::Row::Transistors(t)) => {
+                        let src = t.source.as_deref();
+                        for name in &t.left {
+                            push_loc(name, "device", src);
+                        }
+                        if let Some(right) = t.right.as_option() {
+                            for name in &right.names {
+                                push_loc(name, "device", src);
+                            }
+                        }
+                    }
+                    Some(declared_row::Row::Taps(t)) => {
+                        let src = t.source.as_deref();
+                        push_loc(&t.name, "device", src);
+                    }
+                    Some(declared_row::Row::Resistors(r)) => {
+                        let src = r.source.as_deref();
+                        for name in &r.left {
+                            push_loc(name, "device", src);
+                        }
+                        if let Some(right) = r.right.as_option() {
+                            for name in &right.names {
+                                push_loc(name, "device", src);
+                            }
+                        }
+                    }
+                    Some(declared_row::Row::Capacitors(c)) => {
+                        let src = c.source.as_deref();
+                        for name in &c.names {
+                            push_loc(name, "device", src);
+                        }
+                    }
+                    Some(declared_row::Row::Diodes(d)) => {
+                        let src = d.source.as_deref();
+                        for name in &d.names {
+                            push_loc(name, "device", src);
+                        }
+                    }
+                    Some(declared_row::Row::CapacitorUnits(cu)) => {
+                        let src = cu.source.as_deref();
+                        for name in &cu.places {
+                            push_loc(name, "device", src);
+                        }
+                        if let Some(right) = cu.right.as_option() {
+                            for name in &right.names {
+                                push_loc(name, "device", src);
+                            }
+                        }
+                    }
+                    Some(declared_row::Row::Other(_)) | None => {}
+                }
             }
         }
     }

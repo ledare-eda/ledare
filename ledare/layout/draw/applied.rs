@@ -552,6 +552,14 @@ pub fn said(
     drawing
         .provenance
         .record_source_handles_from_expanded(expanded, inputs.source.path());
+    if let Some(Object::Rows(declarations)) =
+        drawing.rows.native.as_ref().map(|native| &native.rows)
+    {
+        let declarations = declarations.clone();
+        drawing
+            .provenance
+            .record_row_declaration_handles(&declarations, inputs.source.path());
+    }
     mark(drawing, expanded);
     cells(drawing, inputs, module, expanded, said)
 }
