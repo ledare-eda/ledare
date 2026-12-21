@@ -5244,21 +5244,21 @@ fn terminal_piece_diagnostics_resolve_row_named_and_device_named_owners_across_s
     // Decoy root handles with same row names to verify scope resolution.
     db.source_handles.push(SourceHandle {
         handle: "pmos".to_string(),
-        kind: "device".to_string(),
+        kind: "row".to_string(),
         scope: String::new(),
         location: MessageField::some(mk_loc(99)),
         ..Default::default()
     });
     db.source_handles.push(SourceHandle {
         handle: "pmos".to_string(),
-        kind: "device".to_string(),
+        kind: "row".to_string(),
         scope: "receiver".to_string(),
         location: MessageField::some(mk_loc(15)),
         ..Default::default()
     });
     db.source_handles.push(SourceHandle {
         handle: "nmos".to_string(),
-        kind: "device".to_string(),
+        kind: "row".to_string(),
         scope: "receiver".to_string(),
         location: MessageField::some(mk_loc(16)),
         ..Default::default()
@@ -5535,5 +5535,588 @@ fn passing_exported_net_preserves_distinct_per_choice_witnesses_and_declarations
             "wire:feed_b:m3".to_string(),
             "site:XL.vdd:right@m3".to_string()
         ]
+    );
+}
+
+#[test]
+fn row_name_colliding_with_schematic_device_resolves_to_owning_row_not_device() {
+    use physical_interface_rust_proto::ledare::{SourceHandle, SourceLocation};
+
+    let pdk = test_pdk();
+    let id_tf = Transform::checked(0, 0, 0, false).unwrap();
+
+    let child_dual_any = mk_iface(
+        vec![mk_port(
+            "y",
+            false,
+            vec![
+                mk_site("left", "m3", &[(0, 0, 300, 300)], false, vec![]),
+                mk_site("right", "m3", &[(600, 0, 900, 300)], false, vec![]),
+            ],
+        )],
+        vec![mk_connect(
+            "y",
+            ConnectForm::CONNECT_FORM_ANY_OF,
+            &["left", "right"],
+        )],
+    );
+    let mod_split = mk_module(&["yl"], &[("XL", &[("y", "yl")])]);
+    let parent_iface = mk_iface(
+        vec![mk_port(
+            "yl",
+            false,
+            vec![mk_site(
+                "",
+                "m3",
+                &[(600, 0, 900, 300)],
+                false,
+                vec![("XL", "y", "right")],
+            )],
+        )],
+        vec![],
+    );
+
+    let mk_loc = |line: u32| SourceLocation {
+        file: "terminal_loc_collision.stk.star".to_string(),
+        line,
+        column: 1,
+        end_line: line,
+        end_column: 1,
+        ..Default::default()
+    };
+
+    // Wire `receiver/pmos` (holding `MP`, line 15), `receiver/MP` (NMOS row
+    // named `"MP"` holding `MN`, line 16), a dummy gate in `receiver/MP`, and
+    // an unnamed-row terminal holding `MN` ONLY to `XL.y:left` while exporting
+    // `XL.y:right`.
+    let mut pb = ParentBuilder::default();
+    pb.add_wire("m3", "yl", (0, 0, 300, 600));
+    pb.add_via_pad("v_l", "m1", "yl", (0, 400, 300, 600));
+    pb.add_via_cut("v_l", "via1", "yl", (100, 450, 200, 550));
+    pb.add_via_pad("v_l", "m2", "yl", (0, 400, 300, 600));
+    pb.add_via_cut("v_l", "via2", "yl", (100, 450, 200, 550));
+    pb.add_via_pad("v_l", "m3", "yl", (0, 400, 300, 600));
+    pb.add_wire("m1", "yl", (0, 400, 1400, 600));
+
+    let push_scoped_term =
+        |pb: &mut ParentBuilder, piece_id: &str, scope: &str, owner: &str, ep: &str, x0: i64| {
+            let idx = pb.add_terminal(piece_id, &[ep], "poly", "yl", (x0, 400, x0 + 200, 600));
+            pb.add_via_cut(
+                &format!("c_{piece_id}"),
+                "contact",
+                "yl",
+                (x0 + 50, 450, x0 + 150, 550),
+            );
+            let tp = pb.db.terminal_pieces.last_mut().unwrap();
+            tp.scope = scope.to_string();
+            tp.owner = owner.to_string();
+            idx
+        };
+
+    push_scoped_term(&mut pb, "receiver/t:0", "receiver", "pmos", "MP.g", 100);
+    push_scoped_term(&mut pb, "receiver/t:1", "receiver", "MP", "MN.g", 400);
+    push_scoped_term(
+        &mut pb,
+        "receiver/t:2",
+        "receiver",
+        "MP",
+        "dummy:gate:receiver/MP:yl",
+        700,
+    );
+    push_scoped_term(&mut pb, "receiver/t:3", "receiver", "rows", "MN.s", 1000);
+
+    let (tree, mut db) = pb.finish();
+    db.source_handles.push(SourceHandle {
+        handle: "yl".to_string(),
+        kind: "port".to_string(),
+        scope: String::new(),
+        location: MessageField::some(mk_loc(116)),
+        ..Default::default()
+    });
+    // Decoy root row named `"MP"` to verify scope isolation.
+    db.source_handles.push(SourceHandle {
+        handle: "MP".to_string(),
+        kind: "row".to_string(),
+        scope: String::new(),
+        location: MessageField::some(mk_loc(99)),
+        ..Default::default()
+    });
+    // PMOS row `"pmos"` at line 15 holds schematic device `"MP"`.
+    db.source_handles.push(SourceHandle {
+        handle: "pmos".to_string(),
+        kind: "row".to_string(),
+        scope: "receiver".to_string(),
+        location: MessageField::some(mk_loc(15)),
+        ..Default::default()
+    });
+    db.source_handles.push(SourceHandle {
+        handle: "MP".to_string(),
+        kind: "device".to_string(),
+        scope: "receiver".to_string(),
+        location: MessageField::some(mk_loc(15)),
+        ..Default::default()
+    });
+    // NMOS row named `"MP"` at line 16 holds schematic device `"MN"`.
+    db.source_handles.push(SourceHandle {
+        handle: "MP".to_string(),
+        kind: "row".to_string(),
+        scope: "receiver".to_string(),
+        location: MessageField::some(mk_loc(16)),
+        ..Default::default()
+    });
+    db.source_handles.push(SourceHandle {
+        handle: "MN".to_string(),
+        kind: "device".to_string(),
+        scope: "receiver".to_string(),
+        location: MessageField::some(mk_loc(16)),
+        ..Default::default()
+    });
+
+    let lookup = LocationLookup::new(&db);
+    assert_eq!(
+        lookup.terminal_use("receiver", "MP").map(|l| l.line),
+        Some(16),
+        "terminal_use must prefer row namespace (`MP` at line 16) over colliding device (`MP` at line 15)"
+    );
+
+    let res = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_iface,
+        tree: &tree,
+        pdk: &pdk,
+        drawing_bindings: &db,
+        top_module: &mod_split,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "XL",
+            transform: id_tf,
+            interface: &child_dual_any,
+        }],
+    });
+    assert!(!res.passed);
+
+    for (endpoint, expected_line) in [
+        ("MP.g", 15u32),
+        ("MN.g", 16u32),
+        ("dummy:gate:receiver/MP:yl", 16u32),
+        ("MN.s", 16u32),
+    ] {
+        let entry = res
+            .entries
+            .iter()
+            .find(|e| {
+                e.status.as_known() == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+                    && e.required_declaration.contains(endpoint)
+            })
+            .unwrap_or_else(|| {
+                panic!(
+                    "missing violated coverage entry for `{endpoint}` in {:?}",
+                    res.entries
+                )
+            });
+        let diag = entry
+            .diagnostics
+            .iter()
+            .find(|d| d.rule == "connect_coverage")
+            .expect("connect_coverage diagnostic");
+        assert_eq!(
+            diag.using_location.as_option().map(|l| l.line),
+            Some(expected_line),
+            "{endpoint}: using_location must resolve to line {expected_line}, got {:?}",
+            diag.using_location
+        );
+    }
+}
+
+#[test]
+fn internal_net_preserves_per_choice_witnesses_and_reports_only_unfed_branches() {
+    use physical_interface_rust_proto::ledare::{SourceHandle, SourceLocation};
+
+    let pdk = test_pdk();
+    let id_tf = Transform::checked(0, 0, 0, false).unwrap();
+
+    let mk_three_site_child = |second_choice: &[&str]| {
+        mk_iface(
+            vec![mk_port(
+                "y",
+                false,
+                vec![
+                    mk_site("bus", "m4", &[(0, 600, 900, 800)], false, vec![]),
+                    mk_site("left", "m3", &[(0, 0, 300, 300)], false, vec![]),
+                    mk_site("right", "m3", &[(600, 0, 900, 300)], false, vec![]),
+                ],
+            )],
+            vec![
+                mk_connect("y", ConnectForm::CONNECT_FORM_ANY_OF, &["left", "bus"]),
+                mk_connect("y", ConnectForm::CONNECT_FORM_ANY_OF, second_choice),
+            ],
+        )
+    };
+
+    let mk_loc = |line: u32| SourceLocation {
+        file: "internal_choice.stk.star".to_string(),
+        line,
+        column: 1,
+        end_line: line,
+        end_column: 1,
+        ..Default::default()
+    };
+
+    // Parent wires `XL.y:left` on internal (non-exported) net `yl` to `MP.g`
+    // and `MN.g`, leaving `XL.y:right` and `XL.y:bus` disconnected.
+    let build_parent_left_to_rx = || {
+        let mut pb = ParentBuilder::default();
+        let w_m3 = pb.add_wire("m3", "yl", (0, 0, 300, 500));
+        pb.db.run_contributions[w_m3 as usize].run_id = "s_yl_m3".to_string();
+        pb.add_via_pad("v_yl", "m1", "yl", (0, 300, 300, 500));
+        pb.add_via_cut("v_yl", "via1", "yl", (100, 350, 200, 450));
+        pb.add_via_pad("v_yl", "m2", "yl", (0, 300, 300, 500));
+        pb.add_via_cut("v_yl", "via2", "yl", (100, 350, 200, 450));
+        pb.add_via_pad("v_yl", "m3", "yl", (0, 300, 300, 500));
+        let w_m1 = pb.add_wire("m1", "yl", (0, 300, 900, 500));
+        pb.db.run_contributions[w_m1 as usize].run_id = "s_yl_m1".to_string();
+        pb.add_terminal("t:mp", &["MP.g"], "poly", "yl", (400, 300, 600, 500));
+        pb.add_via_cut("c_mp", "contact", "yl", (450, 350, 550, 450));
+        pb.db.terminal_pieces.last_mut().unwrap().owner = "pmos".to_string();
+        pb.add_terminal("t:mn", &["MN.g"], "poly", "yl", (700, 300, 900, 500));
+        pb.add_via_cut("c_mn", "contact", "yl", (750, 350, 850, 450));
+        pb.db.terminal_pieces.last_mut().unwrap().owner = "nmos".to_string();
+        let (tree, mut db) = pb.finish();
+        db.source_handles.push(SourceHandle {
+            handle: "XL".to_string(),
+            kind: "instance".to_string(),
+            scope: String::new(),
+            location: MessageField::some(mk_loc(94)),
+            ..Default::default()
+        });
+        db.source_handles.push(SourceHandle {
+            handle: "pmos".to_string(),
+            kind: "row".to_string(),
+            scope: String::new(),
+            location: MessageField::some(mk_loc(15)),
+            ..Default::default()
+        });
+        db.source_handles.push(SourceHandle {
+            handle: "nmos".to_string(),
+            kind: "row".to_string(),
+            scope: String::new(),
+            location: MessageField::some(mk_loc(16)),
+            ..Default::default()
+        });
+        (tree, db)
+    };
+
+    let parent_empty = mk_iface(vec![], vec![]);
+    let mod_internal = mk_module(&[], &[("XL", &[("y", "yl")])]);
+
+    // (a) Passing internal net: choices `["left", "bus"]` and `["left", "right"]`
+    //     both satisfied via `left` -> both child requirement entries appear
+    //     independently alongside `external_wiring:internal:yl`.
+    let child_pass = mk_three_site_child(&["left", "right"]);
+    let (tree_pass, db_pass) = build_parent_left_to_rx();
+    let res_pass = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_empty,
+        tree: &tree_pass,
+        pdk: &pdk,
+        drawing_bindings: &db_pass,
+        top_module: &mod_internal,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "XL",
+            transform: id_tf,
+            interface: &child_pass,
+        }],
+    });
+    assert!(
+        res_pass.passed,
+        "internal net wiring XL.y:left to MP.g and MN.g must pass: {:?}",
+        res_pass.entries
+    );
+    let summary_pass = res_pass
+        .entries
+        .iter()
+        .find(|e| e.key == "external_wiring:internal:yl")
+        .expect("missing external_wiring:internal:yl");
+    assert_eq!(
+        summary_pass.status.as_known(),
+        Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_SATISFIED_LOCALLY)
+    );
+    assert!(
+        summary_pass
+            .component_paths
+            .iter()
+            .all(|p| p.nodes.len() >= 2),
+        "summary paths must not contain trivial 1-node self-paths: {:?}",
+        summary_pass.component_paths
+    );
+
+    let per_choice_pass: Vec<&InterfaceCheckEntry> = res_pass
+        .entries
+        .iter()
+        .filter(|e| e.key.starts_with("external_wiring:internal_choice:yl:"))
+        .collect();
+    assert_eq!(
+        per_choice_pass.len(),
+        4,
+        "expected 2 child choices + 2 terminal pieces on passing internal net, got {per_choice_pass:?}"
+    );
+    for expected_decl in [
+        "XL.y requires any_of [\"left\", \"bus\"]",
+        "XL.y requires any_of [\"left\", \"right\"]",
+    ] {
+        let entry = per_choice_pass
+            .iter()
+            .find(|e| e.occurrence_path == "XL" && e.required_declaration == expected_decl)
+            .unwrap_or_else(|| {
+                panic!("missing passing internal_choice entry for `{expected_decl}` in {per_choice_pass:?}")
+            });
+        assert_eq!(
+            entry.status.as_known(),
+            Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_SATISFIED_LOCALLY)
+        );
+        assert_eq!(entry.port, "yl");
+        assert!(entry.site_key.is_empty());
+        assert!(
+            entry.covering_requirements.is_empty(),
+            "internal net witnesses must have empty covering_requirements"
+        );
+        assert!(
+            !entry.attachment_events.is_empty(),
+            "internal choice witness must carry attachment_events"
+        );
+        assert!(
+            entry.component_paths.iter().any(|p| {
+                p.nodes.first().map(String::as_str) == Some("site:XL.y:left@m3")
+                    && p.nodes.len() >= 2
+            }),
+            "expected non-trivial path from site:XL.y:left@m3 to receiver, got {:?}",
+            entry.component_paths
+        );
+    }
+
+    // (b) Failing internal net: second choice is `["right", "bus"]` (unfed while
+    //     `XL.y:left`, `MP.g`, and `MN.g` share the main component).
+    let child_fail = mk_three_site_child(&["right", "bus"]);
+    let (tree_fail, db_fail) = build_parent_left_to_rx();
+    let res_fail = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_empty,
+        tree: &tree_fail,
+        pdk: &pdk,
+        drawing_bindings: &db_fail,
+        top_module: &mod_internal,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[PlacedChildInput {
+            instance: "XL",
+            transform: id_tf,
+            interface: &child_fail,
+        }],
+    });
+    assert!(
+        !res_fail.passed,
+        "unfed any_of([right, bus]) on internal net must fail"
+    );
+
+    let summary_fail = res_fail
+        .entries
+        .iter()
+        .find(|e| e.key == "external_wiring:internal:yl")
+        .expect("missing failed external_wiring:internal:yl");
+    assert_eq!(
+        summary_fail.status.as_known(),
+        Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+    );
+    let summary_ce = summary_fail
+        .counterexample
+        .as_option()
+        .expect("summary counterexample");
+    assert_eq!(
+        summary_ce.unfed_branches,
+        vec!["XL.y:bus".to_string(), "XL.y:right".to_string()],
+        "unfed_branches must exclude connected group (XL.y:left, MP.g, MN.g) and never duplicate XL.y:bus"
+    );
+    assert!(
+        summary_ce.connected_sites.iter().any(|s| s == "XL.y:left")
+            && summary_ce
+                .connected_sites
+                .iter()
+                .any(|s| s.contains("MP.g"))
+            && summary_ce
+                .connected_sites
+                .iter()
+                .any(|s| s.contains("MN.g")),
+        "connected_sites must capture the main connected component: {:?}",
+        summary_ce.connected_sites
+    );
+
+    let per_choice_fail: Vec<&InterfaceCheckEntry> = res_fail
+        .entries
+        .iter()
+        .filter(|e| e.key.starts_with("external_wiring:internal_choice:yl:"))
+        .collect();
+    assert_eq!(per_choice_fail.len(), 4);
+
+    let sat_choice = per_choice_fail
+        .iter()
+        .find(|e| e.required_declaration == "XL.y requires any_of [\"left\", \"bus\"]")
+        .expect("satisfied any_of(left, bus) choice");
+    assert_eq!(
+        sat_choice.status.as_known(),
+        Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_SATISFIED_LOCALLY)
+    );
+    assert!(sat_choice.counterexample.as_option().is_none());
+    assert!(sat_choice.diagnostics.is_empty());
+    assert!(
+        sat_choice
+            .component_paths
+            .iter()
+            .any(
+                |p| p.nodes.first().map(String::as_str) == Some("site:XL.y:left@m3")
+                    && p.nodes.len() >= 2
+            ),
+        "satisfied choice must preserve witness path: {:?}",
+        sat_choice.component_paths
+    );
+
+    let bad_choice = per_choice_fail
+        .iter()
+        .find(|e| e.required_declaration == "XL.y requires any_of [\"right\", \"bus\"]")
+        .expect("violated any_of(right, bus) choice");
+    assert_eq!(
+        bad_choice.status.as_known(),
+        Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+    );
+    let bad_ce = bad_choice
+        .counterexample
+        .as_option()
+        .expect("violated choice counterexample");
+    assert_eq!(
+        bad_ce.unfed_branches,
+        vec!["XL.y:bus".to_string(), "XL.y:right".to_string()]
+    );
+    assert!(
+        bad_choice
+            .diagnostics
+            .iter()
+            .any(|d| d.rule == "internal_net_connectivity"
+                && d.using_location.as_option().map(|l| l.line) == Some(94)),
+        "violated choice must carry internal_net_connectivity diagnostic at XL placement: {:?}",
+        bad_choice.diagnostics
+    );
+
+    for ep in ["MP.g", "MN.g"] {
+        let term_entry = per_choice_fail
+            .iter()
+            .find(|e| e.required_declaration.contains(ep))
+            .unwrap_or_else(|| panic!("missing terminal entry for {ep}"));
+        assert_eq!(
+            term_entry.status.as_known(),
+            Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_SATISFIED_LOCALLY),
+            "connected receiver terminal {ep} must be SATISFIED_LOCALLY"
+        );
+    }
+
+    // (c) Tie-break: `XL.y:left` + `XR.a` (2 distinct endpoints, 2 choices)
+    //     beats isolated `XL.y:bus` (1 endpoint, 2 choices).
+    let child_rx = mk_iface(
+        vec![mk_port(
+            "a",
+            true,
+            vec![mk_site("", "m3", &[(-600, 0, -300, 300)], false, vec![])],
+        )],
+        vec![],
+    );
+    let mod_two_inst = mk_module(&[], &[("XL", &[("y", "yl")]), ("XR", &[("a", "yl")])]);
+    let mut pb_tie = ParentBuilder::default();
+    pb_tie.add_wire("m3", "yl", (-600, 0, 300, 300));
+    let (tree_tie, db_tie) = pb_tie.finish();
+    let res_tie = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_empty,
+        tree: &tree_tie,
+        pdk: &pdk,
+        drawing_bindings: &db_tie,
+        top_module: &mod_two_inst,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[
+            PlacedChildInput {
+                instance: "XL",
+                transform: id_tf,
+                interface: &child_fail,
+            },
+            PlacedChildInput {
+                instance: "XR",
+                transform: id_tf,
+                interface: &child_rx,
+            },
+        ],
+    });
+    assert!(!res_tie.passed);
+    let tie_summary = res_tie
+        .entries
+        .iter()
+        .find(|e| e.key == "external_wiring:internal:yl")
+        .expect("tie summary");
+    assert_eq!(
+        tie_summary
+            .counterexample
+            .as_option()
+            .expect("tie ce")
+            .unfed_branches,
+        vec!["XL.y:bus".to_string(), "XL.y:right".to_string()],
+        "multi-endpoint group (XL.y:left + XR.a) must beat single-endpoint XL.y:bus"
+    );
+
+    // (d) Completely disconnected internal net (`XL.y` and `XR.a` share no
+    //     component): neither choice is falsely marked `SATISFIED_LOCALLY`.
+    let child_simple = mk_iface(
+        vec![mk_port(
+            "y",
+            true,
+            vec![mk_site("", "m3", &[(0, 0, 300, 300)], false, vec![])],
+        )],
+        vec![],
+    );
+    let (tree_open, db_open) = ParentBuilder::default().finish();
+    let res_open = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_empty,
+        tree: &tree_open,
+        pdk: &pdk,
+        drawing_bindings: &db_open,
+        top_module: &mod_two_inst,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[
+            PlacedChildInput {
+                instance: "XL",
+                transform: id_tf,
+                interface: &child_simple,
+            },
+            PlacedChildInput {
+                instance: "XR",
+                transform: id_tf,
+                interface: &child_rx,
+            },
+        ],
+    });
+    assert!(!res_open.passed);
+    let open_choices: Vec<&InterfaceCheckEntry> = res_open
+        .entries
+        .iter()
+        .filter(|e| e.key.starts_with("external_wiring:internal_choice:yl:"))
+        .collect();
+    assert_eq!(open_choices.len(), 2);
+    assert!(
+        open_choices.iter().all(|e| {
+            e.status.as_known() == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+        }),
+        "completely disconnected endpoints must all be VIOLATED: {open_choices:?}"
+    );
+    let open_ce = res_open
+        .entries
+        .iter()
+        .find(|e| e.key == "external_wiring:internal:yl")
+        .and_then(|e| e.counterexample.as_option())
+        .expect("open ce");
+    assert!(open_ce.connected_sites.is_empty());
+    assert_eq!(
+        open_ce.unfed_branches,
+        vec!["XL.y".to_string(), "XR.a".to_string()]
     );
 }

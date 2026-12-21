@@ -2316,7 +2316,9 @@ fn external_wiring_private_union_terminal_locations_and_passing_choice_witnesses
 
         // 2. Device terminal `connect_coverage` diagnostics point `using_location`
         //    to the exact `pmos` and `nmos` row declarations on BOTH Procedural
-        //    (private subcell-scoped) and Stick (top-level) layouts across both PDKs.
+        //    (private subcell-scoped) and Stick (top-level) layouts across both PDKs,
+        //    including when the NMOS row is renamed to `"MP"` (colliding with
+        //    schematic PMOS `"MP"`).
         for (block, file_suffix, decl_line, pmos_line, nmos_line) in [
             (
                 "terminal_loc_script_checked",
@@ -2328,6 +2330,20 @@ fn external_wiring_private_union_terminal_locations_and_passing_choice_witnesses
             (
                 "terminal_loc_stick_checked",
                 "terminal_loc_stick.stk",
+                10u32,
+                43u32,
+                49u32,
+            ),
+            (
+                "terminal_loc_collision_script_checked",
+                "terminal_loc_collision_script.stk.star",
+                116u32,
+                15u32,
+                16u32,
+            ),
+            (
+                "terminal_loc_collision_stick_checked",
+                "terminal_loc_collision_stick.stk",
                 10u32,
                 43u32,
                 49u32,
@@ -2438,6 +2454,194 @@ fn external_wiring_private_union_terminal_locations_and_passing_choice_witnesses
             assert!(
                 !entry.covering_requirements.is_empty(),
                 "cmp_dual_any_pass_script/{pdk}: ({inst}, {decl:?}) missing covering_requirements"
+            );
+        }
+
+        // 4. Internal (non-exported) net `yl` with two distinct child `any_of`
+        //    choices:
+        //    (a) Passing (`["left", "bus"]` and `["left", "right"]`): publishes
+        //        cleanly on both PDKs and preserves both independent child
+        //        `SATISFIED_LOCALLY` witness entries alongside
+        //        `external_wiring:internal:yl`.
+        let (int_pass_iface, _, int_pass_rep) = load_published("internal_choice_pass_script", pdk);
+        assert!(
+            int_pass_iface.ports.iter().all(|p| p.name != "yl"),
+            "internal_choice_pass_script/{pdk}: yl must be internal (not exported)"
+        );
+        assert!(
+            int_pass_rep.checked && int_pass_rep.passed,
+            "internal_choice_pass_script/{pdk}: must pass and publish cleanly: {:?}",
+            int_pass_rep.entries
+        );
+        assert!(
+            int_pass_rep.entries.iter().any(|e| {
+                e.key == "external_wiring:internal:yl"
+                    && e.status.as_known()
+                        == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_SATISFIED_LOCALLY)
+            }),
+            "internal_choice_pass_script/{pdk}: missing external_wiring:internal:yl summary"
+        );
+        let int_pass_choices: Vec<_> = int_pass_rep
+            .entries
+            .iter()
+            .filter(|e| e.key.starts_with("external_wiring:internal_choice:yl:"))
+            .collect();
+        for decl in [
+            "XL.y requires any_of [\"left\", \"bus\"]",
+            "XL.y requires any_of [\"left\", \"right\"]",
+        ] {
+            let entry = int_pass_choices
+                .iter()
+                .find(|e| e.occurrence_path == "XL" && e.required_declaration == decl)
+                .unwrap_or_else(|| {
+                    panic!(
+                        "internal_choice_pass_script/{pdk}: missing per-choice internal witness \
+                         for {decl:?} in {int_pass_choices:?}"
+                    )
+                });
+            assert_eq!(
+                entry.status.as_known(),
+                Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_SATISFIED_LOCALLY),
+                "internal_choice_pass_script/{pdk}: {decl:?}"
+            );
+            assert_eq!(entry.port, "yl");
+            assert!(
+                entry.covering_requirements.is_empty(),
+                "internal_choice_pass_script/{pdk}: local witness must have empty covering_requirements"
+            );
+            assert!(
+                !entry.component_paths.is_empty(),
+                "internal_choice_pass_script/{pdk}: {decl:?} missing component_paths"
+            );
+            assert!(
+                !entry.attachment_events.is_empty(),
+                "internal_choice_pass_script/{pdk}: {decl:?} missing attachment_events"
+            );
+        }
+
+        //    (b) Failing (`["left", "bus"]` and `["right", "bus"]`): `left`,
+        //        `MP.g`, and `MN.g` share the main component while `right` and
+        //        `bus` are disconnected -> counterexample must report only
+        //        `["XL.y:bus", "XL.y:right"]` (never `XL.y:left`, `MN.g`,
+        //        `MP.g`, and never duplicating `XL.y:bus`), and per-choice
+        //        entries must record independent `SATISFIED_LOCALLY` vs
+        //        `VIOLATED` results.
+        let int_fail_rep: InterfaceReport = read_proto(&format!(
+            "INTERNAL_CHOICE_FAIL_SCRIPT_CHECKED_{}_FAILED_REPORT",
+            pdk.to_uppercase()
+        ));
+        assert!(
+            int_fail_rep.checked && !int_fail_rep.passed,
+            "internal_choice_fail_script/{pdk}: unfed internal any_of([right, bus]) must fail"
+        );
+        let int_fail_summary = int_fail_rep
+            .entries
+            .iter()
+            .find(|e| e.key == "external_wiring:internal:yl")
+            .unwrap_or_else(|| {
+                panic!(
+                    "internal_choice_fail_script/{pdk}: missing external_wiring:internal:yl in \
+                     {:?}",
+                    int_fail_rep.entries
+                )
+            });
+        assert_eq!(
+            int_fail_summary.status.as_known(),
+            Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
+            "internal_choice_fail_script/{pdk}"
+        );
+        let int_fail_ce = int_fail_summary
+            .counterexample
+            .as_option()
+            .expect("internal failure counterexample");
+        assert_eq!(
+            int_fail_ce.unfed_branches,
+            vec!["XL.y:bus".to_string(), "XL.y:right".to_string()],
+            "internal_choice_fail_script/{pdk}: unfed_branches must exclude connected group \
+             (XL.y:left, MN.g, MP.g) and never duplicate XL.y:bus"
+        );
+        assert!(
+            int_fail_ce.connected_sites.iter().any(|s| s == "XL.y:left")
+                && int_fail_ce
+                    .connected_sites
+                    .iter()
+                    .any(|s| s.contains("MP.g"))
+                && int_fail_ce
+                    .connected_sites
+                    .iter()
+                    .any(|s| s.contains("MN.g")),
+            "internal_choice_fail_script/{pdk}: connected_sites must include XL.y:left, MP.g, MN.g: \
+             {:?}",
+            int_fail_ce.connected_sites
+        );
+
+        let int_fail_choices: Vec<_> = int_fail_rep
+            .entries
+            .iter()
+            .filter(|e| e.key.starts_with("external_wiring:internal_choice:yl:"))
+            .collect();
+        let sat_left_bus = int_fail_choices
+            .iter()
+            .find(|e| {
+                e.occurrence_path == "XL"
+                    && e.required_declaration == "XL.y requires any_of [\"left\", \"bus\"]"
+            })
+            .unwrap_or_else(|| {
+                panic!(
+                    "internal_choice_fail_script/{pdk}: missing SATISFIED_LOCALLY entry for \
+                     any_of([left, bus]) in {int_fail_choices:?}"
+                )
+            });
+        assert_eq!(
+            sat_left_bus.status.as_known(),
+            Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_SATISFIED_LOCALLY),
+            "internal_choice_fail_script/{pdk}"
+        );
+        assert!(
+            !sat_left_bus.component_paths.is_empty(),
+            "internal_choice_fail_script/{pdk}: satisfied choice must carry component_paths"
+        );
+
+        let bad_right_bus = int_fail_choices
+            .iter()
+            .find(|e| {
+                e.occurrence_path == "XL"
+                    && e.required_declaration == "XL.y requires any_of [\"right\", \"bus\"]"
+            })
+            .unwrap_or_else(|| {
+                panic!(
+                    "internal_choice_fail_script/{pdk}: missing VIOLATED entry for \
+                     any_of([right, bus]) in {int_fail_choices:?}"
+                )
+            });
+        assert_eq!(
+            bad_right_bus.status.as_known(),
+            Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
+            "internal_choice_fail_script/{pdk}"
+        );
+        assert_eq!(
+            bad_right_bus
+                .counterexample
+                .as_option()
+                .expect("choice ce")
+                .unfed_branches,
+            vec!["XL.y:bus".to_string(), "XL.y:right".to_string()],
+            "internal_choice_fail_script/{pdk}"
+        );
+        for ep in ["MP.g", "MN.g"] {
+            let term = int_fail_choices
+                .iter()
+                .find(|e| e.required_declaration.contains(ep))
+                .unwrap_or_else(|| {
+                    panic!(
+                        "internal_choice_fail_script/{pdk}: missing terminal entry for {ep} in \
+                         {int_fail_choices:?}"
+                    )
+                });
+            assert_eq!(
+                term.status.as_known(),
+                Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_SATISFIED_LOCALLY),
+                "internal_choice_fail_script/{pdk}: {ep} must be SATISFIED_LOCALLY"
             );
         }
     }

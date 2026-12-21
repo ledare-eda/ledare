@@ -101,8 +101,14 @@ ledare_exceptions(
         ":out_dual_any_stick",
         ":terminal_loc_script",
         ":terminal_loc_stick",
+        ":terminal_loc_collision_script",
+        ":terminal_loc_collision_stick",
         ":buf_dual_any_script",
         ":cmp_dual_any_pass_script",
+        ":out_dual_two_any_script",
+        ":out_dual_any_split_script",
+        ":internal_choice_pass_script",
+        ":internal_choice_fail_script",
     ],
 )
 
@@ -990,6 +996,58 @@ ledare_block(
 )
 
 ledare_block(
+    name = "out_dual_two_any_script",
+    checked_interface = True,
+    children = {"inv": ":inv_script"},
+    exceptions = ":authoring_exceptions",
+    layout = "out_dual_two_any_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.BufParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "out_dual.schi.star",
+    verification = ":buf_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "out_dual_any_split_script",
+    checked_interface = True,
+    children = {"inv": ":inv_script"},
+    exceptions = ":authoring_exceptions",
+    layout = "out_dual_any_split_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.BufParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "out_dual.schi.star",
+    verification = ":buf_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "internal_choice_pass_script",
+    checked_interface = True,
+    children = {"buf": ":out_dual_two_any_script"},
+    exceptions = ":authoring_exceptions",
+    layout = "internal_choice_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.CmpParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "internal_choice.schi.star",
+    subcell_depth = 1,
+    verification = ":cmp_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
     name = "buf_dual_any_script",
     checked_interface = True,
     children = {"inv": ":inv_script"},
@@ -1289,6 +1347,56 @@ ledare_block(
     deps = [":authoring_py_pb2"],
 )
 
+ledare_block(
+    name = "terminal_loc_collision_script",
+    children = {"buf": ":out_dual_any_script"},
+    exceptions = ":authoring_exceptions",
+    layout = "terminal_loc_collision_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.CmpParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "terminal_loc.schi.star",
+    subcell_depth = 1,
+    verification = ":cmp_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "terminal_loc_collision_stick",
+    children = {"buf": ":out_dual_any_stick"},
+    exceptions = ":authoring_exceptions",
+    layout = "terminal_loc_collision_stick.stk",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.CmpParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "terminal_loc.schi.star",
+    verification = ":cmp_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "internal_choice_fail_script",
+    children = {"buf": ":out_dual_any_split_script"},
+    exceptions = ":authoring_exceptions",
+    layout = "internal_choice_script.stk.star",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.CmpParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "internal_choice.schi.star",
+    subcell_depth = 1,
+    verification = ":cmp_verification",
+    deps = [":authoring_py_pb2"],
+)
+
 _FAILING_BASE_BLOCKS = [
     "cmp_stick_unfed",
     "cmp_script_unfed",
@@ -1304,6 +1412,9 @@ _FAILING_BASE_BLOCKS = [
     "private_union_single_landing_script",
     "terminal_loc_script",
     "terminal_loc_stick",
+    "terminal_loc_collision_script",
+    "terminal_loc_collision_stick",
+    "internal_choice_fail_script",
 ]
 
 _FAILING_CHECKED_BLOCKS = [b + "_checked" for b in _FAILING_BASE_BLOCKS]
@@ -1360,6 +1471,9 @@ _BLOCKS = [
     "buf_adj_any_script",
     "out_dual_any_script",
     "out_dual_any_stick",
+    "out_dual_two_any_script",
+    "out_dual_any_split_script",
+    "internal_choice_pass_script",
     "buf_dual_any_script",
     "cmp_dual_any_pass_script",
     "bridged_private_rail_script",

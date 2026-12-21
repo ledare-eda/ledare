@@ -7152,33 +7152,33 @@ fn record_row_declaration_handles_records_row_names_and_device_names_across_flat
     sub_prov.record_row_declaration_handles(&decls, Path::new("blocks/demo/leaf.stk.star"));
     let sub_db = sub_prov.to_drawing_bindings("receiver", "gf180mcuD", &Geometry::default());
 
-    let expected: &[(&str, u32)] = &[
-        ("pmos", 15),
-        ("MP1", 15),
-        ("MP2", 15),
-        ("nmos", 16),
-        ("MN1", 16),
-        ("vdd_tap", 17),
-        ("res_row", 18),
-        ("R1", 18),
-        ("R2", 18),
-        ("cap_row", 19),
-        ("C1", 19),
-        ("diode_row", 20),
-        ("D1", 20),
-        ("cu_row", 21),
-        ("CU1", 21),
-        ("CU2", 21),
+    let expected: &[(&str, &str, u32)] = &[
+        ("pmos", "row", 15),
+        ("MP1", "device", 15),
+        ("MP2", "device", 15),
+        ("nmos", "row", 16),
+        ("MN1", "device", 16),
+        ("vdd_tap", "row", 17),
+        ("res_row", "row", 18),
+        ("R1", "device", 18),
+        ("R2", "device", 18),
+        ("cap_row", "row", 19),
+        ("C1", "device", 19),
+        ("diode_row", "row", 20),
+        ("D1", "device", 20),
+        ("cu_row", "row", 21),
+        ("CU1", "device", 21),
+        ("CU2", "device", 21),
     ];
 
-    for &(handle, line) in expected {
+    for &(handle, kind, line) in expected {
         let found = sub_db
             .source_handles
             .iter()
-            .find(|sh| sh.scope.is_empty() && sh.kind == "device" && sh.handle == handle)
+            .find(|sh| sh.scope.is_empty() && sh.kind == kind && sh.handle == handle)
             .unwrap_or_else(|| {
                 panic!(
-                    "missing device source handle `{handle}` in {:?}",
+                    "missing {kind} source handle `{handle}` in {:?}",
                     sub_db.source_handles
                 )
             });
@@ -7186,12 +7186,12 @@ fn record_row_declaration_handles_records_row_names_and_device_names_across_flat
         assert_eq!(loc.file, "blocks/demo/leaf.stk.star");
         assert_eq!(
             loc.line, line,
-            "handle `{handle}` must point to line {line}"
+            "{kind} handle `{handle}` must point to line {line}"
         );
     }
 
-    // Merging the flattened subcell preserves both row-named and device-named
-    // handles under the flattened scope `"receiver"`.
+    // Merging the flattened subcell preserves both `row` and `device` handle
+    // namespaces under the flattened scope `"receiver"`.
     let mut parent_db = DrawingBindings::default();
     let flat = FlattenedSubcell {
         instance: "receiver".to_string(),
@@ -7202,14 +7202,14 @@ fn record_row_declaration_handles_records_row_names_and_device_names_across_flat
     merge_flattened_subcell(&mut parent_db, &flat, &sub_db, &mut rep_pts)
         .expect("merge_flattened_subcell");
 
-    for &(handle, line) in expected {
+    for &(handle, kind, line) in expected {
         let found = parent_db
             .source_handles
             .iter()
-            .find(|sh| sh.scope == "receiver" && sh.kind == "device" && sh.handle == handle)
+            .find(|sh| sh.scope == "receiver" && sh.kind == kind && sh.handle == handle)
             .unwrap_or_else(|| {
                 panic!(
-                    "missing scoped device source handle `receiver/{handle}` in {:?}",
+                    "missing scoped {kind} source handle `receiver/{handle}` in {:?}",
                     parent_db.source_handles
                 )
             });
@@ -7217,7 +7217,105 @@ fn record_row_declaration_handles_records_row_names_and_device_names_across_flat
         assert_eq!(loc.file, "blocks/demo/leaf.stk.star");
         assert_eq!(
             loc.line, line,
-            "scoped handle `receiver/{handle}` must preserve line {line}"
+            "scoped {kind} handle `receiver/{handle}` must preserve line {line}"
+        );
+    }
+}
+
+#[test]
+fn record_row_declaration_handles_separates_colliding_row_and_device_namespaces() {
+    use std::collections::HashMap;
+    use std::path::Path;
+
+    use draw_rows::provenance::DrawingProvenance;
+    use physical_interface::drawing_bindings::merge_flattened_subcell;
+    use physical_interface_rust_proto::ledare::FlattenedSubcell;
+    use placement_rust_proto::ledare::rows::{
+        DeclaredFrame, DeclaredRow, Transistors, declared_row,
+    };
+
+    // PMOS row `"pmos"` (line 15) holds schematic device `"MP"`, while NMOS row
+    // is named `"MP"` (line 16) and holds schematic device `"MN"`.
+    let decls = Declarations {
+        frames: vec![DeclaredFrame {
+            rows: vec![
+                DeclaredRow {
+                    row: Some(declared_row::Row::Transistors(Box::new(Transistors {
+                        name: "pmos".to_string(),
+                        left: vec!["MP".to_string()],
+                        source: Some("leaf.stk.star:15".to_string()),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                DeclaredRow {
+                    row: Some(declared_row::Row::Transistors(Box::new(Transistors {
+                        name: "MP".to_string(),
+                        left: vec!["MN".to_string()],
+                        source: Some("leaf.stk.star:16".to_string()),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let mut sub_prov = DrawingProvenance::default();
+    sub_prov.record_row_declaration_handles(&decls, Path::new("blocks/demo/leaf.stk.star"));
+    let sub_db = sub_prov.to_drawing_bindings("receiver", "gf180mcuD", &Geometry::default());
+
+    let expected: &[(&str, &str, u32)] = &[
+        ("pmos", "row", 15),
+        ("MP", "device", 15),
+        ("MP", "row", 16),
+        ("MN", "device", 16),
+    ];
+    for &(handle, kind, line) in expected {
+        let found = sub_db
+            .source_handles
+            .iter()
+            .find(|sh| sh.scope.is_empty() && sh.kind == kind && sh.handle == handle)
+            .unwrap_or_else(|| {
+                panic!(
+                    "missing {kind} handle `{handle}` after collision in {:?}",
+                    sub_db.source_handles
+                )
+            });
+        assert_eq!(
+            found.location.as_option().expect("location").line,
+            line,
+            "{kind} handle `{handle}` must point to line {line}"
+        );
+    }
+
+    let mut parent_db = DrawingBindings::default();
+    let flat = FlattenedSubcell {
+        instance: "receiver".to_string(),
+        subcell_name: "receiver".to_string(),
+        ..Default::default()
+    };
+    let mut rep_pts = HashMap::new();
+    merge_flattened_subcell(&mut parent_db, &flat, &sub_db, &mut rep_pts)
+        .expect("merge_flattened_subcell");
+
+    for &(handle, kind, line) in expected {
+        let found = parent_db
+            .source_handles
+            .iter()
+            .find(|sh| sh.scope == "receiver" && sh.kind == kind && sh.handle == handle)
+            .unwrap_or_else(|| {
+                panic!(
+                    "missing scoped {kind} handle `receiver/{handle}` in {:?}",
+                    parent_db.source_handles
+                )
+            });
+        assert_eq!(
+            found.location.as_option().expect("location").line,
+            line,
+            "scoped {kind} handle `receiver/{handle}` must preserve line {line}"
         );
     }
 }

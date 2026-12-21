@@ -647,6 +647,8 @@ struct InternalChoice {
     components: BTreeSet<CompId>,
     /// `(node_id, comp_id, display_label)` of each participating site/piece.
     members: Vec<(usize, CompId, String)>,
+    /// Distinct logical endpoints represented by this choice.
+    logical_endpoints: Vec<LogicalEndpoint>,
     declaration: String,
     occurrence_path: String,
     site_key: String,
@@ -822,16 +824,64 @@ impl<'a> LocationLookup<'a> {
             .cloned()
     }
 
+    fn row_in_scope(&self, scope: &str, owner: &str) -> Option<SourceLocation> {
+        if owner.is_empty() {
+            return None;
+        }
+        let local_owner = strip_scope_prefix(scope, owner);
+        self.by_scope_kind_handle
+            .get(&(scope, "row", local_owner))
+            .or_else(|| self.by_scope_kind_handle.get(&(scope, "row", owner)))
+            .copied()
+            .cloned()
+    }
+
+    fn device_in_scope(&self, scope: &str, device: &str) -> Option<SourceLocation> {
+        if device.is_empty() {
+            return None;
+        }
+        let local_dev = strip_scope_prefix(scope, device);
+        self.by_scope_kind_handle
+            .get(&(scope, "device", local_dev))
+            .or_else(|| self.by_scope_kind_handle.get(&(scope, "device", device)))
+            .copied()
+            .cloned()
+    }
+
+    fn row_any_scope(&self, owner: &str) -> Option<SourceLocation> {
+        if owner.is_empty() {
+            return None;
+        }
+        self.by_kind_handle.get(&("row", owner)).copied().cloned()
+    }
+
+    fn device_any_scope(&self, device: &str) -> Option<SourceLocation> {
+        if device.is_empty() {
+            return None;
+        }
+        self.by_kind_handle
+            .get(&("device", device))
+            .copied()
+            .cloned()
+    }
+
     fn terminal_use(&self, scope: &str, owner: &str) -> Option<SourceLocation> {
         if owner.is_empty() {
             return None;
         }
         let local_owner = strip_scope_prefix(scope, owner);
         self.by_scope_kind_handle
-            .get(&(scope, "device", local_owner))
+            .get(&(scope, "row", local_owner))
+            .or_else(|| self.by_scope_kind_handle.get(&(scope, "row", owner)))
+            .or_else(|| {
+                self.by_scope_kind_handle
+                    .get(&(scope, "device", local_owner))
+            })
             .or_else(|| self.by_scope_kind_handle.get(&(scope, "device", owner)))
             .or_else(|| self.by_scope_handle.get(&(scope, local_owner)))
             .or_else(|| self.by_scope_handle.get(&(scope, owner)))
+            .or_else(|| self.by_kind_handle.get(&("row", local_owner)))
+            .or_else(|| self.by_kind_handle.get(&("row", owner)))
             .or_else(|| self.by_kind_handle.get(&("device", local_owner)))
             .or_else(|| self.by_kind_handle.get(&("device", owner)))
             .or_else(|| self.by_handle.get(local_owner))
@@ -844,7 +894,37 @@ impl<'a> LocationLookup<'a> {
         if !ic.occurrence_path.is_empty() {
             self.instance_use(&ic.occurrence_path)
         } else {
-            self.terminal_use(&ic.terminal_scope, &ic.terminal_owner)
+            let local_owner = strip_scope_prefix(&ic.terminal_scope, &ic.terminal_owner);
+            let named_row = !ic.terminal_owner.is_empty() && local_owner != "rows";
+            named_row
+                .then(|| self.row_in_scope(&ic.terminal_scope, &ic.terminal_owner))
+                .flatten()
+                .or_else(|| {
+                    ic.terminal_devices
+                        .iter()
+                        .find_map(|dev| self.device_in_scope(&ic.terminal_scope, dev))
+                })
+                .or_else(|| {
+                    (!named_row)
+                        .then(|| self.row_in_scope(&ic.terminal_scope, &ic.terminal_owner))
+                        .flatten()
+                })
+                .or_else(|| {
+                    named_row
+                        .then(|| {
+                            self.row_any_scope(local_owner)
+                                .or_else(|| self.row_any_scope(&ic.terminal_owner))
+                        })
+                        .flatten()
+                })
+                .or_else(|| {
+                    ic.terminal_devices.iter().find_map(|dev| {
+                        let local_dev = strip_scope_prefix(&ic.terminal_scope, dev);
+                        self.device_any_scope(local_dev)
+                            .or_else(|| self.device_any_scope(dev))
+                    })
+                })
+                .or_else(|| self.terminal_use(&ic.terminal_scope, &ic.terminal_owner))
                 .or_else(|| {
                     ic.terminal_devices
                         .iter()
@@ -1481,6 +1561,10 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
                     internal_choices.push(InternalChoice {
                         components,
                         members,
+                        logical_endpoints: vec![LogicalEndpoint::ChildPin {
+                            instance: inst_name.to_string(),
+                            port: cport.name.clone(),
+                        }],
                         declaration: format!("{inst_name}.{} {decl}", cport.name),
                         occurrence_path: inst_name.to_string(),
                         site_key: single_site_key,
@@ -1533,6 +1617,11 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
             internal_choices.push(InternalChoice {
                 components,
                 members: vec![(node_id, comp, piece_label)],
+                logical_endpoints: logical_eps
+                    .iter()
+                    .cloned()
+                    .map(LogicalEndpoint::Terminal)
+                    .collect(),
                 declaration: format!("parent terminal `{ep_label}` ({})", tp.piece_id),
                 occurrence_path: String::new(),
                 site_key: tp.piece_id.clone(),
@@ -1743,31 +1832,176 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
             match common_component(&choice_sets) {
                 None => {
                     passed = false;
-                    let branch_list: Vec<String> = internal_choices
-                        .iter()
-                        .map(|ic| {
+                    let main_comp =
+                        select_main_internal_component(&internal_choices, has_connected_child_pin);
+                    let mut connected_set: BTreeSet<String> = BTreeSet::new();
+                    if let Some(mc) = main_comp {
+                        for ic in &internal_choices {
+                            if ic.components.contains(&mc) {
+                                for (_, c, lbl) in &ic.members {
+                                    if *c == mc {
+                                        connected_set.insert(lbl.clone());
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    let connected_sites: Vec<String> = connected_set.into_iter().collect();
+                    let main_anchor_loc = main_comp.and_then(|mc| {
+                        internal_choices
+                            .iter()
+                            .filter(|ic| ic.components.contains(&mc))
+                            .find_map(|ic| locations.choice_use(ic))
+                    });
+
+                    let mut net_unfed: BTreeSet<String> = BTreeSet::new();
+                    let mut unsatisfied_branch_list: Vec<String> = Vec::new();
+                    let mut per_choice_entries: Vec<InterfaceCheckEntry> =
+                        Vec::with_capacity(internal_choices.len());
+
+                    for (ic_idx, ic) in internal_choices.iter().enumerate() {
+                        if let Some(mc) = main_comp
+                            && ic.components.contains(&mc)
+                        {
+                            let choice_paths = witness_paths_for_internal_choice(
+                                ic_idx,
+                                mc,
+                                &internal_choices,
+                                &net_graph,
+                            );
+                            per_choice_entries.push(InterfaceCheckEntry {
+                                key: format!("external_wiring:internal_choice:{net}:{ic_idx}"),
+                                kind: EnumValue::from(
+                                    InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT,
+                                ),
+                                status: EnumValue::from(
+                                    InterfaceCheckStatus::INTERFACE_CHECK_STATUS_SATISFIED_LOCALLY,
+                                ),
+                                occurrence_path: ic.occurrence_path.clone(),
+                                port: net.clone(),
+                                site_key: ic.site_key.clone(),
+                                attachment_events: net_graph.attachments.clone(),
+                                component_paths: choice_paths,
+                                required_declaration: ic.declaration.clone(),
+                                ..Default::default()
+                            });
+                        } else {
+                            let choice_unfed_set: BTreeSet<String> = ic
+                                .members
+                                .iter()
+                                .filter(|&&(_, c, _)| Some(c) != main_comp)
+                                .map(|(_, _, lbl)| lbl.clone())
+                                .collect();
+                            net_unfed.extend(choice_unfed_set.iter().cloned());
+                            let choice_unfed: Vec<String> = choice_unfed_set.into_iter().collect();
                             let comps: Vec<String> =
                                 ic.components.iter().map(|c| format!("#{c}")).collect();
-                            format!("{} (components [{}])", ic.declaration, comps.join(", "))
-                        })
-                        .collect();
-                    let unfed: Vec<String> = internal_choices
-                        .iter()
-                        .flat_map(|ic| ic.members.iter().map(|(_, _, lbl)| lbl.clone()))
-                        .collect();
+                            unsatisfied_branch_list.push(format!(
+                                "{} (components [{}])",
+                                ic.declaration,
+                                comps.join(", ")
+                            ));
+
+                            let using_loc = locations
+                                .choice_use(ic)
+                                .or_else(|| locations.interface_loc());
+                            let declaring_loc = if !ic.occurrence_path.is_empty() {
+                                locations
+                                    .child_target_decl(&ic.occurrence_path)
+                                    .or_else(|| main_anchor_loc.clone())
+                                    .or_else(|| locations.interface_loc())
+                                    .or_else(|| using_loc.clone())
+                            } else {
+                                main_anchor_loc
+                                    .clone()
+                                    .or_else(|| locations.interface_loc())
+                                    .or_else(|| using_loc.clone())
+                            };
+                            let desc = if !connected_sites.is_empty() {
+                                format!(
+                                    "internal net `{net}`: {} is not reached by main connected \
+                                     component [{}]; disconnected branch(es): [{}]",
+                                    ic.declaration,
+                                    connected_sites.join(", "),
+                                    choice_unfed.join(", "),
+                                )
+                            } else {
+                                format!(
+                                    "internal net `{net}`: {} has no external connection to \
+                                     another endpoint; disconnected branch(es): [{}]",
+                                    ic.declaration,
+                                    choice_unfed.join(", "),
+                                )
+                            };
+                            let choice_ce = Counterexample {
+                                description: desc.clone(),
+                                connected_sites: connected_sites.clone(),
+                                unfed_branches: choice_unfed,
+                                ..Default::default()
+                            };
+                            per_choice_entries.push(InterfaceCheckEntry {
+                                key: format!("external_wiring:internal_choice:{net}:{ic_idx}"),
+                                kind: EnumValue::from(
+                                    InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT,
+                                ),
+                                status: EnumValue::from(
+                                    InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED,
+                                ),
+                                occurrence_path: ic.occurrence_path.clone(),
+                                port: net.clone(),
+                                site_key: ic.site_key.clone(),
+                                attachment_events: net_graph.attachments.clone(),
+                                counterexample: MessageField::some(choice_ce),
+                                diagnostics: vec![InterfaceDiagnostic {
+                                    message: desc,
+                                    rule: "internal_net_connectivity".to_string(),
+                                    declaring_location: opt_loc(declaring_loc),
+                                    using_location: opt_loc(using_loc),
+                                    ..Default::default()
+                                }],
+                                required_declaration: ic.declaration.clone(),
+                                ..Default::default()
+                            });
+                        }
+                    }
+
+                    let unfed: Vec<String> = net_unfed.into_iter().collect();
                     let first_loc = internal_choices
                         .iter()
+                        .filter(|ic| main_comp.is_none_or(|mc| !ic.components.contains(&mc)))
                         .find_map(|ic| locations.choice_use(ic))
+                        .or_else(|| {
+                            internal_choices
+                                .iter()
+                                .find_map(|ic| locations.choice_use(ic))
+                        })
                         .or_else(|| locations.interface_loc());
-                    let second_loc = internal_choices
-                        .iter()
-                        .skip(1)
-                        .find_map(|ic| {
-                            let loc = locations.choice_use(ic)?;
-                            (first_loc.as_ref() != Some(&loc)).then_some(loc)
+                    let second_loc = main_anchor_loc
+                        .filter(|loc| first_loc.as_ref() != Some(loc))
+                        .or_else(|| {
+                            internal_choices.iter().find_map(|ic| {
+                                let loc = locations.choice_use(ic)?;
+                                (first_loc.as_ref() != Some(&loc)).then_some(loc)
+                            })
                         })
                         .or_else(|| locations.interface_loc())
                         .or_else(|| first_loc.clone());
+                    let summary_msg = if !connected_sites.is_empty() {
+                        format!(
+                            "internal net `{net}` has no single external wiring component \
+                             reaching all required choices (connected group [{}]; unfed \
+                             branch(es) [{}]): {}",
+                            connected_sites.join(", "),
+                            unfed.join(", "),
+                            unsatisfied_branch_list.join("; ")
+                        )
+                    } else {
+                        format!(
+                            "internal net `{net}` has no single external wiring component \
+                             reaching all required choices: {}",
+                            unsatisfied_branch_list.join("; ")
+                        )
+                    };
                     entries.push(InterfaceCheckEntry {
                         key: format!("external_wiring:internal:{net}"),
                         kind: EnumValue::from(
@@ -1779,21 +2013,13 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
                         port: net.clone(),
                         attachment_events: net_graph.attachments.clone(),
                         counterexample: MessageField::some(Counterexample {
-                            description: format!(
-                                "internal net `{net}` has no single external wiring component \
-                                 reaching all required choices: {}",
-                                branch_list.join("; ")
-                            ),
-                            connected_sites: Vec::new(),
+                            description: summary_msg.clone(),
+                            connected_sites,
                             unfed_branches: unfed,
                             ..Default::default()
                         }),
                         diagnostics: vec![InterfaceDiagnostic {
-                            message: format!(
-                                "internal net `{net}` has no single external wiring component \
-                                 reaching all required choices: {}",
-                                branch_list.join("; ")
-                            ),
+                            message: summary_msg,
                             rule: "internal_net_connectivity".to_string(),
                             declaring_location: opt_loc(first_loc),
                             using_location: opt_loc(second_loc),
@@ -1801,6 +2027,7 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
                         }],
                         ..Default::default()
                     });
+                    entries.extend(per_choice_entries);
                 }
                 Some(common_comp) => {
                     // Require another distinct logical endpoint whenever a
@@ -1822,6 +2049,11 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
                             .and_then(|ic| locations.child_target_decl(&ic.occurrence_path))
                             .or_else(|| locations.interface_loc())
                             .or_else(|| using_loc.clone());
+                        let msg = format!(
+                            "internal net `{net}` has only one logical endpoint (`{sole}`); \
+                             joining sites of a single child pin without another distinct \
+                             endpoint does not satisfy its connection requirement"
+                        );
                         entries.push(InterfaceCheckEntry {
                             key: format!("external_wiring:internal:{net}"),
                             kind: EnumValue::from(
@@ -1833,22 +2065,52 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
                             port: net.clone(),
                             attachment_events: net_graph.attachments.clone(),
                             diagnostics: vec![InterfaceDiagnostic {
-                                message: format!(
-                                    "internal net `{net}` has only one logical endpoint (`{sole}`); \
-                                     joining sites of a single child pin without another distinct \
-                                     endpoint does not satisfy its connection requirement"
-                                ),
+                                message: msg.clone(),
                                 rule: "distinct_endpoint".to_string(),
-                                declaring_location: opt_loc(declaring_loc),
-                                using_location: opt_loc(using_loc),
+                                declaring_location: opt_loc(declaring_loc.clone()),
+                                using_location: opt_loc(using_loc.clone()),
                                 ..Default::default()
                             }],
                             ..Default::default()
                         });
+                        for (ic_idx, ic) in internal_choices.iter().enumerate() {
+                            let choice_use = locations.choice_use(ic).or_else(|| using_loc.clone());
+                            let choice_decl = if !ic.occurrence_path.is_empty() {
+                                locations
+                                    .child_target_decl(&ic.occurrence_path)
+                                    .or_else(|| declaring_loc.clone())
+                            } else {
+                                declaring_loc.clone()
+                            };
+                            entries.push(InterfaceCheckEntry {
+                                key: format!("external_wiring:internal_choice:{net}:{ic_idx}"),
+                                kind: EnumValue::from(
+                                    InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT,
+                                ),
+                                status: EnumValue::from(
+                                    InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED,
+                                ),
+                                occurrence_path: ic.occurrence_path.clone(),
+                                port: net.clone(),
+                                site_key: ic.site_key.clone(),
+                                attachment_events: net_graph.attachments.clone(),
+                                diagnostics: vec![InterfaceDiagnostic {
+                                    message: msg.clone(),
+                                    rule: "distinct_endpoint".to_string(),
+                                    declaring_location: opt_loc(choice_decl),
+                                    using_location: opt_loc(choice_use),
+                                    ..Default::default()
+                                }],
+                                required_declaration: ic.declaration.clone(),
+                                ..Default::default()
+                            });
+                        }
                     } else {
                         // Reconstruct shortest paths from the first member in
                         // `common_comp` to every subsequent choice's member in
-                        // `common_comp`.
+                        // `common_comp`, and record independent per-choice
+                        // `SATISFIED_LOCALLY` witness entries.
+                        let mut seen_nodes: HashSet<usize> = HashSet::new();
                         let chosen_nodes: Vec<usize> = internal_choices
                             .iter()
                             .filter_map(|ic| {
@@ -1857,6 +2119,7 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
                                     .find(|&&(_, m_comp, _)| m_comp == common_comp)
                                     .map(|&(nid, _, _)| nid)
                             })
+                            .filter(|&nid| seen_nodes.insert(nid))
                             .collect();
                         let mut paths = Vec::new();
                         if let Some(&anchor) = chosen_nodes.first() {
@@ -1879,6 +2142,30 @@ pub fn check_external_wiring(input: &ExternalWiringInput<'_>) -> ExternalWiringR
                             component_paths: paths,
                             ..Default::default()
                         });
+                        for (ic_idx, ic) in internal_choices.iter().enumerate() {
+                            let choice_paths = witness_paths_for_internal_choice(
+                                ic_idx,
+                                common_comp,
+                                &internal_choices,
+                                &net_graph,
+                            );
+                            entries.push(InterfaceCheckEntry {
+                                key: format!("external_wiring:internal_choice:{net}:{ic_idx}"),
+                                kind: EnumValue::from(
+                                    InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT,
+                                ),
+                                status: EnumValue::from(
+                                    InterfaceCheckStatus::INTERFACE_CHECK_STATUS_SATISFIED_LOCALLY,
+                                ),
+                                occurrence_path: ic.occurrence_path.clone(),
+                                port: net.clone(),
+                                site_key: ic.site_key.clone(),
+                                attachment_events: net_graph.attachments.clone(),
+                                component_paths: choice_paths,
+                                required_declaration: ic.declaration.clone(),
+                                ..Default::default()
+                            });
+                        }
                     }
                 }
             }
@@ -3873,6 +4160,91 @@ fn derive_can_leave_open(
         "internal endpoints span disconnected components and require an external parent connection"
             .to_string(),
     )
+}
+
+/// Selects the main connected component holding a genuine multi-endpoint group
+/// on a failing internal net, returning `None` when no component joins multiple
+/// endpoints (or multiple parent pieces when no child pin is present).
+fn select_main_internal_component(
+    internal_choices: &[InternalChoice],
+    has_connected_child_pin: bool,
+) -> Option<CompId> {
+    let mut comp_stats: BTreeMap<CompId, (BTreeSet<&LogicalEndpoint>, usize)> = BTreeMap::new();
+    for ic in internal_choices {
+        for &comp in &ic.components {
+            let entry = comp_stats.entry(comp).or_default();
+            for ep in &ic.logical_endpoints {
+                entry.0.insert(ep);
+            }
+            entry.1 += 1;
+        }
+    }
+    comp_stats
+        .into_iter()
+        .filter(|(_, (eps, choices))| {
+            if has_connected_child_pin {
+                eps.len() >= 2
+            } else {
+                eps.len() >= 2 || *choices >= 2
+            }
+        })
+        .max_by_key(|&(comp, (ref eps, choices))| (eps.len(), choices, std::cmp::Reverse(comp)))
+        .map(|(comp, _)| comp)
+}
+
+/// Reconstructs a deterministic witness path within `comp` for internal choice
+/// `ic_idx`, preferring a partner choice belonging to a distinct logical
+/// endpoint before falling back to any other distinct graph node in `comp`.
+fn witness_paths_for_internal_choice(
+    ic_idx: usize,
+    comp: CompId,
+    internal_choices: &[InternalChoice],
+    net_graph: &NetGraph,
+) -> Vec<ComponentPath> {
+    let ic = &internal_choices[ic_idx];
+    let Some(my_node) = ic
+        .members
+        .iter()
+        .find(|&&(_, m_comp, _)| m_comp == comp)
+        .map(|&(nid, _, _)| nid)
+    else {
+        return Vec::new();
+    };
+    let partner_node = internal_choices
+        .iter()
+        .enumerate()
+        .filter(|&(j, other)| {
+            j != ic_idx
+                && other
+                    .logical_endpoints
+                    .iter()
+                    .all(|ep| !ic.logical_endpoints.contains(ep))
+        })
+        .find_map(|(_, other)| {
+            other
+                .members
+                .iter()
+                .find(|&&(nid, m_comp, _)| m_comp == comp && nid != my_node)
+                .map(|&(nid, _, _)| nid)
+        })
+        .or_else(|| {
+            internal_choices
+                .iter()
+                .enumerate()
+                .filter(|&(j, _)| j != ic_idx)
+                .find_map(|(_, other)| {
+                    other
+                        .members
+                        .iter()
+                        .find(|&&(nid, m_comp, _)| m_comp == comp && nid != my_node)
+                        .map(|&(nid, _, _)| nid)
+                })
+        })
+        .unwrap_or(my_node);
+    net_graph
+        .shortest_path(my_node, partner_node)
+        .into_iter()
+        .collect()
 }
 
 /// Constructs a concrete counterexample hookup permitted by the parent's
