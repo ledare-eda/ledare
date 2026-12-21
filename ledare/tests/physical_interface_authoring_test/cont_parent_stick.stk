@@ -16,8 +16,8 @@ def inner_buf():
             ],
             guarantees = [
                 abut("left", "right"),
-                continuable("vdd", along = w_vdd),
-                continuable("vss", along = w_vss),
+                continuable("vdd"),
+                continuable("vss", along = run_at_end(w_vss, "left")),
                 continuable("a"),
                 continuable("y", to = "top"),
             ],
@@ -66,8 +66,8 @@ layout(
             port("vss", union(contact_set(r_buf, "vss"), top_vss)),
         ],
         guarantees = [
-            continuable("vdd", along = top_vdd),
-            continuable("vss", along = top_vss),
+            continuable("vdd", along = contact_set(r_buf, "vdd")),
+            continuable("vss"),
             continuable("a", to = "top"),
             continuable("y", to = "top"),
         ],

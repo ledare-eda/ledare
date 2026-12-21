@@ -284,7 +284,12 @@ impl<'a> EvalContext<'a> {
             ));
         }
 
-        if expand_whole_run {
+        if expand_whole_run
+            || self
+                .run_segments_of
+                .get(seg_name)
+                .is_some_and(|members| members.len() <= 1)
+        {
             return Ok((seg.layer.clone(), net, run_rects));
         }
 
@@ -1025,6 +1030,7 @@ impl<'a> EvalContext<'a> {
                     .straight_orientation
                     .as_known()
                     .unwrap_or(Axis::AXIS_UNSPECIFIED);
+                let mut per_input_rect = BTreeMap::new();
                 for seg_name in &segs.segments {
                     let (seg_layer, seg_net, seg_rects) =
                         self.segment_shapes(seg_name, segs.expand_whole_run, Some(port_name))?;
@@ -1054,6 +1060,9 @@ impl<'a> EvalContext<'a> {
                             orient = Axis::AXIS_UNSPECIFIED;
                         }
                     }
+                    if let Some(r) = Rect::bounding(seg_rects.iter().copied()) {
+                        per_input_rect.insert(seg_name.clone(), r);
+                    }
                     rects.extend(seg_rects);
                 }
                 let expanded_segments = self.expand_authored_segments(segs);
@@ -1069,6 +1078,7 @@ impl<'a> EvalContext<'a> {
                             .segment_shapes(s, false, None)
                             .ok()
                             .and_then(|(_, _, rs)| Rect::bounding(rs))
+                            .or_else(|| per_input_rect.get(s).copied())
                             .or(fallback);
                         if let Some(r) = seg_rect {
                             rect_by_segment.insert(s.clone(), r);
@@ -1331,16 +1341,18 @@ impl<'a> EvalContext<'a> {
                     "{offer_kind} on {site_desc}: `along = {along_label}` has empty contribution"
                 )
             })?;
-            // Accept collinear same-width pieces of one straight run bridged continuously
-            // within the site's metal region (e.g. a Stick wire, rail + extensions, or
-            // column continuing across placed child strips), while refusing bent, offset,
-            // stepped, or gapped contributions.
+            // Require the selected source's own contribution to this site to be one
+            // continuous full-width straight rectangle with no gap, bend, or step
+            // (never bridged across a gap by another source in the site).
             let all_collinear = matched_rects.iter().all(|r| match axis {
                 Axis::AXIS_HORIZONTAL => r.y0 == seed_bounds.y0 && r.y1 == seed_bounds.y1,
                 Axis::AXIS_VERTICAL => r.x0 == seed_bounds.x0 && r.x1 == seed_bounds.x1,
                 Axis::AXIS_UNSPECIFIED => false,
             });
-            if !all_collinear || !assembly.region.contains_rect(&seed_bounds) {
+            let single = Region::from_rects(matched_rects.iter().copied())
+                .ok()
+                .and_then(|r| r.single_rect());
+            if !all_collinear || single != Some(seed_bounds) {
                 return Err(format!(
                     "{offer_kind} on {site_desc}: `along = {along_label}` contributes disjoint, \
                      bent, or offset pieces to {site_desc}: select a single straight piece"

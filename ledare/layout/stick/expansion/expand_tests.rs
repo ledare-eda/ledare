@@ -14635,3 +14635,147 @@ fn continued_vertical_strap_exports_individual_pieces_for_whole_and_between_join
         );
     }
 }
+
+#[test]
+fn single_join_multi_contact_continued_strap_expands_while_lone_contact_refuses() {
+    use buffa::{EnumValue, MessageField};
+    use circuit_rust_proto::ledare::port;
+    use physical_interface_rust_proto::ledare::{Axis, MatingEnd};
+    use placed_rust_proto::ledare::rows::contact::Kind as ContactKind;
+    use std::collections::BTreeSet;
+
+    let messages = |found: Vec<stick_frontend::Diagnostic>| -> Vec<String> {
+        found.into_iter().map(|d| d.message).collect()
+    };
+    let pool = Arc::new(DescriptorPool::decode(&runfile("EXPANSION_TEST_DESCRIPTORS")).unwrap());
+    let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
+    let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
+    let circuit = runfile("FIXTURE_CIRCUIT");
+    let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers)
+        .unwrap()
+        .without_port_pin_check();
+    let pdk = Pdk::new("gf180mcuD");
+    let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).unwrap();
+    let parameters = DynamicMessage::new_by_name(pool.clone(), MESSAGE).unwrap();
+    let circuit_pkg = Package::decode_from_slice(&circuit).unwrap();
+    let pdk_desc = PdkDescriptor::decode_from_slice(&runfile("GF180MCUD")).unwrap();
+    let fixture_cells = Library::decode_from_slice(&runfile("FIXTURE_CELLS")).unwrap();
+
+    let run_strap_case = |cells_spec: &str, vss_expr: &str| {
+        let doc = format!(
+            "layout(
+    interface = interface(
+        ports = [
+            port(\"bias\", p_bias),
+            port(\"inn\", p_inn),
+            port(\"inp\", p_inp),
+            port(\"mid\", p_mid),
+            port(\"outn\", p_outn),
+            port(\"outp\", p_outp),
+            port(\"vdd\", p_vdd),
+            port(\"vss\", {vss_expr}),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(stages),
+                right_end(stages),
+                p_bias := column(\"bias\", to = [\"top\", \"bottom\"]),
+                p_inn := column(\"inn\", to = [\"top\", \"bottom\"]),
+                p_inp := column(\"inp\", to = [\"top\", \"bottom\"]),
+                p_mid := column(\"mid\", to = [\"top\", \"bottom\"]),
+                p_outn := column(\"outn\", to = [\"top\", \"bottom\"]),
+                p_outp := column(\"outp\", to = [\"top\", \"bottom\"]),
+                p_vdd := column(\"vdd\", to = [\"top\", \"bottom\"]),
+            ],
+            rows = [
+                stages := cells({cells_spec:?}),
+            ],
+            straps = [
+                s := strap(\"vss\", contacts(stages, \"vss\", continues = True), layer = \"m1\"),
+            ],
+        ),
+    ],
+)
+"
+        );
+        let document = read(&doc, &schema).unwrap();
+        let values = evaluate(&document, &parameters, pdk.clone()).unwrap();
+        let sw = switches(&document, &parameters, pdk.clone());
+        let variant = resolve(&document, &sw, &values, &facts).unwrap();
+        let declarations = crate::declarations(&variant, "test.stk", &doc).unwrap();
+        let mut rows =
+            stick_expansion_testing::placed(declarations, &circuit_pkg, &pdk_desc, &fixture_cells)
+                .unwrap();
+        for row in &mut rows.rows {
+            if row.name != "stages" {
+                continue;
+            }
+            for c in &mut row.contacts {
+                if c.shape.as_option().is_some_and(|s| s.net == "vss") {
+                    let rect = c
+                        .shape
+                        .as_option()
+                        .and_then(|s| s.rect.as_option())
+                        .cloned()
+                        .unwrap_or_default();
+                    c.shape.get_or_insert_default().layer = "m1".into();
+                    c.region = MessageField::some(rect.clone());
+                    c.kind = EnumValue::from(ContactKind::TERMINAL);
+                    c.checked_site = true;
+                    c.site_designated_rect = MessageField::some(rect);
+                    c.site_designated_orientation = EnumValue::from(Axis::AXIS_HORIZONTAL);
+                    c.site_mating_ends = vec![
+                        MatingEnd {
+                            side: EnumValue::from(port::Edge::LEFT),
+                            continuable: true,
+                            ..Default::default()
+                        },
+                        MatingEnd {
+                            side: EnumValue::from(port::Edge::RIGHT),
+                            continuable: true,
+                            ..Default::default()
+                        },
+                    ];
+                }
+            }
+        }
+        super::expand_freeing(&variant, &rows, &facts, &super::Free::Nothing).map_err(messages)
+    };
+
+    // Two side-by-side instances selected by one `contacts(stages, "vss", continues = True)`
+    // form a valid multi-contact continued horizontal strap, not a lone-terminal strap.
+    let exp = run_strap_case("XS XV", "union(site(\"XS.s\"), s, site(\"XV.s\"))")
+        .unwrap_or_else(|e| panic!("multi-contact continued strap must expand: {e:?}"));
+    let graph = exp.graph.as_option().unwrap();
+    let cont_sources: BTreeSet<&str> = graph
+        .nodes
+        .iter()
+        .filter_map(|n| match &n.kind {
+            Some(graph_rust_proto::ledare::routing::node::Kind::Pin(p)) if p.continues => {
+                Some(p.source.as_str())
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(cont_sources, BTreeSet::from(["stages.XS.s", "stages.XV.s"]));
+    assert!(
+        graph
+            .segments
+            .iter()
+            .any(|seg| seg.name.starts_with("strap.vss.stages/") && seg.layer == "m1"),
+        "expected m1 bridge segment for strap `s`, got: {:?}",
+        graph.segments
+    );
+
+    // A single contact selected by `contacts(stages, "vss", continues = True)` is a genuine
+    // lone-terminal strap and must still be refused.
+    let err = run_strap_case("XS", "s")
+        .expect_err("lone-terminal strap with continues = True must fail")
+        .join("\n");
+    assert!(
+        err.contains("lone-terminal strap"),
+        "expected lone-terminal refusal, got: {err}"
+    );
+}
