@@ -243,6 +243,7 @@ pub fn read<'a>(
     check_parts(
         &graph,
         &nodes,
+        &alias,
         &continued,
         &rail_names,
         &continuable_contacts,
@@ -380,9 +381,11 @@ pub fn read<'a>(
 /// one before (proofs' `continuing`, `graph_rows::anchors`), so such members
 /// cover one rectangle wherever the solve puts the rail, which the realization
 /// checks again on what it draws (`one_rectangle`).
+#[allow(clippy::too_many_arguments)]
 fn check_parts(
     graph: &Graph,
     nodes: &Ordered<String, Node>,
+    alias: &Ordered<String, String>,
     continued: &proofs::Continued,
     rails: &HashMap<&str, bool>,
     continuable_contacts: &BTreeSet<&str>,
@@ -499,46 +502,53 @@ fn check_parts(
             return refused("no pin of its rail is among them".to_string());
         }
         let rail = rail.expect("a member's rail");
-        let ends: BTreeSet<&str> = members
+        let resolve =
+            |name: &str| -> String { alias.get(name).cloned().unwrap_or_else(|| name.to_string()) };
+        let ends: BTreeSet<String> = members
             .iter()
             .filter_map(|m| segments.get(m))
-            .map(|s| s.end.as_str())
+            .map(|s| resolve(&s.end))
             .collect();
-        let all_endpoints: BTreeSet<&str> = members
-            .iter()
-            .filter_map(|m| segments.get(m))
-            .flat_map(|s| [s.start.as_str(), s.end.as_str()])
-            .collect();
+        let mut reached_points: BTreeSet<String> = BTreeSet::new();
+        let mut reached_segments: BTreeSet<&str> = BTreeSet::new();
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for &member in &members {
+                let Some(segment) = segments.get(member) else {
+                    continue;
+                };
+                if reached_segments.contains(member) {
+                    continue;
+                }
+                let start_pt = resolve(&segment.start);
+                let end_pt = resolve(&segment.end);
+                let connected = if segment.continues {
+                    pin_of(&start_pt).is_some_and(|source| source == rail)
+                        || ends.contains(&start_pt)
+                } else {
+                    pin_of(&start_pt).is_some_and(|source| source == rail)
+                        || pin_of(&end_pt).is_some_and(|source| source == rail)
+                        || reached_points.contains(&start_pt)
+                        || reached_points.contains(&end_pt)
+                };
+                if connected {
+                    reached_segments.insert(member);
+                    reached_points.insert(start_pt);
+                    reached_points.insert(end_pt);
+                    changed = true;
+                }
+            }
+        }
         for &member in &members {
             let Some(segment) = segments.get(member) else {
                 continue;
             };
-            if segment.continues {
-                let from_rail = pin_of(&segment.start).is_some_and(|source| source == rail);
-                if !from_rail && !ends.contains(segment.start.as_str()) {
-                    return refused(format!(
-                        "{member} runs on from {}, the end of no other member",
-                        segment.start
-                    ));
-                }
-            } else {
-                let touches_rail = pin_of(&segment.start).is_some_and(|source| source == rail)
-                    || pin_of(&segment.end).is_some_and(|source| source == rail);
-                let touches_other = members.iter().filter(|&&m| m != member).any(|&m| {
-                    segments.get(m).is_some_and(|other| {
-                        other.start == segment.start
-                            || other.end == segment.start
-                            || other.start == segment.end
-                            || other.end == segment.end
-                    })
-                });
-                let _ = &all_endpoints;
-                if !touches_rail && !touches_other {
-                    return refused(format!(
-                        "{member} runs on from {}, the end of no other member",
-                        segment.start
-                    ));
-                }
+            if !reached_segments.contains(member) {
+                return refused(format!(
+                    "{member} runs on from {}, the end of no other member",
+                    segment.start
+                ));
             }
         }
     }

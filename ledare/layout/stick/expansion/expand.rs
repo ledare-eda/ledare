@@ -536,6 +536,99 @@ struct Taken<'a> {
     continues: bool,
 }
 
+/// Human-readable target description of `contact` for duplicate/conflict diagnostics.
+pub(super) fn contact_target(contact: &Contact) -> String {
+    if !contact.device.is_empty() && !contact.terminal.is_empty() {
+        if contact.site_key.is_empty() {
+            format!("`{}.{}`", contact.device, contact.terminal)
+        } else {
+            format!(
+                "`site(\"{}.{}\", {:?})`",
+                contact.device, contact.terminal, contact.site_key
+            )
+        }
+    } else {
+        format!("contact `{}`", contact.name)
+    }
+}
+
+/// Resolution when two joins on the same wire or strap select the same contact.
+pub(super) enum DuplicateContact {
+    /// Opposite halves share the contact with matching `continues` intent:
+    /// deduplicate onto the earlier join.
+    DeduplicateAxis,
+    /// One join requests `continues = True` and the other does not on the same
+    /// contact: reject regardless of join order.
+    ConflictingContinues { span: Span, message: String },
+    /// Overlapping filtered or checked-site selections: reject.
+    Overlapping { span: Span, message: String },
+    /// Unfiltered legacy duplicate across non-opposite-half joins: keep both.
+    KeepSeparate,
+}
+
+/// Classifies a repeated contact selection between an earlier join and `current`
+/// on `owner` (wire or strap description), checking `continues` consistency
+/// before deduplicating shared axis contacts.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn classify_duplicate_contact(
+    owner: &str,
+    contact: &Contact,
+    earlier_range: Span,
+    earlier_set: &str,
+    earlier_filtered: bool,
+    earlier_checked: bool,
+    earlier_continues: bool,
+    current_range: Span,
+    current_set: &str,
+    current_filtered: bool,
+    current_continues: bool,
+    opposite_halves: bool,
+) -> DuplicateContact {
+    let target = contact_target(contact);
+    if opposite_halves {
+        if earlier_continues != current_continues {
+            let (with_range, with_set, without_set) = if current_continues {
+                (current_range, current_set, earlier_set)
+            } else {
+                (earlier_range, earlier_set, current_set)
+            };
+            return DuplicateContact::ConflictingContinues {
+                span: with_range,
+                message: format!(
+                    "conflicting `continues` on {owner}: {with_set} requests `continues = True` \
+                     on {target}, while {without_set} selects the same contact without \
+                     `continues = True`"
+                ),
+            };
+        }
+        return DuplicateContact::DeduplicateAxis;
+    }
+    if current_filtered || earlier_filtered || contact.checked_site || earlier_checked {
+        return DuplicateContact::Overlapping {
+            span: current_range,
+            message: format!(
+                "overlapping selections on {owner}: {target} is selected by both {earlier_set} \
+                 and {current_set}"
+            ),
+        };
+    }
+    if earlier_continues != current_continues {
+        let (with_range, with_set, without_set) = if current_continues {
+            (current_range, current_set, earlier_set)
+        } else {
+            (earlier_range, earlier_set, current_set)
+        };
+        return DuplicateContact::ConflictingContinues {
+            span: with_range,
+            message: format!(
+                "conflicting `continues` on {owner}: {with_set} requests `continues = True` on \
+                 {target}, while {without_set} selects the same contact without `continues = True`"
+            ),
+        };
+    }
+    DuplicateContact::KeepSeparate
+}
+
 /// Returns `(strip_rect, upright)` when `contact` is a checked child site
 /// offering at least one continuable end on its designated strip.
 pub(super) fn checked_continuable_strip(

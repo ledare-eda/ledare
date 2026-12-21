@@ -127,33 +127,19 @@ impl<'a> Expander<'a> {
                 add_run(pieces.iter().map(|(p, _)| p.clone()).collect());
             }
         }
-        let mut alias: BTreeMap<String, String> = BTreeMap::new();
-        for n in &self.graph.nodes {
-            let (name, point) = match &n.kind {
-                Some(graph_rust_proto::ledare::routing::node::Kind::Via(v)) => (
-                    v.name.clone(),
-                    v.at.clone()
-                        .filter(|at| !at.is_empty())
-                        .unwrap_or_else(|| v.name.clone()),
-                ),
-                Some(graph_rust_proto::ledare::routing::node::Kind::Pin(p)) => {
-                    (p.name.clone(), p.name.clone())
-                }
-                Some(graph_rust_proto::ledare::routing::node::Kind::Junction(j)) => {
-                    (j.name.clone(), j.name.clone())
-                }
-                Some(graph_rust_proto::ledare::routing::node::Kind::Boundary(b)) => {
-                    (b.name.clone(), b.name.clone())
-                }
-                None => continue,
-            };
-            alias.insert(name, point);
-        }
+        let alias = straight_runs::node_aliases(&self.graph.nodes);
         if let Ok(runs) = straight_runs::chained(&self.graph.segments, |name| {
             alias.get(name).map(String::as_str)
         }) {
+            let mut add_if_new = |names: Vec<String>| {
+                if names.iter().all(|n| !members.contains_key(n)) {
+                    for name in &names {
+                        members.insert(name.clone(), names.clone());
+                    }
+                }
+            };
             for run in runs {
-                add_run(run.iter().map(|s| s.name.clone()).collect());
+                add_if_new(run.iter().map(|s| s.name.clone()).collect());
             }
         }
         members

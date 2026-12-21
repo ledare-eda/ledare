@@ -10471,3 +10471,167 @@ fn checked_upright_continuable_strap_emits_both_end_pins_and_refuses_perpendicul
         "{err}"
     );
 }
+
+#[test]
+fn mirrored_axis_contacts_reject_conflicting_continues_in_either_join_order() {
+    use std::collections::BTreeSet;
+
+    use buffa::{EnumValue, MessageField};
+    use circuit_rust_proto::ledare::port;
+    use physical_interface_rust_proto::ledare::{Axis, MatingEnd};
+    use placed_rust_proto::ledare::rows::contact::Kind as ContactKind;
+
+    let expand_abutting_mirrored = |text: &str| -> Result<Expanded, Vec<String>> {
+        let messages = |ds: Vec<stick_frontend::Diagnostic>| -> Vec<String> {
+            ds.into_iter().map(|d| d.message).collect()
+        };
+        let pool =
+            Arc::new(DescriptorPool::decode(&runfile("EXPANSION_TEST_DESCRIPTORS")).unwrap());
+        let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
+        let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
+        let circuit = runfile("FIXTURE_CIRCUIT");
+        let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers)
+            .unwrap()
+            .without_port_pin_check();
+        let pdk = Pdk::new("gf180mcuD");
+        let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).map_err(messages)?;
+        let document = read(text, &schema).map_err(messages)?;
+        let parameters = DynamicMessage::new_by_name(pool, MESSAGE).unwrap();
+        let values = evaluate(&document, &parameters, pdk.clone()).map_err(messages)?;
+        let switches = switches(&document, &parameters, pdk);
+        let variant = resolve(&document, &switches, &values, &facts).map_err(messages)?;
+        let declarations = crate::declarations(&variant, "test.stk", text).map_err(messages)?;
+        let mut rows = stick_expansion_testing::placed(
+            declarations,
+            &Package::decode_from_slice(&circuit).unwrap(),
+            &PdkDescriptor::decode_from_slice(&runfile("GF180MCUD")).unwrap(),
+            &Library::decode_from_slice(&runfile("FIXTURE_CELLS")).unwrap(),
+        )
+        .map_err(|p| vec![p])?;
+        // Make both abutting mirrored cells' m1 `vss` rails touch x = 0 so both
+        // `left(stages)` and `right(stages)` select them across the mirror axis.
+        for r in &mut rows.rows {
+            for c in &mut r.contacts {
+                if c.terminal == "vss" {
+                    let mut rect = c
+                        .shape
+                        .as_option()
+                        .and_then(|s| s.rect.as_option())
+                        .cloned()
+                        .unwrap_or_default();
+                    if c.device == "X1" {
+                        rect.x1 = 0;
+                    } else if c.device == "X2" {
+                        rect.x0 = 0;
+                    }
+                    c.shape.get_or_insert_default().rect = MessageField::some(rect.clone());
+                    c.region = MessageField::some(rect.clone());
+                    c.kind = EnumValue::from(ContactKind::TERMINAL);
+                    c.checked_site = true;
+                    c.site_designated_rect = MessageField::some(rect);
+                    c.site_designated_orientation = EnumValue::from(Axis::AXIS_HORIZONTAL);
+                    c.site_mating_ends = vec![
+                        MatingEnd {
+                            side: EnumValue::from(port::Edge::LEFT),
+                            continuable: true,
+                            ..Default::default()
+                        },
+                        MatingEnd {
+                            side: EnumValue::from(port::Edge::RIGHT),
+                            continuable: true,
+                            ..Default::default()
+                        },
+                    ];
+                }
+            }
+        }
+        super::expand_freeing(&variant, &rows, &facts, &super::Free::Nothing).map_err(messages)
+    };
+
+    let make_doc = |layer: &str, left_cont: bool, right_cont: bool, to_edges: &str| {
+        let left_join = if left_cont {
+            "contacts(left(stages), \"vss\", continues = True)"
+        } else {
+            "contacts(left(stages), \"vss\")"
+        };
+        let right_join = if right_cont {
+            "contacts(right(stages), \"vss\", continues = True)"
+        } else {
+            "contacts(right(stages), \"vss\")"
+        };
+        format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(stages),
+                right_end(stages),
+            ],
+            rows = [
+                stages := cells(
+                    \"X1 | X2\",
+                    mirrored = [\"X1\"],
+                    above = [
+                        t := track(
+                            wire(\"vss\", [{left_join}, {right_join}], layer = \"{layer}\"{to_edges}),
+                        ),
+                    ],
+                ),
+            ],
+        ),
+    ],
+)
+"
+        )
+    };
+
+    // Conflicting `continues` across mirrored opposite halves must be refused in
+    // BOTH join orders, on both m4 and m1.
+    for (layer, left_cont, right_cont) in [
+        ("m4", false, true),
+        ("m4", true, false),
+        ("m1", false, true),
+        ("m1", true, false),
+    ] {
+        let doc = make_doc(layer, left_cont, right_cont, "");
+        let err = expand_abutting_mirrored(&doc)
+            .expect_err(&format!(
+                "layer={layer} left={left_cont} right={right_cont} must reject conflicting continues"
+            ))
+            .join("\n");
+        assert!(
+            err.contains("continues = True") && err.contains("conflict"),
+            "layer={layer} left={left_cont} right={right_cont}: {err}"
+        );
+    }
+
+    // Both halves requesting `continues = True` on m4 (against m1 strips) must
+    // still be rejected for layer mismatch.
+    let m4_both = make_doc("m4", true, true, "");
+    let err_m4 = expand_abutting_mirrored(&m4_both)
+        .expect_err("both halves continues = True on m4 against m1 strips must fail")
+        .join("\n");
+    assert!(err_m4.contains("m1") && err_m4.contains("m4"), "{err_m4}");
+
+    // Both halves agreeing on `continues = True` on m1 succeeds and emits
+    // explicit `Pin.continues = true` end pins without duplicating axis contacts.
+    let m1_both = make_doc("m1", true, true, ", to = [\"left\", \"right\"]");
+    let exp = expand_abutting_mirrored(&m1_both)
+        .unwrap_or_else(|e| panic!("matching continues = True on both halves must succeed: {e:?}"));
+    closed(&exp);
+    let graph = exp.graph.as_option().unwrap();
+    let cont_sources: BTreeSet<&str> = graph
+        .nodes
+        .iter()
+        .filter_map(|n| match &n.kind {
+            Some(graph_rust_proto::ledare::routing::node::Kind::Pin(p)) if p.continues => {
+                Some(p.source.as_str())
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        cont_sources,
+        BTreeSet::from(["stages.X1.vss", "stages.X2.vss"])
+    );
+}

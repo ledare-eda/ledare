@@ -905,8 +905,9 @@ impl<'a> Expander<'a> {
     fn strap_sets(&mut self, strap: &Strap) -> Vec<(Id, Vec<Taken<'a>>)> {
         let mut bands: Vec<(Id, Vec<Taken<'a>>)> = Vec::new();
         let mut keys: BTreeMap<(Of, &str, bool), Span> = BTreeMap::new();
-        let mut seen: BTreeMap<String, (Span, String, Of, bool, bool)> = BTreeMap::new();
+        let mut seen: BTreeMap<String, (Span, String, Of, bool, bool, bool)> = BTreeMap::new();
         let strap_name = self.strap_name(strap);
+        let owner = format!("strap {strap_name}");
         for join in strap.joins.iter().flat_map(Item::joins) {
             let (of, net, gate, pins, continues, range) = match join {
                 StrapJoin::Contacts(c) => (
@@ -935,38 +936,40 @@ impl<'a> Expander<'a> {
             );
             let mut kept = Vec::new();
             for t in found {
-                if let Some((_prev_range, prev_set, prev_of, prev_filtered, prev_checked)) =
-                    seen.get(&t.contact.name)
+                if let Some((
+                    prev_range,
+                    prev_set,
+                    prev_of,
+                    prev_filtered,
+                    prev_checked,
+                    prev_continues,
+                )) = seen.get(&t.contact.name)
                 {
                     let opposite_halves = prev_of.band == t.of.band
                         && prev_of.half.is_some()
                         && t.of.half.is_some()
                         && prev_of.half != t.of.half;
-                    let check_overlap =
-                        t.filtered || *prev_filtered || t.contact.checked_site || *prev_checked;
-                    if !opposite_halves && check_overlap {
-                        let target =
-                            if !t.contact.device.is_empty() && !t.contact.terminal.is_empty() {
-                                if t.contact.site_key.is_empty() {
-                                    format!("`{}.{}`", t.contact.device, t.contact.terminal)
-                                } else {
-                                    format!(
-                                        "`site(\"{}.{}\", {:?})`",
-                                        t.contact.device, t.contact.terminal, t.contact.site_key
-                                    )
-                                }
-                            } else {
-                                format!("contact `{}`", t.contact.name)
-                            };
-                        self.fail(
-                            t.range,
-                            format!(
-                                "overlapping selections on strap {strap_name}: {target} is \
-                                 selected by both {prev_set} and {}",
-                                t.set
-                            ),
-                        );
-                        continue;
+                    match super::classify_duplicate_contact(
+                        &owner,
+                        t.contact,
+                        *prev_range,
+                        prev_set,
+                        *prev_filtered,
+                        *prev_checked,
+                        *prev_continues,
+                        t.range,
+                        &t.set,
+                        t.filtered,
+                        t.continues,
+                        opposite_halves,
+                    ) {
+                        super::DuplicateContact::ConflictingContinues { span, message }
+                        | super::DuplicateContact::Overlapping { span, message } => {
+                            self.fail(span, message);
+                            continue;
+                        }
+                        super::DuplicateContact::DeduplicateAxis
+                        | super::DuplicateContact::KeepSeparate => {}
                     }
                 } else {
                     seen.insert(
@@ -977,6 +980,7 @@ impl<'a> Expander<'a> {
                             t.of,
                             t.filtered,
                             t.contact.checked_site,
+                            t.continues,
                         ),
                     );
                 }

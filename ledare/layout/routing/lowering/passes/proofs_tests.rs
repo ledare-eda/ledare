@@ -5481,3 +5481,238 @@ fn explicit_pin_continuations_trace_before_straight_runs_and_anchor_both_ends() 
     .expect_err("competing collinear successors must fail");
     assert!(format!("{err:?}").contains("competing"), "{err:?}");
 }
+
+#[test]
+fn mixed_pin_and_segment_continuation_syntax_enforces_width_conflicts_and_duplicate_ends() {
+    use buffa::{EnumValue, MessageField};
+    use placed_rust_proto::ledare::rows::{
+        Contact as ProtoContact, Row as ProtoRow, Rows as ProtoRows,
+        contact::Kind as ProtoContactKind,
+    };
+    use request_testing::{request_pin, shape as proto_shape};
+
+    let make_tap_row =
+        |row_name: &str, x0: i64, x1: i64, height: i64| -> (ProtoRow, ProtoContact) {
+            let r = rect(x0, 0, x1, height);
+            let contact = ProtoContact {
+                name: format!("{row_name}.rail"),
+                shape: MessageField::some(proto_shape("m1", "vss", r.clone())),
+                region: MessageField::some(r.clone()),
+                kind: EnumValue::from(ProtoContactKind::RAIL),
+                ..Default::default()
+            };
+            let row = ProtoRow {
+                name: row_name.into(),
+                envelope: MessageField::some(r),
+                rail: MessageField::some(contact.clone()),
+                ..Default::default()
+            };
+            (row, contact)
+        };
+    let cont_pin = |name: &str, source: &str, continues: bool| -> Node {
+        Node {
+            kind: Some(Kind::Pin(Box::new(request_testing::graph::Pin {
+                name: name.into(),
+                source: source.into(),
+                native_area: EnumValue::from(NativeArea::OFF),
+                continues,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }
+    };
+    let build_req = |rows: Vec<(ProtoRow, ProtoContact)>, graph: Graph| -> Request {
+        let mut m = first("sky130A");
+        m.pins.clear();
+        let mut proto_rows = Vec::new();
+        for (row, contact) in rows {
+            m.pins.push(request_pin(
+                &contact.name,
+                contact.shape.as_option().unwrap().clone(),
+            ));
+            proto_rows.push(row);
+        }
+        let gaps_n = proto_rows.len().saturating_sub(1);
+        *m.placed
+            .get_or_insert_default()
+            .native_rows
+            .get_or_insert_default() = ProtoRows {
+            rows: proto_rows,
+            least: vec![0; gaps_n],
+            stated: vec![
+                placed_rust_proto::ledare::rows::Gap {
+                    gap: Some(placed_rust_proto::ledare::rows::gap::Gap::AtLeast(0)),
+                    ..Default::default()
+                };
+                gaps_n
+            ],
+            ..Default::default()
+        };
+        m.graph = MessageField::some(graph);
+        request(&m)
+    };
+
+    let tech_sky = tech("sky130A");
+
+    // 1. Mixed-syntax opposing bridge between a 320 nm rail and a 600 nm rail
+    //    must reject the width conflict whether the bridge is one segment or two
+    //    segments meeting at a junction, and regardless of which side uses
+    //    `Pin.continues` vs legacy `Segment.continues`.
+    for (left_explicit, split_at_junc) in
+        [(true, false), (false, false), (true, true), (false, true)]
+    {
+        let (nodes, segs) = if split_at_junc {
+            (
+                vec![
+                    cont_pin("p_l", "left_tap.rail", left_explicit),
+                    cont_pin("p_r", "right_tap.rail", !left_explicit),
+                    junction("j_mid", "m1", false),
+                ],
+                vec![
+                    segment("s_l", "m1", "p_l", "j_mid", RIGHT, 0, !left_explicit),
+                    segment("s_r", "m1", "p_r", "j_mid", LEFT, 0, left_explicit),
+                ],
+            )
+        } else if left_explicit {
+            (
+                vec![
+                    cont_pin("p_l", "left_tap.rail", true),
+                    cont_pin("p_r", "right_tap.rail", false),
+                ],
+                vec![segment("bridge", "m1", "p_r", "p_l", LEFT, 0, true)],
+            )
+        } else {
+            (
+                vec![
+                    cont_pin("p_l", "left_tap.rail", false),
+                    cont_pin("p_r", "right_tap.rail", true),
+                ],
+                vec![segment("bridge", "m1", "p_l", "p_r", RIGHT, 0, true)],
+            )
+        };
+        let req = build_req(
+            vec![
+                make_tap_row("left_tap", 0, 1000, 320),
+                make_tap_row("right_tap", 2000, 3000, 600),
+            ],
+            Graph {
+                nodes,
+                segments: segs,
+                ..Default::default()
+            },
+        );
+        let err = format!(
+            "{:?}",
+            checked(&req, &req.graph, &req.pins, &Ordered::new(), &tech_sky).expect_err(
+                &format!(
+                    "mixed-syntax width mismatch (left_explicit={left_explicit}, split={split_at_junc}) must fail"
+                )
+            )
+        );
+        assert!(
+            err.contains("left_tap.rail")
+                && err.contains("right_tap.rail")
+                && err.contains("0.32")
+                && err.contains("0.6"),
+            "left_explicit={left_explicit} split={split_at_junc}: {err}"
+        );
+    }
+
+    // 2. Matching 340 nm widths under mixed syntax succeed, recording BOTH rail
+    //    origins on the bridge and linking opposing `meets_pin` anchors.
+    let req_match = build_req(
+        vec![
+            make_tap_row("left_tap", 0, 1000, 340),
+            make_tap_row("right_tap", 2000, 3000, 340),
+        ],
+        Graph {
+            nodes: vec![
+                cont_pin("p_l", "left_tap.rail", true),
+                cont_pin("p_r", "right_tap.rail", false),
+            ],
+            segments: vec![segment("bridge", "m1", "p_r", "p_l", LEFT, 0, true)],
+            ..Default::default()
+        },
+    );
+    let ok = checked(
+        &req_match,
+        &req_match.graph,
+        &req_match.pins,
+        &Ordered::new(),
+        &tech_sky,
+    )
+    .expect("matching mixed-syntax bridge must succeed");
+    let mut origins = ok.continued.get("bridge").cloned().unwrap_or_default();
+    origins.sort();
+    assert_eq!(
+        origins,
+        vec!["left_tap.rail".to_string(), "right_tap.rail".to_string()]
+    );
+    assert_eq!(ok.continuation_anchors.len(), 2);
+    assert!(
+        ok.continuation_anchors
+            .iter()
+            .any(|a| a.pin == "p_l" && a.meets_pin.as_ref().map(|(p, _)| p.as_str()) == Some("p_r"))
+            && ok.continuation_anchors.iter().any(|a| {
+                a.pin == "p_r" && a.meets_pin.as_ref().map(|(p, _)| p.as_str()) == Some("p_l")
+            }),
+        "opposing mixed-syntax anchors must link meets_pin: {:?}",
+        ok.continuation_anchors
+    );
+
+    // 3. Mixed-syntax duplicate requests on the SAME rail end (one via
+    //    `Pin.continues` and one via legacy `Segment.continues`) must be refused
+    //    in both declaration orders.
+    for explicit_first in [true, false] {
+        let (nodes, segs) = if explicit_first {
+            (
+                vec![
+                    cont_pin("p_exp", "tap.rail", true),
+                    cont_pin("p_leg", "tap.rail", false),
+                    boundary("e1", "m1", Side::RIGHT),
+                    boundary("e2", "m1", Side::RIGHT),
+                ],
+                vec![
+                    segment("s_exp", "m1", "p_exp", "e1", RIGHT, 0, false),
+                    segment("s_leg", "m1", "p_leg", "e2", RIGHT, 0, true),
+                ],
+            )
+        } else {
+            (
+                vec![
+                    cont_pin("p_leg", "tap.rail", false),
+                    cont_pin("p_exp", "tap.rail", true),
+                    boundary("e1", "m1", Side::RIGHT),
+                    boundary("e2", "m1", Side::RIGHT),
+                ],
+                vec![
+                    segment("s_leg", "m1", "p_leg", "e1", RIGHT, 0, true),
+                    segment("s_exp", "m1", "p_exp", "e2", RIGHT, 0, false),
+                ],
+            )
+        };
+        let req_dup = build_req(
+            vec![make_tap_row("tap", 0, 1000, 340)],
+            Graph {
+                nodes,
+                segments: segs,
+                ..Default::default()
+            },
+        );
+        let err = format!(
+            "{:?}",
+            checked(
+                &req_dup,
+                &req_dup.graph,
+                &req_dup.pins,
+                &Ordered::new(),
+                &tech_sky,
+            )
+            .expect_err("mixed-syntax duplicate end request must fail")
+        );
+        assert!(
+            err.contains("both request a continuation") && err.contains("right"),
+            "explicit_first={explicit_first}: {err}"
+        );
+    }
+}

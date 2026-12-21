@@ -1832,3 +1832,122 @@ fn procedural_continuable_and_terminal_continues_semantics_and_diagnostics() {
     );
     assert!(err.contains("duplicate active `continuable`"), "{err}");
 }
+
+#[test]
+fn tap_rail_via_aliased_continuation_tail_tracks_extra_segments_and_contributes() {
+    let src = program(
+        "comp = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         rvss = rail(\"vss\", \"vss\")\n\
+         placed = place_rows([comp, arrays, rvss], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         xc = placed.instance(\"XC\")\n\
+         t_vss = terminal(\"vss_l\", source = \"vss.rail\", continues = True)\n\
+         j = junction(\"vss_j\", layer = \"m1\")\n\
+         lift = via(\"vss_lift\", bottom = \"m1\", top = \"m2\", at = j)\n\
+         head = segment(\"vss_head\", t_vss, j, layer = \"m1\", direction = \"left\")\n\
+         tail = segment(\"vss_tail\", lift, boundary(\"west\", layer = \"m1\", side = \"left\"), layer = \"m1\", direction = \"left\")\n\
+         return interface(\n\
+             ports = [\n\
+                 port(\"vdd\", xc.port(\"vdd\").site(\"right\")),\n\
+                 port(\"vss\", rvss),\n\
+             ],\n\
+             guarantees = [\n\
+                 continuable(\"vss\", to = \"left\", along = tail),\n\
+             ],\n\
+         )\n",
+    );
+    let out = run(&checked_dac_inputs_with_options(&src, false, false))
+        .unwrap_or_else(|e| panic!("via-aliased tap-rail continuation tail must succeed: {e:?}"));
+    let authored = out
+        .expanded
+        .authored_interface
+        .as_option()
+        .expect("authored");
+    let vss_port = authored
+        .ports
+        .iter()
+        .find(|p| p.name == "vss")
+        .expect("vss");
+    match &vss_port.sites[0].leaves[0].kind {
+        Some(authored_access_leaf::Kind::Rail(r)) => {
+            assert_eq!(
+                r.extra_segments,
+                vec!["vss_head".to_string(), "vss_tail".to_string()],
+                "rail extra_segments must include both head and via-aliased tail"
+            );
+        }
+        other => panic!("expected Rail leaf, got {other:?}"),
+    }
+    let graph = out.expanded.graph.as_option().expect("graph");
+    let vss_exp = graph
+        .exports
+        .iter()
+        .find(|e| e.net == "vss")
+        .expect("vss export");
+    let mut members = vec![vss_exp.segment.as_str()];
+    members.extend(vss_exp.parts.iter().map(String::as_str));
+    assert!(
+        members.contains(&"vss_head") && members.contains(&"vss_tail"),
+        "vss rail export members must include both vss_head and vss_tail: {members:?}"
+    );
+}
+
+#[test]
+fn procedural_run_separates_uncontinued_segment_from_continued_bridge_at_ordinary_terminal() {
+    let make_src = |extra_width: &str| {
+        program(&format!(
+            "comp = cells(\"comparator\", \"XC\")\n\
+             arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+             placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+             xc = placed.instance(\"XC\")\n\
+             s_left = xc.port(\"vdd\").site(\"left\")\n\
+             s_right = xc.port(\"vdd\").site(\"right\")\n\
+             t_cont = terminal(\"t_cont\", source = s_left, continues = True)\n\
+             t_ord = terminal(\"t_ord\", source = s_right)\n\
+             bridge = segment(\"vdd_bridge\", t_cont, t_ord, layer = \"m1\", direction = \"up\")\n\
+             tail = segment(\"vdd_up\", t_ord, boundary(\"north\", layer = \"m1\", side = \"top\"), layer = \"m1\", direction = \"up\"{extra_width})\n\
+             return interface(\n\
+                 ports = [\n\
+                     port(\"vdd\", union(s_left, s_right, tail, run(bridge))),\n\
+                     port(\"vss\", xc.port(\"vss\").site()),\n\
+                 ],\n\
+             )\n"
+        ))
+    };
+
+    // Without redundant `min_width` on `bridge`, continuation width propagation
+    // separates `bridge` (strip width 60 nm) from uncontinued `tail` (width 0),
+    // so `union(..., tail, run(bridge))` does NOT falsely report a duplicate.
+    let ok_src = make_src("");
+    let out = run(&checked_dac_inputs_with_options(&ok_src, true, true)).unwrap_or_else(|e| {
+        panic!(
+            "uncontinued segment and continued run meeting at ordinary terminal must succeed: {e:?}"
+        )
+    });
+    let graph = out.expanded.graph.as_option().expect("graph");
+    assert!(
+        graph
+            .exports
+            .iter()
+            .any(|e| e.net == "vdd" && e.segment == "vdd_up" && !e.run)
+            && graph
+                .exports
+                .iter()
+                .any(|e| e.net == "vdd" && e.segment == "vdd_bridge" && e.run),
+        "expected distinct exports for vdd_up and run(vdd_bridge): {:?}",
+        graph.exports
+    );
+
+    // When `tail` explicitly matches the continued strip's 60 nm width, both
+    // segments genuinely belong to one straight run, so duplicate detection
+    // still rejects `union(..., tail, run(bridge))`.
+    let dup_src = make_src(", min_width = 60");
+    let err = err_text(
+        &dup_src,
+        &checked_dac_inputs_with_options(&dup_src, true, true),
+    );
+    assert!(
+        err.contains("overlaps earlier") || err.contains("more than once"),
+        "same-width segments in one run must still reject overlap:\n{err}"
+    );
+}
