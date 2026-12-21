@@ -1648,14 +1648,7 @@ fn near_pairs<S: Solver + Clone>(
         return Ok(Vec::new());
     }
     // The graph's pins' sources, which the proof reads.
-    let mut sources: Ordered<String, String> = Ordered::new();
-    for n in &read.graph.nodes {
-        if let Some(graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind::Pin(pin)) =
-            &n.kind
-        {
-            sources.insert(pin.name.clone(), pin.source.clone());
-        }
-    }
+    let sources = proofs::pin_sources(&read.graph);
     let holding = proofs::holding(
         read.request,
         &read.graph,

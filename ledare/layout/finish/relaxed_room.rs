@@ -538,6 +538,215 @@ impl std::ops::Deref for WideMetal {
     }
 }
 
+/// One eligible conductor end on an abutting side of a checked cell: either
+/// an offered mating end (`reaches` / `continuable`) with its designated strip
+/// and bound pre-finishing contributing shapes, or an unexported local meeting
+/// wire (such as an unexported tap rail).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EligibleEnd {
+    pub layer: String,
+    pub net: String,
+    /// Exact designated strip (or unexported meeting wire) reaching the side.
+    pub strip: Rect,
+    /// Pre-finishing rectangles belonging to this eligible conductor on
+    /// `(layer, net)`.
+    pub contributors: Vec<Rect>,
+    /// Placed child or private-subcell instance names whose forwarded sites
+    /// contribute to this eligible end. During finishing, pre-finishing shapes
+    /// flattened from these instances that stay within `strip`'s transverse
+    /// span and edge-connect to `contributors` are recovered as backing
+    /// conductor rectangles without enlarging any public access site.
+    pub forwarded_instances: Vec<String>,
+}
+
+/// Returns true iff `a` and `b` overlap in interior or share an edge of
+/// positive length (corner-only touches return false).
+pub fn rects_edge_connected(a: &Rect, b: &Rect) -> bool {
+    let x_overlap = a.x0.max(b.x0) < a.x1.min(b.x1);
+    let y_overlap = a.y0.max(b.y0) < a.y1.min(b.y1);
+    if x_overlap && y_overlap {
+        return true;
+    }
+    (x_overlap && (a.y1 == b.y0 || b.y1 == a.y0)) || (y_overlap && (a.x1 == b.x0 || b.x1 == a.x0))
+}
+
+impl EligibleEnd {
+    /// Expands `self.contributors` with all rectangles from `candidates` that
+    /// fit strictly within `self.strip`'s transverse span on `side` and are
+    /// edge-connected (directly or transitively through other accepted
+    /// candidates) to `self.strip` or existing in-span `self.contributors`.
+    ///
+    /// Shared across unexported local meeting wires (recovering the native tap
+    /// rail behind continuation segments) and forwarded child/subcell sites
+    /// (recovering full backing conductors behind partial exported access sites
+    /// such as `edge_part(...)` without enlarging the public site geometry).
+    pub fn collect_in_span_contributors(
+        &mut self,
+        side: Side,
+        candidates: impl IntoIterator<Item = Rect>,
+    ) {
+        let (span_lo, span_hi) = along(&self.strip, side);
+        let in_span: Vec<Rect> = candidates
+            .into_iter()
+            .filter(|r| {
+                let (lo, hi) = along(r, side);
+                span_lo <= lo && hi <= span_hi
+            })
+            .collect();
+        if in_span.is_empty() {
+            return;
+        }
+        if !self.contributors.contains(&self.strip) {
+            self.contributors.push(self.strip);
+        }
+        let mut queue: VecDeque<Rect> = self
+            .contributors
+            .iter()
+            .copied()
+            .filter(|r| {
+                let (lo, hi) = along(r, side);
+                span_lo <= lo && hi <= span_hi
+            })
+            .collect();
+        while let Some(cur) = queue.pop_front() {
+            for &cand in &in_span {
+                if !self.contributors.contains(&cand) && rects_edge_connected(&cur, &cand) {
+                    self.contributors.push(cand);
+                    queue.push_back(cand);
+                }
+            }
+        }
+    }
+    /// Returns true if `rect` fits inside `strip`'s transverse span on `side`
+    /// and is completely covered by this eligible conductor's bound
+    /// pre-finishing contributors (or `strip`).
+    pub fn owns(&self, rect: &Rect, side: Side) -> bool {
+        let (strip_lo, strip_hi) = along(&self.strip, side);
+        let (lo, hi) = along(rect, side);
+        if strip_lo > lo || hi > strip_hi {
+            return false;
+        }
+        if self.strip.contains(rect) || self.contributors.iter().any(|c| c.contains(rect)) {
+            return true;
+        }
+        geometry::covered(
+            rect,
+            std::iter::once(self.strip)
+                .chain(self.contributors.iter().copied())
+                .map(Ok::<Rect, std::convert::Infallible>),
+        )
+        .unwrap_or_else(|never| match never {})
+    }
+
+    /// Returns true if `candidate` (a G13 pad, widening strip, or notch fill)
+    /// attached to `origin` qualifies under this eligible end on `side`:
+    /// `origin` is owned by this eligible conductor, `candidate` stays within
+    /// `strip`'s transverse span, and `candidate` is edge-attached to `origin`
+    /// or one of the bound contributors.
+    pub fn allows_addition(&self, origin: &Rect, candidate: &Rect, side: Side) -> bool {
+        if !self.owns(origin, side) {
+            return false;
+        }
+        let (strip_lo, strip_hi) = along(&self.strip, side);
+        let (cand_lo, cand_hi) = along(candidate, side);
+        if strip_lo > cand_lo || cand_hi > strip_hi {
+            return false;
+        }
+        rects_edge_connected(origin, candidate)
+            || rects_edge_connected(&self.strip, candidate)
+            || self
+                .contributors
+                .iter()
+                .any(|c| rects_edge_connected(c, candidate))
+    }
+
+    /// Returns true if `candidate` stays within `strip`'s transverse span and
+    /// is edge-attached to `strip` or one of its bound contributors (used when
+    /// an already-tagged `relaxed_strip` shape has no separate recorded origin).
+    pub fn allows_attached(&self, candidate: &Rect, side: Side) -> bool {
+        let (strip_lo, strip_hi) = along(&self.strip, side);
+        let (cand_lo, cand_hi) = along(candidate, side);
+        if strip_lo > cand_lo || cand_hi > strip_hi {
+            return false;
+        }
+        rects_edge_connected(&self.strip, candidate)
+            || self
+                .contributors
+                .iter()
+                .any(|c| rects_edge_connected(c, candidate))
+    }
+}
+
+/// Checked abutting-edge exemption policy for an explicit `interface(...)`
+/// (both checked blocks and checked private subcells).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CheckedAbutment {
+    /// Eligible ends by abutting side: offered mating ends (`reaches` /
+    /// `continuable`) and, inside finishing, unexported local meeting wires.
+    pub sides: Vec<(Side, Vec<EligibleEnd>)>,
+}
+
+impl CheckedAbutment {
+    /// Iterates eligible ends on `side` that reach `edge` on `(layer, net)`.
+    pub fn matching<'a>(
+        &'a self,
+        side: Side,
+        edge: i64,
+        layer: &'a str,
+        net: &'a str,
+    ) -> impl Iterator<Item = &'a EligibleEnd> {
+        self.sides
+            .iter()
+            .filter(move |(s, _)| *s == side)
+            .flat_map(|(_, ends)| ends)
+            .filter(move |e| e.strip.reach(side) == edge && e.layer == layer && e.net == net)
+    }
+
+    /// Returns true if pre-finishing shape `(layer, net, rect)` is owned by an
+    /// eligible end reaching `edge` on `side`.
+    pub fn allows_pre_finishing(
+        &self,
+        side: Side,
+        edge: i64,
+        layer: &str,
+        net: &str,
+        rect: &Rect,
+    ) -> bool {
+        self.matching(side, edge, layer, net)
+            .any(|e| e.owns(rect, side))
+    }
+
+    /// Returns true if G13 addition `candidate` originating from `origin` on
+    /// `(layer, net)` qualifies under an eligible end reaching `edge` on `side`.
+    pub fn allows_addition(
+        &self,
+        side: Side,
+        edge: i64,
+        layer: &str,
+        net: &str,
+        origin: &Rect,
+        candidate: &Rect,
+    ) -> bool {
+        self.matching(side, edge, layer, net)
+            .any(|e| e.allows_addition(origin, candidate, side))
+    }
+
+    /// Returns true if a `relaxed_strip` shape with no recorded origin is
+    /// edge-attached to and strictly inside the transverse span of an eligible
+    /// end reaching `edge` on `side`.
+    pub fn allows_attached(
+        &self,
+        side: Side,
+        edge: i64,
+        layer: &str,
+        net: &str,
+        candidate: &Rect,
+    ) -> bool {
+        self.matching(side, edge, layer, net)
+            .any(|e| e.allows_attached(candidate, side))
+    }
+}
+
 /// What G13's added metal keeps clear of besides the shapes near it
 /// (the old relaxed_rules.py's `Room`): the cell's box, the layout's own option of
 /// the rows' figures kept at the least (`least`, the rules' `least_rows` as
@@ -557,6 +766,7 @@ pub struct Room {
     pub pins: Vec<Kept>,
     pub abutting: Vec<Side>,
     pub allowed: Vec<(Side, Vec<Kept>)>,
+    pub checked_abutment: Option<CheckedAbutment>,
     pub separations: Vec<((String, String, String), i64)>,
     pub keep_off: Vec<KeepOff>,
     pub capacitor_bases: Bases,
@@ -1259,11 +1469,10 @@ fn along(rect: &Rect, side: Side) -> (i64, i64) {
     }
 }
 
-/// Whether `shape` comes closer to a side where the cell abuts its
-/// neighbours than its margin, but for a shape that an allowed shape of
-/// its layer and net that reaches that side lets reach it: the abutment
-/// check of the one shape, whose answer G13 reads as true or false.
-fn crowded(tech: &Tech, room: &Room, shape: Metal<'_>) -> Result<bool, Failure> {
+/// Whether `enlarged` (originating from `origin` on `shape.layer`/`shape.net`)
+/// comes closer to a side where the cell abuts its neighbours than its margin,
+/// unless an eligible end on that side exempts it.
+fn crowded(tech: &Tech, room: &Room, shape: Metal<'_>, origin: Rect) -> Result<bool, Failure> {
     let kept = margins::margins(
         tech,
         &[spacing::Shape {
@@ -1286,17 +1495,20 @@ fn crowded(tech: &Tech, room: &Room, shape: Metal<'_>) -> Result<bool, Failure> 
         if distance >= i128::from(keep) {
             continue;
         }
-        let (lo, hi) = along(&shape.rect, side);
-        let lets = room
-            .allowed
-            .iter()
-            .filter(|(s, _)| *s == side)
-            .flat_map(|(_, shapes)| shapes)
-            .filter(|s| s.rect.reach(side) == edge)
-            .any(|s| {
-                let (low, high) = along(&s.rect, side);
-                s.layer == shape.layer && s.net == shape.net && low <= lo && hi <= high
-            });
+        let lets = if let Some(checked) = &room.checked_abutment {
+            checked.allows_addition(side, edge, shape.layer, shape.net, &origin, &shape.rect)
+        } else {
+            let (lo, hi) = along(&shape.rect, side);
+            room.allowed
+                .iter()
+                .filter(|(s, _)| *s == side)
+                .flat_map(|(_, shapes)| shapes)
+                .filter(|s| s.rect.reach(side) == edge)
+                .any(|s| {
+                    let (low, high) = along(&s.rect, side);
+                    s.layer == shape.layer && s.net == shape.net && low <= lo && hi <= high
+                })
+        };
         if !lets {
             return Ok(true);
         }
@@ -1322,10 +1534,30 @@ pub fn blocker(
     clearance: i128,
     same_net: bool,
 ) -> Result<String, Failure> {
+    blocker_with_origin(
+        tech, room, line.rect, line, strips, near, clearance, same_net,
+    )
+}
+
+/// Like [`blocker`], carrying the originating pre-finishing conductor rectangle
+/// `origin` into the checked abutting-edge margin test (used by end-pad and
+/// notch-fill passes where `line` is the candidate addition itself).
+#[allow(clippy::too_many_arguments)]
+pub fn blocker_with_origin(
+    tech: &Tech,
+    room: &Room,
+    origin: Rect,
+    line: Metal<'_>,
+    strips: &[Rect],
+    near: &Near,
+    clearance: i128,
+    same_net: bool,
+) -> Result<String, Failure> {
     let line_view = view_under(tech, &line.rect, near)?;
     let line_tech = line_view.as_ref().unwrap_or(tech);
     blocker_in(
-        tech, line_tech, None, room, line, strips, near, clearance, same_net, true, true,
+        tech, line_tech, None, room, origin, line, strips, near, clearance, same_net, true, true,
+        true,
     )
 }
 
@@ -1372,10 +1604,12 @@ pub fn pair_blocker_at(
         tech_a,
         Some(tech_b),
         room,
+        a.rect,
         a,
         &[a.rect],
         &alone,
         clearance.into(),
+        false,
         false,
         false,
         false,
@@ -1392,6 +1626,7 @@ fn blocker_in(
     line_tech: &Tech,
     other_tech_override: Option<&Tech>,
     room: &Room,
+    origin: Rect,
     line: Metal<'_>,
     strips: &[Rect],
     near: &Near,
@@ -1399,6 +1634,7 @@ fn blocker_in(
     same_net: bool,
     check_markers: bool,
     check_wide_stub: bool,
+    check_abutting: bool,
 ) -> Result<String, Failure> {
     if strips.is_empty() {
         return Ok("no addition".into());
@@ -1414,7 +1650,8 @@ fn blocker_in(
     if !room.bbox.contains(&enlarged) {
         return Ok("the cell's box".into());
     }
-    if !room.abutting.is_empty()
+    if check_abutting
+        && !room.abutting.is_empty()
         && crowded(
             line_tech,
             room,
@@ -1423,6 +1660,7 @@ fn blocker_in(
                 rect: enlarged,
                 net: line.net,
             },
+            origin,
         )?
     {
         return Ok("the margin at an abutting edge".into());

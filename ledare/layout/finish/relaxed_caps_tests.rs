@@ -50,6 +50,7 @@ fn room(least_spaces: Vec<Relaxation>) -> Room {
         pins: vec![],
         abutting: vec![],
         allowed: vec![],
+        checked_abutment: None,
         separations: vec![],
         keep_off: vec![],
         capacitor_bases: Bases::default(),

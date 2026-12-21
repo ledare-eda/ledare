@@ -1,0 +1,108 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""Checked grouped leaf inverter procedural layout with reaches_group, abutment, and line_at."""
+
+PIN_WIDTH = {"gf180mcuD": 300, "sky130A": 340}[pdk()]
+
+def layout():
+    """Draw the grouped leaf inverter and return its checked physical interface.
+
+    Returns:
+      The authored physical interface offering mating signal columns and continuable rails.
+    """
+    vdd_rail = rail("vdd", "vdd")
+    pmos_row = row("pmos", "MP", sd = "up")
+    nmos_row = row("nmos", "MN", sd = "down")
+    vss_rail = rail("vss", "vss")
+    place_rows([vdd_rail, pmos_row, nmos_row, vss_rail])
+
+    for i, c in enumerate(contacts("pmos", "vdd")):
+        segment("vdd_strap_%d" % i, c, terminal("vdd_t_%d" % i, source = "vdd.rail"), layer = "m1", direction = "up")
+    for i, c in enumerate(contacts("nmos", "vss")):
+        segment("vss_strap_%d" % i, c, terminal("vss_t_%d" % i, source = "vss.rail"), layer = "m1", direction = "down")
+
+    # Extend both tap rails via `terminal(..., continues = True)` to left and right edges.
+    segment(
+        "vdd_to_l",
+        terminal("vdd_el", source = "vdd.rail", continues = True),
+        boundary("vdd_bl", layer = "m1", side = "left"),
+        layer = "m1",
+        direction = "left",
+    )
+    segment(
+        "vdd_to_r",
+        terminal("vdd_er", source = "vdd.rail", continues = True),
+        boundary("vdd_br", layer = "m1", side = "right"),
+        layer = "m1",
+        direction = "right",
+    )
+    segment(
+        "vss_to_l",
+        terminal("vss_el", source = "vss.rail", continues = True),
+        boundary("vss_bl", layer = "m1", side = "left"),
+        layer = "m1",
+        direction = "left",
+    )
+    segment(
+        "vss_to_r",
+        terminal("vss_er", source = "vss.rail", continues = True),
+        boundary("vss_br", layer = "m1", side = "right"),
+        layer = "m1",
+        direction = "right",
+    )
+
+    # Full-height input m3 column reaching top and bottom.
+    [gp] = gate("pmos", "a")
+    [gn] = gate("nmos", "a")
+    a_mid = via("a_mid", bottom = "m1", top = "m2")
+    segment("a_up", a_mid, gp, layer = "m1", direction = "up")
+    segment("a_dn", a_mid, gn, layer = "m1", direction = "down")
+    a_via = via("a_via", bottom = "m2", top = "m3")
+    a_l = segment("a_l", a_via, a_mid, layer = "m2", direction = "right")
+    a_col_up = segment("a_col_up", a_via, boundary("a_top", layer = "m3", side = "top"), layer = "m3", direction = "up", min_width = PIN_WIDTH)
+    segment("a_col_dn", a_via, boundary("a_bot", layer = "m3", side = "bottom"), layer = "m3", direction = "down", min_width = PIN_WIDTH)
+
+    # Full-height output m3 column reaching top and bottom.
+    [yp_c] = contacts("pmos", "y")
+    [yn_c] = contacts("nmos", "y")
+    yp_a = access("yp_a", yp_c, layer = "m2", side = "up")
+    yn_a = access("yn_a", yn_c, layer = "m2", side = "down")
+    yp_via = via("yp_via", bottom = "m2", top = "m3")
+    yn_via = via("yn_via", bottom = "m2", top = "m3")
+    segment("yp_h", yp_via, yp_a.landing, layer = "m2", direction = "right")
+    segment("yn_h", yn_via, yn_a.landing, layer = "m2", direction = "right")
+    segment("y_mid", yn_via, yp_via, layer = "m3", direction = "up", min_width = PIN_WIDTH)
+    y_top = segment("y_top", yp_via, boundary("y_top_b", layer = "m3", side = "top"), layer = "m3", direction = "up", min_width = PIN_WIDTH)
+    segment("y_bot", yn_via, boundary("y_bot_b", layer = "m3", side = "bottom"), layer = "m3", direction = "down", min_width = PIN_WIDTH)
+
+    above(bound("vdd"), yp_via, bound("pmos"), a_l, bound("nmos"), yn_via, bound("vss"), name = "inv_stack")
+    left_of(a_col_up, bound("pmos"), name = "a_left_rows")
+    left_of(a_col_up, y_top, layers = ["m3"], name = "a_left_y")
+
+    statement(line_at(midline(a_col_up), x = -3000))
+
+    return interface(
+        ports = [
+            port("a", run(a_col_up)),
+            port("y", run(y_top)),
+            port("vdd", vdd_rail),
+            port("vss", vss_rail),
+        ],
+        landmarks = {
+            "a_col": midline(a_col_up),
+            "rails_mid": midline(vdd_rail, vss_rail),
+            "vdd_rail": midline(vdd_rail),
+            "vss_rail": midline(vss_rail),
+            "y_col": midline(y_top),
+        },
+        guarantees = [
+            abut("top", "bottom", "left", "right"),
+            reaches_group("sig", to = ("top", "bottom")),
+            continuable("vdd"),
+            reaches("vdd", to = ["left", "right"]),
+            continuable("vss"),
+            line_at(landmark("vdd_rail"), y = None),
+            line_at(landmark("y_col"), x = 0),
+        ],
+    )

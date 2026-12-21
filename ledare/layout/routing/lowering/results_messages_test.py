@@ -170,7 +170,7 @@ class ResultsMessagesTest(unittest.TestCase):
             ),
             pins=(("x", m2),),
             to_edges=(("w", "top", m2), ("w2", "left", m2)),
-            meeting=(("bottom", m2),),
+            meeting=(("bottom", m2, False),),
             kept=(
                 Spaced(("x",), ("y",), 2),
                 Widened(("x",), 400, ("m2",)),

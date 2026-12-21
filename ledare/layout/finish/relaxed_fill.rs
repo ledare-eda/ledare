@@ -27,8 +27,8 @@ use geometry::{Rect, Side};
 use joined::{Joined, Pieces, Token};
 use meeting::spanned;
 use relaxed_room::{
-    Failure, Kept, Metal, Near, PLATE_SPACE, Room, WIDE_STUB_SPACE, argument, blocker, edge,
-    offsets, reach, rect, squared, strip,
+    Failure, Kept, Metal, Near, PLATE_SPACE, Room, WIDE_STUB_SPACE, argument, edge, offsets, reach,
+    rect, squared, strip,
 };
 use tech::Tech;
 
@@ -785,6 +785,18 @@ pub fn pad_blocker(
     pad: Metal<'_>,
     near: &Near,
 ) -> Result<String, Failure> {
+    pad_blocker_with_origin(tech, room, pad.rect, pad, near)
+}
+
+/// Like [`pad_blocker`], carrying the originating conductor rectangle `origin`
+/// into the checked abutting-edge margin test.
+pub fn pad_blocker_with_origin(
+    tech: &Tech,
+    room: &Room,
+    origin: Rect,
+    pad: Metal<'_>,
+    near: &Near,
+) -> Result<String, Failure> {
     let pad_view = relaxed_room::view_under(tech, &pad.rect, near)?;
     let pad_tech = pad_view.as_ref().unwrap_or(tech);
     let space = pad_tech.space(pad.layer, None)?;
@@ -807,7 +819,16 @@ pub fn pad_blocker(
     }
     // A MIM plate's space and a wide piece's stub space are judged last, with
     // the pad's fill, so that what else stops the pad keeps its words.
-    let why = blocker(tech, room, pad, &[pad.rect], near, space.into(), false)?;
+    let why = relaxed_room::blocker_with_origin(
+        tech,
+        room,
+        origin,
+        pad,
+        &[pad.rect],
+        near,
+        space.into(),
+        false,
+    )?;
     if !why.is_empty() && why != PLATE_SPACE && why != WIDE_STUB_SPACE {
         return Ok("metal or cut spacing, or abutment".into());
     }
@@ -822,6 +843,37 @@ pub fn pad_blocker(
 /// A kept shape's reading.
 fn metal(k: &Kept) -> Metal<'_> {
     k.metal()
+}
+
+/// Resolves the originating pre-finishing conductor rectangle for a notch
+/// `fill` when checked abutting-edge gating is active on `room`: returns a
+/// nearby same-layer, same-net existing shape owned by a matching eligible
+/// end and edge-attached to `fill.rect`, or `fill.rect` itself otherwise.
+fn fill_checked_origin(room: &Room, fill: &Kept, near: &Near) -> Rect {
+    let Some(checked) = room.checked_abutment.as_ref() else {
+        return fill.rect;
+    };
+    for &side in &room.abutting {
+        let edge = room.bbox.reach(side);
+        for end in checked.matching(side, edge, &fill.layer, &fill.net) {
+            if !end.allows_attached(&fill.rect, side) {
+                continue;
+            }
+            for s in near.near(&[&fill.layer], &fill.rect, 0) {
+                if s.net == fill.net
+                    && !s.relaxed_strip
+                    && relaxed_room::rects_edge_connected(&s.rect, &fill.rect)
+                    && end.owns(&s.rect, side)
+                {
+                    return s.rect;
+                }
+            }
+            if relaxed_room::rects_edge_connected(&end.strip, &fill.rect) {
+                return end.strip;
+            }
+        }
+    }
+    fill.rect
 }
 
 /// The fill of each net's metal that closes the notches that `new`, shapes
@@ -903,9 +955,11 @@ fn notch_fill_inner(
                         others.add(s.clone());
                     }
                 }
-                let why = blocker(
+                let fill_origin = fill_checked_origin(room, fill, near);
+                let why = relaxed_room::blocker_with_origin(
                     tech,
                     room,
+                    fill_origin,
                     fill.metal(),
                     &[fill.rect],
                     &others,
@@ -1088,9 +1142,11 @@ fn notch_fill_inner(
         }
         let fill_view = relaxed_room::view_under(tech, &fill.rect, near)?;
         let fill_tech = fill_view.as_ref().unwrap_or(tech);
-        let why = blocker(
+        let fill_origin = fill_checked_origin(room, fill, near);
+        let why = relaxed_room::blocker_with_origin(
             tech,
             room,
+            fill_origin,
             fill.metal(),
             &[fill.rect],
             near,

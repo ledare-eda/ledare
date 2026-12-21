@@ -1690,9 +1690,9 @@ fn drawn_of(message: &lowering::Drawn, field: &str) -> Result<Drawn, String> {
         .map(|(i, m)| {
             let at = format!("{field}.meeting[{i}]");
             let side = edge_of(&m.side, &format!("{at}.side"))?;
-            Ok((side, held(m.shape.as_option(), &at)?))
+            Ok((side, held(m.shape.as_option(), &at)?, !m.unexported))
         })
-        .collect::<Result<Vec<(Edge, Shape)>, String>>()?;
+        .collect::<Result<Vec<(Edge, Shape, bool)>, String>>()?;
     let vias_found = members(
         &format!("{field}.vias_found"),
         message.vias_found.iter().cloned().map(Ok),

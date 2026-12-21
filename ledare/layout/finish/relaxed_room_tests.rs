@@ -60,6 +60,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 pins: vec![],
                 abutting: vec![],
                 allowed: vec![],
+                checked_abutment: None,
                 separations: vec![],
                 keep_off: vec![],
                 capacitor_bases: Bases::default(),
@@ -84,6 +85,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 pins: vec![],
                 abutting: vec![],
                 allowed: vec![],
+                checked_abutment: None,
                 separations: vec![],
                 keep_off: vec![KeepOff {
                     rect: r(5300, 5000, 5400, 5100),
@@ -111,6 +113,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 pins: vec![],
                 abutting: vec![],
                 allowed: vec![],
+                checked_abutment: None,
                 separations: vec![],
                 keep_off: vec![KeepOff {
                     rect: r(5300, 5000, 5400, 5100),
@@ -138,6 +141,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 pins: vec![],
                 abutting: vec![],
                 allowed: vec![],
+                checked_abutment: None,
                 separations: vec![],
                 keep_off: vec![],
                 capacitor_bases: Bases::default(),
@@ -162,6 +166,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 pins: vec![],
                 abutting: vec![Side::Right],
                 allowed: vec![],
+                checked_abutment: None,
                 separations: vec![],
                 keep_off: vec![],
                 capacitor_bases: Bases::default(),
@@ -186,6 +191,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 pins: vec![],
                 abutting: vec![Side::Right],
                 allowed: vec![(Side::Right, vec![s("m2", 18000, 1000, 20000, 13000, "a")])],
+                checked_abutment: None,
                 separations: vec![],
                 keep_off: vec![],
                 capacitor_bases: Bases::default(),
@@ -215,6 +221,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 ],
                 abutting: vec![],
                 allowed: vec![],
+                checked_abutment: None,
                 separations: vec![],
                 keep_off: vec![],
                 capacitor_bases: Bases::default(),
@@ -239,6 +246,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 pins: vec![],
                 abutting: vec![],
                 allowed: vec![],
+                checked_abutment: None,
                 separations: vec![],
                 keep_off: vec![],
                 capacitor_bases: Bases::default(),
@@ -263,6 +271,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 pins: vec![],
                 abutting: vec![],
                 allowed: vec![],
+                checked_abutment: None,
                 separations: vec![],
                 keep_off: vec![],
                 capacitor_bases: Bases::default(),
@@ -287,6 +296,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 pins: vec![],
                 abutting: vec![],
                 allowed: vec![],
+                checked_abutment: None,
                 separations: vec![],
                 keep_off: vec![],
                 capacitor_bases: Bases::default(),
@@ -314,6 +324,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 pins: vec![],
                 abutting: vec![],
                 allowed: vec![],
+                checked_abutment: None,
                 separations: vec![],
                 keep_off: vec![],
                 capacitor_bases: Bases::default(),
@@ -338,6 +349,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 pins: vec![],
                 abutting: vec![],
                 allowed: vec![],
+                checked_abutment: None,
                 separations: vec![],
                 keep_off: vec![],
                 capacitor_bases: Bases::default(),
@@ -362,6 +374,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 pins: vec![],
                 abutting: vec![],
                 allowed: vec![],
+                checked_abutment: None,
                 separations: vec![],
                 keep_off: vec![],
                 capacitor_bases: Bases::default(),
@@ -386,6 +399,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 pins: vec![],
                 abutting: vec![],
                 allowed: vec![],
+                checked_abutment: None,
                 separations: vec![(("a".into(), "b".into(), "m2".into()), 840)],
                 keep_off: vec![],
                 capacitor_bases: Bases::default(),
@@ -410,6 +424,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 pins: vec![],
                 abutting: vec![],
                 allowed: vec![],
+                checked_abutment: None,
                 separations: vec![],
                 keep_off: vec![],
                 capacitor_bases: Bases::default(),
@@ -434,6 +449,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 pins: vec![],
                 abutting: vec![],
                 allowed: vec![],
+                checked_abutment: None,
                 separations: vec![],
                 keep_off: vec![],
                 capacitor_bases: Bases::default(),
@@ -464,6 +480,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 pins: vec![],
                 abutting: vec![],
                 allowed: vec![],
+                checked_abutment: None,
                 separations: vec![],
                 keep_off: vec![],
                 capacitor_bases: Bases::new(vec![(
@@ -491,6 +508,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 pins: vec![],
                 abutting: vec![],
                 allowed: vec![],
+                checked_abutment: None,
                 separations: vec![],
                 keep_off: vec![],
                 capacitor_bases: Bases::default(),
@@ -532,6 +550,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 pins: vec![],
                 abutting: vec![],
                 allowed: vec![],
+                checked_abutment: None,
                 separations: vec![],
                 keep_off: vec![],
                 capacitor_bases: Bases::default(),
@@ -559,6 +578,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 pins: vec![],
                 abutting: vec![],
                 allowed: vec![],
+                checked_abutment: None,
                 separations: vec![],
                 keep_off: vec![],
                 capacitor_bases: Bases::default(),
@@ -583,6 +603,7 @@ fn an_addition_is_stopped_by_the_first_stop_in_the_old_words() {
                 pins: vec![],
                 abutting: vec![],
                 allowed: vec![],
+                checked_abutment: None,
                 separations: vec![],
                 keep_off: vec![],
                 capacitor_bases: Bases::default(),
@@ -625,6 +646,7 @@ fn stated_room() -> Room {
         pins: vec![],
         abutting: vec![],
         allowed: vec![],
+        checked_abutment: None,
         separations: vec![(("a".into(), "b".into(), "m2".into()), 5000)],
         keep_off: vec![],
         capacitor_bases: Bases::new(vec![(("m4".into(), r(0, 0, 20000, 20000)), 1200)]),
@@ -690,6 +712,7 @@ fn plate() -> (Room, Near) {
         pins: vec![],
         abutting: vec![],
         allowed: vec![],
+        checked_abutment: None,
         separations: vec![],
         keep_off: vec![],
         capacitor_bases: Bases::default(),
@@ -990,6 +1013,7 @@ fn room_of_plates(tech: &Tech, shapes: &[Kept]) -> Room {
         pins: vec![],
         abutting: vec![],
         allowed: vec![],
+        checked_abutment: None,
         separations: vec![],
         keep_off: vec![],
         capacitor_bases: Bases::default(),
@@ -1281,6 +1305,7 @@ fn plates_room(plates: Vec<Plate>, metal: Vec<Kept>) -> Room {
         pins: vec![],
         abutting: vec![],
         allowed: vec![],
+        checked_abutment: None,
         separations: vec![],
         keep_off: vec![],
         capacitor_bases: Bases::default(),
@@ -1834,6 +1859,7 @@ fn wide_room(bbox: Rect, wide_metal: Vec<Kept>) -> Room {
         pins: vec![],
         abutting: vec![],
         allowed: vec![],
+        checked_abutment: None,
         separations: vec![],
         keep_off: vec![],
         capacitor_bases: Bases::default(),
@@ -2575,4 +2601,261 @@ fn wide_stub_breaks_is_order_independent_mirror_invariant_and_scales() {
     }
     assert_eq!(WIDE_MEMBER_CHECKS.with(|c| c.get()), 0);
     assert_eq!(WIDE_REACH_STEPS.with(|c| c.get()), 0);
+}
+
+#[test]
+fn checked_abutment_gates_relaxed_additions_by_origin_and_offered_span() {
+    let gf = tech("GF180MCUD");
+    // Vertical strip `col` on m2 spans x = [1000, 1400], y = [9920, 10000] touching the top
+    // edge of bbox [0, 0, 10000, 10000], offered ONLY at `Side::Top`!
+    // Unrelated same-net wire `other_same_net` sits behind `col` at y = [9820, 9900] (disjoint
+    // from `col`, inside the same transverse x-span [1000, 1400], within margin from top).
+    // A second vertical column `col_full` touches both top and bottom, also offered ONLY at top.
+    let col = r(1000, 9920, 1400, 10000);
+    let other_same_net = r(1050, 9820, 1350, 9900);
+    let col_bottom_origin = r(1000, 0, 1400, 200);
+    let checked = CheckedAbutment {
+        sides: vec![(
+            Side::Top,
+            vec![EligibleEnd {
+                layer: "m2".into(),
+                net: "a".into(),
+                strip: col,
+                contributors: vec![col, col_bottom_origin],
+                forwarded_instances: Vec::new(),
+            }],
+        )],
+    };
+    let room = Room {
+        bbox: r(0, 0, 10000, 10000),
+        least: LeastRows::default(),
+        pins: vec![],
+        abutting: vec![Side::Top, Side::Bottom],
+        allowed: vec![],
+        checked_abutment: Some(checked),
+        separations: vec![],
+        keep_off: vec![],
+        capacitor_bases: Bases::default(),
+        least_spaces: vec![],
+        deck_plates: DeckPlates::default(),
+        plate_metal: PlateMetal::default(),
+        wide_metal: WideMetal::default(),
+    };
+    let empty_near = Near::new();
+
+    // 1. Valid in-span G13 pad on eligible conductor at the offered TOP edge -> allowed!
+    let in_span_top = Metal {
+        layer: "m2",
+        rect: r(1050, 9800, 1350, 10000),
+        net: "a",
+    };
+    assert_eq!(
+        blocker_with_origin(
+            &gf,
+            &room,
+            col,
+            in_span_top,
+            &[in_span_top.rect],
+            &empty_near,
+            280,
+            true
+        ),
+        Ok(String::new()),
+        "in-span pad originating on eligible conductor at offered top edge must be allowed"
+    );
+
+    // 2. Overhanging G13 pad extending past transverse span [1000, 1400] at TOP -> blocked!
+    let overhang_top = Metal {
+        layer: "m2",
+        rect: r(950, 9800, 1450, 10000),
+        net: "a",
+    };
+    assert!(
+        !blocker_with_origin(
+            &gf,
+            &room,
+            col,
+            overhang_top,
+            &[overhang_top.rect],
+            &empty_near,
+            280,
+            true
+        )
+        .unwrap()
+        .is_empty(),
+        "overhanging pad outside offered transverse span must be blocked on abutting top edge"
+    );
+
+    // 3. Unrelated same-net wire behind TOP edge inside offered transverse span -> blocked!
+    let unrelated_pad = Metal {
+        layer: "m2",
+        rect: r(1050, 9850, 1350, 10000),
+        net: "a",
+    };
+    assert!(
+        !blocker_with_origin(
+            &gf,
+            &room,
+            other_same_net,
+            unrelated_pad,
+            &[unrelated_pad.rect],
+            &empty_near,
+            280,
+            true
+        )
+        .unwrap()
+        .is_empty(),
+        "addition originating on unrelated same-net wire behind offered edge must be blocked"
+    );
+
+    // 4. Same eligible conductor at unoffered BOTTOM edge -> blocked!
+    let bottom_pad = Metal {
+        layer: "m2",
+        rect: r(1050, 0, 1350, 200),
+        net: "a",
+    };
+    assert!(
+        !blocker_with_origin(
+            &gf,
+            &room,
+            col,
+            bottom_pad,
+            &[bottom_pad.rect],
+            &empty_near,
+            280,
+            true
+        )
+        .unwrap()
+        .is_empty(),
+        "pad on unoffered bottom edge must be blocked even though conductor is offered at top"
+    );
+}
+
+#[test]
+fn collect_in_span_contributors_recovers_backing_column_while_rejecting_disjoint_and_overhanging() {
+    let gf = tech("GF180MCUD");
+    // Forwarded partial top site `[1000, 1300] x [6000, 10000]` backed by a
+    // full-height M3 column `[1000, 1300] x [0, 10000]` plus an inline collinear
+    // piece, alongside an overhanging wider bar and a disjoint in-span stub.
+    let partial_top = r(1000, 6000, 1300, 10000);
+    let full_backing = r(1000, 0, 1300, 10000);
+    let disjoint_stub = r(1020, 9600, 1280, 9900);
+    let overhanging = r(900, 5800, 1400, 6200);
+    let mut end = EligibleEnd {
+        layer: "m3".into(),
+        net: "a".into(),
+        strip: partial_top,
+        contributors: vec![partial_top],
+        forwarded_instances: vec!["X1".into()],
+    };
+    assert!(
+        !end.owns(&full_backing, Side::Top),
+        "before recovering backing conductors, partial site does not cover full-height column"
+    );
+
+    // Recovering backing conductors from X1's shapes (separate test for disjoint):
+    // First test with only `partial_top` + a collinear tail + `overhanging` + a
+    // genuinely disjoint stub at `[1020, 1280] x [9600, 9900]` (when backing does
+    // not overlap the stub).
+    let tail_below = r(1000, 0, 1300, 6000);
+    let disjoint_beside_gap = r(1020, 5000, 1280, 5500);
+    let mut split_end = EligibleEnd {
+        layer: "m3".into(),
+        net: "a".into(),
+        strip: partial_top,
+        contributors: vec![partial_top],
+        forwarded_instances: vec!["X1".into()],
+    };
+    split_end.collect_in_span_contributors(
+        Side::Top,
+        [overhanging, r(1000, 5600, 1300, 6000), disjoint_beside_gap],
+    );
+    assert!(
+        split_end.owns(&r(1000, 5600, 1300, 6000), Side::Top),
+        "edge-connected collinear piece within strip span must be recovered"
+    );
+    assert!(
+        !split_end.owns(&disjoint_beside_gap, Side::Top),
+        "disjoint in-span shape must not be recovered across a gap"
+    );
+    assert!(
+        !split_end.owns(&overhanging, Side::Top),
+        "wider overhanging shape must not be recovered"
+    );
+
+    // Full-height single backing rectangle overlapping `partial_top`:
+    end.collect_in_span_contributors(Side::Top, [full_backing, overhanging, tail_below]);
+    assert!(
+        end.owns(&full_backing, Side::Top),
+        "full-height backing column overlapping partial top site must be owned at offered top edge"
+    );
+    assert!(
+        !end.owns(&overhanging, Side::Top),
+        "overhanging bar must remain rejected"
+    );
+    let _ = disjoint_stub;
+
+    // On an abutting room offered ONLY at `Side::Top`, the recovered full-height
+    // backing column allows in-span G13 additions at `Side::Top`, while `Side::Bottom`
+    // remains strictly blocked.
+    let checked = CheckedAbutment {
+        sides: vec![(Side::Top, vec![end])],
+    };
+    assert!(checked.allows_pre_finishing(Side::Top, 10000, "m3", "a", &full_backing));
+    assert!(!checked.allows_pre_finishing(Side::Bottom, 0, "m3", "a", &full_backing));
+    let room = Room {
+        bbox: r(0, 0, 10000, 10000),
+        least: LeastRows::default(),
+        pins: vec![],
+        abutting: vec![Side::Top, Side::Bottom],
+        allowed: vec![],
+        checked_abutment: Some(checked),
+        separations: vec![],
+        keep_off: vec![],
+        capacitor_bases: Bases::default(),
+        least_spaces: vec![],
+        deck_plates: DeckPlates::default(),
+        plate_metal: PlateMetal::default(),
+        wide_metal: WideMetal::default(),
+    };
+    let empty_near = Near::new();
+    let top_pad = Metal {
+        layer: "m3",
+        rect: r(1000, 9700, 1300, 10000),
+        net: "a",
+    };
+    assert_eq!(
+        blocker_with_origin(
+            &gf,
+            &room,
+            full_backing,
+            top_pad,
+            &[top_pad.rect],
+            &empty_near,
+            280,
+            true
+        ),
+        Ok(String::new()),
+        "in-span addition originating on recovered full-height backing column must be allowed at top"
+    );
+    let bot_pad = Metal {
+        layer: "m3",
+        rect: r(1000, 0, 1300, 300),
+        net: "a",
+    };
+    assert!(
+        !blocker_with_origin(
+            &gf,
+            &room,
+            full_backing,
+            bot_pad,
+            &[bot_pad.rect],
+            &empty_near,
+            280,
+            true
+        )
+        .unwrap()
+        .is_empty(),
+        "addition at unoffered bottom edge must stay blocked"
+    );
 }

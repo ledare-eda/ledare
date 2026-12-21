@@ -530,6 +530,24 @@ pub enum GuaranteeKind {
         /// Optional local outline edge (`"left"`, `"right"`, `"top"`, `"bottom"`).
         to: Option<Formula<Option<types::Edge>>>,
     },
+    /// `reaches(port, *, to, site = None, along = None)`.
+    Reaches {
+        /// Target local port name.
+        port: Spanned<String>,
+        /// Required local outline edge or list of edges (`"left"`, `"right"`, `"top"`, `"bottom"`).
+        to: Formula<types::Edges>,
+        /// Optional local site key (omitted for a sole site).
+        site: Option<Spanned<String>>,
+        /// Optional straight conductor, piece, or placed site designating the strip.
+        along: Option<Box<AccessExpr>>,
+    },
+    /// `reaches_group(group, *, to)`.
+    ReachesGroup {
+        /// Local schematic port group name.
+        group: Spanned<String>,
+        /// Required local outline edge or list of edges (`"left"`, `"right"`, `"top"`, `"bottom"`).
+        to: Formula<types::Edges>,
+    },
 }
 
 /// `connect(port, *, all_of | any_of | all_sites = True, when = True)`.
@@ -1942,5 +1960,11 @@ pub mod types {
     HEdges, Vec<String>, |v| edges(v), |e| {
         e.str = Some(Strings::Of(H_EDGES));
         e.list = Some(Strings::Of(H_EDGES));
+    });
+    formula_type!(
+    /// An `Edge` or a list of them.
+    Edges, Vec<String>, |v| edges(v), |e| {
+        e.str = Some(Strings::Of(EDGES));
+        e.list = Some(Strings::Of(EDGES));
     });
 }

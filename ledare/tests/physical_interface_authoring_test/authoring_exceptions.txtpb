@@ -32,6 +32,16 @@ target: "inv_cont_reversed_script"
 target: "inv_cont_rail_ext_stick"
 target: "inv_cont_rail_ext_script"
 target: "cont_ordinary_run_script"
+target: "mating_leaf_stick"
+target: "mating_leaf_stmt_stick"
+target: "mating_leaf_script"
+target: "mating_parent_stick"
+target: "mating_parent_script"
+target: "mating_partial_leaf_stick"
+target: "mating_partial_wrapper_stick"
+target: "mating_partial_subcell_stick"
+target: "mating_rail_ext_stick"
+target: "mating_rail_ext_script"
 
 unchecked {
   check: "electromigration"
@@ -181,6 +191,69 @@ guideline_decline {
   pdk: "gf180mcuD"
   target: "inv_cont_rail_ext_script"
   why: "dedicated top and bottom supply tap rails keep the cell abuttable and continuable left and right"
+  item { name: "MN" }
+  item { name: "MP" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "mating_leaf_stick"
+  why: "dedicated top and bottom supply tap rails keep the cell abuttable on all four sides"
+  item { name: "MN" }
+  item { name: "MP" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "mating_leaf_stmt_stick"
+  why: "dedicated top and bottom supply tap rails keep the cell abuttable on all four sides"
+  item { name: "MN" }
+  item { name: "MP" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "mating_leaf_script"
+  why: "dedicated top and bottom supply tap rails keep the cell abuttable on all four sides"
+  item { name: "MN" }
+  item { name: "MP" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "mating_partial_leaf_stick"
+  why: "dedicated top and bottom supply tap rails keep the partial-column leaf abuttable at the top"
+  item { name: "MN" }
+  item { name: "MP" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "mating_partial_subcell_stick"
+  why: "dedicated top and bottom supply tap rails keep the private-subcell partial-column wrapper abuttable at the top"
+  item { name: "MN" }
+  item { name: "MP" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "mating_rail_ext_stick"
+  why: "dedicated top and bottom supply tap rails keep the rail-extension mating fixture abuttable left and right"
+  item { name: "MN" }
+  item { name: "MP" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "mating_rail_ext_script"
+  why: "dedicated top and bottom supply tap rails keep the rail-extension mating fixture abuttable left and right"
   item { name: "MN" }
   item { name: "MP" }
 }

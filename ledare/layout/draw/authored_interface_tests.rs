@@ -9,7 +9,8 @@ use buffa::{EnumValue, MessageField};
 use cell_rust_proto::ledare::{Rect as ProtoRect, Shape};
 use circuit_rust_proto::ledare::{Module, Port};
 use draw_authored_interface::{
-    OfferRules, check_and_emit_inner, check_and_emit_with_rules, verify_drawn_continuations_inner,
+    OfferRules, check_and_emit_inner, check_and_emit_with_rules, checked_abutment_policy_inner,
+    verify_drawn_continuations_inner,
 };
 use expansion_rust_proto::ledare::stick::{
     AuthoredAccessLeaf, AuthoredChildSite, AuthoredConnect, AuthoredContinuable, AuthoredInterface,
@@ -2746,21 +2747,23 @@ fn continuable_along_rail_matches_exported_rail_extension_segments() {
     };
 
     // 1. Exporting only the left extension segment with `along = vdd` succeeds
-    //    and offers a LEFT continuation matching the extension's geometry.
-    let ext_only = AuthoredInterface {
-        explicit_interface: true,
-        ports: vec![AuthoredPort {
-            name: "vdd".into(),
-            sites: vec![AuthoredSite {
-                leaves: vec![seg_leaf(
-                    "run_at_end(vdd, left)",
-                    &["vdd_to_l"],
-                    Axis::AXIS_HORIZONTAL,
-                )],
-                ..Default::default()
-            }],
+    //    for both `continuable` and `reaches`, offering a LEFT end matching the
+    //    extension's geometry via the shared `resolve_along_contribution` helper.
+    let ext_port = AuthoredPort {
+        name: "vdd".into(),
+        sites: vec![AuthoredSite {
+            leaves: vec![seg_leaf(
+                "run_at_end(vdd, left)",
+                &["vdd_to_l"],
+                Axis::AXIS_HORIZONTAL,
+            )],
             ..Default::default()
         }],
+        ..Default::default()
+    };
+    let ext_only = AuthoredInterface {
+        explicit_interface: true,
+        ports: vec![ext_port.clone()],
         continuables: vec![continuable_decl(
             "vdd",
             "",
@@ -2779,7 +2782,7 @@ fn continuable_along_rail_matches_exported_rail_extension_segments() {
         outline,
         Some(&rules),
     )
-    .expect("along = rail must match exported rail extension segment")
+    .expect("continuable along = rail must match exported rail extension segment")
     .expect("emitted");
     let des = emitted.ports[0].sites[0]
         .designated
@@ -2794,7 +2797,44 @@ fn continuable_along_rail_matches_exported_rail_extension_segments() {
         .collect();
     assert_eq!(ends, vec![port::Edge::LEFT]);
 
-    // 2. Exporting an unrelated segment with `along = vdd` must still fail.
+    let ext_reaches = AuthoredInterface {
+        explicit_interface: true,
+        ports: vec![ext_port],
+        reaches: vec![expansion_rust_proto::ledare::stick::AuthoredReaches {
+            port: "vdd".into(),
+            to_edges: vec!["left".into()],
+            along: MessageField::some(along_rail.clone()),
+            label: "reaches(\"vdd\", to = \"left\", along = vdd)".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let emitted_reaches = check_and_emit_with_rules(
+        &ext_reaches,
+        &module,
+        None,
+        &graph,
+        &drawn,
+        &rows,
+        outline,
+        Some(&rules),
+    )
+    .expect("reaches along = rail must match exported rail extension segment")
+    .expect("emitted");
+    let des_r = emitted_reaches.ports[0].sites[0]
+        .designated
+        .as_option()
+        .expect("designated");
+    assert_eq!(
+        (des_r.x0, des_r.y0, des_r.x1, des_r.y1),
+        (0, 200, 1000, 580)
+    );
+    assert_eq!(des_r.mating_ends.len(), 1);
+    assert_eq!(des_r.mating_ends[0].side.as_known(), Some(port::Edge::LEFT));
+    assert!(!des_r.mating_ends[0].continuable);
+
+    // 2. Exporting an unrelated segment with `along = vdd` must still fail for
+    //    both `continuable` and `reaches`.
     let unrelated = AuthoredInterface {
         explicit_interface: true,
         ports: vec![AuthoredPort {
@@ -2805,7 +2845,12 @@ fn continuable_along_rail_matches_exported_rail_extension_segments() {
             }],
             ..Default::default()
         }],
-        continuables: vec![continuable_decl("vdd", "", "left", Some(along_rail))],
+        continuables: vec![continuable_decl(
+            "vdd",
+            "",
+            "left",
+            Some(along_rail.clone()),
+        )],
         ..Default::default()
     };
     let err = check_and_emit_with_rules(
@@ -2818,7 +2863,32 @@ fn continuable_along_rail_matches_exported_rail_extension_segments() {
         outline,
         Some(&rules),
     )
-    .expect_err("unrelated segment must not match along = rail");
+    .expect_err("unrelated segment must not match continuable along = rail");
+    assert!(err.contains("does not contribute"), "{err}");
+
+    let unrelated_reaches = AuthoredInterface {
+        explicit_interface: true,
+        ports: unrelated.ports,
+        reaches: vec![expansion_rust_proto::ledare::stick::AuthoredReaches {
+            port: "vdd".into(),
+            to_edges: vec!["left".into()],
+            along: MessageField::some(along_rail),
+            label: "reaches(\"vdd\", to = \"left\", along = vdd)".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let err = check_and_emit_with_rules(
+        &unrelated_reaches,
+        &module,
+        None,
+        &graph,
+        &drawn,
+        &rows,
+        outline,
+        Some(&rules),
+    )
+    .expect_err("unrelated segment must not match reaches along = rail");
     assert!(err.contains("does not contribute"), "{err}");
 }
 
@@ -3357,4 +3427,777 @@ fn continuable_along_rejects_disjoint_run_contribution_bridged_by_another_source
     )
     .expect("collinear full-width union without along must publish")
     .expect("physical interface");
+}
+
+#[test]
+fn reaches_geometric_only_single_designation_reconciliation_and_line_at_diagnostics() {
+    use std::collections::BTreeMap;
+
+    use circuit_rust_proto::ledare::port;
+    use expansion_rust_proto::ledare::stick::AuthoredReaches;
+    use physical_interface_rust_proto::ledare::DesignatedConductor;
+
+    let outline = Rect::new(0, 0, 2000, 2000);
+    let rules = OfferRules {
+        grid_nm: 5,
+        min_widths: BTreeMap::from([("m1".into(), 230), ("m2".into(), 280)]),
+    };
+
+    // 1. Plain `reaches` allows odd-grid width (255 nm on 5 nm grid) and shallow depth (< width/2)
+    //    because router-support limits apply ONLY to `continuable`, NOT `reaches`.
+    let graph_narrow = Graph {
+        segments: vec![seg_decl("col_s", "m2", Direction::UP)],
+        ..Default::default()
+    };
+    let drawn_narrow_shallow = Drawn {
+        shapes: vec![drawn_shape("col_s", "m2", "a", 500, 1900, 755, 2000)],
+        ..Default::default()
+    };
+    let authored_reaches = AuthoredInterface {
+        explicit_interface: true,
+        ports: vec![AuthoredPort {
+            name: "a".into(),
+            sites: vec![AuthoredSite {
+                key: String::new(),
+                leaves: vec![seg_leaf("col_s", &["col_s"], Axis::AXIS_VERTICAL)],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        reaches: vec![AuthoredReaches {
+            port: "a".into(),
+            to_edges: vec!["top".into()],
+            label: "reaches(\"a\")".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let pi = check_and_emit_with_rules(
+        &authored_reaches,
+        &module_with_ports(&["a"]),
+        None,
+        &graph_narrow,
+        &drawn_narrow_shallow,
+        &Rows::default(),
+        outline,
+        Some(&rules),
+    )
+    .expect("plain reaches must pass without router-support depth/even-grid restrictions")
+    .expect("interface");
+    let des = pi.ports[0].sites[0]
+        .designated
+        .as_option()
+        .expect("designated");
+    assert_eq!(des.orientation.as_known(), Some(Axis::AXIS_VERTICAL));
+    assert_eq!((des.x0, des.y0, des.x1, des.y1), (500, 1900, 755, 2000));
+    assert_eq!(des.mating_ends.len(), 1);
+    assert_eq!(des.mating_ends[0].side.as_known(), Some(port::Edge::TOP));
+    assert!(!des.mating_ends[0].continuable);
+
+    // Strip stopping short of top edge fails `reaches`.
+    let drawn_short = Drawn {
+        shapes: vec![drawn_shape("col_s", "m2", "a", 500, 1500, 755, 1990)],
+        ..Default::default()
+    };
+    let err = check_and_emit_with_rules(
+        &authored_reaches,
+        &module_with_ports(&["a"]),
+        None,
+        &graph_narrow,
+        &drawn_short,
+        &Rows::default(),
+        outline,
+        Some(&rules),
+    )
+    .expect_err("reaches stopping short of outline edge must fail");
+    assert!(err.contains("top") && err.contains("reach"), "{err}");
+
+    // Horizontal strip flush with top edge fails `reaches(..., to = "top")` (perpendicular).
+    let graph_h = Graph {
+        segments: vec![seg_decl("w_h", "m2", Direction::RIGHT)],
+        ..Default::default()
+    };
+    let drawn_h = Drawn {
+        shapes: vec![drawn_shape("w_h", "m2", "a", 200, 1700, 1800, 2000)],
+        ..Default::default()
+    };
+    let authored_perp = AuthoredInterface {
+        explicit_interface: true,
+        ports: vec![AuthoredPort {
+            name: "a".into(),
+            sites: vec![AuthoredSite {
+                key: String::new(),
+                leaves: vec![seg_leaf("w_h", &["w_h"], Axis::AXIS_HORIZONTAL)],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        reaches: vec![AuthoredReaches {
+            port: "a".into(),
+            to_edges: vec!["top".into()],
+            label: "reaches(\"a\")".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let err = check_and_emit_with_rules(
+        &authored_perp,
+        &module_with_ports(&["a"]),
+        None,
+        &graph_h,
+        &drawn_h,
+        &Rows::default(),
+        outline,
+        Some(&rules),
+    )
+    .expect_err("horizontal strip flush with top must not satisfy reaches(to = \"top\")");
+    assert!(err.contains("horizontal") && err.contains("top"), "{err}");
+
+    // 2. Single-designation reconciliation:
+    //    - `reaches` + `continuable` on the SAME vertical strip merge cleanly (`continuable = true`).
+    //    - Conflicting designations on two arms of a U-shaped site fail naming BOTH declarations.
+    //    - Duplicate explicit `reaches` on the same `(port, site, side)` fail naming BOTH declarations.
+    let graph_u = Graph {
+        segments: vec![
+            seg_decl("left_arm", "m2", Direction::UP),
+            seg_decl("bridge", "m2", Direction::RIGHT),
+            seg_decl("right_arm", "m2", Direction::UP),
+        ],
+        ..Default::default()
+    };
+    let drawn_u = Drawn {
+        shapes: vec![
+            drawn_shape("left_arm", "m2", "vref", 200, 0, 500, 2000),
+            drawn_shape("bridge", "m2", "vref", 500, 800, 1200, 1100),
+            drawn_shape("right_arm", "m2", "vref", 1200, 0, 1500, 2000),
+            // Wider via pad on a different owner must NOT distort `midline(left_arm)`!
+            drawn_shape("via_pad_extra", "m2", "vref", 150, 900, 650, 1200),
+        ],
+        ..Default::default()
+    };
+    let u_port = AuthoredPort {
+        name: "vref".into(),
+        sites: vec![AuthoredSite {
+            key: String::new(),
+            leaves: vec![
+                seg_leaf("left_arm", &["left_arm"], Axis::AXIS_VERTICAL),
+                seg_leaf("bridge", &["bridge"], Axis::AXIS_HORIZONTAL),
+                seg_leaf("right_arm", &["right_arm"], Axis::AXIS_VERTICAL),
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    // Agreement: `continuable("vref", along = left_arm, to = "top")` + `reaches("vref", along = left_arm, to = ["top", "bottom"])`.
+    let agreed = AuthoredInterface {
+        explicit_interface: true,
+        ports: vec![u_port.clone()],
+        continuables: vec![AuthoredContinuable {
+            port: "vref".into(),
+            to_edge: "top".into(),
+            along: MessageField::some(seg_leaf("left_arm", &["left_arm"], Axis::AXIS_VERTICAL)),
+            label: "continuable(\"vref\")".into(),
+            ..Default::default()
+        }],
+        reaches: vec![AuthoredReaches {
+            port: "vref".into(),
+            to_edges: vec!["top".into(), "bottom".into()],
+            along: MessageField::some(seg_leaf("left_arm", &["left_arm"], Axis::AXIS_VERTICAL)),
+            label: "reaches(\"vref\")".into(),
+            ..Default::default()
+        }],
+        line_positions: vec![AuthoredLineAt {
+            label: "midline(left_arm)".into(),
+            axis: EnumValue::from(Axis::AXIS_VERTICAL),
+            at_nm: 350, // exact midpoint of [200, 500], unaffected by via pad [150, 650]
+            line: MessageField::some(AuthoredLine {
+                label: "midline(left_arm)".into(),
+                axis: EnumValue::from(Axis::AXIS_VERTICAL),
+                kind: Some(authored_line::Kind::Single(Box::new(seg_source(
+                    "left_arm",
+                    Axis::AXIS_VERTICAL,
+                )))),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let pi_u = check_and_emit_with_rules(
+        &agreed,
+        &module_with_ports(&["vref"]),
+        None,
+        &graph_u,
+        &drawn_u,
+        &Rows::default(),
+        outline,
+        Some(&rules),
+    )
+    .expect("agreed continuable + reaches on left_arm + via-pad-immune line_at must pass")
+    .expect("interface");
+    let des_u = pi_u.ports[0].sites[0]
+        .designated
+        .as_option()
+        .expect("designated");
+    assert_eq!(
+        (des_u.x0, des_u.y0, des_u.x1, des_u.y1),
+        (200, 0, 500, 2000)
+    );
+    let mut ends: Vec<(port::Edge, bool)> = des_u
+        .mating_ends
+        .iter()
+        .map(|e| (e.side.as_known().unwrap(), e.continuable))
+        .collect();
+    ends.sort_by_key(|(s, _)| *s as i32);
+    assert_eq!(
+        ends,
+        vec![(port::Edge::TOP, true), (port::Edge::BOTTOM, false)]
+    );
+
+    // Conflict: `continuable` on `left_arm` + `reaches` on `right_arm` fails naming BOTH!
+    let mut conflict = agreed.clone();
+    conflict.reaches[0].along =
+        MessageField::some(seg_leaf("right_arm", &["right_arm"], Axis::AXIS_VERTICAL));
+    conflict.reaches[0].label = "reaches(\"vref\", along = right_arm)".into();
+    let err = check_and_emit_with_rules(
+        &conflict,
+        &module_with_ports(&["vref"]),
+        None,
+        &graph_u,
+        &drawn_u,
+        &Rows::default(),
+        outline,
+        Some(&rules),
+    )
+    .expect_err("conflicting designations on two arms must fail");
+    assert!(
+        err.contains("continuable(\"vref\")")
+            && err.contains("reaches(\"vref\", along = right_arm)"),
+        "{err}"
+    );
+
+    // Duplicate explicit `reaches` on same `(port, site, side)` fails naming BOTH!
+    let mut dup_r = agreed.clone();
+    dup_r.continuables.clear();
+    dup_r.reaches.push(AuthoredReaches {
+        port: "vref".into(),
+        to_edges: vec!["top".into()],
+        along: MessageField::some(seg_leaf("left_arm", &["left_arm"], Axis::AXIS_VERTICAL)),
+        label: "reaches_group(\"refs\") (member \"vref\")".into(),
+        ..Default::default()
+    });
+    let err = check_and_emit_with_rules(
+        &dup_r,
+        &module_with_ports(&["vref"]),
+        None,
+        &graph_u,
+        &drawn_u,
+        &Rows::default(),
+        outline,
+        Some(&rules),
+    )
+    .expect_err("duplicate explicit reaches on same side must fail");
+    assert!(
+        err.contains("reaches(\"vref\")")
+            && err.contains("reaches_group(\"refs\") (member \"vref\")"),
+        "{err}"
+    );
+
+    // 3. `line_at` diagnostics distinguish missing support from wrong coordinate (including
+    //    odd eighth-nm midpoints) and report declaration, frame, request, and measured value.
+    let mut wrong_coord = agreed.clone();
+    wrong_coord.line_positions[0].at_nm = 360;
+    let err = check_and_emit_with_rules(
+        &wrong_coord,
+        &module_with_ports(&["vref"]),
+        None,
+        &graph_u,
+        &drawn_u,
+        &Rows::default(),
+        outline,
+        Some(&rules),
+    )
+    .expect_err("wrong coordinate must fail");
+    assert!(
+        err.contains("wrong coordinate")
+            && err.contains("midline(left_arm)")
+            && err.contains("block `top` frame")
+            && err.contains("360 nm")
+            && err.contains("350 nm"),
+        "{err}"
+    );
+
+    let mut missing_sup = agreed.clone();
+    missing_sup.line_positions[0].line = MessageField::some(AuthoredLine {
+        label: "midline(missing_seg)".into(),
+        axis: EnumValue::from(Axis::AXIS_VERTICAL),
+        kind: Some(authored_line::Kind::Single(Box::new(seg_source(
+            "missing_seg",
+            Axis::AXIS_VERTICAL,
+        )))),
+        ..Default::default()
+    });
+    missing_sup.line_positions[0].label = "midline(missing_seg)".into();
+    let err = check_and_emit_with_rules(
+        &missing_sup,
+        &module_with_ports(&["vref"]),
+        None,
+        &graph_u,
+        &drawn_u,
+        &Rows::default(),
+        outline,
+        Some(&rules),
+    )
+    .expect_err("missing support must fail");
+    assert!(
+        err.contains("missing support")
+            && err.contains("midline(missing_seg)")
+            && err.contains("block `top` frame"),
+        "{err}"
+    );
+
+    // 4. Intact forwarded child site preserves `Site.designated` strip with cleared `mating_ends`
+    //    and lets the wrapper re-offer the opposite end along the same strip.
+    let child_strip = Rect::new(200, 0, 500, 2000);
+    let child_u_reg = Region::from_rects([
+        child_strip,
+        Rect::new(500, 800, 1200, 1100),
+        Rect::new(1200, 0, 1500, 2000),
+    ])
+    .unwrap();
+    let fwd_rows = Rows {
+        rows: vec![Row {
+            name: "r0".into(),
+            contacts: vec![Contact {
+                name: "r0.X1.vref".into(),
+                device: "X1".into(),
+                terminal: "vref".into(),
+                shape: MessageField::some(shape("m2", "vref", 200, 0, 1500, 2000)),
+                checked_site: true,
+                site_region: MessageField::some(child_u_reg.to_proto()),
+                site_designated_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+                site_designated_rect: MessageField::some(ProtoRect {
+                    x0: child_strip.x0,
+                    y0: child_strip.y0,
+                    x1: child_strip.x1,
+                    y1: child_strip.y1,
+                    ..Default::default()
+                }),
+                site_mating_ends: vec![MatingEnd {
+                    side: EnumValue::from(port::Edge::TOP),
+                    continuable: false,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let child_leaf = AuthoredAccessLeaf {
+        label: "site(\"X1.vref\")".into(),
+        kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
+            AuthoredChildSite {
+                contact: "r0.X1.vref".into(),
+                row: "r0".into(),
+                instance: "X1".into(),
+                child_port: "vref".into(),
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    };
+    // Without wrapper `reaches`: designated strip preserved, `mating_ends` cleared!
+    let wrapper_plain = AuthoredInterface {
+        explicit_interface: true,
+        ports: vec![AuthoredPort {
+            name: "vref".into(),
+            sites: vec![AuthoredSite {
+                key: String::new(),
+                leaves: vec![child_leaf.clone()],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let pi_w = check_and_emit_inner(
+        &wrapper_plain,
+        &module_with_ports(&["vref"]),
+        &Graph::default(),
+        &Drawn::default(),
+        &fwd_rows,
+        outline,
+    )
+    .expect("forwarded U-site wrapper must pass")
+    .expect("interface");
+    let w_des = pi_w.ports[0].sites[0]
+        .designated
+        .as_option()
+        .expect("designated strip preserved through intact forward");
+    assert_eq!(
+        (w_des.x0, w_des.y0, w_des.x1, w_des.y1),
+        (200, 0, 500, 2000)
+    );
+    assert!(
+        w_des.mating_ends.is_empty(),
+        "intact forward must clear child mating_ends at wrapper boundary"
+    );
+
+    // With wrapper `reaches("vref", to = "bottom")`: wrapper re-offers opposite end along same strip!
+    let mut wrapper_reoffer = wrapper_plain;
+    wrapper_reoffer.reaches.push(AuthoredReaches {
+        port: "vref".into(),
+        to_edges: vec!["bottom".into()],
+        label: "reaches(\"vref\")".into(),
+        ..Default::default()
+    });
+    let pi_w2 = check_and_emit_inner(
+        &wrapper_reoffer,
+        &module_with_ports(&["vref"]),
+        &Graph::default(),
+        &Drawn::default(),
+        &fwd_rows,
+        outline,
+    )
+    .expect("wrapper re-offering bottom end along forwarded designated strip must pass")
+    .expect("interface");
+    let w2_des = pi_w2.ports[0].sites[0]
+        .designated
+        .as_option()
+        .expect("designated");
+    assert_eq!(w2_des.mating_ends.len(), 1);
+    assert_eq!(
+        w2_des.mating_ends[0].side.as_known(),
+        Some(port::Edge::BOTTOM)
+    );
+    let _ = DesignatedConductor::default();
+}
+
+#[test]
+fn checked_abutment_policy_records_in_span_forwarded_instances_only() {
+    use expansion_rust_proto::ledare::stick::AuthoredReaches;
+    use geometry::Side;
+
+    let outline = Rect::new(0, 0, 2000, 2000);
+    // Partial top column site from X1 at x = [200, 500], y = [1200, 2000], plus
+    // a second child X2 at x = [1200, 1500], y = [1200, 2000] in a bridged union
+    // where only X1 is offered via `along = site("X1.a")`.
+    let rows = Rows {
+        rows: vec![Row {
+            name: "r0".into(),
+            contacts: vec![
+                Contact {
+                    name: "r0.X1.a".into(),
+                    device: "X1".into(),
+                    terminal: "a".into(),
+                    shape: MessageField::some(shape("m3", "a", 200, 1200, 500, 2000)),
+                    checked_site: true,
+                    site_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+                    site_designated_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+                    site_designated_rect: MessageField::some(ProtoRect {
+                        x0: 200,
+                        y0: 1200,
+                        x1: 500,
+                        y1: 2000,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                Contact {
+                    name: "r0.X2.a".into(),
+                    device: "X2".into(),
+                    terminal: "a".into(),
+                    shape: MessageField::some(shape("m3", "a", 1200, 1200, 1500, 2000)),
+                    checked_site: true,
+                    site_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+                    site_designated_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+                    site_designated_rect: MessageField::some(ProtoRect {
+                        x0: 1200,
+                        y0: 1200,
+                        x1: 1500,
+                        y1: 2000,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let graph = Graph {
+        segments: vec![seg_decl("bridge", "m3", Direction::RIGHT)],
+        ..Default::default()
+    };
+    let drawn = Drawn {
+        shapes: vec![drawn_shape("bridge", "m3", "a", 500, 1400, 1200, 1700)],
+        ..Default::default()
+    };
+    let x1_leaf = AuthoredAccessLeaf {
+        label: "site(\"X1.a\")".into(),
+        kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
+            AuthoredChildSite {
+                contact: "r0.X1.a".into(),
+                row: "r0".into(),
+                instance: "X1".into(),
+                child_port: "a".into(),
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    };
+    let x2_leaf = AuthoredAccessLeaf {
+        label: "site(\"X2.a\")".into(),
+        kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
+            AuthoredChildSite {
+                contact: "r0.X2.a".into(),
+                row: "r0".into(),
+                instance: "X2".into(),
+                child_port: "a".into(),
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    };
+    let authored = AuthoredInterface {
+        explicit_interface: true,
+        ports: vec![AuthoredPort {
+            name: "a".into(),
+            sites: vec![AuthoredSite {
+                leaves: vec![
+                    x1_leaf.clone(),
+                    seg_leaf("bridge", &["bridge"], Axis::AXIS_HORIZONTAL),
+                    x2_leaf,
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        reaches: vec![AuthoredReaches {
+            port: "a".into(),
+            to_edges: vec!["top".into()],
+            along: MessageField::some(x1_leaf),
+            label: "reaches(\"a\", to = \"top\", along = site(\"X1.a\"))".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let policy = checked_abutment_policy_inner(&authored, &graph, &drawn, &rows, outline);
+    let top_ends = policy
+        .sides
+        .iter()
+        .find(|(s, _)| *s == Side::Top)
+        .map(|(_, ends)| ends.as_slice())
+        .unwrap_or(&[]);
+    assert_eq!(top_ends.len(), 1);
+    assert_eq!(top_ends[0].strip, Rect::new(200, 1200, 500, 2000));
+    assert_eq!(
+        top_ends[0].forwarded_instances,
+        vec!["X1".to_string()],
+        "only the in-span forwarded instance X1 must be recorded, not out-of-span X2"
+    );
+}
+
+#[test]
+fn checked_abutment_policy_excludes_continuations_of_forwarded_and_exported_sources() {
+    use circuit_rust_proto::ledare::port;
+    use geometry::Side;
+    use graph_rust_proto::ledare::routing::{Node, Pin, node};
+    use lowering_rust_proto::ledare::lowering::ToEdge;
+
+    let outline = Rect::new(0, 0, 2000, 2000);
+    // Row `body` places child site `body.X1.vdd` (forwarded as `vdd`) and tap
+    // row `vss` places unexported local tap rail `vss.rail` (not exported).
+    let rows = Rows {
+        rows: vec![
+            Row {
+                name: "body".into(),
+                contacts: vec![Contact {
+                    name: "body.X1.vdd".into(),
+                    device: "X1".into(),
+                    terminal: "vdd".into(),
+                    shape: MessageField::some(shape("m1", "vdd", 400, 1500, 1600, 1800)),
+                    checked_site: true,
+                    site_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                    site_designated_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                    site_designated_rect: MessageField::some(ProtoRect {
+                        x0: 400,
+                        y0: 1500,
+                        x1: 1600,
+                        y1: 1800,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            Row {
+                name: "vss".into(),
+                rail: MessageField::some(Contact {
+                    name: "vss.rail".into(),
+                    shape: MessageField::some(shape("m1", "vss", 400, 200, 1600, 500)),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let graph = Graph {
+        nodes: vec![
+            Node {
+                kind: Some(node::Kind::Pin(Box::new(Pin {
+                    name: "p_vdd_l".into(),
+                    source: "body.X1.vdd".into(),
+                    continues: true,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+            Node {
+                kind: Some(node::Kind::Pin(Box::new(Pin {
+                    name: "p_vss_l".into(),
+                    source: "vss.rail".into(),
+                    continues: true,
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            },
+        ],
+        segments: vec![
+            Segment {
+                name: "vdd_l".into(),
+                start: "p_vdd_l".into(),
+                end: "b_vdd_l".into(),
+                layer: "m1".into(),
+                direction: EnumValue::from(Direction::LEFT),
+                ..Default::default()
+            },
+            Segment {
+                name: "vss_l".into(),
+                start: "p_vss_l".into(),
+                end: "b_vss_l".into(),
+                layer: "m1".into(),
+                direction: EnumValue::from(Direction::LEFT),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let drawn = Drawn {
+        shapes: vec![
+            drawn_shape("vdd_l", "m1", "vdd", 0, 1500, 400, 1800),
+            drawn_shape("vss_l", "m1", "vss", 0, 200, 400, 500),
+        ],
+        to_edges: vec![
+            ToEdge {
+                segment: "vdd_l".into(),
+                side: EnumValue::from(port::Edge::LEFT),
+                shape: MessageField::some(shape("m1", "vdd", 0, 1500, 400, 1800)),
+                ..Default::default()
+            },
+            ToEdge {
+                segment: "vss_l".into(),
+                side: EnumValue::from(port::Edge::LEFT),
+                shape: MessageField::some(shape("m1", "vss", 0, 200, 400, 500)),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let authored = AuthoredInterface {
+        explicit_interface: true,
+        ports: vec![AuthoredPort {
+            name: "vdd".into(),
+            sites: vec![AuthoredSite {
+                leaves: vec![AuthoredAccessLeaf {
+                    label: "site(\"X1.vdd\")".into(),
+                    kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
+                        AuthoredChildSite {
+                            contact: "body.X1.vdd".into(),
+                            row: "body".into(),
+                            instance: "X1".into(),
+                            child_port: "vdd".into(),
+                            ..Default::default()
+                        },
+                    ))),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let policy = checked_abutment_policy_inner(&authored, &graph, &drawn, &rows, outline);
+    let left_ends = policy
+        .sides
+        .iter()
+        .find(|(s, _)| *s == Side::Left)
+        .map(|(_, ends)| ends.as_slice())
+        .unwrap_or(&[]);
+    assert_eq!(
+        left_ends.len(),
+        1,
+        "only the genuinely unexported tap-rail continuation (vss_l) may be exempted, not the \
+         unoffered continuation of forwarded site body.X1.vdd: {left_ends:?}"
+    );
+    assert_eq!(left_ends[0].net, "vss");
+    assert_eq!(left_ends[0].strip, Rect::new(0, 200, 400, 500));
+    assert!(
+        left_ends[0]
+            .contributors
+            .contains(&Rect::new(400, 200, 1600, 500)),
+        "unexported tap-rail continuation must recover its in-span tap rail body"
+    );
+
+    // An exported PinNode whose terminal *name* collides with an unrelated
+    // unexported rail's source (`"vss.rail"`), while its own `Pin.source` is
+    // `"body.X1.vdd"`, must suppress ONLY `"body.X1.vdd"` and leave
+    // `"vss.rail"`'s unexported continuation exempted.
+    let mut graph_alias = graph.clone();
+    graph_alias.nodes.push(Node {
+        kind: Some(node::Kind::Pin(Box::new(Pin {
+            name: "vss.rail".into(),
+            source: "body.X1.vdd".into(),
+            continues: false,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    let authored_pin_node = AuthoredInterface {
+        explicit_interface: true,
+        ports: vec![AuthoredPort {
+            name: "vdd".into(),
+            sites: vec![AuthoredSite {
+                leaves: vec![AuthoredAccessLeaf {
+                    label: "terminal(\"vss.rail\")".into(),
+                    kind: Some(authored_access_leaf::Kind::PinNode("vss.rail".into())),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let policy_alias =
+        checked_abutment_policy_inner(&authored_pin_node, &graph_alias, &drawn, &rows, outline);
+    let left_ends_alias = policy_alias
+        .sides
+        .iter()
+        .find(|(s, _)| *s == Side::Left)
+        .map(|(_, ends)| ends.as_slice())
+        .unwrap_or(&[]);
+    assert_eq!(
+        left_ends_alias.len(),
+        1,
+        "exporting a PinNode named `vss.rail` with source `body.X1.vdd` must suppress only \
+         `body.X1.vdd`, leaving unrelated unexported `vss.rail` continuation exempted: \
+         {left_ends_alias:?}"
+    );
+    assert_eq!(left_ends_alias[0].net, "vss");
 }

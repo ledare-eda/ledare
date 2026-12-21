@@ -181,12 +181,7 @@ pub fn filled(given: &Given<'_>, footprints: &mut Vec<Footprint>) -> Result<One,
     // via pads side by side on one straight run among them, which the run
     // joins (graph_footprints.rs's `joins`), where its wire is less tall
     // than they are.
-    let mut sources: Ordered<String, String> = Ordered::new();
-    for n in &given.graph.nodes {
-        if let Some(Kind::Pin(pin)) = &n.kind {
-            sources.insert(pin.name.clone(), pin.source.clone());
-        }
-    }
+    let sources = proofs::pin_sources(given.graph);
     let held = proofs::held(
         given.request,
         given.graph,
@@ -1396,7 +1391,7 @@ fn at_edges(
     (
         Vec<(String, Shape)>,
         Vec<(String, Edge, Shape)>,
-        Vec<(Edge, Shape)>,
+        Vec<(Edge, Shape, bool)>,
     ),
     Error,
 > {
@@ -1414,9 +1409,12 @@ fn at_edges(
     let mut to_edges = Vec::new();
     let mut meets = Vec::new();
     let mut meeting: BTreeSet<&str> = given.continued.iter().map(|(n, _)| n.as_str()).collect();
+    let mut exported_segments: BTreeSet<&str> = BTreeSet::new();
+    let mut exported_sources: BTreeSet<&str> = BTreeSet::new();
     for export in &given.graph.exports {
         let segment = export.segment.as_str();
         let shape = if let Some(terminal) = given.terminals.get(segment) {
+            exported_sources.insert(proofs::terminal_source(given.nodes, segment));
             terminal.clone()
         } else if export.run {
             // The whole straight run, as drawn: its segments are one width,
@@ -1430,9 +1428,11 @@ fn at_edges(
             let parts: Vec<Shape> = run.iter().map(|s| at(&s.name)).collect::<Result<_, _>>()?;
             let rect = Rect::bounding(parts.iter().map(|p| p.rect)).expect("a run's parts");
             meeting.extend(run.iter().map(|s| s.name.as_str()));
+            exported_segments.extend(run.iter().map(|s| s.name.as_str()));
             Shape::new(&parts[0].layer, rect, &parts[0].net)
         } else {
             meeting.insert(segment);
+            exported_segments.insert(segment);
             at(segment)?
         };
         let shape = if export.parts.is_empty() {
@@ -1444,9 +1444,14 @@ fn at_edges(
             let mut parts = vec![shape];
             for part in &export.parts {
                 parts.push(match given.terminals.get(part.as_str()) {
-                    Some(terminal) => terminal.clone(),
+                    Some(terminal) => {
+                        exported_sources
+                            .insert(proofs::terminal_source(given.nodes, part.as_str()));
+                        terminal.clone()
+                    }
                     None => {
                         meeting.insert(part.as_str());
+                        exported_segments.insert(part.as_str());
                         at(part)?
                     }
                 });
@@ -1465,7 +1470,13 @@ fn at_edges(
                 let side = edge_of(boundary);
                 to_edges.push((s.name.clone(), side, shape.clone()));
                 if meeting.contains(s.name.as_str()) {
-                    meets.push((side, shape));
+                    let is_exported = exported_segments.contains(s.name.as_str())
+                        || proofs::continues_exported_source(
+                            given.continued,
+                            &s.name,
+                            &exported_sources,
+                        );
+                    meets.push((side, shape, is_exported));
                 }
             }
         }

@@ -311,10 +311,72 @@ impl Finishing<'_, '_> {
         Ok(allowed)
     }
 
+    /// Resolves the checked abutting-edge exemption policy (whose offered mating
+    /// ends and genuinely unexported local meeting wires are determined solely
+    /// by `checked_abutment_policy`) by expanding backing conductors for any
+    /// forwarded child/subcell instances; returns `Ok(None)` for legacy layouts.
+    pub(crate) fn checked_eligible_abutment(
+        &self,
+    ) -> Result<Option<relaxed_room::CheckedAbutment>, Stop> {
+        let Some(policy) = self.checked_abutment.as_ref() else {
+            return Ok(None);
+        };
+        let mut by_side: [Vec<relaxed_room::EligibleEnd>; 4] = Default::default();
+        let side_idx = |side: Side| match side {
+            Side::Top => 0,
+            Side::Bottom => 1,
+            Side::Left => 2,
+            Side::Right => 3,
+        };
+        let wanted_instances: HashSet<&str> = policy
+            .sides
+            .iter()
+            .flat_map(|(_, ends)| ends)
+            .flat_map(|e| e.forwarded_instances.iter().map(String::as_str))
+            .collect();
+        let forwarded_shapes = if wanted_instances.is_empty() {
+            HashMap::new()
+        } else {
+            let blocks = cells::blocks_of(&self.inputs.package);
+            cells::flattened_instances(&self.placed, &wanted_instances, self.module, &blocks)
+                .map_err(|u| self.unwalked(u))?
+        };
+        for (side, ends) in &policy.sides {
+            for end in ends {
+                let mut resolved = end.clone();
+                if !resolved.forwarded_instances.is_empty() {
+                    let candidates: Vec<Rect> = resolved
+                        .forwarded_instances
+                        .iter()
+                        .filter_map(|inst| forwarded_shapes.get(inst))
+                        .flatten()
+                        .filter(|s| {
+                            !s.relaxed_strip && s.layer == resolved.layer && s.net == resolved.net
+                        })
+                        .map(|s| s.rect)
+                        .collect();
+                    resolved.collect_in_span_contributors(*side, candidates);
+                }
+                by_side[side_idx(*side)].push(resolved);
+            }
+        }
+        let sides = SIDES
+            .iter()
+            .zip(by_side)
+            .map(|((_, side), ends)| (*side, ends))
+            .collect();
+        Ok(Some(relaxed_room::CheckedAbutment { sides }))
+    }
+
     /// The shapes of the abutting cell nearer an edge where it abuts than
     /// their margins (the crate `margins`), but those allowed there.
     fn abutment(&self) -> Result<Vec<String>, Stop> {
-        let allowed = self.allowed_shapes()?;
+        let checked_policy = self.checked_eligible_abutment()?;
+        let allowed = if checked_policy.is_none() {
+            self.allowed_shapes()?
+        } else {
+            Vec::new()
+        };
         let flat = self.flat()?;
         let shapes = spacing_shapes(&flat);
         let kept = margins::margins(&self.inputs.tech, &shapes, self.least_rows())
@@ -327,16 +389,68 @@ impl Finishing<'_, '_> {
                 continue;
             }
             let edge = bbox.reach(*side);
-            let meeting: Vec<&(String, Rect, String)> = allowed[k]
-                .iter()
-                .filter(|(_, r, _)| r.reach(*side) == edge)
-                .collect();
+            let meeting: Vec<&(String, Rect, String)> = if checked_policy.is_none() {
+                allowed[k]
+                    .iter()
+                    .filter(|(_, r, _)| r.reach(*side) == edge)
+                    .collect()
+            } else {
+                Vec::new()
+            };
             for (shape, &keep) in flat.iter().zip(&kept) {
                 if keep == 0 {
                     continue;
                 }
                 let distance = (i128::from(edge) - i128::from(shape.rect.reach(*side))).abs();
                 if distance >= i128::from(keep) {
+                    continue;
+                }
+                if let Some(checked) = checked_policy.as_ref() {
+                    let allowed_here = if !shape.relaxed_strip {
+                        checked.allows_pre_finishing(
+                            *side,
+                            edge,
+                            &shape.layer,
+                            &shape.net,
+                            &shape.rect,
+                        )
+                    } else if let Some(origins) = self.relaxed_origins.get(&(
+                        shape.layer.clone(),
+                        shape.rect,
+                        shape.net.clone(),
+                    )) {
+                        origins.iter().any(|origin| {
+                            checked.allows_addition(
+                                *side,
+                                edge,
+                                &shape.layer,
+                                &shape.net,
+                                origin,
+                                &shape.rect,
+                            )
+                        })
+                    } else {
+                        checked.allows_attached(*side, edge, &shape.layer, &shape.net, &shape.rect)
+                    };
+                    if allowed_here {
+                        continue;
+                    }
+                    let net = if shape.net.is_empty() {
+                        String::new()
+                    } else {
+                        format!(", {}", shape.net)
+                    };
+                    problems.push(format!(
+                        "{} {}{net} is {} um from the cell's {word} edge, where the cell abuts \
+                         its neighbours (`abut`): it keeps {} um, half its layer's spacing or \
+                         what it needs beyond the half that a neighbour's shape keeps, unless \
+                         the conductor has an offered mating end (`reaches` or `continuable`) on \
+                         the {word} edge or is an unexported local meeting wire",
+                        shape.layer,
+                        shape.rect,
+                        um_wide(distance),
+                        um(keep)
+                    ));
                     continue;
                 }
                 let (lo, hi) = along(&shape.rect, *side);
