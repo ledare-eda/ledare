@@ -98,21 +98,43 @@ def _charge(dut: Module, components: dict[str, str]) -> dict[tuple[str, str], fl
     return {key: math.fsum(values) for key, values in buckets.items()}
 
 
-def _plan(
-    stage: Path, compiled: Path
-) -> tuple[StageSimulations, Compiled, str, int, dict[tuple[str, str], float]]:
+def terminals(dut: Module, components: dict[str, str]) -> None:
+    """Replace the detailed wires by a canonical terminal partition in place."""
+    devices = [c for c in dut.cards.cards if c.HasField("device")]
+    for card in devices:
+        card.device.nets[:] = [components[n] for n in card.device.nets]
+    del dut.cards.cards[:]
+    dut.cards.cards.extend(devices)
+
+
+def inputs(
+    stage: Path, compiled: Path, *, parent: bool = False
+) -> tuple[StageSimulations, Compiled]:
     plan = StageSimulations.FromString(stage.read_bytes())
     index = Compiled.FromString(compiled.read_bytes())
     assert plan.simulations
     _comparable(index)
     for call, entry in zip(plan.simulations, index.simulations, strict=True):
         assert entry.seed == call.condition.sample, call.invocation
-        # The DUT was rewritten before planning. Restrict this experiment
-        # to stimuli and observations at the boundary, as in experiment.rs.
+        # No observations in a module that might be rewritten. A mixed
+        # parent can probe its own schematic nodes one level below DUT.
         s = call.simulation
-        assert not (
-            s.probes or s.readings or s.saves or s.meters or s.kept or s.broken
-        ), call.invocation
+        for probe in s.probes:
+            assert parent and probe.startswith("DUT/") and probe.count("/") == 1, (
+                call.invocation,
+                probe,
+            )
+        assert not (s.readings or s.saves or s.meters or s.kept or s.broken), (
+            call.invocation
+        )
+
+    return plan, index
+
+
+def _plan(
+    stage: Path, compiled: Path
+) -> tuple[StageSimulations, Compiled, str, int, dict[tuple[str, str], float]]:
+    plan, index = inputs(stage, compiled)
 
     # Compare every device's connectivity and parameters. Allow only the
     # generated top name and detailed wiring to differ.
@@ -137,11 +159,7 @@ def _plan(
                 name == dut.name
                 and dut.cards.SerializeToString(deterministic=True) == deck
             )
-        devices = [c for c in dut.cards.cards if c.HasField("device")]
-        for card in devices:
-            card.device.nets[:] = [components[n] for n in card.device.nets]
-        del dut.cards.cards[:]
-        dut.cards.cards.extend(devices)
+        terminals(dut, components)
     assert deck
     return plan, index, name, count, charge
 
@@ -245,10 +263,16 @@ def _members(a: Measurement, b: Measurement) -> bool:
 def compare(files: list[Path], tests: list[str]) -> None:
     module = preflight([files[1], files[2], files[4], files[5]])
     full, trial = _report(files[0], module), _report(files[3], module)
-    assert {m.test for m in full.measurements} == set(tests)
     (note,) = [s for s in trial.resting if s.startswith("RC sizing experiment ")]
     trial.resting.remove(note)
     print(full.block, full.pdk, note)
+    compare_readings(full, trial, tests)
+
+
+def compare_readings(full: SpecReport, trial: SpecReport, tests: list[str]) -> None:
+    assert not full.errors and not trial.errors, (full.errors[:3], trial.errors[:3])
+    assert full.measurements and full.expectations
+    assert {m.test for m in full.measurements} == set(tests)
     changes: list[str] = []
     errors: dict[tuple[str, str, str], list[float]] = defaultdict(list)
     failures = sum(not m.passed for m in full.measurements)

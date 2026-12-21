@@ -1,0 +1,22 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+edition = "2023";
+
+package framework_tests.private.reduction.parent;
+
+import "blocks/inverter/inverter.proto";
+import "blocks/power_switch/power_switch.proto";
+import "ledare/quantity/quantity.proto";
+
+message DomainParameters {
+  blocks.inverter.InverterParameters controller = 1 [features.field_presence = LEGACY_REQUIRED];
+  blocks.power_switch.PowerSwitchParameters header = 2 [features.field_presence = LEGACY_REQUIRED];
+}
+
+message DomainRequirements {
+  ledare.Quantity load = 1 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "A"
+  ];
+}
