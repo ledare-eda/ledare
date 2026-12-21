@@ -4694,3 +4694,285 @@ fn report_only_mode_does_not_fabricate_public_ports_or_sites_from_internal_or_ch
         2
     );
 }
+
+// =============================================================================
+// 9. A Child Drawn From Its Interface Draws Each Site Once
+// =============================================================================
+
+#[test]
+fn child_drawn_from_its_interface_draws_each_site_once_beside_a_legacy_cell() {
+    // Row `cells` places `XC`, whose interface is supplied, beside `XU`, whose
+    // is not. `XC` has a vertical site on `m3` from its bottom edge to its top
+    // (`a`), a horizontal one on `m4` from its left edge to its right
+    // (`vdd.bus`), and a vertical one on `m3` over part of its height (`y`),
+    // whose contact names no `device` (legacy `<row>.<inst>.<port>` naming).
+    // Row `caps` is no row of cells; its contact names a device.
+    let site = |key: &str, layer: &str, r: [i64; 4]| Site {
+        key: key.to_owned(),
+        layer: layer.to_owned(),
+        region: MessageField::some(rect_region(r[0], r[1], r[2], r[3])),
+        ..Default::default()
+    };
+    const A: [i64; 4] = [100, 0, 200, 1000];
+    const BUS: [i64; 4] = [0, 400, 1000, 500];
+    const Y: [i64; 4] = [800, 200, 900, 1000];
+    const XU_A: [i64; 4] = [1300, 0, 1400, 1000];
+    const CAP_A: [i64; 4] = [100, 1300, 300, 1700];
+    let leaf = PhysicalInterface {
+        format_version: 1,
+        semantics_version: 1,
+        identity: MessageField::some(identity("@@//blocks/leaf:leaf", "leaf", false)),
+        outline: MessageField::some(rect(0, 0, 1000, 1000)),
+        ports: vec![
+            InterfacePort {
+                name: "a".to_owned(),
+                single_unnamed_site: true,
+                sites: vec![site("", "m3", A)],
+                ..Default::default()
+            },
+            InterfacePort {
+                name: "vdd".to_owned(),
+                sites: vec![site("bus", "m4", BUS)],
+                ..Default::default()
+            },
+            InterfacePort {
+                name: "y".to_owned(),
+                single_unnamed_site: true,
+                sites: vec![site("", "m3", Y)],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let mut child_ifaces = BTreeMap::new();
+    child_ifaces.insert("leaf".to_owned(), leaf);
+
+    let mut bus_contact = pin_contact("cells.XC.vdd.bus", "XC", "vdd", "bus", "vdd", "m4", BUS);
+    bus_contact.kind = EnumValue::from(contact::Kind::RAIL);
+    let rows = Rows {
+        rows: vec![
+            Row {
+                name: "cells".to_owned(),
+                envelope: MessageField::some(rect(0, 0, 2200, 1000)),
+                contacts: vec![
+                    pin_contact("cells.XC.a", "XC", "a", "", "in", "m3", A),
+                    bus_contact,
+                    pin_contact("cells.XC.y", "", "", "", "out", "m3", Y),
+                    pin_contact("cells.XU.a", "XU", "a", "", "in", "m3", XU_A),
+                ],
+                ..Default::default()
+            },
+            Row {
+                name: "caps".to_owned(),
+                envelope: MessageField::some(rect(0, 1200, 2200, 1800)),
+                contacts: vec![pin_contact("caps.C1.a", "C1", "a", "", "in", "m3", CAP_A)],
+                ..Default::default()
+            },
+        ],
+        objects: vec![placed_rust_proto::ledare::rows::Object {
+            name: "obj_cells".to_owned(),
+            row: "cells".to_owned(),
+            rect: MessageField::some(rect(0, 0, 2200, 1000)),
+            cells: vec![
+                placed_rust_proto::ledare::rows::RowCell {
+                    instance: "XC".to_owned(),
+                    rect: MessageField::some(rect(0, 0, 1000, 1000)),
+                    ..Default::default()
+                },
+                placed_rust_proto::ledare::rows::RowCell {
+                    instance: "XU".to_owned(),
+                    rect: MessageField::some(rect(1200, 0, 2200, 1000)),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let expanded = Expanded {
+        graph: MessageField::some(Graph::default()),
+        frames: vec![FrameIndex {
+            label: "core".to_owned(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let placement = |name: &str, cell: &str, x: i64| Placement {
+        name: name.to_owned(),
+        cell: cell.to_owned(),
+        x,
+        y: 0,
+        ..Default::default()
+    };
+    let cells = Library {
+        top: "top".to_owned(),
+        cells: vec![Cell {
+            name: "top".to_owned(),
+            body: Some(cell::Body::Geometry(Box::new(Geometry {
+                placements: vec![placement("XC", "leaf", 0), placement("XU", "legacy", 1200)],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let instance = |name: &str, module: &str, connections: &[(&str, &str)]| Instance {
+        name: name.to_owned(),
+        module: module.to_owned(),
+        connections: connections
+            .iter()
+            .map(|(port, net)| Connection {
+                port: (*port).to_owned(),
+                net: (*net).to_owned(),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let circuit = Package {
+        top: "top".to_owned(),
+        modules: vec![Module {
+            name: "top".to_owned(),
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                instances: vec![
+                    instance("XC", "leaf", &[("a", "in"), ("vdd", "vdd"), ("y", "out")]),
+                    instance("XU", "legacy", &[("a", "in")]),
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let declarations = Declarations {
+        frames: vec![DeclaredFrame {
+            name: String::new(),
+            rows: vec![DeclaredRow {
+                row: Some(declared_row::Row::Instances(Box::new(Instances {
+                    name: MessageField::some(Value {
+                        value: Some(value::Value::Str("cells".to_owned())),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let scene = build_scene(&Inputs {
+        title: "child_sites_once",
+        pdk_name: "demo",
+        expanded: &expanded,
+        rows_initial: &rows,
+        rows_lowered: Some(&rows),
+        drawn: None,
+        declarations: Some(&declarations),
+        rows_statements: None,
+        circuit: Some(&circuit),
+        cells: Some(&cells),
+        source_name: "",
+        source_text: None,
+        pdk_layers: None,
+        layer_properties: None,
+        physical_interface: None,
+        drawing_bindings: None,
+        interface_report: None,
+        child_interfaces: Some(&child_ifaces),
+        private_subcell: None,
+        enclosing_wiring_check: None,
+    })
+    .expect("scene builds");
+
+    let layer = |name: &str| *scene.palette.by_name.get(name).expect("layer in palette");
+    let device = |name: &str| {
+        scene
+            .devices
+            .iter()
+            .position(|d| d.name == name)
+            .expect("device in scene")
+    };
+    let as_f64 = |r: [i64; 4]| r.map(|v| v as f64);
+    let pads = |layer_name: &str, r: [i64; 4]| -> Vec<&layout_view::scene::MorphRect> {
+        scene
+            .morph_rects
+            .iter()
+            .filter(|m| m.layer == layer(layer_name) && m.p == as_f64(r))
+            .collect()
+    };
+    let xc = device("XC");
+    assert_eq!(scene.child_boundaries.len(), 1, "only XC has an interface");
+    let boundary = &scene.child_boundaries[0];
+    assert_eq!(boundary.instance, "XC");
+
+    // Each of XC's sites is one rectangle, XC's own, at the site's solved
+    // Logical box: its contact adds no second one at the row's mapping.
+    for (port, layer_name, r) in [("a", "m3", A), ("vdd", "m4", BUS), ("y", "m3", Y)] {
+        let site_l_box = boundary
+            .ports
+            .iter()
+            .find(|p| p.child_port == port)
+            .expect("child port in scene")
+            .sites[0]
+            .l_box;
+        let drawn = pads(layer_name, r);
+        assert_eq!(
+            drawn.len(),
+            1,
+            "XC.{port} drawn once, got {:?}",
+            drawn.iter().map(|m| (m.l, m.device)).collect::<Vec<_>>()
+        );
+        assert_eq!(drawn[0].device, Some(xc), "XC.{port} is XC's");
+        assert_eq!(
+            drawn[0].l, site_l_box,
+            "XC.{port} at its solved Logical box"
+        );
+    }
+    let inside_xc = |p: [f64; 2]| p[0] >= 0.0 && p[0] <= 1000.0 && p[1] >= 0.0 && p[1] <= 1000.0;
+    for m in &scene.morph_rects {
+        let centre = [(m.p[0] + m.p[2]) * 0.5, (m.p[1] + m.p[3]) * 0.5];
+        if inside_xc(centre) && [layer("m3"), layer("m4")].contains(&m.layer) {
+            assert_eq!(m.device, Some(xc), "metal inside XC is XC's: {m:?}");
+        }
+    }
+    let contact_labels: Vec<&layout_view::scene::LabelItem> = scene
+        .labels
+        .iter()
+        .filter(|l| l.kind == "contact")
+        .collect();
+    assert!(
+        contact_labels.iter().all(|l| !inside_xc(l.p)),
+        "XC's contacts get no row contact label: {contact_labels:?}"
+    );
+
+    // XU has no interface: its box and its contact's pad and label stay.
+    let xu = device("XU");
+    assert!(
+        scene.morph_rects.iter().any(|m| m.layer == layer("cell")
+            && m.device == Some(xu)
+            && m.p == [1200.0, 0.0, 2200.0, 1000.0]),
+        "XU keeps its cell box"
+    );
+    assert_eq!(pads("m3", XU_A).len(), 1, "XU's contact keeps its pad");
+    assert!(
+        contact_labels
+            .iter()
+            .any(|l| l.text == "in" && l.p == [1350.0, 500.0]),
+        "XU's contact keeps its label: {contact_labels:?}"
+    );
+
+    // A contact of a row that places no cells stays, though it names a device.
+    assert_eq!(
+        pads("m3", CAP_A).len(),
+        1,
+        "the caps row's contact keeps its pad"
+    );
+    assert!(
+        contact_labels
+            .iter()
+            .any(|l| l.text == "in" && l.p == [200.0, 1500.0]),
+        "the caps row's contact keeps its label: {contact_labels:?}"
+    );
+}

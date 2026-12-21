@@ -60,6 +60,20 @@ pub(crate) struct ResolvedChildPlacement<'a> {
     pub(crate) matched_contacts_by_site: BTreeMap<(String, String), Vec<String>>,
 }
 
+impl ResolvedChildPlacement<'_> {
+    /// Whether a row's contact is one of this child's: its pin by the
+    /// contact's `device`, or a contact without one (legacy
+    /// `<row>.<inst>.<port>` naming) that matched one of its sites.
+    pub(crate) fn owns_contact(&self, contact: &placed_rust_proto::ledare::rows::Contact) -> bool {
+        if !contact.device.is_empty() {
+            return contact.device == self.instance;
+        }
+        self.matched_contacts_by_site
+            .values()
+            .any(|names| names.contains(&contact.name))
+    }
+}
+
 /// Transformed abutting edge on a placed child boundary.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
