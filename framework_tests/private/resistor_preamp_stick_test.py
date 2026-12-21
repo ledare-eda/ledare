@@ -220,9 +220,7 @@ class ResistorPreampGapsTest(unittest.TestCase):
 
 # The left vss strap's column, the first within the rows' ends, which a test
 # below writes a column of ibias beside.
-_VSS = (
-    '                vss_left := column("vss", to = ["top", "bottom"], pin = True),\n'
-)
+_VSS = '                vss_left := column("vss", to = ["top", "bottom"]),\n'
 
 
 class ResistorPreampTechniquesTest(unittest.TestCase):

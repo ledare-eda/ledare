@@ -19,17 +19,33 @@ def _join_supply(net, direction):
         segment("%s_run_%d" % (net, k), pin, v, layer = "m3", direction = direction)
         vias.append(v)
     track = segment("%s_track" % net, vias[0], vias[1], layer = "m4", direction = "right")
-    export(net, track)
     if direction == "up":
         above(track, bound("preamp"), name = "%s_above" % net)
     else:
         above(bound("preamp"), track, name = "%s_below" % net)
+    return track
 
 def layout():
-    """Place the preamplifier, join both pins of vdd and vss, and pass the rest through."""
+    """Place the preamplifier, join both pins of vdd and vss, and forward the rest.
+
+    Returns:
+        The authored physical interface for the supply-wrapped preamplifier.
+    """
     place_rows([cells("preamp", "X")])
-    _join_supply("vdd", "up")
-    _join_supply("vss", "down")
-    for net in ["inp", "inn", "outp", "outn", "ibias"]:
-        for pin in contacts("preamp", net):
-            export(net, pin)
+    supply = _join_supply("vdd", "up")
+    ground = _join_supply("vss", "down")
+    return interface(
+        landmarks = {
+            "ground": midline(ground),
+            "supply": midline(supply),
+        },
+        ports = [
+            port("vdd", supply),
+            port("vss", ground),
+            forward("X.inp"),
+            forward("X.inn"),
+            forward("X.outp"),
+            forward("X.outn"),
+            forward("X.ibias"),
+        ],
+    )

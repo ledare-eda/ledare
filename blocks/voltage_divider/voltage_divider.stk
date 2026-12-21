@@ -9,19 +9,26 @@ end_layer = {"gf180mcuD": "m3", "sky130A": "m1"}[pdk()]
 landing_cuts = "two_x" if gf180 else None
 
 layout(
+    interface = interface(
+        ports = [
+            port("vin", vin_pin),
+            port("out", edge_part(out_pin, out_edge)),
+            port("vss", vss_pin),
+        ],
+        guarantees = [
+            reaches("vin", to = ["top", "bottom"]),
+            reaches("out", to = out_edge),
+            reaches("vss", to = ["top", "bottom"]),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                vin_pin := column("vin", to = ["top", "bottom"], pin = True),
+                vin_pin := column("vin", to = ["top", "bottom"]),
                 left_end(chain, body),
-                out_pin := column(
-                    "out",
-                    over = contact_set(chain, "out"),
-                    to = out_edge,
-                    pin = out_edge,
-                ),
+                out_pin := column("out", over = contact_set(chain, "out"), to = out_edge),
                 right_end(chain, body),
-                vss_pin := column("vss", to = ["top", "bottom"], pin = True),
+                vss_pin := column("vss", to = ["top", "bottom"]),
             ],
             rows = [
                 chain := resistors(

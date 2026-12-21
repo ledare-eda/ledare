@@ -91,6 +91,7 @@ ledare_values(
 ledare_block(
     name = "resistor_preamp",
     srcs = [],
+    checked_interface = True,
     exceptions = "resistor_preamp_exceptions.txtpb",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "resistor_preamp.stk",
@@ -133,6 +134,8 @@ py_test(
     srcs = ["resistor_preamp_layout_test.py"],
     args = [
         "--cells=$(rlocationpath :resistor_preamp_sky130A_cells.binpb)",
+        "--physical-interface=$(rlocationpath :resistor_preamp_sky130A_physical_interface.binpb)",
+        "--interface-identity=$(rlocationpath :resistor_preamp_sky130A_interface_identity.binpb)",
         "--diagram=$(rlocationpath resistor_preamp.stk)",
         "--parent=$(rlocationpath resistor_preamp_parent.stk)",
         "--supply-parent=$(rlocationpath resistor_preamp_supply_parent.stk.star)",
@@ -150,6 +153,8 @@ py_test(
         "resistor_preamp_supply_parent.stk.star",
         ":resistor_preamp_parameters_descriptors",
         ":resistor_preamp_sky130A_cells.binpb",
+        ":resistor_preamp_sky130A_interface_identity.binpb",
+        ":resistor_preamp_sky130A_physical_interface.binpb",
         "//ledare/layout/draw",
         "//ledare/layout/procedural:script_layout",
         "//ledare/layout/stick:stick_declarations",
@@ -171,6 +176,7 @@ py_test(
         "//ledare/layout:extracted",
         "//ledare/layout:extraction_check",
         "//ledare/layout:gds",
+        "//ledare/layout:physical_interface_py_pb2",
         "//ledare/layout:pin_points_check",
         "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/drawers:script_drawer",

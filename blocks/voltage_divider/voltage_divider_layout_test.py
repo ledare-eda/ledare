@@ -15,6 +15,8 @@ golden; the tests of Ledare on its diagram are
 
     voltage_divider_layout_test --diagram=<rlocation> --parent=<rlocation>
         --cells=<target>|<pdk>|<rlocation> ...
+        --physical-interface=<target>|<pdk>|<rlocation> ...
+        --interface-identity=<target>|<pdk>|<rlocation> ...
         --drawing=<target>|<pdk>|<rlocation> ...
         --descriptors=<rlocation> --stick-declarations=<rlocation>
         --stick-expand=<rlocation> --pdk-descriptors=<rlocation>
@@ -33,7 +35,7 @@ from python.runfiles import runfiles
 
 from blocks.voltage_divider.voltage_divider_pb2 import VoltageDividerParameters
 from ledare import block as block_lib
-from ledare.layout import cell_pb2, golden_pb2
+from ledare.layout import cell_pb2, golden_pb2, physical_interface_pb2
 from ledare.layout.cell import Cell, from_library
 from ledare.layout.child_cells import ChildCell, ChildCells
 from ledare.layout.drawers import diagram_drawer
@@ -76,6 +78,8 @@ class _Files:
     # The cells, drawings and placed rows that each target's layout action
     # drew on each PDK.
     cells: dict[tuple[str, str], Path]
+    physical_interfaces: dict[tuple[str, str], Path]
+    interface_identities: dict[tuple[str, str], Path]
     drawings: dict[tuple[str, str], Path]
     rows: dict[tuple[str, str], Path]
     programs: diagram.Programs
@@ -220,10 +224,23 @@ class DividerLayoutTest(unittest.TestCase):
                     built = cell_pb2.Library.FromString(
                         _Files.cells[target, pdk_name].read_bytes()
                     )
+                    iface = physical_interface_pb2.PhysicalInterface.FromString(
+                        _Files.physical_interfaces[target, pdk_name].read_bytes()
+                    )
+                    expected = (
+                        physical_interface_pb2.ExpectedInterfaceIdentity.FromString(
+                            _Files.interface_identities[target, pdk_name].read_bytes()
+                        )
+                    )
                     children = ChildCells(
                         [
                             ChildCell.of_library(
-                                built, f"{target}'s build", field="divider"
+                                built,
+                                f"{target}'s build",
+                                field="divider",
+                                target_label=expected.target_label,
+                                physical_interface=iface,
+                                expected_identity=expected,
                             )
                         ]
                     )
@@ -278,6 +295,8 @@ def main(argv: list[str]) -> None:
     p.add_argument("--diagram", required=True)
     p.add_argument("--parent", required=True)
     p.add_argument("--cells", action="append", default=[])
+    p.add_argument("--physical-interface", action="append", default=[])
+    p.add_argument("--interface-identity", action="append", default=[])
     p.add_argument("--drawing", action="append", default=[])
     p.add_argument("--stick-files", nargs="*", default=[])
     p.add_argument("--descriptors", required=True)
@@ -292,6 +311,14 @@ def main(argv: list[str]) -> None:
     for argument in args.cells:
         target, pdk, rlocation = argument.split("|")
         _Files.cells[target, pdk] = _runfile(rlocation)
+    _Files.physical_interfaces = {}
+    for argument in args.physical_interface:
+        target, pdk, rlocation = argument.split("|")
+        _Files.physical_interfaces[target, pdk] = _runfile(rlocation)
+    _Files.interface_identities = {}
+    for argument in args.interface_identity:
+        target, pdk, rlocation = argument.split("|")
+        _Files.interface_identities[target, pdk] = _runfile(rlocation)
     _Files.drawings = {}
     for argument in args.drawing:
         target, pdk, rlocation = argument.split("|")

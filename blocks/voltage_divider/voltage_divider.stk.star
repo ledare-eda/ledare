@@ -62,7 +62,6 @@ def _strap(net, landing, side, width):
         direction = "up",
         min_width = width,
     )
-    export(net, above, run = True)
     return above
 
 def _column(via, width):
@@ -78,7 +77,6 @@ def _column(via, width):
         direction = "up" if out_side == "top" else "down",
         min_width = width,
     )
-    export("out", column)
     return column
 
 def _beside(vin, out, vss):
@@ -132,6 +130,7 @@ def _chain_on_m1():
     )
     vss = _strap("vss", vss_via, "right", 0)
     _beside(vin, out, vss)
+    return vin, out, vss
 
 def _head(name, width, up = None):
     """The head `name`, "R1.a", left by two landings joined on m2.
@@ -212,10 +211,20 @@ def _chain_on_m2():
     left_of(down, other, layers = ["m1"], name = "body_return.side")
     vss = _strap("vss", rise, "right", width)
     _beside(vin, out, vss)
+    return vin, out, vss
 
 def layout():
     place_rows([resistors("chain", " ".join(units), tap = "down", turned = turned)])
-    if pdk() == "gf180mcuD":
-        _chain_on_m2()
-    else:
-        _chain_on_m1()
+    vin, out, vss = _chain_on_m2() if pdk() == "gf180mcuD" else _chain_on_m1()
+    return interface(
+        ports = [
+            port("vin", run(vin)),
+            port("out", out),
+            port("vss", run(vss)),
+        ],
+        guarantees = [
+            reaches("vin", to = ["top", "bottom"]),
+            reaches("out", to = out_side),
+            reaches("vss", to = ["top", "bottom"]),
+        ],
+    )

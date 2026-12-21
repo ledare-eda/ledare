@@ -115,6 +115,7 @@ ledare_values(
 ledare_block(
     name = "fd_ota",
     srcs = [],
+    checked_interface = True,
     exceptions = "fd_ota_exceptions.txtpb",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "fd_ota.stk",
@@ -135,12 +136,13 @@ ledare_block(
 )
 
 # Top-to-bottom framed subcell layout (`fd_ota_top_to_bottom.stk`): frames
-# side by side aligned at one shared horizontal axis (`align_axes`), with the
+# side by side aligned at one shared horizontal axis (`align_lines`), with the
 # bias frame unmirrored and each symmetric frame holding one `mirror_y`-only
 # subcell (no `|`) whose fill strip is mirrored top to bottom about that axis.
 ledare_block(
     name = "fd_ota_top_to_bottom",
     srcs = [],
+    checked_interface = True,
     exceptions = "fd_ota_top_to_bottom_exceptions.txtpb",
     golden_spdx = "//tools/lint:apache_2_golden_spdx",
     layout = "fd_ota_top_to_bottom.stk",
