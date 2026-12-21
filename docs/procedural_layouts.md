@@ -434,9 +434,8 @@ terminal as the rows place it, as Stick's expansion orders a column against a
 cell's pin ([Holds](#holds)). `export` of a cell's pin passes it through as the
 block's pin of its net's port, as a diagram's `pass_through` does: the drawing
 draws a copy of the pin's metal, pinned as the port, where the rows stand once
-the graph is lowered; of a port that the schematic places at an edge, only the
-pins that reach that edge of the drawn cell, where one does, as `stacked` passes
-`q`'s four pins and the drawing pins X1's two, at the top edge. `paired` lands
+the graph is lowered, so the script chooses which pins it passes through (as
+`stacked` exports `q`'s two pins from `upper`, at the top edge). `paired` lands
 each net's pins on m4, X2's routes the image of X1's, and passes each child's
 ground pin through:
 

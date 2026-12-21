@@ -1849,17 +1849,16 @@ metal, a MIM capacitor's bottom plate), what it needs less the half that a
 neighbour's narrow shape keeps. So two such cells keep the rules' spacing across
 them, but for the shapes that are to meet a neighbour's: a wire that the routing
 ends at that edge and exports (a wire to a pin at the edge, a strap) or that
-takes a rail on to it, and a pin of a port that the schematic joins there. The
-lowering of a diagram or a script keeps that margin where it places the edges
-that its wires reach, and `finish` checks it from the drawn cell, naming each
-shape too near an abutting edge. Rules between two layers are DRC's. The cell
-records the sides where it abuts (`Geometry.abutting` in
-`ledare/layout/cell.proto`), so that a parent reads them in the child's library.
-A cell that abuts is larger by its margins (the StrongARM, drawn to abut on
-every side with its inputs' jogs, is 16 % larger on gf180mcuD, whose wells keep
-0.7 um from its edges, and 20 % on sky130A), and a parent that places cells by
-their clearance, as a row of cells does, needs none, so the rule holds only for
-the cells that state it.
+takes a rail on to it. The lowering of a diagram or a script keeps that margin
+where it places the edges that its wires reach, and `finish` checks it from the
+drawn cell, naming each shape too near an abutting edge. Rules between two
+layers are DRC's. The cell records the sides where it abuts (`Geometry.abutting`
+in `ledare/layout/cell.proto`), so that a parent reads them in the child's
+library. A cell that abuts is larger by its margins (the StrongARM, drawn to
+abut on every side with its inputs' jogs, is 16 % larger on gf180mcuD, whose
+wells keep 0.7 um from its edges, and 20 % on sky130A), and a parent that places
+cells by their clearance, as a row of cells does, needs none, so the rule holds
+only for the cells that state it.
 
 Supplies compose by abutment and straps, by a convention of each PDK: a tap
 row's `m1` rail drawn on to the cell's left and right edges continues into an

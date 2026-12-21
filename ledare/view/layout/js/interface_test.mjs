@@ -209,7 +209,6 @@ test("SelectionIdentity keeps same-named landmarks, ports, sites, and repeated p
         name: "signal",
         role: "SIG",
         dir: "IN",
-        edge: "left",
         color: "#fff",
         mate: "",
         rules: [],
@@ -569,7 +568,6 @@ test("resolveSelectionFocus preserves forwarded-site and own-metal identity in L
         name: "vdd",
         role: "PWR",
         dir: "",
-        edge: "top",
         color: "#f59e0b",
         mate: "",
         rules: [],
@@ -1060,7 +1058,6 @@ test("classifyRectOrSeam and resolveSelectionFocus accept vertical and horizonta
         name: "vdd",
         role: "PWR",
         dir: "",
-        edge: "",
         color: "#fff",
         mate: "",
         rules: [],
@@ -3409,8 +3406,8 @@ test("a frame resolves a focus once, however many shapes ask what it lights", ()
     hasLogical: true,
     hasProp: true,
     nets: [
-      { name: "vdd", role: "PWR", dir: "", edge: "top", color: "#f59e0b" },
-      { name: "out", role: "SIG", dir: "OUT", edge: "right", color: "#38bdf8" },
+      { name: "vdd", role: "PWR", dir: "", color: "#f59e0b" },
+      { name: "out", role: "SIG", dir: "OUT", color: "#38bdf8" },
     ],
     layers: [
       [68, 20, "m1", "#3b82f6", "#7cb2ff", 1, null, 1, "", 0, 0, null, [0], 0],
@@ -3864,8 +3861,8 @@ function swappedPairScene(diagnostics, childPorts = {}) {
     ],
     layerIndices: { m1: [0] },
     nets: [
-      { name: "outp", role: "SIG", dir: "OUT", edge: "top", color: "#38bdf8" },
-      { name: "outn", role: "SIG", dir: "OUT", edge: "top", color: "#f59e0b" },
+      { name: "outp", role: "SIG", dir: "OUT", color: "#38bdf8" },
+      { name: "outn", role: "SIG", dir: "OUT", color: "#f59e0b" },
     ],
     interface: {
       topCell: "pair",

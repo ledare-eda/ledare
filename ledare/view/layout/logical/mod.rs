@@ -50,7 +50,7 @@ pub enum RowKind {
 /// Three-state horizontal freedom of a vertical column (matching `●`, `◐`, `○`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Freedom {
-    /// Fixed by a row contact, row end, `pins_at`, or symmetry axis / image.
+    /// Fixed by a row contact, row end, or symmetry axis / image.
     Anchored,
     /// Bounded strictly inside a slot between two fixed contacts (`Via.on`).
     Slot,

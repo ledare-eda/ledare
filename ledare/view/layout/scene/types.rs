@@ -114,7 +114,6 @@ pub struct PortItem {
     pub name: String,
     pub role: String,
     pub direction: String,
-    pub edge: String,
     pub group: String,
     pub net: Option<usize>,
     /// All pin shapes from `top_geom.pins` on this port, preserving split pins
@@ -136,7 +135,6 @@ pub struct NetItem {
     pub name: String,
     pub role: String,
     pub direction: String,
-    pub edge: String,
     pub color: String,
     pub mate: String,
     pub rules: Vec<String>,

@@ -45,13 +45,11 @@ pub(super) fn build(
     let SceneGeom {
         entities,
         entity_by_name,
-        vias,
         frames,
         cell_p,
         cell_l,
         ..
     } = geom;
-    let vias = &*vias;
     let frames = &*frames;
     let cell_p = *cell_p;
     let cell_l = *cell_l;
