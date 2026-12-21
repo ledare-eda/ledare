@@ -342,8 +342,9 @@ export function buildInspectorModel(view) {
       if (iface.externalGdsCell) {
         tags.push(`external GDS: ${iface.externalGdsCell}`);
       }
+      // The verdict where it is not a pass, as the canvas's badge.
       const verdict = resolveInterfaceVerdict(iface);
-      if (verdict) {
+      if (verdict && verdict !== "passed") {
         tags.push(`status: ${statusMeta(verdict).label}`);
       }
       tags.push(
@@ -373,7 +374,7 @@ export function buildInspectorModel(view) {
       }
       if (descParts.length === 0) {
         descParts.push(
-          "Hover or click any site, landmark, abutting edge, or sidebar port, feed policy row, or check to inspect its contract and verification status.",
+          "Hover any label or click any site, landmark, abutting edge, or sidebar port, feed policy row, or check to inspect its contract and verification status.",
         );
       }
       return {
@@ -414,7 +415,7 @@ export function buildInspectorModel(view) {
         `${d.devices.length} devices`,
         `${d.nets.length} nets`,
       ],
-      desc: "Hover or click any column header (● anchored / ◐ slot / ○ free), track or row margin badge, via, or sidebar device, net, or statement to inspect what holds it vs. what stays open for lowering.",
+      desc: "Hover or click any column header, track or row margin badge, via, or sidebar device, net, or statement to inspect what holds it vs. what stays open for lowering.",
     };
   }
 
@@ -1493,6 +1494,18 @@ export function chromeComponent(view) {
     return { kind: item.kind, index: item.index };
   };
 
+  // Whether `focus` is the row's own, or that of what the row stands for
+  // too: a port's row that is its one site's row as well holds the site's.
+  const itemHoldsFocus = (item, focus) =>
+    sameFocus(focus, itemFocusObj(item)) ||
+    Boolean(
+      item &&
+      focus &&
+      focus.kind === "selection" &&
+      item.kind === "selection" &&
+      (item.altIds || []).includes(focus.id),
+    );
+
   return {
     version: 0,
     mode: view.mode,
@@ -1615,7 +1628,7 @@ export function chromeComponent(view) {
 
     isPinnedItem(item) {
       void this.version;
-      return sameFocus(view.pinned, itemFocusObj(item));
+      return itemHoldsFocus(item, view.pinned);
     },
 
     rowBtnClass(item) {
@@ -2007,7 +2020,7 @@ export function chromeComponent(view) {
       const pos = item.listPos !== undefined ? item.listPos : item.index;
       if (tab) this.focusedItemByTab[tab] = pos;
       const wasSet = view.pinned?.kind === "set";
-      if (sameFocus(view.pinned, focusObj)) {
+      if (itemHoldsFocus(item, view.pinned)) {
         view.pinned = null;
       } else {
         view.pinned = focusObj;

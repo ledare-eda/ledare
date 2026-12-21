@@ -1547,6 +1547,9 @@ function makeRow(fields) {
     accent: "",
     stmtBtn: false,
     title: "",
+    // The ids of other selections that this row stands for too: a pin of one
+    // of them marks the row as a pin of its own does.
+    altIds: [],
     ...fields,
   };
 }
@@ -1572,10 +1575,113 @@ function isFolded(collapsedGroups, key) {
   );
 }
 
+// Whether the lists leave a port's feed policy row out: the `implicit_sole`
+// row of a port with one site, which says no more than the site's own row
+// does. It is listed where it fails, where it names unfed branches, and where
+// its status is not its port's, whose badge is `parentBadge`.
+function policyRowIsRedundant(row, parentBadge) {
+  return (
+    row.form === "implicit_sole" &&
+    row.status !== "violated" &&
+    (row.counterexample?.unfedBranches || []).length === 0 &&
+    statusMeta(row.status).badge === parentBadge
+  );
+}
+
+// A status's badge and its class on a row under a parent whose badge is
+// `parentBadge`: none where the two are the same, as the parent's row says it
+// already. A failure keeps its badge under a parent that fails, which says
+// which of the parent's rows it is that fails.
+function badgeUnder(st, parentBadge) {
+  return st.badge === parentBadge && st.badge !== "FAIL"
+    ? { statusBadge: "", statusClass: "" }
+    : { statusBadge: st.badge, statusClass: st.cls };
+}
+
+// A status's badge and its class on a row that stands alone: none for a pass.
+// The lists mark what fails and what is not checked, and a clean layout's
+// rows carry no column of `PASS`.
+function badgeUnlessPass(st) {
+  return st.badge === "PASS"
+    ? { statusBadge: "", statusClass: "" }
+    : { statusBadge: st.badge, statusClass: st.cls };
+}
+
+// Whether an internal-net check has something to say: it fails, it is left to
+// the parent, or it holds a counterexample.
+function internalCheckHasIssue(check) {
+  return (
+    check.status === "violated" ||
+    check.status === "open_obligation" ||
+    Boolean(check.counterexample)
+  );
+}
+
+// What a root site's row says beside its name: optional access, what its
+// mating ends offer, incidental edge metal, and its attachments.
+function rootSiteSubParts(site) {
+  const parts = [];
+  if (site.optionalSite) parts.push("optional · extra");
+  const ends = site.designated?.matingEnds || [];
+  if (ends.some((e) => e.continuable)) parts.push("cont");
+  else if (ends.length > 0) parts.push("reaches");
+  if ((site.incidentalEdgeSides || []).length > 0 && ends.length === 0) {
+    parts.push("incidental");
+  }
+  if ((site.attachments || []).length > 0) {
+    const cuts = site.attachments.reduce(
+      (sum, a) => sum + (a.cutCount || 0),
+      0,
+    );
+    parts.push(cuts > 0 ? `${cuts} cuts` : "attached");
+  }
+  return parts;
+}
+
+// What a placed child's site's row says beside its name.
+function childSiteSubText(site) {
+  const attCount = (site.attachments || []).length;
+  return site.optionalSite
+    ? "opt"
+    : attCount > 0
+      ? `${attCount} att`
+      : site.unoccupiedMetalPresent
+        ? "unoccupied"
+        : "";
+}
+
+// The one site of a port whose row and its site's are one row, or `null`
+// where the port is a parent of rows: a port with one required site that has
+// no name of its own (`portName` or none), with no policy row listed
+// (`shownPolicyRows`) and nothing else to say under it (`plain`). A site that
+// fails under a port that does not keeps its own row, which says so.
+function soleSiteOfFlatPort(
+  sites,
+  portName,
+  portStatus,
+  shownPolicyRows,
+  plain,
+) {
+  if (!plain || (sites || []).length !== 1 || shownPolicyRows.length > 0) {
+    return null;
+  }
+  const site = sites[0];
+  if (site.optionalSite) return null;
+  if (site.key && site.key !== portName) return null;
+  if (site.status === "violated" && portStatus !== "violated") return null;
+  return site;
+}
+
 // Builds the upgraded Ports sidebar list when `data.interface` is present:
 // ordered `portGroups` (collapsible, warning/missing-feed visible when
 // collapsed), ports in schematic order, sites (with optional/extra-access
 // markers), and repeated `connect` feed policy rows grouped under their port.
+// A policy row carries its status badge where that is not its port's, and a
+// one-site port's `implicit_sole` row is left out (`policyRowIsRedundant`).
+// A port says how many sites it has where it is folded, and its site rows say
+// it where it is not. A port with one plain site and nothing else under it is
+// one row with no chevron (`soleSiteOfFlatPort`), which carries the site's
+// layer and what the site's row would say.
 export function buildInterfacePortListItems(view, collapsedGroups) {
   const iface = view.data.interface;
   if (!iface) return [];
@@ -1601,18 +1707,53 @@ export function buildInterfacePortListItems(view, collapsedGroups) {
     const ni = netIdxByName.get(port.name);
     const net = ni !== undefined ? view.data.nets[ni] : null;
     const mustBridge = portMustBridge(iface, port);
-    const subParts = [];
-    if (iface.isPrivateSubcell) subParts.push("private cut");
     const siteCount = (port.sites || []).length;
-    if (siteCount > 1) subParts.push(`${siteCount} sites`);
-    if ((port.unfedInternalBranches || []).length > 0) {
-      subParts.push(`${port.unfedInternalBranches.length} unfed`);
-    }
-    const subText = subParts.join(" · ");
+    const unfedCount = (port.unfedInternalBranches || []).length;
     // A port is the parent of its sites and feed policies.
     const portKey = `port:${port.name}`;
-    const hasRows = siteCount + (port.policyRows || []).length > 0;
+    const policyRows = (port.policyRows || []).filter(
+      (row) => !policyRowIsRedundant(row, st.badge),
+    );
+    const soleSite = soleSiteOfFlatPort(
+      port.sites,
+      port.name,
+      port.status,
+      policyRows,
+      unfedCount === 0 && !mustBridge,
+    );
+    if (soleSite) {
+      const sId = selectionKeyId(soleSite.selectionKey);
+      const flatParts = rootSiteSubParts(soleSite);
+      if (iface.isPrivateSubcell) flatParts.unshift("private cut");
+      const flatSub = flatParts.join(" · ");
+      pushInteractive({
+        key: `sel:${pId}`,
+        kind: "selection",
+        index: pId,
+        sel: pSel,
+        id: pId,
+        altIds: [sId],
+        nested: depth > 0,
+        depth,
+        missing: port.status === "violated",
+        badge: soleSite.layer || "",
+        statusBadge: st.badge,
+        statusClass: st.cls,
+        mainText: port.name,
+        subText: flatSub,
+        dotColor: net?.color || "",
+        accent: port.status === "violated" ? "acc-warn" : "",
+        title: `${port.name} (${st.label}, ${soleSite.layer || "no layer"})${flatSub ? ` — ${flatSub}` : ""}`,
+      });
+      return;
+    }
+    const hasRows = siteCount + policyRows.length > 0;
     const folded = hasRows && isFolded(collapsedGroups, portKey);
+    const subParts = [];
+    if (iface.isPrivateSubcell) subParts.push("private cut");
+    if (folded && siteCount > 1) subParts.push(`${siteCount} sites`);
+    if (unfedCount > 0) subParts.push(`${unfedCount} unfed`);
+    const subText = subParts.join(" · ");
     pushInteractive({
       key: `sel:${pId}`,
       kind: "selection",
@@ -1645,21 +1786,7 @@ export function buildInterfacePortListItems(view, collapsedGroups) {
       const sSel = site.selectionKey;
       const sId = selectionKeyId(sSel);
       const sst = statusMeta(site.status);
-      const sSubParts = [];
-      if (site.optionalSite) sSubParts.push("optional · extra");
-      const ends = site.designated?.matingEnds || [];
-      if (ends.some((e) => e.continuable)) sSubParts.push("cont");
-      else if (ends.length > 0) sSubParts.push("reaches");
-      if ((site.incidentalEdgeSides || []).length > 0 && ends.length === 0) {
-        sSubParts.push("incidental");
-      }
-      if ((site.attachments || []).length > 0) {
-        const cuts = site.attachments.reduce(
-          (sum, a) => sum + (a.cutCount || 0),
-          0,
-        );
-        sSubParts.push(cuts > 0 ? `${cuts} cuts` : "attached");
-      }
+      const sSubParts = rootSiteSubParts(site);
       const sLabel = site.key || site.displayName || port.name;
       pushInteractive({
         key: `sel:${sId}`,
@@ -1689,7 +1816,7 @@ export function buildInterfacePortListItems(view, collapsedGroups) {
     }
 
     // Repeated `connect` / `whole_forward` feed policy rows grouped under port.
-    for (const row of port.policyRows || []) {
+    for (const row of policyRows) {
       const rSel = row.selectionKey;
       const rId = selectionKeyId(rSel);
       const rst = statusMeta(row.status);
@@ -1711,8 +1838,7 @@ export function buildInterfacePortListItems(view, collapsedGroups) {
         depth: depth + 1,
         missing: row.status === "violated",
         badge: fm.badge,
-        statusBadge: rst.badge,
-        statusClass: rst.cls,
+        ...badgeUnder(rst, st.badge),
         mainText: row.label,
         subText: rSub,
         accent: row.status === "violated" ? "acc-warn" : "acc-policy",
@@ -1776,7 +1902,8 @@ export function buildInterfacePortListItems(view, collapsedGroups) {
 // Builds the **Iface** sidebar tab listing landmarks, abutting edges,
 // guarantees, internal checks, diagnostics, and placed child boundaries. The
 // contract itself has no row: the canvas's `CONTRACT` badge and the idle
-// inspector state it, and a row for it would select nothing a mode draws.
+// inspector state it where it is not a pass, and a row for it would select
+// nothing a mode draws. A row that passes carries no `PASS` badge.
 export function buildInterfaceTabItems(view, collapsedGroups) {
   const iface = view.data.interface;
   const children = view.data.childBoundaries || [];
@@ -1822,8 +1949,9 @@ export function buildInterfaceTabItems(view, collapsedGroups) {
               : lm.axis === "horizontal"
                 ? "Y"
                 : "LM",
-          statusBadge: hasLineAt ? st.badge : "",
-          statusClass: st.cls,
+          ...(hasLineAt
+            ? badgeUnlessPass(st)
+            : { statusBadge: "", statusClass: st.cls }),
           mainText: lm.name,
           subText: sub,
           accent: st.badge === "FAIL" ? "acc-warn" : "acc-landmark",
@@ -1847,10 +1975,9 @@ export function buildInterfaceTabItems(view, collapsedGroups) {
           id,
           missing: abut.status === "violated",
           badge: "ABUT",
-          statusBadge: st.badge,
-          statusClass: st.cls,
+          ...badgeUnlessPass(st),
           mainText: `${abut.edge} edge`,
-          subText: st.label,
+          subText: st.badge === "PASS" ? "" : st.label,
           accent: abut.status === "violated" ? "acc-warn" : "acc-bnd",
           title: `Abutting ${abut.edge} edge (${st.label})`,
         });
@@ -1872,8 +1999,7 @@ export function buildInterfaceTabItems(view, collapsedGroups) {
           id,
           missing: g.status === "violated",
           badge: g.kind || "guar",
-          statusBadge: st.badge,
-          statusClass: st.cls,
+          ...badgeUnlessPass(st),
           mainText: g.label,
           subText:
             (g.witnesses || []).length > 0
@@ -1885,10 +2011,13 @@ export function buildInterfaceTabItems(view, collapsedGroups) {
       }
     }
 
-    // 4. Internal-net checks (parent internal wiring such as `busy`).
-    if ((iface.internalChecks || []).length > 0) {
+    // 4. Internal-net checks (parent internal wiring such as `busy`): those
+    //    with something to say. A check that passes has no row, and where all
+    //    pass the section has no heading.
+    if ((iface.internalChecks || []).some(internalCheckHasIssue)) {
       pushHeading("internal", "Internal net checks");
       (iface.internalChecks || []).forEach((check, idx) => {
+        if (!internalCheckHasIssue(check)) return;
         const sel = {
           occurrencePath: iface.occurrencePath || "",
           resourceKind: "internal_check",
@@ -2002,8 +2131,46 @@ export function buildInterfaceTabItems(view, collapsedGroups) {
             : cp.childPort;
         // A child port is the parent of its sites and feed policies.
         const cpKey = `child:${cb.instance}:port:${cp.childPort}`;
-        const hasRows =
-          (cp.sites || []).length + (cp.policyRows || []).length > 0;
+        const shownRows = (cp.policyRows || []).filter(
+          (row) => !policyRowIsRedundant(row, cpst.badge),
+        );
+        const soleSite = soleSiteOfFlatPort(
+          cp.sites,
+          cp.childPort,
+          cp.obligationStatus,
+          shownRows,
+          (cp.unfedInternalBranches || []).length === 0,
+        );
+        if (soleSite) {
+          const csSel = soleSite.selectionKey || {
+            occurrencePath: cb.instance,
+            resourceKind: "site",
+            publicKey: soleSite.key
+              ? `${cp.childPort}:${soleSite.key}`
+              : cp.childPort,
+          };
+          const flatSub = childSiteSubText(soleSite);
+          pushInteractive({
+            key: `sel:${cpId}`,
+            kind: "selection",
+            index: cpId,
+            sel: cpSel,
+            id: cpId,
+            altIds: [selectionKeyId(csSel)],
+            nested: true,
+            depth: portDepth,
+            missing: cp.obligationStatus === "violated",
+            badge: soleSite.layer || "",
+            statusBadge: cpst.badge,
+            statusClass: cpst.cls,
+            mainText: label,
+            subText: flatSub,
+            accent: cp.obligationStatus === "violated" ? "acc-warn" : "",
+            title: `${cb.instance}.${cp.childPort} (${cpst.label}, ${soleSite.layer || "no layer"})${flatSub ? ` — ${flatSub}` : ""}`,
+          });
+          return;
+        }
+        const hasRows = (cp.sites || []).length + shownRows.length > 0;
         const folded = hasRows && isFolded(collapsedGroups, cpKey);
         pushInteractive({
           key: `sel:${cpId}`,
@@ -2021,7 +2188,7 @@ export function buildInterfaceTabItems(view, collapsedGroups) {
           statusBadge: cpst.badge,
           statusClass: cpst.cls,
           mainText: label,
-          subText: `${(cp.sites || []).length}s`,
+          subText: folded ? `${(cp.sites || []).length}s` : "",
           accent: cp.obligationStatus === "violated" ? "acc-warn" : "",
           title: `${cb.instance}.${cp.childPort} (${cpst.label})`,
         });
@@ -2035,14 +2202,7 @@ export function buildInterfaceTabItems(view, collapsedGroups) {
           };
           const csId = selectionKeyId(csSel);
           const csst = statusMeta(cs.status);
-          const attCount = (cs.attachments || []).length;
-          const sub = cs.optionalSite
-            ? "opt"
-            : attCount > 0
-              ? `${attCount} att`
-              : cs.unoccupiedMetalPresent
-                ? "unoccupied"
-                : "";
+          const sub = childSiteSubText(cs);
           pushInteractive({
             key: `sel:${csId}`,
             kind: "selection",
@@ -2071,7 +2231,10 @@ export function buildInterfaceTabItems(view, collapsedGroups) {
         }
 
         // Emit repeated child feed policy rows independently under their port.
+        // A row's place among all of its port's rows names it where it has no
+        // key of its own, so the rows left out keep their places.
         (cp.policyRows || []).forEach((row, rowIndex) => {
+          if (!shownRows.includes(row)) return;
           const rSel = row.selectionKey || {
             occurrencePath: cb.instance,
             resourceKind: "requirement",
@@ -2097,8 +2260,7 @@ export function buildInterfaceTabItems(view, collapsedGroups) {
             depth: portDepth + 1,
             missing: row.status === "violated",
             badge: fm.badge,
-            statusBadge: rst.badge,
-            statusClass: rst.cls,
+            ...badgeUnder(rst, cpst.badge),
             mainText: row.label,
             subText: rSub,
             accent: row.status === "violated" ? "acc-warn" : "acc-policy",

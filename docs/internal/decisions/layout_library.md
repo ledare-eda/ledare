@@ -5410,14 +5410,38 @@ hovered via keeps its own colours and its label the plain one, as the via's
 focus is white and the site is not the focus ("The layout view marks what is
 focused in one colour ...", above). A switch between Logical and Proportional
 lays the labels out under its focus, so none appears on the way without one.
-Interface mode is unchanged: its scene is the block's own boundary, drawn to be
-read, with every site labelled and hovered under the pointer. *Rejected:* a
-hover on a child's site that lights the site without dimming the scene (a focus
-reads alike wherever it comes from, and the lists dim the scene for the same
-site); a delay before the hover (the sweep is slower than any delay that still
-feels direct); the labels dimmed at rest (they covered the metal that they
-name); the labels of every site of a child whose one site is focused (the others
-crowd the one asked for).
+Interface mode labels every site at rest: its scene is the block's own boundary,
+drawn to be read ("In Interface mode the pointer hovers labels alone ...",
+below). *Rejected:* a hover on a child's site that lights the site without
+dimming the scene (a focus reads alike wherever it comes from, and the lists dim
+the scene for the same site); a delay before the hover (the sweep is slower than
+any delay that still feels direct); the labels dimmed at rest (they covered the
+metal that they name); the labels of every site of a child whose one site is
+focused (the others crowd the one asked for).
+
+**In Interface mode the pointer hovers labels alone, and a label stands where it
+stands at rest whatever is focused.** The hover targets are the labels: a site's
+name, a landmark's badge, an abutting edge's `abut`, and a `line_at` tick with
+its callout. A site's metal, its mating ends and seams, a landmark's line and an
+abutting edge's line are `clickOnly`, as a placed child's are in Logical and
+Proportional: the pointer passes over them, a click pins what they belong to,
+and the cursor over them is the hand. A label's target is the box its pill is
+drawn in, and is hit before the metal under it.
+
+The sites' labels are placed from what the scene holds: each label's text and
+anchor, whether its site is violated (those are placed first), and the
+attachment markers, taken in the stack's order and at the size they have when
+focused. The focus is no input, so a hover changes a label's colours and its
+opacity and nothing of its box. Under a focus every other label stays, at 45 %
+opacity, and the focused ones are drawn after them; an abutting edge's label
+stays at 40 %. A focused site whose label found no free place is named at its
+anchor, over the others. The user, 2026-12-21: the hover changed at every wire
+on the pointer's way, and hovering `vss.left` of a `miller_ota` moved its label
+onto `vdd.left`'s place and `vdd.left`'s off it. *Rejected:* placing a focused
+site's label first (the cause of the swap: the order of placement decides which
+of two labels keeps its anchor); hiding the unfocused labels of a block with
+more than twelve sites (they left and came back with every hover, and a hidden
+label cannot be hovered).
 
 **A focus dims the layout view's scene only where the scene lights something for
 it, and an item chosen in a mode that does not show it is shown in the nearest
@@ -5452,25 +5476,53 @@ physical mode shows the item); asking the question in Interface mode alone (a
 statement chosen in Mask, or a landmark chosen in Logical, lit nothing).
 
 The Iface tab has no row for the contract itself: the canvas's `CONTRACT` badge
-and the idle inspector state it, and the row selected nothing (the user,
-2026-12-21).
+and the idle inspector state it where it is not a pass, and the row selected
+nothing (the user, 2026-12-21).
+
+**The layout view marks what fails and what is not checked, and says nothing of
+a pass.** The view is for looking at a layout, and the sign-off view is where
+its checks are listed with what passed. The canvas's `CONTRACT` badge and the
+idle inspector's `status` tag are shown for a failure and for a missing check.
+In the Iface tab a landmark's, an abutting edge's and a guarantee's row has no
+badge where it passes, and an internal net check has a row where it is violated,
+open to the parent, or holds a counterexample; where none has, the section has
+no heading. A declaration-only interface's card and banner state the verdict
+whatever it is, as they are all that such a view shows.
+
+A port's rows leave out what the port's own row says. A feed policy row has its
+status badge where the status is not its port's, and where it fails. The
+`implicit_sole` row of a one-site port is left out unless it fails, names unfed
+branches, or has a status of its own. A port states its count of sites where it
+is folded. A port with one required site that has no name of its own, no policy
+row listed, no unfed branches, and no `MUST BRIDGE` is one row without a
+chevron: the port's, with the site's layer as its badge and beside its name what
+the site's row would say. That row is marked as pinned for a pin of the site
+too, and a click on it then unpins. A site that fails under a port that does not
+keeps its own row. The rows left out stay selections: a host can select them,
+and the inspector shows them. This holds for a block's own ports and for a
+placed child's (the user, 2026-12-21: a `miller_ota`'s `ibias` said `FWD` on its
+port and again on `one of core, second`, and `sole site` under every one-site
+port). *Rejected:* dropping a failing row's badge under a failing port (of two
+policies the badge says which fails).
 
 **The layout view's lists are a tree beside the stage, a strip of top-level rows
 above it where the view is narrow, and a drawer under the tabs at a phone's
 width.** In the Ports and Iface tabs a port is the parent of its sites and feed
 policies, a port group of its ports, a placed child of its ports, landmarks and
-routes. Beside the stage each row is indented by its depth, a guide line runs
-down each ancestor's column through its chevron, a parent carries the chevron
-before its row and a leaf keeps the chevron's column. Below 860 px the list is a
-strip beside the tabs, and holds the top-level rows alone, without chevrons: a
-row's sites, policies and attachments are in the inspector once it is selected.
-Below 560 px six tabs leave a strip no room: the tabs take the sidebar's width,
-and their contents are a row under them, shut at first so that the stage has the
-room, opened by a tab and shut by the open tab. The Interface tab is named
-`Iface`, as Statements is `Stmts`; the mode's button keeps `Interface` (the
-user, 2026-12-21). *Rejected:* nested rows splayed along the strip, each parent
-with a chevron pointing down at rows that stand beside it; the drawer open at
-first (a third of a phone's bar and stage to a list that may not be wanted).
+routes; a port with one plain site is a leaf ("The layout view marks what fails
+...", above). Beside the stage each row is indented by its depth, a guide line
+runs down each ancestor's column through its chevron, a parent carries the
+chevron before its row and a leaf keeps the chevron's column. Below 860 px the
+list is a strip beside the tabs, and holds the top-level rows alone, without
+chevrons: a row's sites, policies and attachments are in the inspector once it
+is selected. Below 560 px six tabs leave a strip no room: the tabs take the
+sidebar's width, and their contents are a row under them, shut at first so that
+the stage has the room, opened by a tab and shut by the open tab. The Interface
+tab is named `Iface`, as Statements is `Stmts`; the mode's button keeps
+`Interface` (the user, 2026-12-21). *Rejected:* nested rows splayed along the
+strip, each parent with a chevron pointing down at rows that stand beside it;
+the drawer open at first (a third of a phone's bar and stage to a list that may
+not be wanted).
 
 **The layout view's legend shows the entries that the view's scenes hold.** Each
 entry names what it explains; the script shows it where the scene has it (a
@@ -5521,9 +5573,9 @@ landmarks' own order, which a focus does not change, so a badge stays where it
 is under the pointer. Every badge lies inside the canvas and is hit where it is
 drawn. The lines are drawn before the badges, so that no line crosses another
 landmark's name (the user, 2026-12-21). *Rejected:* the sites' label repulsion
-(it places by priority, which the focus changes, and moves a label along either
-axis); spreading the badges about the line's end (a pair's first badge would
-stand elsewhere than a lone landmark's).
+(it moves a label along either axis, off the line that it names); spreading the
+badges about the line's end (a pair's first badge would stand elsewhere than a
+lone landmark's).
 
 **A port's row marks the port that its parent must bridge, and says nothing of
 one that may be left open.** `can_leave_open` holds for nearly every port, whose
