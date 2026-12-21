@@ -14,13 +14,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use cell_rust_proto::ledare::Geometry;
+use cell_rust_proto::ledare::{Geometry, Shape};
 use circuit_rust_proto::ledare::{Module, module, port};
 use expansion_rust_proto::ledare::stick::{
     AuthoredLine, AuthoredLineSource, Expanded, authored_line, authored_line_source,
 };
 use gds_view::PdkLayers;
-use graph_rust_proto::ledare::routing::{Graph, node, segment};
+use graph_rust_proto::ledare::routing::{Graph, Node, Pin, Segment, node, segment};
 use lowering_rust_proto::ledare::lowering::Drawn;
 use physical_interface_rust_proto::ledare::{
     Axis, ConnectForm, ContributionKind, DrawingBindings, InterfaceCheckEntry,
@@ -664,6 +664,7 @@ pub(crate) fn build_child_boundaries(
     report: Option<&InterfaceReport>,
     net_index: &BTreeMap<String, usize>,
     prop_points: &BTreeMap<String, (f64, f64)>,
+    prop_pins: &BTreeMap<&str, &Shape>,
     pdk_layers: Option<&PdkLayers>,
 ) -> Vec<ChildBoundaryScene> {
     let report_entries: &[InterfaceCheckEntry] = report.map_or(&[], |r| r.entries.as_slice());
@@ -1068,8 +1069,8 @@ pub(crate) fn build_child_boundaries(
                                 graph,
                                 logical,
                                 prop_points,
+                                prop_pins,
                                 &parent_shapes,
-                                pdk_layers,
                             )
                         {
                             used_by_parent = true;
@@ -1996,6 +1997,56 @@ fn entry_violates_child_site(
     false
 }
 
+/// Whether `entry.port` names a net of the parent, not a port of the child
+/// at `entry.occurrence_path`: the wiring check's entries of a net
+/// (`external_wiring:net:<net>`, `:internal:<net>`) and of one internal
+/// choice on it (`:coverage:<net>:<i>`, `:internal_choice:<net>:<i>`), whose
+/// occurrence is the choice's child. Its other entries at a child
+/// (`:open_pin:`, `:via_landing:`) name the child's own port.
+fn entry_port_is_parent_net(entry: &InterfaceCheckEntry) -> bool {
+    [
+        "external_wiring:net:",
+        "external_wiring:internal:",
+        "external_wiring:coverage:",
+        "external_wiring:internal_choice:",
+    ]
+    .iter()
+    .any(|prefix| entry.key.starts_with(prefix))
+}
+
+/// Whether `entry`, of one internal choice at child `inst` on a net, is of
+/// the child's port `child_port`: by the choice's declaration
+/// (`<inst>.<port> <requirement>`), else by the branches that it leaves
+/// unfed, else, with neither, by the net alone.
+fn choice_entry_is_of_child_port(
+    entry: &InterfaceCheckEntry,
+    inst: &str,
+    child_port: &str,
+) -> bool {
+    if !entry.required_declaration.is_empty() {
+        return entry
+            .required_declaration
+            .strip_prefix(&format!("{inst}.{child_port}"))
+            .is_some_and(|rest| rest.starts_with(' '));
+    }
+    entry
+        .counterexample
+        .as_option()
+        .filter(|ce| !ce.unfed_branches.is_empty())
+        .is_none_or(|ce| {
+            ce.unfed_branches
+                .iter()
+                .any(|b| branch_matches_child_port(b, inst, child_port))
+        })
+}
+
+/// The report's entries that bear on child `inst`'s port `child_port`, which
+/// the parent binds to `parent_net`.
+///
+/// An entry that names a net of the parent ([`entry_port_is_parent_net`]) is
+/// the port's by the net that the port is bound to, never by the port's own
+/// name: a child's port may carry the name of another of the parent's nets
+/// (`parent outp -> XC.outn`).
 fn collect_child_port_report_entries<'a>(
     entries: &'a [InterfaceCheckEntry],
     inst: &str,
@@ -2009,29 +2060,17 @@ fn collect_child_port_report_entries<'a>(
             if e.key == open_key {
                 return true;
             }
-            if e.occurrence_path == inst {
-                if e.port == child_port {
-                    return true;
-                }
-                if !parent_net.is_empty() && e.port == parent_net {
-                    if let Some(ce) = e.counterexample.as_option()
-                        && !ce.unfed_branches.is_empty()
-                    {
-                        return ce
-                            .unfed_branches
-                            .iter()
-                            .any(|b| branch_matches_child_port(b, inst, child_port));
-                    }
-                    return true;
-                }
+            if !entry_port_is_parent_net(e) {
+                return e.occurrence_path == inst && e.port == child_port;
+            }
+            if parent_net.is_empty() || e.port != parent_net {
                 return false;
             }
-            if !parent_net.is_empty()
-                && e.occurrence_path.is_empty()
-                && e.port == parent_net
-                && (e.key.starts_with("external_wiring:net:")
-                    || e.key.starts_with("external_wiring:internal:")
-                    || e.key.starts_with("external_wiring:coverage:"))
+            if e.occurrence_path == inst {
+                return choice_entry_is_of_child_port(e, inst, child_port);
+            }
+            if e.occurrence_path.is_empty()
+                && !e.key.starts_with("external_wiring:internal_choice:")
             {
                 if e.status.as_known()
                     == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
@@ -2760,6 +2799,16 @@ fn shape_extends_from_end(rect: [i64; 4], end_seg: [i64; 4], out_dir: [i8; 2]) -
     }
 }
 
+/// The route that continues a site's `side` end, as the lowering continues it
+/// (`proofs::continuing`): none unless a pin of the site asks for one, by
+/// `Pin.continues` or by a `Segment.continues` segment that starts at it.
+///
+/// A continuation that `Pin.continues` asks for runs on, straight and on its
+/// layer, past each via, junction and pin of another layer, to the boundary,
+/// pin, reaching junction or end of the run that stops it
+/// (`straight_runs::trace_collinear_continuation`). One that
+/// `Segment.continues` asks for runs on through the segments that are marked
+/// so, each from the end of the one before it.
 #[allow(clippy::too_many_arguments)]
 fn trace_continued_route(
     inst: &str,
@@ -2775,18 +2824,13 @@ fn trace_continued_route(
     graph: &Graph,
     logical: &LogicalLayout,
     prop_points: &BTreeMap<String, (f64, f64)>,
+    prop_pins: &BTreeMap<&str, &Shape>,
     parent_shapes: &[ParentShapeInfo<'_>],
-    pdk_layers: Option<&PdkLayers>,
 ) -> Option<ContinuedRouteItem> {
     if parent_net.is_empty() {
         return None;
     }
     let horizontal = out_dir[0] != 0;
-    let strip_transverse = if horizontal {
-        (t_strip[1], t_strip[3])
-    } else {
-        (t_strip[0], t_strip[2])
-    };
     let end_edge = match out_dir {
         [-1, 0] => [t_strip[0], t_strip[1], t_strip[0], t_strip[3]],
         [1, 0] => [t_strip[2], t_strip[1], t_strip[2], t_strip[3]],
@@ -2794,74 +2838,15 @@ fn trace_continued_route(
         [0, 1] => [t_strip[0], t_strip[3], t_strip[2], t_strip[3]],
         _ => return None,
     };
-
-    // Collect collinear same-layer, same-net parent shapes continuing outward
-    // from this continuable end.
-    let mut matched_shapes: Vec<&ParentShapeInfo<'_>> = Vec::new();
-    let mut frontier = end_edge;
-    let mut used = vec![false; parent_shapes.len()];
-    for _ in 0..16 {
-        let mut advanced = false;
-        for (idx, sh) in parent_shapes.iter().enumerate() {
-            if used[idx] || sh.net != parent_net || sh.layer != layer || sh.is_via_cut {
-                continue;
-            }
-            let same_width_band = if horizontal {
-                (sh.rect[1] - strip_transverse.0).abs() <= 2
-                    && (sh.rect[3] - strip_transverse.1).abs() <= 2
-            } else {
-                (sh.rect[0] - strip_transverse.0).abs() <= 2
-                    && (sh.rect[2] - strip_transverse.1).abs() <= 2
-            };
-            if same_width_band && shape_extends_from_end(sh.rect, frontier, out_dir) {
-                used[idx] = true;
-                matched_shapes.push(sh);
-                frontier = match out_dir {
-                    [-1, 0] => [sh.rect[0], sh.rect[1], sh.rect[0], sh.rect[3]],
-                    [1, 0] => [sh.rect[2], sh.rect[1], sh.rect[2], sh.rect[3]],
-                    [0, -1] => [sh.rect[0], sh.rect[1], sh.rect[2], sh.rect[1]],
-                    [0, 1] => [sh.rect[0], sh.rect[3], sh.rect[2], sh.rect[3]],
-                    _ => frontier,
-                };
-                advanced = true;
-                break;
-            }
-        }
-        if !advanced {
-            break;
-        }
-    }
-
-    // Also trace matching collinear graph segments starting from a Pin node on
-    // this child port/site up to the first stopping terminal (via, turn, branch,
-    // pin, or boundary).
-    let mut pieces: Vec<ContinuedRoutePiece> = Vec::new();
-    let mut stopping_terminal = String::new();
     let expected_dir = match out_dir {
         [-1, 0] => segment::Direction::LEFT,
         [1, 0] => segment::Direction::RIGHT,
         [0, -1] => segment::Direction::DOWN,
         [0, 1] => segment::Direction::UP,
-        _ => segment::Direction::DIRECTION_UNSPECIFIED,
+        _ => return None,
     };
 
-    // Index graph nodes by name for stopping-terminal inspection.
-    let node_by_name: BTreeMap<&str, &node::Kind> = graph
-        .nodes
-        .iter()
-        .filter_map(|n| {
-            let k = n.kind.as_ref()?;
-            let name = match k {
-                node::Kind::Pin(p) => p.name.as_str(),
-                node::Kind::Via(v) => v.name.as_str(),
-                node::Kind::Junction(j) => j.name.as_str(),
-                node::Kind::Boundary(b) => b.name.as_str(),
-            };
-            Some((name, k))
-        })
-        .collect();
-
-    let start_node = continuation_start_pin(
+    let start = continuation_start(
         inst,
         child_port,
         site_key,
@@ -2871,28 +2856,14 @@ fn trace_continued_route(
         end_edge,
         graph,
         prop_points,
-    );
+    )?;
+    let (path, stopping_terminal) = continued_path(graph, &start, expected_dir, layer, prop_pins)?;
 
-    if let Some(mut cur_node) = start_node {
-        let mut visited_segs: BTreeSet<&str> = BTreeSet::new();
-        for _ in 0..32 {
-            let next_seg = graph.segments.iter().find(|s| {
-                !visited_segs.contains(s.name.as_str())
-                    && s.layer == layer
-                    && ((s.start == cur_node && s.direction.as_known() == Some(expected_dir))
-                        || (s.end == cur_node
-                            && s.direction.as_known() == Some(opposite_dir(expected_dir))))
-            });
-            let Some(seg) = next_seg else {
-                break;
-            };
-            visited_segs.insert(seg.name.as_str());
-            let next_node = if seg.start == cur_node {
-                seg.end.as_str()
-            } else {
-                seg.start.as_str()
-            };
-            let l_rect = match (logical.nodes.get(cur_node), logical.nodes.get(next_node)) {
+    let pieces: Vec<ContinuedRoutePiece> = path
+        .iter()
+        .map(|seg| {
+            let ends = (seg.start.as_str(), seg.end.as_str());
+            let l_rect = match (logical.nodes.get(ends.0), logical.nodes.get(ends.1)) {
                 (Some(&(x0, y0)), Some(&(x1, y1))) => [
                     x0.min(x1) - 3.0,
                     y0.min(y1) - 3.0,
@@ -2901,7 +2872,7 @@ fn trace_continued_route(
                 ],
                 _ => [0.0; 4],
             };
-            let p_rect = match (prop_points.get(cur_node), prop_points.get(next_node)) {
+            let p_rect = match (prop_points.get(ends.0), prop_points.get(ends.1)) {
                 (Some(&(x0, y0)), Some(&(x1, y1))) => {
                     let half = (width_nm as f64) * 0.5;
                     [
@@ -2911,71 +2882,25 @@ fn trace_continued_route(
                         y0.max(y1) + if horizontal { half } else { 0.0 },
                     ]
                 }
-                _ => matched_shapes
-                    .first()
+                // Without its ends' drawn points, the segment's own drawn wire.
+                _ => parent_shapes
+                    .iter()
+                    .find(|sh| {
+                        sh.owner == seg.name
+                            && sh.net == parent_net
+                            && sh.layer == layer
+                            && !sh.is_via_cut
+                    })
                     .map(|sh| rect_i64_to_f64(sh.rect))
                     .unwrap_or([0.0; 4]),
             };
-            pieces.push(ContinuedRoutePiece {
+            ContinuedRoutePiece {
                 segment_name: seg.name.clone(),
                 l_rect,
                 p_rect,
-            });
-            cur_node = next_node;
-            match node_by_name.get(cur_node) {
-                Some(node::Kind::Via(v)) => {
-                    stopping_terminal = format!("via `{}`", v.name);
-                    break;
-                }
-                Some(node::Kind::Pin(p)) => {
-                    stopping_terminal = format!("pin `{}`", p.source);
-                    break;
-                }
-                Some(node::Kind::Boundary(b)) => {
-                    stopping_terminal = format!("boundary `{}`", b.name);
-                    break;
-                }
-                Some(node::Kind::Junction(j)) => {
-                    // Check if a perpendicular branch or turn starts here.
-                    let turns = graph.segments.iter().any(|s| {
-                        !visited_segs.contains(s.name.as_str())
-                            && (s.start == cur_node || s.end == cur_node)
-                            && s.direction.as_known() != Some(expected_dir)
-                            && s.direction.as_known() != Some(opposite_dir(expected_dir))
-                    });
-                    if turns {
-                        stopping_terminal = format!("turn/branch `{}`", j.name);
-                        break;
-                    }
-                }
-                None => break,
             }
-        }
-    }
-
-    if pieces.is_empty() && !matched_shapes.is_empty() {
-        for sh in &matched_shapes {
-            pieces.push(ContinuedRoutePiece {
-                segment_name: sh.owner.to_owned(),
-                l_rect: [0.0; 4],
-                p_rect: rect_i64_to_f64(sh.rect),
-            });
-        }
-        // Detect stopping terminal at frontier (e.g. overlapping via cut).
-        let stop_via = parent_shapes.iter().find(|sh| {
-            sh.net == parent_net
-                && sh.is_via_cut
-                && cut_joins_layer(pdk_layers, sh.layer, layer)
-                && rects_touch_or_overlap_i64(sh.rect, frontier)
-        });
-        stopping_terminal = stop_via
-            .map(|v| format!("via `{}`", v.owner))
-            .unwrap_or_else(|| "route end".to_owned());
-    }
-
-    if pieces.is_empty() {
-        return None;
-    }
+        })
+        .collect();
 
     let site_disp = format_site_display(child_port, site_key);
     let width_source = format!("{inst}.{site_disp} continuable {side} ({layer}, {width_nm} nm)");
@@ -3005,14 +2930,25 @@ fn trace_continued_route(
     })
 }
 
-/// The pin node that the route continuing a site's end starts at: of the pins
-/// on the site, one that a segment of `layer` leaves towards `expected_dir`,
-/// and of several, the one nearest the end.
+/// Where the route that continues a site's end starts: a pin of the site and
+/// the segment that leaves it.
+struct ContinuationStart<'a> {
+    pin: &'a Pin,
+    first: &'a Segment,
+}
+
+/// The start of the route that continues a site's end: of the pins on the
+/// site, one that asks for a continuation and that a segment of `layer`
+/// leaves towards `expected_dir`, and of several, the one nearest the end.
+///
+/// A pin asks for a continuation by `Pin.continues`, of the segment that
+/// leaves it, or by a `Segment.continues` segment that starts at it. A wire
+/// that leaves a site's pin otherwise continues nothing.
 ///
 /// A site continued at both ends has a pin at each (`<run>/<contact>.left_end`
 /// and `.right_end`, of one source), and each end's route leaves its own.
 #[allow(clippy::too_many_arguments)]
-fn continuation_start_pin<'a>(
+fn continuation_start<'a>(
     inst: &str,
     child_port: &str,
     site_key: &str,
@@ -3022,18 +2958,17 @@ fn continuation_start_pin<'a>(
     end_edge: [i64; 4],
     graph: &'a Graph,
     prop_points: &BTreeMap<String, (f64, f64)>,
-) -> Option<&'a str> {
+) -> Option<ContinuationStart<'a>> {
     let pins = || {
         graph.nodes.iter().filter_map(|n| match &n.kind {
-            Some(node::Kind::Pin(p)) => Some(p),
+            Some(node::Kind::Pin(p)) => Some(&**p),
             _ => None,
         })
     };
     // The site's own row contacts name its pins. Without them, a pin is the
     // site's by its source's `<row>.<inst>.<port>` naming.
-    let mut on_site: Vec<&str> = pins()
+    let mut on_site: Vec<&Pin> = pins()
         .filter(|p| matched_contacts.iter().any(|c| c == &p.source))
-        .map(|p| p.name.as_str())
         .collect();
     if on_site.is_empty() {
         let port_suffix = format!(".{inst}.{child_port}");
@@ -3044,15 +2979,15 @@ fn continuation_start_pin<'a>(
                         || p.source.contains(site_key)
                         || p.name.contains(site_key))
             })
-            .map(|p| p.name.as_str())
             .collect();
     }
 
-    let leaves_outward = |pin: &str| {
-        graph.segments.iter().any(|s| {
+    let continuing = |pin: &'a Pin| {
+        graph.segments.iter().find(|s| {
             s.layer == layer
-                && ((s.start == pin && s.direction.as_known() == Some(expected_dir))
-                    || (s.end == pin && s.direction.as_known() == Some(opposite_dir(expected_dir))))
+                && (pin.continues || (s.continues && s.start == pin.name))
+                && straight_runs::depart_from(s, &pin.name, |n| n)
+                    .is_some_and(|(dir, _)| dir == expected_dir)
         })
     };
     let end_mid = [
@@ -3061,15 +2996,127 @@ fn continuation_start_pin<'a>(
     ];
     // A pin without a drawn point is as far as any other, so the first of
     // them in the graph's order stands.
-    let distance_to_end = |pin: &str| {
-        prop_points.get(pin).map_or(f64::INFINITY, |&(x, y)| {
+    let distance_to_end = |pin: &Pin| {
+        prop_points.get(&pin.name).map_or(f64::INFINITY, |&(x, y)| {
             (x - end_mid[0]).hypot(y - end_mid[1])
         })
     };
     on_site
         .into_iter()
-        .filter(|&pin| leaves_outward(pin))
-        .min_by(|&a, &b| distance_to_end(a).total_cmp(&distance_to_end(b)))
+        .filter_map(|pin| {
+            Some(ContinuationStart {
+                pin,
+                first: continuing(pin)?,
+            })
+        })
+        .min_by(|a, b| distance_to_end(a.pin).total_cmp(&distance_to_end(b.pin)))
+}
+
+/// The segments of the route that continues a site's end from `start`, in
+/// order from the site, and what stops it.
+///
+/// `prop_pins` holds each pin's terminal by its source, whose layer tells a
+/// pin on the route's layer, which stops it, from one of another layer,
+/// which it passes. `None` where the graph's segments make no one route:
+/// two that leave a point the same way, or a cycle.
+fn continued_path<'a>(
+    graph: &'a Graph,
+    start: &ContinuationStart<'a>,
+    expected_dir: segment::Direction,
+    layer: &str,
+    prop_pins: &BTreeMap<&str, &Shape>,
+) -> Option<(Vec<&'a Segment>, String)> {
+    let node_by_name: BTreeMap<&str, &Node> = graph
+        .nodes
+        .iter()
+        .filter_map(|n| Some((straight_runs::node_name(n)?, n)))
+        .collect();
+    let aliases = straight_runs::node_aliases(&graph.nodes);
+
+    let path: Vec<&Segment> = if start.pin.continues {
+        let pin_on_layer = |name: &str| match node_by_name.get(name).and_then(|n| n.kind.as_ref()) {
+            Some(node::Kind::Pin(p)) => prop_pins
+                .get(p.source.as_str())
+                .is_some_and(|terminal| terminal.layer == layer),
+            _ => false,
+        };
+        let trace = straight_runs::trace_collinear_continuation(
+            &graph.segments,
+            start.first,
+            expected_dir,
+            &start.pin.name,
+            layer,
+            |n| node_by_name.get(n).copied(),
+            |n| straight_runs::alias_of(&aliases, n),
+            pin_on_layer,
+        )
+        .ok()?;
+        let segment_by_name: BTreeMap<&str, &Segment> = graph
+            .segments
+            .iter()
+            .map(|s| (s.name.as_str(), s))
+            .collect();
+        trace
+            .segments
+            .iter()
+            .map(|name| segment_by_name.get(name.as_str()).copied())
+            .collect::<Option<_>>()?
+    } else {
+        let mut path = vec![start.first];
+        loop {
+            let last = path[path.len() - 1];
+            let mut following = graph.segments.iter().filter(|s| {
+                s.continues
+                    && s.start == last.end
+                    && s.layer == layer
+                    && s.direction.as_known() == Some(expected_dir)
+            });
+            let (Some(next), None) = (following.next(), following.next()) else {
+                break;
+            };
+            if path.iter().any(|s| s.name == next.name) {
+                return None;
+            }
+            path.push(next);
+        }
+        path
+    };
+
+    // The node that the route stops at: its last segment's far end.
+    let mut stop = start.pin.name.as_str();
+    for seg in &path {
+        stop = if straight_runs::alias_of(&aliases, &seg.start)
+            == straight_runs::alias_of(&aliases, stop)
+        {
+            &seg.end
+        } else {
+            &seg.start
+        };
+    }
+    let kind = |name: &str| node_by_name.get(name).and_then(|n| n.kind.as_ref());
+    let root = straight_runs::alias_of(&aliases, stop);
+    let stopping_terminal = match (kind(stop), kind(root)) {
+        (Some(node::Kind::Boundary(b)), _) => format!("boundary `{}`", b.name),
+        // A pin, or a via that stands at one.
+        (_, Some(node::Kind::Pin(p))) => format!("pin `{}`", p.source),
+        (Some(node::Kind::Via(v)), _) => format!("via `{}`", v.name),
+        (Some(node::Kind::Junction(j)), _) => {
+            let turns = graph.segments.iter().any(|s| {
+                !path.iter().any(|on| on.name == s.name)
+                    && straight_runs::depart_from(s, root, |n| straight_runs::alias_of(&aliases, n))
+                        .is_some_and(|(dir, _)| {
+                            dir != expected_dir && dir != opposite_dir(expected_dir)
+                        })
+            });
+            if turns {
+                format!("turn/branch `{}`", j.name)
+            } else {
+                format!("junction `{}`", j.name)
+            }
+        }
+        _ => "route end".to_owned(),
+    };
+    Some((path, stopping_terminal))
 }
 
 fn opposite_dir(dir: segment::Direction) -> segment::Direction {

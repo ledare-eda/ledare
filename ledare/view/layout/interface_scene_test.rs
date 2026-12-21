@@ -24,7 +24,8 @@ use expansion_rust_proto::ledare::stick::{
     authored_line, authored_line_source,
 };
 use graph_rust_proto::ledare::routing::{
-    Correspondence, Graph, Node, Pair, Pin, Segment, Via, correspondence, node, segment,
+    Boundary, Correspondence, Graph, Node, Pair, Pin, Segment, Via, boundary, correspondence, node,
+    segment,
 };
 use layout_view::scene::{
     ChildBoundaryScene, Inputs, InterfaceBuildOptions, InterfaceScene, SelectionIdentity,
@@ -210,6 +211,31 @@ fn pin_node(name: &str, source: &str) -> Node {
     }
 }
 
+/// A pin that asks for a continuation of its terminal's strip (`Pin.continues`).
+fn continuing_pin_node(name: &str, source: &str) -> Node {
+    Node {
+        kind: Some(node::Kind::Pin(Box::new(Pin {
+            name: name.to_owned(),
+            source: source.to_owned(),
+            continues: true,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn boundary_node(name: &str, layer: &str, side: boundary::Side) -> Node {
+    Node {
+        kind: Some(node::Kind::Boundary(Box::new(Boundary {
+            name: name.to_owned(),
+            layer: layer.to_owned(),
+            side: EnumValue::from(side),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
 fn via_node(name: &str, bottom: &str, top: &str) -> Node {
     Node {
         kind: Some(node::Kind::Via(Box::new(Via {
@@ -230,6 +256,20 @@ fn seg(name: &str, start: &str, end: &str, layer: &str, dir: segment::Direction)
         layer: layer.to_owned(),
         direction: EnumValue::from(dir),
         ..Default::default()
+    }
+}
+
+/// A segment that continues a rail from its start (`Segment.continues`).
+fn continuing_seg(
+    name: &str,
+    start: &str,
+    end: &str,
+    layer: &str,
+    dir: segment::Direction,
+) -> Segment {
+    Segment {
+        continues: true,
+        ..seg(name, start, end, layer, dir)
     }
 }
 
@@ -1656,7 +1696,7 @@ fn child_boundary_proportional_and_logical_from_interface_alone() {
         nodes: vec![
             pin_node("p_in", "r0.X1.in_p"),
             via_node("v_in", "m2", "m3"),
-            pin_node("p_out", "r0.X1.out_p"),
+            continuing_pin_node("p_out", "r0.X1.out_p"),
             via_node("v_stop", "m2", "m3"),
         ],
         segments: vec![
@@ -5637,12 +5677,16 @@ fn report_join_beside_a_via_takes_neither_its_pad_nor_its_cut() {
     assert_eq!(atts[1]["padRects"].as_array().unwrap().len(), 1);
 }
 
-#[test]
-fn site_continued_at_both_ends_traces_each_end_from_its_own_pin() {
-    // Child X1's `vss` rail site spans the child and is continuable at both
-    // ends, as a row of cells' rail is. Its run has a pin at each end, of one
-    // source: the left end's route runs left to via `v_left`, and the right
-    // end's runs right to via `v_right`.
+/// A parent of child X1, whose `vss` rail site on m1 spans the child and is
+/// continuable at both ends, as a row of cells' rail is. X1 stands at
+/// `[1000, 2000]`, and the rail's row contact is `r0.X1.vss`. `stops` are the
+/// nodes of the rail's wire, left to right, each drawn at its `x` on the
+/// rail's line, and `wires` are the wire's drawn pieces by their owners.
+fn build_rail_child_scene(
+    graph: Graph,
+    stops: &[(&str, i64)],
+    wires: &[(&str, [i64; 4])],
+) -> layout_view::scene::Scene {
     let x1_iface = PhysicalInterface {
         format_version: 1,
         semantics_version: 1,
@@ -5704,31 +5748,6 @@ fn site_continued_at_both_ends_traces_each_end_from_its_own_pin() {
         )],
         ..Default::default()
     }];
-    let graph = Graph {
-        nodes: vec![
-            via_node("v_left", "m1", "m2"),
-            via_node("v_right", "m1", "m2"),
-            pin_node("run/r0.X1.vss.left_end", "r0.X1.vss"),
-            pin_node("run/r0.X1.vss.right_end", "r0.X1.vss"),
-        ],
-        segments: vec![
-            seg(
-                "run/left_end-v_left",
-                "run/r0.X1.vss.left_end",
-                "v_left",
-                "m1",
-                segment::Direction::LEFT,
-            ),
-            seg(
-                "run/right_end-v_right",
-                "run/r0.X1.vss.right_end",
-                "v_right",
-                "m1",
-                segment::Direction::RIGHT,
-            ),
-        ],
-        ..Default::default()
-    };
     let frames = vec![FrameIndex {
         label: "core".to_owned(),
         tracks: vec![TrackIndex {
@@ -5737,45 +5756,36 @@ fn site_continued_at_both_ends_traces_each_end_from_its_own_pin() {
                 name: "t_vss.vss".to_owned(),
                 net: "vss".to_owned(),
                 layer: "m1".to_owned(),
-                stops: vec![
-                    "v_left".to_owned(),
-                    "run/r0.X1.vss.left_end".to_owned(),
-                    "run/r0.X1.vss.right_end".to_owned(),
-                    "v_right".to_owned(),
-                ],
+                stops: stops.iter().map(|&(name, _)| name.to_owned()).collect(),
                 ..Default::default()
             }],
             ..Default::default()
         }],
         ..Default::default()
     }];
-    let point = |name: &str, x: i64| DrawnPoint {
-        name: name.to_owned(),
-        x,
-        y: 500,
-        ..Default::default()
-    };
-    let wire = |owner: &str, r: [i64; 4]| Owned {
-        owner: owner.to_owned(),
-        shape: MessageField::some(Shape {
-            layer: "m1".to_owned(),
-            net: "vss".to_owned(),
-            rect: MessageField::some(rect(r[0], r[1], r[2], r[3])),
-            ..Default::default()
-        }),
-        ..Default::default()
-    };
     let drawn = Drawn {
-        points: vec![
-            point("v_left", 200),
-            point("run/r0.X1.vss.left_end", 1000),
-            point("run/r0.X1.vss.right_end", 2000),
-            point("v_right", 2800),
-        ],
-        shapes: vec![
-            wire("run/left_end-v_left", [200, 400, 1000, 600]),
-            wire("run/right_end-v_right", [2000, 400, 2800, 600]),
-        ],
+        points: stops
+            .iter()
+            .map(|&(name, x)| DrawnPoint {
+                name: name.to_owned(),
+                x,
+                y: 500,
+                ..Default::default()
+            })
+            .collect(),
+        shapes: wires
+            .iter()
+            .map(|&(owner, r)| Owned {
+                owner: owner.to_owned(),
+                shape: MessageField::some(Shape {
+                    layer: "m1".to_owned(),
+                    net: "vss".to_owned(),
+                    rect: MessageField::some(rect(r[0], r[1], r[2], r[3])),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            })
+            .collect(),
         ..Default::default()
     };
     let circuit_instances = vec![Instance {
@@ -5789,7 +5799,7 @@ fn site_continued_at_both_ends_traces_each_end_from_its_own_pin() {
         ..Default::default()
     }];
 
-    let scene = build_parent_with_children(
+    build_parent_with_children(
         children,
         placements,
         rows,
@@ -5800,6 +5810,54 @@ fn site_continued_at_both_ends_traces_each_end_from_its_own_pin() {
         None,
         None,
         None,
+    )
+}
+
+const LEFT_END: &str = "run/r0.X1.vss.left_end";
+const RIGHT_END: &str = "run/r0.X1.vss.right_end";
+
+#[test]
+fn site_continued_at_both_ends_traces_each_end_from_its_own_pin() {
+    // The rail's run has a pin at each end, of one source, and each asks for
+    // a continuation: the left end's route runs left to via `v_left`, where
+    // the run ends, and the right end's runs right to via `v_right`.
+    let graph = Graph {
+        nodes: vec![
+            via_node("v_left", "m1", "m2"),
+            via_node("v_right", "m1", "m2"),
+            continuing_pin_node(LEFT_END, "r0.X1.vss"),
+            continuing_pin_node(RIGHT_END, "r0.X1.vss"),
+        ],
+        segments: vec![
+            seg(
+                "run/left_end-v_left",
+                LEFT_END,
+                "v_left",
+                "m1",
+                segment::Direction::LEFT,
+            ),
+            seg(
+                "run/right_end-v_right",
+                RIGHT_END,
+                "v_right",
+                "m1",
+                segment::Direction::RIGHT,
+            ),
+        ],
+        ..Default::default()
+    };
+    let scene = build_rail_child_scene(
+        graph,
+        &[
+            ("v_left", 200),
+            (LEFT_END, 1000),
+            (RIGHT_END, 2000),
+            ("v_right", 2800),
+        ],
+        &[
+            ("run/left_end-v_left", [200, 400, 1000, 600]),
+            ("run/right_end-v_right", [2000, 400, 2800, 600]),
+        ],
     );
     let cb = &scene.child_boundaries[0];
     let route = |side: &str| {
@@ -5843,4 +5901,401 @@ fn site_continued_at_both_ends_traces_each_end_from_its_own_pin() {
         .mating_ends;
     assert_eq!(ends.len(), 2);
     assert!(ends.iter().all(|e| e.continuable && e.used_by_parent));
+}
+
+#[test]
+fn wire_that_leaves_a_site_without_asking_continues_nothing() {
+    // The same wires leave both ends of the rail, drawn as wide as the rail
+    // and in line with it, but neither pin asks for a continuation
+    // (`Pin.continues`) and neither segment continues a rail
+    // (`Segment.continues`): the lowering continues nothing, so no route is
+    // a continued one.
+    let graph = Graph {
+        nodes: vec![
+            via_node("v_left", "m1", "m2"),
+            via_node("v_right", "m1", "m2"),
+            pin_node(LEFT_END, "r0.X1.vss"),
+            pin_node(RIGHT_END, "r0.X1.vss"),
+        ],
+        segments: vec![
+            seg(
+                "run/left_end-v_left",
+                LEFT_END,
+                "v_left",
+                "m1",
+                segment::Direction::LEFT,
+            ),
+            seg(
+                "run/right_end-v_right",
+                RIGHT_END,
+                "v_right",
+                "m1",
+                segment::Direction::RIGHT,
+            ),
+        ],
+        ..Default::default()
+    };
+    let scene = build_rail_child_scene(
+        graph,
+        &[
+            ("v_left", 200),
+            (LEFT_END, 1000),
+            (RIGHT_END, 2000),
+            ("v_right", 2800),
+        ],
+        &[
+            ("run/left_end-v_left", [200, 400, 1000, 600]),
+            ("run/right_end-v_right", [2000, 400, 2800, 600]),
+        ],
+    );
+    let cb = &scene.child_boundaries[0];
+    assert_eq!(cb.continued_routes, Vec::new());
+
+    // The ends are still the parent's to use: its wires stand on them.
+    let ends = &cb.ports[0].sites[0]
+        .designated
+        .as_ref()
+        .expect("the designated strip")
+        .mating_ends;
+    assert_eq!(ends.len(), 2);
+    assert!(ends.iter().all(|e| e.continuable && e.used_by_parent));
+
+    let json = layout_view::json::json(&scene, None, None);
+    let parsed: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(
+        parsed["childBoundaries"][0]["continuedRoutes"],
+        serde_json::json!([])
+    );
+}
+
+#[test]
+fn continued_route_runs_past_a_via_to_where_the_lowering_stops_it() {
+    // Each end's route passes a via on its way to the cell's edge, as the
+    // comparator's ground run passes its columns' vias. The right end's pin
+    // asks for its continuation (`Pin.continues`), which runs straight on
+    // m1 past via `v_right` to the boundary. The left end's is a rail's
+    // (`Segment.continues`): each of its pieces is marked, the second from
+    // the end of the first, past via `v_left`. A turn up from `v_right` on
+    // m2 is no part of the route.
+    let graph = Graph {
+        nodes: vec![
+            boundary_node("run.left", "m1", boundary::Side::LEFT),
+            via_node("v_left", "m1", "m2"),
+            pin_node(LEFT_END, "r0.X1.vss"),
+            continuing_pin_node(RIGHT_END, "r0.X1.vss"),
+            via_node("v_right", "m1", "m2"),
+            boundary_node("run.right", "m1", boundary::Side::RIGHT),
+            via_node("v_up", "m2", "m3"),
+        ],
+        segments: vec![
+            continuing_seg(
+                "run/left_end-v_left",
+                LEFT_END,
+                "v_left",
+                "m1",
+                segment::Direction::LEFT,
+            ),
+            continuing_seg(
+                "run/v_left-left",
+                "v_left",
+                "run.left",
+                "m1",
+                segment::Direction::LEFT,
+            ),
+            seg(
+                "run/right_end-v_right",
+                RIGHT_END,
+                "v_right",
+                "m1",
+                segment::Direction::RIGHT,
+            ),
+            seg(
+                "run/v_right-right",
+                "v_right",
+                "run.right",
+                "m1",
+                segment::Direction::RIGHT,
+            ),
+            seg(
+                "col/v_right-v_up",
+                "v_right",
+                "v_up",
+                "m2",
+                segment::Direction::UP,
+            ),
+        ],
+        ..Default::default()
+    };
+    let scene = build_rail_child_scene(
+        graph,
+        &[
+            ("run.left", 0),
+            ("v_left", 400),
+            (LEFT_END, 1000),
+            (RIGHT_END, 2000),
+            ("v_right", 2600),
+            ("run.right", 3000),
+        ],
+        &[
+            ("run/left_end-v_left", [400, 400, 1000, 600]),
+            ("run/v_left-left", [0, 400, 400, 600]),
+            ("run/right_end-v_right", [2000, 400, 2600, 600]),
+            ("run/v_right-right", [2600, 400, 3000, 600]),
+        ],
+    );
+    let cb = &scene.child_boundaries[0];
+    assert_eq!(cb.continued_routes.len(), 2, "{:?}", cb.continued_routes);
+    let route = |side: &str| {
+        cb.continued_routes
+            .iter()
+            .find(|c| c.side == side)
+            .unwrap_or_else(|| panic!("the {side} end's continued route"))
+    };
+    let pieces = |side: &str| -> Vec<(&str, [f64; 4])> {
+        route(side)
+            .pieces
+            .iter()
+            .map(|p| (p.segment_name.as_str(), p.p_rect))
+            .collect()
+    };
+
+    assert_eq!(route("right").stopping_terminal, "boundary `run.right`");
+    assert_eq!(
+        pieces("right"),
+        [
+            ("run/right_end-v_right", [2000.0, 400.0, 2600.0, 600.0]),
+            ("run/v_right-right", [2600.0, 400.0, 3000.0, 600.0]),
+        ]
+    );
+    assert_eq!(route("left").stopping_terminal, "boundary `run.left`");
+    assert_eq!(
+        pieces("left"),
+        [
+            ("run/left_end-v_left", [400.0, 400.0, 1000.0, 600.0]),
+            ("run/v_left-left", [0.0, 400.0, 400.0, 600.0]),
+        ]
+    );
+}
+
+#[test]
+fn rail_continuation_ends_where_its_marked_segments_do() {
+    // A rail's continuation (`Segment.continues`) runs through the segments
+    // that are marked so. The piece past via `v_left` is not, so the route
+    // ends at the via, though the wire runs on in line with it.
+    let graph = Graph {
+        nodes: vec![
+            boundary_node("run.left", "m1", boundary::Side::LEFT),
+            via_node("v_left", "m1", "m2"),
+            pin_node(LEFT_END, "r0.X1.vss"),
+        ],
+        segments: vec![
+            continuing_seg(
+                "run/left_end-v_left",
+                LEFT_END,
+                "v_left",
+                "m1",
+                segment::Direction::LEFT,
+            ),
+            seg(
+                "run/v_left-left",
+                "v_left",
+                "run.left",
+                "m1",
+                segment::Direction::LEFT,
+            ),
+        ],
+        ..Default::default()
+    };
+    let scene = build_rail_child_scene(
+        graph,
+        &[("run.left", 0), ("v_left", 400), (LEFT_END, 1000)],
+        &[
+            ("run/left_end-v_left", [400, 400, 1000, 600]),
+            ("run/v_left-left", [0, 400, 400, 600]),
+        ],
+    );
+    let cb = &scene.child_boundaries[0];
+    assert_eq!(cb.continued_routes.len(), 1, "{:?}", cb.continued_routes);
+    let left = &cb.continued_routes[0];
+    assert_eq!(left.side, "left");
+    assert_eq!(left.stopping_terminal, "via `v_left`");
+    assert_eq!(left.pieces.len(), 1);
+    assert_eq!(left.pieces[0].segment_name, "run/left_end-v_left");
+}
+
+/// A parent of comparator XC, whose outputs it swaps: the parent's net
+/// `outp` is XC's port `outn`, and its `outn` is XC's `outp`. `entry` is the
+/// one entry of the parent's checked report.
+fn build_swapped_pair_scene(entry: InterfaceCheckEntry) -> layout_view::scene::Scene {
+    let output = |name: &str, x0: i64| InterfacePort {
+        name: name.to_owned(),
+        single_unnamed_site: true,
+        sites: vec![Site {
+            key: String::new(),
+            layer: "m2".to_owned(),
+            region: MessageField::some(rect_region(x0, 800, x0 + 200, 1000)),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let cmp_iface = PhysicalInterface {
+        format_version: 1,
+        semantics_version: 1,
+        identity: MessageField::some(identity("@@//blocks/cmp:cmp", "cmp", false)),
+        outline: MessageField::some(rect(0, 0, 1000, 1000)),
+        ports: vec![output("outp", 100), output("outn", 700)],
+        ..Default::default()
+    };
+    let mut children = BTreeMap::new();
+    children.insert("XC".to_owned(), cmp_iface);
+    let connection = |port: &str, net: &str| Connection {
+        port: port.to_owned(),
+        net: net.to_owned(),
+        ..Default::default()
+    };
+    build_parent_with_children(
+        children,
+        vec![Placement {
+            name: "XC".to_owned(),
+            cell: "cmp".to_owned(),
+            x: 0,
+            y: 0,
+            ..Default::default()
+        }],
+        vec![Row {
+            name: "r0".to_owned(),
+            envelope: MessageField::some(rect(0, 0, 1000, 1000)),
+            ..Default::default()
+        }],
+        Graph::default(),
+        vec![FrameIndex {
+            label: "core".to_owned(),
+            ..Default::default()
+        }],
+        None,
+        vec![Instance {
+            name: "XC".to_owned(),
+            module: "cmp".to_owned(),
+            connections: vec![connection("outn", "outp"), connection("outp", "outn")],
+            ..Default::default()
+        }],
+        None,
+        None,
+        Some(InterfaceReport {
+            checked: true,
+            passed: false,
+            entries: vec![entry],
+            ..Default::default()
+        }),
+    )
+}
+
+#[test]
+fn failure_on_a_parent_net_marks_the_child_port_bound_to_it_not_the_one_named_like_it() {
+    // The wiring check's entries of one internal choice name the parent's
+    // net in `port` and the choice's child in `occurrence_path`. A failure
+    // on the parent's `outp` is XC.outn's, which the parent binds to it, and
+    // never XC.outp's, which only carries the net's name.
+    let violated = |key: &str, rule: &str| InterfaceCheckEntry {
+        key: key.to_owned(),
+        kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT),
+        status: EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
+        occurrence_path: "XC".to_owned(),
+        port: "outp".to_owned(),
+        diagnostics: vec![InterfaceDiagnostic {
+            rule: rule.to_owned(),
+            message: "XC.outn requires connection: unfed".to_owned(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let declared = |entry: InterfaceCheckEntry| InterfaceCheckEntry {
+        required_declaration: "XC.outn requires connection".to_owned(),
+        counterexample: MessageField::some(Counterexample {
+            description: "XC.outn requires connection: unfed".to_owned(),
+            unfed_branches: vec!["XC.outn".to_owned()],
+            ..Default::default()
+        }),
+        ..entry
+    };
+    let cases = [
+        // An exported net's choice that no public choice covers.
+        (
+            "coverage",
+            declared(violated(
+                "external_wiring:coverage:outp:0",
+                "connect_coverage",
+            )),
+        ),
+        // An internal net's choice that the main component does not reach.
+        (
+            "internal choice",
+            declared(violated(
+                "external_wiring:internal_choice:outp:0",
+                "internal_net_connectivity",
+            )),
+        ),
+        // The same without the choice's declaration or its unfed branches,
+        // which leaves the net alone to tell the port.
+        (
+            "coverage by its net alone",
+            violated("external_wiring:coverage:outp:0", "connect_coverage"),
+        ),
+    ];
+    for (case, entry) in cases {
+        let scene = build_swapped_pair_scene(entry);
+        let cb = &scene.child_boundaries[0];
+        assert_eq!(cb.instance, "XC", "{case}");
+        let port = |name: &str| {
+            cb.ports
+                .iter()
+                .find(|p| p.child_port == name)
+                .unwrap_or_else(|| panic!("{case}: XC.{name}"))
+        };
+
+        let outn = port("outn");
+        assert_eq!(outn.parent_net, "outp", "{case}");
+        assert_eq!(outn.obligation_status, "violated", "{case}");
+        assert_eq!(outn.sites[0].status, "violated", "{case}");
+        assert_eq!(outn.policy_rows.len(), 1, "{case}");
+        assert_eq!(outn.policy_rows[0].status, "violated", "{case}");
+
+        let outp = port("outp");
+        assert_eq!(outp.parent_net, "outn", "{case}");
+        assert_eq!(outp.obligation_status, "satisfied_locally", "{case}");
+        assert_eq!(outp.sites[0].status, "satisfied_locally", "{case}");
+        assert_eq!(outp.policy_rows.len(), 1, "{case}");
+        assert_eq!(outp.policy_rows[0].status, "satisfied_locally", "{case}");
+        assert_eq!(outp.policy_rows[0].counterexample, None, "{case}");
+    }
+}
+
+#[test]
+fn entry_at_a_child_port_is_that_port_s_whatever_net_carries_its_name() {
+    // A rejected landing names the child's own port in `port`: one on
+    // XC.outp is XC.outp's, though the parent's net `outp` is XC.outn's.
+    let scene = build_swapped_pair_scene(InterfaceCheckEntry {
+        key: "external_wiring:via_landing:outn:m2:w_out".to_owned(),
+        kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE),
+        status: EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
+        occurrence_path: "XC".to_owned(),
+        port: "outp".to_owned(),
+        diagnostics: vec![InterfaceDiagnostic {
+            rule: "via_landing".to_owned(),
+            message: "a via lands partly on XC.outp".to_owned(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    let cb = &scene.child_boundaries[0];
+    let status = |name: &str| {
+        cb.ports
+            .iter()
+            .find(|p| p.child_port == name)
+            .unwrap_or_else(|| panic!("XC.{name}"))
+            .obligation_status
+            .as_str()
+    };
+    assert_eq!(status("outp"), "violated");
+    assert_eq!(status("outn"), "satisfied_locally");
 }
