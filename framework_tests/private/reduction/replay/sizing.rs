@@ -31,6 +31,15 @@ fn main() {
     let old = apply(&mut stage, Method::Full);
     let new = apply(&mut stage, Method::Automatic);
     *block.dut.get_or_insert_default() = stage.fixtures.pop().unwrap();
+    // A spec can read layout().coupling alongside its simulations.
+    // Recompute the table from the same cards the trial will simulate.
+    if !args.iter().any(|a| a == "--no-coupling") {
+        block.coupling = dut_records::coupling::wiring_coupling(
+            &block.dut.testbench,
+            block.schematic.as_option(),
+        )
+        .unwrap();
+    }
     let note = format!(
         "RC sizing experiment {} nodes/{} cards to {} nodes/{} cards. Keep the original extraction for sign-off.",
         old.nodes, old.cards, new.nodes, new.cards

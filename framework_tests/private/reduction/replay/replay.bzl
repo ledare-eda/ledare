@@ -9,7 +9,18 @@ load("//ledare/spec:report.bzl", "spec_report")
 load("//ledare/spec:simulation.bzl", "SimulationsInfo", "spec_pool")
 load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 
-visibility(["//framework_tests/private/reduction/...", "//scratch/..."])
+visibility(["//scratch/..."])
+
+COMPARE_DEPS = [
+    "//ledare/circuit:cards",
+    "//ledare/circuit:circuit_py_pb2",
+    "//ledare/sim:simulations_py_pb2",
+    "//ledare/sim:index_py_pb2",
+    "//ledare/spec:measurement_py_pb2",
+    "//ledare/spec:spec_report_py_pb2",
+    "//third_party/python:protobuf",
+    "@rules_python//python/runfiles",
+]
 
 def _stage_impl(ctx):
     info = ctx.attr.pool[SimulationsInfo]
@@ -26,7 +37,7 @@ _stage = rule(
     },
 )
 
-def sizing_test(name, block, pdk, parameters, tests):
+def sizing_test(name, block, pdk, parameters, tests, verification = None):
     """Compare every reading, with independent planning, solving and checks.
 
     Args:
@@ -35,6 +46,7 @@ def sizing_test(name, block, pdk, parameters, tests):
       pdk: Process on which to draw the candidate.
       parameters: A single sweep variant's parameter overrides.
       tests: Spec methods to compare, including their test_ prefixes.
+      verification: Optional sweep verification override.
     """
     if not tests:
         fail("Select the spec tests to compare")
@@ -45,6 +57,7 @@ def sizing_test(name, block, pdk, parameters, tests):
         pdk = pdk,
         tests = tests,
         variants = {"size": json.encode(parameters)},
+        verification = verification,
     )
     variant = ":" + sweep + "_size"
     prefix = variant + "_" + pdk
@@ -63,6 +76,7 @@ def sizing_test(name, block, pdk, parameters, tests):
         tests = tests,
     )
     targets = []
+    inputs = []
     for side, pool in [
         ("reference", prefix + "_postlayout_simulations"),
         ("candidate", ":" + reduced),
@@ -87,25 +101,60 @@ def sizing_test(name, block, pdk, parameters, tests):
                 tags = ["manual"],
             )
             targets.append(":" + target)
+            inputs.append(":" + target)
 
-    # Reading a pair of finished reports is small. The simulations run as
-    # their own cached actions with the solver's normal per-session limits.
-    py_test(
-        name = name,
-        size = "small",
-        srcs = ["//framework_tests/private/reduction/replay:compare.py"],
-        args = ["$(rlocationpath %s)" % target for target in targets] + tests,
-        data = targets,
-        main = "//framework_tests/private/reduction/replay:compare.py",
-        python_version = PYTHON_VERSION,
-        tags = ["manual"],
-        deps = [
-            "//ledare/circuit:circuit_py_pb2",
-            "//ledare/sim:simulations_py_pb2",
-            "//ledare/sim:index_py_pb2",
-            "//ledare/spec:measurement_py_pb2",
-            "//ledare/spec:spec_report_py_pb2",
-            "//third_party/python:protobuf",
-            "@rules_python//python/runfiles",
+    # Both tests read files only. Simulations run as separate cached
+    # actions. The preflight depends only on the two one-stage plans and
+    # indices and can catch a refused input before running the solvers.
+    for title, files, options, tail in [
+        (name + "_preflight", inputs, ["--preflight"], []),
+        (name, targets, [], tests),
+    ]:
+        py_test(
+            name = title,
+            size = "small",
+            srcs = ["//framework_tests/private/reduction/replay:compare.py"],
+            args = options + ["$(rlocationpath %s)" % target for target in files] + tail,
+            data = files,
+            main = "//framework_tests/private/reduction/replay:compare.py",
+            python_version = PYTHON_VERSION,
+            tags = ["manual", "no-typecheck"],
+            deps = COMPARE_DEPS,
+        )
+
+def sizing_examples(name):
+    """Hybrid on a mirror bank and Matched on a switch with two failing readings.
+
+    Args:
+      name: Common suffix for the mirror and switch test names.
+    """
+    sizing_test(
+        name = "mirror_" + name,
+        block = "//blocks/mirror_bank",
+        parameters = {"unit": {
+            "l": {"nm": 9200},
+            "w": {"nm": 3000},
+        }},
+        pdk = "sky130A",
+        tests = [
+            "test_coupling",
+            "test_drift",
+            "test_gradient",
+            "test_matching",
+            "test_output_range",
+            "test_output_step",
+            "test_ratios",
+        ],
+    )
+
+    sizing_test(
+        name = "switch_" + name,
+        block = "//blocks/power_switch",
+        parameters = {"header": {"w": {"nm": 212500}}},
+        pdk = "gf180mcuD",
+        tests = [
+            "test_drop",
+            "test_gate_energy",
+            "test_off_current",
         ],
     )
