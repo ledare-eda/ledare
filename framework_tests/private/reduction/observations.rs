@@ -165,7 +165,7 @@ struct Break {
 struct Wire {
     probes: BTreeMap<String, String>,
     breaks: BTreeMap<String, Break>,
-    resistors: Vec<Card>,
+    passives: Vec<Card>,
     terminals: BTreeMap<(String, usize), String>,
 }
 
@@ -233,7 +233,12 @@ pub fn locate(plan: &StageSimulations, dut: Option<&Fixture>) -> Observations {
         for card in &cards.cards {
             match card.element.as_ref().unwrap() {
                 Element::Resistor(r) if nodes.contains(&r.nets[0]) => {
-                    wire.resistors.push(card.clone())
+                    wire.passives.push(card.clone())
+                }
+                Element::Capacitor(c)
+                    if nodes.contains(&c.nets[0]) && nodes.contains(&c.nets[1]) =>
+                {
+                    wire.passives.push(card.clone())
                 }
                 Element::Device(d) => {
                     for (pin, n) in d.nets.iter().enumerate() {
@@ -333,6 +338,127 @@ mod tests {
         let mut all = held.nodes;
         all.extend(["d", "out"].map(String::from));
         assert_eq!(locate(&plan, None).nodes, all);
+    }
+
+    fn two_fingers(extra: &str) -> Fixture {
+        use circuit_rust_proto::ledare::{Device, Mosfet, Port, device, port};
+        use compile_rust_proto::ledare::sim::{Annotated, Place};
+        let mut f = Fixture::default();
+        let package = f.testbench.get_or_insert_default();
+        package.top = "extracted".into();
+        let ports: Vec<_> = ["d", "g", "vss"]
+            .into_iter()
+            .map(|name| Port {
+                name: name.into(),
+                role: if name == "vss" {
+                    port::Role::GROUND
+                } else {
+                    port::Role::SIGNAL
+                }
+                .into(),
+                ..Default::default()
+            })
+            .collect();
+        let deck = cards(&format!(
+            "X1 d g.t1 vss vss nfet W=1 L=1\nX2 d g.t2 vss vss nfet W=1 L=1\n\
+             R1 g.t1 g.n1 3\nR2 g.n1 g.t2 5\nR3 g.n1 g 2\n{extra}\n"
+        ));
+        package.modules.push(Module {
+            name: package.top.clone(),
+            ports: ports.clone(),
+            body: Some(module::Body::Cards(Box::new(deck))),
+            ..Default::default()
+        });
+        let mut ann = Annotated {
+            module: package.top.clone(),
+            ..Default::default()
+        };
+        let schematic = ann.schematic.get_or_insert_default();
+        schematic.top = "block".into();
+        let m = Mosfet {
+            d: "d".into(),
+            g: "g".into(),
+            s: "vss".into(),
+            b: "vss".into(),
+            cell: "nfet".into(),
+            ..Default::default()
+        };
+        schematic.modules.push(Module {
+            name: schematic.top.clone(),
+            ports,
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: ["d", "g", "vss"].map(String::from).to_vec(),
+                devices: vec![Device {
+                    name: "M1".into(),
+                    kind: Some(device::Kind::Mosfet(Box::new(m))),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+        ann.places.get_or_insert_default().places = ["X1", "X2"]
+            .into_iter()
+            .map(|instance| Place {
+                instance: instance.into(),
+                device: "M1".into(),
+                ..Default::default()
+            })
+            .collect();
+        f.annotated.push(ann);
+        f
+    }
+
+    #[test]
+    fn loop_break_tracks_both_gate_arms_and_their_capacitance() {
+        let mut plan = bench();
+        let sim = plan.simulations[0].simulation.get_or_insert_default();
+        sim.probes.clear();
+        let path = "DUT/M1.g";
+        sim.broken.push(path.into());
+        let original = two_fingers("C1 g.t1 g.t2 1f");
+        let held = locate(&plan, Some(&original));
+        let split = &held.fixtures[&0].breaks[path];
+        assert_eq!(split.net, "g");
+        assert_eq!(split.node, "g.n1");
+        assert_eq!(split.separated, ["g.t1", "g.t2"]);
+        assert_eq!(
+            split.moved,
+            BTreeSet::from([("R1".into(), 1), ("R2".into(), 0)])
+        );
+        // Changing the value changes neither the DC graph nor the cut.
+        let changed = locate(&plan, Some(&two_fingers("C1 g.t1 g.t2 2f")));
+        assert_eq!(changed.fixtures[&0].breaks[path], *split);
+        assert_ne!(changed, held);
+        // An AC bypass around g.n1 moves the break back to the port.
+        let bypass = locate(&plan, Some(&two_fingers("C1 g.t1 g 1f")));
+        assert_eq!(bypass.fixtures[&0].breaks[path].node, "g");
+        plan.fixtures[0] = bind(&plan.fixtures[0], &original);
+        assert_eq!(locate(&plan, None), held);
+    }
+
+    #[test]
+    #[should_panic(expected = "unsupported observation")]
+    fn refuse_extra_meter() {
+        let mut plan = bench();
+        plan.simulations[0]
+            .simulation
+            .get_or_insert_default()
+            .meters
+            .push("DUT/M1.g".into());
+        locate(&plan, Some(&extraction(2, "g", 4)));
+    }
+
+    #[test]
+    #[should_panic]
+    fn refuse_non_dut_break() {
+        let mut plan = bench();
+        plan.simulations[0]
+            .simulation
+            .get_or_insert_default()
+            .broken
+            .push("OTHER/M1.g".into());
+        locate(&plan, Some(&extraction(2, "g", 4)));
     }
 
     #[test]

@@ -3,17 +3,24 @@
 
 """The paired spec checks must reject changes hidden by a final verdict."""
 
+import subprocess
+import tempfile
 import unittest
 from copy import deepcopy
+from pathlib import Path
+from unittest.mock import patch
 
 from framework_tests.private.reduction.replay.compare import (
     _charge,
     _comparable,
     _components,
     _members,
+    inputs,
+    preflight,
 )
 from ledare.circuit.circuit_pb2 import Module
 from ledare.sim.index_pb2 import Compiled
+from ledare.sim.simulations_pb2 import StageSimulations
 from ledare.spec.measurement_pb2 import Measurement
 
 
@@ -39,6 +46,50 @@ class Comparison(unittest.TestCase):
         cards.add(name="R2").resistor.nets.extend(["left", "a"])
         with self.assertRaises(AssertionError):
             _components(dut)
+
+    def test_internal_observations(self) -> None:
+        plan = StageSimulations()
+        sim = plan.simulations.add().simulation
+        index = Compiled()
+        index.members.add(key="a", session="s", seeds=[0])
+        index.simulations.add()
+        with tempfile.TemporaryDirectory() as directory:
+            stage = Path(directory) / "stage"
+            compiled = Path(directory) / "compiled"
+            compiled.write_bytes(index.SerializeToString())
+            sim.probes.append("DUT/X1/mid")
+            stage.write_bytes(plan.SerializeToString())
+            with self.assertRaises(AssertionError):
+                inputs(stage, compiled)
+            inputs(stage, compiled, verified=True)
+            del sim.probes[:]
+            sim.broken.append("DUT/M1.g")
+            stage.write_bytes(plan.SerializeToString())
+            with self.assertRaises(AssertionError):
+                inputs(stage, compiled)
+            inputs(stage, compiled, verified=True)
+            for field in ("readings", "saves", "meters", "kept"):
+                with self.subTest(field=field):
+                    if field == "kept":
+                        sim.kept.add()
+                    else:
+                        getattr(sim, field).append("extra")
+                    stage.write_bytes(plan.SerializeToString())
+                    with self.assertRaises(AssertionError):
+                        inputs(stage, compiled, verified=True)
+                    sim.ClearField(field)
+
+            # A failing verifier stops preflight before it trusts either plan.
+            verifier = Path(directory) / "check"
+            other = Path(directory) / "other"
+            with patch(
+                "subprocess.run", side_effect=subprocess.CalledProcessError(1, "check")
+            ) as run:
+                with self.assertRaises(subprocess.CalledProcessError):
+                    preflight([stage, compiled, other, compiled], verifier)
+                run.assert_called_once_with(
+                    [verifier, "--verify-observations", stage, other], check=True
+                )
 
     def test_session_slots(self) -> None:
         index = Compiled()

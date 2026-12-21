@@ -962,8 +962,9 @@ extraction. By default it requires observations at the testbench boundary. For
 probes and loop breaks, see
 [Holding the measurement wire](#holding-the-measurement-wire). It assumes every
 wire holding coupling has a port or device terminal and only the generated
-testbench top changes name. A probe or break inside the DUT can fail during
-compilation. Building an intermediate trial report alone skips the checks.
+testbench top changes name. Without `observations = True`, a probe or break
+inside the DUT can fail during compilation. Building an intermediate trial
+report alone skips the checks.
 
 ### More calls on the same layouts
 
@@ -1939,11 +1940,14 @@ In the private
 the extracted DUT with the compiler's own probe and terminal walks. It holds
 every node connected by wiring resistors to any requested tap or break. It can
 still move the far ends of coupling capacitors on other wires. The placement
-check compares resistor cards, device contacts and, for each break, the split
-node, separated subtree and the card names and terminal positions moved by the
-cut. The test repeats this check on the two actual post-layout plans. The
-schematic stage costs one additional planning pass. The action graph for the
-example below had one layout, one extraction and no solver action for preflight.
+check compares resistor cards, capacitors with both ends on held nodes, device
+contacts and, for each break, the split node, separated subtree and the card
+names and terminal positions moved by the cut. A test deferred until layout
+contributes no paths to the schematic plan. Preflight repeats the check on both
+actual post-layout plans and rejects a changed measurement wire even in that
+case. The schematic stage costs one additional planning pass. The action graph
+for the example below had one layout, one extraction and no solver action for
+preflight.
 
 As a check of name resolution alone, run the verifier with the same original
 plan on both sides. It resolved the voltage probes in 2,332 calls across ten

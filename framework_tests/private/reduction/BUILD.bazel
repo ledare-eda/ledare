@@ -56,7 +56,7 @@ rust_library(
     ],
 )
 
-# Synthetic voltage probes on a few RC nodes. No simulator or block.
+# Synthetic probes and a split gate. No simulator or block.
 rust_test(
     name = "observations_test",
     size = "small",
