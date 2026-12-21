@@ -10,9 +10,8 @@ use std::collections::BTreeMap;
 
 use circuit_rust_proto::ledare::{Cards, cards::card::Element};
 
-use super::{Factor, Fit, Group, Resistor, average, bands, normalize, smaller};
+use super::{Factor, Fit, Group, MAX_TAPS, Resistor, average, bands, normalize, smaller};
 
-use super::MAX_TAPS;
 const MIN: f64 = magic_netlist::LEAST_OHMS;
 
 pub(in crate::wiring) type Geometry<'a> = BTreeMap<&'a str, Vec<f64>>;
@@ -393,11 +392,129 @@ impl Response {
     }
 }
 
+// The body does not always branch off before the first channel tap.
+// A uniform channel current develops the cross impedance at some
+// point *along* the channel ladder. Insert the junction there. Below
+// the junction a unit body current takes the same route as the channel
+// current but carries a full ampere through every segment. Thus the
+// start of the body ladder is the resistance of that route, which can
+// exceed the cross impedance. Refuse an arm we cannot make passively.
+impl Response {
+    fn tapped(&self, groups: &[Group], k: usize, original: usize) -> Option<Fit> {
+        let [channel, body] = groups else { return None };
+        let count = |g: &Group| g.iter().map(|p| p.1).sum::<usize>() as f64;
+        let n = self.channel.len();
+        let taps = bands(channel, &self.channel, k);
+        let mut prefix = 0.;
+        let mut head = 0.;
+        let mut left = 1.;
+        for g in &taps {
+            let v = average(g, &self.channel);
+            prefix += (v.min(self.shared) - head) / left;
+            head = v;
+            if v >= self.shared {
+                break;
+            }
+            left -= count(g) / count(channel);
+        }
+        if head < self.shared {
+            return None;
+        }
+        // Keep all channel taps. The placed body contacts on a long
+        // return may need fewer bands to leave room for the junction.
+        let (body_taps, junction) = (1..=MAX_TAPS).rev().find_map(|size| {
+            let parts = bands(body, &self.body, size);
+            let kept = taps.len() + parts.len() + 1;
+            if !smaller(kept, n) || kept > original {
+                return None;
+            }
+            if average(&parts[0], &self.body) - prefix < MIN {
+                return None;
+            }
+            let junction = (1..n).find(|j| !taps.iter().chain(&parts).any(|p| p[0].0 == *j))?;
+            Some((parts, junction))
+        })?;
+        let mut segments = vec![];
+        let mut terminals = vec![];
+        let mut resistors = vec![];
+        let mut v = [0.; 3];
+        let mut prev = 0;
+        let mut left = 1.;
+        let mut pattern = 0.;
+        let mut join = None;
+        for g in taps {
+            let u = average(&g, &self.channel);
+            let name = g[0].0;
+            let split = (v[0] < self.shared && self.shared < u).then_some((junction, self.shared));
+            for (endpoint, y) in split.into_iter().chain([(name, u)]) {
+                let r = (y - v[0]) / left;
+                if !r.is_finite() || r < MIN {
+                    return None;
+                }
+                let new = [
+                    y,
+                    v[1] + r * pattern,
+                    v[2] + if y <= self.shared { r } else { 0. },
+                ];
+                segments.push(Segment {
+                    ends: (prev, endpoint),
+                    start: v,
+                    end: new,
+                });
+                resistors.push((prev, endpoint, r));
+                v = new;
+                prev = endpoint;
+                if y == self.shared {
+                    join = Some((prev, v));
+                }
+            }
+            let fraction = count(&g) / count(channel);
+            left -= fraction;
+            pattern -= fraction * average(&g, &self.geometry);
+            for (i, _) in g {
+                terminals.push((i, name));
+            }
+        }
+        let (mut prev, mut v) = join?;
+        let mut left = 1.;
+        for g in body_taps {
+            let y = average(&g, &self.body);
+            let r = (y - v[2]) / left;
+            let name = g[0].0;
+            if !r.is_finite() || r < MIN {
+                return None;
+            }
+            let new = [v[0], v[1], y];
+            segments.push(Segment {
+                ends: (prev, name),
+                start: v,
+                end: new,
+            });
+            resistors.push((prev, name, r));
+            prev = name;
+            v = new;
+            left -= count(&g) / count(body);
+            for (i, _) in g {
+                terminals.push((i, name));
+            }
+        }
+        let weights = (0..n)
+            .map(|i| self.weights(i, &segments))
+            .collect::<Option<_>>()?;
+        Some(Fit {
+            terminals,
+            resistors,
+            weights,
+        })
+    }
+}
+
 pub(super) fn fit(
     nodes: &[&str],
     edges: &[Resistor],
     groups: &[Group],
     geometry: &Geometry<'_>,
+    paired: bool,
 ) -> Option<Fit> {
     let response = Response::new(nodes, edges, groups, geometry)?;
     let body = match groups.get(1) {
@@ -407,6 +524,15 @@ pub(super) fn fit(
     (3..=MAX_TAPS.min(groups[0].len()))
         .rev()
         .find_map(|k| response.network(groups, edges.len(), k, &body))
+        .or_else(|| {
+            if paired && groups.len() == 2 {
+                (3..=MAX_TAPS.min(groups[0].len()))
+                    .rev()
+                    .find_map(|k| response.tapped(groups, k, edges.len()))
+            } else {
+                None
+            }
+        })
 }
 
 #[cfg(test)]
@@ -445,7 +571,7 @@ mod tests {
         ];
         let groups = [(3..=10).map(|i| (i, 2)).collect(), vec![(11, 8), (12, 8)]];
         let mut d: Geometry<'_> = (3..=10).map(|i| (names[i], vec![i as f64; 2])).collect();
-        let recovered = fit(&names, &edges, &groups, &d).unwrap();
+        let recovered = fit(&names, &edges, &groups, &d, false).unwrap();
         let mut expected = BTreeMap::new();
         for &(i, j, r) in &edges[..12] {
             expected.insert((i, j), r);
@@ -462,12 +588,68 @@ mod tests {
             assert_eq!(weights[0], (if i < 13 { i } else { 1 }, 1.));
         }
         d.remove("f2");
-        assert!(fit(&names, &edges, &groups, &d).is_none());
+        assert!(fit(&names, &edges, &groups, &d, false).is_none());
         d.insert("f2", vec![5.]);
-        assert!(fit(&names, &edges, &groups, &d).is_none());
+        assert!(fit(&names, &edges, &groups, &d, false).is_none());
         for v in d.values_mut() {
             *v = vec![7.; 2];
         }
-        assert!(fit(&names, &edges, &groups, &d).is_none());
+        assert!(fit(&names, &edges, &groups, &d, false).is_none());
+    }
+    #[test]
+    fn tap_the_body_partway_along_the_channel() {
+        // Two branches of unequal impedance feed a single channel.
+        // The long body return attaches to the farther branch.
+        let mut edges = vec![(0, 1, 1.), (1, 2, 0.25)];
+        let mut groups = vec![vec![], vec![]];
+        for i in 0..28 {
+            let k = 3 + i;
+            edges.push((1 + i % 2, k, (i % 7 + 1) as f64));
+            groups[0].push((k, 1));
+            let m = k + 28;
+            edges.push((if i == 0 { 2 } else { m - 1 }, m, 6.));
+            groups[1].push((m, 1));
+        }
+        let names: Vec<_> = (0..59).map(|i| format!("k{i}")).collect();
+        let nodes: Vec<_> = names.iter().map(String::as_str).collect();
+        let geometry: Geometry<'_> = groups[0]
+            .iter()
+            .map(|&(i, _)| (nodes[i], vec![1. + (i % 5) as f64]))
+            .collect();
+        // Both the mesh and the common stem before the first channel
+        // tap fail. The new junction still admits a passive fit.
+        assert!(super::super::balanced::fit(59, &edges, &groups, 1).is_none());
+        assert!(fit(&nodes, &edges, &groups, &geometry, false).is_none());
+        let fit = fit(&nodes, &edges, &groups, &geometry, true).unwrap();
+        let taps: BTreeMap<_, _> = fit.terminals.iter().copied().collect();
+        assert_eq!(taps.len(), 56);
+        let mut mapping = BTreeMap::from([(0, 0)]);
+        let mut reduced = Vec::new();
+        for (i, j, r) in fit.resistors {
+            assert!(r >= MIN);
+            let k = mapping.len();
+            assert!(mapping.insert(j, k).is_none());
+            reduced.push((mapping[&i], k, r));
+        }
+        // Independently solve the emitted cards. Both driving-point
+        // impedances and the cross term must agree with the original.
+        let small = Factor::new(mapping.len(), &reduced).unwrap();
+        let full = Factor::new(nodes.len(), &edges).unwrap();
+        for g in &groups {
+            let mut weights = BTreeMap::new();
+            for &(i, w) in g {
+                *weights.entry(mapping[&taps[&i]]).or_default() += w;
+            }
+            assert!(weights.len() >= 4);
+            let v = small.solve(&weights.into_iter().collect()).unwrap();
+            let u = full.solve(g).unwrap();
+            let mut w = vec![0.; nodes.len()];
+            for (&i, j) in &taps {
+                w[i] = v[mapping[j]];
+            }
+            for group in &groups {
+                assert!((average(group, &w) - average(group, &u)).abs() < 1e-10);
+            }
+        }
     }
 }
