@@ -5,7 +5,7 @@
 // symmetry mates, statement bands) and collision-free tag placement.
 
 import { MONO, SVG_NS, lerp } from "./constants.mjs";
-import { worldToDevice } from "./camera.mjs";
+import { showsMaskScene, worldToDevice } from "./camera.mjs";
 import { maskBoxForDevice } from "./decode.mjs";
 import { FOCUS_GOLD, FOCUS_WHITE, focusColor, focusTone } from "./labels.mjs";
 
@@ -343,7 +343,7 @@ export function drawOverlays(view, focus) {
     const st = view.data.statements[focus.index];
     const rawOverlays = st?.overlays || [];
     if (
-      view.mode === "mask" &&
+      showsMaskScene(view) &&
       st &&
       (st.devices || []).length > 0 &&
       (!st.entities || st.entities.length === 0) &&
@@ -364,7 +364,7 @@ export function drawOverlays(view, focus) {
     overlays = view.data.entities[focus.index]?.overlays || [];
   } else if (focus.kind === "device") {
     const dev = view.data.devices[focus.index];
-    if (view.mode === "mask") {
+    if (showsMaskScene(view)) {
       const box = maskBoxForDevice(view, focus.index, true);
       if (dev && box) {
         overlays = [
@@ -428,7 +428,7 @@ export function drawOverlays(view, focus) {
     for (const di of focus.devices) {
       const dev = view.data.devices[di];
       if (!dev) continue;
-      if (view.mode === "mask") {
+      if (showsMaskScene(view)) {
         const box = maskBoxForDevice(view, di, true);
         if (box) {
           overlays.push({

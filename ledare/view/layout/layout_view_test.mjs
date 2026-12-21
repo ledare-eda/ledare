@@ -1547,7 +1547,7 @@ test("overlay tags never overlap on opposing vertical arrows or dense open-order
   assert.deepEqual(keyItems, ["left_of", "below"]);
 });
 
-test("Mask -> Logical jumps without animation, compact statement buttons use pill-only class, and 1-finger touches leave vertical scroll native", async () => {
+test("Mask -> Logical morphs as Proportional -> Logical does, compact statement buttons use pill-only class, and 1-finger touches leave vertical scroll native", async () => {
   const { window, root } = await mountFixture(700, 560);
   const api = root._layoutView;
 
@@ -1557,22 +1557,28 @@ test("Mask -> Logical jumps without animation, compact statement buttons use pil
   const stmtBtns = root.querySelectorAll(".panel .row-btn.stmt-btn");
   assert.equal(stmtBtns.length, 1, "statement chip carries .stmt-btn class");
 
-  // Install a rAF spy: Mask -> Logical must NOT animate (0 frames scheduled),
-  // while Logical -> Proportional DOES animate.
+  // Install a rAF spy: Mask -> Logical schedules frames, as Proportional ->
+  // Logical and Logical -> Proportional do.
+  api.setMode("mask", true);
   let rafCount = 0;
   window.requestAnimationFrame = () => {
     rafCount += 1;
     return rafCount;
   };
-  api.setMode("mask", false);
-  assert.equal(api.view.mode, "mask");
-  rafCount = 0;
   api.setMode("logical", false);
   assert.equal(api.view.mode, "logical");
-  assert.equal(api.view.modeT, 0, "Mask -> Logical sets modeT=0 immediately");
-  assert.equal(rafCount, 0, "Mask -> Logical must not animate");
+  assert.equal(api.view.animating, true, "Mask -> Logical is a morph");
+  assert.equal(api.view.modeT, 1, "which starts at Mask's end");
+  assert.ok(rafCount > 0, "Mask -> Logical animates");
 
-  // Logical -> Proportional schedules animation when rAF is present.
+  api.setMode("prop", true);
+  rafCount = 0;
+  api.setMode("logical", false);
+  assert.equal(api.view.animating, true);
+  assert.ok(rafCount > 0, "Proportional -> Logical animates");
+
+  api.setMode("logical", true);
+  rafCount = 0;
   api.setMode("prop", false);
   assert.ok(rafCount > 0, "Logical -> Proportional animates cleanly");
 
@@ -2136,18 +2142,34 @@ test("Mask Fit matches Proportional Fit 1:1 and switching Logical <-> Proportion
     `round-trip Logical -> Prop -> Logical preserves camera (before=${JSON.stringify(logBefore)}, after=${api.view.scale},${api.view.x},${api.view.y})`,
   );
 
-  // 4. Direct Logical -> Mask and Mask -> Logical preserve zoom & position
-  //    with zero animation frames.
+  // 4. Direct Logical -> Mask and Mask -> Logical run the same morph and
+  //    preserve zoom & position.
   assert.equal(rafQueue.length, 0);
   api.setMode("mask", false);
-  assert.equal(rafQueue.length, 0, "Logical -> Mask jumps without animation");
+  assert.equal(rafQueue.length, 1, "Logical -> Mask schedules animation");
+  rafQueue.shift()(2000);
+  rafQueue.shift()(2225);
+  assert.equal(api.view.fitted, false, "mid-morph stays zoomed");
+  assert.ok(
+    Math.abs(api.view.scale / api.view.fitScale - logRatio) < 1e-6,
+    "mid-morph to Mask keeps exact zoom ratio",
+  );
+  rafQueue.shift()(2500);
+  assert.equal(rafQueue.length, 0);
+  assert.equal(api.view.mode, "mask");
+  assert.equal(api.view.modeT, 1);
   assert.equal(api.view.fitted, false);
   assert.ok(
     Math.abs(api.view.scale / api.view.fitScale - logRatio) < 1e-6,
     "Logical -> Mask preserves zoom ratio",
   );
   api.setMode("logical", false);
-  assert.equal(rafQueue.length, 0, "Mask -> Logical jumps without animation");
+  assert.equal(rafQueue.length, 1, "Mask -> Logical schedules animation");
+  rafQueue.shift()(3000);
+  rafQueue.shift()(3500);
+  assert.equal(rafQueue.length, 0);
+  assert.equal(api.view.mode, "logical");
+  assert.equal(api.view.modeT, 0);
   assert.equal(api.view.fitted, false);
   assert.ok(
     Math.abs(api.view.scale - logBefore.scale) < 1e-6 &&
@@ -10528,6 +10550,14 @@ function canvasBytes(view) {
   );
 }
 
+// The kinds of the pictures that a running transition dissolves over the
+// scene, in the order they are drawn: none where no transition runs.
+function overlayKinds(view) {
+  return view.morphOverlay
+    ? Array.from(view.morphOverlay.pictures, (pic) => pic.kind)
+    : [];
+}
+
 // Animation frames run by hand at given times, for stepping through a morph.
 function manualFrames(window) {
   const queue = [];
@@ -10792,6 +10822,496 @@ test("Interface <-> Logical morphs through the routing scene, the Interface pict
   window.close();
 });
 
+// The largest difference between two pictures, in levels of a channel.
+function worstDifference(a, b) {
+  let worst = 0;
+  for (let i = 0; i < a.length; i++) {
+    worst = Math.max(worst, Math.abs(a[i] - b[i]));
+  }
+  return worst;
+}
+
+test("Logical morphs to and from Mask as it does to and from Proportional and Interface: one trajectory, the snapshot scene's picture dissolving out of the first frames and into the last", async () => {
+  const { window, root } = await mountFixture(
+    1000,
+    600,
+    interfaceBlockSceneData(),
+  );
+  const api = root._layoutView;
+  const view = api.view;
+
+  api.setMode("logical", true);
+  const logicalCam = cameraOf(view);
+  const logicalPicture = canvasBytes(view);
+  const rest = {};
+  for (const mode of ["prop", "mask", "interface"]) {
+    api.setMode(mode, true);
+    rest[mode] = { cam: cameraOf(view), picture: canvasBytes(view) };
+  }
+  assert.notDeepEqual(rest.mask.picture, rest.prop.picture);
+  assert.notDeepEqual(rest.mask.picture, rest.interface.picture);
+  assert.deepEqual(rest.mask.cam, rest.prop.cam);
+  assert.deepEqual(rest.interface.cam, rest.prop.cam);
+
+  const frames = manualFrames(window);
+  const sample = () => ({
+    modeT: view.modeT,
+    camera: cameraOf(view),
+    routing: view.hitTargets.some((ht) => ht.kind === "entity"),
+  });
+
+  // Logical -> each mode: the same `modeT` and camera at the same time, the
+  // routing scene drawn on the way, and the mode at rest at the end.
+  const arrive = (to) => {
+    api.setMode("logical", true);
+    api.setMode(to, false);
+    assert.equal(view.mode, to);
+    assert.equal(view.animating, true, `Logical -> ${to} is a morph`);
+    const samples = [];
+    let halfway = null;
+    for (const ms of [0, 60, 150, 225, 300, 390, 449]) {
+      frames.step(ms);
+      samples.push(sample());
+      if (ms === 225) halfway = canvasBytes(view);
+    }
+    for (const s of samples.slice(1)) {
+      assert.ok(s.modeT > 0 && s.modeT < 1, `${to}: between the ends`);
+      assert.equal(s.routing, true, `${to}: the routing scene on the way`);
+    }
+    const lastMorphFrame = canvasBytes(view);
+    frames.finish();
+    assert.equal(view.animating, false);
+    assert.equal(view.morphOverlay, null);
+    assert.equal(view.modeT, 1);
+    assert.deepEqual(cameraOf(view), rest[to].cam);
+    assert.deepEqual(canvasBytes(view), rest[to].picture);
+    const worst = worstDifference(rest[to].picture, lastMorphFrame);
+    assert.ok(
+      worst <= 2,
+      `${to}: the frame before the last differs from the mode at rest by ${worst} levels`,
+    );
+    return { samples, halfway };
+  };
+  const toProp = arrive("prop");
+  const toMask = arrive("mask");
+  const toInterface = arrive("interface");
+  assert.deepEqual(toMask.samples, toProp.samples);
+  assert.deepEqual(toInterface.samples, toProp.samples);
+  // Halfway no picture has begun to arrive: the three draw one scene.
+  assert.deepEqual(toMask.halfway, toProp.halfway);
+  assert.deepEqual(toInterface.halfway, toProp.halfway);
+
+  // Each mode -> Logical: the first frame is the mode's picture still, then
+  // the same trajectory back.
+  const leave = (from) => {
+    api.setMode(from, true);
+    api.setMode("logical", false);
+    assert.equal(view.mode, "logical");
+    assert.equal(view.animating, true, `${from} -> Logical is a morph`);
+    frames.step(0);
+    frames.step(0);
+    assert.deepEqual(
+      canvasBytes(view),
+      rest[from].picture,
+      `${from}: the morph's first frame shows what the mode showed`,
+    );
+    const samples = [];
+    let halfway = null;
+    for (const ms of [60, 150, 225, 300, 390]) {
+      frames.step(ms);
+      samples.push(sample());
+      if (ms === 225) halfway = canvasBytes(view);
+    }
+    frames.finish();
+    assert.equal(view.animating, false);
+    assert.equal(view.morphOverlay, null);
+    assert.equal(view.modeT, 0);
+    assert.deepEqual(cameraOf(view), logicalCam);
+    assert.deepEqual(canvasBytes(view), logicalPicture);
+    return { samples, halfway };
+  };
+  const fromProp = leave("prop");
+  const fromMask = leave("mask");
+  const fromInterface = leave("interface");
+  assert.deepEqual(fromMask.samples, fromProp.samples);
+  assert.deepEqual(fromInterface.samples, fromProp.samples);
+  assert.deepEqual(fromMask.halfway, fromProp.halfway);
+  assert.deepEqual(fromInterface.halfway, fromProp.halfway);
+
+  // Which pictures a morph carries: the snapshot scene it leaves, the
+  // snapshot scene it arrives in, and none between the routing scene's ends.
+  const pictures = () => overlayKinds(view);
+  for (const [from, to, kinds] of [
+    ["logical", "prop", []],
+    ["prop", "logical", []],
+    ["logical", "mask", ["in"]],
+    ["logical", "interface", ["in"]],
+    ["mask", "logical", ["out"]],
+    ["interface", "logical", ["out"]],
+  ]) {
+    api.setMode(from, true);
+    api.setMode(to, false);
+    assert.deepEqual(pictures(), kinds, `${from} -> ${to}`);
+    frames.finish();
+  }
+  window.close();
+});
+
+test("Proportional, Mask and Interface dissolve into one another at one camera, every pair alike, and a switch asked for at once or under reduced motion runs no frame", async () => {
+  const { window, root } = await mountFixture(
+    1000,
+    600,
+    interfaceBlockSceneData(),
+  );
+  const api = root._layoutView;
+  const view = api.view;
+  const modes = ["prop", "mask", "interface"];
+
+  api.setMode("prop", true);
+  api.zoom(3, 420, 180);
+  api.translate(-37, 21);
+  const cam = cameraOf(view);
+  assert.equal(cam.fitted, false);
+  const rest = {};
+  for (const mode of modes) {
+    api.setMode(mode, true);
+    assert.deepEqual(cameraOf(view), cam);
+    rest[mode] = canvasBytes(view);
+  }
+
+  const frames = manualFrames(window);
+  for (const from of modes) {
+    for (const to of modes) {
+      if (from === to) continue;
+      const pair = `${from} -> ${to}`;
+      api.setMode(from, true);
+      assert.equal(frames.queue.length, 0, `${pair}: nothing runs before`);
+      api.setMode(to, false);
+      // The mode is at rest at once, at the camera it had.
+      assert.equal(view.mode, to);
+      assert.equal(view.animating, false, `${pair}: no morph`);
+      assert.equal(view.modeT, 1);
+      assert.deepEqual(cameraOf(view), cam, `${pair}: the camera stays`);
+      assert.equal(frames.queue.length, 1, `${pair}: a dissolve runs`);
+      assert.deepEqual(overlayKinds(view), ["cross"]);
+      assert.deepEqual(
+        canvasBytes(view),
+        rest[from],
+        `${pair}: it starts as the picture it left`,
+      );
+      frames.step(1000);
+      assert.deepEqual(canvasBytes(view), rest[from]);
+      // Halfway through its 160 ms: every pixel between the two pictures.
+      frames.step(1080);
+      const mid = canvasBytes(view);
+      let outside = 0;
+      let moved = 0;
+      for (let i = 0; i < mid.length; i++) {
+        const lo = Math.min(rest[from][i], rest[to][i]);
+        const hi = Math.max(rest[from][i], rest[to][i]);
+        if (mid[i] < lo - 1 || mid[i] > hi + 1) outside += 1;
+        if (hi - lo > 8 && mid[i] > lo + 2 && mid[i] < hi - 2) moved += 1;
+      }
+      assert.equal(outside, 0, `${pair}: a blend of the two pictures`);
+      assert.ok(moved > 0, `${pair}: partway from one to the other`);
+      assert.deepEqual(cameraOf(view), cam);
+      frames.step(1159);
+      assert.equal(frames.queue.length, 1, `${pair}: still running at 159 ms`);
+      frames.step(1160);
+      assert.equal(frames.queue.length, 0, `${pair}: over at 160 ms`);
+      assert.equal(view.morphOverlay, null);
+      assert.deepEqual(
+        canvasBytes(view),
+        rest[to],
+        `${pair}: it ends as the mode at rest`,
+      );
+      assert.deepEqual(cameraOf(view), cam);
+    }
+  }
+
+  // The scene under the dissolve is the arriving mode's: its targets are hit.
+  api.setMode("prop", true);
+  api.setMode("interface", false);
+  assert.ok(view.hitTargets.length > 0);
+  assert.ok(view.hitTargets.every((ht) => ht.kind === "selection"));
+  // A camera that moves during the dissolve leaves the picture taken at the
+  // old one behind: the scene is drawn alone, as it is at rest.
+  frames.step(2000);
+  frames.step(2040);
+  assert.notDeepEqual(canvasBytes(view), rest.interface);
+  api.translate(-9, 4);
+  const panned = canvasBytes(view);
+  assert.ok(view.morphOverlay, "the dissolve still runs");
+  // Asked for at once in the mode it is in, the dissolve ends.
+  api.setMode("interface", true);
+  assert.equal(view.morphOverlay, null);
+  assert.deepEqual(canvasBytes(view), panned);
+  frames.finish();
+  assert.deepEqual(canvasBytes(view), panned);
+
+  // Asked for at once: no frame, no picture, in either kind of switch.
+  for (const [from, to] of [
+    ["prop", "mask"],
+    ["mask", "interface"],
+    ["interface", "logical"],
+    ["logical", "mask"],
+    ["mask", "logical"],
+  ]) {
+    api.setMode(from, true);
+    api.setMode(to, true);
+    assert.equal(frames.queue.length, 0, `${from} -> ${to} at once`);
+    assert.equal(view.animating, false);
+    assert.equal(view.morphOverlay, null);
+    assert.equal(view.modeT, to === "logical" ? 0 : 1);
+  }
+
+  // The reader prefers reduced motion: the same, without the flag.
+  const reduced = { matches: true };
+  window.matchMedia = (query) => ({
+    matches: query.includes("prefers-reduced-motion") && reduced.matches,
+    addEventListener() {},
+    removeEventListener() {},
+  });
+  for (const [from, to] of [
+    ["prop", "mask"],
+    ["mask", "interface"],
+    ["interface", "prop"],
+    ["interface", "logical"],
+    ["logical", "mask"],
+    ["mask", "logical"],
+    ["logical", "prop"],
+  ]) {
+    api.setMode(from, true);
+    api.setMode(to, false);
+    assert.equal(view.mode, to);
+    assert.equal(
+      frames.queue.length,
+      0,
+      `${from} -> ${to} under reduced motion`,
+    );
+    assert.equal(view.animating, false);
+    assert.equal(view.morphOverlay, null);
+    assert.equal(view.modeT, to === "logical" ? 0 : 1);
+  }
+  // And with motion again, both kinds run.
+  reduced.matches = false;
+  api.setMode("prop", true);
+  api.setMode("mask", false);
+  assert.ok(view.morphOverlay, "a dissolve");
+  frames.finish();
+  api.setMode("logical", false);
+  assert.equal(view.animating, true, "a morph");
+  frames.finish();
+  window.close();
+});
+
+test("A switch of mode that interrupts another starts from what the canvas shows", async () => {
+  const { window, root } = await mountFixture(
+    1000,
+    600,
+    interfaceBlockSceneData(),
+  );
+  const api = root._layoutView;
+  const view = api.view;
+  api.setMode("logical", true);
+  const logicalPicture = canvasBytes(view);
+  api.setMode("interface", true);
+  const interfacePicture = canvasBytes(view);
+  api.setMode("mask", true);
+  const maskPicture = canvasBytes(view);
+  const frames = manualFrames(window);
+  const pictures = () => overlayKinds(view);
+  // Runs the frames that are queued, the interrupted switch's among them,
+  // which draws nothing more.
+  const firstFrame = (ms) => {
+    while (frames.queue.length > 1) frames.step(ms);
+    frames.step(ms);
+  };
+
+  // A dissolve interrupted halfway: Proportional -> Mask, then Interface.
+  api.setMode("prop", true);
+  api.setMode("mask", false);
+  frames.step(1000);
+  frames.step(1080);
+  const midDissolve = canvasBytes(view);
+  assert.notDeepEqual(midDissolve, maskPicture);
+  api.setMode("interface", false);
+  assert.equal(view.mode, "interface");
+  assert.deepEqual(pictures(), ["cross"]);
+  assert.deepEqual(
+    canvasBytes(view),
+    midDissolve,
+    "the new dissolve starts as the blend that was shown",
+  );
+  firstFrame(2000);
+  assert.deepEqual(canvasBytes(view), midDissolve);
+  frames.finish();
+  assert.equal(view.morphOverlay, null);
+  assert.deepEqual(canvasBytes(view), interfacePicture);
+
+  // A morph interrupted while the arriving picture shows: Logical -> Mask,
+  // then back. What was shown dissolves out of the morph back.
+  api.setMode("logical", true);
+  api.setMode("mask", false);
+  frames.step(0);
+  frames.step(400);
+  assert.ok(view.modeT > 0 && view.modeT < 1);
+  const midArrival = canvasBytes(view);
+  api.setMode("logical", false);
+  assert.equal(view.animating, true);
+  assert.deepEqual(pictures(), ["out"]);
+  firstFrame(5000);
+  assert.deepEqual(
+    canvasBytes(view),
+    midArrival,
+    "the morph back starts as the frame that was shown",
+  );
+  frames.finish();
+  assert.deepEqual(canvasBytes(view), logicalPicture);
+
+  // The same, turned to another snapshot scene: what was shown leaves over
+  // the first frames and the new scene arrives over the last.
+  api.setMode("mask", true);
+  api.setMode("logical", false);
+  frames.step(0);
+  frames.step(40);
+  const midDeparture = canvasBytes(view);
+  api.setMode("interface", false);
+  assert.equal(view.animating, true);
+  assert.deepEqual(pictures(), ["out", "in"]);
+  firstFrame(7000);
+  assert.deepEqual(canvasBytes(view), midDeparture);
+  frames.finish();
+  assert.deepEqual(canvasBytes(view), interfacePicture);
+
+  // Interrupted where the routing scene alone is shown, it goes on from
+  // there with no picture of it.
+  api.setMode("logical", true);
+  api.setMode("mask", false);
+  frames.step(0);
+  frames.step(225);
+  const halfT = view.modeT;
+  api.setMode("prop", false);
+  assert.deepEqual(pictures(), []);
+  assert.equal(view.modeT, halfT);
+  api.setMode("interface", false);
+  assert.deepEqual(pictures(), ["in"]);
+  frames.finish();
+  assert.deepEqual(canvasBytes(view), interfacePicture);
+
+  // At a morph's very end, where the scene stands in the physical frame
+  // already, a switch among the physical modes is a dissolve.
+  api.setMode("logical", true);
+  api.setMode("mask", false);
+  frames.step(0);
+  frames.step(449.9999);
+  assert.equal(view.animating, true);
+  const nearlyMask = canvasBytes(view);
+  api.setMode("interface", false);
+  assert.equal(view.animating, false);
+  assert.deepEqual(pictures(), ["cross"]);
+  assert.deepEqual(canvasBytes(view), nearlyMask);
+  frames.finish();
+  assert.deepEqual(canvasBytes(view), interfacePicture);
+  window.close();
+});
+
+test("An item chosen in a mode that does not show it is shown in the nearest mode along the bar that does", async () => {
+  const { window, root } = await mountFixture(
+    1000,
+    600,
+    interfaceBlockSceneData(),
+  );
+  const api = root._layoutView;
+  const view = api.view;
+  const tab = async (id) => {
+    root.querySelector(`.tabs button[data-tab="${id}"]`).click();
+    await tick(window);
+  };
+  const row = (text) => {
+    const found = Array.from(
+      root.querySelectorAll("ul.panel button.row-btn"),
+    ).find((b) => b.querySelector(".main-lbl").textContent === text);
+    assert.ok(found, `row ${text}`);
+    return found;
+  };
+  const frames = manualFrames(window);
+  // Chooses the row `text` of `tabId` in `from`, and says how the view shows
+  // it: the mode, and whether by a morph, by a dissolve or as it stood.
+  const choose = async (from, tabId, text) => {
+    api.setMode(from, true);
+    api.pin(null);
+    await tab(tabId);
+    const before = cameraOf(view);
+    row(text).click();
+    const how = view.animating
+      ? "morph"
+      : view.morphOverlay
+        ? "dissolve"
+        : "stays";
+    if (how !== "morph") {
+      assert.deepEqual(cameraOf(view), before, "the camera stays");
+    }
+    assert.ok(view.pinned, `${text} is pinned`);
+    frames.finish();
+    await tick(window);
+    return `${view.mode} ${how}`;
+  };
+
+  for (const [from, tabId, text, expected] of [
+    // From Interface, to its neighbour Mask for what Mask shows.
+    ["interface", "devices", "M1", "mask dissolve"],
+    ["interface", "devices", "X1", "mask dissolve"],
+    ["interface", "nets", "x", "mask dissolve"],
+    // A statement and a placed child's own ports and sites are the routing
+    // scene's: past Mask to Proportional, still at the camera it had.
+    ["interface", "statements", "mirror_x", "prop dissolve"],
+    ["interface", "interface", "X1", "prop dissolve"],
+    ["interface", "interface", "y → x", "prop dissolve"],
+    ["interface", "interface", "y", "prop dissolve"],
+    // What Interface draws stays.
+    ["interface", "ports", "vdd", "interface stays"],
+    ["interface", "interface", "mid", "interface stays"],
+    // From Mask, a statement and a placed child's selections to Proportional.
+    ["mask", "statements", "mirror_x", "prop dissolve"],
+    ["mask", "interface", "y → x", "prop dissolve"],
+    ["mask", "devices", "M1", "mask stays"],
+    ["mask", "nets", "x", "mask stays"],
+    ["mask", "ports", "vdd", "mask stays"],
+    // The routing scene's own stay in it.
+    ["prop", "statements", "mirror_x", "prop stays"],
+    ["prop", "devices", "M1", "prop stays"],
+    ["prop", "interface", "y → x", "prop stays"],
+    ["logical", "statements", "mirror_x", "logical stays"],
+    ["logical", "devices", "X1", "logical stays"],
+    ["logical", "interface", "y → x", "logical stays"],
+    // A landmark and a port's sites, given in nanometres alone, have nothing
+    // in Logical: to Proportional, by the morph.
+    ["logical", "interface", "mid", "prop morph"],
+    ["logical", "ports", "vdd", "prop morph"],
+  ]) {
+    assert.equal(
+      await choose(from, tabId, text),
+      expected,
+      `${text} chosen in ${from}`,
+    );
+  }
+
+  // A second click on the row unpins it and leaves the mode alone.
+  api.setMode("interface", true);
+  api.pin(null);
+  await tab("devices");
+  row("M1").click();
+  frames.finish();
+  await tick(window);
+  assert.equal(view.mode, "mask");
+  row("M1").click();
+  assert.equal(view.pinned, null);
+  assert.equal(view.mode, "mask");
+  assert.equal(view.morphOverlay, null);
+  window.close();
+});
+
 test("Interface hover holds steady across 1 px steps over a mating seam and over overlapping sites on two layers", async () => {
   const data = interfaceBlockSceneData();
   data.initialMode = "interface";
@@ -10945,25 +11465,33 @@ test("Interface leaves its scene undimmed for an item it does not draw, shows th
   await tick(window);
   assert.equal(view.mode, "interface");
 
-  // Clicking a device or a statement morphs to Logical, where it is drawn.
+  // Clicking what Interface does not draw goes to the nearest mode along
+  // the bar that shows it: a device or a net to Mask, a statement to
+  // Proportional. Both stand in Interface's frame, so the camera stays and
+  // the picture dissolves.
   const frames = manualFrames(window);
-  for (const [tabId, text, kind] of [
-    ["devices", "M1", "device"],
-    ["statements", "mirror_x", "statement"],
+  api.zoom(2, 400, 200);
+  for (const [tabId, text, kind, shownIn] of [
+    ["devices", "M1", "device", "mask"],
+    ["devices", "X1", "device", "mask"],
+    ["nets", "x", "net", "mask"],
+    ["statements", "mirror_x", "statement", "prop"],
   ]) {
     api.setMode("interface", true);
     api.pin(null);
+    const before = cameraOf(view);
     await tab(tabId);
     row(text).click();
-    assert.equal(view.mode, "logical", `${text} is shown in Logical`);
-    assert.equal(view.animating, true, "by the morph, not by a jump");
+    assert.equal(view.mode, shownIn, `${text} is shown in ${shownIn}`);
+    assert.equal(view.animating, false, "without a morph");
+    assert.deepEqual(cameraOf(view), before, "at the camera it had");
     assert.equal(view.pinned.kind, kind);
+    assert.deepEqual(overlayKinds(view), ["cross"], "by a dissolve");
     frames.finish();
-    assert.equal(view.animating, false);
-    assert.equal(view.modeT, 0);
+    assert.equal(view.morphOverlay, null);
     await tick(window);
     assert.equal(
-      root.querySelector(".mode-logical").classList.contains("active"),
+      root.querySelector(`.mode-${shownIn}`).classList.contains("active"),
       true,
     );
   }
@@ -10979,6 +11507,7 @@ test("Interface leaves its scene undimmed for an item it does not draw, shows th
   assert.equal(view.animating, false);
   assert.deepEqual(cameraOf(view), before);
   assert.equal(view.pinned.sel.occurrencePath, "X1");
+  frames.finish();
 
   // Unpinning by a second click leaves the mode alone.
   await tick(window);

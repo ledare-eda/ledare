@@ -382,17 +382,21 @@
 
 /* An attachment as the canvas draws it: a white box on the canvas's own
  * black, which a chip of that black carries into the legend, whose ground is
- * light in a light theme. The chip's rim sets it off from a dark ground. */
+ * light in a light theme. The chip's rim sets it off from a dark ground.
+ * Every size is even, so that each layer is centred on whole pixels: inside
+ * the 1px rim a 14 by 10 chip, on it a 10 by 6 white box that leaves 2px of
+ * black on each side, and in that an 8 by 4 fill that leaves 1px of white on
+ * each side. */
 
 .body > .legend .sw-attach {
   box-sizing: border-box;
   width: 16px;
-  height: 11px;
+  height: 12px;
   border: 1px solid rgba(128, 128, 128, 0.8);
   border-radius: 2px;
   background:
-    linear-gradient(#45464a, #45464a) center / 7px 4px no-repeat,
-    linear-gradient(#f8fafc, #f8fafc) center / 10px 7px no-repeat,
+    linear-gradient(#45464a, #45464a) center / 8px 4px no-repeat,
+    linear-gradient(#f8fafc, #f8fafc) center / 10px 6px no-repeat,
     #000;
 }
 

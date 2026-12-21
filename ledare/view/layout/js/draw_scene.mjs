@@ -11,7 +11,8 @@ import {
   atPhysicalEnd,
   currentCellBox,
   deviceToWorld,
-  showsInterfaceScene,
+  modeAvailable,
+  showsSnapshotScene,
   visualFromModeT,
   worldToDevice,
 } from "./camera.mjs";
@@ -416,62 +417,95 @@ function drawSelectionSceneOverlays(view, focus) {
   }
 }
 
-// How much of a morph's time the Interface picture takes to dissolve into
-// the routing scene, or out of it. The morph eases in and out, so the scene
-// under the dissolve has moved by a tenth of its way at most.
-const INTERFACE_DISSOLVE = 0.3;
+// How much of a morph's time a snapshot scene's picture takes to dissolve
+// into the routing scene, or out of it. The morph eases in and out, so the
+// scene under the dissolve has moved by a tenth of its way at most.
+const MORPH_DISSOLVE = 0.3;
 
-// The dissolve's opacity at the overlay's `progress`, the morph's time in
-// `[0, 1]`: the Interface picture leaves over the first frames of a morph to
-// Logical (`"out"`) and arrives over the last of a morph from it (`"in"`).
-export function morphOverlayAlpha(overlay) {
-  if (!overlay) return 0;
-  const u = Math.min(1, Math.max(0, overlay.progress));
+// The opacity of a transition's picture at the transition's time `progress`
+// in `[0, 1]`. During a morph the picture of what the view left (`"out"`)
+// leaves over the first frames and the snapshot scene that the view arrives
+// in (`"in"`) arrives over the last. A switch within one frame has no morph:
+// the picture of what the view left (`"cross"`) leaves over the whole of it.
+export function morphOverlayAlpha(kind, progress) {
+  const u = Math.min(1, Math.max(0, progress));
   const k =
-    overlay.kind === "out"
-      ? 1 - u / INTERFACE_DISSOLVE
-      : (u - (1 - INTERFACE_DISSOLVE)) / INTERFACE_DISSOLVE;
+    kind === "out"
+      ? 1 - u / MORPH_DISSOLVE
+      : kind === "in"
+        ? (u - (1 - MORPH_DISSOLVE)) / MORPH_DISSOLVE
+        : kind === "cross"
+          ? 1 - u
+          : 0;
   const a = Math.min(1, Math.max(0, k));
   return a * a * (3 - 2 * a);
 }
 
-// Dissolves the Interface picture over the routing scene of a morph between
-// Interface and Logical.
+// The camera that a transition's picture was taken at, in device pixels.
+export function overlayCameraKey(view) {
+  return `${view.scale} ${view.x} ${view.y}`;
+}
+
+// Whether a running transition shows any of its pictures now: the canvas
+// then holds more than the scene alone.
+export function morphOverlayVisible(view) {
+  const overlay = view.morphOverlay;
+  if (!overlay) return false;
+  return overlay.pictures.some(
+    (pic) => pic.canvas && morphOverlayAlpha(pic.kind, overlay.progress) > 0,
+  );
+}
+
+// Dissolves a transition's pictures over the scene: `view.morphOverlay` is
+// `{ progress, pictures }`, each picture `{ kind, canvas, cam }`. A `"cross"`
+// picture was taken at the camera the view arrived with and is dropped once
+// the camera has moved from it.
 function drawMorphOverlay(view) {
   const overlay = view.morphOverlay;
-  if (!overlay || !overlay.canvas || !view.animating) return;
+  if (!overlay) return;
   const { canvas, context } = view;
-  if (
-    overlay.canvas.width !== canvas.width ||
-    overlay.canvas.height !== canvas.height
-  ) {
-    return;
+  for (const pic of overlay.pictures) {
+    if (
+      !pic.canvas ||
+      pic.canvas.width !== canvas.width ||
+      pic.canvas.height !== canvas.height
+    ) {
+      continue;
+    }
+    if (pic.kind === "cross" && pic.cam !== overlayCameraKey(view)) continue;
+    const alpha = morphOverlayAlpha(pic.kind, overlay.progress);
+    if (alpha <= 0) continue;
+    context.save();
+    context.globalAlpha = alpha;
+    context.drawImage(pic.canvas, 0, 0);
+    context.restore();
   }
-  const alpha = morphOverlayAlpha(overlay);
-  if (alpha <= 0) return;
-  context.save();
-  context.globalAlpha = alpha;
-  context.drawImage(overlay.canvas, 0, 0);
-  context.restore();
 }
+
+// The scenes that are drawn at rest alone, by the mode they are the scene of.
+const SNAPSHOT_SCENES = { mask: drawMask, interface: drawInterface };
 
 export function draw(view) {
   if (view.destroyed) return;
   syncLegend(view);
-  if (showsInterfaceScene(view)) {
-    drawInterface(view);
-    return;
-  }
   syncDeclarationBanner(view);
-  if (view.mode === "mask" && view.data.mask) {
-    drawMask(view);
-    return;
+  if (showsSnapshotScene(view) && modeAvailable(view, view.mode)) {
+    SNAPSHOT_SCENES[view.mode](view);
+  } else {
+    drawRoutingScene(view);
   }
-  drawRoutingScene(view);
   drawMorphOverlay(view);
 }
 
-// Logical, Proportional and the morph between them: the routing scene.
+// The focus as the routing scene takes it. A layer of Mask's own list, hovered
+// during a morph into Mask, is no layer of this scene's.
+function routingFocus(view) {
+  const focus = activeFocus(view);
+  return focus && focus.kind === "layer" && view.mode === "mask" ? null : focus;
+}
+
+// Logical, Proportional and the morph between them, which a switch between
+// Logical and any other mode runs: the routing scene.
 function drawRoutingScene(view) {
   const { canvas, context, data } = view;
   view.hitTargets = [];
@@ -484,7 +518,7 @@ function drawRoutingScene(view) {
 
   drawBackdrop(view);
 
-  const focus = activeFocus(view);
+  const focus = routingFocus(view);
   const hasActiveHighlight =
     focus !== null &&
     (focus.kind !== "layer" || Boolean(data.layers[focus.index]?.visible)) &&

@@ -41,6 +41,8 @@ import {
   selectionShowsIn,
   statusMeta,
 } from "./interface_model.mjs";
+import { MODE_ORDER, modeFrame } from "./camera.mjs";
+import { modeShowingFocus, modeShowsFocus, modeTransition } from "./chrome.mjs";
 import { decode } from "./decode.mjs";
 import { hitTest, morphOverlayAlpha } from "./draw_scene.mjs";
 import { interfaceLegendKeys, routingLegendKeys } from "./legend.mjs";
@@ -1490,9 +1492,10 @@ test("hitTest orders the targets under the pointer the same whichever the scene 
   }
 });
 
-test("the Interface picture dissolves out of a morph's first frames and into its last", () => {
-  const out = (progress) => morphOverlayAlpha({ kind: "out", progress });
-  const into = (progress) => morphOverlayAlpha({ kind: "in", progress });
+test("a transition's picture dissolves out of a morph's first frames, into its last, and across the whole of a switch within one frame", () => {
+  const out = (progress) => morphOverlayAlpha("out", progress);
+  const into = (progress) => morphOverlayAlpha("in", progress);
+  const cross = (progress) => morphOverlayAlpha("cross", progress);
   assert.equal(out(0), 1);
   assert.equal(into(1), 1);
   assert.equal(out(1), 0);
@@ -1505,7 +1508,193 @@ test("the Interface picture dissolves out of a morph's first frames and into its
     assert.ok(out(i / 100) <= out((i - 1) / 100));
     assert.ok(into(0.7 + i / 100) >= into(0.7 + (i - 1) / 100));
   }
-  assert.equal(morphOverlayAlpha(null), 0);
+  // A switch within one frame has no morph to hide under: the picture
+  // leaves over all of it, half gone halfway.
+  assert.equal(cross(0), 1);
+  assert.equal(cross(0.5), 0.5);
+  assert.equal(cross(1), 0);
+  for (let i = 1; i <= 100; i++) {
+    assert.ok(cross(i / 100) < cross((i - 1) / 100));
+  }
+  assert.equal(morphOverlayAlpha("none", 0.5), 0);
+});
+
+// A view of a block with a device that has shapes in the mask (`M1`), one
+// that has none (`M2`), a net, a statement with a target and one without,
+// and a routing item, in the modes that `has` names.
+function fallbackView(mode, has = MODE_ORDER) {
+  const data = decode({
+    title: "block",
+    pdk: "demo",
+    hasInterface: has.includes("interface"),
+    hasLogical: has.includes("logical"),
+    hasProp: has.includes("prop"),
+    hasMaskGeometry: true,
+    layers: [
+      [68, 20, "m1", "#3b82f6", "#7cb2ff", 1, null, 1, "", 0, 0, null, [0], 0],
+    ],
+    layerIndices: { m1: [0] },
+    nets: [{ name: "x", role: "INT", devices: ["M1", "M2"], rules: [] }],
+    devices: [
+      { name: "M1", kind: "NMOS", nets: ["x"] },
+      { name: "M2", kind: "NMOS", nets: ["x"] },
+    ],
+    statements: [
+      { id: "s0", kind: "symmetry", title: "mirror", nets: [0] },
+      { id: "s1", kind: "symmetry", title: "empty" },
+    ],
+    entities: [{ name: "c0", kind: "column" }],
+    interface: {
+      topCell: "block",
+      checked: true,
+      passed: true,
+      hasGeometry: true,
+      outline: [0, 0, 1000, 400],
+      ports: [],
+      landmarks: [],
+    },
+  });
+  if (has.includes("mask")) {
+    data.mask = { layers: [], stipples: [], groups: [] };
+    data.maskPolys = [{ device: 0, net: 0, layer: 0, loops: [] }];
+  }
+  return { mode, data, modeT: mode === "logical" ? 0 : 1, window: {} };
+}
+
+test("a focus is shown in the nearest mode along the bar that shows it", () => {
+  assert.deepEqual(MODE_ORDER, ["logical", "prop", "mask", "interface"]);
+  const device = { kind: "device", index: 0 };
+  const maskless = { kind: "device", index: 1 };
+  const net = { kind: "net", index: 0 };
+  const statement = { kind: "statement", index: 0 };
+  const untargeted = { kind: "statement", index: 1 };
+  const entity = { kind: "entity", index: 0 };
+
+  // What each mode shows.
+  const shows = (focus) =>
+    MODE_ORDER.filter((mode) =>
+      modeShowsFocus(fallbackView("logical"), mode, focus),
+    );
+  assert.deepEqual(shows(device), ["logical", "prop", "mask"]);
+  assert.deepEqual(shows(maskless), ["logical", "prop"]);
+  assert.deepEqual(shows(net), ["logical", "prop", "mask"]);
+  assert.deepEqual(shows(statement), ["logical", "prop"]);
+  assert.deepEqual(shows(entity), ["logical", "prop"]);
+  assert.deepEqual(shows(untargeted), []);
+  assert.deepEqual(shows(null), []);
+
+  const nearest = (mode, focus, has) =>
+    modeShowingFocus(fallbackView(mode, has), focus);
+  // From Interface: one step to Mask where Mask shows it, on to Proportional
+  // where it does not. Never past them to Logical.
+  assert.equal(nearest("interface", device), "mask");
+  assert.equal(nearest("interface", net), "mask");
+  assert.equal(nearest("interface", maskless), "prop");
+  assert.equal(nearest("interface", statement), "prop");
+  assert.equal(nearest("interface", entity), "prop");
+  // From Mask: Proportional, its neighbour in its own frame.
+  assert.equal(nearest("mask", statement), "prop");
+  assert.equal(nearest("mask", entity), "prop");
+  assert.equal(nearest("mask", maskless), "prop");
+  // Where no mode shows it, none.
+  assert.equal(nearest("interface", untargeted), null);
+  assert.equal(nearest("mask", untargeted), null);
+  assert.equal(nearest("interface", null), null);
+  // A mode the view lacks is passed over.
+  assert.equal(
+    nearest("interface", device, ["logical", "prop", "interface"]),
+    "prop",
+  );
+  assert.equal(
+    nearest("interface", device, ["logical", "interface"]),
+    "logical",
+  );
+  assert.equal(
+    nearest("interface", statement, ["logical", "mask", "interface"]),
+    "logical",
+  );
+  assert.equal(nearest("interface", statement, ["mask", "interface"]), null);
+  // Of two modes equally near, the one in the frame the view stands in: from
+  // Proportional a device goes to Mask, not to Logical. It is only asked
+  // where Proportional does not show the focus, so the view is given a
+  // Proportional that shows nothing.
+  const tie = fallbackView("prop");
+  tie.data.hasProp = false;
+  assert.equal(modeShowingFocus(tie, device), "mask");
+  assert.equal(modeShowingFocus(tie, statement), "logical");
+});
+
+test("a switch of mode is a dissolve within the physical frame, a morph to and from Logical, and a cut where nothing may move", () => {
+  const raf = { requestAnimationFrame() {} };
+  const at = (mode, has, { window = raf, modeT } = {}) => ({
+    ...fallbackView(mode, has),
+    window,
+    ...(modeT === undefined ? {} : { modeT }),
+  });
+  const kind = (from, to, has, options, instant = false) =>
+    modeTransition(at(from, has, options), to, instant).kind;
+
+  assert.equal(modeFrame(at("logical"), "logical"), "logical");
+  for (const mode of ["prop", "mask", "interface"]) {
+    assert.equal(modeFrame(at("logical"), mode), "physical");
+  }
+  assert.equal(modeFrame(at("interface", ["interface"]), "interface"), "own");
+
+  // Every pair of the three physical modes alike.
+  for (const from of ["prop", "mask", "interface"]) {
+    for (const to of ["prop", "mask", "interface"]) {
+      if (from !== to)
+        assert.equal(kind(from, to), "dissolve", `${from} ${to}`);
+    }
+  }
+  // Every pair with Logical alike.
+  for (const other of ["prop", "mask", "interface"]) {
+    assert.equal(kind("logical", other), "morph", `logical ${other}`);
+    assert.equal(kind(other, "logical"), "morph", `${other} logical`);
+  }
+  // Partway through a morph the scene stands in no frame: a switch among the
+  // physical modes goes on with the morph.
+  assert.equal(kind("mask", "interface", MODE_ORDER, { modeT: 0.4 }), "morph");
+
+  // Nothing moves: asked for at once, no frames to run, reduced motion.
+  const reduced = {
+    requestAnimationFrame() {},
+    matchMedia: (query) => ({
+      matches: query === "(prefers-reduced-motion: reduce)",
+    }),
+  };
+  const moving = {
+    requestAnimationFrame() {},
+    matchMedia: () => ({ matches: false }),
+  };
+  for (const [from, to] of [
+    ["prop", "mask"],
+    ["mask", "interface"],
+    ["logical", "mask"],
+    ["interface", "logical"],
+  ]) {
+    const moves = from === "logical" || to === "logical" ? "morph" : "dissolve";
+    assert.equal(kind(from, to, MODE_ORDER, {}, true), "cut");
+    assert.equal(kind(from, to, MODE_ORDER, { window: {} }), "cut");
+    assert.equal(kind(from, to, MODE_ORDER, { window: reduced }), "cut");
+    assert.equal(kind(from, to, MODE_ORDER, { window: moving }), moves);
+  }
+  // No routing scene in both frames to morph through.
+  assert.equal(
+    kind("logical", "mask", ["logical", "mask", "interface"]),
+    "cut",
+  );
+  assert.equal(
+    kind("interface", "logical", ["logical", "mask", "interface"]),
+    "cut",
+  );
+  assert.equal(
+    kind("mask", "interface", ["logical", "mask", "interface"]),
+    "dissolve",
+  );
+  // An Interface in a frame of its own.
+  assert.equal(kind("logical", "interface", ["logical", "interface"]), "cut");
+  assert.equal(kind("interface", "logical", ["logical", "interface"]), "cut");
 });
 
 test("sidebar lists are trees of ports and placed children, without a row for the contract", () => {
