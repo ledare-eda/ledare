@@ -616,6 +616,21 @@ struct ViaGroup {
     pads_by_layer: BTreeMap<String, Vec<(usize, Rect)>>,
 }
 
+impl ViaGroup {
+    /// Marks every cut and pad node of this via stack as excluded from
+    /// baseline component computation while any layer of the via is deferred.
+    fn mark_nodes_excluded(&self, excluded: &mut [bool]) {
+        for &(nid, _, _) in &self.cuts {
+            excluded[nid] = true;
+        }
+        for pads in self.pads_by_layer.values() {
+            for &(nid, _) in pads {
+                excluded[nid] = true;
+            }
+        }
+    }
+}
+
 /// One finishing shape retained strictly for single-component public-site
 /// support coverage (never for attachments or bridging components).
 #[derive(Clone, Debug)]
@@ -771,9 +786,14 @@ impl<'a> LocationLookup<'a> {
     }
 
     fn via_use(&self, scope: &str, via_name: &str) -> Option<SourceLocation> {
+        let local_name = strip_scope_prefix(scope, via_name);
         self.by_scope_kind_handle
-            .get(&(scope, "via", via_name))
+            .get(&(scope, "via", local_name))
+            .or_else(|| self.by_scope_handle.get(&(scope, local_name)))
+            .or_else(|| self.by_scope_kind_handle.get(&(scope, "via", via_name)))
             .or_else(|| self.by_scope_handle.get(&(scope, via_name)))
+            .or_else(|| self.by_kind_handle.get(&("via", local_name)))
+            .or_else(|| self.by_handle.get(local_name))
             .or_else(|| self.by_kind_handle.get(&("via", via_name)))
             .or_else(|| self.by_handle.get(via_name))
             .copied()
@@ -784,9 +804,14 @@ impl<'a> LocationLookup<'a> {
         if owner.is_empty() {
             return None;
         }
+        let local_owner = strip_scope_prefix(scope, owner);
         self.by_scope_kind_handle
-            .get(&(scope, "device", owner))
+            .get(&(scope, "device", local_owner))
+            .or_else(|| self.by_scope_handle.get(&(scope, local_owner)))
+            .or_else(|| self.by_scope_kind_handle.get(&(scope, "device", owner)))
             .or_else(|| self.by_scope_handle.get(&(scope, owner)))
+            .or_else(|| self.by_kind_handle.get(&("device", local_owner)))
+            .or_else(|| self.by_handle.get(local_owner))
             .or_else(|| self.by_kind_handle.get(&("device", owner)))
             .or_else(|| self.by_handle.get(owner))
             .copied()
@@ -800,6 +825,17 @@ impl<'a> LocationLookup<'a> {
             self.terminal_use(&ic.terminal_scope, &ic.terminal_owner)
         }
     }
+}
+
+/// Strips a leading `"{scope}/"` prefix from a flattened namespaced handle
+/// when `scope` is non-empty, returning `name` unchanged otherwise.
+fn strip_scope_prefix<'a>(scope: &str, name: &'a str) -> &'a str {
+    if scope.is_empty() {
+        return name;
+    }
+    name.strip_prefix(scope)
+        .and_then(|rest| rest.strip_prefix('/'))
+        .unwrap_or(name)
 }
 
 fn opt_loc(
@@ -2013,12 +2049,6 @@ fn build_net_graph(
     }
 
     let mut adj: Vec<Vec<usize>> = vec![Vec::new(); nodes.len()];
-    let add_edge = |adj: &mut Vec<Vec<usize>>, u: usize, v: usize| {
-        if u != v {
-            adj[u].push(v);
-            adj[v].push(u);
-        }
-    };
 
     // 5. Connect parent-to-parent conductors on the same layer via touching /
     //    overlapping rectangles (`Rect::touches`, excluding corner-only contact,
@@ -2096,14 +2126,14 @@ fn build_net_graph(
     let mut attachments: Vec<AttachmentEvent> = Vec::new();
     let mut landing_violations: Vec<InterfaceCheckEntry> = Vec::new();
 
-    // Connected same-layer surfaces formed by genuine wire-to-site joins or
-    // verified composite private sites (strictly excluding via pads, forwarded
-    // copies, finishing shapes, and unbridged same-instance site pairs).
-    struct CompositeLandingSurface {
-        region: Region,
-        site_indices: HashSet<usize>,
-    }
-    let mut composite_surfaces_by_layer: HashMap<String, Vec<CompositeLandingSurface>> =
+    // Connected same-layer wire+site surfaces formed by genuine same-layer
+    // wire-to-site joins (strictly excluding via pads, forwarded copies,
+    // finishing shapes, and unbridged same-instance site pairs). Verified
+    // composite private-subcell surfaces are evaluated in the second pass from
+    // baseline external connectivity (including cross-layer verified bridges)
+    // while excluding all deferred vias so no unverified via can bootstrap its
+    // own support.
+    let mut wire_site_surfaces_by_layer: HashMap<String, Vec<CompositeLandingSurface>> =
         HashMap::new();
 
     // 7. Attachment check (a): Same-layer parent wire/terminal attachments
@@ -2119,7 +2149,6 @@ fn build_net_graph(
         let w_count = wire_pieces.len();
         let s_count = site_indices.len();
         let mut wire_site_adj: Vec<Vec<usize>> = vec![Vec::new(); w_count + s_count];
-        let mut full_join_adj: Vec<Vec<usize>> = vec![Vec::new(); w_count + s_count];
 
         for (local_s, &s_idx) in site_indices.iter().enumerate() {
             let site = &placed_sites[s_idx];
@@ -2146,7 +2175,6 @@ fn build_net_graph(
                         ..Default::default()
                     });
                     add_edge(&mut wire_site_adj, w_idx, w_count + local_s);
-                    add_edge(&mut full_join_adj, w_idx, w_count + local_s);
                 }
             }
         }
@@ -2164,7 +2192,6 @@ fn build_net_graph(
                     same_layer_join_witness(&site_a.region, &site_b.region, min_w)
                 {
                     add_edge(&mut adj, site_a.node_id, site_b.node_id);
-                    add_edge(&mut full_join_adj, w_count + a, w_count + b);
                     let w_rect = witness.to_proto_rect();
                     attachments.push(AttachmentEvent {
                         instance: site_a.instance.clone(),
@@ -2190,9 +2217,9 @@ fn build_net_graph(
             }
         }
 
+        // Composite wire+site surfaces formed by genuine wire-to-site joins
+        // (requires at least one wire piece and at least one child site).
         let mut surfaces: Vec<CompositeLandingSurface> = Vec::new();
-        // (i) Composite wire+site surfaces formed by genuine wire-to-site joins
-        //     (requires at least one wire piece and at least one child site).
         let ws_comp = compute_components(&wire_site_adj);
         let mut ws_groups: BTreeMap<CompId, (bool, HashSet<usize>, Vec<Rect>)> = BTreeMap::new();
         for (w_idx, piece) in wire_pieces.iter().enumerate() {
@@ -2220,72 +2247,39 @@ fn build_net_graph(
             }
         }
 
-        // (ii) Flattened private subcell sites whose declared exact region is
-        //      wholly backed by a single genuine same-layer join component on
-        //      this net (allowing wire-to-site joins and distinct-instance
-        //      mating seams, while still rejecting unbridged same-instance
-        //      straddles, gaps, notches, finishing strips, and via pads).
-        let private_on_layer: Vec<&physical_interface_rust_proto::ledare::PrivateSite> =
-            drawing_bindings
-                .private_sites
-                .iter()
-                .filter(|ps| ps.layer == *layer)
-                .collect();
-        if !private_on_layer.is_empty() {
-            let fj_comp = compute_components(&full_join_adj);
-            let mut fj_groups: BTreeMap<CompId, (HashSet<usize>, Vec<Rect>)> = BTreeMap::new();
-            for (w_idx, piece) in wire_pieces.iter().enumerate() {
-                fj_groups
-                    .entry(fj_comp[w_idx])
-                    .or_default()
-                    .1
-                    .extend(piece.region.rects().iter().copied());
-            }
-            for (local_s, &s_idx) in site_indices.iter().enumerate() {
-                let entry = fj_groups.entry(fj_comp[w_count + local_s]).or_default();
-                entry.0.insert(s_idx);
-                entry
-                    .1
-                    .extend(placed_sites[s_idx].region.rects().iter().copied());
-            }
-            let verified_components: Vec<(Region, HashSet<usize>)> = fj_groups
-                .into_values()
-                .filter_map(|(comp_sites, rects)| {
-                    if comp_sites.is_empty() {
-                        return None;
-                    }
-                    let reg = Region::from_rects(rects).ok()?;
-                    (!reg.is_empty()).then_some((reg, comp_sites))
-                })
-                .collect();
-            for ps in private_on_layer {
-                let Some(proto_reg) = ps.region.as_option() else {
-                    continue;
-                };
-                let Ok(ps_reg) = Region::from_proto_normalized(proto_reg) else {
-                    continue;
-                };
-                if ps_reg.is_empty() {
-                    continue;
-                }
-                if let Some((_, comp_sites)) = verified_components
-                    .iter()
-                    .find(|(comp_reg, _)| comp_reg.contains_region(&ps_reg))
-                {
-                    surfaces.push(CompositeLandingSurface {
-                        region: ps_reg,
-                        site_indices: comp_sites.clone(),
-                    });
-                }
-            }
-        }
-
         if !surfaces.is_empty() {
-            composite_surfaces_by_layer.insert(layer.clone(), surfaces);
+            wire_site_surfaces_by_layer.insert(layer.clone(), surfaces);
         }
     }
 
     // 8. Attachment check (b): Layer-wise parent via landings on child sites.
+    //
+    //    Evaluated in two stratified passes so verified private-subcell
+    //    surfaces can witness genuine cross-layer bridges (e.g., two child M1
+    //    sites joined through independent M1->M2 vias and an M2 strap inside a
+    //    private subcell) without ever letting an unverified via bootstrap its
+    //    own support:
+    //    - First pass: admit ordinary single-site landings, wire+site composite
+    //      landings, pure parent-wire landings, and intermediate pass-through
+    //      layers of multi-layer stacks. Defer any other via layer overlapping
+    //      child sites without adding cut-to-site edges yet.
+    //    - Second pass: compute baseline external components while excluding
+    //      every pad and cut of all still-deferred via stacks, admit each
+    //      `PrivateSite` on `(net, layer)` wholly backed by non-excluded parent
+    //      wire/terminal pieces and child sites in one baseline component, and
+    //      evaluate deferred vias against those verified surfaces (repeating
+    //      only while strictly more nested private landings qualify).
+    struct DeferredViaLayer<'a> {
+        scope: &'a str,
+        via_name: &'a str,
+        vg: &'a ViaGroup,
+        layer: String,
+        overlapped_site_indices: Vec<usize>,
+        cuts_on_layer: Vec<(usize, &'a str, Rect)>,
+        pads_on_layer: &'a [(usize, Rect)],
+    }
+    let mut deferred_vias: Vec<DeferredViaLayer<'_>> = Vec::new();
+
     for ((scope, via_name), vg) in &via_groups {
         // Gather every conductor layer participating in this via stack (any
         // endpoint layer of its cuts, plus any layer carrying its via pads).
@@ -2327,7 +2321,7 @@ fn build_net_graph(
                 continue;
             }
 
-            // A qualifying via landing on `(layer, site)` requires:
+            // A qualifying single-site via landing on `(layer, site)` requires:
             // - at least one actual cut touching `layer`,
             // - every required `ViaPad` of this via on `layer` contained in `site.region`,
             // - every participating cut enclosed (sides/ends) within `site.region`.
@@ -2374,88 +2368,56 @@ fn build_net_graph(
                         ..Default::default()
                     });
                 }
-            } else {
-                // Check whether this via attempted to land on any child site on
-                // `(net, layer)` without qualifying. Report failed requested
-                // landings even when another route feeds the site, unless the
-                // via qualifies on a genuinely joined composite surface (e.g. a
-                // child site plus its independent parent/private extension or a
-                // verified composite private site), is already fully supported
-                // on `layer` by parent own wire/terminal metal, or is an
-                // intermediate pass-through layer of a multi-layer stack.
-                let overlapped_site_indices: Vec<usize> = site_indices
-                    .iter()
-                    .copied()
-                    .filter(|&s_idx| {
-                        let site = &placed_sites[s_idx];
-                        pads_on_layer
+                continue;
+            }
+
+            let overlapped_site_indices: Vec<usize> = site_indices
+                .iter()
+                .copied()
+                .filter(|&s_idx| {
+                    let site = &placed_sites[s_idx];
+                    pads_on_layer
+                        .iter()
+                        .any(|&(_, pad)| site.region.overlaps_interior_rect(&pad))
+                        || cuts_on_layer
                             .iter()
-                            .any(|&(_, pad)| site.region.overlaps_interior_rect(&pad))
-                            || cuts_on_layer
-                                .iter()
-                                .any(|&(_, _, cut)| site.region.overlaps_interior_rect(&cut))
-                    })
-                    .collect();
+                            .any(|&(_, _, cut)| site.region.overlaps_interior_rect(&cut))
+                })
+                .collect();
 
-                if overlapped_site_indices.is_empty() {
-                    continue;
-                }
+            if overlapped_site_indices.is_empty() {
+                continue;
+            }
 
-                let supported_by_composite_surface = !cuts_on_layer.is_empty()
-                    && composite_surfaces_by_layer
-                        .get(&layer)
-                        .is_some_and(|surfaces| {
-                            surfaces.iter().any(|surface| {
-                                overlapped_site_indices
-                                    .iter()
-                                    .all(|s_idx| surface.site_indices.contains(s_idx))
-                                    && pads_on_layer
-                                        .iter()
-                                        .all(|&(_, pad)| surface.region.contains_rect(&pad))
-                                    && cuts_on_layer.iter().all(|&(_, cut_layer, cut_rect)| {
-                                        let (sides, ends) = rules.cut_enclosure(&layer, cut_layer);
-                                        rect_enclosed_in_region(
-                                            &surface.region,
-                                            &cut_rect,
-                                            sides,
-                                            ends,
-                                        )
-                                    })
-                            })
-                        });
+            let supported_by_wire_site =
+                wire_site_surfaces_by_layer
+                    .get(&layer)
+                    .is_some_and(|surfaces| {
+                        qualifies_on_composite_surface(
+                            &layer,
+                            rules,
+                            surfaces,
+                            &overlapped_site_indices,
+                            &cuts_on_layer,
+                            pads_on_layer,
+                        )
+                    });
+            if supported_by_wire_site {
+                attach_composite_via_landing(
+                    net,
+                    &layer,
+                    &overlapped_site_indices,
+                    &cuts_on_layer,
+                    pads_on_layer,
+                    &placed_sites,
+                    &mut adj,
+                    &mut attachments,
+                );
+                continue;
+            }
 
-                if supported_by_composite_surface {
-                    let landing_bbox = bounding_box_of(
-                        cuts_on_layer
-                            .iter()
-                            .map(|&(_, _, r)| r)
-                            .chain(pads_on_layer.iter().map(|&(_, r)| r)),
-                    );
-                    for &s_idx in &overlapped_site_indices {
-                        let site = &placed_sites[s_idx];
-                        for &(cut_nid, _, _) in &cuts_on_layer {
-                            add_edge(&mut adj, site.node_id, cut_nid);
-                        }
-                        attachments.push(AttachmentEvent {
-                            instance: site.instance.clone(),
-                            port: site.port.clone(),
-                            site_key: site.site_key.clone(),
-                            layer: layer.clone(),
-                            rect: landing_bbox.map(to_pi_rect).into(),
-                            cut_count: cuts_on_layer.len() as u32,
-                            parent_net: net.to_string(),
-                            ..Default::default()
-                        });
-                    }
-                    continue;
-                }
-
-                let overlapped_sites: Vec<&PlacedSiteInfo> = overlapped_site_indices
-                    .iter()
-                    .map(|&s_idx| &placed_sites[s_idx])
-                    .collect();
-
-                let supported_by_parent_wire = wire_terminal_union_by_layer
+            let supported_by_parent_wire =
+                wire_terminal_union_by_layer
                     .get(&layer)
                     .is_some_and(|wire_reg| {
                         !cuts_on_layer.is_empty()
@@ -2467,81 +2429,235 @@ fn build_net_graph(
                                 rect_enclosed_in_region(wire_reg, &cut_rect, sides, ends)
                             })
                     });
+            if supported_by_parent_wire {
+                continue;
+            }
 
-                let has_cut_below = cuts_on_layer
-                    .iter()
-                    .any(|&(_, cl, _)| rules.cut_spec(cl).is_some_and(|sp| sp.is_above(&layer)));
-                let has_cut_above = cuts_on_layer
-                    .iter()
-                    .any(|&(_, cl, _)| rules.cut_spec(cl).is_some_and(|sp| sp.is_below(&layer)));
-                let intermediate_stack_layer = if has_cut_below && has_cut_above {
-                    let pad_union = Region::from_rects(pads_on_layer.iter().map(|&(_, r)| r))
-                        .unwrap_or_else(|_| Region::empty());
-                    cuts_on_layer.iter().all(|&(_, cut_layer, cut_rect)| {
-                        let (sides, ends) = rules.cut_enclosure(&layer, cut_layer);
-                        rect_enclosed_in_region(&pad_union, &cut_rect, sides, ends)
-                    })
-                } else {
-                    false
-                };
+            let has_cut_below = cuts_on_layer
+                .iter()
+                .any(|&(_, cl, _)| rules.cut_spec(cl).is_some_and(|sp| sp.is_above(&layer)));
+            let has_cut_above = cuts_on_layer
+                .iter()
+                .any(|&(_, cl, _)| rules.cut_spec(cl).is_some_and(|sp| sp.is_below(&layer)));
+            let intermediate_stack_layer = if has_cut_below && has_cut_above {
+                let pad_union = Region::from_rects(pads_on_layer.iter().map(|&(_, r)| r))
+                    .unwrap_or_else(|_| Region::empty());
+                cuts_on_layer.iter().all(|&(_, cut_layer, cut_rect)| {
+                    let (sides, ends) = rules.cut_enclosure(&layer, cut_layer);
+                    rect_enclosed_in_region(&pad_union, &cut_rect, sides, ends)
+                })
+            } else {
+                false
+            };
+            if intermediate_stack_layer {
+                continue;
+            }
 
-                if !supported_by_parent_wire && !intermediate_stack_layer {
-                    let site_names: Vec<String> =
-                        overlapped_sites.iter().map(|s| s.display_name()).collect();
-                    let detail = if cuts_on_layer.is_empty() {
-                        format!(
-                            "parent via pad `{via_name}` on `{layer}` (net `{net}`) overlaps \
-                             child site(s) [{}] without an actual cut; a via pad cannot attach \
-                             as a same-layer wire",
-                            site_names.join(", ")
-                        )
-                    } else if overlapped_sites.len() > 1 {
-                        format!(
-                            "parent via `{via_name}` on `{layer}` (net `{net}`) straddles \
-                             multiple child sites [{}] instead of landing wholly inside one site",
-                            site_names.join(", ")
-                        )
-                    } else {
-                        format!(
-                            "parent via `{via_name}` on `{layer}` (net `{net}`) overlaps child \
-                             site `{}` but its required pads or cut enclosures do not lie wholly \
-                             within that site's exact region",
-                            site_names[0]
-                        )
+            deferred_vias.push(DeferredViaLayer {
+                scope: scope.as_str(),
+                via_name: via_name.as_str(),
+                vg,
+                layer,
+                overlapped_site_indices,
+                cuts_on_layer,
+                pads_on_layer,
+            });
+        }
+    }
+
+    // Second pass: evaluate deferred vias against verified private-subcell
+    // surfaces backed by baseline external components (excluding all
+    // still-deferred vias' own pads and cuts).
+    if !deferred_vias.is_empty() {
+        let has_private_sites = drawing_bindings
+            .private_sites
+            .iter()
+            .any(|ps| ps.port == net);
+        if has_private_sites {
+            loop {
+                let mut excluded = vec![false; nodes.len()];
+                for d in &deferred_vias {
+                    d.vg.mark_nodes_excluded(&mut excluded);
+                }
+                let baseline_comp_of = compute_components_excluding(&adj, &excluded);
+
+                let deferred_layers: BTreeSet<String> =
+                    deferred_vias.iter().map(|d| d.layer.clone()).collect();
+                let mut verified_private_surfaces: HashMap<String, Vec<CompositeLandingSurface>> =
+                    HashMap::new();
+
+                for layer in &deferred_layers {
+                    let Some(site_indices) = sites_by_layer.get(layer.as_str()) else {
+                        continue;
                     };
-                    let key_scope = if scope.is_empty() {
-                        via_name.clone()
+                    let private_on_layer: Vec<&physical_interface_rust_proto::ledare::PrivateSite> =
+                        drawing_bindings
+                            .private_sites
+                            .iter()
+                            .filter(|ps| ps.port == net && ps.layer == *layer)
+                            .collect();
+                    if private_on_layer.is_empty() {
+                        continue;
+                    }
+
+                    let mut comp_groups: BTreeMap<CompId, (HashSet<usize>, Vec<Rect>)> =
+                        BTreeMap::new();
+                    if let Some(items) = wire_terminal_by_layer.get(layer.as_str()) {
+                        for &(nid, rect) in items {
+                            let cid = baseline_comp_of[nid];
+                            if cid != usize::MAX {
+                                comp_groups.entry(cid).or_default().1.push(rect);
+                            }
+                        }
+                    }
+                    for &s_idx in site_indices {
+                        let site = &placed_sites[s_idx];
+                        let cid = baseline_comp_of[site.node_id];
+                        if cid != usize::MAX {
+                            let entry = comp_groups.entry(cid).or_default();
+                            entry.0.insert(s_idx);
+                            entry.1.extend(site.region.rects().iter().copied());
+                        }
+                    }
+
+                    let verified_components: Vec<(Region, HashSet<usize>)> = comp_groups
+                        .into_values()
+                        .filter_map(|(comp_sites, rects)| {
+                            if comp_sites.is_empty() {
+                                return None;
+                            }
+                            let reg = Region::from_rects(rects).ok()?;
+                            (!reg.is_empty()).then_some((reg, comp_sites))
+                        })
+                        .collect();
+
+                    let mut surfaces: Vec<CompositeLandingSurface> = Vec::new();
+                    for ps in private_on_layer {
+                        let Some(proto_reg) = ps.region.as_option() else {
+                            continue;
+                        };
+                        let Ok(ps_reg) = Region::from_proto_normalized(proto_reg) else {
+                            continue;
+                        };
+                        if ps_reg.is_empty() {
+                            continue;
+                        }
+                        if let Some((_, comp_sites)) = verified_components
+                            .iter()
+                            .find(|(comp_reg, _)| comp_reg.contains_region(&ps_reg))
+                        {
+                            surfaces.push(CompositeLandingSurface {
+                                region: ps_reg,
+                                site_indices: comp_sites.clone(),
+                            });
+                        }
+                    }
+                    if !surfaces.is_empty() {
+                        verified_private_surfaces.insert(layer.clone(), surfaces);
+                    }
+                }
+
+                let mut newly_verified = false;
+                let mut still_deferred: Vec<DeferredViaLayer<'_>> =
+                    Vec::with_capacity(deferred_vias.len());
+                for d in deferred_vias {
+                    let ok =
+                        verified_private_surfaces
+                            .get(d.layer.as_str())
+                            .is_some_and(|surfaces| {
+                                qualifies_on_composite_surface(
+                                    &d.layer,
+                                    rules,
+                                    surfaces,
+                                    &d.overlapped_site_indices,
+                                    &d.cuts_on_layer,
+                                    d.pads_on_layer,
+                                )
+                            });
+                    if ok {
+                        attach_composite_via_landing(
+                            net,
+                            &d.layer,
+                            &d.overlapped_site_indices,
+                            &d.cuts_on_layer,
+                            d.pads_on_layer,
+                            &placed_sites,
+                            &mut adj,
+                            &mut attachments,
+                        );
+                        newly_verified = true;
                     } else {
-                        format!("{scope}/{via_name}")
-                    };
-                    let declaring_loc = locations
-                        .instance_use(&overlapped_sites[0].instance)
-                        .or_else(|| locations.interface_loc());
-                    let using_loc = locations
-                        .via_use(scope, via_name)
-                        .or_else(|| declaring_loc.clone());
-                    landing_violations.push(InterfaceCheckEntry {
-                        key: format!("external_wiring:via_landing:{net}:{layer}:{key_scope}"),
-                        kind: EnumValue::from(
-                            InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE,
-                        ),
-                        status: EnumValue::from(
-                            InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED,
-                        ),
-                        occurrence_path: overlapped_sites[0].instance.clone(),
-                        port: overlapped_sites[0].port.clone(),
-                        site_key: overlapped_sites[0].site_key.clone(),
-                        diagnostics: vec![InterfaceDiagnostic {
-                            message: detail,
-                            rule: "via_landing".to_string(),
-                            declaring_location: opt_loc(declaring_loc),
-                            using_location: opt_loc(using_loc),
-                            ..Default::default()
-                        }],
-                        ..Default::default()
-                    });
+                        still_deferred.push(d);
+                    }
+                }
+                deferred_vias = still_deferred;
+                if !newly_verified || deferred_vias.is_empty() {
+                    break;
                 }
             }
+        }
+
+        // Report failed requested landings even when another route supplies the
+        // feed, using normalized local names to resolve nested private scopes.
+        for d in deferred_vias {
+            let overlapped_sites: Vec<&PlacedSiteInfo> = d
+                .overlapped_site_indices
+                .iter()
+                .map(|&s_idx| &placed_sites[s_idx])
+                .collect();
+            let site_names: Vec<String> =
+                overlapped_sites.iter().map(|s| s.display_name()).collect();
+            let local_via_name = strip_scope_prefix(d.scope, d.via_name);
+            let key_scope = if d.scope.is_empty() {
+                local_via_name.to_string()
+            } else {
+                format!("{}/{local_via_name}", d.scope)
+            };
+            let detail = if d.cuts_on_layer.is_empty() {
+                format!(
+                    "parent via pad `{key_scope}` on `{}` (net `{net}`) overlaps \
+                     child site(s) [{}] without an actual cut; a via pad cannot attach \
+                     as a same-layer wire",
+                    d.layer,
+                    site_names.join(", ")
+                )
+            } else if overlapped_sites.len() > 1 {
+                format!(
+                    "parent via `{key_scope}` on `{}` (net `{net}`) straddles \
+                     multiple child sites [{}] instead of landing wholly inside one site",
+                    d.layer,
+                    site_names.join(", ")
+                )
+            } else {
+                format!(
+                    "parent via `{key_scope}` on `{}` (net `{net}`) overlaps child \
+                     site `{}` but its required pads or cut enclosures do not lie wholly \
+                     within that site's exact region",
+                    d.layer, site_names[0]
+                )
+            };
+            let declaring_loc = locations
+                .instance_use(&overlapped_sites[0].instance)
+                .or_else(|| locations.interface_loc());
+            let using_loc = locations
+                .via_use(d.scope, d.via_name)
+                .or_else(|| declaring_loc.clone());
+            landing_violations.push(InterfaceCheckEntry {
+                key: format!("external_wiring:via_landing:{net}:{}:{key_scope}", d.layer),
+                kind: EnumValue::from(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_OCCURRENCE),
+                status: EnumValue::from(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED),
+                occurrence_path: overlapped_sites[0].instance.clone(),
+                port: overlapped_sites[0].port.clone(),
+                site_key: overlapped_sites[0].site_key.clone(),
+                diagnostics: vec![InterfaceDiagnostic {
+                    message: detail,
+                    rule: "via_landing".to_string(),
+                    declaring_location: opt_loc(declaring_loc),
+                    using_location: opt_loc(using_loc),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            });
         }
     }
 
@@ -2585,6 +2701,97 @@ fn build_net_graph(
     }
 }
 
+/// Connected same-layer surface formed by genuine wire-to-site joins or a
+/// verified composite private-subcell site.
+struct CompositeLandingSurface {
+    region: Region,
+    site_indices: HashSet<usize>,
+}
+
+fn add_edge(adj: &mut [Vec<usize>], u: usize, v: usize) {
+    if u != v {
+        adj[u].push(v);
+        adj[v].push(u);
+    }
+}
+
+fn qualifies_on_composite_surface(
+    layer: &str,
+    rules: &WiringRules,
+    surfaces: &[CompositeLandingSurface],
+    overlapped_site_indices: &[usize],
+    cuts_on_layer: &[(usize, &str, Rect)],
+    pads_on_layer: &[(usize, Rect)],
+) -> bool {
+    !cuts_on_layer.is_empty()
+        && surfaces.iter().any(|surface| {
+            overlapped_site_indices
+                .iter()
+                .all(|s_idx| surface.site_indices.contains(s_idx))
+                && pads_on_layer
+                    .iter()
+                    .all(|&(_, pad)| surface.region.contains_rect(&pad))
+                && cuts_on_layer.iter().all(|&(_, cut_layer, cut_rect)| {
+                    let (sides, ends) = rules.cut_enclosure(layer, cut_layer);
+                    rect_enclosed_in_region(&surface.region, &cut_rect, sides, ends)
+                })
+        })
+}
+
+/// Attaches a qualified composite via landing (wire+site or verified private
+/// site) to the overlapped child sites, connecting each site only to the cuts
+/// whose own rectangle physically overlaps `site.region` and emitting a cut
+/// [`AttachmentEvent`] only for sites overlapped by at least one cut.
+#[allow(clippy::too_many_arguments)]
+fn attach_composite_via_landing(
+    net: &str,
+    layer: &str,
+    overlapped_site_indices: &[usize],
+    cuts_on_layer: &[(usize, &str, Rect)],
+    pads_on_layer: &[(usize, Rect)],
+    placed_sites: &[PlacedSiteInfo],
+    adj: &mut [Vec<usize>],
+    attachments: &mut Vec<AttachmentEvent>,
+) {
+    let landing_region = Region::from_rects(
+        cuts_on_layer
+            .iter()
+            .map(|&(_, _, r)| r)
+            .chain(pads_on_layer.iter().map(|&(_, r)| r)),
+    )
+    .unwrap_or_else(|_| Region::empty());
+
+    for &s_idx in overlapped_site_indices {
+        let site = &placed_sites[s_idx];
+        let mut site_cut_count: u32 = 0;
+        let mut site_cut_rects: Vec<Rect> = Vec::new();
+        for &(cut_nid, _, cut_rect) in cuts_on_layer {
+            if site.region.overlaps_interior_rect(&cut_rect) {
+                add_edge(adj, site.node_id, cut_nid);
+                site_cut_count += 1;
+                site_cut_rects.push(cut_rect);
+            }
+        }
+        if site_cut_count > 0 {
+            let clipped_bbox = site
+                .region
+                .intersect(&landing_region)
+                .bounds()
+                .or_else(|| bounding_box_of(site_cut_rects.into_iter()));
+            attachments.push(AttachmentEvent {
+                instance: site.instance.clone(),
+                port: site.port.clone(),
+                site_key: site.site_key.clone(),
+                layer: layer.to_string(),
+                rect: clipped_bbox.map(to_pi_rect).into(),
+                cut_count: site_cut_count,
+                parent_net: net.to_string(),
+                ..Default::default()
+            });
+        }
+    }
+}
+
 fn resolve_via_key(
     shape_index: u32,
     scope: &str,
@@ -2611,11 +2818,16 @@ fn resolve_via_key(
 }
 
 fn compute_components(adj: &[Vec<usize>]) -> Vec<CompId> {
+    let excluded = vec![false; adj.len()];
+    compute_components_excluding(adj, &excluded)
+}
+
+fn compute_components_excluding(adj: &[Vec<usize>], excluded: &[bool]) -> Vec<CompId> {
     let mut comp_of = vec![usize::MAX; adj.len()];
     let mut next_comp = 0usize;
     let mut queue = VecDeque::new();
     for start in 0..adj.len() {
-        if comp_of[start] != usize::MAX {
+        if excluded[start] || comp_of[start] != usize::MAX {
             continue;
         }
         let cid = next_comp;
@@ -2624,7 +2836,7 @@ fn compute_components(adj: &[Vec<usize>]) -> Vec<CompId> {
         queue.push_back(start);
         while let Some(u) = queue.pop_front() {
             for &v in &adj[u] {
-                if comp_of[v] == usize::MAX {
+                if !excluded[v] && comp_of[v] == usize::MAX {
                     comp_of[v] = cid;
                     queue.push_back(v);
                 }
