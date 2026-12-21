@@ -10,16 +10,24 @@
 above_plate = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
 
 layout(
+    interface = interface(
+        ports = [
+            port("xa", xa_col),
+            port("outa", outa_col),
+            port("outb", outb_col),
+            port("xb", xb_col),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                xa_col := column("xa", to = "top", pin = True),
-                outa_col := column("outa", to = "top", pin = True),
+                xa_col := column("xa", to = "top"),
+                outa_col := column("outa", to = "top"),
                 left_end(cc, ground),
                 over_col := column("outb", over = contact_set(right(cc), "outb"), to = "top"),
                 right_end(cc, ground),
-                outb_col := column("outb", to = "top", pin = True),
-                xb_col := column("xb", to = "top", pin = True),
+                outb_col := column("outb", to = "top"),
+                xb_col := column("xb", to = "top"),
             ],
             rows = [
                 wrong_side := track(

@@ -5,32 +5,55 @@
 side-by-side `M1 / M2` with no `|` and no mirror correspondence must receive no
 pair credit from `top_to_bottom` alone and be refused."""
 
+def _port_of(name, pins):
+    """Build a single- or multi-site port from `pins` with any required connection."""
+    if len(pins) == 1:
+        return port(name, pins[0]), []
+    keys = ["p%d" % i for i in range(len(pins))]
+    return port(name, sites = {keys[i]: pins[i] for i in range(len(pins))}), [connect(name, all_of = keys)]
+
 def core():
-    """Draws M1 / M2 side by side under a rail named as `axis`, with no mirror pairing."""
+    """Draws M1 / M2 side by side under a rail named as `axis`, with no mirror pairing.
+
+    Returns:
+      The authored physical interface.
+    """
     top_to_bottom(axis = "top")
     place_rows([
         rail("top", "vss"),
         row("pair", "M1 / M2", sd = "up"),
     ])
+    ports = []
+    reqs = []
     for net in ["inp", "inn"]:
-        for pin in gate("pair", net):
-            export(net, pin)
+        entry, req = _port_of(net, gate("pair", net))
+        ports.append(entry)
+        reqs.extend(req)
     for net in ["outn", "outp"]:
         route = collect(net + "_track", contacts("pair", net), layer = "m2", side = "up")
-        export(net, route.buses[0], run = True)
+        ports.append(port(net, run(route.buses[0])))
     for k, s in enumerate(contacts("pair", "vss")):
         pin = terminal("ground%d" % k, source = "top.rail")
         segment("ground_strap%d" % k, s, pin, layer = "m1", direction = "up")
-    export("vss", terminal("ground_pin", source = "top.rail"))
+    ports.append(port("vss", terminal("ground_pin", source = "top.rail")))
+    return interface(ports = ports, requires_from_parent = reqs)
 
 def layout():
-    """Places `core` beside an unmirrored bias transistor."""
+    """Places `core` beside an unmirrored bias transistor.
+
+    Returns:
+      The authored physical interface.
+    """
     place_rows([
         cells("stage", core),
         row("bias", "M5", sd = "down"),
         rail("bias_ground", "vss"),
     ])
+    ports = []
+    reqs = []
     for net in ["inp", "inn", "outn", "outp", "vss"]:
-        for pin in contacts("stage", net):
-            export(net, pin)
-    export("bias", gate("bias", "bias")[0])
+        entry, req = _port_of(net, contacts("stage", net))
+        ports.append(entry)
+        reqs.extend(req)
+    ports.append(port("bias", gate("bias", "bias")[0]))
+    return interface(ports = ports, requires_from_parent = reqs)

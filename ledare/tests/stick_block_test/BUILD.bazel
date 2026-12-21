@@ -1370,6 +1370,7 @@ ledare_verification(
 # (`matched_testing`, below).
 ledare_block(
     name = "matched",
+    checked_interface = True,
     exceptions = ":matched_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "matched.stk",
@@ -1452,6 +1453,7 @@ ledare_verification(
 # turns a quarter.
 fixture_block(
     name = "mim",
+    checked_interface = True,
     exceptions = ":mim_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "mim.stk",
@@ -1498,6 +1500,7 @@ ledare_verification(
 # turned cells").
 ledare_block(
     name = "capped",
+    checked_interface = True,
     children = {"mim": ":mim"},
     exceptions = ":mim_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
@@ -1715,6 +1718,7 @@ ledare_verification(
 # members' paths.
 ledare_block(
     name = "precise",
+    checked_interface = True,
     exceptions = ":precise_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "precise.stk",
@@ -1747,6 +1751,7 @@ ledare_verification(
 # the pair.
 ledare_block(
     name = "precise_kept",
+    checked_interface = True,
     exceptions = ":precise_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "precise_kept.stk",
@@ -1812,6 +1817,7 @@ ledare_verification(
 # its members' paths (`OverPreciseParameters.statement`).
 ledare_block(
     name = "over_precise",
+    checked_interface = True,
     children = {"precise": ":precise"},
     exceptions = ":over_precise_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
@@ -1863,6 +1869,7 @@ ledare_verification(
 # metal off, which over_precise_none_test.py holds.
 fixture_block(
     name = "over_precise_none",
+    checked_interface = True,
     children = {"precise": ":precise_kept"},
     exceptions = ":over_precise_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
@@ -1921,6 +1928,7 @@ ledare_verification(
 # matching test names at core's drawing.
 ledare_block(
     name = "over_precise_def",
+    checked_interface = True,
     children = {"precise": ":precise"},
     exceptions = ":over_precise_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
@@ -1964,6 +1972,7 @@ ledare_verification(
 # cross X1 to the diagram's.
 ledare_block(
     name = "over_precise_script",
+    checked_interface = True,
     children = {"precise": ":precise"},
     exceptions = ":over_precise_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
@@ -2012,6 +2021,7 @@ ledare_verification(
 # `over_precise_none` does.
 fixture_block(
     name = "over_precise_script_none",
+    checked_interface = True,
     children = {"precise": ":precise_kept"},
     exceptions = ":over_precise_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
@@ -2083,6 +2093,7 @@ ledare_verification(
 # the block's own drawing's.
 fixture_block(
     name = "over_precise_outer",
+    checked_interface = True,
     children = {"over_precise": ":over_precise_script"},
     exceptions = ":over_precise_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",

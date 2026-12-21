@@ -71,6 +71,7 @@ ledare_exceptions(
 # pass_gate_one_frame both in one frame (step 6).
 [fixture_block(
     name = name,
+    checked_interface = True,
     exceptions = ":specimen_exceptions",
     layout = name + ".stk",
     parameters = {"gf180mcuD": {

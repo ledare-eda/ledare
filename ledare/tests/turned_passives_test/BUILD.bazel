@@ -75,6 +75,7 @@ ledare_verification(
 # to the ports' columns.
 fixture_block(
     name = "turned_rc_drawn",
+    checked_interface = True,
     exceptions = ":turned_rc_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "turned_rc_drawn.stk",
@@ -108,6 +109,7 @@ ledare_verification(
 # the rows as turned_rc_drawn's, routed in the script's own words.
 fixture_block(
     name = "turned_rc_script",
+    checked_interface = True,
     exceptions = ":turned_rc_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "turned_rc_script.stk.star",
@@ -142,6 +144,7 @@ ledare_verification(
 # the stick diagram's own row declaration.
 fixture_block(
     name = "turned_rc_drawn_270",
+    checked_interface = True,
     exceptions = ":turned_rc_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "turned_rc_drawn.stk",
@@ -176,6 +179,7 @@ ledare_verification(
 # the procedural layout's own row declaration.
 fixture_block(
     name = "turned_rc_script_270",
+    checked_interface = True,
     exceptions = ":turned_rc_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "turned_rc_script.stk.star",

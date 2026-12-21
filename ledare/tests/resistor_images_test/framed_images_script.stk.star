@@ -7,7 +7,11 @@ resistor frame with `images = [("r1", "r2")]` and no `axis` keyword
 an unmirrored capacitor frame (`side`)."""
 
 def layout():
-    """Places a mirror_y resistor frame beside an unmirrored capacitor frame."""
+    """Places a mirror_y resistor frame beside an unmirrored capacitor frame.
+
+    Returns:
+      The authored physical interface.
+    """
     res = frame(
         "res",
         [
@@ -73,13 +77,17 @@ def layout():
         direction = "up",
     )
 
-    export("com", com_mid, run = True)
-    export("vss", vss_mid, run = True)
-    export("outn", contacts("r1", "outn")[0])
-    export("outp", contacts("r2", "outp")[0])
-    export("cb_a", contacts("cb", "cb_a")[0])
-    export("cb_b", contacts("cb", "cb_b")[0])
-
     left_of(com_mid, bound("r1"), vss_mid, name = "r1.cols")
     left_of(com_mid, bound("r2"), vss_mid, name = "r2.cols")
     left_of(vss_mid, bound("cb"), name = "cb.side")
+
+    return interface(
+        ports = [
+            port("com", run(com_mid)),
+            port("vss", run(vss_mid)),
+            port("outn", contacts("r1", "outn")[0]),
+            port("outp", contacts("r2", "outp")[0]),
+            port("cb_a", contacts("cb", "cb_a")[0]),
+            port("cb_b", contacts("cb", "cb_b")[0]),
+        ],
+    )

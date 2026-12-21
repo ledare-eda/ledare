@@ -13,6 +13,15 @@
 top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
 
 layout(
+    interface = interface(
+        ports = [
+            port("inp", w_inp),
+            port("inn", w_inn),
+            port("outn", w_outn),
+            port("outp", w_outp),
+            port("vss", ground),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -23,26 +32,24 @@ layout(
             rows = [
                 rail_u := rail("vss", contacts(upper, "vss"), vss_mos),
                 t_on := track(
-                    wire(
+                    w_outn := wire(
                         "outn",
                         contacts(upper, "outn"),
                         contacts(c1, "outn"),
                         layer = top,
-                        pin = True,
                     ),
                 ),
                 upper := row("M1", sd = "up"),
-                t_gp := track(wire("inp", gate(upper, "inp"), to = "left", pin = True)),
-                ground := rail("vss", vss_mos, pin = True),
-                t_gn := track(wire("inn", gate(lower, "inn"), to = "left", pin = True)),
+                t_gp := track(w_inp := wire("inp", gate(upper, "inp"), to = "left")),
+                ground := rail("vss", vss_mos),
+                t_gn := track(w_inn := wire("inn", gate(lower, "inn"), to = "left")),
                 lower := row("M2", sd = "down"),
                 t_op := track(
-                    wire(
+                    w_outp := wire(
                         "outp",
                         contacts(lower, "outp"),
                         contacts(c2, "outp"),
                         layer = top,
-                        pin = True,
                     ),
                 ),
                 rail_l := rail("vss", contacts(lower, "vss"), vss_mos),

@@ -217,13 +217,13 @@ class UnicodeLabelsTest(_Checks):
             for r in _choices(drawing).rooms
             for j in r.vias
         }
-        bare = occurrence(text, 17, "γ")
-        labelled = occurrence(text, 22, "ξ := via(γ)")
+        bare = occurrence(text, 26, "γ")
+        labelled = occurrence(text, 31, "ξ := via(γ)")
         for at, written in ((bare, "via(γ, {})"), (labelled, "ξ := via(γ, {})")):
             join, room = joins[at.start, at.end]
             self.assert_at(join.via, at)
             self.assertEqual(join.join, written.format(room.cuts))
-        line = text.encode().split(b"\n")[21]
+        line = text.encode().split(b"\n")[30]
         self.assertEqual(line.index("ξ".encode()) + 1, labelled.column + 1)
 
 
@@ -240,9 +240,9 @@ class SidesTest(_Checks):
                 "sky130A",
                 "dummy_switches.stk",
                 {
-                    "t_clk.clkb/sw.clkb.gate.1.via": (20, 'gate(sw, "clkb")'),
-                    "t_clk.clk/sw.clk.gate.0.via": (21, 'gate(sw, "clk")'),
-                    "clk_pin@t_clk": (21, "clk_pin"),
+                    "t_clk.clkb/sw.clkb.gate.1.via": (29, 'gate(sw, "clkb")'),
+                    "t_clk.clk/sw.clk.gate.0.via": (30, 'gate(sw, "clk")'),
+                    "clk_pin@t_clk": (30, "clk_pin"),
                 },
             ),
             # `widths layers` (rather than `widths square`, whose pad sides on
@@ -254,9 +254,9 @@ class SidesTest(_Checks):
                 "gf180mcuD",
                 "widths_layers.stk",
                 {
-                    "t_out.out/sw.out.sd.1.via": (20, 'contacts(sw, "out")'),
-                    "t_out.out/sw.out.sd.8.via": (20, 'contacts(sw, "out")'),
-                    "vss_pin@taps": (21, "vss_pin"),
+                    "t_out.out/sw.out.sd.1.via": (21, 'contacts(sw, "out")'),
+                    "t_out.out/sw.out.sd.8.via": (21, 'contacts(sw, "out")'),
+                    "vss_pin@taps": (22, "vss_pin"),
                 },
             ),
         ):

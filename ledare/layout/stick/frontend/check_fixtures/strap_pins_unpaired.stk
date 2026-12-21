@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(ports = [port("vss", between_joins(s_left, a, b))]),
     frames = [
         frame(
             columns = [
@@ -16,7 +17,7 @@ layout(
                 ground := rail("vss"),
             ],
             straps = [
-                strap("vss", a, b, ground, layer = "m2", pin = [a, b]),
+                s_left := strap("vss", a, b, ground, layer = "m2"),
                 strap("vss", ground, c, d, layer = "m2"),
             ],
             symmetry = [

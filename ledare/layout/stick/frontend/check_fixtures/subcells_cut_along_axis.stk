@@ -11,13 +11,21 @@
 def left_half():
     """M1, the pair's left half."""
     return layout(
+        interface = interface(
+            ports = [
+                port("outn", edge_part(outn_col, "top")),
+                port("inp", edge_part(inp_col, "bottom")),
+                port("tail", edge_part(tail_col, "bottom")),
+                port("vss", bottom),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
                     left_end(row_m, bottom),
-                    outn_col := column("outn", to = "top", pin = "top"),
-                    inp_col := column("inp", to = "bottom", pin = "bottom"),
-                    tail_col := column("tail", to = "bottom", pin = "bottom"),
+                    outn_col := column("outn", to = "top"),
+                    inp_col := column("inp", to = "bottom"),
+                    tail_col := column("tail", to = "bottom"),
                     right_end(row_m, bottom),
                 ],
                 rows = [
@@ -25,7 +33,7 @@ def left_half():
                     row_m := row("M1", sd = "up"),
                     t_inp := track(wire("inp", [gate(row_m, "inp"), inp_col])),
                     t_tail := track(wire("tail", [contacts(row_m, "tail"), tail_col])),
-                    bottom := rail("vss", pin = True),
+                    bottom := rail("vss"),
                 ],
             ),
         ],
@@ -35,13 +43,21 @@ def left_half():
 def right_half():
     """M2, the pair's right half."""
     return layout(
+        interface = interface(
+            ports = [
+                port("outp", edge_part(outp_col, "top")),
+                port("inn", edge_part(inn_col, "bottom")),
+                port("tail", edge_part(tail_col, "bottom")),
+                port("vss", bottom),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
                     left_end(row_m, bottom),
-                    outp_col := column("outp", to = "top", pin = "top"),
-                    inn_col := column("inn", to = "bottom", pin = "bottom"),
-                    tail_col := column("tail", to = "bottom", pin = "bottom"),
+                    outp_col := column("outp", to = "top"),
+                    inn_col := column("inn", to = "bottom"),
+                    tail_col := column("tail", to = "bottom"),
                     right_end(row_m, bottom),
                 ],
                 rows = [
@@ -49,7 +65,7 @@ def right_half():
                     row_m := row("M2", sd = "up"),
                     t_inn := track(wire("inn", [gate(row_m, "inn"), inn_col])),
                     t_tail := track(wire("tail", [contacts(row_m, "tail"), tail_col])),
-                    bottom := rail("vss", pin = True),
+                    bottom := rail("vss"),
                 ],
             ),
         ],

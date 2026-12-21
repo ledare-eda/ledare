@@ -7,6 +7,13 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("vdd", contact_set(x1, "vdd")),
+            port("d", contact_set(x1, "d")),
+            port("g", contact_set(x1, "g")),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -17,8 +24,5 @@ layout(
                 x1 := cells("X1", mirrored = ["X1"]),
             ],
         ),
-    ],
-    statements = [
-        pass_through(x1),
     ],
 )

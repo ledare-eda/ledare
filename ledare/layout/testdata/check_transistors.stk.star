@@ -5,7 +5,11 @@
 column S: single-contact gates and drains exported on free-ended m2 stubs."""
 
 def layout():
-    """Place M1..M4 and the three s taps, join the taps on S, and export all pins."""
+    """Place M1..M4 and the three s taps, join the taps on S, and export all pins.
+
+    Returns:
+      The authored physical interface.
+    """
     place_rows([
         rail("top", "s"),
         row("m1", "M1", sd = "up"),
@@ -105,12 +109,16 @@ def layout():
     left_of(bound("m3"), w_s_mm, name = "order.row.m3.wire.S.mid-m3+1")
     left_of(bound("m4"), w_s_mb, name = "order.row.m4.wire.S.m3+1-bottom")
 
-    export("d1", w_d1)
-    export("g1", w_g1)
-    export("g2", w_g2)
-    export("d2", w_d2)
-    export("g3", w_g3)
-    export("d3", m3_d3.buses[0])
-    export("g4", w_g4)
-    export("d4", m4_d4.buses[0])
-    export("s", bot_pin)
+    return interface(
+        ports = [
+            port("d1", w_d1),
+            port("g1", w_g1),
+            port("g2", w_g2),
+            port("d2", w_d2),
+            port("g3", w_g3),
+            port("d3", m3_d3.buses[0]),
+            port("g4", w_g4),
+            port("d4", m4_d4.buses[0]),
+            port("s", bot_pin),
+        ],
+    )

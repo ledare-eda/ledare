@@ -9,6 +9,15 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("vss", mid),
+            port("outn2", s_outn2),
+            port("outn1", s_outn1),
+            port("outp1", s_outp1),
+            port("outp2", s_outp2),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -25,7 +34,7 @@ layout(
                     tap = "down",
                     turned = {"R1": 90},
                 ),
-                mid := rail("vss", pin = True),
+                mid := rail("vss"),
                 r2_bot := resistors("R2", r2_body := rail("vss"), tap = "up", turned = {"R2": 270}),
                 r4_bot := resistors("R4", r4_body := rail("vss"), tap = "up", turned = ["R4"]),
             ],
@@ -40,10 +49,10 @@ layout(
                 strap("vss", contacts(r2_bot, "vss"), vss_right),
                 strap("vss", r4_body, vss_right, layer = "m2"),
                 strap("vss", contacts(r4_bot, "vss"), vss_right),
-                strap("outn2", contacts(r3_top, "outn2"), pin = True),
-                strap("outn1", contacts(r1_top, "outn1"), pin = True),
-                strap("outp1", contacts(r2_bot, "outp1"), pin = True),
-                strap("outp2", contacts(r4_bot, "outp2"), pin = True),
+                s_outn2 := strap("outn2", contacts(r3_top, "outn2")),
+                s_outn1 := strap("outn1", contacts(r1_top, "outn1")),
+                s_outp1 := strap("outp1", contacts(r2_bot, "outp1")),
+                s_outp2 := strap("outp2", contacts(r4_bot, "outp2")),
             ],
             symmetry = [
                 half_turn(nets = schematic(), columns = {vss_left: vss_right}),

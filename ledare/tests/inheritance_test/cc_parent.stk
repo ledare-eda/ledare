@@ -7,15 +7,23 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("d_shared", edge_part(d_shared_col, "top")),
+            port("d_only", edge_part(d_only_col, "top")),
+            port("g", edge_part(g_col, "bottom")),
+            port("vss", vss_col),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                d_shared_col := column("d_shared", min_width = 1000, to = "top", pin = "top"),
+                d_shared_col := column("d_shared", min_width = 1000, to = "top"),
                 left_end(row_x, vss_rail, m_own),
                 right_end(row_x, vss_rail, m_own),
-                d_only_col := column("d_only", min_width = 1000, to = "top", pin = "top"),
-                g_col := column("g", min_width = 1000, to = "bottom", pin = "bottom"),
-                vss_col := column("vss", min_width = 1000, to = ["top", "bottom"], pin = True),
+                d_only_col := column("d_only", min_width = 1000, to = "top"),
+                g_col := column("g", min_width = 1000, to = "bottom"),
+                vss_col := column("vss", min_width = 1000, to = ["top", "bottom"]),
             ],
             rows = [
                 row_x := cells(

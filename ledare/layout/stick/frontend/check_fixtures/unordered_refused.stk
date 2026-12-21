@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(ports = [port("bias", bias_col)]),
     frames = [
         frame(
             columns = [
@@ -10,7 +11,7 @@ layout(
                 landed := column("vss", unordered = [top], to = "bottom"),
                 right_end(top, pair, tail),
                 strapped := column("vss", unordered = [top], to = "bottom"),
-                bias_col := column("bias", unordered = [pair], to = ["top", "bottom"], pin = True),
+                bias_col := column("bias", unordered = [pair], to = ["top", "bottom"]),
             ],
             rows = [
                 top := rail("vss", landed),

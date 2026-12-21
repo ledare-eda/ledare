@@ -6,6 +6,25 @@ tapped = p().tap_pin
 pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]
 
 layout(
+    interface = interface(
+        ports = [
+            port("d", edge_part(d_col, "top")),
+            port("g", edge_part(g_col, "bottom")),
+            port("s", s_col, when = not railed and not tapped),
+            port("s", w_s, when = railed and not tapped),
+            port("s", ground, when = tapped and not railed),
+            port("s", sites = {"rail": w_s, "tap": ground}, when = railed and tapped),
+        ],
+        guarantees = [
+            continuable("s", when = railed and not tapped),
+            continuable("s", when = tapped and not railed),
+            continuable("s", site = "rail", when = railed and tapped),
+            continuable("s", site = "tap", when = railed and tapped),
+        ],
+        requires_from_parent = [
+            connect("s", any_of = ["rail", "tap"], when = railed and tapped),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -14,7 +33,6 @@ layout(
                     "d",
                     min_width = pin_width,
                     to = "top",
-                    pin = "top",
                     why = """
                         a parent's vias land on the pin columns, parent_drawn's from m4 by via3, and
                         the lowering holds a via's pad within the pin: on sky130A 330 nm, via2's pad
@@ -22,14 +40,9 @@ layout(
                         280 nm across, m3's least
                     """,
                 ),
-                g_col := column("g", min_width = pin_width, to = "bottom", pin = "bottom"),
+                g_col := column("g", min_width = pin_width, to = "bottom"),
                 right_end(ground, m1),
-                s_col := column(
-                    "s",
-                    min_width = pin_width,
-                    to = ["top", "bottom"],
-                    pin = not railed and not tapped,
-                ),
+                s_col := column("s", min_width = pin_width, to = ["top", "bottom"]),
             ],
             rows = [
                 ground := rail(
@@ -37,12 +50,8 @@ layout(
                     contacts(m1, "s"),
                     s_col,
                     to = ["left", "right"] if tapped else None,
-                    pin = tapped,
                 ),
-                t_rail := track(
-                    wire("s", s_col, to = ["left", "right"], pin = True),
-                    when = railed,
-                ),
+                t_rail := track(w_s := wire("s", s_col, to = ["left", "right"]), when = railed),
                 t_d := track(wire("d", contacts(m1, "d"), d_col)),
                 m1 := row("M1", sd = "up"),
                 t_g := track(wire("g", gate(m1, "g"), g_col)),

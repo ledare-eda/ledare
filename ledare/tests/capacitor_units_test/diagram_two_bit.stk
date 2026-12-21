@@ -17,16 +17,25 @@ above_plate = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
 pinned = p().channel != None
 
 layout(
+    interface = interface(
+        ports = [
+            port("top", top_col),
+            port("b1", b1_col),
+            port("bd", bd_col),
+            port("b0", b0_col),
+            port("vss", vss_col),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                top_col := column("top", to = ["bottom", "top"], pin = True),
+                top_col := column("top", to = ["bottom", "top"]),
                 left_end(upper, lower, tie),
                 right_end(upper, lower, tie),
-                b1_col := column("b1", to = ["bottom", "top"], pin = True),
-                bd_col := column("bd", to = ["bottom", "top"], pin = True),
-                b0_col := column("b0", to = ["bottom", "top"], pin = True),
-                vss_col := column("vss", to = ["bottom", "top"], pin = True),
+                b1_col := column("b1", to = ["bottom", "top"]),
+                bd_col := column("bd", to = ["bottom", "top"]),
+                b0_col := column("b0", to = ["bottom", "top"]),
+                vss_col := column("vss", to = ["bottom", "top"]),
             ],
             rows = [
                 upper := capacitor_units("C1 CD", legs = "down"),

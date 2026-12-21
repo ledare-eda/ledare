@@ -6,7 +6,6 @@ syntax = "proto3";
 package ledare.tests.inheritance_test;
 
 import "ledare/circuit/circuit.proto";
-import "ledare/parameters.proto";
 import "ledare/units.proto";
 
 message LeafCutParameters {
@@ -76,7 +75,7 @@ message TapParentParameters {
   ledare.Length l = 3;
   int32 fingers = 4;
   bool join_x1_well = 5;
-  repeated ledare.EdgePin pins = 6;
+  ledare.Length d2_y = 6;
 }
 
 message CoverageLeafParameters {

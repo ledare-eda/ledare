@@ -16,6 +16,13 @@ def ringed():
         place as they would unstated, so that its declarations hold a gap's statement and its place.
     """
     return layout(
+        interface = interface(
+            ports = [
+                port("d", edge_part(d_col, "bottom")),
+                port("s", s_col),
+                port("g", edge_part(g_col, "top")),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
@@ -23,7 +30,6 @@ def ringed():
                         "d",
                         min_width = pin_width,
                         to = "bottom",
-                        pin = "bottom",
                         why = """
                             the block's vias land on the pin columns from m4 by via3, and the
                             lowering holds a via's pad within the pin: on sky130A 330 nm, via2's pad
@@ -33,8 +39,8 @@ def ringed():
                     ),
                     left_end(ring_top, m, ring_bottom),
                     right_end(ring_top, m, ring_bottom),
-                    s_col := column("s", min_width = pin_width, pin = True),
-                    g_col := column("g", min_width = pin_width, to = "top", pin = "top"),
+                    s_col := column("s", min_width = pin_width),
+                    g_col := column("g", min_width = pin_width, to = "top"),
                 ],
                 rows = [
                     ring_top := rail("s", s_col),
@@ -57,9 +63,16 @@ def ringed():
 
 def held():
     """
-        X1, the block drawn from its own diagram, whose pins `pass_through` passes as the subcell's.
+        X1, the block drawn from its own diagram, whose pins `contact_set` passes as the subcell's.
     """
     return layout(
+        interface = interface(
+            ports = [
+                port("d", contact_set(x1, "d")),
+                port("g", contact_set(x1, "g")),
+                port("s", contact_set(x1, "s")),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
@@ -71,21 +84,25 @@ def held():
                 ],
             ),
         ],
-        statements = [
-            pass_through(x1),
-        ],
     )
 
 
 layout(
+    interface = interface(
+        ports = [
+            port("d", edge_part(d_col, "top")),
+            port("s", s_col),
+            port("g", edge_part(g_col, "bottom")),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                d_col := column("d", to = "top", pin = "top"),
+                d_col := column("d", to = "top"),
                 left_end(a, b),
                 right_end(a, b),
-                s_col := column("s", pin = True),
-                g_col := column("g", to = "bottom", pin = "bottom"),
+                s_col := column("s"),
+                g_col := column("g", to = "bottom"),
             ],
             rows = [
                 a := cells(

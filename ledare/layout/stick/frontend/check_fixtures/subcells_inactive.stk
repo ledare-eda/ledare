@@ -13,19 +13,26 @@ apart = p().gap > 1000
 def tail_source():
     """M0, whose drain, tail, crosses the cut to the pair."""
     return layout(
+        interface = interface(
+            ports = [
+                port("tail", edge_part(tail_col, "top")),
+                port("bias", edge_part(bias_col, "bottom")),
+                port("vss", bottom),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
                     left_end(row_t, bottom),
-                    tail_col := column("tail", to = "top", pin = "top"),
-                    bias_col := column("bias", to = "bottom", pin = "bottom"),
+                    tail_col := column("tail", to = "top"),
+                    bias_col := column("bias", to = "bottom"),
                     right_end(row_t, bottom),
                 ],
                 rows = [
                     t_tail := track(wire("tail", [contacts(row_t, "tail"), tail_col])),
                     row_t := row("M0", sd = "up"),
                     t_bias := track(wire("bias", [gate(row_t, "bias"), bias_col])),
-                    bottom := rail("vss", contacts(row_t, "vss"), pin = True),
+                    bottom := rail("vss", contacts(row_t, "vss")),
                 ],
             ),
         ],

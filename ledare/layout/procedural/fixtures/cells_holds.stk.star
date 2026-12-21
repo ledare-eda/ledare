@@ -23,11 +23,16 @@ def layout():
         gaps = [exact_gap("comparator", "arrays", 0)],
     )
     pins = contacts("comparator", "vdd")
-    for pin in pins:
-        export("vdd", pin)
     top = boundary("vdd_top", layer = "m4", side = "top")
     bottom = boundary("vdd_bottom", layer = "m4", side = "bottom")
     column = segment("vdd_column", bottom, top, layer = "m4", direction = "up")
-    export("vdd", column, run = True)
     within(column, bound("comparator"), points = True)
     left_of(support(pins[0]), column, own = True)
+    return interface(
+        ports = [
+            port("vdd", sites = {"cell": pins[0], "column": run(column)}),
+        ],
+        requires_from_parent = [
+            connect("vdd", all_sites = True),
+        ],
+    )

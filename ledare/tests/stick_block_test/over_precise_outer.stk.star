@@ -9,14 +9,18 @@ X1's, by its members' paths two levels down as its parameters say.
 """
 
 def layout():
-    """X3's row of cells, its pins and the statement."""
+    """X3's row of cells, its pins and the statement.
+
+    Returns:
+      The authored physical interface.
+    """
     place_rows([cells("xo", "X3")])
-    for net in ["d1", "d2", "g", "s", "a", "n"]:
-        for pin in contacts("xo", net):
-            export(net, pin)
 
     members = ["X3/X1/M1", "X3/X1/M2"]
     if p().statement == "waived":
         allow_unrelated_conductors(members, why = "a fixture of a waiver two levels down")
     elif p().statement == "equal":
         same_metal(members, coverage = "equal")
+    return interface(
+        ports = [forward("X3." + net) for net in ["d1", "d2", "g", "s", "a", "n"]],
+    )

@@ -4,6 +4,18 @@
 """A statement by path of a block that the schematic doesn't place."""
 
 layout(
+    interface = interface(
+        ports = [
+            forward("XC.p"),
+            forward("XC.n"),
+            forward("XD.p"),
+            forward("XD.n"),
+            port("vss", sites = {"c": contact_set(c, "vss"), "d": contact_set(d, "vss")}),
+        ],
+        requires_from_parent = [
+            connect("vss", all_sites = True),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -17,7 +29,6 @@ layout(
         ),
     ],
     statements = [
-        pass_through(c, d),
         allow_unrelated_conductors(["XQ/M1", "XQ/M2"], why = "no such block"),
     ],
 )

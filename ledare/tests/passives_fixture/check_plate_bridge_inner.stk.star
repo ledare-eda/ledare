@@ -10,13 +10,21 @@ gf180mcuD and on m3 on sky130A, the bottom plates' metal."""
 BOTTOM = {"gf180mcuD": "m4", "sky130A": "m3"}[pdk()]
 
 def layout():
-    """Place the two blocks and join their pins of vss on the plates' metal within them."""
+    """Place the two blocks and join their pins of vss on the plates' metal within them.
+
+    Returns:
+      The authored physical interface.
+    """
     place_rows([cells("child", "X1 X2")])
-    for port in ["b1", "b2", "p1", "p2", "n1", "n2"]:
-        export(port, contacts("child", port)[0])
     left, right = contacts("child", "vss")
     j1 = junction("left", layer = BOTTOM)
     j2 = junction("right", layer = BOTTOM)
     segment("stub1", left, j1, layer = BOTTOM, direction = "down")
     segment("stub2", right, j2, layer = BOTTOM, direction = "down")
-    export("vss", segment("both", j1, j2, layer = BOTTOM, direction = "right"))
+    both = segment("both", j1, j2, layer = BOTTOM, direction = "right")
+    return interface(
+        ports = [
+            port(name, contacts("child", name)[0])
+            for name in ["b1", "b2", "p1", "p2", "n1", "n2"]
+        ] + [port("vss", both)],
+    )

@@ -22,9 +22,14 @@ def unit(i, a, b):
     """
     name = "R%d" % i
     place_rows([resistors("r", name, tap = "down")])
-    export(a, terminal("a", source = "r.%s.a" % name))
-    export(b, terminal("b", source = "r.%s.b" % name))
-    export("vss", terminal("body", source = "r.rail"))
+    ta = terminal("a", source = "r.%s.a" % name)
+    tb = terminal("b", source = "r.%s.b" % name)
+    body = terminal("body", source = "r.rail")
+    if b == "vss":
+        ports = [port(a, ta), port("vss", sites = {"b": tb, "body": body})]
+    else:
+        ports = [port(a, ta), port(b, tb), port("vss", body)]
+    return interface(ports = ports)
 
 def slice(i):
     """A call of `unit` with R<i>'s index and nets, its pins passed through.
@@ -34,9 +39,14 @@ def slice(i):
     """
     a, b = _NETS[i]
     place_rows([cells("units", subcell(unit, i, a, b = b))])
+    ports = []
     for net in [a, b] + ([] if "vss" in (a, b) else ["vss"]):
-        for pin in contacts("units", net):
-            export(net, pin)
+        pins = contacts("units", net)
+        if len(pins) == 1:
+            ports.append(port(net, pins[0]))
+        else:
+            ports.append(port(net, sites = {"p%d" % k: pin for k, pin in enumerate(pins)}))
+    return interface(ports = ports)
 
 def layout():
     """The block's rows, a row of cells for each resistor's slice."""

@@ -2,13 +2,14 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(ports = [port("vss", vss_pin), port("g", g_pin), port("out", out_pin)]),
     frames = [
         frame(
             columns = [
                 left_end(sw, taps),
-                vss_pin := column("vss", layer = "m4", to = "top", pin = True),
-                g_pin := column("g", to = "top", pin = True),
-                out_pin := column("out", layer = "m4", to = "top", pin = True),
+                vss_pin := column("vss", layer = "m4", to = "top"),
+                g_pin := column("g", to = "top"),
+                out_pin := column("out", layer = "m4", to = "top"),
                 right_end(sw, taps),
             ],
             rows = [

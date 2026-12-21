@@ -7,14 +7,21 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("d", d_col),
+            port("g", edge_part(g_col, "bottom")),
+            port("vdd", vdd_col),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(vdd_rail, p1),
-                d_col := column("d", min_width = 1000, to = ["top", "bottom"], pin = True),
-                g_col := column("g", min_width = 1000, to = "bottom", pin = "bottom"),
+                d_col := column("d", min_width = 1000, to = ["top", "bottom"]),
+                g_col := column("g", min_width = 1000, to = "bottom"),
                 right_end(vdd_rail, p1),
-                vdd_col := column("vdd", min_width = 1000, to = ["top", "bottom"], pin = True),
+                vdd_col := column("vdd", min_width = 1000, to = ["top", "bottom"]),
             ],
             rows = [
                 vdd_rail := rail("vdd", contacts(p1, "vdd"), vdd_col),

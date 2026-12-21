@@ -10,14 +10,21 @@
 def tail():
     """M0 over its tap."""
     return layout(
+        interface = interface(
+            ports = [
+                port("bias", edge_part(g_col, "top")),
+                port("tail", edge_part(d_col, "top")),
+                port("vss", edge_part(s_col, "top")),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
                     left_end(t, ground),
                     right_end(t, ground),
-                    g_col := column("bias", to = "top", pin = "top"),
-                    d_col := column("tail", to = "top", pin = "top"),
-                    s_col := column("vss", to = "top", pin = "top"),
+                    g_col := column("bias", to = "top"),
+                    d_col := column("tail", to = "top"),
+                    s_col := column("vss", to = "top"),
                 ],
                 rows = [
                     t := row(

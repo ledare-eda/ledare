@@ -11,6 +11,7 @@
 def network():
     """C1 and R1, turned: outp joined between them, outp and vss their pins."""
     return layout(
+        interface = interface(ports = [port("outp", s_outp), port("vss", s_vss)]),
         frames = [
             frame(
                 columns = [
@@ -28,15 +29,14 @@ def network():
                     ),
                 ],
                 straps = [
-                    strap(
+                    s_outp := strap(
                         "outp",
                         contacts(cc, "outp"),
                         contacts(chain, "outp"),
                         layer = "m5",
-                        pin = True,
                     ),
                     strap("mid", contacts(chain, "mid"), mid_col),
-                    strap("vss", contacts(cc, "vss"), pin = True),
+                    s_vss := strap("vss", contacts(cc, "vss")),
                 ],
             ),
         ],

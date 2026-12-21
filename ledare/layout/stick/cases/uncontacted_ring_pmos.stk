@@ -9,16 +9,24 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("vdd", bulk_pin),
+            port("a", a_pin),
+            port("b", b_pin),
+            port("y", y_pin),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(otop, ringtop, m1, bottom, obot),
-                bulk_pin := column("vdd", to = "top", pin = True),
-                a_pin := column("a", to = "top", pin = True),
+                bulk_pin := column("vdd", to = "top"),
+                a_pin := column("a", to = "top"),
                 x_col := column("x"),
-                b_pin := column("b", to = "top", pin = True),
+                b_pin := column("b", to = "top"),
                 right_end(otop, ringtop, m1, bottom, obot),
-                y_pin := column("y", to = "top", pin = True),
+                y_pin := column("y", to = "top"),
             ],
             rows = [
                 otop := rail("x", x_col),

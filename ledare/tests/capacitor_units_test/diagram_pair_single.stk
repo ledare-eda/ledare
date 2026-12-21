@@ -14,17 +14,29 @@
 above_plate = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
 
 layout(
+    interface = interface(
+        ports = [
+            port("vss", sites = {"left": vss_left, "right": vss_right}),
+            port("top", sites = {"left": top_left, "right": top_right}),
+            port("bn", bn_col),
+            port("bp", bp_col),
+        ],
+        requires_from_parent = [
+            connect("vss", any_of = ["left", "right"]),
+            connect("top", any_of = ["left", "right"]),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                vss_left := column("vss", to = ["bottom", "top"], pin = True),
-                top_left := column("top", to = ["bottom", "top"], pin = True),
-                bn_col := column("bn", to = ["bottom", "top"], pin = True),
+                vss_left := column("vss", to = ["bottom", "top"]),
+                top_left := column("top", to = ["bottom", "top"]),
+                bn_col := column("bn", to = ["bottom", "top"]),
                 left_end(upper, tie),
                 right_end(upper, tie),
-                bp_col := column("bp", to = ["bottom", "top"], pin = True),
-                top_right := column("top", to = ["bottom", "top"], pin = True),
-                vss_right := column("vss", to = ["bottom", "top"], pin = True),
+                bp_col := column("bp", to = ["bottom", "top"]),
+                top_right := column("top", to = ["bottom", "top"]),
+                vss_right := column("vss", to = ["bottom", "top"]),
             ],
             rows = [
                 upper := capacitor_units("C1 | C2", legs = "down"),

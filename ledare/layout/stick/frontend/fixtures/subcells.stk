@@ -12,11 +12,16 @@ def load():
     layer = "m4"
 
     return layout(
+        interface = interface(
+            ports = [
+                port("out", edge_part(out, "top")),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
                     left_end(top, row_m),
-                    out := column("out", layer = layer, to = "top", pin = "top"),
+                    out := column("out", layer = layer, to = "top"),
                     right_end(top, row_m),
                 ],
                 rows = [

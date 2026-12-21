@@ -15,15 +15,15 @@ resistor's body joins it from its rail below through m5 and a via4 down to
 it, as MIMTM.10 lets no via3 touch the plates' Metal4."""
 
 def layout():
-    """Place the capacitors over the resistor and join their pins of vss across it."""
+    """Place the capacitors over the resistor and join their pins of vss across it.
+
+    Returns:
+      The authored physical interface.
+    """
     place_rows(
         [cells("caps", "X1 X2"), cells("wide", "R1")],
         gaps = [exact_gap("caps", "wide", 0)],
     )
-    export("b1", contacts("caps", "b1")[0])
-    export("b2", contacts("caps", "b2")[0])
-    export("ra", contacts("wide", "ra")[0])
-    export("rb", contacts("wide", "rb")[0])
     left, right = contacts("caps", "vss")
     edge = boundary("edge", layer = "m4", side = "left")
     j1 = junction("left", layer = "m4")
@@ -36,5 +36,13 @@ def layout():
     segment("both2", middle, j2, layer = "m4", direction = "right")
     body = land("body", contacts("wide", "vss")[0], top = "m5")
     segment("tie", body, middle, layer = "m5", direction = "up")
-    export("vss", incoming)
-    pins_at(p().pins)
+    statement(line_at(midline(incoming), y = p().pin_y))
+    return interface(
+        ports = [
+            port("b1", contacts("caps", "b1")[0]),
+            port("b2", contacts("caps", "b2")[0]),
+            port("ra", contacts("wide", "ra")[0]),
+            port("rb", contacts("wide", "rb")[0]),
+            port("vss", incoming),
+        ],
+    )

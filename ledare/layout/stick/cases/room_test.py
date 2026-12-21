@@ -326,9 +326,9 @@ _ROOM_LIMIT_REFUSAL = (
     'where it has one: a via\'s cuts as `cuts = "two_y"` on its join.\n'
     "The choices of vias' cuts that it left open, each named by the first via "
     "of its group, which stands for the vias that choose their cuts with it: "
-    "l_col/t_tail-t_upper (landings_track.stk:9:17).\n"
+    "l_col/t_tail-t_upper (landings_track.stk:10:17).\n"
     "Where the diagram writes them:\n"
-    "landings_track.stk:9:17: l_col/t_tail-t_upper: a piece of `l_col`\n"
+    "landings_track.stk:10:17: l_col/t_tail-t_upper: a piece of `l_col`\n"
     '                l_col := column("tail"),\n'
     "                ^^^^^^^^^^^^^^^^^^^^^^^"
 )

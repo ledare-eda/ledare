@@ -78,6 +78,7 @@ ledare_verification(
 
 ledare_block(
     name = "sized",
+    checked_interface = True,
     exceptions = ":sized_shared_exceptions",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "sized.stk",
@@ -153,6 +154,7 @@ ledare_verification(
 # confirms a variant does not inherit its base block's golden pin.
 ledare_block(
     name = "sized_unpinned",
+    checked_interface = True,
     exceptions = ":sized_unpinned_shared_exceptions",
     layout = "sized.stk",
     parameters_files = {"gf180mcuD": "parameters/gf180mcuD.txtpb"},

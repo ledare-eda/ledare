@@ -21,13 +21,14 @@ above_plate = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
 def t0():
     """One unit of C1 and one of C2, mirrored about the tile's axis, as `tile(0)` draws them."""
     return layout(
+        interface = interface(ports = [port("bn", bn_col), port("bp", bp_col), port("top", s_top)]),
         frames = [
             frame(
                 columns = [
-                    bn_col := column("bn", to = ["bottom", "top"], pin = True),
+                    bn_col := column("bn", to = ["bottom", "top"]),
                     left_end(r0),
                     right_end(r0),
-                    bp_col := column("bp", to = ["bottom", "top"], pin = True),
+                    bp_col := column("bp", to = ["bottom", "top"]),
                 ],
                 rows = [
                     r0 := capacitor_units("C1 | C2", legs = "down"),
@@ -37,7 +38,7 @@ def t0():
                     ),
                 ],
                 straps = [
-                    strap("top", contacts(r0, "top"), layer = above_plate, pin = True),
+                    s_top := strap("top", contacts(r0, "top"), layer = above_plate),
                 ],
                 symmetry = [
                     mirror_x(nets = schematic(), columns = {bn_col: bp_col}),
@@ -56,13 +57,14 @@ def t0():
 def t1():
     """One unit of C1 and one of C2, mirrored about the tile's axis, as `tile(1)` draws them."""
     return layout(
+        interface = interface(ports = [port("bn", bn_col), port("bp", bp_col), port("top", s_top)]),
         frames = [
             frame(
                 columns = [
-                    bn_col := column("bn", to = ["bottom", "top"], pin = True),
+                    bn_col := column("bn", to = ["bottom", "top"]),
                     left_end(r1),
                     right_end(r1),
-                    bp_col := column("bp", to = ["bottom", "top"], pin = True),
+                    bp_col := column("bp", to = ["bottom", "top"]),
                 ],
                 rows = [
                     r1 := capacitor_units("C1 | C2", legs = "down"),
@@ -72,7 +74,7 @@ def t1():
                     ),
                 ],
                 straps = [
-                    strap("top", contacts(r1, "top"), layer = above_plate, pin = True),
+                    s_top := strap("top", contacts(r1, "top"), layer = above_plate),
                 ],
                 symmetry = [
                     mirror_x(nets = schematic(), columns = {bn_col: bp_col}),
@@ -89,6 +91,28 @@ def t1():
 
 
 layout(
+    interface = interface(
+        ports = [
+            port(
+                "bn",
+                sites = {"upper": contact_set(upper, "bn"), "lower": contact_set(lower, "bn")},
+            ),
+            port(
+                "bp",
+                sites = {"upper": contact_set(upper, "bp"), "lower": contact_set(lower, "bp")},
+            ),
+            port(
+                "top",
+                sites = {"upper": contact_set(upper, "top"), "lower": contact_set(lower, "top")},
+            ),
+            port("vss", tie),
+        ],
+        requires_from_parent = [
+            connect("bn", any_of = ["upper", "lower"]),
+            connect("bp", any_of = ["upper", "lower"]),
+            connect("top", any_of = ["upper", "lower"]),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -101,7 +125,7 @@ layout(
             rows = [
                 upper := cells(t0()),
                 lower := cells(t1()),
-                tie := rail("vss", pin = True),
+                tie := rail("vss"),
             ],
             straps = [
                 strap("bn", [contacts(upper, "bn"), bn_join], layer = "m3"),
@@ -119,6 +143,5 @@ layout(
     statements = [
         exact_gap(upper, lower, 20000),
         exact_gap(lower, tie, 20000),
-        pass_through(upper, lower),
     ],
 )

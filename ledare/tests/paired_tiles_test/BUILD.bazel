@@ -91,6 +91,7 @@ _UNIT = {
 
 fixture_block(
     name = "paired",
+    checked_interface = True,
     exceptions = ":paired_shared_exceptions",
     layout = "paired.stk.star",
     parameters = {"gf180mcuD": _UNIT},
@@ -101,6 +102,7 @@ fixture_block(
 
 fixture_block(
     name = "paired_through",
+    checked_interface = True,
     exceptions = ":paired_shared_exceptions",
     layout = "paired.stk.star",
     parameters = {"gf180mcuD": _UNIT | {"through": True}},
@@ -115,6 +117,7 @@ fixture_block(
 # C2, on both PDKs.
 fixture_block(
     name = "diagram_paired",
+    checked_interface = True,
     exceptions = ":paired_shared_exceptions",
     layout = "diagram_paired.stk",
     parameters = {pdk: _UNIT for pdk in ("gf180mcuD", "sky130A")},
@@ -125,6 +128,7 @@ fixture_block(
 
 fixture_block(
     name = "diagram_paired_through",
+    checked_interface = True,
     exceptions = ":paired_shared_exceptions",
     layout = "diagram_paired_through.stk",
     parameters = {pdk: _UNIT for pdk in ("gf180mcuD", "sky130A")},

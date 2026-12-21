@@ -8,6 +8,17 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("vss", top),
+            port("y2", w_y2),
+            port("a2", w_a2),
+            port("a1", w_a1),
+            port("y1", w_y1),
+            port("a3", w_a3),
+            port("y3", w_y3),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -16,30 +27,30 @@ layout(
                 right_end(top, nmos2, ring_top, nmos1, ring_bottom, nmos3, bottom),
             ],
             rows = [
-                top := rail("vss", contacts(nmos2, "vss"), vss_col, pin = True),
+                top := rail("vss", contacts(nmos2, "vss"), vss_col),
                 nmos2 := row(
                     "MN2",
                     below = [
-                        t_y2 := track(wire("y2", contacts(nmos2, "y2"), to = "right", pin = True)),
+                        t_y2 := track(w_y2 := wire("y2", contacts(nmos2, "y2"), to = "right")),
                     ],
                     sd = "up",
                 ),
-                t_a2 := track(wire("a2", gate(nmos2, "a2"), to = "left", pin = True)),
+                t_a2 := track(w_a2 := wire("a2", gate(nmos2, "a2"), to = "left")),
                 ring_top := rail("vss", vss_col),
-                t_a1 := track(wire("a1", gate(nmos1, "a1"), to = "left", pin = True)),
+                t_a1 := track(w_a1 := wire("a1", gate(nmos1, "a1"), to = "left")),
                 nmos1 := row(
                     "MN1",
                     below = [
-                        t_y1 := track(wire("y1", contacts(nmos1, "y1"), to = "right", pin = True)),
+                        t_y1 := track(w_y1 := wire("y1", contacts(nmos1, "y1"), to = "right")),
                     ],
                     sd = "down",
                 ),
                 ring_bottom := rail("vss", contacts(nmos1, "vss"), vss_col, ring = ring_top),
-                t_a3 := track(wire("a3", gate(nmos3, "a3"), to = "left", pin = True)),
+                t_a3 := track(w_a3 := wire("a3", gate(nmos3, "a3"), to = "left")),
                 nmos3 := row(
                     "MN3",
                     above = [
-                        t_y3 := track(wire("y3", contacts(nmos3, "y3"), to = "right", pin = True)),
+                        t_y3 := track(w_y3 := wire("y3", contacts(nmos3, "y3"), to = "right")),
                     ],
                     sd = "down",
                 ),

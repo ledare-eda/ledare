@@ -2,6 +2,27 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port("y", w_y),
+            port("a", w_a),
+            port(
+                "vss",
+                sites = {
+                    "left": edge_part(w_vss, "left"),
+                    "mid": between_joins(
+                        w_vss,
+                        contact_set(stages, "vss", only = ["X1.vss"]),
+                        contact_set(stages, "vss", only = ["X2.vss"]),
+                    ),
+                    "right": edge_part(w_vss, "right"),
+                },
+            ),
+        ],
+        requires_from_parent = [
+            connect("vss", any_of = ["left", "mid", "right"]),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -14,27 +35,20 @@ layout(
                     mirrored = ["X2"],
                     above = [
                         t_y := track(
-                            wire(
-                                "y",
-                                contacts(stages, "y"),
-                                layer = "m4",
-                                to = "right",
-                                pin = True,
-                            ),
+                            w_y := wire("y", contacts(stages, "y"), layer = "m4", to = "right"),
                         ),
                         t_mid := track(wire("mid", contacts(stages, "mid"), layer = "m4")),
                         t_a := track(
-                            wire("a", contacts(stages, "a"), layer = "m4", to = "left", pin = True),
+                            w_a := wire("a", contacts(stages, "a"), layer = "m4", to = "left"),
                         ),
                     ],
                     below = [
                         t_vss := track(
-                            wire(
+                            w_vss := wire(
                                 "vss",
-                                contacts(stages, "vss"),
+                                contacts(stages, "vss", continues = True),
                                 layer = "m1",
                                 to = ["left", "right"],
-                                pin = True,
                             ),
                         ),
                     ],

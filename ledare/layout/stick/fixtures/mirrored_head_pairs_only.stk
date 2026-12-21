@@ -2,16 +2,33 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port(
+                "d",
+                sites = {"left": edge_part(d_other, "bottom"), "right": edge_part(d_col, "top")},
+            ),
+            port(
+                "g",
+                sites = {"left": edge_part(g_left, "bottom"), "right": edge_part(g_col, "bottom")},
+            ),
+            port("s", edge_part(s_col, "top")),
+        ],
+        requires_from_parent = [
+            connect("d", any_of = ["left", "right"]),
+            connect("g", any_of = ["left", "right"]),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                d_other := column("d", to = "bottom", pin = "bottom"),
-                g_left := column("g", to = "bottom", pin = "bottom"),
+                d_other := column("d", to = "bottom"),
+                g_left := column("g", to = "bottom"),
                 left_end(top, upper, lower, bottom),
-                d_col := column("d", to = "top", pin = "top"),
+                d_col := column("d", to = "top"),
                 right_end(top, upper, lower, bottom),
-                g_col := column("g", to = "bottom", pin = "bottom"),
-                s_col := column("s", to = "top", pin = "top"),
+                g_col := column("g", to = "bottom"),
+                s_col := column("s", to = "top"),
             ],
             rows = [
                 top := rail("s", contacts(upper, "s"), s_col),

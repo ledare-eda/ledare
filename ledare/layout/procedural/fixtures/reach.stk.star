@@ -23,4 +23,4 @@ def layout():
     reach("reached", lower, landing = kept.landing, side = "up")
     lift = via("lift", bottom = "m2", top = "m3", on = (kept.landing, kept.landing))
     top = boundary("top_edge", layer = "m3", side = "top")
-    export("outn", segment("column", lift, top, layer = "m3", direction = "up"))
+    return interface(ports = [port("outn", segment("column", lift, top, layer = "m3", direction = "up"))])

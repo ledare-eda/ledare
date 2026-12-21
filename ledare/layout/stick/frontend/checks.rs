@@ -8923,7 +8923,11 @@ impl<'a> Checker<'a> {
             } else {
                 seen_ports.insert(port.name.as_str(), port);
             }
-            if !self.facts.ports.contains_key(&port.name) {
+            let port_allowed = self.facts.ports.contains_key(&port.name)
+                || (!self.facts.cut
+                    && !self.facts.check_ports_pinned
+                    && self.facts.net_problem(&port.name).is_none());
+            if !port_allowed {
                 match &port.body {
                     PortBody::Forward {
                         instance,
@@ -9007,24 +9011,26 @@ impl<'a> Checker<'a> {
                 }
             }
         }
-        for name in self.facts.ports.keys() {
-            if !seen_ports.contains_key(name.as_str()) {
-                if self.facts.cut {
-                    self.fail(
-                        iface.range,
-                        format!(
-                            "crossing net {name:?} of this private subcell has no active \
-                             `port(...)` or `forward(...)` declaration in `interface`"
-                        ),
-                    );
-                } else {
-                    self.fail(
-                        iface.range,
-                        format!(
-                            "schematic port {name:?} has no active `port(...)` or `forward(...)` \
-                             declaration in `interface`"
-                        ),
-                    );
+        if self.facts.cut || self.facts.check_ports_pinned {
+            for name in self.facts.ports.keys() {
+                if !seen_ports.contains_key(name.as_str()) {
+                    if self.facts.cut {
+                        self.fail(
+                            iface.range,
+                            format!(
+                                "crossing net {name:?} of this private subcell has no active \
+                                 `port(...)` or `forward(...)` declaration in `interface`"
+                            ),
+                        );
+                    } else {
+                        self.fail(
+                            iface.range,
+                            format!(
+                                "schematic port {name:?} has no active `port(...)` or \
+                                 `forward(...)` declaration in `interface`"
+                            ),
+                        );
+                    }
                 }
             }
         }

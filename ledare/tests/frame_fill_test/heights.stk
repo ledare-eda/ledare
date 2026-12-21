@@ -9,6 +9,19 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("inp1", w_inp1),
+            port("inn1", w_inn1),
+            port("outn1", w_outn1),
+            port("outp1", w_outp1),
+            port("inp2", w_inp2),
+            port("inn2", w_inn2),
+            port("outn2", w_outn2),
+            port("outp2", w_outp2),
+            port("vss", ground_a),
+        ],
+    ),
     frames = [
         short := frame(
             columns = [
@@ -18,13 +31,13 @@ layout(
             ],
             rows = [
                 rail_au := rail("vss", contacts(upper_a, "vss"), vss_a),
-                t_aon := track(wire("outn1", contacts(upper_a, "outn1"), to = "left", pin = True)),
+                t_aon := track(w_outn1 := wire("outn1", contacts(upper_a, "outn1"), to = "left")),
                 upper_a := row("M1", sd = "up"),
-                t_agp := track(wire("inp1", gate(upper_a, "inp1"), to = "left", pin = True)),
-                ground_a := rail("vss", vss_a, pin = True),
-                t_agn := track(wire("inn1", gate(lower_a, "inn1"), to = "left", pin = True)),
+                t_agp := track(w_inp1 := wire("inp1", gate(upper_a, "inp1"), to = "left")),
+                ground_a := rail("vss", vss_a),
+                t_agn := track(w_inn1 := wire("inn1", gate(lower_a, "inn1"), to = "left")),
                 lower_a := row("M2", sd = "down"),
-                t_aop := track(wire("outp1", contacts(lower_a, "outp1"), to = "left", pin = True)),
+                t_aop := track(w_outp1 := wire("outp1", contacts(lower_a, "outp1"), to = "left")),
                 rail_al := rail("vss", contacts(lower_a, "vss"), vss_a),
             ],
             symmetry = [
@@ -39,13 +52,13 @@ layout(
             ],
             rows = [
                 rail_bu := rail("vss", contacts(upper_b, "vss"), vss_b),
-                t_bon := track(wire("outn2", contacts(upper_b, "outn2"), to = "right", pin = True)),
+                t_bon := track(w_outn2 := wire("outn2", contacts(upper_b, "outn2"), to = "right")),
                 upper_b := row("M3", sd = "up"),
-                t_bgp := track(wire("inp2", gate(upper_b, "inp2"), to = "right", pin = True)),
+                t_bgp := track(w_inp2 := wire("inp2", gate(upper_b, "inp2"), to = "right")),
                 ground_b := rail("vss", vss_b),
-                t_bgn := track(wire("inn2", gate(lower_b, "inn2"), to = "right", pin = True)),
+                t_bgn := track(w_inn2 := wire("inn2", gate(lower_b, "inn2"), to = "right")),
                 lower_b := row("M4", sd = "down"),
-                t_bop := track(wire("outp2", contacts(lower_b, "outp2"), to = "right", pin = True)),
+                t_bop := track(w_outp2 := wire("outp2", contacts(lower_b, "outp2"), to = "right")),
                 rail_bl := rail("vss", contacts(lower_b, "vss"), vss_b),
             ],
             symmetry = [

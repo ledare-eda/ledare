@@ -2,13 +2,22 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port("vdd", drain_pin),
+            port("g", g_pin),
+            port("vss", bulk_pin),
+            port("a", contact_set(child, "a")),
+            port("y", contact_set(child, "y")),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(otop, ringtop, m1, bottom, obot, child),
-                bulk_pin := column("vss", to = "top", pin = True),
-                g_pin := column("g", to = "top", pin = True),
-                drain_pin := column("vdd", to = "top", pin = True),
+                bulk_pin := column("vss", to = "top"),
+                g_pin := column("g", to = "top"),
+                drain_pin := column("vdd", to = "top"),
                 right_end(otop, ringtop, m1, bottom, obot, child),
             ],
             rows = [
@@ -25,8 +34,5 @@ layout(
                 child := cells("X2"),
             ],
         ),
-    ],
-    statements = [
-        pass_through(child),
     ],
 )

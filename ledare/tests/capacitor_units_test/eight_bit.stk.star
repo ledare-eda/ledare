@@ -43,7 +43,6 @@ def _column(net, stops):
             layer = column,
             direction = "up",
         )
-    export(net, piece, run = True)
     return piece
 
 def _nets(placed, row):
@@ -118,7 +117,11 @@ def _top(row):
     return drop
 
 def layout():
-    """Sixteen rows of units in four `exclude_fill` statements over a tie."""
+    """Sixteen rows of units in four `exclude_fill` statements over a tie.
+
+    Returns:
+      The authored physical interface.
+    """
     declared = []
     names = []
     for g in range(4):
@@ -155,13 +158,20 @@ def layout():
     for row_name in names + ["tie"]:
         left_of(top_column, bound(row_name), name = "top." + row_name)
 
-    columns = [
+    bit_nets = ["b7", "b6", "b5", "b4", "b3", "b2", "b1", "b0", "bd"]
+    bit_columns = [
         _column(net, list(reversed(track_drops[net])))
-        for net in ["b7", "b6", "b5", "b4", "b3", "b2", "b1", "b0", "bd"]
+        for net in bit_nets
     ]
     rail_end = terminal("tie.end", source = "tie.rail")
     vss_drop = via("vss.drop", bottom = "m1", top = column, cuts = "two_y")
     segment("vss.rail", rail_end, vss_drop, layer = "m1", direction = "right", continues = True)
-    columns.append(_column("vss", [vss_drop]))
+    vss_column = _column("vss", [vss_drop])
+    columns = bit_columns + [vss_column]
     for row_name in names:
         left_of(name = "columns." + row_name, *([bound(row_name)] + columns))
+    return interface(
+        ports = [port("top", run(top_column))] +
+                [port(net, run(col)) for net, col in zip(bit_nets, bit_columns)] +
+                [port("vss", run(vss_column))],
+    )

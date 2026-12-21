@@ -2,11 +2,24 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port("d", w_d),
+            port("g", w_g),
+            port(
+                "s",
+                sites = {"top": edge_part(s_col, "top"), "bottom": edge_part(s_col, "bottom")},
+            ),
+        ],
+        requires_from_parent = [
+            connect("s", any_of = ["top", "bottom"]),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(r90),
-                s_col := column("s", layer = "m1", to = ["top", "bottom"], pin = True),
+                s_col := column("s", layer = "m1", to = ["top", "bottom"]),
                 right_end(r90),
             ],
             rows = [
@@ -15,14 +28,14 @@ layout(
                     turned = {"X1": 90},
                     above = [
                         t_1 := track(
-                            wire("d", contacts(r90, "d"), layer = "m4", to = ["left"], pin = True),
-                            wire("g", contacts(r90, "g"), layer = "m4", to = ["right"], pin = True),
+                            w_d := wire("d", contacts(r90, "d"), layer = "m4", to = ["left"]),
+                            w_g := wire("g", contacts(r90, "g"), layer = "m4", to = ["right"]),
                         ),
                     ],
                 ),
             ],
             straps = [
-                strap("s", [contacts(r90, "s"), s_col], layer = "m1"),
+                strap("s", [contacts(r90, "s", continues = True), s_col], layer = "m1"),
             ],
         ),
     ],

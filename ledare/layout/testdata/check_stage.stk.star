@@ -5,7 +5,11 @@
 gate by column X over the row, with full-height m3 pin straps on G, Y and S."""
 
 def layout():
-    """Place M1 and M2 over their tap and draw x and the G/Y/S pin straps."""
+    """Place M1 and M2 over their tap and draw x and the G/Y/S pin straps.
+
+    Returns:
+      The authored physical interface.
+    """
     place_rows([row("nmos", "M1 M2", sd = "down"), rail("ground", "s")])
     g_acc = access("nmos.g.gate.access", gate("nmos", "g")[0], layer = "m2", side = "up")
     xg_acc = access("nmos.x.gate.access", gate("nmos", "x")[0], layer = "m3", side = "up")
@@ -57,6 +61,10 @@ def layout():
     left_of(wy_b, ws_t, layers = ["m3"], name = "order.wire.Y.nmos+2-bottom.wire.S.top-ground")
     left_of(wy_t, ws_t, layers = ["m3"], name = "order.wire.Y.top-nmos+2.wire.S.top-ground")
 
-    export("g", wg_t, run = True)
-    export("y", wy_t, run = True)
-    export("s", ws_t, run = True)
+    return interface(
+        ports = [
+            port("g", run(wg_t)),
+            port("y", run(wy_t)),
+            port("s", run(ws_t)),
+        ],
+    )

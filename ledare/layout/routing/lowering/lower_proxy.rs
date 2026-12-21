@@ -34,7 +34,17 @@
 //!   leaving `Drawing.decision` (or `Room.{conflict, orders, crossings}`) as
 //!   round 1 produced it.
 //! - **`Result::Drawn` fields strictly validated and unmapped** (what `draw`
-//!   reads for `Cell`, `finish`, `--placed`, and `--choices`):
+//!   reads for `Cell`, `finish`, `--placed`, `--choices`, authored physical
+//!   interfaces, and shape provenance):
+//!   - `points`: verified strictly sorted by `name` in renamed order, each
+//!     `name` strictly unmapped as a graph node alias, and re-sorted in
+//!     original order.
+//!   - `runs`: each `name` and every `segments[*]` strictly unmapped as a
+//!     graph segment alias, keeping graph order.
+//!   - `shapes[*].owner`: every graph node or segment alias strictly unmapped
+//!     back to its original name; synthetic `$`-prefixed lowering fill owners
+//!     (whose pair ordering or counters may reflect renamed order and are never
+//!     read by `draw` by name) cleared.
 //!   - `vias_found`: verified strictly sorted in renamed order, strictly
 //!     unmapped as graph via aliases, and re-sorted in original order.
 //!   - `orders_found`: every `Ordered` statement's `first` and `second`
@@ -84,10 +94,11 @@
 //!   `SameMetal`), `shapes[*].shape`, `end_rooms[*].shape`, `constraints`,
 //!   `objective`, `decided`, and `work`.
 //! - **`Result::Drawn` diagnostic/owner fields cleared** (never read by `draw`
-//!   for `Cell`, `finish`, or `--choices`): `discovery` (reset to empty
-//!   `Discovery::default()`, keeping the required field set for
-//!   `messages::drawn_of_message`), `points`, `decided_points`, `runs`,
-//!   `access_bounds`, `orders`, `shapes[*].owner`, and `end_rooms[*].owner`.
+//!   for `Cell`, `finish`, `--choices`, or authored interfaces): `discovery`
+//!   (reset to empty `Discovery::default()`, keeping the required field set for
+//!   `messages::drawn_of_message`), `decided_points`, `access_bounds`,
+//!   `orders`, synthetic `$`-prefixed `shapes[*].owner` fill labels, and
+//!   `end_rooms[*].owner`.
 //! - Every field of `Drawn` and each touched nested message is destructured
 //!   exhaustively so any future schema addition fails to compile until it is
 //!   classified as mapped or cleared.
@@ -160,10 +171,14 @@ struct DecisionChoices {
 /// to validate and unmap `draw`'s consumed fields of `Result::Drawn` strictly.
 struct UnmapContext {
     names: BTreeMap<String, String>,
+    /// Generated aliases of all nodes in `graph.nodes` (and site alternatives).
+    node_aliases: HashSet<String>,
     /// Generated aliases of `node::Kind::Via` nodes in `graph.nodes`.
     via_aliases: HashSet<String>,
     /// Generated aliases of `graph.segments[*].name`.
     segment_aliases: HashSet<String>,
+    /// Generated aliases of graph nodes and segments that may own drawn shapes.
+    shape_owner_aliases: HashSet<String>,
     /// Generated aliases of routing items that may appear in spatial orders
     /// or via-side pairs: graph nodes, graph segments, and placed objects.
     order_item_aliases: HashSet<String>,
@@ -612,8 +627,10 @@ fn build_unmap_context(
     decision: Option<&lowering::Decision>,
     names: BTreeMap<String, String>,
 ) -> UnmapContext {
+    let mut node_aliases = HashSet::new();
     let mut via_aliases = HashSet::new();
     let mut segment_aliases = HashSet::new();
+    let mut shape_owner_aliases = HashSet::new();
     let mut order_item_aliases = HashSet::new();
     let mut site_aliases = HashSet::new();
 
@@ -621,6 +638,8 @@ fn build_unmap_context(
         for n in &graph.nodes {
             let orig = renaming::node_name(n);
             if let Some(alias) = names.get(orig) {
+                node_aliases.insert(alias.clone());
+                shape_owner_aliases.insert(alias.clone());
                 order_item_aliases.insert(alias.clone());
                 if matches!(n.kind, Some(node::Kind::Via(_))) {
                     via_aliases.insert(alias.clone());
@@ -630,6 +649,7 @@ fn build_unmap_context(
         for s in &graph.segments {
             if let Some(alias) = names.get(&s.name) {
                 segment_aliases.insert(alias.clone());
+                shape_owner_aliases.insert(alias.clone());
                 order_item_aliases.insert(alias.clone());
             }
         }
@@ -640,6 +660,8 @@ fn build_unmap_context(
             for n in &alternative.nodes {
                 let orig = renaming::node_name(n);
                 if let Some(alias) = names.get(orig) {
+                    node_aliases.insert(alias.clone());
+                    shape_owner_aliases.insert(alias.clone());
                     order_item_aliases.insert(alias.clone());
                     if matches!(n.kind, Some(node::Kind::Via(_))) {
                         via_aliases.insert(alias.clone());
@@ -649,6 +671,7 @@ fn build_unmap_context(
             for s in &alternative.segments {
                 if let Some(alias) = names.get(&s.name) {
                     segment_aliases.insert(alias.clone());
+                    shape_owner_aliases.insert(alias.clone());
                     order_item_aliases.insert(alias.clone());
                 }
             }
@@ -725,8 +748,10 @@ fn build_unmap_context(
 
     UnmapContext {
         names,
+        node_aliases,
         via_aliases,
         segment_aliases,
+        shape_owner_aliases,
         order_item_aliases,
         site_aliases,
         kept_rows,
@@ -1467,9 +1492,10 @@ fn unmap_choices(
 }
 
 /// Exhaustively classifies every field of `Drawn` into mapped (`draw`'s cell,
-/// `finish`, `--placed`, and `--choices` contract), passed through (geometry,
-/// nets, layers, devices, or scalars carrying no routing names), or cleared
-/// (diagnostic trace and owner strings never read by `draw`).
+/// `finish`, `--placed`, `--choices`, authored physical interfaces, and
+/// provenance contract), passed through (geometry, nets, layers, devices, or
+/// scalars carrying no routing names), or cleared (diagnostic trace and
+/// synthetic owner strings never read by `draw`).
 fn unmap_drawn(drawn: &mut lowering::Drawn, ctx: &UnmapContext) -> Result<(), String> {
     let back: HashMap<&str, &str> = ctx
         .names
@@ -1479,16 +1505,17 @@ fn unmap_drawn(drawn: &mut lowering::Drawn, ctx: &UnmapContext) -> Result<(), St
 
     let lowering::Drawn {
         // Cleared diagnostic trace fields never read by `draw`:
-        points,
         decided_points,
-        runs,
         access_bounds,
         orders,
         discovery,
         // Geometry kept for `draw`, `.owner` cleared:
-        shapes,
         end_rooms,
-        // Strictly validated and unmapped (`draw` / `finish` / `--choices` / `--placed`):
+        // Strictly validated and unmapped (`draw` / `finish` / `--choices` /
+        // `--placed` / authored interfaces / provenance):
+        points,
+        runs,
+        shapes,
         to_edges,
         cuts_kept,
         vias_found,
@@ -1515,6 +1542,70 @@ fn unmap_drawn(drawn: &mut lowering::Drawn, ctx: &UnmapContext) -> Result<(), St
     };
 
     // 2. Unmap the remaining `draw`-consumed fields strictly.
+    check_strictly_sorted(points, |p| p.name.as_str(), "drawn.points")?;
+    for (i, point) in points.iter_mut().enumerate() {
+        let lowering::DrawnPoint {
+            name,
+            x: _,
+            y: _,
+            __buffa_unknown_fields: _,
+        } = point;
+        unmap_kinded_alias(
+            &back,
+            &ctx.node_aliases,
+            name,
+            &format!("drawn.points[{i}].name"),
+            "node",
+        )?;
+    }
+    points.sort_by(|a, b| a.name.cmp(&b.name));
+
+    for (i, run) in runs.iter_mut().enumerate() {
+        let lowering::Run {
+            name,
+            segments,
+            __buffa_unknown_fields: _,
+        } = run;
+        unmap_kinded_alias(
+            &back,
+            &ctx.segment_aliases,
+            name,
+            &format!("drawn.runs[{i}].name"),
+            "segment",
+        )?;
+        for (j, segment) in segments.iter_mut().enumerate() {
+            unmap_kinded_alias(
+                &back,
+                &ctx.segment_aliases,
+                segment,
+                &format!("drawn.runs[{i}].segments[{j}]"),
+                "segment",
+            )?;
+        }
+    }
+
+    for (i, owned) in shapes.iter_mut().enumerate() {
+        let lowering::Owned {
+            owner,
+            shape,
+            __buffa_unknown_fields: _,
+        } = owned;
+        if owner.starts_with('$') {
+            owner.clear();
+        } else {
+            unmap_kinded_alias(
+                &back,
+                &ctx.shape_owner_aliases,
+                owner,
+                &format!("drawn.shapes[{i}].owner"),
+                "graph node or segment",
+            )?;
+        }
+        if let Some(s) = shape.as_option() {
+            check_shape_fields(s);
+        }
+    }
+
     for (i, to_edge) in to_edges.iter_mut().enumerate() {
         let lowering::ToEdge {
             segment,
@@ -1685,17 +1776,6 @@ fn unmap_drawn(drawn: &mut lowering::Drawn, ctx: &UnmapContext) -> Result<(), St
     }
 
     // 4. Clear owner metadata and diagnostic trace fields never read by `draw`.
-    for owned in shapes.iter_mut() {
-        let lowering::Owned {
-            owner,
-            shape,
-            __buffa_unknown_fields: _,
-        } = owned;
-        owner.clear();
-        if let Some(s) = shape.as_option() {
-            check_shape_fields(s);
-        }
-    }
     for owned in end_rooms.iter_mut() {
         let lowering::Owned {
             owner,
@@ -1707,9 +1787,7 @@ fn unmap_drawn(drawn: &mut lowering::Drawn, ctx: &UnmapContext) -> Result<(), St
             check_shape_fields(s);
         }
     }
-    points.clear();
     decided_points.clear();
-    runs.clear();
     access_bounds.clear();
     orders.clear();
     if let Some(d) = discovery.as_option_mut() {

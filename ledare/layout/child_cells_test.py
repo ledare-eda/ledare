@@ -26,6 +26,7 @@ from pathlib import Path
 
 from ledare import block as block_lib
 from ledare import units
+from ledare.circuit import circuit_pb2
 from ledare.layout import cell_pb2, child_cells, physical_interface_pb2, references
 from ledare.layout.cell import from_library
 from ledare.layout.child_cells import ChildCell, ChildCells, ChildLayout
@@ -106,10 +107,10 @@ alone = schematic_script(
 
 @functools.cache
 def chains_layout() -> DiagramLayout:
-    """The chain placed alone in a row of cells, its pins passed through as
-    the parent's own (testdata/placed_child.stk): one object, as a
+    """The chain placed alone in a row of cells, its pins forwarded as
+    the parent's own (testdata/placed_child_chain.stk): one object, as a
     layout's children are told apart by their identity."""
-    return case_drawing.layout(chains, "placed_child.stk")
+    return case_drawing.layout(chains, "placed_child_chain.stk")
 
 
 @schematic_script(parameters=Styled)
@@ -567,6 +568,7 @@ class ChildCellsTest(unittest.TestCase):
                 pins_by_net.setdefault(pin.net, []).append(pin)
 
         ports: list[physical_interface_pb2.InterfacePort] = []
+        guarantees: list[physical_interface_pb2.Guarantee] = []
         requirements: list[physical_interface_pb2.Requirement] = []
         if pins_by_net:
             for port_idx, port_name in enumerate(sorted(pins_by_net)):
@@ -575,6 +577,45 @@ class ChildCellsTest(unittest.TestCase):
                 for site_idx, pin in enumerate(pins):
                     r = pin.rect
                     key = "main" if len(pins) == 1 else f"site_{site_idx}"
+                    designated = None
+                    if pin.layer == "m1" and r.x0 == bbox.x0 and r.x1 == bbox.x1:
+                        designated = physical_interface_pb2.DesignatedConductor(
+                            orientation=physical_interface_pb2.AXIS_HORIZONTAL,
+                            x0=r.x0,
+                            y0=r.y0,
+                            x1=r.x1,
+                            y1=r.y1,
+                            mating_ends=[
+                                physical_interface_pb2.MatingEnd(
+                                    side=circuit_pb2.Port.LEFT,
+                                    continuable=True,
+                                ),
+                                physical_interface_pb2.MatingEnd(
+                                    side=circuit_pb2.Port.RIGHT,
+                                    continuable=True,
+                                ),
+                            ],
+                        )
+                        guarantees.extend(
+                            [
+                                physical_interface_pb2.Guarantee(
+                                    mating_offer=physical_interface_pb2.MatingOfferGuarantee(
+                                        port=port_name,
+                                        site_key=key,
+                                        side=circuit_pb2.Port.LEFT,
+                                        continuable=True,
+                                    )
+                                ),
+                                physical_interface_pb2.Guarantee(
+                                    mating_offer=physical_interface_pb2.MatingOfferGuarantee(
+                                        port=port_name,
+                                        site_key=key,
+                                        side=circuit_pb2.Port.RIGHT,
+                                        continuable=True,
+                                    )
+                                ),
+                            ]
+                        )
                     sites.append(
                         physical_interface_pb2.Site(
                             key=key,
@@ -586,6 +627,7 @@ class ChildCellsTest(unittest.TestCase):
                                 r.y1,
                                 split=split_region and port_idx == 0 and site_idx == 0,
                             ),
+                            designated=designated,
                         )
                     )
                 ports.append(
@@ -650,6 +692,7 @@ class ChildCellsTest(unittest.TestCase):
             ),
             outline=cell_pb2.Rect(x0=bbox.x0, y0=bbox.y0, x1=bbox.x1, y1=bbox.y1),
             ports=ports,
+            guarantees=guarantees,
             requirements=requirements,
         )
         digest = _physical_interface.interface_digest(

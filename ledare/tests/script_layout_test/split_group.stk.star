@@ -101,32 +101,39 @@ def _unit(device, gate_net, drain_net):
         crossing.append(column)
     left_of(crossing[0], crossing[1], layers = ["m4"], own = True)
 
-    export(gate_net, gate_column)
-    export(drain_net, drain_column)
-    export("vss", ground)
-
     if PART:
         same_metal([device], coverage = PART)
+    return interface(
+        ports = [
+            port(gate_net, gate_column),
+            port(drain_net, drain_column),
+            port("vss", ground),
+        ],
+    )
 
 def upper():
     """M1, of the gate ga and the drain a."""
-    _unit("M1", "ga", "a")
+    return _unit("M1", "ga", "a")
 
 def lower():
     """M2, of the gate gb and the drain b."""
-    _unit("M2", "gb", "b")
+    return _unit("M2", "gb", "b")
 
 def outer():
     """`upper`, its pins passed through."""
     place_rows([cells("inner", upper)])
-    for net in ["ga", "a", "vss"]:
-        for pin in contacts("inner", net):
-            export(net, pin)
+    return interface(
+        ports = [port(net, contacts("inner", net)[0]) for net in ["ga", "a", "vss"]],
+    )
 
 def layout():
     """The two subcells, one above the other, and the group whole.
 
-    Their grounds are joined, and their other pins passed through."""
+    Their grounds are joined, and their other pins passed through.
+
+    Returns:
+      The authored physical interface.
+    """
     place_rows([
         cells("top", upper if DEPTH == 1 else outer),
         cells("bottom", lower),
@@ -137,11 +144,9 @@ def layout():
     below_land = land("vss_below", contacts("bottom", "vss")[0], top = "m4")
     segment("vss_join", above_land, below_land, layer = "m4", direction = "down")
 
-    for net in ("ga", "a", "vss"):
-        for pin in contacts("top", net):
-            export(net, pin)
-    for net in ("gb", "b"):
-        for pin in contacts("bottom", net):
-            export(net, pin)
     if WHOLE:
         same_metal(["M1", "M2"], coverage = "none")
+    return interface(
+        ports = [port(net, contacts("top", net)[0]) for net in ("ga", "a", "vss")] +
+                [port(net, contacts("bottom", net)[0]) for net in ("gb", "b")],
+    )

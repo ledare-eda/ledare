@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(ports = [port("vss", between_joins(c, t, bottom1))]),
     frames = [
         frame(
             columns = [
@@ -18,7 +19,7 @@ layout(
         frame(
             columns = [
                 left_end(top1, bottom1),
-                c := column("vss", pin = [t, bottom1]),
+                c := column("vss"),
                 right_end(top1, bottom1),
             ],
             rows = [

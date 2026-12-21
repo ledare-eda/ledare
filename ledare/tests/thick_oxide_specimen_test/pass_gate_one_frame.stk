@@ -9,19 +9,28 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("a", a_pin),
+            port("en", en_pin),
+            port("y", y_pin),
+            port("vdd", vdd2),
+            port("vss", vss),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 vdd_col := column("vdd"),
-                a_pin := column("a", to = "top", pin = True),
+                a_pin := column("a", to = "top"),
                 left_end(vdd2, pmos2, nmos2, vss, nmos1, pmos1, vdd1),
                 right_end(vdd2, pmos2, nmos2, vss, nmos1, pmos1, vdd1),
                 enb_col := column("enb"),
-                en_pin := column("en", to = "top", pin = True),
-                y_pin := column("y", to = "bottom", pin = True),
+                en_pin := column("en", to = "top"),
+                y_pin := column("y", to = "bottom"),
             ],
             rows = [
-                vdd2 := rail("vdd", contacts(pmos2, "vdd"), vdd_col, pin = True),
+                vdd2 := rail("vdd", contacts(pmos2, "vdd"), vdd_col),
                 pmos2 := row(
                     "MP2",
                     below = [t_enb_p := track(wire("enb", contacts(pmos2, "enb"), enb_col))],
@@ -33,7 +42,7 @@ layout(
                     below = [t_enb_n := track(wire("enb", contacts(nmos2, "enb"), enb_col))],
                     sd = "down",
                 ),
-                vss := rail("vss", contacts(nmos2, "vss"), pin = True),
+                vss := rail("vss", contacts(nmos2, "vss")),
                 nmos1 := row(
                     "MN1",
                     above = [t_a_n := track(wire("a", a_pin, contacts(nmos1, "a")))],

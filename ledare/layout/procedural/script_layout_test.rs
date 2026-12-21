@@ -90,10 +90,15 @@ fn main() {
     );
     let out = String::from_utf8_lossy(&unpinned.stdout);
     assert_eq!(unpinned.status.code(), Some(1), "{out}");
-    assert!(
-        out.contains("the ports \"outp\", \"outn\", \"bias\", \"vdd\" have no pin"),
-        "{out}"
-    );
+    for missing in ["bias", "outn", "outp", "vdd"] {
+        assert!(
+            out.contains(&format!(
+                "port \"{missing}\" of module \"fixture\" has no `port(...)` or `forward(...)` \
+                 declaration in the returned `interface`"
+            )),
+            "{out}"
+        );
+    }
     for (_, name) in OUTPUTS {
         assert!(
             !directory.join(name).exists(),
@@ -101,15 +106,22 @@ fn main() {
         );
     }
 
-    // Complete script with every port of the fixture exported.
+    // Complete script with every port of the fixture declared in its interface.
     let complete = directory.join("complete.stk.star");
-    let mut script = std::fs::read_to_string(runfile(&runfiles, "--places")).unwrap();
-    script.push_str(
-        "    export(\"outp\", contacts(\"loads\", \"outp\")[0])\n\
-         \x20   export(\"outn\", contacts(\"loads\", \"outn\")[0])\n\
-         \x20   export(\"bias\", bias)\n\
-         \x20   export(\"vdd\", terminal(\"top_pin\", source = \"top.rail\"))\n",
+    let script = std::fs::read_to_string(runfile(&runfiles, "--places")).unwrap();
+    let target = "            port(\"inn\", inn),\n        ],\n    )\n";
+    let replacement = "            port(\"inn\", inn),\n\
+         \x20           port(\"outp\", contacts(\"loads\", \"outp\")[0]),\n\
+         \x20           port(\"outn\", contacts(\"loads\", \"outn\")[0]),\n\
+         \x20           port(\"bias\", bias),\n\
+         \x20           port(\"vdd\", terminal(\"top_pin\", source = \"top.rail\")),\n\
+         \x20       ],\n\
+         \x20   )\n";
+    assert!(
+        script.contains(target),
+        "unexpected routing_defaults.stk.star:\n{script}"
     );
+    let script = script.replacen(target, replacement, 1);
     std::fs::write(&complete, script).unwrap();
     let mut places_args = arguments(&runfiles, "--places", &directory, &["--script"], &[]);
     places_args.push(format!("--script={}", complete.display()));

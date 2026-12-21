@@ -17,6 +17,16 @@ def railed():
         cut.
     """
     return layout(
+        interface = interface(
+            ports = [
+                port("d", edge_part(d_col, "top")),
+                port("g", edge_part(g_col, "bottom")),
+                port("s", tap),
+            ],
+            guarantees = [
+                continuable("s"),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
@@ -25,18 +35,17 @@ def railed():
                         "d",
                         min_width = pin_width,
                         to = "top",
-                        pin = "top",
                         why = """
                             the block's vias land on the pins from m4 by via3, and the lowering
                             holds a via's pad within the pin: on sky130A 330 nm, via2's pad from m2;
                             on gf180mcuD both pads are 280 nm across, m3's least, as drawn.stk's
                         """,
                     ),
-                    g_col := column("g", min_width = pin_width, to = "bottom", pin = "bottom"),
+                    g_col := column("g", min_width = pin_width, to = "bottom"),
                     right_end(tap, m),
                 ],
                 rows = [
-                    tap := rail("s", contacts(m, "s"), to = ["left", "right"], pin = True),
+                    tap := rail("s", contacts(m, "s"), to = ["left", "right"]),
                     t_d := track(wire("d", contacts(m, "d"), d_col)),
                     m := row("M1", sd = "up"),
                     t_g := track(wire("g", gate(m, "g"), g_col)),
@@ -50,11 +59,24 @@ def railed():
 
 
 layout(
+    interface = interface(
+        ports = [
+            port("d", w_d),
+            port("g", w_g),
+            port(
+                "s",
+                sites = {"top": edge_part(s_col, "top"), "bottom": edge_part(s_col, "bottom")},
+            ),
+        ],
+        requires_from_parent = [
+            connect("s", any_of = ["top", "bottom"]),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(a),
-                s_col := column("s", layer = "m1", to = ["top", "bottom"], pin = True),
+                s_col := column("s", layer = "m1", to = ["top", "bottom"]),
                 right_end(a),
             ],
             rows = [
@@ -63,14 +85,14 @@ layout(
                     turned = {"railed": 90},
                     above = [
                         t_a := track(
-                            wire("d", contacts(a, "d"), layer = "m4", to = ["left"], pin = True),
-                            wire("g", contacts(a, "g"), layer = "m4", to = ["right"], pin = True),
+                            w_d := wire("d", contacts(a, "d"), layer = "m4", to = ["left"]),
+                            w_g := wire("g", contacts(a, "g"), layer = "m4", to = ["right"]),
                         ),
                     ],
                 ),
             ],
             straps = [
-                strap("s", [contacts(a, "s"), s_col], layer = "m1"),
+                strap("s", [contacts(a, "s", continues = True), s_col], layer = "m1"),
             ],
         ),
     ],

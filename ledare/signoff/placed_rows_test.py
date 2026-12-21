@@ -148,21 +148,21 @@ class PlacedRowsTest(unittest.TestCase):
     def test_of_block_and_layout_with_child(self) -> None:
         """`of_block` and `layout` pass `--cells` to `place_rows` and
         `--child-cells` to `draw`, placing a child cell in a parent diagram
-        (`matching_holder.stk`)."""
+        (`inverter_holder.stk`)."""
         pdk = pdk_testing.load("gf180mcuD")
         inv_layout = placed_rows.layout(inverter, "inverter.stk")
         child = inv_layout(units.um(2), pdk)
         parent = holder(units.um(2), pdk)
 
         cell = placed_rows.of_block(
-            parent, "matching_holder.stk", pdk, children=[child]
+            parent, "inverter_holder.stk", pdk, children=[child]
         )
         self.assertEqual(cell.name, parent.module.name)
         self.assertEqual([i.name for i in cell.instances], ["X1"])
         self.assertEqual(cell.instances[0].cell.name, child.name)
         self.assertEqual({p.net for p in cell.pins}, {"a", "y", "vdd", "vss"})
 
-        holder_layout = placed_rows.layout(holder, "matching_holder.stk")
+        holder_layout = placed_rows.layout(holder, "inverter_holder.stk")
         with patch.object(
             placed_rows, "of_block", wraps=placed_rows.of_block
         ) as of_block:

@@ -2,16 +2,17 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(ports = [port("g", g_col), port("vss", vss_col), port("w", well_body)]),
     frames = [
         frame(
             columns = [
                 left_end(well, well_body, shared, shared_body),
-                g_col := column("g", to = ["top", "bottom"], pin = True),
+                g_col := column("g", to = ["top", "bottom"]),
                 right_end(well, well_body, shared, shared_body),
-                vss_col := column("vss", to = ["top", "bottom"], pin = True),
+                vss_col := column("vss", to = ["top", "bottom"]),
             ],
             rows = [
-                well := diodes("D2", well_body := rail("w", pin = True)),
+                well := diodes("D2", well_body := rail("w")),
                 shared := diodes("D4", shared_body := rail("vss", vss_col)),
             ],
             straps = [

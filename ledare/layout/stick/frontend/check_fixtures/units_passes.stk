@@ -4,15 +4,24 @@
 above_plate = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
 
 layout(
+    interface = interface(
+        ports = [
+            port("xa", xa_col),
+            port("outa", outa_col),
+            port("outb", outb_col),
+            port("xb", xb_col),
+            port("vss", ground),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                xa_col := column("xa", to = "top", pin = True),
-                outa_col := column("outa", to = "top", pin = True),
+                xa_col := column("xa", to = "top"),
+                outa_col := column("outa", to = "top"),
                 left_end(cc, ground),
                 right_end(cc, ground),
-                outb_col := column("outb", to = "top", pin = True),
-                xb_col := column("xb", to = "top", pin = True),
+                outb_col := column("outb", to = "top"),
+                xb_col := column("xb", to = "top"),
             ],
             rows = [
                 cc := capacitor_units("CCa CCa | CCb CCb", legs = "down"),
@@ -20,7 +29,7 @@ layout(
                     wire("outa", outa_col, contacts(cc, "outa"), layer = above_plate),
                     wire("outb", contacts(cc, "outb"), outb_col, layer = above_plate),
                 ),
-                ground := rail("vss", pin = True),
+                ground := rail("vss"),
             ],
             straps = [
                 strap("xa", xa_col, contacts(left(cc), "xa"), layer = above_plate),

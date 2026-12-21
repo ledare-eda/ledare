@@ -9,15 +9,15 @@ real `draw` binary — once plainly and once with `lower_stand_in.proxy(...,
 rename="reversed")` intercepting `lower` — and asserts that:
 - `lower_proxy` actually intercepted and reversed routing names,
 - the finished cells have identical fingerprints,
-- every draw-consumed field of `Drawn` (`vias_found`, `orders_found`,
-  `named_cuts`, `single_vias`, `to_edges`, `kept`, `pins`, `meeting`,
-  `shapes`/`end_rooms` geometry, `choices.{orders, gaps, frame_gaps}`,
-  canonicalized `choices.sides`, `choices.rooms`
-  memberships/ways/modes/stated/free-group partition, and `cuts_kept`)
-  matches the plain run, and
-- every diagnostic trace / owner field (`points`, `decided_points`, `runs`,
-  `access_bounds`, `orders`, `discovery`, `shapes[*].owner`,
-  `end_rooms[*].owner`) is cleared.
+- every draw-consumed field of `Drawn` (`points`, `runs`, `vias_found`,
+  `orders_found`, `named_cuts`, `single_vias`, `to_edges`, `kept`, `pins`,
+  `meeting`, `shapes` geometry and unmapped node/segment owners, `end_rooms`
+  geometry, `choices.{orders, gaps, frame_gaps}`, canonicalized
+  `choices.sides`, `choices.rooms` memberships/ways/modes/stated/free-group
+  partition, and `cuts_kept`) matches the plain run, and
+- every remaining diagnostic trace / synthetic owner field (`decided_points`,
+  `access_bounds`, `orders`, `discovery`, synthetic `$`-prefixed
+  `shapes[*].owner` fill labels, and `end_rooms[*].owner`) is cleared.
 
 Usage: renaming_proxy_test.py <pdk> --diagram=<rlocation> ...
     --descriptors=<rlocation> --stick-declarations=<rlocation>
@@ -133,21 +133,27 @@ class RenamingProxyEndToEndTest(unittest.TestCase):
         p = plain.lowered
         r = renamed.lowered
 
-        # Diagnostic trace & owner fields are cleared.
-        self.assertEqual(r.points, ())
+        # Diagnostic trace & synthetic owner fields are cleared.
         self.assertEqual(r.decided_points, ())
-        self.assertEqual(r.runs, ())
         self.assertEqual(r.access_bounds, ())
         self.assertEqual(r.orders, ())
         self.assertEqual(r.discovery.groups, ())
         self.assertEqual(r.discovery.passes, ())
-        self.assertTrue(all(owner == "" for owner, _ in r.shapes))
+        self.assertTrue(all(not owner.startswith("$") for owner, _ in r.shapes))
         self.assertTrue(all(owner == "" for owner, _ in r.end_rooms))
 
-        # Geometry and pass-throughs match.
+        # Geometry, unmapped node/segment owners, and pass-throughs match.
+        self.assertEqual(r.points, p.points)
+        self.assertEqual(r.runs, p.runs)
         self.assertEqual(
-            Counter(shape for _, shape in r.shapes),
-            Counter(shape for _, shape in p.shapes),
+            Counter(
+                ("" if owner.startswith("$") else owner, shape)
+                for owner, shape in r.shapes
+            ),
+            Counter(
+                ("" if owner.startswith("$") else owner, shape)
+                for owner, shape in p.shapes
+            ),
         )
         self.assertEqual(
             Counter(shape for _, shape in r.end_rooms),

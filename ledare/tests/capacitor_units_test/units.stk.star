@@ -35,7 +35,6 @@ def _column(net, stops):
             layer = column,
             direction = "up",
         )
-    export(net, piece, run = True)
     return piece
 
 def _nets(placed, row):
@@ -129,7 +128,11 @@ def _turns(pattern, turn):
     return {name: turn for name in pattern.split() if name != "-"}
 
 def layout():
-    """The rows, their channels, the columns and the tie's run to vss."""
+    """The rows, their channels, the columns and the tie's run to vss.
+
+    Returns:
+      The authored physical interface.
+    """
     upper = capacitor_units(
         "upper",
         p().upper,
@@ -167,17 +170,23 @@ def layout():
     # nets' first feet, the upper row's first, each through its drops from
     # the bottom up, then vss's, which the tie's rail runs on to.
     nets = upper_nets + [net for net in lower_nets if net not in upper_nets]
-    columns = []
+    net_columns = []
     for net in nets:
         stops = []
         if net in lower_drops:
             stops.append(lower_drops[net])
         if net in upper_drops:
             stops.append(upper_drops[net])
-        columns.append(_column(net, stops))
+        net_columns.append((net, _column(net, stops)))
     rail_end = terminal("tie.end", source = "tie.rail")
     vss_drop = via("vss.drop", bottom = "m1", top = column)
     segment("vss.rail", rail_end, vss_drop, layer = "m1", direction = "right", continues = True)
-    columns.append(_column("vss", [vss_drop]))
+    vss_column = _column("vss", [vss_drop])
+    columns = [col for _, col in net_columns] + [vss_column]
     left_of(name = "columns.upper", *([bound("upper")] + columns))
     left_of(bound("lower"), columns[0], name = "columns.lower")
+    return interface(
+        ports = [port("top", run(top_column))] +
+                [port(net, run(col)) for net, col in net_columns] +
+                [port("vss", run(vss_column))],
+    )

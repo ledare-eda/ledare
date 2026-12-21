@@ -48,11 +48,11 @@ cases {
       free: "b_load"
     }
     rooms {
-      choice: "t_inp.inp/input.inp.gate.0.via"
-      vias { via: "t_inp.inp/input.inp.gate.0.via" net: "inp" cuts: "via1" }
+      choice: "w_inp/input.inp.gate.0.via"
+      vias { via: "w_inp/input.inp.gate.0.via" net: "inp" cuts: "via1" }
       way: Y
       mode: AUTO
-      free: "t_inp.inp/input.inp.gate.0.via"
+      free: "w_inp/input.inp.gate.0.via"
     }
     rooms {
       choice: "t_x_input.x/input.x.sd.3.via"
@@ -240,7 +240,7 @@ cases {
     }
     orders {
       order {
-        first: "t_inp.inp/input.inp.gate.0.via"
+        first: "w_inp/input.inp.gate.0.via"
         second: "t_bias_load.bias/load.bias.gate.0.via"
         relation: BELOW
         layers: "m1"
@@ -259,7 +259,7 @@ cases {
     }
     orders {
       order {
-        first: "t_inp.inp/left-input.inp.gate.0"
+        first: "w_inp/left-input.inp.gate.0"
         second: "t_bias_load.bias/load.bias.gate.0.via"
         relation: BELOW
         layers: "m2"
@@ -305,7 +305,7 @@ cases {
     }
     orders {
       order {
-        first: "t_inp.inp/input.inp.gate.0.via"
+        first: "w_inp/input.inp.gate.0.via"
         second: "t_bias_load.bias/load.bias.gate.0-bias_pin"
         relation: BELOW
         layers: "m2"
@@ -315,7 +315,7 @@ cases {
     orders {
       order {
         first: "t_x_input.x/input.x.sd.3.escape"
-        second: "t_inp.inp/input.inp.gate.0.via"
+        second: "w_inp/input.inp.gate.0.via"
         relation: BELOW
         layers: "m1"
       }
@@ -324,7 +324,7 @@ cases {
     orders {
       order {
         first: "metal.input.x"
-        second: "t_inp.inp/input.inp.gate.0.via"
+        second: "w_inp/input.inp.gate.0.via"
         relation: BELOW
         layers: "m1"
       }
@@ -1220,7 +1220,7 @@ cases {
       two_cuts { at: "t_bias_load.bias/load.bias.gate.0.via" along: Y }
     }
     statements { two_cuts { at: "b_load" along: X } }
-    statements { two_cuts { at: "t_inp.inp/input.inp.gate.0.via" along: Y } }
+    statements { two_cuts { at: "w_inp/input.inp.gate.0.via" along: Y } }
     statements { two_cuts { at: "t_x_input.x/input.x.sd.3.via" along: Y } }
     statements { two_cuts { at: "x_in" along: X } }
     statements { two_cuts { at: "v_g" along: X } }
@@ -1268,7 +1268,7 @@ cases {
     }
     statements {
       ordered {
-        first: "t_inp.inp/input.inp.gate.0.via"
+        first: "w_inp/input.inp.gate.0.via"
         second: "t_bias_load.bias/load.bias.gate.0.via"
         relation: BELOW
         layers: "m1"
@@ -1285,7 +1285,7 @@ cases {
     }
     statements {
       ordered {
-        first: "t_inp.inp/left-input.inp.gate.0"
+        first: "w_inp/left-input.inp.gate.0"
         second: "t_bias_load.bias/load.bias.gate.0.via"
         relation: BELOW
         layers: "m2"
@@ -1326,7 +1326,7 @@ cases {
     }
     statements {
       ordered {
-        first: "t_inp.inp/input.inp.gate.0.via"
+        first: "w_inp/input.inp.gate.0.via"
         second: "t_bias_load.bias/load.bias.gate.0-bias_pin"
         relation: BELOW
         layers: "m2"
@@ -1335,7 +1335,7 @@ cases {
     statements {
       ordered {
         first: "t_x_input.x/input.x.sd.3.escape"
-        second: "t_inp.inp/input.inp.gate.0.via"
+        second: "w_inp/input.inp.gate.0.via"
         relation: BELOW
         layers: "m1"
       }
@@ -1343,7 +1343,7 @@ cases {
     statements {
       ordered {
         first: "metal.input.x"
-        second: "t_inp.inp/input.inp.gate.0.via"
+        second: "w_inp/input.inp.gate.0.via"
         relation: BELOW
         layers: "m1"
       }

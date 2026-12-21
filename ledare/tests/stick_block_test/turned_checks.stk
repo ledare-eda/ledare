@@ -2,17 +2,27 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port("d1", edge_part(d1_col, "top")),
+            port("d2", edge_part(d2_col, "top")),
+            port("d", d_col),
+            port("s", s_col),
+            port("g", g_col),
+            port("n", edge_part(n_col, "bottom")),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                d1_col := column("d1", to = "top", pin = "top"),
-                d2_col := column("d2", to = "top", pin = "top"),
-                d_col := column("d", pin = True),
+                d1_col := column("d1", to = "top"),
+                d2_col := column("d2", to = "top"),
+                d_col := column("d"),
                 left_end(xm, own, xt, ring_top, m6, ring_bottom),
                 right_end(xm, own, xt, ring_top, m6, ring_bottom),
-                s_col := column("s", pin = True),
-                g_col := column("g", pin = True),
-                n_col := column("n", to = "bottom", pin = "bottom"),
+                s_col := column("s"),
+                g_col := column("g"),
+                n_col := column("n", to = "bottom"),
             ],
             rows = [
                 xm := cells(

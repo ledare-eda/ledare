@@ -41,6 +41,7 @@ ledare_verification(
 # simulation, ...").
 ledare_block(
     name = "measured",
+    checked_interface = True,
     exceptions = "measured_exceptions.txtpb",
     golden_spdx = "//tools/lint:gpl_3_golden_spdx",
     layout = "measured.stk",
@@ -145,6 +146,7 @@ ledare_verification(
 
 ledare_block(
     name = "gapped",
+    checked_interface = True,
     exceptions = "gapped_exceptions.txtpb",
     layout = "gapped.stk",
     parameters_files = pdk_parameters_files(

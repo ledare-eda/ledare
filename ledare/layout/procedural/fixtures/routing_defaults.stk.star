@@ -38,8 +38,12 @@ def layout():
     [inp] = gate("pair", "inp")
     [inn] = gate("pair", "inn")
     image("stub_image", [stub], kind = "mirror_x", attach = {}, about = (inp, inn))
-    export("vss", out)
-    export("inp", inp)
-    export("inn", inn)
     left_of(foot, column)
     above(bound("tail"), corner, reach.landing)
+    return interface(
+        ports = [
+            port("vss", out),
+            port("inp", inp),
+            port("inn", inn),
+        ],
+    )

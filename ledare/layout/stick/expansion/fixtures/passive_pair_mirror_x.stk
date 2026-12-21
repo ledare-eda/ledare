@@ -8,13 +8,19 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("outp", edge_part(outp_col, "top")),
+            port("outn", edge_part(outn_col, "top")),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                outp_col := column("outp", to = "top", pin = "top"),
+                outp_col := column("outp", to = "top"),
                 left_end(pair, body),
                 right_end(pair, body),
-                outn_col := column("outn", to = "top", pin = "top"),
+                outn_col := column("outn", to = "top"),
             ],
             rows = [
                 pair := resistors(

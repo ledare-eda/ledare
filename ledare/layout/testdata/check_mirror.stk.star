@@ -5,7 +5,11 @@
 to the gates (no port on x), with y exported on a free-ended m2 stub."""
 
 def layout():
-    """Place M1 and M2 over their tap and draw the diode, source strap and y stub."""
+    """Place M1 and M2 over their tap and draw the diode, source strap and y stub.
+
+    Returns:
+      The authored physical interface.
+    """
     place_rows([row("nmos", "M1 M2", sd = "down"), rail("ground", "s")])
     y_acc = access("nmos.y.sd.access", contacts("nmos", "y")[0], layer = "m2", side = "down")
     x_joint = junction("nmos.x.sd.diode_joint", layer = "m1")
@@ -19,5 +23,9 @@ def layout():
     above(bound("nmos"), y_acc.landing, name = "order.nmos.y.sd.access.via.row.nmos")
     above(y_wire, bound("ground"), name = "order.row.ground.wire.nmos+1.C22-C29")
     above(bound("nmos"), y_wire, name = "order.wire.nmos+1.C22-C29.row.nmos")
-    export("y", y_wire)
-    export("s", s_strap)
+    return interface(
+        ports = [
+            port("y", y_wire),
+            port("s", s_strap),
+        ],
+    )

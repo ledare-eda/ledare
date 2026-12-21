@@ -4,16 +4,20 @@
 gf180 = pdk() == "gf180mcuD"
 
 layout(
+    interface = interface(
+        ports = [
+            port("cb", edge_part(cb_col, "bottom"), when = not gf180),
+            port("outp", s_outp),
+            port("cb", s_cb, when = gf180),
+            port("mid", s_mid),
+            port("x", s_x),
+            port("vss", between_joins(s_vss, va, vb)),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                cb_col := column(
-                    "cb",
-                    layer = "m4",
-                    to = "bottom",
-                    pin = "bottom",
-                    when = not gf180,
-                ),
+                cb_col := column("cb", layer = "m4", to = "bottom", when = not gf180),
                 left_end(cc, chain, body, diode_row, ground),
                 vc := column("vss"),
                 right_end(cc, chain, body, diode_row, ground),
@@ -27,18 +31,17 @@ layout(
                 ground := rail("vss", contacts(diode_row, "vss"), vc),
             ],
             straps = [
-                strap(
+                s_outp := strap(
                     "outp",
                     contacts(cc, "outp"),
                     contacts(chain, "outp"),
                     layer = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()],
-                    pin = True,
                 ),
-                strap("cb", contacts(cc, "cb"), pin = True, when = gf180),
+                s_cb := strap("cb", contacts(cc, "cb"), when = gf180),
                 strap("cb", cb_col, contacts(cc, "cb"), layer = "m4", when = not gf180),
-                strap("mid", contacts(chain, "mid"), pin = True),
-                strap("x", contacts(diode_row, "x"), gate(diode_row, "x"), pin = True),
-                strap("vss", ground, va, vb, layer = "m2", pin = [va, vb]),
+                s_mid := strap("mid", contacts(chain, "mid")),
+                s_x := strap("x", contacts(diode_row, "x"), gate(diode_row, "x")),
+                s_vss := strap("vss", ground, va, vb, layer = "m2"),
             ],
         ),
     ],

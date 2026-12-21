@@ -32,5 +32,4 @@ def layout():
         about = (outn, outp),
         free = ["x", "y"],
     )
-    export("outn", stub)
-    export("outp", turned.counterpart(stub))
+    return interface(ports = [port("outn", stub), port("outp", turned.counterpart(stub))])

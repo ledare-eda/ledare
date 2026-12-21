@@ -4057,6 +4057,10 @@ class LoweringTest(_Expected):
             b"--pdk-descriptors=",
             b"--images=",
         )
+        callee_iface = work / "level_2_cells" / "single" / "interface.binpb"
+        callee_arg = f"--callee={below / 'part.binpb'}|{work / 'level_2_cells' / 'single' / 'cells.binpb'}"
+        if callee_iface.exists():
+            callee_arg = f"{callee_arg}|{callee_iface}"
         words = [
             "draw",
             *(os.fsdecode(w) for w in argv if w.startswith(kept)),
@@ -4071,7 +4075,7 @@ class LoweringTest(_Expected):
             f"--choices={work / 'held_choices.txtpb'}",
             f"--drawn={work / 'held_drawn.binpb'}",
             f"--lowered-rows={work / 'held_lowered_rows.binpb'}",
-            f"--callee={below / 'part.binpb'}|{work / 'level_2_cells' / 'single' / 'cells.binpb'}",
+            callee_arg,
         ]
         left = self.assertWrittenAlike([os.fsencode(word) for word in words])
         for flag in ("--cells", "--drawing", "--choices"):
@@ -4668,21 +4672,30 @@ class SubcellDrawingTest(_Expected):
         # drawing still refuses to export mid, while the subcell that owns M1
         # draws it.
         pdk = pdk_testing.load("gf180mcuD")
-        with self.assertRaisesRegex(LayoutError, r'the port "d" has no pin'):
+        with self.assertRaisesRegex(
+            LayoutError, r'schematic port "d" has no active `port\(\.\.\.\)`'
+        ):
             _stated_drawer("cut", cut).draw(layout_test_pb2.Stated(), pdk)
         with_d = self.work / "cut_with_d.stk"
         with_d.write_text(
             _fixture("cut")
             .read_text(encoding="utf-8")
             .replace(
-                's_col := column("s", to = ["top", "bottom"], pin = True),',
-                's_col := column("s", to = ["top", "bottom"], pin = True),\n'
-                '                d_col := column("d", to = ["top", "bottom"], pin = True),',
+                '            port("s", s_col),\n',
+                '            port("s", s_col),\n            port("d", d_col),\n',
+                1,
+            )
+            .replace(
+                's_col := column("s", to = ["top", "bottom"]),',
+                's_col := column("s", to = ["top", "bottom"]),\n'
+                '                d_col := column("d", to = ["top", "bottom"]),',
                 1,
             ),
             encoding="utf-8",
         )
-        with self.assertRaisesRegex(LayoutError, r"export .*mid.*module port"):
+        with self.assertRaisesRegex(
+            LayoutError, r'port "mid" in `interface` is not a port of the schematic'
+        ):
             _stated_drawer("cut", cut, diagram_path=with_d).draw(
                 layout_test_pb2.Stated(), pdk
             )

@@ -70,16 +70,16 @@ def _route(x):
     top_l_drop = lower_side.counterpart(top_u_drop)
     top_mid = segment("top_%s.col.mid" % x, top_l_drop, top_u_drop, layer = column, direction = "up")
 
-    export("bn_" + x, bn_col)
-    export("bp_" + x, lower_side.counterpart(bn_col))
-    export("top_" + x, top_mid, run = True)
-
     above(bn_track, bound(upper), name = upper + ".bn.held")
     above(bound(lower), lower_side.counterpart(bn_track), name = lower + ".bp.held")
     left_of(top_mid, bound(upper), bn_col, name = upper + ".cols")
     left_of(top_mid, bound(lower), lower_side.counterpart(bn_col), name = lower + ".cols")
     left_of(top_mid, bound("tie_" + x), bn_col, name = "tie_%s.cols" % x)
-    return lower_side
+    return lower_side, [
+        port("bn_" + x, bn_col),
+        port("bp_" + x, lower_side.counterpart(bn_col)),
+        port("top_" + x, run(top_mid)),
+    ]
 
 def _frame(x, upper, lower, axis):
     """Frame `x`: `upper` over its tie over `lower`, mirrored top to bottom about `axis`."""
@@ -96,7 +96,11 @@ def _frame(x, upper, lower, axis):
     )
 
 def layout():
-    """The two frames, the left naming its tie and the right the edge's."""
+    """The two frames, the left naming its tie and the right the edge's.
+
+    Returns:
+      The authored physical interface.
+    """
     left = _frame("a", "C1", "C2", "tie_a")
     right = _frame("b", "C3", "C4", "edge_axis")
     if pdk() == "gf180mcuD":
@@ -107,12 +111,14 @@ def layout():
                 why = "the paired rows' units' fill exclusions, merged over both rows (DE.4)",
             )
     place_rows([left, right], align = ("tie_a", "tie_b"))
+    ports = []
     for x in ("a", "b"):
         alike(
             [("upper_" + x, "tie_" + x), ("tie_" + x, "lower_" + x)],
             why = "the image rows stand at equal distances from the substrate tie",
         )
-        _route(x)
+        _, frame_ports = _route(x)
+        ports.extend(frame_ports)
 
     # The ties joined on m1 and the right one run to the right edge.
     segment(
@@ -133,7 +139,8 @@ def layout():
         direction = "right",
         continues = True,
     )
-    export("vss", vss_rail)
 
     # The right edge's end of the rail, its own image about the tie's height.
     correspondence("edge_axis", [(edge, edge)], kind = "mirror_y", about = (tie, tie), free = ["y"])
+    ports.append(port("vss", vss_rail))
+    return interface(ports = ports)

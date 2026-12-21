@@ -10,16 +10,25 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("en", en_pin),
+            port("vdd", vdd2),
+            port("vss", vss2),
+            port("a", a_pin),
+            port("y", y_pin),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(vdd2, pmos2, nmos2, vss2),
                 right_end(vdd2, pmos2, nmos2, vss2),
                 enb_col := column("enb"),
-                en_pin := column("en", to = "top", pin = True),
+                en_pin := column("en", to = "top"),
             ],
             rows = [
-                vdd2 := rail("vdd", contacts(pmos2, "vdd"), pin = True),
+                vdd2 := rail("vdd", contacts(pmos2, "vdd")),
                 pmos2 := row(
                     "MP2",
                     below = [
@@ -41,15 +50,15 @@ layout(
                     ],
                     sd = "down",
                 ),
-                vss2 := rail("vss", contacts(nmos2, "vss"), pin = True),
+                vss2 := rail("vss", contacts(nmos2, "vss")),
             ],
         ),
         frame(
             columns = [
-                a_pin := column("a", to = "top", pin = True),
+                a_pin := column("a", to = "top"),
                 left_end(vdd1, pmos1, nmos1, vss1),
                 right_end(vdd1, pmos1, nmos1, vss1),
-                y_pin := column("y", to = "bottom", pin = True),
+                y_pin := column("y", to = "bottom"),
             ],
             rows = [
                 vdd1 := rail("vdd"),

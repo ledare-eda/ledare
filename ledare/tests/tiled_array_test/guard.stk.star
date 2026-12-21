@@ -126,7 +126,6 @@ def _column(net, stops):
             direction = "up",
             min_width = PIN_WIDTH,
         )
-    export(net, piece, run = True)
     return piece
 
 def tile(k):
@@ -134,6 +133,9 @@ def tile(k):
 
     Args:
       k: The tile's number, a key of `TILES`, its rows' patterns.
+
+    Returns:
+      The authored physical interface.
     """
     patterns = TILES[k]
     names = ["r%d" % r for r in range(len(patterns))]
@@ -165,6 +167,12 @@ def tile(k):
         left_of(name = "columns." + name, *([bound(name)] + columns))
     if CASE == "waive_tile" and k == 0:
         allow_unrelated_conductors(["CA", "CB"], why = "a tile's own wiring")
+    return interface(
+        ports = [port("top", run(top_column))] + [
+            port(net, run(col))
+            for net, col in zip(nets, columns)
+        ],
+    )
 
 def framed():
     """CA's units and CB's, two each, in two frames side by side, the gap between them pinned."""
@@ -184,6 +192,9 @@ def half(name):
 
     Args:
       name: The MOSFET's name, M1 or M2.
+
+    Returns:
+      The authored physical interface.
     """
     drain = {"M1": "da", "M2": "db"}[name]
     gaps = [] if CASE == "half" else [exact_gap("m", "tie", 4000)]
@@ -225,12 +236,16 @@ def half(name):
         layer = "m3",
         direction = "up",
     )
-    export("g", gate_column)
-    export(drain, drain_column)
-    export("vss", ground)
     above(bound("m"), foot, bound("tie"), name = "drain_lane")
     left_of(gate_column, ground, layers = ["m3"], name = "gate_ground")
     left_of(drain_column, ground, layers = ["m3"], name = "drain_ground")
+    return interface(
+        ports = [
+            port("g", gate_column),
+            port(drain, drain_column),
+            port("vss", ground),
+        ],
+    )
 
 def outer():
     """Two tiles of all of CA's units, across a gap that the lowering derives."""
@@ -245,7 +260,11 @@ def whole_group():
     allow_unrelated_conductors(["CA", "CB"], why = "its tiles' wiring")
 
 def layout():
-    """The case's rows over a tie, their columns joined where they draw."""
+    """The case's rows over a tie, their columns joined where they draw.
+
+    Returns:
+      The authored physical interface.
+    """
     if CASE in ("rows", "rows_pinned", "waive_tile"):
         rows = [("t0", subcell(tile, 0)), ("t1", subcell(tile, 1))]
     elif CASE == "split":
@@ -282,15 +301,17 @@ def layout():
         ]
         gaps = [exact_gap("bottom", "tie", 10000)]
     place_rows(declared + [rail("tie", "vss")], gaps = gaps)
+    ports = []
     if CASE in ("rows", "rows_pinned", "split"):
         nets = ("top", "b6", "b7") if CASE == "split" else ("top", "ba", "bb")
         for net in nets:
             [upper] = contacts("t0", net)
             [lower] = contacts("t1", net)
             segment(net + ".join", upper, lower, layer = column, direction = "down")
-            export(net, upper)
-        export("vss", terminal("tie.pin", source = "tie.rail"))
+            ports.append(port(net, upper))
+        ports.append(port("vss", terminal("tie.pin", source = "tie.rail")))
     if CASE == "rows_pinned":
         allow_unrelated_conductors(["CA", "CB"], why = "the tiles' columns")
     if CASE == "split":
         allow_unrelated_conductors(["C6", "C7_0", "C7_2"], why = "the tiles' columns")
+    return interface(ports = ports) if ports else None

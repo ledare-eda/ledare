@@ -2,11 +2,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(ports = [port("bias", thru)]),
     frames = [
         frame(
             columns = [
                 left_end(pair, tail),
-                thru := column("bias", to = ["top", "bottom"], pin = True),
+                thru := column("bias", to = ["top", "bottom"]),
                 right_end(pair, tail),
             ],
             rows = [

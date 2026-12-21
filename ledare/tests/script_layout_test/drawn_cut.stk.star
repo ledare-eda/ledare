@@ -61,7 +61,11 @@ def _drain(net, drains):
     return made + [column], foot, column
 
 def pair():
-    """The pair's rows and routes, M2's the image of M1's, and its pins."""
+    """The pair's rows and routes, M2's the image of M1's, and its pins.
+
+    Returns:
+      The authored physical interface.
+    """
     place_rows([
         row("pair", "M1 | M2", sd = "down"),
         rail("ground", "vss"),
@@ -113,12 +117,6 @@ def pair():
         min_width = PIN_WIDTH,
     )
 
-    export("inp", gate_column)
-    export("inn", side.counterpart(gate_column))
-    export("outn", drain_column)
-    export("outp", side.counterpart(drain_column))
-    export("vss", ground)
-
     # The drains' feet between the row and its tap, and on m3 M2's columns and
     # foot left of the ground's column.
     above(bound("pair"), foot, bound("ground"), name = "outn_lane")
@@ -132,10 +130,19 @@ def pair():
     # checks after the run and the drawing states with the others in one call.
     least_spaces(nets = ["outn"], layers = ["m3"], why = "the fixture's drains keep the least space")
     least_spaces(nets = ["outp"], layers = ["m3"], why = "the fixture's drains keep the least space")
+    return interface(
+        ports = [
+            port("inp", gate_column),
+            port("inn", side.counterpart(gate_column)),
+            port("outn", drain_column),
+            port("outp", side.counterpart(drain_column)),
+            port("vss", ground),
+        ],
+    )
 
 def layout():
     """The pair's subcell, mirrored, and each of its pins passed through."""
     place_rows([cells("core", pair, mirrored = ["pair"])])
-    for net in _NETS:
-        for pin in contacts("core", net):
-            export(net, pin)
+    return interface(
+        ports = [port(net, contacts("core", net)[0]) for net in _NETS],
+    )

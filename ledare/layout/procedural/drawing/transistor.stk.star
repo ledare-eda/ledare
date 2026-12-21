@@ -7,7 +7,11 @@ reached on m3 below the row and out to the bottom edge, and its source
 strapped up to the tap's rail, which is the source's pin."""
 
 def layout():
-    """The transistor's row and tap, and its drain's, gate's and source's routes."""
+    """The transistor's row and tap, and its drain's, gate's and source's routes.
+
+    Returns:
+      The checked physical interface.
+    """
     place_rows([
         rail("ground", "s"),
         row("m1", "M1", sd = "up"),
@@ -34,7 +38,11 @@ def layout():
     )
     rail_pin = terminal("s_rail", source = "ground.rail")
     segment("s_strap", s, rail_pin, layer = "m1", direction = "up")
-    export("d", d_column)
-    export("g", g_column)
-    export("s", rail_pin)
     above(bound("ground"), drain.landing, bound("m1"), name = "drain_lane")
+    return interface(
+        ports = [
+            port("d", d_column),
+            port("g", g_column),
+            port("s", rail_pin),
+        ],
+    )

@@ -758,13 +758,22 @@ fn rename_reversed_unmaps_draw_contract_fields_and_clears_diagnostic_trace() {
     // order differs from original order (`"existing geometry"` < `rn("obj_row")`
     // vs `"existing geometry"` < `"obj_row"` / reversed two objects).
     let raw_drawn = Drawn {
+        // Draw-consumed points and runs — strictly validated and unmapped.
+        points: vec![
+            DrawnPoint {
+                name: rn("v_z"),
+                x: 200,
+                y: 300,
+                ..Default::default()
+            },
+            DrawnPoint {
+                name: rn("v_a"),
+                x: 100,
+                y: 100,
+                ..Default::default()
+            },
+        ],
         // Diagnostic trace fields — must be cleared by the proxy.
-        points: vec![DrawnPoint {
-            name: rn("v_z"),
-            x: 200,
-            y: 300,
-            ..Default::default()
-        }],
         decided_points: vec![DrawnPoint {
             name: rn("v_a"),
             x: 100,
@@ -801,12 +810,20 @@ fn rename_reversed_unmaps_draw_contract_fields_and_clears_diagnostic_trace() {
             }],
             ..Default::default()
         }),
-        // Shapes and end_rooms: geometry kept, owner cleared.
-        shapes: vec![Owned {
-            owner: rn("s_main"),
-            shape: MessageField::some(shape_on("m2", "sig", rect(10, 20, 30, 40))),
-            ..Default::default()
-        }],
+        // Shapes: node/segment owners unmapped, synthetic `$`-prefixed fill
+        // owners cleared. End rooms: geometry kept, owner cleared.
+        shapes: vec![
+            Owned {
+                owner: rn("s_main"),
+                shape: MessageField::some(shape_on("m2", "sig", rect(10, 20, 30, 40))),
+                ..Default::default()
+            },
+            Owned {
+                owner: format!("$pad_join:{}:{}", rn("v_a"), rn("v_z")),
+                shape: MessageField::some(shape_on("m2", "sig", rect(30, 20, 40, 40))),
+                ..Default::default()
+            },
+        ],
         end_rooms: vec![Owned {
             owner: rn("v_a"),
             shape: MessageField::some(shape_on("m2", "sig", rect(0, 0, 100, 100))),
@@ -1012,16 +1029,31 @@ fn rename_reversed_unmaps_draw_contract_fields_and_clears_diagnostic_trace() {
     };
     messages::drawn_of_message(&d).expect("unmapped Drawn must pass messages::drawn_of_message");
 
-    // 1. Cleared fields are empty (discovery kept set and empty).
-    assert!(d.points.is_empty());
+    // 1. Cleared diagnostic fields are empty (discovery kept set and empty).
     assert!(d.decided_points.is_empty());
-    assert!(d.runs.is_empty());
     assert!(d.access_bounds.is_empty());
     assert!(d.orders.is_empty());
     assert!(d.discovery.is_set());
     assert_eq!(d.discovery.as_option().unwrap(), &Discovery::default());
-    assert_eq!(d.shapes.len(), 1);
-    assert_eq!(d.shapes[0].owner, "");
+    assert_eq!(d.end_rooms.len(), 1);
+    assert_eq!(d.end_rooms[0].owner, "");
+
+    // 2. Consumed fields are strictly unmapped; points re-sorted to original
+    //    order, runs and node/segment shape owners unmapped, synthetic fill
+    //    owners cleared, room keys mapped bijectively (`rn("v_z") -> "v_z"`),
+    //    and `choices.sides` canonicalized by original names.
+    assert_eq!(
+        d.points
+            .iter()
+            .map(|p| (p.name.as_str(), p.x, p.y))
+            .collect::<Vec<_>>(),
+        vec![("v_a", 100, 100), ("v_z", 200, 300)]
+    );
+    assert_eq!(d.runs.len(), 1);
+    assert_eq!(d.runs[0].name, "s_main");
+    assert_eq!(d.runs[0].segments, vec!["s_main"]);
+    assert_eq!(d.shapes.len(), 2);
+    assert_eq!(d.shapes[0].owner, "s_main");
     assert_eq!(
         d.shapes[0]
             .shape
@@ -1032,11 +1064,17 @@ fn rename_reversed_unmaps_draw_contract_fields_and_clears_diagnostic_trace() {
             .unwrap(),
         &rect(10, 20, 30, 40)
     );
-    assert_eq!(d.end_rooms.len(), 1);
-    assert_eq!(d.end_rooms[0].owner, "");
-
-    // 2. Consumed fields are strictly unmapped; room keys map bijectively (`rn("v_z") -> "v_z"`),
-    //    and `choices.sides` is canonicalized by original names.
+    assert_eq!(d.shapes[1].owner, "");
+    assert_eq!(
+        d.shapes[1]
+            .shape
+            .as_option()
+            .unwrap()
+            .rect
+            .as_option()
+            .unwrap(),
+        &rect(30, 20, 40, 40)
+    );
     assert_eq!(d.vias_found, vec!["v_a", "v_z"]);
     assert_eq!(
         d.named_cuts
@@ -1444,6 +1482,20 @@ fn shape_multiset(owned: &[Owned]) -> BTreeMap<Vec<u8>, usize> {
     counts
 }
 
+fn owned_shape_multiset(owned: &[Owned]) -> BTreeMap<(String, Vec<u8>), usize> {
+    let mut counts = BTreeMap::new();
+    for o in owned {
+        let owner = if o.owner.starts_with('$') {
+            String::new()
+        } else {
+            o.owner.clone()
+        };
+        let bytes = o.shape.as_option().expect("shape set").encode_to_vec();
+        *counts.entry((owner, bytes)).or_insert(0) += 1;
+    }
+    counts
+}
+
 fn canonical_sides(sides: &[SideTaken]) -> Vec<SideTaken> {
     let mut sorted = sides.to_vec();
     sorted.sort_by(|a, b| {
@@ -1469,13 +1521,14 @@ fn canonical_sides(sides: &[SideTaken]) -> Vec<SideTaken> {
 /// matches `direct` across all geometry, pass-through, and draw-consumed
 /// fields:
 /// - passes `messages::drawn_of_message`,
-/// - all diagnostic trace fields (`points`, `decided_points`, `runs`,
-///   `access_bounds`, `orders`, `discovery`, `shapes[*].owner`,
-///   `end_rooms[*].owner`) are cleared,
-/// - `shapes`, `end_rooms`, `pins`, `meeting`, `kept`, `to_edges`,
-///   `vias_found`, `named_cuts`, `orders_found`, `constraints`, `objective`,
-///   `decided`, `choices.orders`, `choices.gaps`, `choices.frame_gaps`, and
-///   canonicalized `choices.sides` match `direct` identically,
+/// - cleared diagnostic trace fields (`decided_points`, `access_bounds`,
+///   `orders`, `discovery`, `end_rooms[*].owner`) and synthetic `$`-prefixed
+///   `shapes[*].owner` fill labels are empty,
+/// - `points`, `runs`, `shapes` (including unmapped node/segment owners),
+///   `end_rooms`, `pins`, `meeting`, `kept`, `to_edges`, `vias_found`,
+///   `named_cuts`, `orders_found`, `constraints`, `objective`, `decided`,
+///   `choices.orders`, `choices.gaps`, `choices.frame_gaps`, and canonicalized
+///   `choices.sides` match `direct` identically,
 /// - `choices.rooms` and `cuts_kept` match room memberships, ways, modes,
 ///   `stated` flags, free-group partition, and `why` strings (allowing
 ///   bijectively unmapped room/free representatives).
@@ -1483,10 +1536,8 @@ fn assert_draw_contract_matches_direct(proxied: &Drawn, direct: &Drawn) {
     messages::drawn_of_message(proxied)
         .expect("proxied Drawn must pass messages::drawn_of_message");
 
-    // Cleared diagnostic trace & owners.
-    assert!(proxied.points.is_empty());
+    // Cleared diagnostic trace & synthetic owners.
     assert!(proxied.decided_points.is_empty());
-    assert!(proxied.runs.is_empty());
     assert!(proxied.access_bounds.is_empty());
     assert!(proxied.orders.is_empty());
     assert!(proxied.discovery.is_set());
@@ -1494,13 +1545,15 @@ fn assert_draw_contract_matches_direct(proxied: &Drawn, direct: &Drawn) {
         proxied.discovery.as_option().unwrap(),
         &Discovery::default()
     );
-    assert!(proxied.shapes.iter().all(|o| o.owner.is_empty()));
+    assert!(proxied.shapes.iter().all(|o| !o.owner.starts_with('$')));
     assert!(proxied.end_rooms.iter().all(|o| o.owner.is_empty()));
 
     // Geometry and pass-throughs.
+    assert_eq!(proxied.points, direct.points);
+    assert_eq!(proxied.runs, direct.runs);
     assert_eq!(
-        shape_multiset(&proxied.shapes),
-        shape_multiset(&direct.shapes)
+        owned_shape_multiset(&proxied.shapes),
+        owned_shape_multiset(&direct.shapes)
     );
     assert_eq!(
         shape_multiset(&proxied.end_rooms),

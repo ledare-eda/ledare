@@ -11,22 +11,31 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("outp", edge_part(op_c, "top")),
+            port("outn", edge_part(on_c, "bottom")),
+            port("inp", w_inp),
+            port("vss", ground),
+            port("inn", w_inn),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(rail_u, upper, ground, lower, rail_l),
                 right_end(rail_u, upper, ground, lower, rail_l),
                 vss_col := column("vss"),
-                op_c := column("outp", to = "top", pin = "top"),
-                on_c := column("outn", to = "bottom", pin = "bottom"),
+                op_c := column("outp", to = "top"),
+                on_c := column("outn", to = "bottom"),
             ],
             rows = [
                 rail_u := rail("vss", contacts(upper, "vss"), vss_col),
                 t_outp := track(wire("outp", contacts(upper, "outp"), op_c)),
                 upper := row("M1", sd = "up"),
-                t_inp := track(wire("inp", gate(upper, "inp"), to = "left", pin = True)),
-                ground := rail("vss", vss_col, pin = True),
-                t_inn := track(wire("inn", gate(lower, "inn"), to = "left", pin = True)),
+                t_inp := track(w_inp := wire("inp", gate(upper, "inp"), to = "left")),
+                ground := rail("vss", vss_col),
+                t_inn := track(w_inn := wire("inn", gate(lower, "inn"), to = "left")),
                 lower := row("M2", sd = "down"),
                 t_outn := track(wire("outn", contacts(lower, "outn"), on_c)),
                 rail_l := rail("vss", contacts(lower, "vss"), vss_col),
