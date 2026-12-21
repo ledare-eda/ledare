@@ -1834,6 +1834,25 @@ pub fn validate_drawing_bindings(
     bindings: &DrawingBindings,
     tree: &Tree,
 ) -> Result<(), InterfaceError> {
+    validate_drawing_bindings_inner(bindings, tree, false)
+}
+
+/// Validates an unmerged private subcell's [`DrawingBindings`] against its
+/// drawn `tree`, permitting unmerged `flattened_subcells`, unresolved subcell
+/// `child_pin_index` placeholders, and schematic child placements whose
+/// `PlacedInstanceBinding`s reside in those not-yet-merged subcells.
+pub(crate) fn validate_unmerged_drawing_bindings(
+    bindings: &DrawingBindings,
+    tree: &Tree,
+) -> Result<(), InterfaceError> {
+    validate_drawing_bindings_inner(bindings, tree, true)
+}
+
+fn validate_drawing_bindings_inner(
+    bindings: &DrawingBindings,
+    tree: &Tree,
+    allow_unmerged_subcells: bool,
+) -> Result<(), InterfaceError> {
     if bindings.format_version != FORMAT_VERSION {
         return Err(InterfaceError::UnsupportedFormatVersion {
             found: bindings.format_version,
@@ -1862,7 +1881,7 @@ pub fn validate_drawing_bindings(
             "drawn cell library has no top cell".to_string(),
         ));
     }
-    if !bindings.flattened_subcells.is_empty() {
+    if !allow_unmerged_subcells && !bindings.flattened_subcells.is_empty() {
         return Err(InterfaceError::Malformed(format!(
             "DrawingBindings contains {} unmerged flattened_subcells entry(ies); merge subcell \
              bindings before validation or emission",
@@ -2111,7 +2130,7 @@ pub fn validate_drawing_bindings(
                 "{ctx}: parent_port must be non-empty"
             )));
         }
-        if fwd.child_pin_index.is_some() {
+        if !allow_unmerged_subcells && fwd.child_pin_index.is_some() {
             return Err(InterfaceError::Malformed(format!(
                 "{ctx}: unresolved subcell child_pin_index; merge subcell bindings first"
             )));
@@ -2403,12 +2422,14 @@ pub fn validate_drawing_bindings(
             )));
         }
     }
-    for placed_name in placed_scan.instances.keys() {
-        if !seen_instances.contains(placed_name.as_str()) {
-            return Err(InterfaceError::Malformed(format!(
-                "DrawingBindings is missing PlacedInstanceBinding for placed instance \
-                 {placed_name:?}"
-            )));
+    if !allow_unmerged_subcells {
+        for placed_name in placed_scan.instances.keys() {
+            if !seen_instances.contains(placed_name.as_str()) {
+                return Err(InterfaceError::Malformed(format!(
+                    "DrawingBindings is missing PlacedInstanceBinding for placed instance \
+                     {placed_name:?}"
+                )));
+            }
         }
     }
 
@@ -2505,6 +2526,29 @@ pub fn site_straight_orientation(site: &Site) -> Axis {
     Axis::AXIS_UNSPECIFIED
 }
 
+/// Returns the effective straight-conductor orientation for deriving a placed
+/// site's midline: prefers `designated_orientation` whenever a designated
+/// conductor strip is present (matching [`placed_site_strip_rect`]), and falls
+/// back to `straight_orientation`.
+///
+/// Keeping `straight_orientation` and `designated_orientation` stored
+/// independently on placed contacts while sharing this helper for midline
+/// derivation ensures forwarding never promotes `designated.orientation` into
+/// `Site.straight_orientation`.
+pub fn placed_site_effective_orientation(
+    straight_orientation: Axis,
+    has_designated_rect: bool,
+    designated_orientation: Axis,
+) -> Axis {
+    if has_designated_rect && designated_orientation != Axis::AXIS_UNSPECIFIED {
+        return designated_orientation;
+    }
+    if straight_orientation != Axis::AXIS_UNSPECIFIED {
+        return straight_orientation;
+    }
+    designated_orientation
+}
+
 /// Returns the transverse bounds `(low, high)` in integer nm of a rectangular
 /// straight site along its known orientation, or `None` if the site is
 /// nonrectangular or has no known straight orientation.
@@ -2599,6 +2643,69 @@ pub struct AuthoredPortPolicyInput<'a, S> {
     /// `port("vdd", sites = {...}, optional_sites = [...])`.
     pub named_sites: Option<(&'a [String], &'a [String])>,
     pub connects: &'a [AuthoredConnect<S>],
+}
+
+/// Validates `sites` and `optional_sites` on an explicit private subcell port
+/// before placement.
+///
+/// Enforces:
+/// - Non-empty `sites`.
+/// - Every entry of `optional_sites` is distinct and names a declared site key.
+/// - At least one site remains in the default selection (cannot mark all sites
+///   optional).
+///
+/// Private subcell ports do not author `connect(...)` policies; `optional_sites`
+/// controls bulk `contacts(row, net)` selection at this private cut alone.
+pub fn check_private_port_optional_sites<S: Copy>(
+    port: &str,
+    port_source: S,
+    sites: &[String],
+    optional_sites: &[String],
+) -> Vec<(S, String)> {
+    let mut errors = Vec::new();
+    if sites.is_empty() {
+        errors.push((
+            port_source,
+            format!("port `{port}` must declare at least one site in `sites`"),
+        ));
+        return errors;
+    }
+    let known: BTreeSet<&str> = sites.iter().map(String::as_str).collect();
+    let available_list: String = sites
+        .iter()
+        .map(|s| format!("{s:?}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let mut opt_set: BTreeSet<&str> = BTreeSet::new();
+    let mut structural_error = false;
+    for opt in optional_sites {
+        if !known.contains(opt.as_str()) {
+            errors.push((
+                port_source,
+                format!(
+                    "port `{port}` `optional_sites` names unknown site {opt:?} (available sites: \
+                     {available_list})"
+                ),
+            ));
+            structural_error = true;
+        } else if !opt_set.insert(opt.as_str()) {
+            errors.push((
+                port_source,
+                format!("port `{port}` `optional_sites` lists {opt:?} more than once"),
+            ));
+            structural_error = true;
+        }
+    }
+    if !structural_error && opt_set.len() == known.len() {
+        errors.push((
+            port_source,
+            format!(
+                "port `{port}` marks every site as optional ({available_list}): at least one site \
+                 must remain in the default selection"
+            ),
+        ));
+    }
+    errors
 }
 
 /// Validates authored `connect(...)` requirements and `optional_sites` for one

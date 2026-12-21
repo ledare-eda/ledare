@@ -62,6 +62,7 @@ impl Expander<'_> {
         let mut spacings = Vec::new();
         let mut widths = Vec::new();
         let mut same_metals = Vec::new();
+        let mut seen_met: BTreeMap<String, (Id, Id, String, bool)> = BTreeMap::new();
         for written in &variant.statements {
             let text = &written.text;
             let range = written.range;
@@ -158,6 +159,13 @@ impl Expander<'_> {
                     }
                 }
                 StatementKind::Meet { a, b } => {
+                    let seam = if a.of.band.0 <= b.of.band.0 {
+                        (a.of.band, b.of.band)
+                    } else {
+                        (b.of.band, a.of.band)
+                    };
+                    let meet_uses_sites = a.pins.as_ref().is_some_and(PinFilter::uses_sites)
+                        || b.pins.as_ref().is_some_and(PinFilter::uses_sites);
                     let mut sets = Vec::new();
                     for set in [a, b] {
                         let pins = self.pins(
@@ -181,6 +189,38 @@ impl Expander<'_> {
                                     set.net
                                 ),
                             );
+                        }
+                        let row = self.row(set.of.band, set.range);
+                        for pin_name in &pins {
+                            let is_checked = row.is_some_and(|r| {
+                                r.contacts.iter().any(|c| {
+                                    c.name == *pin_name
+                                        && (c.checked_site
+                                            || c.site_region.is_set()
+                                            || !c.site_key.is_empty())
+                                })
+                            });
+                            if let Some((prev_lo, prev_hi, earlier_text, prev_uses_sites)) =
+                                seen_met.get(pin_name)
+                                && ((*prev_lo, *prev_hi) == seam
+                                    || meet_uses_sites
+                                    || *prev_uses_sites
+                                    || is_checked)
+                            {
+                                self.fail(
+                                    set.range,
+                                    format!(
+                                        "placed site {pin_name} already participates in \
+                                         {earlier_text}: a placed site may participate in at most \
+                                         one meet"
+                                    ),
+                                );
+                            } else {
+                                seen_met.insert(
+                                    pin_name.clone(),
+                                    (seam.0, seam.1, text.clone(), meet_uses_sites),
+                                );
+                            }
                         }
                         sets.push(pins);
                     }

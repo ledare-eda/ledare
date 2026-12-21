@@ -2763,12 +2763,73 @@ fn route_things(joins: impl Iterator<Item = Result<Id, Id>>, rows: &[Id]) -> (Ve
     (columns, bands)
 }
 
-pub(crate) fn check(variant: &Variant, facts: &Facts) -> Vec<Diagnostic> {
+/// Summary of one resolved private subcell's explicit `interface(...)` used
+/// by enclosing scopes to enforce whole-forward chains and produce rich
+/// diagnostics when an enclosing layout tries to reach through a private cut.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct SubcellInterfaceInfo {
+    pub has_interface: bool,
+    pub ports: BTreeMap<String, SubcellPortInfo>,
+    pub landmarks: Vec<String>,
+}
+
+/// How a private subcell's `interface(...)` exposes one crossing net.
+#[derive(Clone, Debug)]
+pub(crate) enum SubcellPortInfo {
+    Explicit {
+        site_keys: Vec<String>,
+    },
+    WholeForward {
+        instance: String,
+        child_port: String,
+    },
+}
+
+impl SubcellInterfaceInfo {
+    pub(crate) fn from_variant(variant: &Variant) -> Self {
+        let Some(iface) = variant.interface.as_ref() else {
+            return Self::default();
+        };
+        let mut ports = BTreeMap::new();
+        for port in &iface.ports {
+            let info = match &port.body {
+                PortBody::Single(_) => SubcellPortInfo::Explicit {
+                    site_keys: Vec::new(),
+                },
+                PortBody::Sites { sites, .. } => SubcellPortInfo::Explicit {
+                    site_keys: sites.iter().map(|s| s.key.clone()).collect(),
+                },
+                PortBody::Forward {
+                    instance,
+                    child_port,
+                    ..
+                } => SubcellPortInfo::WholeForward {
+                    instance: instance.clone(),
+                    child_port: child_port.clone(),
+                },
+            };
+            ports.insert(port.name.clone(), info);
+        }
+        let landmarks = iface.landmarks.iter().map(|l| l.name.clone()).collect();
+        Self {
+            has_interface: true,
+            ports,
+            landmarks,
+        }
+    }
+}
+
+pub(crate) fn check_with_subcells(
+    variant: &Variant,
+    facts: &Facts,
+    subcell_interfaces: &BTreeMap<String, SubcellInterfaceInfo>,
+) -> Vec<Diagnostic> {
     let index = Index::new(variant, facts);
     let mut checker = Checker {
         v: variant,
         facts,
         ix: &index,
+        subcell_interfaces,
         diagnostics: Vec::new(),
     };
     checker.run();
@@ -2823,6 +2884,7 @@ struct Checker<'a> {
     v: &'a Variant,
     facts: &'a Facts,
     ix: &'a Index<'a>,
+    subcell_interfaces: &'a BTreeMap<String, SubcellInterfaceInfo>,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -4146,14 +4208,20 @@ impl<'a> Checker<'a> {
                     );
                     return false;
                 }
-                Def::Cells(c) if c.subcell.is_some() => {
+                Def::Cells(c) if c.subcell.is_some() && !filter.kind.is_site_list() => {
                     let sub = c.subcell.as_deref().unwrap_or_default();
+                    let site_hint = self
+                        .subcell_site_keys_hint(sub, net)
+                        .map(|keys| format!(" (available site keys on {net:?}: {keys})"))
+                        .unwrap_or_default();
                     self.fail(
                         filter.range,
                         format!(
-                            "`{keyword}` selects pins of a row of schematic instances or passive \
-                             devices, not a subcell's row: {} places the subcell `{sub}`",
-                            self.name(of.band)
+                            "`{keyword}` filters schematic instance pins, not a subcell's row: {} \
+                             places private subcell `{sub}`; use `only_sites` or `without_sites` \
+                             on {} instead{site_hint}",
+                            self.name(of.band),
+                            self.name(of.band),
                         ),
                     );
                     return false;
@@ -4212,9 +4280,23 @@ impl<'a> Checker<'a> {
             let pin_name = entry.name();
             if !in_half.contains(entry.device.as_str()) {
                 let hint = if of.half.is_some() && in_whole.contains(entry.device.as_str()) {
-                    " (it stands in the other half)"
+                    " (it stands in the other half)".to_string()
+                } else if let Some((row_id, sub)) =
+                    self.intervening_subcell_for_instance(&entry.device)
+                {
+                    let keys_hint = self
+                        .subcell_site_keys_hint(sub, net)
+                        .map(|keys| format!(" with site keys {keys}"))
+                        .unwrap_or_default();
+                    format!(
+                        " (instance {:?} is inside private subcell `{sub}` placed in {}; \
+                         address that private cut via `only_sites`/`without_sites` on {}{keys_hint})",
+                        entry.device,
+                        self.name(row_id),
+                        self.name(row_id)
+                    )
                 } else {
-                    ""
+                    String::new()
                 };
                 self.fail(
                     entry.range,
@@ -5883,15 +5965,24 @@ impl<'a> Checker<'a> {
                                     break;
                                 }
                                 // Subcell rows have no schematic devices for `shared_pin`, so
-                                // compare whole-vs-half directly.
-                                if matches!(
-                                    &self.v.thing(set.of.band).def,
-                                    Def::Cells(c) if c.subcell.is_some()
-                                ) && !matches!(
-                                    (earlier.of.half, set.of.half),
-                                    (Some(Half::Left), Some(Half::Right))
-                                        | (Some(Half::Right), Some(Half::Left))
-                                ) {
+                                // compare whole-vs-half directly when neither side uses
+                                // site-level filtering (`only_sites`/`without_sites`). Distinct
+                                // site-filtered `meet` calls on the same private row and net are
+                                // checked for overlap on resolved placed sites during placement.
+                                let has_site_filter =
+                                    earlier.pins.as_ref().is_some_and(PinFilter::uses_sites)
+                                        || set.pins.as_ref().is_some_and(PinFilter::uses_sites);
+                                if !has_site_filter
+                                    && matches!(
+                                        &self.v.thing(set.of.band).def,
+                                        Def::Cells(c) if c.subcell.is_some()
+                                    )
+                                    && !matches!(
+                                        (earlier.of.half, set.of.half),
+                                        (Some(Half::Left), Some(Half::Right))
+                                            | (Some(Half::Right), Some(Half::Left))
+                                    )
+                                {
                                     self.fail(
                                         set.range,
                                         format!(
@@ -7671,6 +7762,69 @@ impl<'a> Checker<'a> {
         found
     }
 
+    /// If schematic instance `inst` is owned by an active private subcell row
+    /// in this scope, return `(row_id, subcell_name)`.
+    fn intervening_subcell_for_instance(&self, inst: &str) -> Option<(Id, &str)> {
+        for (i, thing) in self.v.things.iter().enumerate() {
+            if let Def::Cells(cells) = &thing.def
+                && let Some(sub) = cells.subcell.as_deref()
+                && self
+                    .v
+                    .callees
+                    .iter()
+                    .any(|p| p.name == sub && p.instances.iter().any(|x| x == inst))
+            {
+                return Some((Id(i as u32), sub));
+            }
+        }
+        None
+    }
+
+    /// Formatted list of explicit site keys declared by private subcell `sub`
+    /// on crossing net `net`, when known from whole-file resolution.
+    fn subcell_site_keys_hint(&self, sub: &str, net: &str) -> Option<String> {
+        let info = self.subcell_interfaces.get(sub)?;
+        if !info.has_interface {
+            return None;
+        }
+        match info.ports.get(net)? {
+            SubcellPortInfo::Explicit { site_keys } if site_keys.is_empty() => {
+                Some("<single unnamed site>".to_string())
+            }
+            SubcellPortInfo::Explicit { site_keys } => Some(
+                site_keys
+                    .iter()
+                    .map(|k| format!("{k:?}"))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            ),
+            SubcellPortInfo::WholeForward {
+                instance,
+                child_port,
+            } => Some(format!("whole-forwarded from `{instance}.{child_port}`")),
+        }
+    }
+
+    /// Formatted list of landmarks declared by private subcell `sub`, when
+    /// known from whole-file resolution.
+    fn subcell_landmarks_hint(&self, sub: &str) -> Option<String> {
+        let info = self.subcell_interfaces.get(sub)?;
+        if !info.has_interface {
+            return None;
+        }
+        if info.landmarks.is_empty() {
+            Some("none".to_string())
+        } else {
+            Some(
+                info.landmarks
+                    .iter()
+                    .map(|l| format!("{l:?}"))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            )
+        }
+    }
+
     /// Resolve a `Landmark` reference through `interface.landmarks`, returning
     /// the resolved non-landmark `LineExpr` if it exists and is acyclic.
     fn resolve_local_landmark<'b>(&'b self, start: &'b LineExpr) -> Option<&'b LineExpr> {
@@ -7820,14 +7974,32 @@ impl<'a> Checker<'a> {
         }
         let rows = self.placed_cell_instance_rows(&pin.device);
         if rows.is_empty() {
-            self.fail(
-                range,
-                format!(
-                    "{} names instance {:?}, which is not placed in any active row of cells",
-                    pin.code(),
-                    pin.device
-                ),
-            );
+            if let Some((row_id, sub)) = self.intervening_subcell_for_instance(&pin.device) {
+                let row_name = self.name(row_id);
+                let keys_hint = self
+                    .subcell_site_keys_hint(sub, net)
+                    .map(|keys| format!(" (available site keys on {net:?}: {keys})"))
+                    .unwrap_or_default();
+                self.fail(
+                    range,
+                    format!(
+                        "{} cannot reach through private subcell `{sub}` placed in {row_name} to \
+                         inner instance {:?}: address the private cut via `contact_set({row_name}, \
+                         {net:?}, ...)`{keys_hint}",
+                        pin.code(),
+                        pin.device
+                    ),
+                );
+            } else {
+                self.fail(
+                    range,
+                    format!(
+                        "{} names instance {:?}, which is not placed in any active row of cells",
+                        pin.code(),
+                        pin.device
+                    ),
+                );
+            }
         } else if rows.len() > 1 {
             self.fail(
                 range,
@@ -8400,13 +8572,29 @@ impl<'a> Checker<'a> {
                     }
                     let rows = self.placed_cell_instance_rows(inst);
                     if rows.is_empty() {
-                        self.fail(
-                            *range,
-                            format!(
-                                "`landmark_of` names instance {inst:?}, which is not placed in \
-                                 any active row of cells"
-                            ),
-                        );
+                        if let Some((row_id, sub)) = self.intervening_subcell_for_instance(inst) {
+                            let row_name = self.name(row_id);
+                            let lm_hint = self
+                                .subcell_landmarks_hint(sub)
+                                .map(|lms| format!(" (available landmarks on `{sub}`: {lms})"))
+                                .unwrap_or_default();
+                            self.fail(
+                                *range,
+                                format!(
+                                    "`landmark_of` cannot reach through private subcell `{sub}` \
+                                     placed in {row_name} to inner instance {inst:?}: use \
+                                     `landmark_of({row_name}, \"<landmark>\")`{lm_hint}"
+                                ),
+                            );
+                        } else {
+                            self.fail(
+                                *range,
+                                format!(
+                                    "`landmark_of` names instance {inst:?}, which is not placed \
+                                     in any active row of cells"
+                                ),
+                            );
+                        }
                     } else if rows.len() > 1 {
                         self.fail(
                             *range,
@@ -8657,36 +8845,90 @@ impl<'a> Checker<'a> {
     }
 
     /// Check an explicit `interface = interface(...)` declaration: active port
-    /// coverage, access expressions, landmark acyclicity, guarantees, and
-    /// multi-site connection policies.
+    /// coverage, whole-pin/group forwards, access expressions, landmark
+    /// acyclicity, guarantees, optional_sites, and multi-site connection
+    /// policies.
     fn check_interface(&mut self) {
         let Some(iface) = self.v.interface.as_ref() else {
             return;
         };
 
-        // 1. Check declared ports against the active schematic's ports.
-        let mut seen_ports: BTreeMap<&str, Span> = BTreeMap::new();
+        // 1. Check declared ports against the active boundary (schematic ports
+        //    at block scope, crossing nets `part.ports` at private cut scope).
+        let mut seen_ports: BTreeMap<&str, &PortDecl> = BTreeMap::new();
         for port in &iface.ports {
             if let Some(&first) = seen_ports.get(port.name.as_str()) {
                 self.fail(
                     port.range,
                     format!(
-                        "port {:?} is declared more than once in `interface` (first declared \
-                         at byte {})",
-                        port.name, first.start
+                        "port {:?} is declared more than once in `interface`: {} collides with \
+                         earlier {} (at byte {})",
+                        port.name,
+                        port.source_desc(),
+                        first.source_desc(),
+                        first.range.start
                     ),
                 );
             } else {
-                seen_ports.insert(port.name.as_str(), port.range);
+                seen_ports.insert(port.name.as_str(), port);
             }
             if !self.facts.ports.contains_key(&port.name) {
-                self.fail(
-                    port.range,
-                    format!(
-                        "port {:?} in `interface` is not a port of the schematic module {:?}",
-                        port.name, self.facts.module.name
-                    ),
-                );
+                match &port.body {
+                    PortBody::Forward {
+                        instance,
+                        child_port,
+                        from_group,
+                    } => {
+                        let without_hint = if from_group.is_some() {
+                            format!(": exclude it with `without = [{child_port:?}]`")
+                        } else {
+                            String::new()
+                        };
+                        if self.facts.cut {
+                            self.fail(
+                                port.range,
+                                format!(
+                                    "{} forwards `{instance}.{child_port}` to internal net {:?}, \
+                                     which does not cross this private subcell's cut{without_hint}",
+                                    port.source_desc(),
+                                    port.name
+                                ),
+                            );
+                        } else {
+                            self.fail(
+                                port.range,
+                                format!(
+                                    "{} forwards `{instance}.{child_port}` to internal net {:?}, \
+                                     which is not a port of schematic module {:?}{without_hint}",
+                                    port.source_desc(),
+                                    port.name,
+                                    self.facts.module.name
+                                ),
+                            );
+                        }
+                    }
+                    _ => {
+                        if self.facts.cut {
+                            self.fail(
+                                port.range,
+                                format!(
+                                    "port {:?} in `interface` does not cross this private \
+                                     subcell's cut",
+                                    port.name
+                                ),
+                            );
+                        } else {
+                            self.fail(
+                                port.range,
+                                format!(
+                                    "port {:?} in `interface` is not a port of the schematic \
+                                     module {:?}",
+                                    port.name, self.facts.module.name
+                                ),
+                            );
+                        }
+                    }
+                }
                 continue;
             }
             match &port.body {
@@ -8698,17 +8940,41 @@ impl<'a> Checker<'a> {
                         self.check_access_expr(&port.name, &site.access);
                     }
                 }
+                PortBody::Forward {
+                    instance,
+                    child_port,
+                    from_group,
+                } => {
+                    self.check_forward_placement(
+                        &port.name,
+                        &port.source_desc(),
+                        instance,
+                        child_port,
+                        from_group.as_deref(),
+                        port.range,
+                    );
+                }
             }
         }
         for name in self.facts.ports.keys() {
             if !seen_ports.contains_key(name.as_str()) {
-                self.fail(
-                    iface.range,
-                    format!(
-                        "schematic port {name:?} has no active `port(...)` declaration in \
-                         `interface`"
-                    ),
-                );
+                if self.facts.cut {
+                    self.fail(
+                        iface.range,
+                        format!(
+                            "crossing net {name:?} of this private subcell has no active \
+                             `port(...)` or `forward(...)` declaration in `interface`"
+                        ),
+                    );
+                } else {
+                    self.fail(
+                        iface.range,
+                        format!(
+                            "schematic port {name:?} has no active `port(...)` or `forward(...)` \
+                             declaration in `interface`"
+                        ),
+                    );
+                }
             }
         }
 
@@ -8796,17 +9062,61 @@ impl<'a> Checker<'a> {
             }
         }
 
-        // 4. Check `requires_from_parent` (`connect` policies) using the shared
-        // static policy checker.
+        // 4. Private subcells cannot author `requires_from_parent`, and check
+        //    explicit `optional_sites` rules directly.
+        if self.facts.cut {
+            for req in &iface.requires_from_parent {
+                self.fail(
+                    req.range,
+                    "private subcell `interface` cannot declare `requires_from_parent`: only \
+                     blocks author parent wiring requirements",
+                );
+            }
+            for port in &iface.ports {
+                if let PortBody::Sites {
+                    sites,
+                    optional_sites,
+                    range,
+                } = &port.body
+                {
+                    let site_keys: Vec<String> = sites.iter().map(|s| s.key.clone()).collect();
+                    for (span, msg) in physical_interface::check_private_port_optional_sites(
+                        &port.name,
+                        *range,
+                        &site_keys,
+                        optional_sites,
+                    ) {
+                        self.fail(span, msg);
+                    }
+                }
+            }
+            return;
+        }
+
+        // 5. Block scope: check `requires_from_parent` (`connect` policies),
+        //    rejecting local `connect(...)` attached to whole-forwarded ports.
         let mut connects_by_port: BTreeMap<&str, Vec<&ConnectDecl>> = BTreeMap::new();
         for req in &iface.requires_from_parent {
-            if !seen_ports.contains_key(req.port.as_str()) {
+            let Some(&port_decl) = seen_ports.get(req.port.as_str()) else {
                 self.fail(
                     req.range,
                     format!(
                         "`connect` names port {:?}, which has no active `port(...)` declaration \
                          in `interface`",
                         req.port
+                    ),
+                );
+                continue;
+            };
+            if matches!(port_decl.body, PortBody::Forward { .. }) {
+                self.fail(
+                    req.range,
+                    format!(
+                        "cannot attach local `connect(...)` requirement to whole-forwarded port \
+                         {:?} (from {}): whole-forwarded ports inherit child requirements \
+                         unchanged",
+                        req.port,
+                        port_decl.source_desc()
                     ),
                 );
                 continue;
@@ -8817,8 +9127,11 @@ impl<'a> Checker<'a> {
                 .push(req);
         }
         for port in &iface.ports {
+            if matches!(port.body, PortBody::Forward { .. }) {
+                continue;
+            }
             let named_sites_owned: Option<(Vec<String>, Vec<String>)> = match &port.body {
-                PortBody::Single(_) => None,
+                PortBody::Single(_) | PortBody::Forward { .. } => None,
                 PortBody::Sites {
                     sites,
                     optional_sites,
@@ -8861,6 +9174,123 @@ impl<'a> Checker<'a> {
             };
             for (span, msg) in physical_interface::check_authored_port_policy(&input) {
                 self.fail(span, msg);
+            }
+        }
+    }
+
+    /// Validates that a whole-pin forward (`forward` or `forward_group` member)
+    /// finds its schematic instance either in an immediate `cells` row or
+    /// through an unbroken chain of whole forwards across every intervening
+    /// private subcell cut.
+    fn check_forward_placement(
+        &mut self,
+        dest_net: &str,
+        source_desc: &str,
+        instance: &str,
+        child_port: &str,
+        from_group: Option<&str>,
+        range: Span,
+    ) {
+        let rows = self.placed_cell_instance_rows(instance);
+        if rows.len() == 1 {
+            return;
+        }
+        if rows.len() > 1 {
+            self.fail(
+                range,
+                format!(
+                    "{source_desc} names instance {instance:?}, which appears in more than one \
+                     active row of cells"
+                ),
+            );
+            return;
+        }
+        let Some((row_id, sub)) = self.intervening_subcell_for_instance(instance) else {
+            self.fail(
+                range,
+                format!(
+                    "{source_desc} names instance {instance:?}, which is not placed in any active \
+                     row of cells or private subcell in this scope"
+                ),
+            );
+            return;
+        };
+        let row_name = self.name(row_id);
+        let Some(info) = self.subcell_interfaces.get(sub) else {
+            // Derived source mode: full chain verification runs during expansion
+            // against the placed subcell's `PhysicalInterface`.
+            return;
+        };
+        if !info.has_interface {
+            self.fail(
+                range,
+                format!(
+                    "{source_desc} cannot whole-forward `{instance}.{child_port}` through private \
+                     subcell `{sub}` placed in {row_name}: `{sub}` does not declare an explicit \
+                     `interface(...)` that whole-forwards `{instance}.{child_port}`"
+                ),
+            );
+            return;
+        }
+        match info.ports.get(dest_net) {
+            Some(SubcellPortInfo::WholeForward {
+                instance: wf_inst,
+                child_port: wf_port,
+            }) if wf_inst == instance && wf_port == child_port => {}
+            Some(SubcellPortInfo::Explicit { site_keys }) => {
+                let keys_desc = if site_keys.is_empty() {
+                    "<single unnamed site>".to_string()
+                } else {
+                    site_keys
+                        .iter()
+                        .map(|k| format!("{k:?}"))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                };
+                let suggest = if let Some(group) = from_group {
+                    format!(
+                        "exclude rewritten member `{instance}.{child_port}` with \
+                         `forward_group({instance:?}, {group:?}, without = [{child_port:?}])` and \
+                         declare `port({dest_net:?}, contact_set({row_name}, {dest_net:?}, ...))`"
+                    )
+                } else {
+                    format!(
+                        "use `port({dest_net:?}, contact_set({row_name}, {dest_net:?}, ...))` \
+                         instead"
+                    )
+                };
+                self.fail(
+                    range,
+                    format!(
+                        "{source_desc} cannot whole-forward `{instance}.{child_port}` through \
+                         private subcell `{sub}` placed in {row_name}: `{sub}` declares an \
+                         explicit `port({dest_net:?}, ...)` (site keys: {keys_desc}), which \
+                         breaks the whole-forward chain; {suggest}"
+                    ),
+                );
+            }
+            Some(SubcellPortInfo::WholeForward {
+                instance: wf_inst,
+                child_port: wf_port,
+            }) => {
+                self.fail(
+                    range,
+                    format!(
+                        "{source_desc} cannot whole-forward `{instance}.{child_port}` through \
+                         private subcell `{sub}` placed in {row_name}: `{sub}` whole-forwards \
+                         {dest_net:?} from `{wf_inst}.{wf_port}`, not `{instance}.{child_port}`"
+                    ),
+                );
+            }
+            None => {
+                self.fail(
+                    range,
+                    format!(
+                        "{source_desc} cannot whole-forward `{instance}.{child_port}` through \
+                         private subcell `{sub}` placed in {row_name}: `{sub}` does not expose \
+                         crossing net {dest_net:?}"
+                    ),
+                );
             }
         }
     }

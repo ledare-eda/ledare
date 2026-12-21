@@ -18,11 +18,13 @@ use allocative::Allocative;
 use buffa::{EnumValue, MessageField};
 use cell_rust_proto::ledare::Rect;
 use circuit_references::Leaf;
+use circuit_rust_proto::ledare::module;
 use expansion_rust_proto::ledare::stick::{
     AuthoredAccessLeaf, AuthoredChildLandmark, AuthoredChildSite, AuthoredConnect,
     AuthoredInterface, AuthoredLandmark, AuthoredLine, AuthoredLineAt, AuthoredLineMidpoint,
     AuthoredLineSource, AuthoredPort, AuthoredRail, AuthoredSegments, AuthoredSite,
-    AuthoredSiteKeys, authored_access_leaf, authored_connect, authored_line, authored_line_source,
+    AuthoredSiteKeys, AuthoredWholeForward, authored_access_leaf, authored_connect, authored_line,
+    authored_line_source,
 };
 use graph_rust_proto::ledare::routing::{Export, correspondence};
 use lowering_rust_proto::ledare::lowering::{
@@ -35,7 +37,7 @@ use placed_rust_proto::ledare::rows::{Contact, Row, Rows};
 use procedural_host::{
     Call, Diagnostic, Keywords, Place, described, known_keywords, no_keywords, str_of, strs,
 };
-use rows::declarations::CellRow;
+use rows::declarations::{CellRow, Pins};
 use rows::native::Native;
 use starlark::environment::{GlobalsBuilder, MethodsBuilder};
 use starlark::eval::Evaluator;
@@ -55,7 +57,7 @@ use crate::host::{Inputs, Layout};
 use crate::recorder::Recorder;
 use crate::rows::rect_value;
 use crate::things::{Kind as ThingKind, Thing, Way};
-use crate::values::{RowValue, SubcellValue};
+use crate::values::{PinSetValue, RowValue, SubcellValue};
 use crate::words::{int_of, layout_call};
 
 // ---------------------------------------------------------------------------
@@ -331,13 +333,18 @@ fn placed_instance_methods(builder: &mut MethodsBuilder) {
 
 starlark::methods_static!(pub(crate) PLACED_INSTANCE_METHODS = placed_instance_methods);
 
-/// Return value of `place_rows(...)`: exposes both legacy `.pins` dict and
-/// `.instance("X")` for placed direct schematic instances.
+/// Return value of `place_rows(...)`: exposes legacy `.pins` dict and
+/// `.instance(...)` for placed direct schematic instances (by str) and placed
+/// private subcells (by `subcell(...)` handle or parameterless subcell
+/// function).
 #[derive(Clone, Debug, ProvidesStaticType, NoSerialize, StarlarkPagablePanic, Allocative)]
 #[allocative(skip)]
 pub(crate) struct PlacedRowsValue {
     pub rows: Rows,
     pub direct_instances: BTreeSet<String>,
+    /// `(row_name, subcell_name, owned_schematic_instances)` for each placed
+    /// private subcell in this scope.
+    pub subcell_rows: Vec<(String, String, Vec<String>)>,
 }
 
 starlark_simple_value!(PlacedRowsValue);
@@ -367,11 +374,16 @@ fn site_value_from_contact(row: &Row, c: &Contact) -> PlacedSiteValue {
     } else {
         true
     };
-    let site_orientation = c
-        .site_orientation
-        .as_known()
-        .unwrap_or(ProtoAxis::AXIS_UNSPECIFIED);
     let site_designated_rect = c.site_designated_rect.as_option().cloned();
+    let site_orientation = physical_interface::placed_site_effective_orientation(
+        c.site_orientation
+            .as_known()
+            .unwrap_or(ProtoAxis::AXIS_UNSPECIFIED),
+        site_designated_rect.is_some(),
+        c.site_designated_orientation
+            .as_known()
+            .unwrap_or(ProtoAxis::AXIS_UNSPECIFIED),
+    );
     PlacedSiteValue {
         contact: c.name.clone(),
         row: row.name.clone(),
@@ -386,6 +398,180 @@ fn site_value_from_contact(row: &Row, c: &Contact) -> PlacedSiteValue {
         site_orientation,
         site_designated_rect,
     }
+}
+
+fn build_placed_instance_value(
+    instance_name: &str,
+    row: &Row,
+    pi: Option<&placed_rust_proto::ledare::rows::PlacedInstance>,
+) -> PlacedInstanceValue {
+    match pi {
+        Some(pi) => {
+            let mut ports = Vec::with_capacity(pi.ports.len());
+            for p in &pi.ports {
+                let sites: Vec<PlacedSiteValue> = p
+                    .contacts
+                    .iter()
+                    .filter_map(|cname| row.contacts.iter().find(|c| c.name == *cname))
+                    .map(|c| site_value_from_contact(row, c))
+                    .collect();
+                ports.push(PlacedPortValue {
+                    instance: instance_name.to_string(),
+                    port: p.name.clone(),
+                    net: p.parent_net.clone(),
+                    sites,
+                });
+            }
+            PlacedInstanceValue {
+                instance: instance_name.to_string(),
+                ports,
+            }
+        }
+        None => {
+            // Unchecked child/subcell without `placed_instances`: group contacts by port.
+            let mut by_port: BTreeMap<&str, Vec<&Contact>> = BTreeMap::new();
+            for c in &row.contacts {
+                if c.device == instance_name
+                    && matches!(
+                        c.kind.as_known(),
+                        Some(ContactKind::TERMINAL | ContactKind::RAIL)
+                    )
+                {
+                    by_port.entry(c.terminal.as_str()).or_default().push(c);
+                }
+            }
+            let ports = by_port
+                .into_iter()
+                .map(|(port, cs)| {
+                    let net = cs
+                        .first()
+                        .and_then(|c| c.shape.as_option())
+                        .map(|s| s.net.clone())
+                        .unwrap_or_default();
+                    let sites = cs
+                        .into_iter()
+                        .map(|c| site_value_from_contact(row, c))
+                        .collect();
+                    PlacedPortValue {
+                        instance: instance_name.to_string(),
+                        port: port.to_string(),
+                        net,
+                        sites,
+                    }
+                })
+                .collect();
+            PlacedInstanceValue {
+                instance: instance_name.to_string(),
+                ports,
+            }
+        }
+    }
+}
+
+fn placed_subcell_summary(rows: &Rows, row_name: &str, sub_name: &str) -> String {
+    let Some(row) = rows.rows.iter().find(|r| r.name == row_name) else {
+        return String::new();
+    };
+    let Some(pi) = row
+        .placed_instances
+        .iter()
+        .find(|p| p.is_subcell && p.instance == sub_name)
+    else {
+        return String::new();
+    };
+    let mut parts = Vec::new();
+    if !pi.ports.is_empty() {
+        let port_descs: Vec<String> = pi
+            .ports
+            .iter()
+            .map(|p| {
+                let keys: Vec<String> = p
+                    .contacts
+                    .iter()
+                    .filter_map(|cn| row.contacts.iter().find(|c| c.name == *cn))
+                    .filter(|c| !c.site_key.is_empty())
+                    .map(|c| format!("{:?}", c.site_key))
+                    .collect();
+                if keys.is_empty() {
+                    format!("{:?}", p.name)
+                } else {
+                    format!("{:?} [{}]", p.name, keys.join(", "))
+                }
+            })
+            .collect();
+        parts.push(format!("ports/sites: {}", port_descs.join(", ")));
+    }
+    if !pi.landmarks.is_empty() {
+        let lms: Vec<String> = pi
+            .landmarks
+            .iter()
+            .map(|l| format!("{:?}", l.name))
+            .collect();
+        parts.push(format!("landmarks: {}", lms.join(", ")));
+    }
+    if parts.is_empty() {
+        String::new()
+    } else {
+        format!(" ({})", parts.join("; "))
+    }
+}
+
+/// If schematic instance `instance` is owned by an active private subcell row
+/// in `recorder`, returns `(row_name, subcell_name)`.
+pub(crate) fn intervening_subcell_for_instance(
+    inputs: &Inputs,
+    recorder: &Recorder,
+    instance: &str,
+) -> Option<(String, String)> {
+    for decl in &recorder.rows {
+        for called in &decl.subcells {
+            if let Some(sc) = inputs.subcell(&called.name)
+                && let Some(part) = sc.part.as_option()
+                && part.instances.iter().any(|x| x == instance)
+            {
+                return Some((decl.name.clone(), called.name.clone()));
+            }
+        }
+    }
+    None
+}
+
+/// Formatted list of explicit site keys declared by private subcell `sub_name`
+/// on crossing net `net`, when available.
+pub(crate) fn subcell_site_keys_hint(inputs: &Inputs, sub_name: &str, net: &str) -> Option<String> {
+    let iface = inputs.subcell(sub_name)?.interface.as_option()?;
+    let port = iface.ports.iter().find(|p| p.name == net)?;
+    if port.single_unnamed_site {
+        return Some("<single unnamed site>".to_string());
+    }
+    let keys: Vec<String> = port
+        .sites
+        .iter()
+        .filter(|s| !s.key.is_empty())
+        .map(|s| format!("{:?}", s.key))
+        .collect();
+    if keys.is_empty() {
+        None
+    } else {
+        Some(keys.join(", "))
+    }
+}
+
+/// Formatted list of landmarks declared by private subcell `sub_name`, when
+/// available.
+pub(crate) fn subcell_landmarks_hint(inputs: &Inputs, sub_name: &str) -> Option<String> {
+    let iface = inputs.subcell(sub_name)?.interface.as_option()?;
+    if iface.landmarks.is_empty() {
+        return None;
+    }
+    Some(
+        iface
+            .landmarks
+            .iter()
+            .map(|l| format!("{:?}", l.name))
+            .collect::<Vec<_>>()
+            .join(", "),
+    )
 }
 
 #[starlark_module]
@@ -407,7 +593,8 @@ fn placed_rows_methods(builder: &mut MethodsBuilder) {
         Ok(heap.alloc(AllocDict(entries)))
     }
 
-    /// Look up a uniquely placed direct schematic instance by name.
+    /// Look up a uniquely placed direct schematic instance (by str) or private
+    /// subcell (by `subcell(...)` handle or parameterless subcell function).
     fn instance<'v>(
         #[starlark(this)] this: &PlacedRowsValue,
         #[starlark(require = pos)] name: Value<'v>,
@@ -416,19 +603,82 @@ fn placed_rows_methods(builder: &mut MethodsBuilder) {
     ) -> starlark::Result<Value<'v>> {
         let call = Call::new(eval);
         no_keywords(&call, "instance", kwargs)?;
-        let inst_name = str_of(
-            &call,
-            "name",
-            name,
-            "a direct schematic instance name, a str",
-        )?;
-        if !this.direct_instances.contains(inst_name) {
-            return Err(call.fail(format!(
-                "`placed.instance({inst_name:?})`: {inst_name:?} is not a direct schematic \
-                 instance of this block (strings are reserved for direct schematic instances)"
-            )));
+        if let Some(inst_name) = name.unpack_str() {
+            if this.subcell_rows.iter().any(|(_, sub, _)| sub == inst_name) {
+                return Err(call.fail(format!(
+                    "`placed.instance({inst_name:?})`: {inst_name:?} is a private subcell, not a \
+                     direct schematic instance (strings are reserved for direct schematic \
+                     instances; pass the `subcell(...)` handle or parameterless subcell function)"
+                )));
+            }
+            if !this.direct_instances.contains(inst_name) {
+                return Err(call.fail(format!(
+                    "`placed.instance({inst_name:?})`: {inst_name:?} is not a direct schematic \
+                     instance of this block (strings are reserved for direct schematic instances)"
+                )));
+            }
+            // Search `placed_instances` first (preserving authored port and site order),
+            // distinguishing private subcells from direct schematic instances per entry
+            // so a mixed row holding both subcells and direct instances does not hide
+            // its direct schematic children.
+            let is_subcell_entry = |row_name: &str, entry_name: &str| {
+                this.subcell_rows
+                    .iter()
+                    .any(|(rn, sn, _)| rn == row_name && sn == entry_name)
+            };
+            let mut matches: Vec<(
+                &Row,
+                Option<&placed_rust_proto::ledare::rows::PlacedInstance>,
+            )> = Vec::new();
+            for row in &this.rows.rows {
+                if let Some(pi) = row
+                    .placed_instances
+                    .iter()
+                    .find(|p| !p.is_subcell && p.instance == inst_name)
+                {
+                    matches.push((row, Some(pi)));
+                } else if !is_subcell_entry(&row.name, inst_name)
+                    && !row
+                        .placed_instances
+                        .iter()
+                        .any(|p| p.is_subcell && p.instance == inst_name)
+                    && row.contacts.iter().any(|c| c.device == inst_name)
+                {
+                    matches.push((row, None));
+                }
+            }
+            return match matches.as_slice() {
+                [] => {
+                    if let Some((row_name, sub_name, _)) = this
+                        .subcell_rows
+                        .iter()
+                        .find(|(_, _, owned)| owned.iter().any(|x| x == inst_name))
+                    {
+                        let summary = placed_subcell_summary(&this.rows, row_name, sub_name);
+                        return Err(call.fail(format!(
+                            "`placed.instance({inst_name:?})` cannot reach through private \
+                             subcell `{sub_name}` placed in row `{row_name}` to inner instance \
+                             {inst_name:?}: look up the private subcell via `placed.instance(...)` \
+                             with its subcell handle or function instead{summary}"
+                        )));
+                    }
+                    Err(call.fail(format!(
+                        "`placed.instance({inst_name:?})`: instance {inst_name:?} is not placed \
+                         in any row"
+                    )))
+                }
+                [(row, pi)] => Ok(eval
+                    .heap()
+                    .alloc(build_placed_instance_value(inst_name, row, *pi))),
+                _ => Err(call.fail(format!(
+                    "`placed.instance({inst_name:?})`: instance {inst_name:?} appears in more \
+                     than one placed row"
+                ))),
+            };
         }
-        // Search `placed_instances` first (preserving authored port and site order).
+        let wanted = "a direct schematic instance name (str), a `subcell(...)` call, or a \
+                      parameterless subcell function";
+        let sub_name = crate::cells::subcell_handle_name(&call, "name", name, wanted, eval)?;
         let mut matches: Vec<(
             &Row,
             Option<&placed_rust_proto::ledare::rows::PlacedInstance>,
@@ -437,78 +687,28 @@ fn placed_rows_methods(builder: &mut MethodsBuilder) {
             if let Some(pi) = row
                 .placed_instances
                 .iter()
-                .find(|p| p.instance == inst_name)
+                .find(|p| p.is_subcell && p.instance == sub_name)
             {
                 matches.push((row, Some(pi)));
-            } else if row.contacts.iter().any(|c| c.device == inst_name) {
+            } else if this
+                .subcell_rows
+                .iter()
+                .any(|(rn, sn, _)| rn == &row.name && sn == &sub_name)
+                && row.contacts.iter().any(|c| c.device == sub_name)
+            {
                 matches.push((row, None));
             }
         }
         match matches.as_slice() {
             [] => Err(call.fail(format!(
-                "`placed.instance({inst_name:?})`: instance {inst_name:?} is not placed in any row"
+                "`placed.instance({sub_name})`: private subcell `{sub_name}` is not placed in any \
+                 row"
             ))),
-            [(row, Some(pi))] => {
-                let mut ports = Vec::with_capacity(pi.ports.len());
-                for p in &pi.ports {
-                    let sites: Vec<PlacedSiteValue> = p
-                        .contacts
-                        .iter()
-                        .filter_map(|cname| row.contacts.iter().find(|c| c.name == *cname))
-                        .map(|c| site_value_from_contact(row, c))
-                        .collect();
-                    ports.push(PlacedPortValue {
-                        instance: inst_name.to_string(),
-                        port: p.name.clone(),
-                        net: p.parent_net.clone(),
-                        sites,
-                    });
-                }
-                Ok(eval.heap().alloc(PlacedInstanceValue {
-                    instance: inst_name.to_string(),
-                    ports,
-                }))
-            }
-            [(row, None)] => {
-                // Unchecked child without `placed_instances`: group contacts by port.
-                let mut by_port: BTreeMap<&str, Vec<&Contact>> = BTreeMap::new();
-                for c in &row.contacts {
-                    if c.device == inst_name
-                        && matches!(
-                            c.kind.as_known(),
-                            Some(ContactKind::TERMINAL | ContactKind::RAIL)
-                        )
-                    {
-                        by_port.entry(c.terminal.as_str()).or_default().push(c);
-                    }
-                }
-                let ports = by_port
-                    .into_iter()
-                    .map(|(port, cs)| {
-                        let net = cs
-                            .first()
-                            .and_then(|c| c.shape.as_option())
-                            .map(|s| s.net.clone())
-                            .unwrap_or_default();
-                        let sites = cs
-                            .into_iter()
-                            .map(|c| site_value_from_contact(row, c))
-                            .collect();
-                        PlacedPortValue {
-                            instance: inst_name.to_string(),
-                            port: port.to_string(),
-                            net,
-                            sites,
-                        }
-                    })
-                    .collect();
-                Ok(eval.heap().alloc(PlacedInstanceValue {
-                    instance: inst_name.to_string(),
-                    ports,
-                }))
-            }
+            [(row, pi)] => Ok(eval
+                .heap()
+                .alloc(build_placed_instance_value(&sub_name, row, *pi))),
             _ => Err(call.fail(format!(
-                "`placed.instance({inst_name:?})`: instance {inst_name:?} appears in more than \
+                "`placed.instance({sub_name})`: private subcell `{sub_name}` appears in more than \
                  one placed row"
             ))),
         }
@@ -531,6 +731,10 @@ pub(crate) enum ScriptAccessLeaf {
     },
     ChildSite {
         site: Box<PlacedSiteValue>,
+        place: Place,
+    },
+    PinSet {
+        set: Pins,
         place: Place,
     },
     PinNode {
@@ -588,6 +792,9 @@ pub(crate) enum ScriptMidlineSource {
     },
     ChildSite {
         site: Box<PlacedSiteValue>,
+    },
+    PinSet {
+        set: Pins,
     },
 }
 
@@ -673,6 +880,15 @@ pub(crate) enum TrackedDeclKind {
         sites: Vec<(String, Vec<ScriptAccessLeaf>, Place)>,
         optional_sites: Vec<String>,
     },
+    Forward {
+        instance: String,
+        child_port: String,
+    },
+    ForwardGroup {
+        instance: String,
+        group: String,
+        without: Vec<String>,
+    },
     Abut {
         edges: Vec<String>,
     },
@@ -723,6 +939,8 @@ impl TrackedDecl {
     pub fn word(&self) -> &'static str {
         match &self.kind {
             TrackedDeclKind::Port { .. } => "port",
+            TrackedDeclKind::Forward { .. } => "forward",
+            TrackedDeclKind::ForwardGroup { .. } => "forward_group",
             TrackedDeclKind::Abut { .. } => "abut",
             TrackedDeclKind::Connect { .. } => "connect",
             TrackedDeclKind::LineAt { .. } => "line_at",
@@ -840,6 +1058,18 @@ fn unpack_access_leaves(
         });
         return Ok(());
     }
+    if let Some(pin_set) = PinSetValue::from_value(value) {
+        out.push(ScriptAccessLeaf::PinSet {
+            set: Pins {
+                row: pin_set.row.clone(),
+                half: pin_set.half,
+                net: pin_set.net.clone(),
+                filter: pin_set.filter.clone(),
+            },
+            place: call.place.clone(),
+        });
+        return Ok(());
+    }
     if let Some(row) = RowValue::from_value(value) {
         let Some(decl) = recorder.rows.get(row.index) else {
             return Err(call.fail(format!(
@@ -942,6 +1172,16 @@ fn unpack_midline_source(
         }
         return Ok(ScriptMidlineSource::ChildSite {
             site: Box::new(site.clone()),
+        });
+    }
+    if let Some(pin_set) = PinSetValue::from_value(value) {
+        return Ok(ScriptMidlineSource::PinSet {
+            set: Pins {
+                row: pin_set.row.clone(),
+                half: pin_set.half,
+                net: pin_set.net.clone(),
+                filter: pin_set.filter.clone(),
+            },
         });
     }
     Err(call.fail(format!(
@@ -1160,6 +1400,117 @@ pub(crate) fn interface_words(builder: &mut GlobalsBuilder) {
         Ok(eval.heap().alloc(DeclValue { id, word: "port" }))
     }
 
+    /// Whole-pin forward (`forward("X.pin")`) of a direct schematic child's
+    /// checked pin across this block or private subcell boundary.
+    fn forward<'v>(
+        #[starlark(require = pos)] pin: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = layout_call(eval, "forward")?;
+        no_keywords(&call, "forward", kwargs)?;
+        let pin_str = str_of(&call, "pin", pin, "a child pin \"instance.port\", a str")?;
+        let Leaf::Pin(parsed) = Leaf::parse(pin_str).map_err(|_| {
+            call.fail(format!(
+                "`forward` pin {pin_str:?} is not \"instance.port\", such as \"XD.vss\""
+            ))
+        })?
+        else {
+            return Err(call.fail(format!(
+                "`forward` pin {pin_str:?} is not \"instance.port\", such as \"XD.vss\""
+            )));
+        };
+        let layout = Layout::of(call.host);
+        let id = {
+            let mut recorder = layout.recorder.borrow_mut();
+            let id = recorder.interface_decls.len();
+            recorder.interface_decls.push(TrackedDecl {
+                kind: TrackedDeclKind::Forward {
+                    instance: parsed.part.to_string(),
+                    child_port: parsed.pin.to_string(),
+                },
+                place: call.place,
+                consumers: Vec::new(),
+            });
+            id
+        };
+        Ok(eval.heap().alloc(DeclValue {
+            id,
+            word: "forward",
+        }))
+    }
+
+    /// Whole-pin group forward (`forward_group("X", "group", without = [...])`)
+    /// expanding in canonical schematic port-group order.
+    fn forward_group<'v>(
+        #[starlark(require = pos)] instance: Value<'v>,
+        #[starlark(require = pos)] group: Value<'v>,
+        #[starlark(kwargs)] kwargs: DictRef<'v>,
+        eval: &mut Evaluator<'v, '_, '_>,
+    ) -> starlark::Result<Value<'v>> {
+        let call = layout_call(eval, "forward_group")?;
+        let keywords = Keywords::new(kwargs);
+        known_keywords(&call, "forward_group", &keywords, &["without"])?;
+        let instance = str_of(
+            &call,
+            "instance",
+            instance,
+            "a direct schematic instance name, a str",
+        )?
+        .to_string();
+        if instance.is_empty() {
+            return Err(call.fail("`forward_group` instance name must be non-empty"));
+        }
+        let group = str_of(&call, "group", group, "a child port group name, a str")?.to_string();
+        if group.is_empty() {
+            return Err(call.fail("`forward_group` group name must be non-empty"));
+        }
+        let without = match keywords.given("without") {
+            None => Vec::new(),
+            Some(v) => {
+                let list = strs(
+                    &call,
+                    "without",
+                    v,
+                    "a list of child port names, each a str",
+                )?;
+                let mut seen = BTreeSet::new();
+                for name in &list {
+                    if name.is_empty() {
+                        return Err(
+                            call.fail("`forward_group` `without` port names must be non-empty")
+                        );
+                    }
+                    if !seen.insert(name.as_str()) {
+                        return Err(call.fail(format!(
+                            "`forward_group` `without` lists port {name:?} more than once"
+                        )));
+                    }
+                }
+                list
+            }
+        };
+        let layout = Layout::of(call.host);
+        let id = {
+            let mut recorder = layout.recorder.borrow_mut();
+            let id = recorder.interface_decls.len();
+            recorder.interface_decls.push(TrackedDecl {
+                kind: TrackedDeclKind::ForwardGroup {
+                    instance,
+                    group,
+                    without,
+                },
+                place: call.place,
+                consumers: Vec::new(),
+            });
+            id
+        };
+        Ok(eval.heap().alloc(DeclValue {
+            id,
+            word: "forward_group",
+        }))
+    }
+
     /// Cell edge abutment guarantee (`abut(edge, *more_edges)`).
     /// Also works as a legacy standalone call when `layout()` returns `None`.
     fn abut<'v>(
@@ -1338,7 +1689,9 @@ pub(crate) fn interface_words(builder: &mut GlobalsBuilder) {
         })))
     }
 
-    /// Reference to a placed child block's published landmark (`landmark_of("XC", "signal")`).
+    /// Reference to a placed child block's or private subcell's published
+    /// landmark (`landmark_of("XC", "signal")`, `landmark_of(sub, "mid")`,
+    /// `landmark_of(sub_row, "mid")`).
     fn landmark_of<'v>(
         #[starlark(require = pos)] target: Value<'v>,
         #[starlark(require = pos)] name: Value<'v>,
@@ -1354,12 +1707,48 @@ pub(crate) fn interface_words(builder: &mut GlobalsBuilder) {
             ScriptLandmarkTarget::Instance(inst.to_string())
         } else if let Some(sub) = SubcellValue::from_value(target) {
             ScriptLandmarkTarget::Subcell(sub.0.name.clone())
+        } else if let Some(row) = RowValue::from_value(target) {
+            let layout = Layout::of(call.host);
+            let recorder = layout.recorder.borrow();
+            let Some(decl) = recorder.rows.get(row.index) else {
+                return Err(call.fail(format!(
+                    "`landmark_of` references unknown row `{}`",
+                    row.name
+                )));
+            };
+            if let Native::Instances(cells) = &decl.row {
+                let names = cells.names();
+                match names.as_slice() {
+                    [only] => {
+                        if decl.subcells.iter().any(|s| s.name == *only) {
+                            ScriptLandmarkTarget::Subcell(only.clone())
+                        } else {
+                            ScriptLandmarkTarget::Instance(only.clone())
+                        }
+                    }
+                    _ => {
+                        return Err(call.fail(format!(
+                            "`landmark_of` row `{}` holds {} cells: pass the specific instance \
+                             name string or subcell handle instead",
+                            row.name,
+                            names.len()
+                        )));
+                    }
+                }
+            } else {
+                return Err(call.fail(format!(
+                    "`landmark_of` row `{}` ({}) does not place a single block instance or \
+                     private subcell",
+                    row.name,
+                    crate::cells::row_kind(&decl.row)
+                )));
+            }
         } else {
-            return Err(call.fail(format!(
-                "`landmark_of` target is {}: expected a direct schematic instance name (str) or \
-                 a `subcell(...)` call",
-                described(target)
-            )));
+            let wanted = "a direct schematic instance name (str), a `subcell(...)` call, a \
+                          parameterless subcell function, or a row handle";
+            let sub_name =
+                crate::cells::subcell_handle_name(&call, "target", target, wanted, eval)?;
+            ScriptLandmarkTarget::Subcell(sub_name)
         };
         let lm = str_of(&call, "name", name, "a child landmark name, a str")?;
         if lm.is_empty() || !file_format::is_identifier(lm) {
@@ -1489,7 +1878,8 @@ pub(crate) fn interface_words(builder: &mut GlobalsBuilder) {
             .ok_or_else(|| call.fail("`interface` requires `ports = [...]`"))?;
         let Some(ports_list) = ListRef::from_value(ports_val) else {
             return Err(call.fail(format!(
-                "`ports` is {}: expected a list of `port(...)` declarations",
+                "`ports` is {}: expected a list of `port(...)`, `forward(...)`, or \
+                 `forward_group(...)` declarations",
                 described(ports_val)
             )));
         };
@@ -1497,13 +1887,15 @@ pub(crate) fn interface_words(builder: &mut GlobalsBuilder) {
         for item in ports_list.content() {
             let Some(decl) = DeclValue::from_value(*item) else {
                 return Err(call.fail(format!(
-                    "`ports` contains {}: expected `port(...)` declarations",
+                    "`ports` contains {}: expected `port(...)`, `forward(...)`, or \
+                     `forward_group(...)` declarations",
                     described(*item)
                 )));
             };
-            if decl.word != "port" {
+            if !matches!(decl.word, "port" | "forward" | "forward_group") {
                 return Err(call.fail(format!(
-                    "`ports` contains `{}()`: expected `port(...)` declarations",
+                    "`ports` contains `{}()`: expected `port(...)`, `forward(...)`, or \
+                     `forward_group(...)` declarations",
                     decl.word
                 )));
             }
@@ -1668,7 +2060,10 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
                             }
                         }
                     }
-                    TrackedDeclKind::Port { .. } | TrackedDeclKind::Connect { .. } => {
+                    TrackedDeclKind::Port { .. }
+                    | TrackedDeclKind::Forward { .. }
+                    | TrackedDeclKind::ForwardGroup { .. }
+                    | TrackedDeclKind::Connect { .. } => {
                         if decl.consumers.is_empty() {
                             errors.push(Diagnostic::at(
                                 &decl.place,
@@ -1825,8 +2220,10 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
                 return errors;
             }
 
-            // 4. Validate ports against module/subcell ports, static policies,
+            // 4. Validate ports (including `forward` / `forward_group`) against
+            //    module/subcell ports, static policies, private subcell rules,
             //    landmarks (unknown/cycles), guarantees, and local `line_at`.
+            let is_subcell = inputs.part().is_some();
             let active_ports: BTreeSet<&str> = match inputs.part() {
                 Some(part) => part.ports.iter().map(String::as_str).collect(),
                 None => inputs
@@ -1836,88 +2233,337 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
                     .map(|p| p.name.as_str())
                     .collect(),
             };
-            let mut seen_ports: BTreeMap<String, Place> = BTreeMap::new();
             type PortSiteDecl = (String, Vec<ScriptAccessLeaf>, Place);
-            type PortDeclEntry = (String, bool, Vec<PortSiteDecl>, Vec<String>, Place);
-            let mut port_decls: Vec<PortDeclEntry> = Vec::new();
+            enum ResolvedPortEntry {
+                Explicit {
+                    name: String,
+                    named_sites: bool,
+                    sites: Vec<PortSiteDecl>,
+                    optional_sites: Vec<String>,
+                    place: Place,
+                },
+                Forward {
+                    name: String,
+                    instance: String,
+                    child_port: String,
+                    from_group: Option<String>,
+                    place: Place,
+                },
+            }
+            impl ResolvedPortEntry {
+                fn name(&self) -> &str {
+                    match self {
+                        ResolvedPortEntry::Explicit { name, .. }
+                        | ResolvedPortEntry::Forward { name, .. } => name,
+                    }
+                }
+                fn place(&self) -> &Place {
+                    match self {
+                        ResolvedPortEntry::Explicit { place, .. }
+                        | ResolvedPortEntry::Forward { place, .. } => place,
+                    }
+                }
+                fn source_desc(&self) -> String {
+                    match self {
+                        ResolvedPortEntry::Explicit { name, .. } => format!("port({name:?}, ...)"),
+                        ResolvedPortEntry::Forward {
+                            instance,
+                            child_port,
+                            from_group: None,
+                            ..
+                        } => format!("forward(\"{instance}.{child_port}\")"),
+                        ResolvedPortEntry::Forward {
+                            instance,
+                            child_port,
+                            from_group: Some(group),
+                            ..
+                        } => format!(
+                            "`{instance}.{child_port}` from forward_group({instance:?}, {group:?})"
+                        ),
+                    }
+                }
+            }
+            let direct_instances = match &inputs.module().body {
+                Some(module::Body::Netlist(netlist)) => netlist.instances.as_slice(),
+                _ => &[],
+            };
+            let mut port_entries: Vec<ResolvedPortEntry> = Vec::new();
             for &decl_id in &iface.ports {
                 let decl = &recorder.interface_decls[decl_id];
-                let TrackedDeclKind::Port {
-                    name,
-                    named_sites,
-                    sites,
-                    optional_sites,
-                } = &decl.kind
-                else {
-                    continue;
-                };
-                if let Some(first) = seen_ports.get(name) {
+                match &decl.kind {
+                    TrackedDeclKind::Port {
+                        name,
+                        named_sites,
+                        sites,
+                        optional_sites,
+                    } => {
+                        port_entries.push(ResolvedPortEntry::Explicit {
+                            name: name.clone(),
+                            named_sites: *named_sites,
+                            sites: sites.clone(),
+                            optional_sites: optional_sites.clone(),
+                            place: decl.place.clone(),
+                        });
+                    }
+                    TrackedDeclKind::Forward {
+                        instance,
+                        child_port,
+                    } => {
+                        let Some(inst) = direct_instances.iter().find(|i| i.name == *instance)
+                        else {
+                            errors.push(Diagnostic::at(
+                                &decl.place,
+                                format!(
+                                    "`forward(\"{instance}.{child_port}\")` names unknown direct \
+                                     schematic instance {instance:?} of module {:?}",
+                                    inputs.module().name
+                                ),
+                            ));
+                            continue;
+                        };
+                        let Some(conn) = inst.connections.iter().find(|c| c.port == *child_port)
+                        else {
+                            errors.push(Diagnostic::at(
+                                &decl.place,
+                                format!(
+                                    "`forward(\"{instance}.{child_port}\")` names unknown or \
+                                     unconnected port {child_port:?} on instance {instance:?}"
+                                ),
+                            ));
+                            continue;
+                        };
+                        if conn.net.is_empty() {
+                            errors.push(Diagnostic::at(
+                                &decl.place,
+                                format!(
+                                    "`forward(\"{instance}.{child_port}\")`: `{instance}.{child_port}` \
+                                     is unconnected"
+                                ),
+                            ));
+                            continue;
+                        }
+                        port_entries.push(ResolvedPortEntry::Forward {
+                            name: conn.net.clone(),
+                            instance: instance.clone(),
+                            child_port: child_port.clone(),
+                            from_group: None,
+                            place: decl.place.clone(),
+                        });
+                    }
+                    TrackedDeclKind::ForwardGroup {
+                        instance,
+                        group,
+                        without,
+                    } => match circuit::port_groups::instance_port_group(
+                        inputs.package(),
+                        inputs.module(),
+                        instance,
+                        group,
+                    ) {
+                        Err(err) => {
+                            errors.push(Diagnostic::at(
+                                &decl.place,
+                                format!("`forward_group({instance:?}, {group:?})`: {err}"),
+                            ));
+                        }
+                        Ok(members) => {
+                            let member_names: BTreeSet<&str> =
+                                members.iter().map(|m| m.port.name.as_str()).collect();
+                            let mut without_ok = true;
+                            for excluded in without {
+                                if !member_names.contains(excluded.as_str()) {
+                                    let avail: Vec<String> = members
+                                        .iter()
+                                        .map(|m| format!("{:?}", m.port.name))
+                                        .collect();
+                                    errors.push(Diagnostic::at(
+                                        &decl.place,
+                                        format!(
+                                            "`forward_group({instance:?}, {group:?})` `without` \
+                                             names unknown port {excluded:?} (group {group:?} \
+                                             ports: {})",
+                                            avail.join(", ")
+                                        ),
+                                    ));
+                                    without_ok = false;
+                                }
+                            }
+                            if !without_ok {
+                                continue;
+                            }
+                            let without_set: BTreeSet<&str> =
+                                without.iter().map(String::as_str).collect();
+                            for member in members {
+                                let port_name = member.port.name.as_str();
+                                if without_set.contains(port_name) {
+                                    continue;
+                                }
+                                let Some(net) = member.net else {
+                                    errors.push(Diagnostic::at(
+                                        &decl.place,
+                                        format!(
+                                            "`forward_group({instance:?}, {group:?})` member \
+                                             `{instance}.{port_name}` is open/unconnected; exclude \
+                                             it with `without = [{port_name:?}]`"
+                                        ),
+                                    ));
+                                    continue;
+                                };
+                                port_entries.push(ResolvedPortEntry::Forward {
+                                    name: net.to_string(),
+                                    instance: instance.clone(),
+                                    child_port: port_name.to_string(),
+                                    from_group: Some(group.clone()),
+                                    place: decl.place.clone(),
+                                });
+                            }
+                        }
+                    },
+                    _ => {}
+                }
+            }
+
+            let mut seen_ports: BTreeMap<String, (String, Place, bool)> = BTreeMap::new();
+            for entry in &port_entries {
+                let name = entry.name();
+                let desc = entry.source_desc();
+                let is_forward = matches!(entry, ResolvedPortEntry::Forward { .. });
+                if let Some((first_desc, first_place, _)) = seen_ports.get(name) {
                     errors.push(Diagnostic::at(
-                        &decl.place,
+                        entry.place(),
                         format!(
-                            "port {name:?} is declared twice in `interface` (first at line {})",
-                            line_number(inputs, first)
+                            "destination port {name:?} is declared twice in `interface`: both \
+                             {first_desc} (line {}) and {desc} target {name:?}",
+                            line_number(inputs, first_place)
                         ),
                     ));
                 } else {
-                    seen_ports.insert(name.clone(), decl.place.clone());
+                    seen_ports.insert(
+                        name.to_string(),
+                        (desc.clone(), entry.place().clone(), is_forward),
+                    );
                 }
-                if !active_ports.contains(name.as_str()) {
-                    errors.push(Diagnostic::at(
-                        &decl.place,
+                if !active_ports.contains(name) {
+                    let without_hint = match entry {
+                        ResolvedPortEntry::Forward {
+                            child_port,
+                            from_group: Some(_),
+                            ..
+                        } => format!(" (exclude it with `without = [{child_port:?}]`)"),
+                        _ => String::new(),
+                    };
+                    let msg = if is_subcell {
                         format!(
-                            "port {name:?} in `interface` is not a port of module {:?}",
+                            "{desc} targets net {name:?}, which does not cross this private \
+                             subcell's cut{without_hint}"
+                        )
+                    } else {
+                        format!(
+                            "{desc} targets internal net {name:?}, which is not a port of module \
+                             {:?}{without_hint}",
                             inputs.module().name
-                        ),
-                    ));
+                        )
+                    };
+                    errors.push(Diagnostic::at(entry.place(), msg));
                 }
-                port_decls.push((
-                    name.clone(),
-                    *named_sites,
-                    sites.clone(),
-                    optional_sites.clone(),
-                    decl.place.clone(),
-                ));
             }
-            if inputs.check_ports_pinned() || inputs.part().is_some() {
+            if inputs.check_ports_pinned() || is_subcell {
                 for &p in &active_ports {
                     if !seen_ports.contains_key(p) {
-                        errors.push(Diagnostic::at(
-                            &iface.place,
+                        let msg = if is_subcell {
                             format!(
-                                "port {p:?} of module {:?} has no `port(...)` declaration in the \
-                                 returned `interface`",
+                                "crossing net {p:?} of this private subcell has no active \
+                                 `port(...)` or `forward(...)` declaration in the returned \
+                                 `interface`"
+                            )
+                        } else {
+                            format!(
+                                "port {p:?} of module {:?} has no `port(...)` or `forward(...)` \
+                                 declaration in the returned `interface`",
                                 inputs.module().name
-                            ),
-                        ));
+                            )
+                        };
+                        errors.push(Diagnostic::at(&iface.place, msg));
                     }
                 }
             }
 
-            // Validate `connect(...)` policies via shared `physical_interface::check_authored_port_policy`.
-            let mut connects_by_port: BTreeMap<String, Vec<(ScriptConnectKind, Place)>> =
-                BTreeMap::new();
-            for &decl_id in &iface.requires_from_parent {
-                let decl = &recorder.interface_decls[decl_id];
-                let TrackedDeclKind::Connect { port, kind } = &decl.kind else {
-                    continue;
-                };
-                if !seen_ports.contains_key(port) {
+            // Private subcells cannot author `requires_from_parent`.
+            if is_subcell {
+                for &decl_id in &iface.requires_from_parent {
+                    let decl = &recorder.interface_decls[decl_id];
                     errors.push(Diagnostic::at(
                         &decl.place,
-                        format!(
-                            "`connect` names port {port:?}, which is not declared in `interface`"
-                        ),
+                        "private subcell `interface` cannot declare `requires_from_parent`: only \
+                         blocks author `requires_from_parent`",
                     ));
+                }
+            }
+
+            // Validate `connect(...)` policies (blocks only) and private `optional_sites`.
+            let mut connects_by_port: BTreeMap<String, Vec<(ScriptConnectKind, Place)>> =
+                BTreeMap::new();
+            if !is_subcell {
+                for &decl_id in &iface.requires_from_parent {
+                    let decl = &recorder.interface_decls[decl_id];
+                    let TrackedDeclKind::Connect { port, kind } = &decl.kind else {
+                        continue;
+                    };
+                    match seen_ports.get(port) {
+                        None => {
+                            errors.push(Diagnostic::at(
+                                &decl.place,
+                                format!(
+                                    "`connect` names port {port:?}, which is not declared in \
+                                     `interface`"
+                                ),
+                            ));
+                            continue;
+                        }
+                        Some((src_desc, _, true)) => {
+                            errors.push(Diagnostic::at(
+                                &decl.place,
+                                format!(
+                                    "`connect({port:?}, ...)` cannot attach a local requirement \
+                                     to forwarded port {port:?} ({src_desc}): whole-pin forwards \
+                                     inherit the child's connection requirements unchanged"
+                                ),
+                            ));
+                            continue;
+                        }
+                        Some((_, _, false)) => {}
+                    }
+                    connects_by_port
+                        .entry(port.clone())
+                        .or_default()
+                        .push((kind.clone(), decl.place.clone()));
+                }
+            }
+            for entry in &port_entries {
+                let ResolvedPortEntry::Explicit {
+                    name: port_name,
+                    named_sites,
+                    sites,
+                    optional_sites,
+                    place: port_place,
+                } = entry
+                else {
+                    continue;
+                };
+                let site_keys: Vec<String> = sites.iter().map(|(k, ..)| k.clone()).collect();
+                if is_subcell {
+                    if *named_sites {
+                        for (_, msg) in physical_interface::check_private_port_optional_sites(
+                            port_name,
+                            0usize,
+                            &site_keys,
+                            optional_sites,
+                        ) {
+                            errors.push(Diagnostic::at(port_place, msg));
+                        }
+                    }
                     continue;
                 }
-                connects_by_port
-                    .entry(port.clone())
-                    .or_default()
-                    .push((kind.clone(), decl.place.clone()));
-            }
-            for (port_name, named_sites, sites, optional_sites, port_place) in &port_decls {
-                let site_keys: Vec<String> = sites.iter().map(|(k, ..)| k.clone()).collect();
                 let connects_raw = connects_by_port.get(port_name).cloned().unwrap_or_default();
                 let connects: Vec<physical_interface::AuthoredConnect<usize>> = connects_raw
                     .iter()
@@ -2010,44 +2656,80 @@ pub(crate) fn finalize(inputs: &Inputs, recorder: &mut Recorder) -> Vec<Diagnost
                 ..Default::default()
             };
 
-            for (port_name, named_sites, sites, optional_sites, port_place) in &port_decls {
-                let opt_set: BTreeSet<&str> = optional_sites.iter().map(String::as_str).collect();
-                let mut tracker = PortExportTracker::default();
-                let mut authored_sites = Vec::with_capacity(sites.len());
-                for (key, leaves, site_place) in sites {
-                    let mut proto_leaves = Vec::with_capacity(leaves.len());
-                    for leaf in leaves {
-                        if let Some(pl) = resolve_access_leaf(
-                            port_name,
-                            leaf,
+            for entry in &port_entries {
+                match entry {
+                    ResolvedPortEntry::Explicit {
+                        name: port_name,
+                        named_sites,
+                        sites,
+                        optional_sites,
+                        place: port_place,
+                    } => {
+                        let opt_set: BTreeSet<&str> =
+                            optional_sites.iter().map(String::as_str).collect();
+                        let mut tracker = PortExportTracker::default();
+                        let mut authored_sites = Vec::with_capacity(sites.len());
+                        for (key, leaves, site_place) in sites {
+                            let mut proto_leaves = Vec::with_capacity(leaves.len());
+                            for leaf in leaves {
+                                if let Some(pl) = resolve_access_leaf(
+                                    inputs,
+                                    port_name,
+                                    leaf,
+                                    recorder,
+                                    &run_members,
+                                    &mut tracker,
+                                    &mut errors,
+                                ) {
+                                    proto_leaves.push(pl);
+                                }
+                            }
+                            authored_sites.push(AuthoredSite {
+                                key: key.clone(),
+                                optional_site: opt_set.contains(key.as_str()),
+                                leaves: proto_leaves,
+                                start: bound_u32(site_place.call.start),
+                                end: bound_u32(site_place.call.end),
+                                ..Default::default()
+                            });
+                        }
+                        recorder
+                            .exports
+                            .push((port_name.clone(), port_place.clone()));
+                        authored.ports.push(AuthoredPort {
+                            name: port_name.clone(),
+                            named_sites: *named_sites,
+                            sites: authored_sites,
+                            start: bound_u32(port_place.call.start),
+                            end: bound_u32(port_place.call.end),
+                            ..Default::default()
+                        });
+                    }
+                    ResolvedPortEntry::Forward {
+                        name: port_name,
+                        instance,
+                        child_port,
+                        from_group,
+                        place: port_place,
+                    } => {
+                        if let Some(ap) = resolve_whole_forward(
+                            inputs,
                             recorder,
-                            &run_members,
-                            &mut tracker,
+                            port_name,
+                            instance,
+                            child_port,
+                            from_group.as_deref(),
+                            &entry.source_desc(),
+                            port_place,
                             &mut errors,
                         ) {
-                            proto_leaves.push(pl);
+                            recorder
+                                .exports
+                                .push((port_name.clone(), port_place.clone()));
+                            authored.ports.push(ap);
                         }
                     }
-                    authored_sites.push(AuthoredSite {
-                        key: key.clone(),
-                        optional_site: opt_set.contains(key.as_str()),
-                        leaves: proto_leaves,
-                        start: bound_u32(site_place.call.start),
-                        end: bound_u32(site_place.call.end),
-                        ..Default::default()
-                    });
                 }
-                recorder
-                    .exports
-                    .push((port_name.clone(), port_place.clone()));
-                authored.ports.push(AuthoredPort {
-                    name: port_name.clone(),
-                    named_sites: *named_sites,
-                    sites: authored_sites,
-                    start: bound_u32(port_place.call.start),
-                    end: bound_u32(port_place.call.end),
-                    ..Default::default()
-                });
             }
 
             for (name, line, place) in &iface.landmarks {
@@ -2255,7 +2937,368 @@ impl PortExportTracker {
     }
 }
 
+fn resolve_pin_set_single_site(
+    inputs: &Inputs,
+    recorder: &Recorder,
+    set: &Pins,
+    expected_net: Option<&str>,
+    place: &Place,
+    errors: &mut Vec<Diagnostic>,
+) -> Option<PlacedSiteValue> {
+    if let Some(port_name) = expected_net
+        && set.net != port_name
+    {
+        errors.push(Diagnostic::at(
+            place,
+            format!(
+                "`contact_set({:?}, {:?}, ...)` is on net {:?}, not port {port_name:?}",
+                set.row, set.net, set.net
+            ),
+        ));
+        return None;
+    }
+    let Some(placed) = recorder.placed.as_ref() else {
+        errors.push(Diagnostic::at(
+            place,
+            format!(
+                "`contact_set({:?}, {:?}, ...)` requires `place_rows` to have been called",
+                set.row, set.net
+            ),
+        ));
+        return None;
+    };
+    let resolved = match crate::rows::resolve_pin_set_contacts(
+        &placed.rows,
+        &recorder.rows,
+        inputs.module(),
+        set,
+    ) {
+        Ok(v) => v,
+        Err(msg) => {
+            errors.push(Diagnostic::at(place, msg));
+            return None;
+        }
+    };
+    let Some((row, contacts)) = resolved else {
+        errors.push(Diagnostic::at(
+            place,
+            format!("`contact_set`: row {:?} was not placed", set.row),
+        ));
+        return None;
+    };
+    match contacts.as_slice() {
+        [only] => Some(site_value_from_contact(row, only)),
+        [] => {
+            let mut avail: Vec<String> = row
+                .contacts
+                .iter()
+                .filter(|c| c.shape.as_option().is_some_and(|s| s.net == set.net))
+                .map(|c| {
+                    if c.site_key.is_empty() {
+                        c.name.clone()
+                    } else {
+                        format!("{:?}", c.site_key)
+                    }
+                })
+                .collect();
+            avail.sort();
+            avail.dedup();
+            let avail_hint = if avail.is_empty() {
+                String::new()
+            } else {
+                format!(" (available sites on {:?}: {})", set.net, avail.join(", "))
+            };
+            errors.push(Diagnostic::at(
+                place,
+                format!(
+                    "`contact_set({:?}, {:?}, ...)` matched 0 sites (must select exactly one \
+                     site){avail_hint}",
+                    set.row, set.net
+                ),
+            ));
+            None
+        }
+        many => {
+            let descs: Vec<String> = many
+                .iter()
+                .map(|c| {
+                    if c.site_key.is_empty() {
+                        c.name.clone()
+                    } else {
+                        format!("{:?}", c.site_key)
+                    }
+                })
+                .collect();
+            errors.push(Diagnostic::at(
+                place,
+                format!(
+                    "`contact_set({:?}, {:?}, ...)` matched {} sites ({}): narrow it to a single \
+                     site with `only_sites = [...]`, `without_sites = [...]`, or `only = [...]`",
+                    set.row,
+                    set.net,
+                    many.len(),
+                    descs.join(", ")
+                ),
+            ));
+            None
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn resolve_whole_forward(
+    inputs: &Inputs,
+    recorder: &Recorder,
+    dest_net: &str,
+    instance: &str,
+    child_port: &str,
+    from_group: Option<&str>,
+    source_desc: &str,
+    place: &Place,
+    errors: &mut Vec<Diagnostic>,
+) -> Option<AuthoredPort> {
+    let Some(placed) = recorder.placed.as_ref() else {
+        errors.push(Diagnostic::at(
+            place,
+            format!("{source_desc} requires `place_rows` to have been called"),
+        ));
+        return None;
+    };
+    // 1. Immediate direct schematic instance placement.
+    let direct_matches: Vec<(&Row, &placed_rust_proto::ledare::rows::PlacedInstance)> = placed
+        .rows
+        .rows
+        .iter()
+        .filter_map(|row| {
+            row.placed_instances
+                .iter()
+                .find(|pi| !pi.is_subcell && pi.instance == instance)
+                .map(|pi| (row, pi))
+        })
+        .collect();
+    if direct_matches.len() > 1 {
+        errors.push(Diagnostic::at(
+            place,
+            format!(
+                "{source_desc} names instance {instance:?}, which appears in more than one placed \
+                 row"
+            ),
+        ));
+        return None;
+    }
+    let (placed_row, placed_inst, placed_port_name, port_meta) =
+        if let [(row, pi)] = direct_matches.as_slice() {
+            if !pi.checked {
+                errors.push(Diagnostic::at(
+                    place,
+                    format!(
+                        "{source_desc} requires a checked physical interface on child instance \
+                     {instance:?}"
+                    ),
+                ));
+                return None;
+            }
+            let Some(port_meta) = pi.ports.iter().find(|p| p.name == child_port) else {
+                errors.push(Diagnostic::at(
+                    place,
+                    format!(
+                        "{source_desc}: placed instance {instance:?} has no port {child_port:?} in \
+                     its checked interface"
+                    ),
+                ));
+                return None;
+            };
+            if port_meta.parent_net != dest_net {
+                errors.push(Diagnostic::at(
+                place,
+                format!(
+                    "{source_desc}: placed `{instance}.{child_port}` connects to {:?}, expected \
+                     {dest_net:?}",
+                    port_meta.parent_net
+                ),
+            ));
+                return None;
+            }
+            (*row, pi.instance.as_str(), child_port, port_meta)
+        } else if let Some((sub_row, sub_name)) =
+            intervening_subcell_for_instance(inputs, recorder, instance)
+        {
+            // 2. Multi-level whole-forward chain across an intervening private subcell.
+            let Some((row, pi)) = placed.rows.rows.iter().find_map(|row| {
+                if row.name != sub_row {
+                    return None;
+                }
+                row.placed_instances
+                    .iter()
+                    .find(|pi| pi.is_subcell && pi.instance == sub_name)
+                    .map(|pi| (row, pi))
+            }) else {
+                errors.push(Diagnostic::at(
+                place,
+                format!(
+                    "{source_desc} cannot whole-forward `{instance}.{child_port}` through private \
+                     subcell `{sub_name}` placed in row `{sub_row}`: `{sub_name}` does not \
+                     declare an explicit `interface(...)` that whole-forwards \
+                     `{instance}.{child_port}`"
+                ),
+            ));
+                return None;
+            };
+            if !pi.checked {
+                errors.push(Diagnostic::at(
+                place,
+                format!(
+                    "{source_desc} cannot whole-forward `{instance}.{child_port}` through private \
+                     subcell `{sub_name}` placed in row `{sub_row}`: `{sub_name}` does not \
+                     declare an explicit `interface(...)` that whole-forwards \
+                     `{instance}.{child_port}`"
+                ),
+            ));
+                return None;
+            }
+            let Some(port_meta) = pi.ports.iter().find(|p| p.name == dest_net) else {
+                errors.push(Diagnostic::at(
+                place,
+                format!(
+                    "{source_desc} cannot whole-forward `{instance}.{child_port}` through private \
+                     subcell `{sub_name}` placed in row `{sub_row}`: `{sub_name}` does not expose \
+                     crossing net {dest_net:?}"
+                ),
+            ));
+                return None;
+            };
+            match port_meta.whole_forward.as_option() {
+                Some(wf) if wf.instance == instance && wf.child_port == child_port => {
+                    (row, pi.instance.as_str(), dest_net, port_meta)
+                }
+                Some(wf) => {
+                    let other = format!("`{}.{}`", wf.instance, wf.child_port);
+                    errors.push(Diagnostic::at(
+                        place,
+                        format!(
+                            "{source_desc} cannot whole-forward `{instance}.{child_port}` through \
+                         private subcell `{sub_name}` placed in row `{sub_row}`: `{sub_name}` \
+                         whole-forwards {dest_net:?} from {other}, not `{instance}.{child_port}`"
+                        ),
+                    ));
+                    return None;
+                }
+                None => {
+                    let site_keys: Vec<String> = port_meta
+                        .contacts
+                        .iter()
+                        .filter_map(|cn| row.contacts.iter().find(|c| c.name == *cn))
+                        .filter(|c| !c.site_key.is_empty())
+                        .map(|c| format!("{:?}", c.site_key))
+                        .collect();
+                    let keys_desc = if site_keys.is_empty() {
+                        "<single unnamed site>".to_string()
+                    } else {
+                        site_keys.join(", ")
+                    };
+                    let suggest = if let Some(group) = from_group {
+                        format!(
+                            "exclude rewritten member `{instance}.{child_port}` with \
+                         `forward_group({instance:?}, {group:?}, without = [{child_port:?}])` and \
+                         declare `port({dest_net:?}, contact_set({sub_row:?}, {dest_net:?}, ...))`"
+                        )
+                    } else {
+                        format!(
+                            "use `port({dest_net:?}, contact_set({sub_row:?}, {dest_net:?}, ...))` \
+                         (or `placed.instance(...).port({dest_net:?}).site(...)`) instead"
+                        )
+                    };
+                    errors.push(Diagnostic::at(
+                        place,
+                        format!(
+                            "{source_desc} cannot whole-forward `{instance}.{child_port}` through \
+                         private subcell `{sub_name}` placed in row `{sub_row}`: `{sub_name}` \
+                         declares an explicit `port({dest_net:?}, ...)` (site keys: {keys_desc}), \
+                         which breaks the whole-forward chain; {suggest}"
+                        ),
+                    ));
+                    return None;
+                }
+            }
+        } else {
+            errors.push(Diagnostic::at(
+            place,
+            format!(
+                "{source_desc} names instance {instance:?}, which is not placed in any active row \
+                 of cells or private subcell"
+            ),
+        ));
+            return None;
+        };
+
+    let mut authored_sites = Vec::with_capacity(port_meta.contacts.len());
+    for cname in &port_meta.contacts {
+        let Some(c) = placed_row.contacts.iter().find(|c| c.name == *cname) else {
+            errors.push(Diagnostic::at(
+                place,
+                format!(
+                    "{source_desc}: contact `{cname}` for `{placed_inst}.{placed_port_name}` was \
+                     not found on row `{}`",
+                    placed_row.name
+                ),
+            ));
+            return None;
+        };
+        let key = if port_meta.single_unnamed_site {
+            String::new()
+        } else {
+            c.site_key.clone()
+        };
+        authored_sites.push(AuthoredSite {
+            key,
+            optional_site: c.optional_site,
+            leaves: vec![AuthoredAccessLeaf {
+                label: source_desc.to_string(),
+                start: bound_u32(place.call.start),
+                end: bound_u32(place.call.end),
+                kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
+                    AuthoredChildSite {
+                        contact: c.name.clone(),
+                        row: placed_row.name.clone(),
+                        instance: placed_inst.to_string(),
+                        child_port: placed_port_name.to_string(),
+                        child_site_key: c.site_key.clone(),
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            }],
+            start: bound_u32(place.call.start),
+            end: bound_u32(place.call.end),
+            ..Default::default()
+        });
+    }
+    if authored_sites.is_empty() {
+        errors.push(Diagnostic::at(
+            place,
+            format!(
+                "{source_desc}: `{placed_inst}.{placed_port_name}` has no placed sites to forward"
+            ),
+        ));
+        return None;
+    }
+    Some(AuthoredPort {
+        name: dest_net.to_string(),
+        named_sites: !port_meta.single_unnamed_site,
+        sites: authored_sites,
+        whole_forward: MessageField::some(AuthoredWholeForward {
+            instance: instance.to_string(),
+            child_port: child_port.to_string(),
+            ..Default::default()
+        }),
+        start: bound_u32(place.call.start),
+        end: bound_u32(place.call.end),
+        ..Default::default()
+    })
+}
+
 fn resolve_access_leaf(
+    inputs: &Inputs,
     port_name: &str,
     leaf: &ScriptAccessLeaf,
     recorder: &mut Recorder,
@@ -2552,6 +3595,40 @@ fn resolve_access_leaf(
                         instance: site.instance.clone(),
                         child_port: site.port.clone(),
                         child_site_key: site.site_key.clone(),
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            })
+        }
+        ScriptAccessLeaf::PinSet { set, place } => {
+            let site =
+                resolve_pin_set_single_site(inputs, recorder, set, Some(port_name), place, errors)?;
+            let label = format!("{site}");
+            if let Some(first) = tracker.child_sites.get(&site.contact) {
+                errors.push(Diagnostic::at(
+                    place,
+                    format!(
+                        "port {port_name:?} exports child site {label} more than once (overlaps \
+                         earlier {first})"
+                    ),
+                ));
+                return None;
+            }
+            tracker
+                .child_sites
+                .insert(site.contact.clone(), label.clone());
+            Some(AuthoredAccessLeaf {
+                label,
+                start: bound_u32(place.call.start),
+                end: bound_u32(place.call.end),
+                kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
+                    AuthoredChildSite {
+                        contact: site.contact,
+                        row: site.row,
+                        instance: site.instance,
+                        child_port: site.port,
+                        child_site_key: site.site_key,
                         ..Default::default()
                     },
                 ))),
@@ -2879,7 +3956,7 @@ fn resolve_script_line(
             place,
         } => {
             let (src, axis, term) =
-                resolve_landmark_of_source(recorder, target, name, place, errors)?;
+                resolve_landmark_of_source(inputs, recorder, target, name, place, errors)?;
             Some((
                 AuthoredLine {
                     label: src.label.clone(),
@@ -2897,7 +3974,8 @@ fn resolve_script_line(
             second,
             place,
         } => {
-            let (s1, a1, t1) = resolve_midline_source(recorder, run_members, first, place, errors)?;
+            let (s1, a1, t1) =
+                resolve_midline_source(inputs, recorder, run_members, first, place, errors)?;
             let Some(second) = second else {
                 return Some((
                     AuthoredLine {
@@ -2912,7 +3990,7 @@ fn resolve_script_line(
                 ));
             };
             let (s2, a2, t2) =
-                resolve_midline_source(recorder, run_members, second, place, errors)?;
+                resolve_midline_source(inputs, recorder, run_members, second, place, errors)?;
             let axis = match (a1, a2) {
                 (ProtoAxis::AXIS_UNSPECIFIED, other) | (other, ProtoAxis::AXIS_UNSPECIFIED) => {
                     other
@@ -2996,6 +4074,7 @@ fn placed_line_term(
 }
 
 fn resolve_landmark_of_source(
+    inputs: &Inputs,
     recorder: &Recorder,
     target: &ScriptLandmarkTarget,
     landmark: &str,
@@ -3009,26 +4088,66 @@ fn resolve_landmark_of_source(
         ));
         return None;
     };
-    let inst_name = match target {
-        ScriptLandmarkTarget::Instance(i) | ScriptLandmarkTarget::Subcell(i) => i.as_str(),
+    let (inst_name, expect_subcell) = match target {
+        ScriptLandmarkTarget::Instance(i) => (i.as_str(), false),
+        ScriptLandmarkTarget::Subcell(i) => (i.as_str(), true),
     };
     let mut found = None;
     for row in &placed.rows.rows {
         if let Some(pi) = row
             .placed_instances
             .iter()
-            .find(|p| p.instance == inst_name)
+            .find(|p| p.is_subcell == expect_subcell && p.instance == inst_name)
         {
             found = Some((row, pi));
             break;
         }
     }
     let Some((row, pi)) = found else {
+        if !expect_subcell {
+            if placed.rows.rows.iter().any(|row| {
+                row.placed_instances
+                    .iter()
+                    .any(|p| p.is_subcell && p.instance == inst_name)
+            }) {
+                errors.push(Diagnostic::at(
+                    place,
+                    format!(
+                        "`landmark_of({inst_name:?}, {landmark:?})`: {inst_name:?} is a private \
+                         subcell, not a direct schematic instance; pass the `subcell(...)` \
+                         handle, parameterless subcell function, or row handle instead of a string"
+                    ),
+                ));
+                return None;
+            }
+            if let Some((sub_row, sub_name)) =
+                intervening_subcell_for_instance(inputs, recorder, inst_name)
+            {
+                let lm_hint = subcell_landmarks_hint(inputs, &sub_name)
+                    .map(|lms| format!(" (available landmarks on `{sub_name}`: {lms})"))
+                    .unwrap_or_default();
+                errors.push(Diagnostic::at(
+                    place,
+                    format!(
+                        "`landmark_of({inst_name:?}, {landmark:?})` cannot reach through private \
+                         subcell `{sub_name}` placed in row `{sub_row}` to inner instance \
+                         {inst_name:?}: use `landmark_of({sub_row}, \"<landmark>\")` or pass the \
+                         subcell handle instead{lm_hint}"
+                    ),
+                ));
+                return None;
+            }
+        }
         errors.push(Diagnostic::at(
             place,
             format!(
-                "`landmark_of({inst_name:?}, {landmark:?})`: instance {inst_name:?} has no \
-                 checked physical interface as placed"
+                "`landmark_of({inst_name:?}, {landmark:?})`: {} {inst_name:?} has no checked \
+                 physical interface as placed",
+                if expect_subcell {
+                    "private subcell"
+                } else {
+                    "instance"
+                }
             ),
         ));
         return None;
@@ -3090,6 +4209,7 @@ fn resolve_landmark_of_source(
 }
 
 fn resolve_midline_source(
+    inputs: &Inputs,
     recorder: &Recorder,
     run_members: &BTreeMap<String, Vec<String>>,
     src: &ScriptMidlineSource,
@@ -3147,78 +4267,89 @@ fn resolve_midline_source(
             ))
         }
         ScriptMidlineSource::ChildSite { site } => {
-            let Some(placed) = recorder.placed.as_ref() else {
-                errors.push(Diagnostic::at(
-                    place,
-                    "`midline` on a placed site requires `place_rows`",
-                ));
-                return None;
-            };
-            let Some(row) = placed.rows.rows.iter().find(|r| r.name == site.row) else {
-                errors.push(Diagnostic::at(
-                    place,
-                    format!("placed row `{}` not found for {site}", site.row),
-                ));
-                return None;
-            };
-            let axis = site.site_orientation;
-            let strip_rect = if axis == ProtoAxis::AXIS_UNSPECIFIED {
-                None
-            } else if let Some(ref r) = site.site_designated_rect {
-                (r.x0 < r.x1 && r.y0 < r.y1).then_some(r)
-            } else if site.is_rectangle {
-                Some(&site.rect)
-            } else {
-                None
-            };
-            let Some(strip_rect) = strip_rect else {
-                errors.push(Diagnostic::at(
-                    place,
-                    format!(
-                        "`midline({site})` cannot derive a centreline from an undirected or bent \
-                         site: publish a named child landmark and reference it with \
-                         `landmark_of({:?}, \"<landmark>\")`",
-                        site.instance
-                    ),
-                ));
-                return None;
-            };
-            let coord_qnm = match axis {
-                ProtoAxis::AXIS_HORIZONTAL => {
-                    i64::try_from(2_i128 * (i128::from(strip_rect.y0) + i128::from(strip_rect.y1)))
-                        .ok()?
-                }
-                ProtoAxis::AXIS_VERTICAL => {
-                    i64::try_from(2_i128 * (i128::from(strip_rect.x0) + i128::from(strip_rect.x1)))
-                        .ok()?
-                }
-                ProtoAxis::AXIS_UNSPECIFIED => return None,
-            };
-            let term = placed_line_term(
-                &placed.rows,
-                row,
-                axis,
-                coord_qnm,
-                format!("site:{}", site.contact),
-            );
-            Some((
-                AuthoredLineSource {
-                    label: format!("{site}"),
-                    kind: Some(authored_line_source::Kind::ChildSite(Box::new(
-                        AuthoredChildSite {
-                            contact: site.contact.clone(),
-                            row: site.row.clone(),
-                            instance: site.instance.clone(),
-                            child_port: site.port.clone(),
-                            child_site_key: site.site_key.clone(),
-                            ..Default::default()
-                        },
-                    ))),
-                    ..Default::default()
-                },
-                axis,
-                Some(term),
-            ))
+            resolve_child_site_midline(recorder, site, place, errors)
+        }
+        ScriptMidlineSource::PinSet { set } => {
+            let site = resolve_pin_set_single_site(inputs, recorder, set, None, place, errors)?;
+            resolve_child_site_midline(recorder, &site, place, errors)
         }
     }
+}
+
+fn resolve_child_site_midline(
+    recorder: &Recorder,
+    site: &PlacedSiteValue,
+    place: &Place,
+    errors: &mut Vec<Diagnostic>,
+) -> Option<(AuthoredLineSource, ProtoAxis, Option<LineTerm>)> {
+    let Some(placed) = recorder.placed.as_ref() else {
+        errors.push(Diagnostic::at(
+            place,
+            "`midline` on a placed site requires `place_rows`",
+        ));
+        return None;
+    };
+    let Some(row) = placed.rows.rows.iter().find(|r| r.name == site.row) else {
+        errors.push(Diagnostic::at(
+            place,
+            format!("placed row `{}` not found for {site}", site.row),
+        ));
+        return None;
+    };
+    let axis = site.site_orientation;
+    let strip_rect = if axis == ProtoAxis::AXIS_UNSPECIFIED {
+        None
+    } else if let Some(ref r) = site.site_designated_rect {
+        (r.x0 < r.x1 && r.y0 < r.y1).then_some(r)
+    } else if site.is_rectangle {
+        Some(&site.rect)
+    } else {
+        None
+    };
+    let Some(strip_rect) = strip_rect else {
+        errors.push(Diagnostic::at(
+            place,
+            format!(
+                "`midline({site})` cannot derive a centreline from an undirected or bent site: \
+                 publish a named child landmark and reference it with `landmark_of({:?}, \
+                 \"<landmark>\")`",
+                site.instance
+            ),
+        ));
+        return None;
+    };
+    let coord_qnm = match axis {
+        ProtoAxis::AXIS_HORIZONTAL => {
+            i64::try_from(2_i128 * (i128::from(strip_rect.y0) + i128::from(strip_rect.y1))).ok()?
+        }
+        ProtoAxis::AXIS_VERTICAL => {
+            i64::try_from(2_i128 * (i128::from(strip_rect.x0) + i128::from(strip_rect.x1))).ok()?
+        }
+        ProtoAxis::AXIS_UNSPECIFIED => return None,
+    };
+    let term = placed_line_term(
+        &placed.rows,
+        row,
+        axis,
+        coord_qnm,
+        format!("site:{}", site.contact),
+    );
+    Some((
+        AuthoredLineSource {
+            label: format!("{site}"),
+            kind: Some(authored_line_source::Kind::ChildSite(Box::new(
+                AuthoredChildSite {
+                    contact: site.contact.clone(),
+                    row: site.row.clone(),
+                    instance: site.instance.clone(),
+                    child_port: site.port.clone(),
+                    child_site_key: site.site_key.clone(),
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        },
+        axis,
+        Some(term),
+    ))
 }

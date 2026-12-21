@@ -13160,3 +13160,944 @@ fn filtered_track_wires_reconcile_whole_row_and_cross_track_cell_pin_matches() {
         run_case(&over_doc(cols), top_over, bot_over_matched);
     }
 }
+
+#[test]
+fn stick_expansion_whole_forwards_through_private_subcell_and_rejects_broken_chain() {
+    use buffa::{EnumValue, MessageField};
+    use expansion_rust_proto::ledare::stick::authored_access_leaf;
+    use physical_interface_rust_proto::ledare::{Axis, WholeForwardRequirement};
+    use placed_rust_proto::ledare::rows::{
+        Anchor, Contact, Object, PlacedInstance, PlacedLandmark, PlacedPort, Row,
+        contact::Kind as ContactKind,
+    };
+
+    let pool = Arc::new(DescriptorPool::decode(&runfile("EXPANSION_TEST_DESCRIPTORS")).unwrap());
+    let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
+    let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
+    let mut package = Package::decode_from_slice(&runfile("FIXTURE_CIRCUIT")).unwrap();
+    for module in &mut package.modules {
+        if module.name == package.top
+            && let Some(circuit_rust_proto::ledare::module::Body::Netlist(netlist)) =
+                &mut module.body
+        {
+            netlist.devices.clear();
+            netlist
+                .instances
+                .retain(|i| matches!(i.name.as_str(), "X1" | "X2"));
+            netlist.intents.clear();
+        }
+    }
+    let circuit = package.encode_to_vec();
+    let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers)
+        .unwrap()
+        .without_port_pin_check();
+
+    // Parent layout places private subcell `wrap_sub()` (which owns schematic instance `X1`)
+    // alongside direct instance `X2`, forwarding `X1.a` across `wrap_sub` and wiring `vdd`
+    // locally without breaking the whole-forward chain, plus using `landmark_of(w_row, "sig")`
+    // in `align_lines` and `contact_set(w_row, "vss", only_sites = ["main"])` in `port(...)`.
+    let diagram = r#"def wrap_sub():
+    return layout(
+        interface = interface(
+            ports = [
+                forward("X1.a"),
+                forward("X1.vdd"),
+                port("mid", site("X1.y")),
+                port("vss", sites = {"main": site("X1.vss"), "aux": vss_aux}, optional_sites = ["aux"]),
+            ],
+            landmarks = {"sig": landmark_of("X1", "sig")},
+        ),
+        frames = [
+            frame(
+                columns = [
+                    left_end(s1),
+                    vss_aux := column("vss", layer = "m3", to = "bottom"),
+                    right_end(s1),
+                ],
+                rows = [
+                    s1 := cells(
+                        "X1",
+                        above = [
+                            t_vss := track(wire("vss", contacts(s1, "vss"), vss_aux, layer = "m3")),
+                        ],
+                    ),
+                ],
+            ),
+        ],
+    )
+
+layout(
+    interface = interface(
+        ports = [
+            forward("X1.a"),
+            forward("X1.vdd"),
+            port("mid", contact_set(w_row, "mid")),
+            port("vss", contact_set(w_row, "vss", only_sites = ["main"])),
+            port("inn", p_inn),
+            port("inp", p_inp),
+            port("outn", p_outn),
+            port("outp", p_outp),
+        ],
+        landmarks = {"outer_sig": landmark_of(w_row, "sig")},
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(w_row),
+                right_end(w_row),
+            ],
+            rows = [
+                w_row := cells(
+                    wrap_sub(),
+                    above = [
+                        t_vdd := track(wire("vdd", contacts(w_row, "vdd"), layer = "m4", to = "left")),
+                    ],
+                ),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(r2),
+                right_end(r2),
+                p_inn := column("inn", layer = "m3", to = ["top", "bottom"]),
+                p_inp := column("inp", layer = "m3", to = ["top", "bottom"]),
+                p_outn := column("outn", layer = "m3", to = ["top", "bottom"]),
+                p_outp := column("outp", layer = "m3", to = ["top", "bottom"]),
+            ],
+            rows = [
+                r2 := cells("X2"),
+            ],
+        ),
+    ],
+    statements = [
+        align_lines(landmark_of(w_row, "sig"), landmark_of("X2", "sig")),
+    ],
+)
+"#;
+
+    let pdk = Pdk::new("gf180mcuD");
+    let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).unwrap();
+    let doc = read(diagram, &schema).expect("diagram parses");
+    let params = DynamicMessage::new_by_name(pool.clone(), MESSAGE).unwrap();
+    let values = evaluate(&doc, &params, pdk.clone()).expect("evaluates");
+    let sw = switches(&doc, &params, pdk);
+    let variant = resolve(&doc, &sw, &values, &facts).expect("resolves");
+
+    // 1. Verify declarations resolve `landmark_of(w_row, "sig")` to instance `wrap_sub`.
+    let decls =
+        crate::declarations::declarations(&variant, "test.stk", diagram).expect("declarations");
+    assert_eq!(decls.align_links.len(), 1);
+    let a = decls.align_links[0].anchor.as_option().unwrap();
+    let b = decls.align_links[0].ref_anchor.as_option().unwrap();
+    assert!(
+        (a.instance == "wrap_sub" && b.instance == "X2")
+            || (a.instance == "X2" && b.instance == "wrap_sub"),
+        "expected align_lines between wrap_sub and X2: a={a:?}, b={b:?}"
+    );
+
+    // 2. Synthesize placed rows for `w_row` (checked private subcell `wrap_sub`) and `r2` (`X2`),
+    //    and verify expansion emits `AuthoredWholeForward` for `bias` (`X1.a`) and `vdd` (`X1.vdd`)
+    //    targeting placed contact on `wrap_sub`, plus exact-1-site `contact_set` for `vss`.
+    let mk_shape = |layer: &str, net: &str, x0: i64, y0: i64, x1: i64, y1: i64| {
+        MessageField::some(cell_rust_proto::ledare::Shape {
+            layer: layer.into(),
+            net: net.into(),
+            rect: MessageField::some(cell_rust_proto::ledare::Rect {
+                x0,
+                y0,
+                x1,
+                y1,
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+    };
+    let build_rows = |vdd_whole_forward: bool| -> Rows {
+        let mut rows = Rows::default();
+        rows.rows.push(Row {
+            name: "w_row".into(),
+            frame: "frame_0".into(),
+            offset: 0,
+            placed_instances: vec![PlacedInstance {
+                instance: "wrap_sub".into(),
+                checked: true,
+                is_subcell: true,
+                landmarks: vec![PlacedLandmark {
+                    name: "sig".into(),
+                    axis: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                    coordinate_quarter_nm: 4000,
+                    ..Default::default()
+                }],
+                ports: vec![
+                    PlacedPort {
+                        name: "bias".into(),
+                        parent_net: "bias".into(),
+                        single_unnamed_site: true,
+                        contacts: vec!["w_row.wrap_sub.bias".into()],
+                        whole_forward: MessageField::some(WholeForwardRequirement {
+                            instance: "X1".into(),
+                            child_port: "a".into(),
+                            site_keys: vec![String::new()],
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                    PlacedPort {
+                        name: "vdd".into(),
+                        parent_net: "vdd".into(),
+                        single_unnamed_site: true,
+                        contacts: vec!["w_row.wrap_sub.vdd".into()],
+                        whole_forward: if vdd_whole_forward {
+                            MessageField::some(WholeForwardRequirement {
+                                instance: "X1".into(),
+                                child_port: "vdd".into(),
+                                site_keys: vec![String::new()],
+                                ..Default::default()
+                            })
+                        } else {
+                            MessageField::none()
+                        },
+                        ..Default::default()
+                    },
+                    PlacedPort {
+                        name: "mid".into(),
+                        parent_net: "mid".into(),
+                        single_unnamed_site: true,
+                        contacts: vec!["w_row.wrap_sub.mid".into()],
+                        ..Default::default()
+                    },
+                    PlacedPort {
+                        name: "vss".into(),
+                        parent_net: "vss".into(),
+                        single_unnamed_site: false,
+                        contacts: vec![
+                            "w_row.wrap_sub.vss.main".into(),
+                            "w_row.wrap_sub.vss.aux".into(),
+                        ],
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            contacts: vec![
+                Contact {
+                    name: "w_row.wrap_sub.bias".into(),
+                    kind: EnumValue::from(ContactKind::TERMINAL),
+                    device: "wrap_sub".into(),
+                    terminal: "bias".into(),
+                    checked_site: true,
+                    shape: mk_shape("m3", "bias", 0, 100, 200, 300),
+                    ..Default::default()
+                },
+                Contact {
+                    name: "w_row.wrap_sub.vdd".into(),
+                    kind: EnumValue::from(ContactKind::TERMINAL),
+                    device: "wrap_sub".into(),
+                    terminal: "vdd".into(),
+                    checked_site: true,
+                    shape: mk_shape("m3", "vdd", 300, 100, 500, 300),
+                    ..Default::default()
+                },
+                Contact {
+                    name: "w_row.wrap_sub.mid".into(),
+                    kind: EnumValue::from(ContactKind::TERMINAL),
+                    device: "wrap_sub".into(),
+                    terminal: "mid".into(),
+                    checked_site: true,
+                    shape: mk_shape("m3", "mid", 600, 100, 800, 300),
+                    ..Default::default()
+                },
+                Contact {
+                    name: "w_row.wrap_sub.vss.main".into(),
+                    kind: EnumValue::from(ContactKind::TERMINAL),
+                    device: "wrap_sub".into(),
+                    terminal: "vss".into(),
+                    site_key: "main".into(),
+                    checked_site: true,
+                    shape: mk_shape("m3", "vss", 900, 100, 1100, 300),
+                    ..Default::default()
+                },
+                Contact {
+                    name: "w_row.wrap_sub.vss.aux".into(),
+                    kind: EnumValue::from(ContactKind::TERMINAL),
+                    device: "wrap_sub".into(),
+                    terminal: "vss".into(),
+                    site_key: "aux".into(),
+                    optional_site: true,
+                    checked_site: true,
+                    shape: mk_shape("m3", "vss", 1200, 100, 1400, 300),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        });
+        rows.rows.push(Row {
+            name: "r2".into(),
+            frame: "frame_1".into(),
+            offset: 0,
+            placed_instances: vec![PlacedInstance {
+                instance: "X2".into(),
+                checked: true,
+                is_subcell: false,
+                landmarks: vec![PlacedLandmark {
+                    name: "sig".into(),
+                    axis: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                    coordinate_quarter_nm: 4000,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        for row_name in ["w_row", "r2"] {
+            rows.objects.push(Object {
+                name: format!("row.{row_name}"),
+                row: row_name.into(),
+                role: EnumValue::from(Role::BOUND),
+                rect: MessageField::some(cell_rust_proto::ledare::Rect {
+                    x0: 0,
+                    y0: 0,
+                    x1: 2000,
+                    y1: 2000,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            });
+            rows.anchors.push(Anchor {
+                name: format!("row.{row_name}"),
+                row: row_name.into(),
+                ..Default::default()
+            });
+        }
+        rows
+    };
+
+    let messages = |ds: Vec<stick_frontend::Diagnostic>| -> Vec<String> {
+        ds.into_iter().map(|d| d.message).collect()
+    };
+    let ok_rows = build_rows(true);
+    let exp = super::expand_freeing(&variant, &ok_rows, &facts, &super::Free::Nothing)
+        .map_err(messages)
+        .expect("whole-forward through private subcell must expand cleanly");
+    let authored = exp
+        .authored_interface
+        .as_option()
+        .expect("authored_interface");
+    let bias_port = authored
+        .ports
+        .iter()
+        .find(|p| p.name == "bias")
+        .expect("bias");
+    let wf = bias_port.whole_forward.as_option().expect("whole_forward");
+    assert_eq!((wf.instance.as_str(), wf.child_port.as_str()), ("X1", "a"));
+    let Some(authored_access_leaf::Kind::ChildSite(cs)) = &bias_port.sites[0].leaves[0].kind else {
+        panic!("expected ChildSite leaf");
+    };
+    assert_eq!(cs.instance, "wrap_sub");
+    assert_eq!(cs.child_port, "bias");
+    assert_eq!(cs.contact, "w_row.wrap_sub.bias");
+
+    let vss_port = authored
+        .ports
+        .iter()
+        .find(|p| p.name == "vss")
+        .expect("vss");
+    assert_eq!(vss_port.sites.len(), 1);
+    let Some(authored_access_leaf::Kind::ChildSite(vss_cs)) = &vss_port.sites[0].leaves[0].kind
+    else {
+        panic!("expected ChildSite leaf for vss");
+    };
+    assert_eq!(vss_cs.contact, "w_row.wrap_sub.vss.main");
+
+    // 3. If the placed private subcell drops `whole_forward` on `vdd`, expansion rejects it
+    //    naming `wrap_sub` and `w_row`.
+    let broken_rows = build_rows(false);
+    let errs = super::expand_freeing(&variant, &broken_rows, &facts, &super::Free::Nothing)
+        .map_err(messages)
+        .expect_err("missing whole_forward on placed private subcell must fail expansion");
+    let joined = errs.join("\n");
+    assert!(
+        joined.contains("wrap_sub") && joined.contains("breaks the whole-forward chain"),
+        "{joined}"
+    );
+}
+
+#[test]
+fn stick_align_lines_private_contact_set_lowers_structured_filter_and_disjoint_meets_resolve() {
+    use buffa::{EnumValue, MessageField};
+    use placed_rust_proto::ledare::rows::{
+        Anchor, Contact, Object, PlacedInstance, PlacedPort, Row, contact::Kind as ContactKind,
+    };
+    use placement_rust_proto::ledare::rows::{align_anchor, pin_set};
+
+    let pool = Arc::new(DescriptorPool::decode(&runfile("EXPANSION_TEST_DESCRIPTORS")).unwrap());
+    let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
+    let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
+    let mut package = Package::decode_from_slice(&runfile("FIXTURE_CIRCUIT")).unwrap();
+    for module in &mut package.modules {
+        if module.name == package.top
+            && let Some(circuit_rust_proto::ledare::module::Body::Netlist(netlist)) =
+                &mut module.body
+        {
+            netlist.devices.clear();
+            netlist
+                .instances
+                .retain(|i| matches!(i.name.as_str(), "X1" | "X2"));
+            netlist.intents.clear();
+        }
+    }
+    let circuit = package.encode_to_vec();
+    let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers)
+        .unwrap()
+        .without_port_pin_check();
+
+    // 1. Verify `align_lines(midline(contact_set(r_mid, ...)), ...)` lowers BOTH
+    //    unfiltered default and `without_sites` to structured `AlignAnchor::CONTACT_SET`
+    //    carrying the `PinSet` filter rather than a lossy empty string site key.
+    let align_doc = |cs_expr: &str| {
+        format!(
+            r#"def mid_sub():
+    return layout(
+        interface = interface(
+            ports = [
+                forward("X1.a"),
+                port("mid", site("X1.y")),
+                port(
+                    "vdd",
+                    sites = {{"bus": vdd_bus, "left": vdd_l, "right": vdd_r}},
+                    optional_sites = ["left", "right"],
+                ),
+                port("vss", site("X1.vss")),
+            ],
+        ),
+        frames = [
+            frame(
+                columns = [
+                    left_end(s1),
+                    vdd_l := column("vdd", layer = "m3", to = "top"),
+                    vdd_r := column("vdd", layer = "m3", to = "top"),
+                    right_end(s1),
+                ],
+                rows = [
+                    s1 := cells(
+                        "X1",
+                        above = [
+                            t_vdd := track(vdd_bus := wire("vdd", contacts(s1, "vdd"), vdd_l, vdd_r, layer = "m4")),
+                        ],
+                    ),
+                ],
+            ),
+        ],
+    )
+
+layout(
+    interface = interface(
+        ports = [
+            forward("X1.a"),
+            port("mid", contact_set(r_mid, "mid")),
+            port("vdd", contact_set(r_mid, "vdd")),
+            port("vss", contact_set(r_mid, "vss")),
+            port("inn", p_inn),
+            port("inp", p_inp),
+            port("outn", p_outn),
+            port("outp", p_outp),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(r_mid),
+                right_end(r_mid),
+            ],
+            rows = [
+                r_mid := cells(mid_sub()),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(r2),
+                right_end(r2),
+                p_inn := column("inn", layer = "m3", to = ["top", "bottom"]),
+                p_inp := column("inp", layer = "m3", to = ["top", "bottom"]),
+                p_outn := column("outn", layer = "m3", to = ["top", "bottom"]),
+                p_outp := column("outp", layer = "m3", to = ["top", "bottom"]),
+            ],
+            rows = [
+                r2 := cells("X2"),
+            ],
+        ),
+    ],
+    statements = [
+        align_lines(midline({cs_expr}), landmark_of("X2", "sig")),
+    ],
+)
+"#
+        )
+    };
+
+    let parse_variant = |src: &str| {
+        let pdk = Pdk::new("gf180mcuD");
+        let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).unwrap();
+        let doc = read(src, &schema).unwrap_or_else(|e| panic!("read failed: {e:?}"));
+        let params = DynamicMessage::new_by_name(pool.clone(), MESSAGE).unwrap();
+        let values = evaluate(&doc, &params, pdk.clone()).expect("evaluates");
+        let sw = switches(&doc, &params, pdk);
+        resolve(&doc, &sw, &values, &facts).unwrap_or_else(|e| panic!("resolve failed: {e:?}"))
+    };
+
+    let v_default = parse_variant(&align_doc(r#"contact_set(r_mid, "vdd")"#));
+    let decl_default = crate::declarations::declarations(&v_default, "align_default.stk", "")
+        .unwrap_or_else(|e| panic!("default contact_set align_lines must lower cleanly: {e:?}"));
+    assert_eq!(decl_default.align_links.len(), 1);
+    let ref_anchor = decl_default.align_links[0]
+        .ref_anchor
+        .as_option()
+        .expect("ref_anchor");
+    assert_eq!(
+        ref_anchor.kind.as_known(),
+        Some(align_anchor::Kind::CONTACT_SET)
+    );
+    let ps_default = ref_anchor
+        .contact_set
+        .as_option()
+        .expect("structured PinSet on CONTACT_SET anchor");
+    assert_eq!(ps_default.row, "r_mid");
+    assert_eq!(ps_default.net, "vdd");
+    assert!(ps_default.filter.is_none());
+
+    let v_without = parse_variant(&align_doc(
+        r#"contact_set(r_mid, "vdd", without_sites = ["left"])"#,
+    ));
+    let decl_without = crate::declarations::declarations(&v_without, "align_without.stk", "")
+        .unwrap_or_else(|e| {
+            panic!("without_sites contact_set align_lines must lower cleanly: {e:?}")
+        });
+    let ref_anchor_w = decl_without.align_links[0]
+        .ref_anchor
+        .as_option()
+        .expect("ref_anchor");
+    assert_eq!(
+        ref_anchor_w.kind.as_known(),
+        Some(align_anchor::Kind::CONTACT_SET)
+    );
+    let ps_without = ref_anchor_w
+        .contact_set
+        .as_option()
+        .expect("structured PinSet on without_sites anchor");
+    assert_eq!(ps_without.row, "r_mid");
+    assert_eq!(ps_without.net, "vdd");
+    assert!(matches!(
+        &ps_without.filter,
+        Some(pin_set::Filter::WithoutSites(list)) if list.sites == vec!["left"]
+    ));
+
+    // 2. Verify Stick expansion accepts disjoint private-site meets (`only_sites = ["pos"]` and
+    //    `only_sites = ["neg"]`) and rejects overlapping private-site meets on resolved sites.
+    let meet_doc = |meets_block: &str| {
+        format!(
+            r#"def cut_a():
+    return layout(
+        interface = interface(
+            ports = [
+                forward("X1.a"),
+                port("mid", site("X1.y")),
+                port("vdd", sites = {{"pos": v_pos, "mid": v_mid, "neg": v_neg}}),
+                port("vss", site("X1.vss")),
+            ],
+        ),
+        frames = [
+            frame(
+                columns = [
+                    left_end(s1),
+                    v_pos := column("vdd", layer = "m3", to = "bottom"),
+                    v_mid := column("vdd", layer = "m3", to = "bottom"),
+                    v_neg := column("vdd", layer = "m3", to = "bottom"),
+                    right_end(s1),
+                ],
+                rows = [
+                    s1 := cells(
+                        "X1",
+                        above = [
+                            t1 := track(wire("vdd", contacts(s1, "vdd"), v_pos, v_mid, v_neg, layer = "m4")),
+                        ],
+                    ),
+                ],
+            ),
+        ],
+    )
+
+def cut_b():
+    return layout(
+        interface = interface(
+            ports = [
+                port("mid", site("X2.a")),
+                port("vdd", sites = {{"pos": v_pos, "mid": v_mid, "neg": v_neg}}),
+                port("vss", site("X2.vss")),
+            ],
+        ),
+        frames = [
+            frame(
+                columns = [
+                    left_end(s2),
+                    v_pos := column("vdd", layer = "m3", to = "top"),
+                    v_mid := column("vdd", layer = "m3", to = "top"),
+                    v_neg := column("vdd", layer = "m3", to = "top"),
+                    right_end(s2),
+                ],
+                rows = [
+                    s2 := cells(
+                        "X2",
+                        above = [
+                            t2 := track(wire("vdd", contacts(s2, "vdd"), v_pos, v_mid, v_neg, layer = "m4")),
+                        ],
+                    ),
+                ],
+            ),
+        ],
+    )
+
+layout(
+    interface = interface(
+        ports = [
+            forward("X1.a"),
+            port("mid", contact_set(r_a, "mid")),
+            port("vdd", contact_set(r_a, "vdd", only_sites = ["pos"])),
+            port("vss", contact_set(r_a, "vss")),
+            port("inn", p_inn),
+            port("inp", p_inp),
+            port("outn", p_outn),
+            port("outp", p_outp),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(r_a, r_b),
+                right_end(r_a, r_b),
+                p_inn := column("inn", layer = "m3", to = ["top", "bottom"]),
+                p_inp := column("inp", layer = "m3", to = ["top", "bottom"]),
+                p_outn := column("outn", layer = "m3", to = ["top", "bottom"]),
+                p_outp := column("outp", layer = "m3", to = ["top", "bottom"]),
+            ],
+            rows = [
+                r_a := cells(cut_a()),
+                r_b := cells(cut_b()),
+            ],
+        ),
+    ],
+    statements = [
+        exact_gap(r_a, r_b, 0),
+{meets_block}    ],
+)
+"#
+        )
+    };
+
+    let make_meet_rows = || -> placed_rust_proto::ledare::rows::Rows {
+        use cell_rust_proto::ledare::Shape;
+        use physical_interface_rust_proto::ledare::WholeForwardRequirement;
+        use placed_rust_proto::ledare::rows::object::Role;
+
+        let shape_of = |net: &str, x0: i64, y0: i64, x1: i64, y1: i64| Shape {
+            layer: "m3".into(),
+            net: net.into(),
+            rect: MessageField::some(cell_rust_proto::ledare::Rect {
+                x0,
+                y0,
+                x1,
+                y1,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let make_site_contact =
+            |row: &str, dev: &str, net: &str, key: &str, x0: i64, y0: i64, x1: i64, y1: i64| {
+                let name = if key.is_empty() {
+                    format!("{row}.{dev}.{net}")
+                } else {
+                    format!("{row}.{dev}.{net}.{key}")
+                };
+                Contact {
+                    name,
+                    kind: EnumValue::from(ContactKind::TERMINAL),
+                    device: dev.into(),
+                    terminal: net.into(),
+                    site_key: key.into(),
+                    checked_site: true,
+                    shape: MessageField::some(shape_of(net, x0, y0, x1, y1)),
+                    ..Default::default()
+                }
+            };
+        let mut rows = placed_rust_proto::ledare::rows::Rows::default();
+        rows.rows.push(Row {
+            name: "r_a".into(),
+            placed_instances: vec![PlacedInstance {
+                instance: "cut_a".into(),
+                checked: true,
+                is_subcell: true,
+                ports: vec![
+                    PlacedPort {
+                        name: "bias".into(),
+                        parent_net: "bias".into(),
+                        single_unnamed_site: true,
+                        contacts: vec!["r_a.cut_a.bias".into()],
+                        whole_forward: MessageField::some(WholeForwardRequirement {
+                            instance: "X1".into(),
+                            child_port: "a".into(),
+                            site_keys: vec![String::new()],
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                    PlacedPort {
+                        name: "mid".into(),
+                        parent_net: "mid".into(),
+                        single_unnamed_site: true,
+                        contacts: vec!["r_a.cut_a.mid".into()],
+                        ..Default::default()
+                    },
+                    PlacedPort {
+                        name: "vdd".into(),
+                        parent_net: "vdd".into(),
+                        single_unnamed_site: false,
+                        contacts: vec![
+                            "r_a.cut_a.vdd.pos".into(),
+                            "r_a.cut_a.vdd.mid".into(),
+                            "r_a.cut_a.vdd.neg".into(),
+                        ],
+                        ..Default::default()
+                    },
+                    PlacedPort {
+                        name: "vss".into(),
+                        parent_net: "vss".into(),
+                        single_unnamed_site: true,
+                        contacts: vec!["r_a.cut_a.vss".into()],
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            contacts: vec![
+                make_site_contact("r_a", "cut_a", "bias", "", 100, 1000, 300, 1200),
+                make_site_contact("r_a", "cut_a", "mid", "", 400, 1000, 600, 1200),
+                make_site_contact("r_a", "cut_a", "vdd", "pos", 700, 1000, 900, 1200),
+                make_site_contact("r_a", "cut_a", "vdd", "mid", 1000, 1000, 1200, 1200),
+                make_site_contact("r_a", "cut_a", "vdd", "neg", 1300, 1000, 1500, 1200),
+                make_site_contact("r_a", "cut_a", "vss", "", 1600, 1000, 1800, 1200),
+            ],
+            ..Default::default()
+        });
+        rows.rows.push(Row {
+            name: "r_b".into(),
+            placed_instances: vec![PlacedInstance {
+                instance: "cut_b".into(),
+                checked: true,
+                is_subcell: true,
+                ports: vec![
+                    PlacedPort {
+                        name: "vdd".into(),
+                        parent_net: "vdd".into(),
+                        single_unnamed_site: false,
+                        contacts: vec![
+                            "r_b.cut_b.vdd.pos".into(),
+                            "r_b.cut_b.vdd.mid".into(),
+                            "r_b.cut_b.vdd.neg".into(),
+                        ],
+                        ..Default::default()
+                    },
+                    PlacedPort {
+                        name: "vss".into(),
+                        parent_net: "vss".into(),
+                        single_unnamed_site: true,
+                        contacts: vec!["r_b.cut_b.vss".into()],
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            contacts: vec![
+                make_site_contact("r_b", "cut_b", "vdd", "pos", 700, 800, 900, 1000),
+                make_site_contact("r_b", "cut_b", "vdd", "mid", 1000, 800, 1200, 1000),
+                make_site_contact("r_b", "cut_b", "vdd", "neg", 1300, 800, 1500, 1000),
+                make_site_contact("r_b", "cut_b", "vss", "", 1600, 800, 1800, 1000),
+            ],
+            ..Default::default()
+        });
+        for row_name in ["r_a", "r_b"] {
+            rows.objects.push(Object {
+                name: format!("row.{row_name}"),
+                row: row_name.into(),
+                role: EnumValue::from(Role::BOUND),
+                rect: MessageField::some(cell_rust_proto::ledare::Rect {
+                    x0: 0,
+                    y0: 0,
+                    x1: 2000,
+                    y1: 2000,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            });
+            rows.anchors.push(Anchor {
+                name: format!("row.{row_name}"),
+                row: row_name.into(),
+                ..Default::default()
+            });
+        }
+        rows
+    };
+
+    let messages = |ds: Vec<stick_frontend::Diagnostic>| -> Vec<String> {
+        ds.into_iter().map(|d| d.message).collect()
+    };
+
+    let disjoint_variant = parse_variant(&meet_doc(
+        r#"        meet(contact_set(r_a, "vdd", only_sites = ["pos"]), contact_set(r_b, "vdd", only_sites = ["pos"])),
+        meet(contact_set(r_a, "vdd", only_sites = ["neg"]), contact_set(r_b, "vdd", only_sites = ["neg"])),
+"#,
+    ));
+    let expanded_ok = super::expand_freeing(
+        &disjoint_variant,
+        &make_meet_rows(),
+        &facts,
+        &super::Free::Nothing,
+    )
+    .map_err(messages)
+    .expect("disjoint private-site meets must expand cleanly");
+    assert_eq!(expanded_ok.meets.len(), 2);
+    assert_eq!(expanded_ok.meets[0].a, vec!["r_a.cut_a.vdd.pos"]);
+    assert_eq!(expanded_ok.meets[1].a, vec!["r_a.cut_a.vdd.neg"]);
+
+    let overlap_variant = parse_variant(&meet_doc(
+        r#"        meet(contact_set(r_a, "vdd", only_sites = ["pos", "mid"]), contact_set(r_b, "vdd", only_sites = ["pos", "mid"])),
+        meet(contact_set(r_a, "vdd", only_sites = ["mid", "neg"]), contact_set(r_b, "vdd", only_sites = ["mid", "neg"])),
+"#,
+    ));
+    let overlap_errs = super::expand_freeing(
+        &overlap_variant,
+        &make_meet_rows(),
+        &facts,
+        &super::Free::Nothing,
+    )
+    .map_err(messages)
+    .expect_err("overlapping private-site meets must fail on resolved site");
+    let joined = overlap_errs.join("\n");
+    assert!(
+        joined.contains("r_a.cut_a.vdd.mid") && joined.contains("already participates in"),
+        "{joined}"
+    );
+}
+
+#[test]
+fn stick_align_lines_contact_set_lowers_inner_and_outer_parts() {
+    use placement_rust_proto::ledare::rows::{align_anchor, contact_part};
+
+    let pool = Arc::new(DescriptorPool::decode(&runfile("EXPANSION_TEST_DESCRIPTORS")).unwrap());
+    let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
+    let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
+    let circuit = runfile("FIXTURE_CIRCUIT");
+    let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers)
+        .unwrap()
+        .without_port_pin_check();
+    let pdk = Pdk::new("gf180mcuD");
+    let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).unwrap();
+    let parameters = DynamicMessage::new_by_name(pool.clone(), MESSAGE).unwrap();
+
+    let parse_and_declare = |doc: &str| {
+        let document = read(doc, &schema).unwrap();
+        let values = evaluate(&document, &parameters, pdk.clone()).unwrap();
+        let sw = switches(&document, &parameters, pdk.clone());
+        let variant = resolve(&document, &sw, &values, &facts).unwrap();
+        let decls = crate::declarations(&variant, "test.stk", doc).unwrap();
+        (variant, decls)
+    };
+
+    let doc = r#"
+layout(
+    frames = [
+        frame(
+            columns = [left_end(r_l), right_end(r_l)],
+            rows = [
+                r_l := cells("XS | XV", mirrored = ["XV"]),
+            ],
+        ),
+        frame(
+            columns = [left_end(m1, r_tap), right_end(m1, r_tap)],
+            rows = [
+                m1 := row("M0", sd = "down"),
+                r_tap := rail("vss", contacts(m1, "vss")),
+            ],
+        ),
+    ],
+    statements = [
+        align_lines(midline(inner(contact_set(left(r_l), "vss"), 99)), midline(r_tap)),
+    ],
+)
+"#;
+    let (_variant, decls) = parse_and_declare(doc);
+    assert_eq!(decls.align_links.len(), 1);
+    let ref_anchor = decls.align_links[0]
+        .ref_anchor
+        .as_option()
+        .expect("ref_anchor");
+    assert_eq!(
+        ref_anchor.kind.as_known(),
+        Some(align_anchor::Kind::CONTACT_SET)
+    );
+    assert_eq!(ref_anchor.contact_parts.len(), 1);
+    assert_eq!(
+        ref_anchor.contact_parts[0].end.as_known(),
+        Some(contact_part::End::INNER)
+    );
+    assert_eq!(ref_anchor.contact_parts[0].count, 99);
+
+    // Distinct `inner` vs `outer` anchors on the same row/half/net must NOT merge
+    // unrelated rails in `aligned_rail_groups()`.
+    let distinct_doc = r#"
+layout(
+    frames = [
+        frame(
+            columns = [left_end(r_l), right_end(r_l)],
+            rows = [
+                r_l := cells("XS | XV", mirrored = ["XV"]),
+            ],
+        ),
+        frame(
+            columns = [left_end(m1, r_tap1), right_end(m1, r_tap1)],
+            rows = [
+                m1 := row("M0", sd = "down"),
+                r_tap1 := rail("vss", contacts(m1, "vss")),
+            ],
+        ),
+        frame(
+            columns = [left_end(m2, r_tap2), right_end(m2, r_tap2)],
+            rows = [
+                m2 := row("M0", sd = "down"),
+                r_tap2 := rail("vss", contacts(m2, "vss")),
+            ],
+        ),
+    ],
+    statements = [
+        align_lines(midline(inner(contact_set(left(r_l), "vss"))), midline(r_tap1)),
+        align_lines(midline(outer(contact_set(left(r_l), "vss"))), midline(r_tap2)),
+    ],
+)
+"#;
+    let distinct_document = read(distinct_doc, &schema).unwrap();
+    let distinct_values = evaluate(&distinct_document, &parameters, pdk.clone()).unwrap();
+    let distinct_sw = switches(&distinct_document, &parameters, pdk);
+    let distinct_variant =
+        resolve(&distinct_document, &distinct_sw, &distinct_values, &facts).unwrap();
+    assert!(
+        distinct_variant.aligned_rail_groups().is_empty(),
+        "inner(...) and outer(...) on the same contact_set must stay distinct in \
+         aligned_rail_groups"
+    );
+    let distinct_errs = crate::declarations(&distinct_variant, "test.stk", distinct_doc)
+        .expect_err("aligning one frame on both inner(...) and outer(...) must be refused");
+    assert!(
+        distinct_errs
+            .iter()
+            .any(|d| d.message.contains("aligns frame `r_l` on a different line")),
+        "{distinct_errs:?}"
+    );
+}

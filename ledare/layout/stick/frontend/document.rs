@@ -165,8 +165,8 @@ pub struct Layout {
 /// `interface(*, ports, landmarks = {}, guarantees = [], requires_from_parent = [])`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Interface {
-    /// Declared block/subcell ports in authored order.
-    pub ports: Vec<PortDecl>,
+    /// Declared block/subcell ports (`port`, `forward`, `forward_group`) in authored order.
+    pub ports: Vec<PortEntry>,
     /// Named local line landmarks (`landmarks = {"name": line_expr, ...}`).
     pub landmarks: Vec<(Spanned<String>, LineExpr)>,
     /// Span of the `landmarks` dict literal if written.
@@ -176,6 +176,61 @@ pub struct Interface {
     /// Connection requirements from parent (`connect(...)`).
     pub requires_from_parent: Vec<ConnectDecl>,
     /// The `interface(...)` call span.
+    pub range: Span,
+}
+
+/// One entry in `interface(ports = [...])`: `port(...)`, `forward(...)`, or
+/// `forward_group(...)`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PortEntry {
+    /// Explicit `port(...)` declaration.
+    Port(PortDecl),
+    /// Whole-pin forward `forward("X.pin")`.
+    Forward(ForwardDecl),
+    /// Whole-group forward `forward_group("X", "group", without = [...])`.
+    ForwardGroup(ForwardGroupDecl),
+}
+
+impl PortEntry {
+    /// Conditional `when` guard and `why` note on this port entry.
+    pub fn entry(&self) -> &Entry {
+        match self {
+            PortEntry::Port(p) => &p.entry,
+            PortEntry::Forward(f) => &f.entry,
+            PortEntry::ForwardGroup(fg) => &fg.entry,
+        }
+    }
+}
+
+/// `forward("X.pin", *, when = True, why = "...")`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ForwardDecl {
+    /// Raw `"instance.pin"` argument string with span.
+    pub pin: Spanned<String>,
+    /// Direct schematic instance name (`X`).
+    pub instance: String,
+    /// Child port name (`pin`).
+    pub child_port: String,
+    /// Conditional `when` guard and `why` note.
+    pub entry: Entry,
+    /// Call span.
+    pub range: Span,
+}
+
+/// `forward_group("X", "group", *, without = [...], when = True, why = "...")`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ForwardGroupDecl {
+    /// Direct schematic instance name (`X`).
+    pub instance: Spanned<String>,
+    /// Child port group name (`group`).
+    pub group: Spanned<String>,
+    /// Excluded child port names (`without = [...]`).
+    pub without: Vec<Spanned<String>>,
+    /// Span of `without = [...]` if written.
+    pub without_range: Option<Span>,
+    /// Conditional `when` guard and `why` note.
+    pub entry: Entry,
+    /// Call span.
     pub range: Span,
 }
 

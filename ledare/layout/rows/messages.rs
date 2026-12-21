@@ -265,6 +265,35 @@ fn align_anchor_of(
                 Box::new(second),
             ))
         }
+        Some(message::align_anchor::Kind::CONTACT_SET) => {
+            let Some(pin_set) = anchor.contact_set.as_option() else {
+                return Err(Failure::Error(Error::Rows(
+                    "place_frames align_links: CONTACT_SET anchor is missing `contact_set`"
+                        .to_string(),
+                )));
+            };
+            let mut parts = Vec::with_capacity(anchor.contact_parts.len());
+            for part in &anchor.contact_parts {
+                let end = match part.end.as_known() {
+                    Some(message::contact_part::End::INNER) => native::PinPartEnd::Inner,
+                    Some(message::contact_part::End::OUTER) => native::PinPartEnd::Outer,
+                    None => {
+                        return Err(Failure::Error(Error::Rows(format!(
+                            "place_frames align_links: unknown ContactPart end {}",
+                            part.end.to_i32()
+                        ))));
+                    }
+                };
+                parts.push(native::PinPart {
+                    end,
+                    count: part.count,
+                });
+            }
+            Ok(native::DeclaredAlignAnchor::ContactSet {
+                pins: pins_of(Some(pin_set)),
+                parts,
+            })
+        }
         _ => Err(Failure::Error(Error::Rows(
             "place_frames align_links: an alignment link's anchor kind is unset".to_string(),
         ))),
@@ -384,7 +413,7 @@ fn site_list_message(sites: &[String]) -> Box<message::SiteList> {
 }
 
 /// A set of pins as its message holds it.
-fn pins_message(p: &Pins) -> message::PinSet {
+pub fn pins_message(p: &Pins) -> message::PinSet {
     let filter = p.filter.as_ref().map(|f| match f {
         PinFilter::Only(pins) => message::pin_set::Filter::Only(pin_list_message(pins)),
         PinFilter::Without(pins) => message::pin_set::Filter::Without(pin_list_message(pins)),
@@ -599,6 +628,7 @@ fn subcells_of(
                 axis: part.axis,
                 paired: declared.iter().any(|(a, b)| owns(a) && owns(b)),
                 member: declared.iter().any(|(a, b)| owns(a) || owns(b)),
+                interface: subcell.interface.as_option().cloned(),
             },
         );
     }
@@ -1226,6 +1256,16 @@ fn contact_view(c: &native::Contact) -> view::Contact {
             Some(r) if c.checked_site => rect_message(&r),
             _ => MessageField::default(),
         },
+        site_origins: if c.checked_site {
+            c.site_origins.clone()
+        } else {
+            Vec::new()
+        },
+        site_designated_orientation: EnumValue::from(if c.checked_site {
+            c.site_designated_orientation
+        } else {
+            Axis::AXIS_UNSPECIFIED
+        }),
         ..Default::default()
     }
 }
@@ -1310,6 +1350,7 @@ fn placed_message(p: &Placement) -> message::Placed {
                     .map(|inst| view::PlacedInstance {
                         instance: inst.instance.clone(),
                         checked: true,
+                        is_subcell: inst.is_subcell,
                         landmarks: inst
                             .landmarks
                             .iter()
@@ -1341,6 +1382,10 @@ fn placed_message(p: &Placement) -> message::Placed {
                                         }
                                     })
                                     .collect(),
+                                whole_forward: match &p.whole_forward {
+                                    Some(wf) => MessageField::some(wf.clone()),
+                                    None => MessageField::default(),
+                                },
                                 ..Default::default()
                             })
                             .collect(),

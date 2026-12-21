@@ -1247,8 +1247,8 @@ fn summary(
                 why: outside(net, &owned, &partial, facts, &metal).unwrap_or_default(),
             })
             .collect();
-        // Its wires', rails', columns' and straps' pins.
-        let pins = subcell
+        // Its wires', rails', columns', straps', and explicit `interface(...)` ports' pins.
+        let mut pins: Vec<cuts::Item<Span>> = subcell
             .variant
             .things
             .iter()
@@ -1265,6 +1265,11 @@ fn summary(
             .filter(|&(_, pinned, _)| pinned)
             .map(|(net, _, range)| cuts::Item::new(net, range))
             .collect();
+        if let Some(iface) = &subcell.variant.interface {
+            for port in &iface.ports {
+                pins.push(cuts::Item::new(&port.name, port.range));
+            }
+        }
         let mut pass_throughs = Vec::new();
         let mut statements = Vec::new();
         for statement in &subcell.variant.statements {

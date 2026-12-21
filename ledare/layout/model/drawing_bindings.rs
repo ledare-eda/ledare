@@ -25,7 +25,7 @@ use physical_interface_rust_proto::ledare::{
 };
 
 use crate::region::Region;
-use crate::validate_drawing_bindings;
+use crate::{validate_drawing_bindings, validate_unmerged_drawing_bindings};
 
 /// Full origin identity key for preserved forwarded geometric representative
 /// points: `(pin_index, instance, child_port, child_site_key)`.
@@ -232,6 +232,47 @@ pub fn transform_site_point(tf: &Transform, pt: &SitePoint) -> Option<SitePoint>
         y_nm,
         ..Default::default()
     })
+}
+
+/// Deduplicates and canonicalizes `ForwardedCopy` records by their exact
+/// logical identity `(pin_index, instance, child_port, child_site_key,
+/// parent_site_key)` while preserving first-seen order.
+///
+/// Whenever orthogonal rotations (such as 90°/270° or mirror+quarter-turn)
+/// change a nonrectangular site's canonical slab subdivision so one parent pin
+/// slab overlaps multiple forwarded subcell slabs of the same logical child
+/// site, merging them unions their exact canonical `Region`s and recomputes
+/// `rect = region.bounds()`, emitting a single canonical record per logical
+/// `(pin_index, origin)`.
+fn canonicalize_forwarded_copies(entries: Vec<ForwardedCopy>) -> Vec<ForwardedCopy> {
+    let mut merged: Vec<ForwardedCopy> = Vec::with_capacity(entries.len());
+    let mut index_by_key: HashMap<(u32, String, String, String, String), usize> =
+        HashMap::with_capacity(entries.len());
+    for entry in entries {
+        let key = (
+            entry.pin_index,
+            entry.instance.clone(),
+            entry.child_port.clone(),
+            entry.child_site_key.clone(),
+            entry.parent_site_key.clone(),
+        );
+        if let Some(&pos) = index_by_key.get(&key) {
+            let existing = &mut merged[pos];
+            let combined = forwarded_copy_region(existing).union(&forwarded_copy_region(&entry));
+            if let Some(bounds) = combined.bounds() {
+                existing.rect = proto_rect_inline(&bounds);
+                existing.region = MessageField::some(combined.to_proto());
+            }
+            if existing.child_pin_index != entry.child_pin_index {
+                existing.child_pin_index = None;
+            }
+        } else {
+            let pos = merged.len();
+            index_by_key.insert(key, pos);
+            merged.push(entry);
+        }
+    }
+    merged
 }
 
 fn forwarded_copy_region(fc: &ForwardedCopy) -> Region {
@@ -876,6 +917,24 @@ pub fn merge_flattened_subcell(
         // underlying schematic child (directly or through deeper private cuts),
         // carry forward that original `(instance, child_port, child_site_key)`
         // rather than substituting the flattened private subcell identity.
+        //
+        // Group all intersecting `sub_bindings.forwarded_copies` by logical
+        // child origin `(instance, child_port, child_site_key)` first: under a
+        // 90°/270° rotation (or mirror+quarter-turn), a nonrectangular site's
+        // vertical slab subdivision changes so one parent pin slab can overlap
+        // multiple subcell pin slabs belonging to the same logical child site.
+        // Unioning their clipped local sub-regions before transforming and
+        // gathering representative points emits one canonical `ForwardedCopy`
+        // per logical `(pin_index, origin)`.
+        struct GroupedSubForward<'a> {
+            instance: &'a str,
+            child_port: &'a str,
+            child_site_key: &'a str,
+            local_clipped: Region,
+            sub_pin_indices: HashSet<u32>,
+        }
+        let mut grouped_sub_fwds: BTreeMap<(&str, &str, &str), GroupedSubForward<'_>> =
+            BTreeMap::new();
         for sub_fwd in &sub_bindings.forwarded_copies {
             if sub_fwd.parent_port != fwd.child_port || sub_fwd.layer != fwd.layer {
                 continue;
@@ -890,7 +949,32 @@ pub fn merge_flattened_subcell(
             if local_clipped.is_empty() {
                 continue;
             }
-            let parent_region = local_clipped
+            let origin_key = (
+                sub_fwd.instance.as_str(),
+                sub_fwd.child_port.as_str(),
+                sub_fwd.child_site_key.as_str(),
+            );
+            grouped_sub_fwds
+                .entry(origin_key)
+                .and_modify(|group| {
+                    group.local_clipped = group.local_clipped.union(&local_clipped);
+                    group.sub_pin_indices.insert(sub_fwd.pin_index);
+                })
+                .or_insert_with(|| {
+                    let mut sub_pin_indices = HashSet::new();
+                    sub_pin_indices.insert(sub_fwd.pin_index);
+                    GroupedSubForward {
+                        instance: origin_key.0,
+                        child_port: origin_key.1,
+                        child_site_key: origin_key.2,
+                        local_clipped,
+                        sub_pin_indices,
+                    }
+                });
+        }
+        for group in grouped_sub_fwds.into_values() {
+            let parent_region = group
+                .local_clipped
                 .transform(&tf)
                 .map_err(|e| format!("transforming clipped subcell forward for {path}: {e}"))?;
             let Some(parent_bounds) = parent_region.bounds() else {
@@ -900,7 +984,12 @@ pub fn merge_flattened_subcell(
             let mut seen_pts: HashSet<(String, i64, i64)> = HashSet::new();
             let mut moved_pts: Vec<SitePoint> = Vec::new();
             for sb in &sub_bindings.site_backings {
-                if sb.port != sub_fwd.parent_port || !sb.pin_indices.contains(&sub_fwd.pin_index) {
+                if sb.port != fwd.child_port
+                    || !sb
+                        .pin_indices
+                        .iter()
+                        .any(|idx| group.sub_pin_indices.contains(idx))
+                {
                     continue;
                 }
                 if !sb.layer.is_empty() && sb.layer != fwd.layer {
@@ -909,12 +998,13 @@ pub fn merge_flattened_subcell(
                 if let Some(sb_proto) = sb.region.as_option()
                     && let Ok(sb_region) = Region::from_proto_normalized(sb_proto)
                     && !sb_region.is_empty()
-                    && !sb_region.overlaps_interior(&local_clipped)
+                    && !sb_region.overlaps_interior(&group.local_clipped)
                 {
                     continue;
                 }
                 for pt in &sb.representative_points {
-                    if pt.layer == fwd.layer && local_clipped.contains_point(pt.x_nm, pt.y_nm) {
+                    if pt.layer == fwd.layer && group.local_clipped.contains_point(pt.x_nm, pt.y_nm)
+                    {
                         let moved_pt = transform_site_point(&tf, pt).ok_or_else(|| {
                             format!("representative point overflow forwarding subcell {path}")
                         })?;
@@ -926,7 +1016,7 @@ pub fn merge_flattened_subcell(
                 }
             }
             if moved_pts.is_empty()
-                && let Some(local_pt) = region_site_point(&fwd.layer, &local_clipped)
+                && let Some(local_pt) = region_site_point(&fwd.layer, &group.local_clipped)
             {
                 let moved_pt = transform_site_point(&tf, &local_pt).ok_or_else(|| {
                     format!("representative point overflow forwarding subcell {path}")
@@ -937,9 +1027,9 @@ pub fn merge_flattened_subcell(
             expanded.push((
                 ForwardedCopy {
                     scope: fwd.scope.clone(),
-                    instance: sub_fwd.instance.clone(),
-                    child_port: sub_fwd.child_port.clone(),
-                    child_site_key: sub_fwd.child_site_key.clone(),
+                    instance: group.instance.to_string(),
+                    child_port: group.child_port.to_string(),
+                    child_site_key: group.child_site_key.to_string(),
                     parent_port: fwd.parent_port.clone(),
                     parent_site_key: fwd.parent_site_key.clone(),
                     layer: fwd.layer.clone(),
@@ -1084,7 +1174,7 @@ pub fn merge_flattened_subcell(
             }
         }
     }
-    target.forwarded_copies = updated;
+    target.forwarded_copies = canonicalize_forwarded_copies(updated);
     target.unattributed_copied_pins.sort_unstable();
     target.unattributed_copied_pins.dedup();
 
@@ -1261,6 +1351,12 @@ where
             &merged.run_contributions,
             &forwarded_representative_points,
         ),
+        None if local.authored_sites_bound => refresh_authored_site_backings(
+            &local.site_backings,
+            &merged.run_contributions,
+            &merged.forwarded_copies,
+            &forwarded_representative_points,
+        ),
         None => {
             let pins = reconstruct_pins_from_local(local);
             build_site_backings_from_pins(
@@ -1274,6 +1370,77 @@ where
     };
 
     Ok(merged)
+}
+
+/// Preserves authored `site_backings` on a checked nested private subcell when
+/// its own flattened child subcells are merged bottom-up, refreshing
+/// `shape_indices` and `contribution_ids` against the merged run contributions
+/// while keeping the subcell's authored site keys, regions, and pin indices.
+fn refresh_authored_site_backings(
+    authored: &[SiteBacking],
+    merged_run_contributions: &[RunContribution],
+    merged_forwarded: &[ForwardedCopy],
+    forwarded_representative_points: &HashMap<ForwardedOriginKey, Vec<SitePoint>>,
+) -> Vec<SiteBacking> {
+    let mut refreshed = Vec::with_capacity(authored.len());
+    for sb in authored {
+        let mut updated = sb.clone();
+        let sb_region = sb
+            .region
+            .as_option()
+            .and_then(|r| Region::from_proto_normalized(r).ok())
+            .filter(|r| !r.is_empty());
+        if let Some(region) = sb_region.as_ref() {
+            let mut seen_shapes: HashSet<u32> = updated.shape_indices.iter().copied().collect();
+            let mut seen_contribs: HashSet<String> =
+                updated.contribution_ids.iter().cloned().collect();
+            for rc in merged_run_contributions {
+                if rc.net != sb.port || (!sb.layer.is_empty() && rc.layer != sb.layer) {
+                    continue;
+                }
+                let rc_rect = cell_tree::rect(rc.rect.as_option());
+                if region.overlaps_interior_rect(&rc_rect) {
+                    if seen_contribs.insert(rc.contribution_id.clone()) {
+                        updated.contribution_ids.push(rc.contribution_id.clone());
+                    }
+                    if seen_shapes.insert(rc.shape_index) {
+                        updated.shape_indices.push(rc.shape_index);
+                    }
+                }
+            }
+        }
+        if updated.representative_points.is_empty() {
+            let mut seen_pts: HashSet<(String, i64, i64)> = HashSet::new();
+            for fc in merged_forwarded {
+                if fc.parent_port != sb.port
+                    || !sb.pin_indices.contains(&fc.pin_index)
+                    || (!sb.layer.is_empty() && fc.layer != sb.layer)
+                {
+                    continue;
+                }
+                let origin_key = (
+                    fc.pin_index,
+                    fc.instance.clone(),
+                    fc.child_port.clone(),
+                    fc.child_site_key.clone(),
+                );
+                if let Some(pts) = forwarded_representative_points.get(&origin_key) {
+                    for pt in pts {
+                        if let Some(region) = sb_region.as_ref()
+                            && !region.contains_point(pt.x_nm, pt.y_nm)
+                        {
+                            continue;
+                        }
+                        if seen_pts.insert((pt.layer.clone(), pt.x_nm, pt.y_nm)) {
+                            updated.representative_points.push(pt.clone());
+                        }
+                    }
+                }
+            }
+        }
+        refreshed.push(updated);
+    }
+    refreshed
 }
 
 fn backfill_finishing_origins(merged: &mut DrawingBindings) {
@@ -1647,12 +1814,14 @@ pub fn bind_authored_sites_to_drawing_bindings(
 
     let mut bound = raw_db.clone();
     bound.site_backings = bound_backings;
-    bound.forwarded_copies = bound_forwarded;
-    if validate_drawing_bindings(&bound, tree).is_ok() {
-        bound
+    bound.forwarded_copies = canonicalize_forwarded_copies(bound_forwarded);
+    bound.authored_sites_bound = true;
+    let valid = if bound.flattened_subcells.is_empty() {
+        validate_drawing_bindings(&bound, tree).is_ok()
     } else {
-        raw_db.clone()
-    }
+        validate_unmerged_drawing_bindings(&bound, tree).is_ok()
+    };
+    if valid { bound } else { raw_db.clone() }
 }
 
 /// Recursively resolves all `flattened_subcells` bottom-up into `local`,

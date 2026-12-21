@@ -110,13 +110,14 @@ use rows::declarations::{
 };
 use rows::declarations::{Half as PinsHalf, LineUp, Meet, Pins};
 use rows::messages::{
-    gap_message, image_message, line_up_message, meet_message, row_message, value_message,
+    gap_message, image_message, line_up_message, meet_message, pins_message, row_message,
+    value_message,
 };
 use rows::native::{Native, StatedGap};
 use rows::text::Value;
 use stick_frontend::variant::{
-    ContactSet, Def, Edge, Half, Id, Landing, LandmarkTarget, LineExpr, MidlineSource, Side,
-    StatementKind, StrapJoin, SymmetryKind, Variant,
+    ContactSet, Def, Edge, Half, Id, Landing, LandmarkTarget, LineExpr, MidlineSource, PartEnd,
+    Side, StatementKind, StrapJoin, SymmetryKind, Variant,
 };
 use stick_frontend::{Diagnostic, Span};
 
@@ -1378,13 +1379,43 @@ impl Expansion<'_> {
             } => match target {
                 LandmarkTarget::Instance(inst, _) => {
                     let Some((f, band)) = find_instance_row(inst) else {
-                        self.fail(
-                            *range,
-                            format!(
-                                "`landmark_of({inst:?}, {name:?})` in `align_lines`: instance \
-                                 {inst:?} is not placed in any active row of cells"
-                            ),
-                        );
+                        if let Some((sub_row, sub)) =
+                            variant.things.iter().enumerate().find_map(|(i, thing)| {
+                                match &thing.def {
+                                    Def::Cells(c) => {
+                                        let sub = c.subcell.as_deref()?;
+                                        variant
+                                            .callees
+                                            .iter()
+                                            .any(|p| {
+                                                p.name == sub
+                                                    && p.instances.iter().any(|x| x == inst)
+                                            })
+                                            .then_some((Id(i as u32), sub))
+                                    }
+                                    _ => None,
+                                }
+                            })
+                        {
+                            let row_name = variant.name(sub_row);
+                            self.fail(
+                                *range,
+                                format!(
+                                    "`landmark_of({inst:?}, {name:?})` in `align_lines` cannot \
+                                     reach through private subcell `{sub}` placed in {row_name} \
+                                     to inner instance {inst:?}: use `landmark_of({row_name}, \
+                                     \"<landmark>\")`"
+                                ),
+                            );
+                        } else {
+                            self.fail(
+                                *range,
+                                format!(
+                                    "`landmark_of({inst:?}, {name:?})` in `align_lines`: instance \
+                                     {inst:?} is not placed in any active row of cells"
+                                ),
+                            );
+                        }
                         return None;
                     };
                     Some((
@@ -1516,15 +1547,49 @@ impl Expansion<'_> {
                             range: src_range,
                         } => {
                             let Some((f, band)) = find_instance_row(&pin.device) else {
-                                this.fail(
-                                    *src_range,
-                                    format!(
-                                        "`midline({})` in `align_lines`: instance {:?} is not \
+                                if let Some((sub_row, sub)) =
+                                    variant.things.iter().enumerate().find_map(|(i, thing)| {
+                                        match &thing.def {
+                                            Def::Cells(c) => {
+                                                let sub = c.subcell.as_deref()?;
+                                                variant
+                                                    .callees
+                                                    .iter()
+                                                    .any(|p| {
+                                                        p.name == sub
+                                                            && p.instances
+                                                                .iter()
+                                                                .any(|x| x == &pin.device)
+                                                    })
+                                                    .then_some((Id(i as u32), sub))
+                                            }
+                                            _ => None,
+                                        }
+                                    })
+                                {
+                                    let row_name = variant.name(sub_row);
+                                    this.fail(
+                                        *src_range,
+                                        format!(
+                                            "`midline({})` in `align_lines` cannot reach through \
+                                             private subcell `{sub}` placed in {row_name} to inner \
+                                             instance {:?}: use `landmark_of({row_name}, ...)` or \
+                                             `contact_set({row_name}, ...)`",
+                                            pin.code(),
+                                            pin.device
+                                        ),
+                                    );
+                                } else {
+                                    this.fail(
+                                        *src_range,
+                                        format!(
+                                            "`midline({})` in `align_lines`: instance {:?} is not \
                                              placed in any active row of cells",
-                                        pin.code(),
-                                        pin.device
-                                    ),
-                                );
+                                            pin.code(),
+                                            pin.device
+                                        ),
+                                    );
+                                }
                                 return None;
                             };
                             Some((
@@ -1544,10 +1609,41 @@ impl Expansion<'_> {
                             ))
                         }
                         MidlineSource::ContactSet(set) => {
+                            if let Def::Cells(_) = &variant.thing(set.of.band).def
+                                && let Some(f) = frame_of_band(set.of.band)
+                            {
+                                let pin_set = pins_message(&this.pins(set));
+                                let contact_parts: Vec<message::ContactPart> = set
+                                    .parts
+                                    .iter()
+                                    .map(|p| message::ContactPart {
+                                        end: match p.end {
+                                            PartEnd::Inner => {
+                                                message::contact_part::End::INNER.into()
+                                            }
+                                            PartEnd::Outer => {
+                                                message::contact_part::End::OUTER.into()
+                                            }
+                                        },
+                                        count: p.n,
+                                        ..Default::default()
+                                    })
+                                    .collect();
+                                return Some((
+                                    f,
+                                    message::AlignAnchor {
+                                        kind: message::align_anchor::Kind::CONTACT_SET.into(),
+                                        row: this.label(set.of.band),
+                                        contact_set: MessageField::some(pin_set),
+                                        contact_parts,
+                                        ..Default::default()
+                                    },
+                                ));
+                            }
                             this.fail(
                                 set.range,
-                                "`align_lines` does not accept `contact_set(...)` in \
-                                     `midline`: use `landmark_of(...)` or `site(...)`",
+                                "`align_lines` requires a row of cells for `contact_set(...)` in \
+                                 `midline`",
                             );
                             None
                         }
@@ -1568,15 +1664,9 @@ impl Expansion<'_> {
                 if aa == ab {
                     return Some((fa, aa));
                 }
-                fn anchor_key(a: &message::AlignAnchor) -> (i32, &str, &str, &str, &str, &str) {
-                    (
-                        a.kind.to_i32(),
-                        a.row.as_str(),
-                        a.instance.as_str(),
-                        a.port.as_str(),
-                        a.site.as_str(),
-                        a.landmark.as_str(),
-                    )
+                fn anchor_key(a: &message::AlignAnchor) -> Vec<u8> {
+                    use buffa::Message;
+                    a.encode_to_vec()
                 }
                 let (first_anchor, second_anchor) = if anchor_key(&aa) <= anchor_key(&ab) {
                     (aa, ab)

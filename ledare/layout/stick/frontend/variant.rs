@@ -216,6 +216,7 @@ impl Variant {
                         collect(&site.access, id, &mut out);
                     }
                 }
+                PortBody::Forward { .. } => {}
             }
         }
         out
@@ -763,9 +764,22 @@ impl Variant {
             // and `landmark_of(...)`) before projecting rail members, and
             // combine partial `align_lines` with inter-frame rail straps.
             #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+            struct ContactSetFilterKey {
+                kind: u8,
+                pins: Vec<(String, String, Option<String>)>,
+                sites: Vec<String>,
+            }
+            #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
             enum AlignSourceKey {
                 Rail(Id),
                 Site(String, String, String),
+                ContactSet(
+                    Id,
+                    Option<Half>,
+                    String,
+                    Option<ContactSetFilterKey>,
+                    Vec<(u8, i64)>,
+                ),
             }
             #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
             enum AlignAnchorKey {
@@ -773,6 +787,13 @@ impl Variant {
                 AxisRow(Id),
                 LandmarkOfInstance(String, String),
                 Site(String, String, String),
+                ContactSet(
+                    Id,
+                    Option<Half>,
+                    String,
+                    Option<ContactSetFilterKey>,
+                    Vec<(u8, i64)>,
+                ),
                 Midpoint(AlignSourceKey, AlignSourceKey),
             }
             let instance_frame = |inst: &str| -> Option<usize> {
@@ -806,13 +827,64 @@ impl Variant {
                                 .unwrap_or_default(),
                         ),
                     )),
-                    MidlineSource::ContactSet(_) => None,
+                    MidlineSource::ContactSet(set) => {
+                        let thing = self.thing(set.of.band);
+                        if !matches!(thing.def, Def::Cells(_)) {
+                            return None;
+                        }
+                        let filter_key = set.pins.as_ref().map(|f| ContactSetFilterKey {
+                            kind: match f.kind {
+                                PinFilterKind::Only => 0,
+                                PinFilterKind::Without => 1,
+                                PinFilterKind::OnlySites => 2,
+                                PinFilterKind::WithoutSites => 3,
+                            },
+                            pins: f
+                                .sorted_triples()
+                                .into_iter()
+                                .map(|(d, t, s)| {
+                                    (d.to_string(), t.to_string(), s.map(str::to_string))
+                                })
+                                .collect(),
+                            sites: f
+                                .sorted_sites()
+                                .into_iter()
+                                .map(|s| s.value.clone())
+                                .collect(),
+                        });
+                        let parts_key: Vec<(u8, i64)> = set
+                            .parts
+                            .iter()
+                            .map(|p| {
+                                (
+                                    match p.end {
+                                        PartEnd::Inner => 0,
+                                        PartEnd::Outer => 1,
+                                    },
+                                    p.n,
+                                )
+                            })
+                            .collect();
+                        Some((
+                            thing.frame?,
+                            AlignSourceKey::ContactSet(
+                                set.of.band,
+                                set.of.half,
+                                set.net.clone(),
+                                filter_key,
+                                parts_key,
+                            ),
+                        ))
+                    }
                 }
             };
             let single_anchor = |key: AlignSourceKey| -> AlignAnchorKey {
                 match key {
                     AlignSourceKey::Rail(id) => AlignAnchorKey::Rail(id),
                     AlignSourceKey::Site(d, t, s) => AlignAnchorKey::Site(d, t, s),
+                    AlignSourceKey::ContactSet(b, h, n, f, p) => {
+                        AlignAnchorKey::ContactSet(b, h, n, f, p)
+                    }
                 }
             };
             let resolve_anchor = |start: &LineExpr| -> Option<(usize, AlignAnchorKey)> {
@@ -2835,6 +2907,30 @@ pub struct PortDecl {
     pub range: Span,
 }
 
+impl PortDecl {
+    /// Human-readable description of the authoring source of this port entry
+    /// for duplicate-destination and requirement diagnostics.
+    pub fn source_desc(&self) -> String {
+        match &self.body {
+            PortBody::Single(_) | PortBody::Sites { .. } => {
+                format!("`port({:?}, ...)`", self.name)
+            }
+            PortBody::Forward {
+                instance,
+                child_port,
+                from_group: None,
+            } => format!("`forward(\"{instance}.{child_port}\")`"),
+            PortBody::Forward {
+                instance,
+                child_port,
+                from_group: Some(group),
+            } => format!(
+                "`forward_group({instance:?}, {group:?})` (member `{instance}.{child_port}`)"
+            ),
+        }
+    }
+}
+
 /// Resolved site body of a [`PortDecl`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PortBody {
@@ -2848,6 +2944,16 @@ pub enum PortBody {
         optional_sites: Vec<String>,
         /// Source span of the `sites` dictionary.
         range: Span,
+    },
+    /// Whole-pin forward (`forward("X.pin")` or one expanded member of
+    /// `forward_group("X", "group")`).
+    Forward {
+        /// Direct schematic instance name (`X`).
+        instance: String,
+        /// Child port name (`pin`).
+        child_port: String,
+        /// Originating port group name when expanded from `forward_group`.
+        from_group: Option<String>,
     },
 }
 

@@ -36,7 +36,7 @@ use buffa::MessageField;
 use circuit_rust_proto::ledare::{Module, module};
 use expansion_rust_proto::ledare::stick::{FrameIndex, Meeting};
 use placed_rust_proto::ledare::rows::contact::Kind as ContactKind;
-use placed_rust_proto::ledare::rows::{Contact, Rows};
+use placed_rust_proto::ledare::rows::{Contact, Row, Rows};
 use placement_rust_proto::ledare::rows::failure::Kind as FailureKind;
 use placement_rust_proto::ledare::rows::{self as message, Declarations, place_result};
 use procedural_host::{
@@ -304,8 +304,14 @@ pub(crate) fn rect_value<'v>(rect: &cell_rust_proto::ledare::Rect, heap: Heap<'v
 }
 
 /// The placed rows' value, as `place_rows` gives it: exposes legacy `.pins`
-/// dict and `.instance("X")` for placed direct schematic instances.
-fn rows_value<'v>(rows: &Rows, module: &Module, heap: Heap<'v>) -> Value<'v> {
+/// dict and `.instance(...)` for placed direct schematic instances and
+/// private subcells.
+fn rows_value<'v>(
+    rows: &Rows,
+    module: &Module,
+    subcell_rows: Vec<(String, String, Vec<String>)>,
+    heap: Heap<'v>,
+) -> Value<'v> {
     let direct_instances: BTreeSet<String> = match &module.body {
         Some(module::Body::Netlist(netlist)) => {
             netlist.instances.iter().map(|i| i.name.clone()).collect()
@@ -315,6 +321,7 @@ fn rows_value<'v>(rows: &Rows, module: &Module, heap: Heap<'v>) -> Value<'v> {
     heap.alloc(PlacedRowsValue {
         rows: rows.clone(),
         direct_instances,
+        subcell_rows,
     })
 }
 
@@ -377,18 +384,31 @@ impl FilterScope for ScriptRowScope<'_> {
     }
 }
 
-/// The names of the pins of `set` as `rows` place them, left to right: of
-/// its row's cells, or of its half's, those on its net, the cells'
-/// terminals and rails, omitting `optional_site` contacts by default and
-/// resolving any pin/site filter.
-fn set_pins(
-    rows: &Rows,
-    all_rows: &[(String, String, Native)],
+/// Resolves the placed contacts of `set` in left-to-right order, returning the
+/// row and selected contacts (omitting `optional_site` contacts by default and
+/// applying any pin/site filter).
+pub(crate) fn resolve_pin_set_contacts<'a>(
+    rows: &'a Rows,
+    declared_rows: &[Declared],
     module: &Module,
     set: &Pins,
-) -> Result<Vec<String>, String> {
+) -> Result<Option<(&'a Row, Vec<&'a Contact>)>, String> {
+    let fallback = Native::Other(rows::text::Value::None);
+    let declared = declared_rows
+        .iter()
+        .find(|d| d.name == set.row)
+        .map_or(&fallback, |d| &d.row);
+    resolve_set_contacts_with_declared(rows, declared, module, set)
+}
+
+fn resolve_set_contacts_with_declared<'a>(
+    rows: &'a Rows,
+    declared: &Native,
+    module: &Module,
+    set: &Pins,
+) -> Result<Option<(&'a Row, Vec<&'a Contact>)>, String> {
     let Some(row) = rows.rows.iter().find(|r| r.name == set.row) else {
-        return Ok(Vec::new());
+        return Ok(None);
     };
     let axis = rows
         .frames
@@ -436,11 +456,6 @@ fn set_pins(
             checked_site: c.checked_site,
         })
         .collect();
-    let fallback = Native::Other(rows::text::Value::None);
-    let declared = all_rows
-        .iter()
-        .find(|(n, _, _)| n == &set.row)
-        .map_or(&fallback, |(_, _, d)| d);
     let scope = ScriptRowScope {
         row_name: &set.row,
         half: set.half,
@@ -450,10 +465,32 @@ fn set_pins(
     };
     let selected =
         resolve_pin_site_filter(&candidates, &set.net, set.filter.as_ref(), &scope, true)?;
-    Ok(selected
-        .into_iter()
-        .map(|idx| found[idx].name.clone())
-        .collect())
+    Ok(Some((
+        row,
+        selected.into_iter().map(|idx| found[idx]).collect(),
+    )))
+}
+
+/// The names of the pins of `set` as `rows` place them, left to right: of
+/// its row's cells, or of its half's, those on its net, the cells'
+/// terminals and rails, omitting `optional_site` contacts by default and
+/// resolving any pin/site filter.
+fn set_pins(
+    rows: &Rows,
+    all_rows: &[(String, String, Native)],
+    module: &Module,
+    set: &Pins,
+) -> Result<Vec<String>, String> {
+    let fallback = Native::Other(rows::text::Value::None);
+    let declared = all_rows
+        .iter()
+        .find(|(n, _, _)| n == &set.row)
+        .map_or(&fallback, |(_, _, d)| d);
+    let Some((_, contacts)) = resolve_set_contacts_with_declared(rows, declared, module, set)?
+    else {
+        return Ok(Vec::new());
+    };
+    Ok(contacts.into_iter().map(|c| c.name.clone()).collect())
 }
 
 /// The message of a stated gap and its source (`StatedGap.source`).
@@ -1328,7 +1365,22 @@ pub(crate) fn rows_words(builder: &mut GlobalsBuilder) {
                 ..Default::default()
             });
         }
-        let value = rows_value(&rows, inputs.module(), eval.heap());
+        let subcell_rows: Vec<(String, String, Vec<String>)> = {
+            let recorder = layout.recorder.borrow();
+            let mut out = Vec::new();
+            for decl in &recorder.rows {
+                for called in &decl.subcells {
+                    let owned = inputs
+                        .subcell(&called.name)
+                        .and_then(|s| s.part.as_option())
+                        .map(|p| p.instances.clone())
+                        .unwrap_or_default();
+                    out.push((decl.name.clone(), called.name.clone(), owned));
+                }
+            }
+            out
+        };
+        let value = rows_value(&rows, inputs.module(), subcell_rows, eval.heap());
         let checked = all_rows
             .into_iter()
             .map(|(name, frame, native)| statements::Row {

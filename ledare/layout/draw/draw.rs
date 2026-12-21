@@ -215,7 +215,7 @@ fn main() -> ExitCode {
             }
         };
     }
-    let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+    let (mut checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
     // A step's failure, of the class that the Python raised a refusal as
     // where it wasn't LayoutError itself.
     let failure = failure.map(|failure| Refusal {
@@ -275,50 +275,85 @@ fn main() -> ExitCode {
     }
     // Check authored `interface(...)` sites, landmarks, and `line_at` positions
     // against the finished cell before emitting outputs.
-    let authored_interface_bytes: Option<Vec<u8>> = if expanded.authored_interface.is_set()
-        || arguments.get("--authored-interface-out").is_some()
-    {
-        let outline = match finished_outline(checked.written.as_ref()) {
-            Ok(outline) => outline,
-            Err(words) => return failed(&arguments, Stage::FINISH, Failure::Unread(words)),
-        };
-        match draw_authored_interface::check_and_emit(
-            &drawing,
-            &inputs,
-            &expanded,
-            &lowered.drawn,
-            outline,
-        ) {
-            Ok(Some(iface)) => Some(iface.encode_to_vec()),
-            Ok(None) => {
-                if arguments.get("--authored-interface-out").is_some() {
-                    return failed(
-                        &arguments,
-                        Stage::FINISH,
-                        Failure::Refused(
-                            "checked_interface is enabled, but this layout does not declare an \
-                             explicit `interface(...)`"
-                                .to_string(),
-                        ),
-                    );
-                }
-                None
-            }
-            Err(words) => {
-                if arguments.get("--failure").is_some() {
-                    if let Some(path) = arguments.get("--choices")
-                        && let Ok(text) = chosen(&inputs, &lowered.choices, &expanded, &name)
-                    {
-                        let _ = std::fs::write(Path::new(path), text.as_bytes());
+    let authored_interface: Option<physical_interface_rust_proto::ledare::PhysicalInterface> =
+        if expanded.authored_interface.is_set()
+            || arguments.get("--authored-interface-out").is_some()
+            || arguments.get("--subcell-interface-out").is_some()
+        {
+            let outline = match finished_outline(checked.written.as_ref()) {
+                Ok(outline) => outline,
+                Err(words) => return failed(&arguments, Stage::FINISH, Failure::Unread(words)),
+            };
+            match draw_authored_interface::check_and_emit(
+                &drawing,
+                &inputs,
+                &expanded,
+                &lowered.drawn,
+                outline,
+            ) {
+                Ok(Some(iface)) => Some(iface),
+                Ok(None) => {
+                    if arguments.get("--authored-interface-out").is_some() {
+                        return failed(
+                            &arguments,
+                            Stage::FINISH,
+                            Failure::Refused(
+                                "checked_interface is enabled, but this layout does not declare \
+                                 an explicit `interface(...)`"
+                                    .to_string(),
+                            ),
+                        );
                     }
-                    drawn_for_the_record(&arguments, &inputs, &lowered.drawn);
+                    None
                 }
-                return failed(&arguments, Stage::FINISH, Failure::Refused(words));
+                Err(words) => {
+                    if arguments.get("--failure").is_some() {
+                        if let Some(path) = arguments.get("--choices")
+                            && let Ok(text) = chosen(&inputs, &lowered.choices, &expanded, &name)
+                        {
+                            let _ = std::fs::write(Path::new(path), text.as_bytes());
+                        }
+                        drawn_for_the_record(&arguments, &inputs, &lowered.drawn);
+                    }
+                    return failed(&arguments, Stage::FINISH, Failure::Refused(words));
+                }
             }
+        } else {
+            None
+        };
+    let authored_interface_bytes: Option<Vec<u8>> =
+        authored_interface.as_ref().map(Message::encode_to_vec);
+    // For checked private subcells, bind authored private site keys onto the
+    // subcell's `DrawingBindings` before writing `--drawing-bindings` so
+    // parent flattening retains private authored site identities instead of
+    // synthetic pin-order keys.
+    if inputs.part.is_some()
+        && let Some(iface) = authored_interface.as_ref()
+        && let Some(written) = checked.written.as_mut()
+    {
+        let cells_bytes = written
+            .files
+            .iter()
+            .find(|(flag, _)| *flag == "--cells")
+            .map(|(_, bytes)| bytes.clone());
+        if let Some(cells_bytes) = cells_bytes
+            && let Ok(lib) = build_decode::decode::<cell_rust_proto::ledare::Library>(&cells_bytes)
+            && let Ok(tree) = cell_tree::Tree::of(lib, cells_bytes)
+            && let Some((_, db_bytes)) = written
+                .files
+                .iter_mut()
+                .find(|(flag, _)| *flag == "--drawing-bindings")
+            && let Ok(raw_db) = build_decode::decode::<
+                physical_interface_rust_proto::ledare::DrawingBindings,
+            >(db_bytes)
+        {
+            let bound =
+                physical_interface::drawing_bindings::bind_authored_sites_to_drawing_bindings(
+                    &raw_db, iface, &tree,
+                );
+            *db_bytes = bound.encode_to_vec();
         }
-    } else {
-        None
-    };
+    }
     // The files, each where its flag names it, in turn, as `generate.write`
     // writes them, until one fails.
     if let Some(written) = checked.written {
@@ -337,6 +372,13 @@ fn main() -> ExitCode {
     if let Some(path) = arguments.get("--authored-interface-out")
         && let Some(bytes) = authored_interface_bytes.as_deref()
     {
+        let wrote = files_written(&arguments, Stage::FILES, path, bytes);
+        if wrote != ExitCode::SUCCESS {
+            return wrote;
+        }
+    }
+    if let Some(path) = arguments.get("--subcell-interface-out") {
+        let bytes = authored_interface_bytes.as_deref().unwrap_or(&[]);
         let wrote = files_written(&arguments, Stage::FILES, path, bytes);
         if wrote != ExitCode::SUCCESS {
             return wrote;

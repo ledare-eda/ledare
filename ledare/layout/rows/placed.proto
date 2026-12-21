@@ -233,12 +233,16 @@ message Row {
   optional int64 subcell_twice_axis_y = 11;
 }
 
-// Transformed metadata for one placed checked child instance in a row of cells.
+// Transformed metadata for one placed checked child instance or private subcell
+// in a row of cells.
 message PlacedInstance {
   string instance = 1;
   bool checked = 2;
   repeated PlacedLandmark landmarks = 3;
   repeated PlacedPort ports = 4;
+  // True when this placed instance is a private subcell cut rather than a
+  // direct schematic child block instance.
+  bool is_subcell = 5;
 }
 
 // A child block's published landmark transformed into placed cell coordinates.
@@ -250,7 +254,8 @@ message PlacedLandmark {
   int64 coordinate_quarter_nm = 3;
 }
 
-// One public port of a placed checked child instance, in schematic port order.
+// One public port of a placed checked child instance or private subcell, in
+// schematic/cut port order.
 message PlacedPort {
   string name = 1;
   string parent_net = 2;
@@ -258,6 +263,10 @@ message PlacedPort {
   // `Contact.name`s on the owning `Row` corresponding to this port's sites, in
   // authored site order (including optional sites).
   repeated string contacts = 4;
+  // Set when this port carries an unbroken whole-forward chain (`forward(...)`
+  // or `forward_group(...)`) from a direct schematic child instance of the
+  // owning block.
+  ledare.WholeForwardRequirement whole_forward = 5;
 }
 
 // A shared region that a row of transistors draws without a contact
@@ -348,6 +357,14 @@ message Contact {
   // Transformed rectangle of a checked child site's designated conductor strip
   // in placed coordinates when `Site.designated` is set; unset otherwise.
   ledare.Rect site_designated_rect = 17;
+  // Underlying direct schematic child `SiteOrigin`s carried by this placed
+  // checked site (for direct children, the child itself; for private subcells,
+  // the transitive schematic child origins from the private interface, empty
+  // when drawn natively inside the private subcell).
+  repeated ledare.SiteOrigin site_origins = 18;
+  // Transformed designated conductor orientation in placed coordinates when
+  // `site_designated_rect` is set; `AXIS_UNSPECIFIED` otherwise.
+  ledare.Axis site_designated_orientation = 19;
 }
 
 // A cut that no via may draw at a contact (`Contact.no_cuts`), with why.

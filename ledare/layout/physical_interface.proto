@@ -319,6 +319,11 @@ message DrawingBindings {
   // flattening never invents subcell-owned site attribution even when local
   // routing or via pads overlap the copied pin.
   repeated uint32 unattributed_copied_pins = 12;
+  // True once `site_backings` has been bound against an explicit authored
+  // `PhysicalInterface` (including for checked private subcells), so bottom-up
+  // subcell flattening preserves authored private site keys instead of
+  // replacing them with synthetic pin-order keys.
+  bool authored_sites_bound = 13;
 }
 
 message FlattenedSubcell {

@@ -12,12 +12,17 @@ target: "cmp_stick"
 target: "cmp_script"
 target: "inv_three_stop_legacy"
 target: "inv_three_stop_authored"
+target: "inv_three_stop_private"
 target: "inv_three_stop_whole_legacy"
 target: "inv_three_stop_whole_authored"
 target: "inv_stick_selectors"
 target: "inv_script_rail_collision"
 target: "diode_strap"
 target: "subcell_axis"
+target: "grouped_buf_stick"
+target: "grouped_buf_script"
+target: "nested_private_stick"
+target: "nested_private_script"
 
 unchecked {
   check: "electromigration"
@@ -57,6 +62,16 @@ guideline_decline {
   pdk: "gf180mcuD"
   target: "inv_three_stop_authored"
   why: "dedicated supply tap rails keep the three-stop test cell abuttable left and right"
+  item { name: "MN" }
+  item { name: "MP1" }
+  item { name: "MP2" }
+}
+
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  target: "inv_three_stop_private"
+  why: "dedicated supply tap rails keep the three-stop private subcell fixture abuttable left and right"
   item { name: "MN" }
   item { name: "MP1" }
   item { name: "MP2" }
@@ -106,4 +121,12 @@ guideline_decline {
   target: "diode_strap"
   why: "dedicated supply tap rail exercises the single-piece diode strap fixture"
   item { name: "M1" }
+}
+
+guideline_decline {
+  check: "redundant_cuts"
+  pdk: "sky130A"
+  target: "nested_private_stick"
+  why: "top-level m4 tap onto nested private subcell m3 vdd column fits one via3 cut on sky130A"
+  item { name: "vdd: via3" at_most: 1 }
 }

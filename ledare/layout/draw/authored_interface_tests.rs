@@ -1034,3 +1034,473 @@ fn deep_acyclic_local_landmark_alias_chain_evaluates_without_stack_overflow() {
     assert_eq!(emitted.landmarks[0].coordinate_quarter_nm, 200 * 4);
     assert_eq!(emitted.landmarks[DEPTH].coordinate_quarter_nm, 200 * 4);
 }
+
+#[test]
+fn private_subcell_interface_matches_part_ports_rejects_requires_and_preserves_direct_origins() {
+    use expansion_rust_proto::ledare::stick::{
+        AuthoredConnect, AuthoredWholeForward, authored_connect,
+    };
+    use part_rust_proto::ledare::stick::Part;
+    use physical_interface_rust_proto::ledare::{
+        DesignatedConductor, SiteOrigin, WholeForwardRequirement, requirement, requirement_origin,
+    };
+    use placed_rust_proto::ledare::rows::{PlacedInstance, PlacedPort};
+
+    let module = module_with_ports(&["a", "y", "vdd", "vss"]);
+    let part = Part {
+        name: "inner".into(),
+        ports: vec!["mid".into(), "vss".into()],
+        instances: vec!["XD".into()],
+        ..Default::default()
+    };
+    let outline = Rect::new(0, 0, 5000, 4000);
+
+    // Placed row inside a parent holding private subcell `inner` (is_subcell = true) whose
+    // `vss` contact carries direct-child SiteOrigin `XD.vss` and a designated vertical strip,
+    // plus native private metal `mid` (empty site_origins).
+    let l_reg = Region::from_rects([
+        Rect::new(100, 200, 300, 2000),
+        Rect::new(300, 200, 700, 600),
+    ])
+    .unwrap();
+    let rows_with_subcell = Rows {
+        rows: vec![Row {
+            name: "s_row".into(),
+            placed_instances: vec![PlacedInstance {
+                instance: "inner".into(),
+                checked: true,
+                is_subcell: true,
+                ports: vec![
+                    PlacedPort {
+                        name: "vss".into(),
+                        parent_net: "vss".into(),
+                        single_unnamed_site: false,
+                        contacts: vec!["s_row.inner.vss.main".into()],
+                        whole_forward: MessageField::some(WholeForwardRequirement {
+                            instance: "XD".into(),
+                            child_port: "vss".into(),
+                            site_keys: vec!["main".into()],
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    },
+                    PlacedPort {
+                        name: "mid".into(),
+                        parent_net: "mid".into(),
+                        single_unnamed_site: true,
+                        contacts: vec!["s_row.inner.mid".into()],
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }],
+            contacts: vec![
+                Contact {
+                    name: "s_row.inner.vss.main".into(),
+                    device: "inner".into(),
+                    terminal: "vss".into(),
+                    site_key: "main".into(),
+                    checked_site: true,
+                    site_region: MessageField::some(l_reg.to_proto()),
+                    site_orientation: EnumValue::from(Axis::AXIS_UNSPECIFIED),
+                    site_designated_rect: MessageField::some(ProtoRect {
+                        x0: 100,
+                        y0: 200,
+                        x1: 300,
+                        y1: 2000,
+                        ..Default::default()
+                    }),
+                    site_designated_orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+                    site_origins: vec![SiteOrigin {
+                        instance: "XD".into(),
+                        port: "vss".into(),
+                        site_key: "main".into(),
+                        ..Default::default()
+                    }],
+                    shape: MessageField::some(shape("m3", "vss", 100, 200, 700, 2000)),
+                    ..Default::default()
+                },
+                Contact {
+                    name: "s_row.inner.mid".into(),
+                    device: "inner".into(),
+                    terminal: "mid".into(),
+                    checked_site: true,
+                    site_region: MessageField::some(
+                        Region::from_rects([Rect::new(1000, 100, 2000, 300)])
+                            .unwrap()
+                            .to_proto(),
+                    ),
+                    site_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                    site_origins: vec![],
+                    shape: MessageField::some(shape("m3", "mid", 1000, 100, 2000, 300)),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let authored = AuthoredInterface {
+        explicit_interface: true,
+        ports: vec![
+            AuthoredPort {
+                name: "vss".into(),
+                named_sites: true,
+                whole_forward: MessageField::some(AuthoredWholeForward {
+                    instance: "XD".into(),
+                    child_port: "vss".into(),
+                    ..Default::default()
+                }),
+                sites: vec![AuthoredSite {
+                    key: "main".into(),
+                    leaves: vec![AuthoredAccessLeaf {
+                        label: "forward(\"XD.vss\")".into(),
+                        kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
+                            AuthoredChildSite {
+                                contact: "s_row.inner.vss.main".into(),
+                                row: "s_row".into(),
+                                instance: "inner".into(),
+                                child_port: "vss".into(),
+                                child_site_key: "main".into(),
+                                ..Default::default()
+                            },
+                        ))),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            AuthoredPort {
+                name: "mid".into(),
+                named_sites: false,
+                sites: vec![AuthoredSite {
+                    key: String::new(),
+                    leaves: vec![AuthoredAccessLeaf {
+                        label: "contact_set(s_row, \"mid\")".into(),
+                        kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
+                            AuthoredChildSite {
+                                contact: "s_row.inner.mid".into(),
+                                row: "s_row".into(),
+                                instance: "inner".into(),
+                                child_port: "mid".into(),
+                                child_site_key: String::new(),
+                                ..Default::default()
+                            },
+                        ))),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+
+    // 1. Private subcell emission matches `part.ports` (order: mid, vss), has empty port_groups,
+    //    preserves `XD.vss` direct-child SiteOrigin and designated strip (no mating_ends), drops
+    //    private subcell name `inner` from `mid`'s origins, and emits WholeForwardRequirement.
+    let emitted = draw_authored_interface::check_and_emit_with_part(
+        &authored,
+        &module,
+        Some(&part),
+        &Graph::default(),
+        &Drawn::default(),
+        &rows_with_subcell,
+        outline,
+    )
+    .expect("private subcell emission succeeds")
+    .expect("emitted PhysicalInterface");
+
+    assert!(emitted.port_groups.is_empty());
+    let emitted_names: Vec<&str> = emitted.ports.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(emitted_names, vec!["mid", "vss"]);
+
+    let mid_port = &emitted.ports[0];
+    assert!(mid_port.single_unnamed_site);
+    assert!(
+        mid_port.sites[0].origins.is_empty(),
+        "private native metal must not emit private subcell name as SiteOrigin: {:?}",
+        mid_port.sites[0].origins
+    );
+
+    let vss_port = &emitted.ports[1];
+    assert!(!vss_port.single_unnamed_site);
+    assert_eq!(vss_port.sites.len(), 1);
+    assert_eq!(vss_port.sites[0].key, "main");
+    assert_eq!(
+        vss_port.sites[0].origins,
+        vec![SiteOrigin {
+            instance: "XD".into(),
+            port: "vss".into(),
+            site_key: "main".into(),
+            ..Default::default()
+        }],
+        "direct-child SiteOrigin must survive across private subcell without leaking subcell name"
+    );
+    assert_eq!(
+        vss_port.sites[0].designated.as_option(),
+        Some(&DesignatedConductor {
+            orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+            x0: 100,
+            y0: 200,
+            x1: 300,
+            y1: 2000,
+            mating_ends: vec![],
+            ..Default::default()
+        }),
+        "designated strip must be preserved without mating_ends"
+    );
+
+    assert_eq!(emitted.requirements.len(), 1);
+    let req = &emitted.requirements[0];
+    assert_eq!(req.port, "vss");
+    assert!(matches!(
+        req.origin.as_option().and_then(|o| o.source.as_ref()),
+        Some(requirement_origin::Source::Child(c)) if c.instance == "XD" && c.child_port == "vss"
+    ));
+    assert!(matches!(
+        &req.kind,
+        Some(requirement::Kind::WholeForward(wf))
+            if wf.instance == "XD" && wf.child_port == "vss" && wf.site_keys == vec!["main"]
+    ));
+
+    // 2. Private subcell rejects `requires_from_parent`.
+    let mut with_connect = authored.clone();
+    with_connect.connects.push(AuthoredConnect {
+        port: "mid".into(),
+        kind: Some(authored_connect::Kind::AllSites(true)),
+        ..Default::default()
+    });
+    let err = draw_authored_interface::check_and_emit_with_part(
+        &with_connect,
+        &module,
+        Some(&part),
+        &Graph::default(),
+        &Drawn::default(),
+        &rows_with_subcell,
+        outline,
+    )
+    .expect_err("private subcell with requires_from_parent must fail");
+    assert!(err.contains("requires_from_parent"), "{err}");
+
+    // 3. Block rejects attaching local `connect(...)` to a whole-forwarded port.
+    let block_mod = module_with_ports(&["mid", "vss"]);
+    let mut block_connect_on_fwd = authored.clone();
+    block_connect_on_fwd.connects.push(AuthoredConnect {
+        port: "vss".into(),
+        kind: Some(authored_connect::Kind::AllSites(true)),
+        ..Default::default()
+    });
+    let err = draw_authored_interface::check_and_emit_with_part(
+        &block_connect_on_fwd,
+        &block_mod,
+        None,
+        &Graph::default(),
+        &Drawn::default(),
+        &rows_with_subcell,
+        outline,
+    )
+    .expect_err("connect on whole-forwarded port must fail");
+    assert!(
+        err.contains("whole-forwarded") && err.contains("XD.vss"),
+        "{err}"
+    );
+}
+
+#[test]
+fn whole_forward_preserves_unspecified_straight_orientation_with_designated_conductor_across_turns()
+{
+    use expansion_rust_proto::ledare::stick::{
+        AuthoredLandmark, AuthoredLine, AuthoredLineSource, AuthoredWholeForward, authored_line,
+        authored_line_source,
+    };
+    use physical_interface_rust_proto::ledare::{
+        DesignatedConductor, SiteOrigin, WholeForwardRequirement,
+    };
+    use placed_rust_proto::ledare::rows::{PlacedInstance, PlacedPort};
+
+    // Child rectangular site with `straight_orientation = AXIS_UNSPECIFIED` and
+    // a designated conductor covering the entire rectangle: forwarding through
+    // a private cut both unrotated (AXIS_VERTICAL) and quarter-turned
+    // (AXIS_HORIZONTAL) must keep `Site.straight_orientation == AXIS_UNSPECIFIED`
+    // while transforming `Site.designated.orientation` independently and still
+    // resolving `midline(...)` from the designated strip.
+    let cases = [
+        (
+            "unrotated",
+            Rect::new(400, 565, 680, 1770),
+            Axis::AXIS_VERTICAL,
+            2 * (400 + 680),
+        ),
+        (
+            "quarter_turned",
+            Rect::new(230, 400, 1435, 680),
+            Axis::AXIS_HORIZONTAL,
+            2 * (400 + 680),
+        ),
+    ];
+
+    for (label, site_rect, expected_des_axis, expected_mid_qnm) in cases {
+        let module = module_with_ports(&["d"]);
+        let outline = Rect::new(0, 0, 2000, 2000);
+        let rows = Rows {
+            rows: vec![Row {
+                name: "cut_row".into(),
+                placed_instances: vec![PlacedInstance {
+                    instance: "cut".into(),
+                    checked: true,
+                    is_subcell: true,
+                    ports: vec![PlacedPort {
+                        name: "d".into(),
+                        parent_net: "d".into(),
+                        single_unnamed_site: true,
+                        contacts: vec!["cut_row.cut.d".into()],
+                        whole_forward: MessageField::some(WholeForwardRequirement {
+                            instance: "X1".into(),
+                            child_port: "d".into(),
+                            site_keys: vec![String::new()],
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                contacts: vec![Contact {
+                    name: "cut_row.cut.d".into(),
+                    device: "cut".into(),
+                    terminal: "d".into(),
+                    site_key: String::new(),
+                    checked_site: true,
+                    site_region: MessageField::some(
+                        Region::from_rects([site_rect]).unwrap().to_proto(),
+                    ),
+                    site_orientation: EnumValue::from(Axis::AXIS_UNSPECIFIED),
+                    site_designated_rect: MessageField::some(ProtoRect {
+                        x0: site_rect.x0,
+                        y0: site_rect.y0,
+                        x1: site_rect.x1,
+                        y1: site_rect.y1,
+                        ..Default::default()
+                    }),
+                    site_designated_orientation: EnumValue::from(expected_des_axis),
+                    site_origins: vec![SiteOrigin {
+                        instance: "X1".into(),
+                        port: "d".into(),
+                        site_key: String::new(),
+                        ..Default::default()
+                    }],
+                    shape: MessageField::some(shape(
+                        "m3",
+                        "d",
+                        site_rect.x0,
+                        site_rect.y0,
+                        site_rect.x1,
+                        site_rect.y1,
+                    )),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let authored = AuthoredInterface {
+            explicit_interface: true,
+            ports: vec![AuthoredPort {
+                name: "d".into(),
+                named_sites: false,
+                whole_forward: MessageField::some(AuthoredWholeForward {
+                    instance: "X1".into(),
+                    child_port: "d".into(),
+                    ..Default::default()
+                }),
+                sites: vec![AuthoredSite {
+                    key: String::new(),
+                    leaves: vec![AuthoredAccessLeaf {
+                        label: "forward(\"X1.d\")".into(),
+                        kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
+                            AuthoredChildSite {
+                                contact: "cut_row.cut.d".into(),
+                                row: "cut_row".into(),
+                                instance: "cut".into(),
+                                child_port: "d".into(),
+                                child_site_key: String::new(),
+                                ..Default::default()
+                            },
+                        ))),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            landmarks: vec![AuthoredLandmark {
+                name: "d_mid".into(),
+                line: MessageField::some(AuthoredLine {
+                    label: "midline(contact_set(cut_row, \"d\"))".into(),
+                    axis: EnumValue::from(expected_des_axis),
+                    kind: Some(authored_line::Kind::Single(Box::new(AuthoredLineSource {
+                        label: "contact_set(cut_row, \"d\")".into(),
+                        kind: Some(authored_line_source::Kind::ChildSite(Box::new(
+                            AuthoredChildSite {
+                                contact: "cut_row.cut.d".into(),
+                                row: "cut_row".into(),
+                                instance: "cut".into(),
+                                child_port: "d".into(),
+                                child_site_key: String::new(),
+                                ..Default::default()
+                            },
+                        ))),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+
+        let emitted = check_and_emit_inner(
+            &authored,
+            &module,
+            &Graph::default(),
+            &Drawn::default(),
+            &rows,
+            outline,
+        )
+        .unwrap_or_else(|e| panic!("{label}: emission failed: {e}"))
+        .expect("emitted PhysicalInterface");
+        let site = &emitted.ports[0].sites[0];
+        assert_eq!(
+            site.straight_orientation.as_known(),
+            Some(Axis::AXIS_UNSPECIFIED),
+            "{label}: straight_orientation must remain AXIS_UNSPECIFIED and not be promoted from \
+             designated.orientation"
+        );
+        assert_eq!(
+            site.designated.as_option(),
+            Some(&DesignatedConductor {
+                orientation: EnumValue::from(expected_des_axis),
+                x0: site_rect.x0,
+                y0: site_rect.y0,
+                x1: site_rect.x1,
+                y1: site_rect.y1,
+                mating_ends: vec![],
+                ..Default::default()
+            }),
+            "{label}: designated conductor must be preserved with transformed orientation"
+        );
+        assert_eq!(emitted.landmarks.len(), 1, "{label}");
+        assert_eq!(
+            emitted.landmarks[0].axis.as_known(),
+            Some(expected_des_axis),
+            "{label}"
+        );
+        assert_eq!(
+            emitted.landmarks[0].coordinate_quarter_nm, expected_mid_qnm,
+            "{label}"
+        );
+    }
+}

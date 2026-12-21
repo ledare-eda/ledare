@@ -408,7 +408,7 @@ fn layout(layout: &Layout) -> P {
 }
 
 fn interface(iface: &Interface) -> P {
-    let ports: Vec<P> = iface.ports.iter().map(port_decl).collect();
+    let ports: Vec<P> = iface.ports.iter().map(port_entry).collect();
     let landmarks = (!iface.landmarks.is_empty()).then(|| {
         P::Dict(
             iface
@@ -434,6 +434,26 @@ fn interface(iface: &Interface) -> P {
             .entries("requires_from_parent", requires, true)
             .done(),
     )
+}
+
+fn port_entry(entry: &PortEntry) -> P {
+    match entry {
+        PortEntry::Port(port) => port_decl(port),
+        PortEntry::Forward(fwd) => call(
+            "forward",
+            vec![string(&fwd.pin)],
+            Keywords::new().entry(&fwd.entry),
+        ),
+        PortEntry::ForwardGroup(fg) => {
+            let without = (!fg.without.is_empty())
+                .then(|| list(fg.without.iter().map(string).collect(), false));
+            call(
+                "forward_group",
+                vec![string(&fg.instance), string(&fg.group)],
+                Keywords::new().p("without", without).entry(&fg.entry),
+            )
+        }
+    }
 }
 
 fn port_decl(port: &PortDecl) -> P {

@@ -699,10 +699,20 @@ fn frame_has_row(recorder: &Recorder, frame: &Laid, name: &str) -> bool {
         .any(|&idx| recorder.rows[idx].name == name)
 }
 
-fn find_instance_in_frame(recorder: &Recorder, frame: &Laid, instance: &str) -> Option<String> {
+fn find_instance_in_frame(
+    recorder: &Recorder,
+    frame: &Laid,
+    instance: &str,
+    subcell: bool,
+) -> Option<String> {
     for &idx in &frame.rows {
         let decl = &recorder.rows[idx];
-        if let Native::Instances(cells) = &decl.row
+        if subcell {
+            if decl.subcells.iter().any(|s| s.name == instance) {
+                return Some(decl.name.clone());
+            }
+        } else if let Native::Instances(cells) = &decl.row
+            && !decl.subcells.iter().any(|s| s.name == instance)
             && cells.names().iter().any(|n| n == instance)
         {
             return Some(decl.name.clone());
@@ -762,10 +772,11 @@ fn align_anchor_for(
                 )));
             }
             ScriptLine::LandmarkOf { target, name, .. } => {
-                let inst = match target {
-                    ScriptLandmarkTarget::Instance(i) | ScriptLandmarkTarget::Subcell(i) => i,
+                let (inst, is_subcell) = match target {
+                    ScriptLandmarkTarget::Instance(i) => (i, false),
+                    ScriptLandmarkTarget::Subcell(i) => (i, true),
                 };
-                if let Some(row_name) = find_instance_in_frame(recorder, frame, inst) {
+                if let Some(row_name) = find_instance_in_frame(recorder, frame, inst, is_subcell) {
                     return Ok(AlignAnchor {
                         kind: EnumValue::from(align_anchor::Kind::LANDMARK),
                         row: row_name,
@@ -776,13 +787,45 @@ fn align_anchor_for(
                 }
                 if let Some(other) = frames
                     .iter()
-                    .find(|f| find_instance_in_frame(recorder, f, inst).is_some())
+                    .find(|f| find_instance_in_frame(recorder, f, inst, is_subcell).is_some())
                 {
                     return Err(call.fail(format!(
                         "`align` places `landmark_of({inst:?}, {name:?})` at frame `{}`, but \
                          `{inst}` belongs to frame `{}`",
                         frame.name, other.name
                     )));
+                }
+                if !is_subcell {
+                    if frames
+                        .iter()
+                        .any(|f| find_instance_in_frame(recorder, f, inst, true).is_some())
+                    {
+                        return Err(call.fail(format!(
+                            "`align` uses `landmark_of({inst:?}, {name:?})`, but `{inst}` is a \
+                             private subcell, not a direct schematic instance: pass the \
+                             `subcell(...)` handle, parameterless subcell function, or row handle \
+                             instead of a string"
+                        )));
+                    }
+                    let layout = Layout::of(call.host);
+                    if let Some((sub_row, sub_name)) =
+                        crate::interface::intervening_subcell_for_instance(
+                            layout.inputs,
+                            recorder,
+                            inst,
+                        )
+                    {
+                        let lm_hint =
+                            crate::interface::subcell_landmarks_hint(layout.inputs, &sub_name)
+                                .map(|lms| format!(" (available landmarks on `{sub_name}`: {lms})"))
+                                .unwrap_or_default();
+                        return Err(call.fail(format!(
+                            "`align` cannot reach through private subcell `{sub_name}` placed in \
+                             row `{sub_row}` to inner instance {inst:?}: use \
+                             `landmark_of({sub_row}, \"<landmark>\")` or pass the subcell handle \
+                             instead{lm_hint}"
+                        )));
+                    }
                 }
                 return Err(call.fail(format!(
                     "`align` names `landmark_of({inst:?}, {name:?})` for frame `{}`, but `{inst}` \
@@ -816,6 +859,21 @@ fn align_anchor_for(
                              a child landmark and pass `landmark_of({:?}, \"<landmark>\")`",
                             site.instance
                         ))),
+                        ScriptMidlineSource::PinSet { set } => {
+                            if !frame_has_row(recorder, frame, &set.row) {
+                                return Err(call.fail(format!(
+                                    "`align` names row `{}` for frame `{}`, but `{}` is not in \
+                                     frame `{}`",
+                                    set.row, frame.name, set.row, frame.name
+                                )));
+                            }
+                            Ok(AlignAnchor {
+                                kind: EnumValue::from(align_anchor::Kind::CONTACT_SET),
+                                row: set.row.clone(),
+                                contact_set: MessageField::some(rows::messages::pins_message(set)),
+                                ..Default::default()
+                            })
+                        }
                     }
                 };
                 let a1 = rail_anchor(first)?;

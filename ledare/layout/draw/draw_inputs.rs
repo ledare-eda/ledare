@@ -675,29 +675,55 @@ fn name_of(subcell: &Subcell) -> &str {
         .unwrap_or_default()
 }
 
-fn subcell(part: Part, cells: Library) -> Subcell {
+fn subcell(part: Part, cells: Library, interface: Option<PhysicalInterface>) -> Subcell {
     Subcell {
         part: MessageField::some(part),
         cells: MessageField::some(cells),
+        interface: match interface {
+            Some(iface) => MessageField::some(iface),
+            None => MessageField::none(),
+        },
         ..Default::default()
     }
 }
 
-/// The subcells that a subcell calls, each "<part.binpb>|<cells.binpb>",
-/// sorted by name (`diagram.callees`): an argument of no part or no cells
-/// refused in its words.
+/// Decodes an optional subcell `PhysicalInterface` file where an empty file
+/// signifies that the subcell declared no explicit `interface(...)`.
+fn optional_subcell_interface(path: &OsStr) -> Result<Option<PhysicalInterface>, Failure> {
+    let bytes = read_bytes(path)?;
+    if bytes.is_empty() {
+        return Ok(None);
+    }
+    decode(&bytes)
+        .map(Some)
+        .map_err(|_| undecoded(path, PhysicalInterface::FULL_NAME))
+}
+
+/// The subcells that a subcell calls, each "<part.binpb>|<cells.binpb>" or
+/// "<part.binpb>|<cells.binpb>|<interface.binpb>", sorted by name
+/// (`diagram.callees`): an argument of no part or no cells refused in its words.
 fn callees_of(arguments: &[OsString]) -> Result<Vec<Subcell>, Failure> {
     let mut found = Vec::with_capacity(arguments.len());
     for argument in arguments {
-        let Some((part, cells)) = barred(argument.as_bytes()) else {
+        let Some((part, rest)) = barred(argument.as_bytes()) else {
             return Err(Failure::Refused(format!(
                 "--callee={}: give a callee's part and its cells, <part>|<cells>",
                 argument.to_string_lossy()
             )));
         };
+        let (cells, iface) = if let Some((c, i)) = barred(rest) {
+            (c, Some(i))
+        } else {
+            (rest, None)
+        };
+        let interface = match iface {
+            Some(path) => optional_subcell_interface(OsStr::from_bytes(path))?,
+            None => None,
+        };
         found.push(subcell(
             decoded(OsStr::from_bytes(part))?,
             decoded(OsStr::from_bytes(cells))?,
+            interface,
         ));
     }
     // Stable, by the parts' names' UTF-8 order.
@@ -707,9 +733,10 @@ fn callees_of(arguments: &[OsString]) -> Result<Vec<Subcell>, Failure> {
 
 /// The subcells that `stick_declarations` wrote in `directory`, each of
 /// `level_1/<def>/`, its part with the cells that its own drawing drew,
-/// `cells`' `<def>/cells.binpb`, directory entries sorted by `OsStr` and
-/// returned sorted by name: none where `level_1` isn't there; a part not
-/// named after its directory refused in its words.
+/// `cells`' `<def>/cells.binpb`, and optional `<def>/interface.binpb`,
+/// directory entries sorted by `OsStr` and returned sorted by name: none where
+/// `level_1` isn't there; a part not named after its directory refused in its
+/// words.
 fn subcells_of(directory: &OsStr, cells: &OsStr) -> Result<Vec<Subcell>, Failure> {
     let level = PathBuf::from(directory).join("level_1");
     if !level.is_dir() {
@@ -734,13 +761,15 @@ fn subcells_of(directory: &OsStr, cells: &OsStr) -> Result<Vec<Subcell>, Failure
                 name.to_string_lossy()
             )));
         }
-        let library = decoded(
-            PathBuf::from(cells)
-                .join(&name)
-                .join("cells.binpb")
-                .as_os_str(),
-        )?;
-        found.push(subcell(part, library));
+        let cell_dir = PathBuf::from(cells).join(&name);
+        let library = decoded(cell_dir.join("cells.binpb").as_os_str())?;
+        let iface_path = cell_dir.join("interface.binpb");
+        let interface = if iface_path.is_file() {
+            optional_subcell_interface(iface_path.as_os_str())?
+        } else {
+            None
+        };
+        found.push(subcell(part, library, interface));
     }
     found.sort_by(|a, b| name_of(a).cmp(name_of(b)));
     Ok(found)

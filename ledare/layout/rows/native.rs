@@ -44,9 +44,10 @@ use devices::passives::{self, Capacitor, Diode, Drawing, Resistor};
 use devices::{Rect, Shape, mos, primitives};
 use ledare_literals::quoted;
 use physical_interface::{
-    Region, format_quarter_nm, placed_site_strip_rect, rect_midline_quarter_nm,
+    Region, format_quarter_nm, placed_site_effective_orientation, placed_site_strip_rect,
+    rect_midline_quarter_nm,
 };
-use physical_interface_rust_proto::ledare::Axis;
+use physical_interface_rust_proto::ledare::{Axis, SiteOrigin};
 use placed::{
     Align, AlignLink, Apart, Edges, Gap, MatchedGroup, MatchedMember, PlacedChannels, Reach,
     StepReach, Stepped,
@@ -56,9 +57,10 @@ use tech::{LeastRows, Tech};
 
 use crate::checking::{self, Devices, Problem};
 use crate::declarations::{
-    CapacitorUnits, Capacitors, CellRow, Diodes, Instances, LineUp, Meet, Resistors, RowImage,
-    Taps, capacitor_units_repr, capacitors_repr, diodes_repr, instances_repr, line_up_repr,
-    located, meet_repr, one_diode, resistor_images, resistors_repr, unit_count, unit_turn,
+    CapacitorUnits, Capacitors, CellRow, Diodes, FilterScope, Half, Instances, LineUp, Meet, Pins,
+    Resistors, RowImage, SiteCandidate, Taps, capacitor_units_repr, capacitors_repr, diodes_repr,
+    instances_repr, line_up_repr, located, meet_repr, one_diode, pins_repr, resistor_images,
+    resistors_repr, resolve_pin_site_filter, unit_count, unit_turn,
 };
 use crate::instances::{self as cells, Children, Named, Pairs, PlacedInstanceInfo};
 use crate::planning::{self, MosRow};
@@ -222,6 +224,46 @@ pub struct Frame {
     pub images: Vec<RowImage>,
 }
 
+/// Which end of a half-row's contacts a [`PinPart`] selects from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PinPartEnd {
+    Inner,
+    Outer,
+}
+
+/// One `inner(...)` or `outer(...)` slice applied to a half-row contact set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PinPart {
+    pub end: PinPartEnd,
+    pub count: i64,
+}
+
+impl PinPart {
+    fn take<T: Copy>(&self, members: &[T]) -> Option<Vec<T>> {
+        if self.count == 0 {
+            return None;
+        }
+        let count = usize::try_from(self.count.unsigned_abs()).ok()?;
+        let len = members.len();
+        let kept = if self.count > 0 {
+            (count <= len).then_some(count)?
+        } else {
+            (count < len).then(|| len - count)?
+        };
+        Some(match self.end {
+            PinPartEnd::Inner => members[..kept].to_vec(),
+            PinPartEnd::Outer => members[len - kept..].to_vec(),
+        })
+    }
+
+    fn word(&self) -> &'static str {
+        match self.end {
+            PinPartEnd::Inner => "inner",
+            PinPartEnd::Outer => "outer",
+        }
+    }
+}
+
 /// One end of a vertical alignment link between frames
 /// (`declarations.proto`'s `AlignAnchor`): a frame's top row's top, its
 /// bottom row's bottom, the horizontal axis (or rail middle) of one named row,
@@ -241,6 +283,10 @@ pub enum DeclaredAlignAnchor {
         instance: String,
         port: String,
         site: String,
+    },
+    ContactSet {
+        pins: Pins,
+        parts: Vec<PinPart>,
     },
     MidlinePair(Box<DeclaredAlignAnchor>, Box<DeclaredAlignAnchor>),
 }
@@ -432,6 +478,11 @@ pub struct Contact {
     /// Transformed designated-conductor strip rectangle in layout coordinates
     /// when `Site.designated` is set.
     pub site_designated_rect: Option<Rect>,
+    /// Transformed designated-conductor orientation in layout coordinates when
+    /// `Site.designated` is set.
+    pub site_designated_orientation: Axis,
+    /// Direct schematic child `SiteOrigin`s carried by this placed site.
+    pub site_origins: Vec<SiteOrigin>,
     /// True iff this contact was projected from a checked `PhysicalInterface`.
     pub checked_site: bool,
 }
@@ -2647,6 +2698,8 @@ fn passive_row(
                     site_region: None,
                     site_orientation: Axis::AXIS_UNSPECIFIED,
                     site_designated_rect: None,
+                    site_designated_orientation: Axis::AXIS_UNSPECIFIED,
+                    site_origins: Vec::new(),
                     checked_site: false,
                 });
             }
@@ -2677,6 +2730,8 @@ fn passive_row(
             site_region: None,
             site_orientation: Axis::AXIS_UNSPECIFIED,
             site_designated_rect: None,
+            site_designated_orientation: Axis::AXIS_UNSPECIFIED,
+            site_origins: Vec::new(),
             checked_site: false,
         });
     }
@@ -2821,6 +2876,8 @@ fn instance_row(
                 site_region: pin.site_region.clone(),
                 site_orientation: pin.site_orientation,
                 site_designated_rect: pin.site_designated_rect,
+                site_designated_orientation: pin.site_designated_orientation,
+                site_origins: pin.site_origins.clone(),
                 checked_site: pin.checked_site,
             });
         }
@@ -5301,6 +5358,8 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
                 site_region: None,
                 site_orientation: Axis::AXIS_UNSPECIFIED,
                 site_designated_rect: None,
+                site_designated_orientation: Axis::AXIS_UNSPECIFIED,
+                site_origins: Vec::new(),
                 checked_site: false,
             };
             records.pins.insert(&key, contact.shape.clone());
@@ -5329,6 +5388,8 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
                 site_region: None,
                 site_orientation: Axis::AXIS_UNSPECIFIED,
                 site_designated_rect: None,
+                site_designated_orientation: Axis::AXIS_UNSPECIFIED,
+                site_origins: Vec::new(),
                 checked_site: false,
             };
             records.pins.insert(&key, contact.shape.clone());
@@ -7338,6 +7399,57 @@ fn validate_align_anchor(
             }
             Ok(())
         }
+        DeclaredAlignAnchor::ContactSet { pins, parts } => {
+            fn find_cells<'a>(frame: &'a Frame, row_name: &str) -> Option<&'a Instances> {
+                frame.rows.iter().find_map(|r| match r {
+                    Native::Instances(cells) if cells.name.str() == Some(row_name) => Some(cells),
+                    _ => None,
+                })
+            }
+            let Some(cells) = find_cells(f, pins.row.as_str()) else {
+                if let Some(other) = frames
+                    .iter()
+                    .find(|other| find_cells(other, pins.row.as_str()).is_some())
+                {
+                    return refused(format!(
+                        "place_frames align_links: row {} belongs to frame {}, not frame {}",
+                        quoted(&pins.row),
+                        quoted(&other.name),
+                        quoted(&f.name)
+                    ));
+                }
+                return refused(format!(
+                    "place_frames align_links: frame {} has no row of cells {}",
+                    quoted(&f.name),
+                    quoted(&pins.row)
+                ));
+            };
+            if pins.half != Half::Whole && cells.right.is_none() {
+                return refused(format!(
+                    "place_frames align_links: row {} in frame {} has no axis, and so no halves",
+                    quoted(&pins.row),
+                    quoted(&f.name),
+                ));
+            }
+            if !parts.is_empty() {
+                if pins.half == Half::Whole {
+                    return refused(format!(
+                        "place_frames align_links: `inner`/`outer` on row {} requires a half \
+                         (`left(...)` or `right(...)`)",
+                        quoted(&pins.row),
+                    ));
+                }
+                for part in parts {
+                    if part.count == 0 {
+                        return refused(format!(
+                            "place_frames align_links: `{}` count must be non-zero",
+                            part.word()
+                        ));
+                    }
+                }
+            }
+            Ok(())
+        }
         DeclaredAlignAnchor::MidlinePair(first, second) => {
             if nested {
                 return refused(
@@ -7423,6 +7535,62 @@ struct ResolvedAnchor {
     is_rail: bool,
     is_edge: bool,
     detail: String,
+}
+
+/// Resolves a single placed checked-site contact into a horizontal frame
+/// alignment anchor (`ResolvedAnchor`), honoring both `straight_orientation`
+/// and any `designated` conductor strip orientation via
+/// [`placed_site_effective_orientation`].
+fn resolve_checked_site_midline(
+    row_name: &str,
+    selected: &Contact,
+    site_label: &str,
+    detail: String,
+    frame_name: &str,
+    context: &str,
+) -> Placing<ResolvedAnchor> {
+    let Some(region) = &selected.site_region else {
+        return refused(format!(
+            "{context}: site of {site_label} in frame {} has no checked physical \
+             interface; publish a named landmark on the child block instead",
+            quoted(frame_name),
+        ));
+    };
+    let effective_axis = placed_site_effective_orientation(
+        selected.site_orientation,
+        selected.site_designated_rect.is_some(),
+        selected.site_designated_orientation,
+    );
+    let Some(strip_rect) =
+        placed_site_strip_rect(effective_axis, selected.site_designated_rect, Some(region))
+    else {
+        return refused(format!(
+            "{context}: site of {site_label} in frame {} is not a straight directed \
+             conductor; publish a named child landmark instead",
+            quoted(frame_name),
+        ));
+    };
+    if effective_axis != Axis::AXIS_HORIZONTAL {
+        return refused(format!(
+            "{context}: site of {site_label} in frame {} is vertical after placement \
+             and cannot align frames horizontally",
+            quoted(frame_name),
+        ));
+    }
+    let Some(quarter_y) = rect_midline_quarter_nm(strip_rect, Axis::AXIS_HORIZONTAL) else {
+        return refused(format!(
+            "{context}: site of {site_label} in frame {} is not a straight \
+             horizontal conductor",
+            quoted(frame_name),
+        ));
+    };
+    Ok(ResolvedAnchor {
+        row: row_name.to_string(),
+        quarter_y,
+        is_rail: false,
+        is_edge: false,
+        detail,
+    })
 }
 
 /// Resolve `anchor` in `frame`'s placed `native` rows.
@@ -7742,50 +7910,183 @@ fn resolve_anchor(
                 };
                 contact
             };
-            let Some(region) = &selected.site_region else {
-                return refused(format!(
-                    "{context}: site of {instance}.{port} in frame {} has no checked physical \
-                     interface; publish a named landmark on the child block instead",
-                    quoted(&frame.name),
-                ));
-            };
-            let Some(strip_rect) = placed_site_strip_rect(
-                selected.site_orientation,
-                selected.site_designated_rect,
-                Some(region),
-            ) else {
-                return refused(format!(
-                    "{context}: site of {instance}.{port} in frame {} is not a straight directed \
-                     conductor; publish a named child landmark instead",
-                    quoted(&frame.name),
-                ));
-            };
-            if selected.site_orientation != Axis::AXIS_HORIZONTAL {
-                return refused(format!(
-                    "{context}: site of {instance}.{port} in frame {} is vertical after placement \
-                     and cannot align frames horizontally",
-                    quoted(&frame.name),
-                ));
-            }
-            let Some(quarter_y) = rect_midline_quarter_nm(strip_rect, Axis::AXIS_HORIZONTAL) else {
-                return refused(format!(
-                    "{context}: site of {instance}.{port} in frame {} is not a straight \
-                     horizontal conductor",
-                    quoted(&frame.name),
-                ));
-            };
             let detail = if site.is_empty() {
                 format!("midline({instance}.{port})")
             } else {
                 format!("midline(site(\"{instance}.{port}\", \"{site}\"))")
             };
-            Ok(ResolvedAnchor {
-                row: row.name.clone(),
-                quarter_y,
-                is_rail: false,
-                is_edge: false,
+            resolve_checked_site_midline(
+                &row.name,
+                selected,
+                &format!("{instance}.{port}"),
                 detail,
-            })
+                &frame.name,
+                context,
+            )
+        }
+        DeclaredAlignAnchor::ContactSet { pins, parts } => {
+            let Some(row) = native.rows.iter().find(|r| r.name == pins.row) else {
+                return refused(format!(
+                    "{context}: frame {} has no placed row {}",
+                    quoted(&frame.name),
+                    quoted(&pins.row)
+                ));
+            };
+            let Some(cells) = frame.rows.iter().find_map(|r| match r {
+                Native::Instances(c) if c.name.str() == Some(pins.row.as_str()) => Some(c),
+                _ => None,
+            }) else {
+                return refused(format!(
+                    "{context}: row {} in frame {} is not a row of cells",
+                    quoted(&pins.row),
+                    quoted(&frame.name)
+                ));
+            };
+            let half_devices: Vec<&str> = match pins.half {
+                Half::Whole => cells
+                    .left
+                    .iter()
+                    .chain(cells.right.iter().flatten())
+                    .map(String::as_str)
+                    .collect(),
+                Half::Left => cells.left.iter().map(String::as_str).collect(),
+                Half::Right => cells.right.iter().flatten().map(String::as_str).collect(),
+            };
+            let in_half = |device: &str| half_devices.contains(&device);
+            let mut candidates: Vec<SiteCandidate<'_>> = Vec::new();
+            for (idx, c) in row.contacts.iter().enumerate() {
+                if !in_half(c.device.as_str()) || c.shape.net != pins.net {
+                    continue;
+                }
+                candidates.push(SiteCandidate {
+                    index: idx,
+                    device: c.device.as_str(),
+                    terminal: c.terminal.as_str(),
+                    site_key: c.site_key.as_str(),
+                    optional_site: c.optional_site,
+                    checked_site: c.checked_site,
+                });
+            }
+            struct PlacedRowAlignScope<'a> {
+                pins: &'a Pins,
+                half_devices: &'a [&'a str],
+                contacts: &'a [Contact],
+            }
+            impl FilterScope for PlacedRowAlignScope<'_> {
+                fn scope_name(&self) -> String {
+                    match self.pins.half {
+                        Half::Whole => format!("row {}", self.pins.row),
+                        Half::Left => format!("the left half of row {}", self.pins.row),
+                        Half::Right => format!("the right half of row {}", self.pins.row),
+                    }
+                }
+                fn is_device_row(&self) -> bool {
+                    false
+                }
+                fn has_device(&self, device: &str) -> bool {
+                    self.half_devices.contains(&device)
+                }
+                fn pin_nets(&self, device: &str, terminal: &str) -> Vec<&str> {
+                    self.contacts
+                        .iter()
+                        .filter(|c| c.device == device && c.terminal == terminal)
+                        .map(|c| c.shape.net.as_str())
+                        .collect()
+                }
+            }
+            let scope = PlacedRowAlignScope {
+                pins,
+                half_devices: &half_devices,
+                contacts: &row.contacts,
+            };
+            let mut selected_indices = resolve_pin_site_filter(
+                &candidates,
+                &pins.net,
+                pins.filter.as_ref(),
+                &scope,
+                false,
+            )
+            .map_err(|msg| Error::Rows(format!("{context}: {msg}")))?;
+            let set_repr = parts.iter().fold(pins_repr(pins), |acc, part| {
+                if part.count == 1 {
+                    format!("{}({acc})", part.word())
+                } else {
+                    format!("{}({acc}, {})", part.word(), part.count)
+                }
+            });
+            if !parts.is_empty() {
+                // Order left to right by contact midpoint (matching Stick's
+                // `contacts::select_checked` and `contacts::part`) before
+                // counting from the frame axis.
+                selected_indices.sort_by_key(|&idx| {
+                    let r = row.contacts[idx].shape.rect;
+                    i128::from(r.x0) + i128::from(r.x1)
+                });
+                let mut taken: Vec<usize> = match pins.half {
+                    Half::Left => selected_indices.iter().rev().copied().collect(),
+                    Half::Right => selected_indices,
+                    Half::Whole => {
+                        return refused(format!(
+                            "{context}: `{set_repr}` requires a half (`left(...)` or `right(...)`)"
+                        ));
+                    }
+                };
+                for part in parts {
+                    let available = taken.len();
+                    let Some(next) = part.take(&taken) else {
+                        return refused(format!(
+                            "{context}: `{set_repr}` in frame {} asked for {}({}) on {available} \
+                             available contact(s)",
+                            quoted(&frame.name),
+                            part.word(),
+                            part.count,
+                        ));
+                    };
+                    taken = next;
+                }
+                if pins.half == Half::Left {
+                    taken.reverse();
+                }
+                selected_indices = taken;
+            }
+            let selected = match selected_indices.as_slice() {
+                [only] => &row.contacts[*only],
+                [] => {
+                    return refused(format!(
+                        "{context}: `{set_repr}` in frame {} matched 0 sites (expected exactly \
+                         one horizontal site)",
+                        quoted(&frame.name)
+                    ));
+                }
+                many => {
+                    let descs: Vec<String> = many
+                        .iter()
+                        .map(|&idx| {
+                            let c = &row.contacts[idx];
+                            if c.site_key.is_empty() {
+                                format!("{}.{}", c.device, c.terminal)
+                            } else {
+                                quoted(&c.site_key)
+                            }
+                        })
+                        .collect();
+                    return refused(format!(
+                        "{context}: `{set_repr}` in frame {} matched {} sites ({}); narrow to a \
+                         single site with `only_sites` or `without_sites`",
+                        quoted(&frame.name),
+                        many.len(),
+                        descs.join(", ")
+                    ));
+                }
+            };
+            resolve_checked_site_midline(
+                &row.name,
+                selected,
+                &format!("{}.{}", selected.device, selected.terminal),
+                format!("midline({set_repr})"),
+                &frame.name,
+                context,
+            )
         }
         DeclaredAlignAnchor::MidlinePair(first, second) => {
             if matches!(**first, DeclaredAlignAnchor::MidlinePair(_, _))

@@ -59,6 +59,7 @@ pub fn resolve(
     facts: &Facts,
 ) -> Result<Variant, Vec<Diagnostic>> {
     let mut exports: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut subcell_interfaces: BTreeMap<String, checks::SubcellInterfaceInfo> = BTreeMap::new();
     let mut diagnostics = Vec::new();
     let tree = parts_of(document, switches, values, facts);
     let mut finalized_parts: Vec<parts::Part> = tree.found.iter().map(|f| f.part.clone()).collect();
@@ -74,6 +75,7 @@ pub fn resolve(
                 values,
                 &facts.of_part(&finalized_parts[k].ports),
                 &exports,
+                &subcell_interfaces,
                 Some(&finalized_parts[k]),
                 &callees,
             );
@@ -92,6 +94,10 @@ pub fn resolve(
             built
         };
         exports.insert(subcell.name.value.clone(), variant.exports());
+        subcell_interfaces.insert(
+            subcell.name.value.clone(),
+            checks::SubcellInterfaceInfo::from_variant(&variant),
+        );
         checked_variants.insert(k, variant);
     }
     let subcells: Vec<Subcell> = tree
@@ -117,6 +123,7 @@ pub fn resolve(
         values,
         facts,
         &exports,
+        &subcell_interfaces,
         None,
         &block_callees,
     );
@@ -361,12 +368,14 @@ pub fn resolve_derived(
     let (variant, diagnostics) = match scope {
         Scope::Block(callees) => {
             let exports = pins(callees);
+            let no_subcell_ifaces = BTreeMap::new();
             let (variant, mut diagnostics) = checked(
                 &document.layout,
                 switches.block(),
                 values,
                 facts,
                 &exports,
+                &no_subcell_ifaces,
                 None,
                 callees,
             );
@@ -390,12 +399,14 @@ pub fn resolve_derived(
         }
         Scope::Subcell(part, callees) => {
             let exports = pins(callees);
+            let no_subcell_ifaces = BTreeMap::new();
             let (variant, mut diagnostics) = checked(
                 &document.layout,
                 switches.block(),
                 values,
                 &facts.of_part(&part.ports),
                 &exports,
+                &no_subcell_ifaces,
                 Some(part),
                 callees,
             );
@@ -503,12 +514,14 @@ pub(crate) fn exports(
 /// building and its checks refuse: `exports` are the nets of each
 /// subcell's pins, by its name, which the rows of cells that call it take as
 /// their contacts.
+#[allow(clippy::too_many_arguments)]
 fn checked(
     layout: &doc::Layout,
     switches: &formulas::Switches,
     values: &Values,
     facts: &Facts,
     exports: &BTreeMap<String, Vec<String>>,
+    subcell_interfaces: &BTreeMap<String, checks::SubcellInterfaceInfo>,
     part: Option<&parts::Part>,
     callees: &[parts::Part],
 ) -> (Variant, Vec<Diagnostic>) {
@@ -531,7 +544,11 @@ fn checked(
                 }
             }
         }
-        diagnostics.extend(checks::check(&variant, facts));
+        diagnostics.extend(checks::check_with_subcells(
+            &variant,
+            facts,
+            subcell_interfaces,
+        ));
         diagnostics.extend(symmetry::unit_images(&variant));
         diagnostics.extend(symmetry::resistor_images(&variant));
     }
@@ -1750,49 +1767,201 @@ impl<'a> Builder<'a> {
 
     fn interface(&mut self, iface: &doc::Interface) -> Interface {
         let mut ports = Vec::new();
-        for port in &iface.ports {
-            if !self.exists(&port.entry) {
+        for entry in &iface.ports {
+            if !self.exists(entry.entry()) {
                 continue;
             }
-            let body = match &port.body {
-                doc::PortBody::Single(access) => {
-                    let Some(resolved) = self.access_expr(access) else {
+            match entry {
+                doc::PortEntry::Port(port) => {
+                    let body = match &port.body {
+                        doc::PortBody::Single(access) => {
+                            let Some(resolved) = self.access_expr(access) else {
+                                continue;
+                            };
+                            PortBody::Single(resolved)
+                        }
+                        doc::PortBody::Sites {
+                            sites,
+                            sites_range,
+                            optional_sites,
+                            ..
+                        } => {
+                            let opt_set: BTreeSet<&str> =
+                                optional_sites.iter().map(|s| s.value.as_str()).collect();
+                            let mut resolved_sites = Vec::with_capacity(sites.len());
+                            for (key, access) in sites {
+                                let Some(resolved) = self.access_expr(access) else {
+                                    continue;
+                                };
+                                resolved_sites.push(SiteDecl {
+                                    key: key.value.clone(),
+                                    access: resolved,
+                                    optional: opt_set.contains(key.value.as_str()),
+                                    key_range: key.range,
+                                });
+                            }
+                            PortBody::Sites {
+                                sites: resolved_sites,
+                                optional_sites: optional_sites
+                                    .iter()
+                                    .map(|s| s.value.clone())
+                                    .collect(),
+                                range: *sites_range,
+                            }
+                        }
+                    };
+                    ports.push(PortDecl {
+                        name: port.name.value.clone(),
+                        body,
+                        range: port.range,
+                    });
+                }
+                doc::PortEntry::Forward(fwd) => {
+                    let Some(dev) = self.facts.devices.get(&fwd.instance) else {
+                        self.fail(
+                            fwd.pin.range,
+                            format!(
+                                "`forward({:?})` names unknown instance {:?}: not a block \
+                                 instance of the schematic",
+                                fwd.pin.value, fwd.instance
+                            ),
+                        );
                         continue;
                     };
-                    PortBody::Single(resolved)
+                    if dev.kind != DeviceKind::Instance {
+                        self.fail(
+                            fwd.pin.range,
+                            format!(
+                                "`forward({:?})` names {:?}, which is {}, not a block instance",
+                                fwd.pin.value,
+                                fwd.instance,
+                                dev.kind.what()
+                            ),
+                        );
+                        continue;
+                    }
+                    let Some(net) = dev.net(&fwd.child_port) else {
+                        self.fail(
+                            fwd.pin.range,
+                            format!(
+                                "`forward({:?})` names unknown or unconnected port {:?} on \
+                                 instance {:?}",
+                                fwd.pin.value, fwd.child_port, fwd.instance
+                            ),
+                        );
+                        continue;
+                    };
+                    ports.push(PortDecl {
+                        name: net.to_string(),
+                        body: PortBody::Forward {
+                            instance: fwd.instance.clone(),
+                            child_port: fwd.child_port.clone(),
+                            from_group: None,
+                        },
+                        range: fwd.range,
+                    });
                 }
-                doc::PortBody::Sites {
-                    sites,
-                    sites_range,
-                    optional_sites,
-                    ..
-                } => {
-                    let opt_set: BTreeSet<&str> =
-                        optional_sites.iter().map(|s| s.value.as_str()).collect();
-                    let mut resolved_sites = Vec::with_capacity(sites.len());
-                    for (key, access) in sites {
-                        let Some(resolved) = self.access_expr(access) else {
+                doc::PortEntry::ForwardGroup(fg) => {
+                    let Some(dev) = self.facts.devices.get(&fg.instance.value) else {
+                        self.fail(
+                            fg.instance.range,
+                            format!(
+                                "`forward_group({:?}, {:?})` names unknown instance {:?}: not a \
+                                 block instance of the schematic",
+                                fg.instance.value, fg.group.value, fg.instance.value
+                            ),
+                        );
+                        continue;
+                    };
+                    if dev.kind != DeviceKind::Instance {
+                        self.fail(
+                            fg.instance.range,
+                            format!(
+                                "`forward_group({:?}, {:?})` names {:?}, which is {}, not a block \
+                                 instance",
+                                fg.instance.value,
+                                fg.group.value,
+                                fg.instance.value,
+                                dev.kind.what()
+                            ),
+                        );
+                        continue;
+                    }
+                    let members = match self
+                        .facts
+                        .instance_port_group(&fg.instance.value, &fg.group.value)
+                    {
+                        Ok(members) => members,
+                        Err(err) => {
+                            self.fail(
+                                fg.group.range,
+                                format!(
+                                    "`forward_group({:?}, {:?})`: {err}",
+                                    fg.instance.value, fg.group.value
+                                ),
+                            );
+                            continue;
+                        }
+                    };
+                    let member_names: Vec<&str> =
+                        members.iter().map(|m| m.port.name.as_str()).collect();
+                    let mut bad_without = false;
+                    for excl in &fg.without {
+                        if !member_names.contains(&excl.value.as_str()) {
+                            self.fail(
+                                excl.range,
+                                format!(
+                                    "`forward_group({:?}, {:?})`'s `without` names {:?}, which is \
+                                     not a member of group {:?} (members: {})",
+                                    fg.instance.value,
+                                    fg.group.value,
+                                    excl.value,
+                                    fg.group.value,
+                                    member_names
+                                        .iter()
+                                        .map(|m| format!("{m:?}"))
+                                        .collect::<Vec<_>>()
+                                        .join(", ")
+                                ),
+                            );
+                            bad_without = true;
+                        }
+                    }
+                    if bad_without {
+                        continue;
+                    }
+                    let excluded: BTreeSet<&str> =
+                        fg.without.iter().map(|s| s.value.as_str()).collect();
+                    for member in members {
+                        let child_port = member.port.name.as_str();
+                        if excluded.contains(child_port) {
+                            continue;
+                        }
+                        let Some(net) = member.net.as_deref().or_else(|| dev.net(child_port))
+                        else {
+                            self.fail(
+                                fg.range,
+                                format!(
+                                    "`forward_group({:?}, {:?})` cannot forward unconnected \
+                                     member `{}.{child_port}`: exclude it with \
+                                     `without = [{child_port:?}]`",
+                                    fg.instance.value, fg.group.value, fg.instance.value
+                                ),
+                            );
                             continue;
                         };
-                        resolved_sites.push(SiteDecl {
-                            key: key.value.clone(),
-                            access: resolved,
-                            optional: opt_set.contains(key.value.as_str()),
-                            key_range: key.range,
+                        ports.push(PortDecl {
+                            name: net.to_string(),
+                            body: PortBody::Forward {
+                                instance: fg.instance.value.clone(),
+                                child_port: child_port.to_string(),
+                                from_group: Some(fg.group.value.clone()),
+                            },
+                            range: fg.range,
                         });
                     }
-                    PortBody::Sites {
-                        sites: resolved_sites,
-                        optional_sites: optional_sites.iter().map(|s| s.value.clone()).collect(),
-                        range: *sites_range,
-                    }
                 }
-            };
-            ports.push(PortDecl {
-                name: port.name.value.clone(),
-                body,
-                range: port.range,
-            });
+            }
         }
         let mut landmarks = Vec::new();
         for (name, line) in &iface.landmarks {

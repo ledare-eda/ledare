@@ -199,9 +199,9 @@ pub(crate) struct Flags {
     pub flags: BTreeMap<String, String>,
     /// The values of [`CELLS`], in the order given.
     pub cells: Vec<String>,
-    /// The values of [`CALLEE`], each a part's path and its cells', in the
-    /// order given.
-    pub callees: Vec<(String, String)>,
+    /// The values of [`CALLEE`], each a part's path, its cells', and optional
+    /// private interface path, in the order given.
+    pub callees: Vec<(String, String, Option<String>)>,
     /// The values of [`CHILD_BINDING`], 1-to-1 with `cells` when non-empty.
     pub child_bindings: Vec<ChildBindingFlag>,
 }
@@ -226,15 +226,27 @@ pub(crate) fn flags(args: impl IntoIterator<Item = String>) -> Result<Flags, Str
             continue;
         }
         if flag == CALLEE {
-            let Some((part, cells)) = value
-                .split_once('|')
-                .filter(|(p, c)| !p.is_empty() && !c.is_empty())
-            else {
-                return Err(format!(
-                    "{arg}: give a callee's part and its cells, --callee=<part>|<cells>"
-                ));
-            };
-            callees.push((part.to_string(), cells.to_string()));
+            let parts: Vec<&str> = value.split('|').collect();
+            match parts.as_slice() {
+                [part, cells] if !part.is_empty() && !cells.is_empty() => {
+                    callees.push(((*part).to_string(), (*cells).to_string(), None));
+                }
+                [part, cells, iface]
+                    if !part.is_empty() && !cells.is_empty() && !iface.is_empty() =>
+                {
+                    callees.push((
+                        (*part).to_string(),
+                        (*cells).to_string(),
+                        Some((*iface).to_string()),
+                    ));
+                }
+                _ => {
+                    return Err(format!(
+                        "{arg}: give a callee's part and its cells, --callee=<part>|<cells> or \
+                         --callee=<part>|<cells>|<interface>"
+                    ));
+                }
+            }
             continue;
         }
         if flag == CHILD_BINDING {
@@ -347,7 +359,7 @@ pub(crate) fn refusal(
 struct Files<'a> {
     flags: &'a BTreeMap<String, String>,
     cells: &'a [String],
-    callees: &'a [(String, String)],
+    callees: &'a [(String, String, Option<String>)],
     child_bindings: &'a [ChildBindingFlag],
 }
 
@@ -398,11 +410,12 @@ impl Source for Files<'_> {
             self.flags.get("--subcells"),
             self.flags.get("--subcell-cells"),
         ) else {
-            return Box::new(self.callees.iter().map(|(part, cells)| {
+            return Box::new(self.callees.iter().map(|(part, cells, iface)| {
                 Ok(Called {
                     at: None,
                     part: read(part),
                     cells: read(cells),
+                    interface: iface.as_deref().map(read),
                 })
             }));
         };
@@ -423,9 +436,14 @@ impl Source for Files<'_> {
                 .file_name()
                 .map(|n| n.to_string_lossy().to_string())
                 .unwrap_or_default();
+            let iface_path = cells.join(&name).join("interface.binpb");
+            let interface = iface_path
+                .exists()
+                .then(|| read(&iface_path.to_string_lossy()));
             Ok(Called {
                 part: read(&at.join("part.binpb").to_string_lossy()),
                 cells: read(&cells.join(&name).join("cells.binpb").to_string_lossy()),
+                interface,
                 at: Some((at.display().to_string(), name)),
             })
         }))

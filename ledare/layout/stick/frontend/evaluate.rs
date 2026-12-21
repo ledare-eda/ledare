@@ -249,15 +249,17 @@ impl Walker<'_, '_> {
     }
 
     fn interface(&mut self, iface: &Interface) {
-        for port in &iface.ports {
-            if !self.exists(&port.entry) {
+        for entry in &iface.ports {
+            if !self.exists(entry.entry()) {
                 continue;
             }
-            match &port.body {
-                PortBody::Single(access) => self.access_expr(access),
-                PortBody::Sites { sites, .. } => {
-                    for (_, access) in sites {
-                        self.access_expr(access);
+            if let PortEntry::Port(port) = entry {
+                match &port.body {
+                    PortBody::Single(access) => self.access_expr(access),
+                    PortBody::Sites { sites, .. } => {
+                        for (_, access) in sites {
+                            self.access_expr(access);
+                        }
                     }
                 }
             }
@@ -610,7 +612,7 @@ fn walk_whens(layout: &Layout, visit: &mut impl FnMut(&When)) {
     };
     if let Some(iface) = &layout.interface {
         for port in &iface.ports {
-            entry(&port.entry);
+            entry(port.entry());
         }
         for g in &iface.guarantees {
             entry(&g.entry);

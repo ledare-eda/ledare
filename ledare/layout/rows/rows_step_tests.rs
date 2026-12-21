@@ -135,6 +135,7 @@ impl Source for Given {
                 at: at.clone(),
                 part: read(part, "callee.binpb"),
                 cells: read(cells, "cells.binpb"),
+                interface: None,
             })
         }))
     }
@@ -262,11 +263,13 @@ fn the_subcells_are_sorted_and_held_to_their_directory_and_their_caller() {
             at: None,
             part: Ok(named("b", &part("b", &[]))),
             cells: Ok(named("b cells", &cells)),
+            interface: None,
         },
         Called {
             at: None,
             part: Ok(named("a", &part("a", &[]))),
             cells: Ok(named("a cells", &cells)),
+            interface: None,
         },
     ];
     let found = subcells(given.into_iter().map(Ok), None).expect("two subcells");
@@ -281,6 +284,7 @@ fn the_subcells_are_sorted_and_held_to_their_directory_and_their_caller() {
         at: Some(("subcells/level_1/b".to_string(), "b".to_string())),
         part: Ok(named("p", &part("a", &[]))),
         cells: Err(Failed::Unreadable("c: gone".to_string())),
+        interface: None,
     }];
     assert_eq!(
         subcells(misnamed.into_iter().map(Ok), None),
@@ -294,6 +298,7 @@ fn the_subcells_are_sorted_and_held_to_their_directory_and_their_caller() {
         at: None,
         part: Ok(named("a", &part("a", &[]))),
         cells: Ok(named("c", &cells)),
+        interface: None,
     }];
     assert_eq!(
         subcells(one.into_iter().map(Ok), Some(&caller)),

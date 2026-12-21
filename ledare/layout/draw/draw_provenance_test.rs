@@ -6625,3 +6625,419 @@ fn copying_grouped_multi_pin_checked_child_site_preserves_backing_pins_and_scope
         assert_eq!(site_bbox, Rect::new(400, 100, 700, 2500));
     }
 }
+
+#[test]
+fn private_cut_l_shaped_site_quarter_turn_and_mirror_turn_forward_cleanly() {
+    use cell_rust_proto::ledare::{Cell, Placement, cell};
+    use circuit_rust_proto::ledare::{Connection, Instance, Module, Package, Port, module};
+    use expansion_rust_proto::ledare::stick::{
+        AuthoredAccessLeaf, AuthoredChildSite, AuthoredInterface, AuthoredPort, AuthoredSite,
+        Expanded, authored_access_leaf,
+    };
+    use part_rust_proto::ledare::stick::Part;
+    use physical_interface::drawing_bindings::{
+        bind_authored_sites_to_drawing_bindings, merge_drawing_bindings,
+    };
+    use physical_interface_rust_proto::ledare::{
+        DrawingBindings, ForwardedCopy, InterfacePort, PhysicalInterface, PlacedInstanceBinding,
+        Site, SiteBacking, SiteOrigin, SitePoint,
+    };
+
+    let (tech, _) = load_tech("GF180MCUD");
+    let slab_a = Rect::new(400, 565, 550, 1770);
+    let slab_b = Rect::new(550, 565, 680, 915);
+    let l_region = Region::from_rects([slab_a, slab_b]).unwrap();
+
+    // Private cut cell holding forwarded `X1.d` L-shaped slabs on `m3`.
+    let cut_geom = Geometry {
+        shapes: vec![
+            make_shape("m3", "d", slab_a.x0, slab_a.y0, slab_a.x1, slab_a.y1, "X1"),
+            make_shape("m3", "d", slab_b.x0, slab_b.y0, slab_b.x1, slab_b.y1, "X1"),
+        ],
+        pins: vec![
+            make_pin("m3", "d", slab_a.x0, slab_a.y0, slab_a.x1, slab_a.y1, "X1"),
+            make_pin("m3", "d", slab_b.x0, slab_b.y0, slab_b.x1, slab_b.y1, "X1"),
+        ],
+        placements: vec![Placement {
+            name: "X1".into(),
+            cell: "checked_leaf".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let leaf_geom = Geometry {
+        shapes: vec![make_shape("m3", "d", 400, 565, 680, 1770, "")],
+        pins: vec![make_pin("m3", "d", 400, 565, 680, 1770, "")],
+        ..Default::default()
+    };
+    let cut_lib = Library {
+        cells: vec![
+            Cell {
+                name: "cut".into(),
+                body: Some(cell::Body::Geometry(Box::new(cut_geom.clone()))),
+                ..Default::default()
+            },
+            Cell {
+                name: "checked_leaf".into(),
+                body: Some(cell::Body::Geometry(Box::new(leaf_geom))),
+                ..Default::default()
+            },
+        ],
+        top: "cut".into(),
+        pdk: "gf180mcuD".into(),
+        ..Default::default()
+    };
+    let cut_bindings = DrawingBindings {
+        instances: vec![PlacedInstanceBinding {
+            instance: "X1".into(),
+            scope: "X1".into(),
+            child_top_cell: "checked_leaf".into(),
+            ..Default::default()
+        }],
+        forwarded_copies: vec![
+            ForwardedCopy {
+                scope: "X1".into(),
+                instance: "X1".into(),
+                child_port: "d".into(),
+                child_site_key: String::new(),
+                parent_port: "d".into(),
+                parent_site_key: String::new(),
+                layer: "m3".into(),
+                rect: MessageField::some(cell_rust_proto::ledare::Rect {
+                    x0: slab_a.x0,
+                    y0: slab_a.y0,
+                    x1: slab_a.x1,
+                    y1: slab_a.y1,
+                    ..Default::default()
+                }),
+                region: MessageField::some(Region::from_rects([slab_a]).unwrap().to_proto()),
+                pin_index: 0,
+                ..Default::default()
+            },
+            ForwardedCopy {
+                scope: "X1".into(),
+                instance: "X1".into(),
+                child_port: "d".into(),
+                child_site_key: String::new(),
+                parent_port: "d".into(),
+                parent_site_key: String::new(),
+                layer: "m3".into(),
+                rect: MessageField::some(cell_rust_proto::ledare::Rect {
+                    x0: slab_b.x0,
+                    y0: slab_b.y0,
+                    x1: slab_b.x1,
+                    y1: slab_b.y1,
+                    ..Default::default()
+                }),
+                region: MessageField::some(Region::from_rects([slab_b]).unwrap().to_proto()),
+                pin_index: 1,
+                ..Default::default()
+            },
+        ],
+        site_backings: vec![SiteBacking {
+            port: "d".into(),
+            site_key: String::new(),
+            pin_indices: vec![0, 1],
+            pin_shape_ordinals: vec![0, 1],
+            representative_points: vec![SitePoint {
+                layer: "m3".into(),
+                x_nm: 475,
+                y_nm: 1167,
+                ..Default::default()
+            }],
+            region: MessageField::some(l_region.to_proto()),
+            layer: "m3".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+
+    let expected_local_pts: Vec<(String, i64, i64)> = [slab_a, slab_b]
+        .into_iter()
+        .map(|r| {
+            let pt = physical_interface::drawing_bindings::midpoint_site_point("m3", &r);
+            (pt.layer, pt.x_nm, pt.y_nm)
+        })
+        .collect();
+
+    for (label, tf) in [
+        ("rot_0", Transform::checked(3000, 1000, 0, false).unwrap()),
+        (
+            "turn_90",
+            Transform::checked(3000, 1000, 90, false).unwrap(),
+        ),
+        (
+            "rot_180",
+            Transform::checked(3000, 1000, 180, false).unwrap(),
+        ),
+        (
+            "turn_270",
+            Transform::checked(3000, 1000, 270, false).unwrap(),
+        ),
+        ("mirror_0", Transform::checked(3000, 1000, 0, true).unwrap()),
+        (
+            "mirror_and_turn_90",
+            Transform::checked(3000, 1000, 90, true).unwrap(),
+        ),
+        (
+            "mirror_and_rot_180",
+            Transform::checked(3000, 1000, 180, true).unwrap(),
+        ),
+        (
+            "mirror_and_turn_270",
+            Transform::checked(3000, 1000, 270, true).unwrap(),
+        ),
+    ] {
+        let placed_region = l_region.transform(&tf).unwrap();
+        let placed_bbox = placed_region.bounds().unwrap();
+
+        let parent_mod = Module {
+            name: "top_turned".into(),
+            ports: vec![Port {
+                name: "d".into(),
+                ..Default::default()
+            }],
+            body: Some(module::Body::Netlist(Box::new(
+                circuit_rust_proto::ledare::Netlist {
+                    nets: vec!["d".into()],
+                    instances: vec![Instance {
+                        name: "X1".into(),
+                        module: "checked_leaf".into(),
+                        connections: vec![Connection {
+                            port: "d".into(),
+                            net: "d".into(),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        };
+        let leaf_mod = Module {
+            name: "checked_leaf".into(),
+            ports: vec![Port {
+                name: "d".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let package = Package {
+            top: "top_turned".into(),
+            modules: vec![parent_mod, leaf_mod],
+            ..Default::default()
+        };
+        let subcell = Subcell {
+            part: MessageField::some(Part {
+                name: "cut".into(),
+                instances: vec!["X1".into()],
+                ports: vec!["d".into()],
+                ..Default::default()
+            }),
+            cells: MessageField::some(cut_lib.clone()),
+            ..Default::default()
+        };
+        let mut inputs = make_inputs(
+            tech.clone(),
+            package,
+            None,
+            Children::new([]),
+            vec![subcell.clone()],
+            None,
+        );
+
+        let placed_rows = Placed {
+            rows: MessageField::some(Rows {
+                rows: vec![Row {
+                    name: "r_cut".into(),
+                    contacts: vec![Contact {
+                        name: "r_cut.cut.d".into(),
+                        shape: MessageField::some(make_shape(
+                            "m3",
+                            "d",
+                            placed_bbox.x0,
+                            placed_bbox.y0,
+                            placed_bbox.x1,
+                            placed_bbox.y1,
+                            "X1",
+                        )),
+                        kind: EnumValue::from(contact::Kind::TERMINAL),
+                        device: "cut".into(),
+                        terminal: "d".into(),
+                        scope: "X1".into(),
+                        checked_site: true,
+                        site_region: MessageField::some(placed_region.to_proto()),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                pins: vec![RowPin {
+                    name: "r_cut.cut.d".into(),
+                    shape: MessageField::some(make_shape(
+                        "m3",
+                        "d",
+                        placed_bbox.x0,
+                        placed_bbox.y0,
+                        placed_bbox.x1,
+                        placed_bbox.y1,
+                        "X1",
+                    )),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            placed_rows: vec![PlacedRow {
+                placements: vec![Placement {
+                    name: "cut".into(),
+                    cell: "cut".into(),
+                    x: tf.x,
+                    y: tf.y,
+                    rotation: tf.rotation,
+                    mirror: tf.mirror,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let mut drawing = Drawing {
+            cell: Geometry {
+                placements: vec![Placement {
+                    name: "cut".into(),
+                    cell: "cut".into(),
+                    x: tf.x,
+                    y: tf.y,
+                    rotation: tf.rotation,
+                    mirror: tf.mirror,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        drawing.rows.subcells = vec![draw_state::Held::new(
+            draw_rows::Object::Rows(Box::default()),
+            subcell.encode_to_vec(),
+        )];
+        drawing.rows.native = Some(draw_state::Native {
+            rows: draw_rows::Object::Rows(Box::default()),
+            placed: Some(placed_rows.encode_to_vec().into()),
+        });
+        let expanded = Expanded {
+            authored_interface: MessageField::some(AuthoredInterface {
+                explicit_interface: true,
+                ports: vec![AuthoredPort {
+                    name: "d".into(),
+                    sites: vec![AuthoredSite {
+                        leaves: vec![AuthoredAccessLeaf {
+                            label: "forward(\"X1.d\")".into(),
+                            kind: Some(authored_access_leaf::Kind::ChildSite(Box::new(
+                                AuthoredChildSite {
+                                    contact: "r_cut.cut.d".into(),
+                                    row: "r_cut".into(),
+                                    instance: "cut".into(),
+                                    child_port: "d".into(),
+                                    ..Default::default()
+                                },
+                            ))),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let said_ctx = draw_lowering::Said {
+            block: "//pkg:top_turned",
+            name: "test.stk",
+            path: std::ffi::OsStr::new("test.stk"),
+            script: false,
+        };
+        assert!(
+            draw_lowering::applied::said(&mut drawing, &inputs, &expanded, &said_ctx).is_ok(),
+            "{label}: copying rotated L-shaped private site must succeed"
+        );
+        let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
+        assert!(failure.is_none(), "{label}: {failure:?}");
+        assert!(checked.refusal.is_none(), "{label}: {:?}", checked.refusal);
+        let (tree, local_bindings) = extract_written_raw_cells_and_bindings(&checked);
+        let merged = merge_drawing_bindings(&local_bindings, tree.geometry(0), &|_, name| {
+            assert_eq!(name, "cut");
+            Ok(cut_bindings.clone())
+        })
+        .unwrap_or_else(|e| panic!("{label}: merge_drawing_bindings failed: {e}"));
+        validate_drawing_bindings(&merged, &tree)
+            .unwrap_or_else(|e| panic!("{label}: merged bindings failed validation: {e}"));
+
+        let parent_iface = PhysicalInterface {
+            format_version: physical_interface::FORMAT_VERSION,
+            semantics_version: physical_interface::SEMANTICS_VERSION,
+            outline: MessageField::some(cell_rust_proto::ledare::Rect {
+                x0: -10_000,
+                y0: -10_000,
+                x1: 10_000,
+                y1: 10_000,
+                ..Default::default()
+            }),
+            ports: vec![InterfacePort {
+                name: "d".into(),
+                single_unnamed_site: true,
+                sites: vec![Site {
+                    key: String::new(),
+                    layer: "m3".into(),
+                    region: MessageField::some(placed_region.to_proto()),
+                    origins: vec![SiteOrigin {
+                        instance: "X1".into(),
+                        port: "d".into(),
+                        site_key: String::new(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let bound = bind_authored_sites_to_drawing_bindings(&merged, &parent_iface, &tree);
+        validate_drawing_bindings(&bound, &tree)
+            .unwrap_or_else(|e| panic!("{label}: bound bindings failed validation: {e}"));
+        assert_eq!(
+            bound.forwarded_copies.len(),
+            2,
+            "{label}: must emit one canonical ForwardedCopy per rotated slab: {:?}",
+            bound.forwarded_copies
+        );
+        let mut expected_pts: Vec<(String, i64, i64)> = expected_local_pts
+            .iter()
+            .map(|(layer, x, y)| {
+                let moved = transform_site_point(
+                    &tf,
+                    &SitePoint {
+                        layer: layer.clone(),
+                        x_nm: *x,
+                        y_nm: *y,
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+                (moved.layer, moved.x_nm, moved.y_nm)
+            })
+            .collect();
+        expected_pts.sort();
+        let mut actual_pts: Vec<(String, i64, i64)> = bound.site_backings[0]
+            .representative_points
+            .iter()
+            .map(|pt| (pt.layer.clone(), pt.x_nm, pt.y_nm))
+            .collect();
+        actual_pts.sort();
+        assert_eq!(
+            actual_pts, expected_pts,
+            "{label}: quarter-turned L-shaped forwarded site must preserve exact transformed \
+             representative points"
+        );
+    }
+}
