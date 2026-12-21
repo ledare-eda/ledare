@@ -156,6 +156,50 @@ pub fn separated<S: Solver + Clone>(
 /// opposing continuation traces meet on a shared straight path.
 pub type Continued = Ordered<String, Vec<String>>;
 
+/// Returns the underlying contact source name of `node_name` when `nodes` holds
+/// a `Pin` node of that name, or `None` otherwise.
+pub fn pin_source<'a>(nodes: &'a Ordered<String, Node>, node_name: &str) -> Option<&'a str> {
+    match nodes.get(node_name).and_then(|n| n.kind.as_ref()) {
+        Some(Kind::Pin(pin)) => Some(pin.source.as_str()),
+        _ => None,
+    }
+}
+
+/// Resolves an exported terminal name to its underlying contact source identity
+/// via `nodes`, returning `pin.source` when `nodes` holds a `Pin` node with a
+/// non-empty source or `terminal_name` itself otherwise.
+pub fn terminal_source<'a>(nodes: &'a Ordered<String, Node>, terminal_name: &'a str) -> &'a str {
+    pin_source(nodes, terminal_name)
+        .filter(|source| !source.is_empty())
+        .unwrap_or(terminal_name)
+}
+
+/// Maps every `Pin` node name in `graph` to its underlying contact source name
+/// in graph declaration order.
+pub fn pin_sources(graph: &Graph) -> Ordered<String, String> {
+    let mut sources = Ordered::new();
+    for n in &graph.nodes {
+        if let Some(Kind::Pin(pin)) = &n.kind {
+            sources.insert(pin.name.clone(), pin.source.clone());
+        }
+    }
+    sources
+}
+
+/// Returns whether any continuation source recorded in `continued` for
+/// `segment` matches a resolved exported source identity in `exported_sources`.
+pub fn continues_exported_source(
+    continued: &Continued,
+    segment: &str,
+    exported_sources: &BTreeSet<&str>,
+) -> bool {
+    continued.get(segment).is_some_and(|sources| {
+        sources
+            .iter()
+            .any(|source| exported_sources.contains(source.as_str()))
+    })
+}
+
 /// One resolved continuation anchor at a requesting terminal (`Pin.continues`)
 /// or legacy rail-continuing start (`Segment.continues`).
 #[derive(Clone, Debug, PartialEq, Eq)]

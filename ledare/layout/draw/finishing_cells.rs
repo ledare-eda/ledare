@@ -7,7 +7,7 @@
 //! layout.py, a placed cell's box, `Cell.flat`, `Cell.cells`' cells of one
 //! name, and `_draws`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use buffa::Message;
 use cell_rust_proto::ledare::{Geometry, Pin, cell};
@@ -345,6 +345,43 @@ impl Walking<'_> {
         }
         Ok(())
     }
+    /// Walks one top-level placement `p` (a private subcell or a child block)
+    /// into `out`, transforming its shapes and pins into the parent's
+    /// coordinates and net namespace.
+    fn placed_child(
+        &self,
+        p: &Placed<'_>,
+        block: &Module,
+        children: &Children<'_>,
+        joined: &HashMap<String, HashMap<String, String>>,
+        out: &mut Flattened,
+    ) -> Result<(), Unwalked> {
+        let empty = HashMap::new();
+        let (shapes, pinned) = (out.shapes.len(), out.pins.len());
+        if p.subcell() {
+            self.tree(p.tree, 0, block, "", &empty, self.scoped, out, 1)?;
+            moved(out, shapes, pinned, &p.transform)?;
+            if self.scoped {
+                for s in &mut out.shapes[shapes..] {
+                    s.scope = within(&p.name, &s.scope);
+                }
+            }
+            return Ok(());
+        }
+        let module = children.child(&p.name, self.blocks)?;
+        let inner = joined.get(&p.name).cloned().unwrap_or_default();
+        self.tree(
+            p.tree,
+            0,
+            module,
+            &format!("{}/", p.name),
+            &inner,
+            false,
+            out,
+            1,
+        )?;
+        moved(out, shapes, pinned, &p.transform)
+    }
 }
 
 /// The path within the cell placed as `instance` of the drawing at `path`
@@ -389,32 +426,43 @@ pub fn flattened(
     let joined = connections(block, "", &empty);
     let children = Children::of(block);
     for p in placed {
-        let (shapes, pinned) = (out.shapes.len(), out.pins.len());
-        if p.subcell() {
-            walking.tree(p.tree, 0, block, "", &empty, walking.scoped, &mut out, 1)?;
-            moved(&mut out, shapes, pinned, &p.transform)?;
-            if scoped {
-                for s in &mut out.shapes[shapes..] {
-                    s.scope = within(&p.name, &s.scope);
-                }
-            }
-            continue;
-        }
-        let module = children.child(&p.name, blocks)?;
-        let inner = joined.get(&p.name).cloned().unwrap_or_default();
-        walking.tree(
-            p.tree,
-            0,
-            module,
-            &format!("{}/", p.name),
-            &inner,
-            false,
-            &mut out,
-            1,
-        )?;
-        moved(&mut out, shapes, pinned, &p.transform)?;
+        walking.placed_child(p, block, &children, &joined, &mut out)?;
     }
     Ok(out)
+}
+
+/// Flattens only the placed children and private subcells whose placement name
+/// is in `instances`, returning each instance's transformed shapes mapped into
+/// `block`'s net namespace.
+pub fn flattened_instances(
+    placed: &[Placed<'_>],
+    instances: &HashSet<&str>,
+    block: &Module,
+    blocks: &HashMap<&str, &Module>,
+) -> Result<HashMap<String, Vec<Flat>>, Unwalked> {
+    if instances.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let walking = Walking {
+        blocks,
+        scoped: false,
+    };
+    let empty = HashMap::new();
+    let joined = connections(block, "", &empty);
+    let children = Children::of(block);
+    let mut by_instance: HashMap<String, Vec<Flat>> = HashMap::new();
+    for p in placed {
+        if !instances.contains(p.name.as_str()) {
+            continue;
+        }
+        let mut flat = Flattened::default();
+        walking.placed_child(p, block, &children, &joined, &mut flat)?;
+        by_instance
+            .entry(p.name.clone())
+            .or_default()
+            .extend(flat.shapes);
+    }
+    Ok(by_instance)
 }
 
 /// A subcell's drawing that `_flat_by_instance`'s walk is in: the made

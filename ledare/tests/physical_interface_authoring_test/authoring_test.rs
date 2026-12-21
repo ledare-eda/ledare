@@ -1256,3 +1256,168 @@ fn mating_offers_reaches_group_checked_abutment_facing_meet_and_line_at_parity_o
         }
     }
 }
+
+#[test]
+fn forwarded_partial_column_abutment_and_reaches_along_rail_on_both_pdks() {
+    use circuit_rust_proto::ledare::port;
+
+    fn site_of<'a>(
+        iface: &'a PhysicalInterface,
+        port_name: &str,
+    ) -> &'a physical_interface_rust_proto::ledare::Site {
+        let p = iface
+            .ports
+            .iter()
+            .find(|p| p.name == port_name)
+            .unwrap_or_else(|| panic!("missing port {port_name}"));
+        assert_eq!(p.sites.len(), 1, "expected single site on {port_name}");
+        &p.sites[0]
+    }
+    let mating_ends_of = |iface: &PhysicalInterface, port_name: &str| -> Vec<(port::Edge, bool)> {
+        let d = site_of(iface, port_name)
+            .designated
+            .as_option()
+            .unwrap_or_else(|| panic!("missing designated strip on {port_name}"));
+        let mut ends: Vec<(port::Edge, bool)> = d
+            .mating_ends
+            .iter()
+            .map(|e| (e.side.as_known().expect("edge"), e.continuable))
+            .collect();
+        ends.sort_by_key(|(s, _)| *s as i32);
+        ends
+    };
+
+    for pdk in ["gf180mcuD", "sky130A"] {
+        // 1. Both a child-block wrapper and a private-subcell wrapper forwarding
+        //    an `edge_part(a_pin, "top")` partial column with `reaches("a", to = "top")`,
+        //    `reaches("y", to = "top")`, and `abut("top")` pass abutment checks while
+        //    keeping the public `a` access site strictly partial (not enlarged to the
+        //    full-height backing M3 column).
+        let (leaf, _, _) = load_published("mating_partial_leaf_stick", pdk);
+        let leaf_out = leaf.outline.as_option().expect("leaf outline");
+        let leaf_a = site_of(&leaf, "a").designated.as_option().expect("leaf a");
+        assert_eq!(leaf_a.y1, leaf_out.y1, "partial_leaf/{pdk}");
+        assert!(
+            leaf_a.y0 > leaf_out.y0,
+            "partial_leaf/{pdk}: edge_part site must remain strictly shorter than full height ({} vs {})",
+            leaf_a.y0,
+            leaf_out.y0
+        );
+        let partial_height = leaf_a.y1 - leaf_a.y0;
+        let full_height = leaf_out.y1 - leaf_out.y0;
+
+        for wrapper_name in [
+            "mating_partial_wrapper_stick",
+            "mating_partial_subcell_stick",
+        ] {
+            let (wrap, _, _) = load_published(wrapper_name, pdk);
+            let wrap_out = wrap.outline.as_option().expect("wrapper outline");
+            let wrap_a_site = site_of(&wrap, "a");
+            let wrap_a_des = wrap_a_site
+                .designated
+                .as_option()
+                .expect("wrapper a designated");
+            assert_eq!(
+                mating_ends_of(&wrap, "a"),
+                vec![(port::Edge::TOP, false)],
+                "{wrapper_name}/{pdk}: a must offer top mating end"
+            );
+            assert_eq!(
+                mating_ends_of(&wrap, "y"),
+                vec![(port::Edge::TOP, false)],
+                "{wrapper_name}/{pdk}: y must offer top mating end"
+            );
+            assert_eq!(wrap_a_des.y1, wrap_out.y1, "{wrapper_name}/{pdk}");
+            assert_eq!(
+                wrap_a_des.y1 - wrap_a_des.y0,
+                partial_height,
+                "{wrapper_name}/{pdk}: forwarded partial site height must not be enlarged"
+            );
+            assert!(
+                wrap_a_des.y0 > wrap_out.y0,
+                "{wrapper_name}/{pdk}: forwarded partial site must stay strictly above bottom edge"
+            );
+            // Verify public site region bounds match the partial designated strip (not full height).
+            let reg = wrap_a_site.region.as_option().expect("wrapper a region");
+            let reg_y0 = reg
+                .slabs
+                .iter()
+                .flat_map(|s| &s.y_intervals)
+                .map(|iv| iv.y0)
+                .min()
+                .expect("non-empty slabs");
+            let reg_y1 = reg
+                .slabs
+                .iter()
+                .flat_map(|s| &s.y_intervals)
+                .map(|iv| iv.y1)
+                .max()
+                .expect("non-empty slabs");
+            assert_eq!(
+                (reg_y0, reg_y1),
+                (wrap_a_des.y0, wrap_a_des.y1),
+                "{wrapper_name}/{pdk}: public site region must not be widened to backing column"
+            );
+
+            // Confirm the underlying full-height M3 backing conductor truly spans full cell height.
+            let lib: Library = read_proto(&format!(
+                "{}_{}_CELLS",
+                wrapper_name.to_uppercase(),
+                pdk.to_uppercase()
+            ));
+            let has_full_height_m3_a = lib.cells.iter().any(|c| match &c.body {
+                Some(cell::Body::Geometry(g)) => g.shapes.iter().any(|s| {
+                    s.layer == "m3"
+                        && s.net == "a"
+                        && s.rect
+                            .as_option()
+                            .is_some_and(|r| r.y1 - r.y0 == full_height)
+                }),
+                _ => false,
+            });
+            assert!(
+                has_full_height_m3_a,
+                "{wrapper_name}/{pdk}: expected full-height backing M3 rectangle on net a"
+            );
+        }
+
+        // 2. Exporting a tap-rail left extension with `reaches("vdd", to = "left", along = rail)`
+        //    succeeds via the shared `resolve_along_contribution` helper in both Stick and
+        //    Procedural on both PDKs.
+        let (ref_leaf, _, _) = load_published("mating_leaf_stick", pdk);
+        let ref_vdd_w = {
+            let d = site_of(&ref_leaf, "vdd")
+                .designated
+                .as_option()
+                .expect("ref vdd");
+            d.y1 - d.y0
+        };
+        for rail_ext_name in ["mating_rail_ext_stick", "mating_rail_ext_script"] {
+            let (iface, _, _) = load_published(rail_ext_name, pdk);
+            let out = iface.outline.as_option().expect("outline");
+            let vdd_site = site_of(&iface, "vdd");
+            assert_eq!(vdd_site.layer, "m1", "{rail_ext_name}/{pdk}");
+            let vdd_des = vdd_site.designated.as_option().expect("vdd designated");
+            assert_eq!(
+                vdd_des.orientation.as_known(),
+                Some(Axis::AXIS_HORIZONTAL),
+                "{rail_ext_name}/{pdk}"
+            );
+            assert_eq!(vdd_des.x0, out.x0, "{rail_ext_name}/{pdk}");
+            assert!(
+                vdd_des.x1 < out.x1,
+                "{rail_ext_name}/{pdk}: left rail extension must not span to right edge"
+            );
+            assert_eq!(
+                vdd_des.y1 - vdd_des.y0,
+                ref_vdd_w,
+                "{rail_ext_name}/{pdk}: extension strip must match rail width"
+            );
+            assert_eq!(
+                mating_ends_of(&iface, "vdd"),
+                vec![(port::Edge::LEFT, false)],
+                "{rail_ext_name}/{pdk}: reaches(..., to = left, along = rail) must offer non-continuable left end"
+            );
+        }
+    }
+}

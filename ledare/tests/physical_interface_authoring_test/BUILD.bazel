@@ -3,8 +3,9 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
+load("@rules_python//python:defs.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
-load("//ledare:language_versions.bzl", "RUST_EDITION")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//ledare:ledare.bzl", "ledare_block", "ledare_exceptions", "ledare_verification")
 load("//ledare/layout:layout.bzl", "layout_output_files")
 load("//ledare/tests:pdks.bzl", "PDKS")
@@ -63,6 +64,11 @@ ledare_exceptions(
         ":mating_leaf_script",
         ":mating_parent_stick",
         ":mating_parent_script",
+        ":mating_partial_leaf_stick",
+        ":mating_partial_wrapper_stick",
+        ":mating_partial_subcell_stick",
+        ":mating_rail_ext_stick",
+        ":mating_rail_ext_script",
     ],
 )
 
@@ -612,6 +618,80 @@ ledare_block(
     deps = [":authoring_py_pb2"],
 )
 
+# Forwarded partial `edge_part` column with top mating offer and `abut("top")`
+# across both a child-block wrapper and a private-subcell wrapper, plus
+# `reaches(..., to = "left", along = rail)` on an exported rail extension in
+# both Stick and Procedural on both gf180mcuD and sky130A.
+ledare_block(
+    name = "mating_partial_leaf_stick",
+    checked_interface = True,
+    exceptions = ":authoring_exceptions",
+    layout = "mating_partial_leaf_stick.stk",
+    parameters_files = _INV_PARAMETERS,
+    parameters_message = "ledare.tests.physical_interface_authoring_test.InvParameters",
+    pdks = PDKS,
+    schematic = "mating_leaf.schi.star",
+    verification = ":inv_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "mating_partial_wrapper_stick",
+    checked_interface = True,
+    children = {"inv": ":mating_partial_leaf_stick"},
+    exceptions = ":authoring_exceptions",
+    layout = "mating_partial_wrapper_stick.stk",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.BufParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "mating_partial_wrapper.schi.star",
+    verification = ":buf_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "mating_partial_subcell_stick",
+    checked_interface = True,
+    exceptions = ":authoring_exceptions",
+    layout = "mating_partial_subcell_stick.stk",
+    parameters_files = _INV_PARAMETERS,
+    parameters_message = "ledare.tests.physical_interface_authoring_test.InvParameters",
+    pdks = PDKS,
+    schematic = "mating_leaf.schi.star",
+    subcell_depth = 1,
+    verification = ":inv_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "mating_rail_ext_stick",
+    checked_interface = True,
+    exceptions = ":authoring_exceptions",
+    layout = "mating_rail_ext_stick.stk",
+    parameters_files = _INV_PARAMETERS,
+    parameters_message = "ledare.tests.physical_interface_authoring_test.InvParameters",
+    pdks = PDKS,
+    schematic = "inv.schi.star",
+    verification = ":inv_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "mating_rail_ext_script",
+    checked_interface = True,
+    exceptions = ":authoring_exceptions",
+    layout = "mating_rail_ext_script.stk.star",
+    parameters_files = _INV_PARAMETERS,
+    parameters_message = "ledare.tests.physical_interface_authoring_test.InvParameters",
+    pdks = PDKS,
+    schematic = "inv.schi.star",
+    verification = ":inv_verification",
+    deps = [":authoring_py_pb2"],
+)
+
 _BLOCKS = [
     "inv_stick",
     "buf_stick",
@@ -644,6 +724,11 @@ _BLOCKS = [
     "mating_leaf_script",
     "mating_parent_stick",
     "mating_parent_script",
+    "mating_partial_leaf_stick",
+    "mating_partial_wrapper_stick",
+    "mating_partial_subcell_stick",
+    "mating_rail_ext_stick",
+    "mating_rail_ext_script",
 ]
 
 _CELLS_INSPECT_BLOCKS = [
@@ -657,6 +742,9 @@ _CELLS_INSPECT_BLOCKS = [
     "cont_parent_script",
     "mating_leaf_stick",
     "mating_leaf_stmt_stick",
+    "mating_partial_leaf_stick",
+    "mating_partial_wrapper_stick",
+    "mating_partial_subcell_stick",
 ]
 
 _THREE_STOP_BLOCKS = [
@@ -797,6 +885,68 @@ rust_test(
         "//ledare/layout/model:physical_interface_rust",
         "@crates//:buffa",
         "@rules_rust//rust/runfiles",
+    ],
+)
+
+# Dual-PDK end-to-end abutment refusal tests (small: completes in ~1 s across
+# gf180mcuD and sky130A).
+py_test(
+    name = "abutment_refusals_test",
+    size = "small",
+    srcs = ["abutment_refusals_test.py"],
+    args = [
+        "--host=$(rlocationpath //ledare/layout/procedural:script_layout)",
+        "--draw=$(rlocationpath //ledare/layout/draw:draw_for_tests)",
+        "--stick-declarations=$(rlocationpath //ledare/layout/stick:stick_declarations)",
+        "--stick-expand=$(rlocationpath //ledare/layout/stick:stick_expand)",
+        "--pdk-descriptors=$(rlocationpath //ledare/layout/stick/frontend:pdk_descriptors)",
+        "--leaf-descriptors=$(rlocationpath :mating_leaf_script_parameters_descriptors)",
+        "--wrapper-descriptors=$(rlocationpath :mating_partial_wrapper_stick_parameters_descriptors)",
+        "--leaf-script=$(rlocationpath mating_leaf_script.stk.star)",
+        "--wrapper-diagram=$(rlocationpath mating_partial_wrapper_stick.stk)",
+        "--child-cells-gf180mcuD=$(rlocationpath :mating_partial_leaf_stick_gf180mcuD_cells.binpb)",
+        "--child-interface-gf180mcuD=$(rlocationpath :mating_partial_leaf_stick_gf180mcuD_published_interface)",
+        "--child-identity-gf180mcuD=$(rlocationpath :mating_partial_leaf_stick_gf180mcuD_published_identity)",
+        "--child-cells-sky130A=$(rlocationpath :mating_partial_leaf_stick_sky130A_cells.binpb)",
+        "--child-interface-sky130A=$(rlocationpath :mating_partial_leaf_stick_sky130A_published_interface)",
+        "--child-identity-sky130A=$(rlocationpath :mating_partial_leaf_stick_sky130A_published_identity)",
+    ],
+    data = [
+        "mating_leaf_script.stk.star",
+        "mating_partial_wrapper_stick.stk",
+        ":mating_leaf_script_parameters_descriptors",
+        ":mating_partial_leaf_stick_gf180mcuD_cells.binpb",
+        ":mating_partial_leaf_stick_gf180mcuD_published_identity",
+        ":mating_partial_leaf_stick_gf180mcuD_published_interface",
+        ":mating_partial_leaf_stick_sky130A_cells.binpb",
+        ":mating_partial_leaf_stick_sky130A_published_identity",
+        ":mating_partial_leaf_stick_sky130A_published_interface",
+        ":mating_partial_wrapper_stick_parameters_descriptors",
+        "//ledare/layout/draw:draw_for_tests",
+        "//ledare/layout/procedural:script_layout",
+        "//ledare/layout/stick:stick_declarations",
+        "//ledare/layout/stick:stick_expand",
+        "//ledare/layout/stick/frontend:pdk_descriptors",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":authoring_py_pb2",
+        ":mating_leaf_script_description",
+        ":mating_partial_wrapper_stick_description",
+        "//ledare:block",
+        "//ledare:units",
+        "//ledare/layout:cell_py_pb2",
+        "//ledare/layout:child_cells",
+        "//ledare/layout:errors",
+        "//ledare/layout:physical_interface_py_pb2",
+        "//ledare/layout/drawers:diagram_drawer",
+        "//ledare/layout/drawers:script_drawer",
+        "//ledare/layout/stick:diagram",
+        "//ledare/pdk",
+        "//ledare/pdk:testing",
+        "//pdks/gf180mcuD:gf180mcuD_descriptor",
+        "//pdks/sky130A:sky130A_descriptor",
+        "@rules_python//python/runfiles",
     ],
 )
 

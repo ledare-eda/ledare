@@ -2622,6 +2622,7 @@ fn checked_abutment_gates_relaxed_additions_by_origin_and_offered_span() {
                 net: "a".into(),
                 strip: col,
                 contributors: vec![col, col_bottom_origin],
+                forwarded_instances: Vec::new(),
             }],
         )],
     };
@@ -2727,5 +2728,134 @@ fn checked_abutment_gates_relaxed_additions_by_origin_and_offered_span() {
         .unwrap()
         .is_empty(),
         "pad on unoffered bottom edge must be blocked even though conductor is offered at top"
+    );
+}
+
+#[test]
+fn collect_in_span_contributors_recovers_backing_column_while_rejecting_disjoint_and_overhanging() {
+    let gf = tech("GF180MCUD");
+    // Forwarded partial top site `[1000, 1300] x [6000, 10000]` backed by a
+    // full-height M3 column `[1000, 1300] x [0, 10000]` plus an inline collinear
+    // piece, alongside an overhanging wider bar and a disjoint in-span stub.
+    let partial_top = r(1000, 6000, 1300, 10000);
+    let full_backing = r(1000, 0, 1300, 10000);
+    let disjoint_stub = r(1020, 9600, 1280, 9900);
+    let overhanging = r(900, 5800, 1400, 6200);
+    let mut end = EligibleEnd {
+        layer: "m3".into(),
+        net: "a".into(),
+        strip: partial_top,
+        contributors: vec![partial_top],
+        forwarded_instances: vec!["X1".into()],
+    };
+    assert!(
+        !end.owns(&full_backing, Side::Top),
+        "before recovering backing conductors, partial site does not cover full-height column"
+    );
+
+    // Recovering backing conductors from X1's shapes (separate test for disjoint):
+    // First test with only `partial_top` + a collinear tail + `overhanging` + a
+    // genuinely disjoint stub at `[1020, 1280] x [9600, 9900]` (when backing does
+    // not overlap the stub).
+    let tail_below = r(1000, 0, 1300, 6000);
+    let disjoint_beside_gap = r(1020, 5000, 1280, 5500);
+    let mut split_end = EligibleEnd {
+        layer: "m3".into(),
+        net: "a".into(),
+        strip: partial_top,
+        contributors: vec![partial_top],
+        forwarded_instances: vec!["X1".into()],
+    };
+    split_end.collect_in_span_contributors(
+        Side::Top,
+        [overhanging, r(1000, 5600, 1300, 6000), disjoint_beside_gap],
+    );
+    assert!(
+        split_end.owns(&r(1000, 5600, 1300, 6000), Side::Top),
+        "edge-connected collinear piece within strip span must be recovered"
+    );
+    assert!(
+        !split_end.owns(&disjoint_beside_gap, Side::Top),
+        "disjoint in-span shape must not be recovered across a gap"
+    );
+    assert!(
+        !split_end.owns(&overhanging, Side::Top),
+        "wider overhanging shape must not be recovered"
+    );
+
+    // Full-height single backing rectangle overlapping `partial_top`:
+    end.collect_in_span_contributors(Side::Top, [full_backing, overhanging, tail_below]);
+    assert!(
+        end.owns(&full_backing, Side::Top),
+        "full-height backing column overlapping partial top site must be owned at offered top edge"
+    );
+    assert!(
+        !end.owns(&overhanging, Side::Top),
+        "overhanging bar must remain rejected"
+    );
+    let _ = disjoint_stub;
+
+    // On an abutting room offered ONLY at `Side::Top`, the recovered full-height
+    // backing column allows in-span G13 additions at `Side::Top`, while `Side::Bottom`
+    // remains strictly blocked.
+    let checked = CheckedAbutment {
+        sides: vec![(Side::Top, vec![end])],
+    };
+    assert!(checked.allows_pre_finishing(Side::Top, 10000, "m3", "a", &full_backing));
+    assert!(!checked.allows_pre_finishing(Side::Bottom, 0, "m3", "a", &full_backing));
+    let room = Room {
+        bbox: r(0, 0, 10000, 10000),
+        least: LeastRows::default(),
+        pins: vec![],
+        abutting: vec![Side::Top, Side::Bottom],
+        allowed: vec![],
+        checked_abutment: Some(checked),
+        separations: vec![],
+        keep_off: vec![],
+        capacitor_bases: Bases::default(),
+        least_spaces: vec![],
+        deck_plates: DeckPlates::default(),
+        plate_metal: PlateMetal::default(),
+        wide_metal: WideMetal::default(),
+    };
+    let empty_near = Near::new();
+    let top_pad = Metal {
+        layer: "m3",
+        rect: r(1000, 9700, 1300, 10000),
+        net: "a",
+    };
+    assert_eq!(
+        blocker_with_origin(
+            &gf,
+            &room,
+            full_backing,
+            top_pad,
+            &[top_pad.rect],
+            &empty_near,
+            280,
+            true
+        ),
+        Ok(String::new()),
+        "in-span addition originating on recovered full-height backing column must be allowed at top"
+    );
+    let bot_pad = Metal {
+        layer: "m3",
+        rect: r(1000, 0, 1300, 300),
+        net: "a",
+    };
+    assert!(
+        !blocker_with_origin(
+            &gf,
+            &room,
+            full_backing,
+            bot_pad,
+            &[bot_pad.rect],
+            &empty_near,
+            280,
+            true
+        )
+        .unwrap()
+        .is_empty(),
+        "addition at unoffered bottom edge must stay blocked"
     );
 }

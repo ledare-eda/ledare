@@ -1774,12 +1774,7 @@ fn candidates_found<S: Solver + Clone>(
     Error,
 > {
     let (request, graph, tech) = (given.request, given.graph, given.tech);
-    let mut sources_of: Ordered<String, String> = Ordered::new();
-    for n in &graph.nodes {
-        if let Some(Kind::Pin(pin)) = &n.kind {
-            sources_of.insert(pin.name.clone(), pin.source.clone());
-        }
-    }
+    let sources_of = proofs::pin_sources(graph);
     let held_by = proofs::held(
         request,
         graph,

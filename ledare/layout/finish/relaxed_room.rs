@@ -551,6 +551,12 @@ pub struct EligibleEnd {
     /// Pre-finishing rectangles belonging to this eligible conductor on
     /// `(layer, net)`.
     pub contributors: Vec<Rect>,
+    /// Placed child or private-subcell instance names whose forwarded sites
+    /// contribute to this eligible end. During finishing, pre-finishing shapes
+    /// flattened from these instances that stay within `strip`'s transverse
+    /// span and edge-connect to `contributors` are recovered as backing
+    /// conductor rectangles without enlarging any public access site.
+    pub forwarded_instances: Vec<String>,
 }
 
 /// Returns true iff `a` and `b` overlap in interior or share an edge of
@@ -565,6 +571,52 @@ pub fn rects_edge_connected(a: &Rect, b: &Rect) -> bool {
 }
 
 impl EligibleEnd {
+    /// Expands `self.contributors` with all rectangles from `candidates` that
+    /// fit strictly within `self.strip`'s transverse span on `side` and are
+    /// edge-connected (directly or transitively through other accepted
+    /// candidates) to `self.strip` or existing in-span `self.contributors`.
+    ///
+    /// Shared across unexported local meeting wires (recovering the native tap
+    /// rail behind continuation segments) and forwarded child/subcell sites
+    /// (recovering full backing conductors behind partial exported access sites
+    /// such as `edge_part(...)` without enlarging the public site geometry).
+    pub fn collect_in_span_contributors(
+        &mut self,
+        side: Side,
+        candidates: impl IntoIterator<Item = Rect>,
+    ) {
+        let (span_lo, span_hi) = along(&self.strip, side);
+        let in_span: Vec<Rect> = candidates
+            .into_iter()
+            .filter(|r| {
+                let (lo, hi) = along(r, side);
+                span_lo <= lo && hi <= span_hi
+            })
+            .collect();
+        if in_span.is_empty() {
+            return;
+        }
+        if !self.contributors.contains(&self.strip) {
+            self.contributors.push(self.strip);
+        }
+        let mut queue: VecDeque<Rect> = self
+            .contributors
+            .iter()
+            .copied()
+            .filter(|r| {
+                let (lo, hi) = along(r, side);
+                span_lo <= lo && hi <= span_hi
+            })
+            .collect();
+        while let Some(cur) = queue.pop_front() {
+            for &cand in &in_span {
+                if !self.contributors.contains(&cand) && rects_edge_connected(&cur, &cand) {
+                    self.contributors.push(cand);
+                    queue.push_back(cand);
+                }
+            }
+        }
+    }
     /// Returns true if `rect` fits inside `strip`'s transverse span on `side`
     /// and is completely covered by this eligible conductor's bound
     /// pre-finishing contributors (or `strip`).
