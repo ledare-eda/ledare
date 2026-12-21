@@ -215,8 +215,7 @@ fn transport_both_ends_of_a_coupling_and_keep_unclassified_terminals() {
     );
 }
 
-#[test]
-fn protect_common_matched_wiring_in_a_placed_block() {
+fn matched_pair() -> Package {
     let mut package = schematic(vec![mos("M1", "g1", "tail"), mos("M2", "g2", "tail")]);
     let Some(module::Body::Netlist(netlist)) = &mut package.modules[0].body else {
         panic!()
@@ -229,6 +228,12 @@ fn protect_common_matched_wiring_in_a_placed_block() {
         })),
         ..Default::default()
     });
+    package
+}
+
+#[test]
+fn protect_common_matched_wiring_in_a_placed_block() {
+    let mut package = matched_pair();
     package.modules.push(Module {
         name: "parent".into(),
         body: Some(module::Body::from(Netlist {
@@ -397,4 +402,298 @@ fn protect_common_plate_of_matched_instances_and_keep_local_names() {
         result,
         cards("R1 n a 1\nR2 n b 1\nX1 a XA.bottom cap\nX2 b XB.bottom cap\nC1 XA.shield n 1f")
     );
+}
+
+#[test]
+fn keep_individual_contacts_and_back_substitute_a_bridge() {
+    // All four arms are 2 ohms. The cross link between the two middle
+    // nodes is idle on a through drive. With equal endpoints both middle
+    // nodes follow them exactly, irrespective of elimination order.
+    let edges = [(0, 1, 2.), (1, 3, 2.), (0, 2, 2.), (2, 3, 2.), (1, 2, 1.)];
+    let fixed = [true, false, false, true];
+    let fit = interior::fit(&edges, &fixed, vec![0., 2e-15, 2e-15, 0.]).unwrap();
+    assert!(fit.terminals.is_empty());
+    assert_eq!(fit.resistors.len(), 1);
+    let (a, b, r) = fit.resistors[0];
+    assert_eq!((a, b), (0, 3));
+    close(r, 2.);
+    for row in &fit.weights[1..3] {
+        assert_eq!(row.len(), 2);
+        for (&(i, w), j) in row.iter().zip([0, 3]) {
+            assert_eq!(i, j);
+            close(w, 0.5);
+        }
+    }
+
+    // Fix one middle node. Inject a distinct current at each retained
+    // terminal and compare the old and new Kirchhoff solutions there.
+    let fixed = [true, true, false, true];
+    let fit = interior::fit(&edges, &fixed, vec![0.; 4]).unwrap();
+    assert_eq!(fit.resistors.len(), 3);
+    let reindexed: Vec<_> = fit
+        .resistors
+        .iter()
+        .map(|&(i, j, r)| (i.min(2), j.min(2), r))
+        .collect();
+    for terminal in [1, 3] {
+        let v = solve::Factor::new(4, &edges)
+            .unwrap()
+            .solve(&vec![(terminal, 1)])
+            .unwrap();
+        let u = solve::Factor::new(3, &reindexed)
+            .unwrap()
+            .solve(&vec![(terminal.min(2), 1)])
+            .unwrap();
+        for (i, &old) in v.iter().enumerate() {
+            close(
+                old,
+                fit.weights[i].iter().map(|&(k, w)| w * u[k.min(2)]).sum(),
+            );
+        }
+    }
+}
+
+#[test]
+fn stop_at_slow_nodes_and_excessive_fill() {
+    // Each of the two original pivots is under 0.1 ps. At the second
+    // pivot, the extra charge and resistance give 0.08 ps, and the
+    // first pivot already used 0.04 ps of the path budget.
+    let edges = [(0, 1, 1.), (1, 2, 1.), (2, 3, 1.)];
+    let fixed = [true, false, false, true];
+    let fit = interior::fit(&edges, &fixed, vec![0., 80e-15, 80e-15, 0.]).unwrap();
+    assert_eq!(fit.resistors, [(0, 2, 2.), (2, 3, 1.)]);
+    assert!(interior::fit(&edges, &fixed, vec![1e-12; 4]).is_none());
+    assert!(interior::fit(&edges, &[true; 4], vec![0.; 4]).is_none());
+    // A degree-four pivot would replace four edges with six. The
+    // saving elsewhere in the module cannot pay for that growth.
+    let arms = [(0, 4, 1.), (1, 4, 1.), (2, 4, 1.), (3, 4, 1.)];
+    let fixed = [true, true, true, true, false];
+    assert!(interior::fit(&arms, &fixed, vec![0.; 5]).is_none());
+    // Parallel edges can pay for the same final six resistors.
+    let paid = [arms.as_slice(), &arms[..2]].concat();
+    assert_eq!(
+        interior::fit(&paid, &fixed, vec![0.; 5])
+            .unwrap()
+            .resistors
+            .len(),
+        6
+    );
+
+    // Enough parallel arms for 78 final edges, but too many neighbors.
+    let arms: Vec<_> = (0..78).map(|i| (i % 13, 13, 1.)).collect();
+    let mut fixed = [true; 14];
+    fixed[13] = false;
+    assert!(interior::fit(&arms, &fixed, vec![0.; 14]).is_none());
+    assert!(
+        interior::fit(
+            &[(0, 1, 0.0002), (1, 2, 0.0003)],
+            &[true, false, true],
+            vec![0.; 3]
+        )
+        .is_none()
+    );
+}
+
+#[test]
+fn discard_a_model_that_loses_an_anchor() {
+    let source = Source {
+        schematic: &schematic(vec![]),
+        fingers: &BTreeMap::new(),
+        observed: &BTreeSet::new(),
+    };
+    let module = extraction("R1 n a 1\nR2 a x 1\nR3 m y 1\nX1 x cell");
+    let result = source
+        .model(&module, Method::Interior, Guard::None)
+        .unwrap();
+    assert_eq!(&result, circuit_cards::body(&module).unwrap());
+}
+
+#[test]
+fn refuse_excessive_or_unprintable_capacitor_products() {
+    let unchanged = |text: &str| {
+        let module = extraction(text);
+        let reduced = Source {
+            schematic: &schematic(vec![]),
+            fingers: &BTreeMap::new(),
+            observed: &BTreeSet::new(),
+        }
+        .model(&module, Method::Interior, Guard::None)
+        .unwrap();
+        assert_eq!(&reduced, circuit_cards::body(&module).unwrap());
+    };
+    // Sharing a 1e-99 F capacitor between two nodes would write 5e-100 F.
+    unchanged("R1 n a 1\nR2 a b 1\nR3 b c 1\nR4 c x 1\nC1 b m 1e-99\nX1 x m cell");
+
+    // Two ten-arm stars. Only 100 distinct capacitor pairs, but each of
+    // the 400 parallel capacitors contributes to every one of them.
+    let mut deck = String::from("R0 n a 1\nR1 m b 1\n");
+    for i in 1..10 {
+        deck.push_str(&format!(
+            "Ra{i} a x{i} 1\nRb{i} b y{i} 1\nX{i} x{i} y{i} cell\n"
+        ));
+    }
+    // Enough parallel resistors to keep each 45-edge mesh within
+    // its original resistor count. Only the product limit should fire.
+    for i in 0..35 {
+        deck.push_str(&format!("Rs{i} n a 1\nRt{i} m b 1\n"));
+    }
+    for i in 0..400 {
+        deck.push_str(&format!("C{i} a b 1e-18\n"));
+    }
+    unchanged(&deck);
+}
+
+#[test]
+fn automatic_choice_requires_all_three_savings() {
+    assert!(worth_using(500, 1000, 400, 900));
+    assert!(!worth_using(499, 1000, 400, 900));
+    assert!(!worth_using(501, 1000, 401, 900));
+    assert!(!worth_using(500, 1000, 400, 901));
+
+    let line = |count: usize| {
+        let mut text = String::new();
+        let mut last = String::from("n");
+        for i in 0..=count {
+            let node = format!("p{i}");
+            text.push_str(&format!("R{i} {last} {node} 1\n"));
+            last = node;
+        }
+        extraction(&format!("{text}X1 {last} m cell"))
+    };
+    let source = Source {
+        schematic: &schematic(vec![]),
+        fingers: &BTreeMap::new(),
+        observed: &BTreeSet::new(),
+    };
+    let small = line(99);
+    let kept = source.sizing(&small).unwrap();
+    assert_eq!(kept.selection, Selection::Full);
+    assert_eq!(&kept.cards, circuit_cards::body(&small).unwrap());
+    let large = line(100);
+    let fit = source.sizing(&large).unwrap();
+    assert_eq!(fit.selection, Selection::Matched);
+    assert_eq!(
+        fit.cards,
+        source
+            .model(&large, Method::Ladder, Guard::Matched)
+            .unwrap()
+    );
+    let missing = Source {
+        observed: &BTreeSet::from(["absent".into()]),
+        ..source
+    };
+    assert!(missing.sizing(&small).is_err());
+}
+
+#[test]
+fn automatic_fallback_keeps_the_matched_terminals() {
+    let package = matched_pair();
+    let text: String = (0..110)
+        .map(|i| format!("R{i} a{i} a{} 1\n", i + 1))
+        .collect();
+    let original =
+        format!("Rstart tail a0 2\n{text}X1 n g1 a108 b fet\nX2 n g2 a110 b fet\nC1 a55 g1 0.1f");
+    let source = Source {
+        schematic: &package,
+        fingers: &BTreeMap::from([("X1".into(), "M1".into()), ("X2".into(), "M2".into())]),
+        observed: &BTreeSet::from(["a70".into()]),
+    };
+    let module = extraction(&original);
+    let kept = source
+        .model(&module, Method::Ladder, Guard::Matched)
+        .unwrap();
+    assert_eq!(&kept, circuit_cards::body(&module).unwrap());
+    let chosen = source.sizing(&module).unwrap();
+    assert_eq!(chosen.selection, Selection::Hybrid);
+    assert_eq!(chosen.cards.cards[..2], kept.cards[111..113]);
+    let names = circuit_cards::nodes(&module, &chosen.cards);
+    for name in ["tail", "a70", "a108", "a110"] {
+        assert!(names.contains(name));
+    }
+    assert_eq!(
+        chosen.cards,
+        source
+            .model(&module, Method::Interior, Guard::None)
+            .unwrap()
+    );
+    let observed: BTreeSet<_> = (0..111).map(|i| format!("a{i}")).collect();
+    assert_eq!(
+        Source {
+            observed: &observed,
+            ..source
+        }
+        .sizing(&module)
+        .unwrap()
+        .selection,
+        Selection::Full
+    );
+}
+
+#[test]
+fn transport_a_coupling_across_both_stages() {
+    // M1 has two gate contacts behind a common trunk. Under equal load
+    // they see 3 + (6 || 6) ohms. The tail has matched contacts after
+    // 100 and 101 ohms. A capacitor spans the two electrical midpoints.
+    let package = matched_pair();
+    let text: String = (0..100)
+        .map(|i| format!("R{i} a{i} a{} 1\n", i + 1))
+        .collect();
+    let module = extraction(&format!(
+        "Rstart tail a0 1\n{text}\
+         Rg1 g1 mid 3\nRg2 mid u 2\nRg3 u v 2\nRg4 v gl 2\n\
+         Rg5 mid w 2\nRg6 w y 2\nRg7 y gr 2\n\
+         X1 n gl a99 b fet\nX2 n gr a99 b fet\nX3 n g2 a100 b fet\n\
+         C1 a49 mid 0.1f"
+    ));
+    let source = Source {
+        schematic: &package,
+        fingers: &BTreeMap::from([
+            ("X1".into(), "M1".into()),
+            ("X2".into(), "M1".into()),
+            ("X3".into(), "M2".into()),
+        ]),
+        observed: &BTreeSet::new(),
+    };
+    let interior = source
+        .model(&module, Method::Interior, Guard::Matched)
+        .unwrap();
+    let first = source
+        .model(&module, Method::Ladder, Guard::Matched)
+        .unwrap();
+    for partial in [&interior, &first] {
+        let nodes = circuit_cards::nodes(&module, partial);
+        assert!(nodes.contains("a49") && !nodes.contains("mid"));
+    }
+    assert!(circuit_cards::nodes(&module, &interior).contains("gr"));
+    assert!(!circuit_cards::nodes(&module, &first).contains("gr"));
+
+    let chosen = source.sizing(&module).unwrap();
+    assert_eq!(chosen.selection, Selection::Hybrid);
+    let result = &chosen.cards.cards;
+    assert_eq!(result.len(), 10);
+    assert_eq!(
+        result[..3],
+        cards("X1 n gl a99 b fet\nX2 n gl a99 b fet\nX3 n g2 a100 b fet").cards
+    );
+    let mut resistors = BTreeMap::new();
+    let mut caps = BTreeMap::new();
+    for card in &result[3..] {
+        let (values, element, scale) = match &card.element {
+            Some(Element::Capacitor(c)) => (&mut caps, c, -15),
+            Some(Element::Resistor(r)) => (&mut resistors, r, 0),
+            _ => panic!(),
+        };
+        let a = element.nets[0].as_str();
+        let b = element.nets[1].as_str();
+        values.insert(
+            (a.min(b), a.max(b)),
+            circuit_cards::number(&element.value, scale).unwrap(),
+        );
+    }
+    close(resistors[&("g1", "gl")], 6.);
+    close(resistors[&("a99", "tail")], 100.);
+    close(resistors[&("a100", "a99")], 1.);
+    for pair in [("a99", "g1"), ("a99", "gl"), ("g1", "tail"), ("gl", "tail")] {
+        close(caps[&pair], 0.025);
+    }
 }

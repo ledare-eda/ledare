@@ -19,6 +19,8 @@ const DEFAULTS: &[Method] = &[
     Method::Bands,
     Method::Ladder,
     Method::Matched,
+    Method::Interior,
+    Method::Automatic,
 ];
 
 fn dut(stage: &StageSimulations) -> &Module {
@@ -231,6 +233,23 @@ fn main() {
                 );
             }
             check(&full, &reduced);
+            let cards = circuit_cards::body(module).unwrap();
+            let input = circuit_cards::body(original).unwrap();
+            if method == Method::Interior {
+                let devices = |c: &circuit_rust_proto::ledare::Cards| {
+                    c.cards
+                        .iter()
+                        .filter(|x| matches!(x.element, Some(Element::Device(_))))
+                        .cloned()
+                        .collect::<Vec<_>>()
+                };
+                assert_eq!(devices(cards), devices(input));
+            }
+            if method == Method::Automatic && cards != input {
+                assert!(stats.nodes + 100 <= full.net.len());
+                assert!(5 * stats.nodes <= 4 * full.net.len());
+                assert!(10 * stats.cards <= 9 * input.cards.len());
+            }
             assert_eq!(stats.nodes, reduced.net.len());
             assert_eq!(
                 stats.cards,

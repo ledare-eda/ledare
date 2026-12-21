@@ -14,6 +14,7 @@ use crate::Policy;
 
 mod emit;
 mod fit;
+mod interior;
 mod solve;
 
 #[cfg(test)]
@@ -25,6 +26,8 @@ mod tests;
 pub enum Method {
     /// Short small resistors, keeping all schematic names.
     Contract(Policy),
+    /// Eliminate only fast interior nodes. Keep every terminal.
+    Interior,
     /// Preserve the DC response between all terminal nodes.
     Terminals,
     /// Preserve contact-weighted mean drops at like terminals of fingers.
@@ -43,6 +46,25 @@ pub enum Guard {
     /// Leave the wires of nets shared by members asking for matched
     /// wiring drops intact, including nets on the symmetry axis.
     Matched,
+}
+
+/// Which network survived the automatic size checks?
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Selection {
+    /// Keep the original extraction.
+    Full,
+    /// Use the matched ladder fit.
+    Matched,
+    /// Also eliminate fast interior nodes on otherwise unreduced wires.
+    Hybrid,
+}
+
+/// Simulation candidate and the strategy used to produce it.
+pub struct Sizing {
+    /// A subset of the original nodes with the original device models.
+    pub cards: Cards,
+    /// Full means the cards are exactly those of the input.
+    pub selection: Selection,
 }
 
 /// Facts about a validated, flat extraction, supplied by the caller.
@@ -138,7 +160,7 @@ fn contacts<'a>(
     fingers: &'a BTreeMap<String, String>,
     flat: &[net_names::SchematicDevice<'_>],
     roots: &BTreeMap<&str, &str>,
-) -> Result<BTreeMap<&'a str, (&'a str, Role, usize)>, String> {
+) -> Result<Pins<'a>, String> {
     let devices: BTreeMap<_, _> = flat.iter().map(|d| (&d.path, d)).collect();
     let mut pins = BTreeMap::new();
     let mut seen = 0;
@@ -221,16 +243,78 @@ fn graph<'a>(module: &'a Module, cards: &'a Cards) -> Result<Graph<'a>, String> 
     Ok(graph)
 }
 
+type Pins<'a> = BTreeMap<&'a str, (&'a str, Role, usize)>;
+
+struct Plan<'a> {
+    module: &'a Module,
+    cards: &'a Cards,
+    graph: Graph<'a>,
+    pins: Pins<'a>,
+    nets: BTreeMap<&'a str, Vec<&'a str>>,
+    observed: &'a BTreeSet<String>,
+    protected: BTreeSet<String>,
+}
+
 impl Source<'_> {
     /// Produce simulation cards. A fit which would require nonphysical
-    /// elements, dense fill or an ill-conditioned solve leaves that net
-    /// alone. A reduction that grows the deck is discarded.
+    /// elements, more resistors on that wire or an ill-conditioned solve
+    /// leaves the wire alone. Discard a rewrite that grows the deck.
     ///
     /// # Errors
     ///
     /// Refuses malformed cards, invalid hierarchies, unresolved observations,
     /// ambiguous resistor components and inconsistent finger metadata.
     pub fn model(&self, module: &Module, method: Method, guard: Guard) -> Result<Cards, String> {
+        let plan = self.plan(module, guard)?;
+        match method {
+            Method::Contract(policy) => plan.contract(policy),
+            Method::Interior => plan.interior(plan.cards, guard),
+            _ => plan.fit(method),
+        }
+    }
+
+    /// Choose an experimental sizing model without a per-block setting.
+    /// Always keep every distinct contact of devices on shared matched
+    /// nets. Decline small reductions, which can slow a solve down.
+    /// This screen predicts cost, not electrical accuracy.
+    ///
+    /// # Errors
+    ///
+    /// As for [Self::model]. Unusable numerical fits leave the wire intact.
+    pub fn sizing(&self, module: &Module) -> Result<Sizing, String> {
+        let plan = self.plan(module, Guard::Matched)?;
+        let n = plan.graph.len();
+        let k = plan.cards.cards.len();
+        let enough = |cards: &Cards| {
+            let count = circuit_cards::nodes(module, cards).len();
+            worth_using(n, k, count, cards.cards.len())
+        };
+        // At least the schematic roots and all observed nodes must survive.
+        if n >= 100 + plan.nets.len().max(self.observed.len()) {
+            let matched = plan.fit(Method::Ladder)?;
+            if enough(&matched) {
+                return Ok(Sizing {
+                    cards: matched,
+                    selection: Selection::Matched,
+                });
+            }
+            // On shared matched nets we may still eliminate wire interiors
+            // while preserving DC exactly between all original contacts.
+            let hybrid = plan.interior(&matched, Guard::None)?;
+            if enough(&hybrid) {
+                return Ok(Sizing {
+                    cards: hybrid,
+                    selection: Selection::Hybrid,
+                });
+            }
+        }
+        Ok(Sizing {
+            cards: plan.cards.clone(),
+            selection: Selection::Full,
+        })
+    }
+
+    fn plan<'a>(&'a self, module: &'a Module, guard: Guard) -> Result<Plan<'a>, String> {
         let cards = circuit_cards::body(module).ok_or("expected an extraction")?;
         let graph = graph(module, cards)?;
         let flat = net_names::schematic_devices_with_paths(self.schematic).map_err(|e| e.words)?;
@@ -273,7 +357,6 @@ impl Source<'_> {
         }
         let mut roots = BTreeMap::new();
         let mut nets = BTreeMap::new();
-        let mut fixed = self.observed.clone();
         let protected = match guard {
             Guard::None => BTreeSet::new(),
             Guard::Matched => shared(self.schematic, &flat),
@@ -281,7 +364,6 @@ impl Source<'_> {
         // Require an exact schematic seed, then follow resistors only.
         // Never strip suffixes from names such as M1.d.
         for &root in graph.keys().filter(|&&n| anchors.contains(n)) {
-            fixed.insert(root.to_owned());
             let mut nodes = vec![];
             let mut todo = vec![root];
             while let Some(i) = todo.pop() {
@@ -294,12 +376,8 @@ impl Source<'_> {
                 nodes.push(i);
                 todo.extend(graph[i].iter().map(|&(j, _)| j));
             }
-            if protected.contains(root) {
-                fixed.extend(nodes.into_iter().map(str::to_owned));
-            } else if nodes.len() > 1 {
-                nodes[1..].sort_unstable();
-                nets.insert(root, nodes);
-            }
+            nodes[1..].sort_unstable();
+            nets.insert(root, nodes);
         }
         if let Some(node) = graph.keys().find(|&&n| !roots.contains_key(n)) {
             return Err(format!("no schematic name for {node}"));
@@ -312,53 +390,140 @@ impl Source<'_> {
             return Err(format!("missing observed node {node}"));
         }
         let pins = contacts(cards, self.fingers, &flat, &roots)?;
-        if let Method::Contract(policy) = method {
-            let fixed: Vec<_> = fixed.into_iter().collect();
-            let candidate = crate::reduce(cards, &fixed, policy)?.cards;
-            // A resistor-only stub can lose its last card.
-            let nodes = circuit_cards::nodes(module, &candidate);
-            return Ok(if fixed.iter().all(|n| nodes.contains(n)) {
-                candidate
-            } else {
-                cards.clone()
-            });
+        Ok(Plan {
+            module,
+            cards,
+            graph,
+            pins,
+            nets,
+            observed: self.observed,
+            protected,
+        })
+    }
+}
+
+// Measured cutoffs on the development circuits. Require both the node
+// count and the card count to fall, regardless of which method ran.
+fn worth_using(n: usize, k: usize, nodes: usize, cards: usize) -> bool {
+    nodes + 100 <= n && 5 * nodes <= 4 * n && 10 * cards <= 9 * k
+}
+
+impl Plan<'_> {
+    fn contract(&self, policy: Policy) -> Result<Cards, String> {
+        let mut fixed = self.observed.clone();
+        for (&root, nodes) in &self.nets {
+            fixed.insert(root.to_owned());
+            if self.protected.contains(root) {
+                fixed.extend(nodes.iter().copied().map(str::to_owned));
+            }
         }
-        let mut result = emit::Rewrite::default();
-        for nodes in nets.into_values() {
-            let mut groups = BTreeMap::<_, solve::Group>::new();
-            let ids: BTreeMap<_, _> = nodes.iter().copied().zip(0..).collect();
-            let mut edges = Vec::new();
-            for (i, &name) in nodes.iter().enumerate() {
-                if i != 0 {
-                    let pin = pins.get(name).copied();
-                    if self.observed.contains(name)
-                        || (method == Method::Terminals && pin.is_some())
-                    {
-                        groups
-                            .entry((name, Role::Separate))
-                            .or_default()
-                            .push((i, 1));
-                    } else if let Some((device, role, count)) = pin {
-                        groups.entry((device, role)).or_default().push((i, count));
-                    }
-                }
-                for &(other, r) in &graph[name] {
-                    let j = ids[other];
-                    if i < j {
-                        edges.push((i, j, r));
-                    }
+        let fixed: Vec<_> = fixed.into_iter().collect();
+        let candidate = crate::reduce(self.cards, &fixed, policy)?.cards;
+        // A resistor-only stub can lose its last card.
+        let nodes = circuit_cards::nodes(self.module, &candidate);
+        Ok(if fixed.iter().all(|n| nodes.contains(n)) {
+            candidate
+        } else {
+            self.cards.clone()
+        })
+    }
+
+    fn edges(&self, nodes: &[&str]) -> Vec<solve::Resistor> {
+        let ids: BTreeMap<_, _> = nodes.iter().copied().zip(0..).collect();
+        let mut edges = Vec::new();
+        for (i, &name) in nodes.iter().enumerate() {
+            for &(other, r) in &self.graph[name] {
+                let j = ids[other];
+                if i < j {
+                    edges.push((i, j, r));
                 }
             }
-            edges.sort_unstable_by(|a, b| {
-                (a.0, a.1)
-                    .cmp(&(b.0, b.1))
-                    .then_with(|| a.2.total_cmp(&b.2))
-            });
+        }
+        edges.sort_unstable_by(|a, b| {
+            (a.0, a.1)
+                .cmp(&(b.0, b.1))
+                .then_with(|| a.2.total_cmp(&b.2))
+        });
+        edges
+    }
+
+    fn fit(&self, method: Method) -> Result<Cards, String> {
+        let mut result = emit::Rewrite::default();
+        for (&root, nodes) in &self.nets {
+            if nodes.len() < 3 || self.protected.contains(root) {
+                continue;
+            }
+            let mut groups = BTreeMap::<_, solve::Group>::new();
+            for (i, &name) in nodes.iter().enumerate().skip(1) {
+                let pin = self.pins.get(name).copied();
+                if self.observed.contains(name) || (method == Method::Terminals && pin.is_some()) {
+                    groups
+                        .entry((name, Role::Separate))
+                        .or_default()
+                        .push((i, 1));
+                } else if let Some((device, role, count)) = pin {
+                    groups.entry((device, role)).or_default().push((i, count));
+                }
+            }
+            let edges = self.edges(nodes);
             let groups: Vec<_> = groups.into_values().collect();
             if let Some(fit) = fit::fit(nodes.len(), &edges, &groups, method) {
-                result.insert(&nodes, fit);
+                result.insert(nodes, fit);
             }
         }
-        result.finish(cards)
+        result.finish(self.cards)
+    }
+
+    fn interior(&self, cards: &Cards, guard: Guard) -> Result<Cards, String> {
+        let present = circuit_cards::nodes(self.module, cards);
+        let mut loads = BTreeMap::<_, Vec<_>>::new();
+        for card in &cards.cards {
+            if let Some(Element::Capacitor(c)) = &card.element {
+                let value = circuit_cards::number(&c.value, 0).map_err(|e| e.to_string())?;
+                for node in &c.nets {
+                    loads.entry(node.as_str()).or_default().push(value);
+                }
+            }
+        }
+        let mut result = emit::Rewrite::default();
+        for (&root, nodes) in &self.nets {
+            // A successful fit removes at least one node, and has no
+            // remaining interiors. All other wires retain their original
+            // resistors. Couplings at their far ends may have moved.
+            if nodes.len() < 2
+                || (guard == Guard::Matched && self.protected.contains(root))
+                || !nodes.iter().all(|&n| present.contains(n))
+            {
+                continue;
+            }
+            let fixed: Vec<_> = nodes
+                .iter()
+                .map(|&name| {
+                    name == root || self.pins.contains_key(name) || self.observed.contains(name)
+                })
+                .collect();
+            if fixed.iter().all(|&b| b) {
+                continue;
+            }
+            let load = nodes
+                .iter()
+                .map(|&name| {
+                    let mut terms = loads.remove(name).unwrap_or_default();
+                    terms.sort_unstable_by(f64::total_cmp);
+                    terms.iter().sum()
+                })
+                .collect();
+            if let Some(fit) = interior::fit(&self.edges(nodes), &fixed, load) {
+                result.insert(nodes, fit);
+            }
+        }
+        let candidate = result.finish(cards)?;
+        let after = circuit_cards::nodes(self.module, &candidate);
+        if self.nets.keys().any(|&n| !after.contains(n))
+            || self.observed.iter().any(|n| !after.contains(n))
+        {
+            return Ok(cards.clone());
+        }
+        Ok(candidate)
     }
 }

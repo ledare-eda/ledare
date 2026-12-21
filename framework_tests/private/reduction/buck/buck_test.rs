@@ -295,7 +295,7 @@ fn compare(method: Method, full: &Readings, candidate: &Readings) {
     // Empirical regression checks for these buck measurements. They give no
     // error bound for new inputs. Report sampled undershoot separately since
     // the full model itself moved by about 8 mV under max-step refinement.
-    if matches!(method, Method::Ladder | Method::Matched) {
+    if matches!(method, Method::Ladder | Method::Matched | Method::Automatic) {
         for (name, error) in peaks {
             let limit = match name {
                 "high_mV" | "low_mV" | "energy_pJ" => 1., // percent

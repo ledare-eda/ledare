@@ -298,7 +298,7 @@ impl Reading {
         // Empirical regression limits for these two amplifiers. Check
         // in-band and out-of-band behavior separately. A settling time
         // from saved samples can move by a step on an unchanged edge.
-        if matches!(method, Method::Ladder | Method::Matched) {
+        if matches!(method, Method::Ladder | Method::Matched | Method::Automatic) {
             assert!((self.offset - full.offset).abs() <= 1e-6);
             assert!((self.supply / full.supply - 1.).abs() <= 1e-4);
             assert!((gain - db(full.open[0])).abs() <= 1e-3);

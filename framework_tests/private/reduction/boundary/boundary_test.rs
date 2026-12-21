@@ -313,7 +313,9 @@ fn scan(args: &Args, pdk: &str, base: &StageSimulations, factors: &[f64]) {
                     let shift = mid - baseline[h].midpoint();
                     // Regression budget on these fixtures only. A narrow
                     // midpoint agreement can hide a wider undecided region.
-                    if step == 1 && matches!(name, Method::Ladder | Method::Matched) {
+                    if step == 1
+                        && matches!(name, Method::Ladder | Method::Matched | Method::Automatic)
+                    {
                         assert!(edge.lo.abs_diff(baseline[h].lo) <= 2);
                         assert!(edge.hi.abs_diff(baseline[h].hi) <= 2);
                     }

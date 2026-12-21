@@ -114,7 +114,7 @@ fn check(method: Method, base: &Readings, sample: &Readings) {
     );
     // Empirical regression limits for these two switches. The negative
     // controls must be free to cross the 1% supply-drop budget.
-    if matches!(method, Method::Ladder | Method::Matched) {
+    if matches!(method, Method::Ladder | Method::Matched | Method::Automatic) {
         assert_eq!(flips, 0);
         assert!(drop < 0.1 && energy < 0.1 && delay < 1.);
     }
