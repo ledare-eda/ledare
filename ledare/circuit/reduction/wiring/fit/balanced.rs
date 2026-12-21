@@ -240,4 +240,42 @@ mod tests {
             assert!((row.iter().map(|p| p.1).sum::<f64>() - 1.).abs() < 1e-12);
         }
     }
+
+    #[test]
+    fn retry_after_a_split_hides_the_voltage_spread() {
+        // Two outliers set the range. With eight bands all 238
+        // interior values land in one bin. Seven bands split them.
+        let mut edges = vec![(0, 1, 1.)];
+        let mut group = vec![];
+        for j in 0..240 {
+            let r = match j {
+                0 => 1.,
+                1 => 2.,
+                _ if j % 2 == 0 => 1.39,
+                _ => 1.49,
+            };
+            edges.push((1, j + 2, r));
+            group.push((j + 2, 1));
+        }
+        let drops = vec![Factor::new(242, &edges).unwrap().solve(&group).unwrap()];
+        let split = bands(&group, &drops[0], 8);
+        let groups = [group];
+        let base = impedance(&groups, &drops);
+        assert_eq!(split.len(), 3);
+        assert!(
+            lift(
+                &groups,
+                1,
+                &drops,
+                &base,
+                &inverse(&base).unwrap(),
+                &split,
+                &[0; 3]
+            )
+            .is_none()
+        );
+        let fitted = fit(242, &edges, &groups, 1).unwrap();
+        let taps: BTreeSet<_> = fitted.terminals.into_iter().map(|(_, j)| j).collect();
+        assert_eq!(taps.len(), 4);
+    }
 }

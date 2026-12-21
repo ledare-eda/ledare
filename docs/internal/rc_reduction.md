@@ -1693,6 +1693,16 @@ load. Start a second ladder at that voltage, tapering to fewer body bands if
 needed. This preserves both mean impedances and their cross term. Use the same
 three response coordinates as Spokes for capacitor placement.
 
+A body junction can coincide with a channel tap or sit beyond the **mean**
+channel drop. It must still be reachable on the ladder. Reject a set of body
+bands if any segment is too small, then retry with fewer. This method inherits
+the Spokes requirement for complete and varying diffusion geometry. So far only
+gf180mcuD high-side buck rails have used this fallback on actual layouts. We
+also let the earlier mesh retry a coarser partition if the voltage spread
+correction is too large. A different band boundary can split a cluster that the
+finer partition grouped together. Neither that retry nor the junction and taper
+checks changed a model on the 286 existing inputs.
+
 Compare three alternatives on the 11 earlier layouts that take this fallback.
 All were on gf180mcuD, including five of the 17 above. Here they are development
 data. One alternative retried the mesh with a single body group. Another

@@ -174,7 +174,10 @@ impl Response {
             let body = factor.solve(b)?;
             let body_r = average(b, &body);
             let shared = (average(b, &channel) + average(g, &body)) * 0.5;
-            if shared < MIN || body_r - shared < MIN || channel_r - shared < MIN {
+            // The common stem must precede every channel contact in a
+            // spoke model. A tapped return can join even beyond the
+            // channel mean. Check those limits in the respective fits.
+            if shared < MIN || body_r - shared < MIN {
                 return None;
             }
             (body, body_r, shared)
@@ -420,20 +423,39 @@ impl Response {
         if head < self.shared {
             return None;
         }
-        // Keep all channel taps. The placed body contacts on a long
-        // return may need fewer bands to leave room for the junction.
-        let (body_taps, junction) = (1..=MAX_TAPS).rev().find_map(|size| {
+        let split = head != self.shared;
+        // A body band may fit at the junction but put the next tap
+        // too close. Check every segment before committing to a split.
+        // On this tree both ladders use the same normalized current
+        // arithmetic. Leave the existing Spokes fit bit-for-bit intact.
+        let arm = (1..=MAX_TAPS).rev().find_map(|size| {
             let parts = bands(body, &self.body, size);
-            let kept = taps.len() + parts.len() + 1;
+            let kept = taps.len() + parts.len() + usize::from(split);
             if !smaller(kept, n) || kept > original {
                 return None;
             }
-            if average(&parts[0], &self.body) - prefix < MIN {
-                return None;
+            let mut arm = Vec::new();
+            let mut head = prefix;
+            let mut left = 1.;
+            for g in parts {
+                let y = average(&g, &self.body);
+                let r = (y - head) / left;
+                if !r.is_finite() || r < MIN {
+                    return None;
+                }
+                head = y;
+                left -= count(&g) / count(body);
+                arm.push((g, y, r));
             }
-            let junction = (1..n).find(|j| !taps.iter().chain(&parts).any(|p| p[0].0 == *j))?;
-            Some((parts, junction))
+            Some(arm)
         })?;
+        let junction = if split {
+            Some((1..n).find(|j| {
+                !taps.iter().any(|p| p[0].0 == *j) && !arm.iter().any(|(p, _, _)| p[0].0 == *j)
+            })?)
+        } else {
+            None
+        };
         let mut segments = vec![];
         let mut terminals = vec![];
         let mut resistors = vec![];
@@ -445,7 +467,9 @@ impl Response {
         for g in taps {
             let u = average(&g, &self.channel);
             let name = g[0].0;
-            let split = (v[0] < self.shared && self.shared < u).then_some((junction, self.shared));
+            let split = junction
+                .filter(|_| v[0] < self.shared && self.shared < u)
+                .map(|j| (j, self.shared));
             for (endpoint, y) in split.into_iter().chain([(name, u)]) {
                 let r = (y - v[0]) / left;
                 if !r.is_finite() || r < MIN {
@@ -476,14 +500,8 @@ impl Response {
             }
         }
         let (mut prev, mut v) = join?;
-        let mut left = 1.;
-        for g in body_taps {
-            let y = average(&g, &self.body);
-            let r = (y - v[2]) / left;
+        for (g, y, r) in arm {
             let name = g[0].0;
-            if !r.is_finite() || r < MIN {
-                return None;
-            }
             let new = [v[0], v[1], y];
             segments.push(Segment {
                 ends: (prev, name),
@@ -493,7 +511,6 @@ impl Response {
             resistors.push((prev, name, r));
             prev = name;
             v = new;
-            left -= count(&g) / count(body);
             for (i, _) in g {
                 terminals.push((i, name));
             }
@@ -623,6 +640,8 @@ mod tests {
         let fit = fit(&nodes, &edges, &groups, &geometry, true).unwrap();
         let taps: BTreeMap<_, _> = fit.terminals.iter().copied().collect();
         assert_eq!(taps.len(), 56);
+        assert_eq!(fit.weights.len(), nodes.len());
+        assert!(fit.resistors.len() <= edges.len());
         let mut mapping = BTreeMap::from([(0, 0)]);
         let mut reduced = Vec::new();
         for (i, j, r) in fit.resistors {
@@ -630,6 +649,14 @@ mod tests {
             let k = mapping.len();
             assert!(mapping.insert(j, k).is_none());
             reduced.push((mapping[&i], k, r));
+        }
+        for weights in &fit.weights {
+            assert!(
+                weights
+                    .iter()
+                    .all(|&(i, w)| mapping.contains_key(&i) && w > 0.)
+            );
+            assert!((weights.iter().map(|p| p.1).sum::<f64>() - 1.).abs() < 1e-12);
         }
         // Independently solve the emitted cards. Both driving-point
         // impedances and the cross term must agree with the original.
@@ -651,5 +678,39 @@ mod tests {
                 assert!((average(group, &w) - average(group, &u)).abs() < 1e-10);
             }
         }
+    }
+
+    #[test]
+    fn taper_a_body_beyond_the_mean_at_an_existing_tap() {
+        // Four equal channel loads give voltages 1, 2, 3 and 4.
+        // The body joins at the third tap. Its two clusters have a
+        // valid first segment but the next would be below one milliohm.
+        let mut edges = vec![(0, 1, 1.), (1, 2, 4. / 3.), (2, 3, 2.), (3, 4, 4.)];
+        for i in 5..=12 {
+            edges.push((3, i, if i <= 8 { 1. } else { 1. + 1. / 512. }));
+        }
+        let groups: [Group; 2] = [
+            (1..=4).map(|i| (i, 1)).collect(),
+            (5..=12).map(|i| (i, 1)).collect(),
+        ];
+        let names: Vec<_> = (0..13).map(|i| format!("k{i}")).collect();
+        let nodes: Vec<_> = names.iter().map(String::as_str).collect();
+        let geometry = (1..=4).map(|i| (nodes[i], vec![i as f64])).collect();
+        let response = Response::new(&nodes, &edges, &groups, &geometry).unwrap();
+        assert!(response.shared > response.channel_r);
+        assert_eq!(response.shared, response.channel[3]);
+        assert_eq!(bands(&groups[1], &response.body, MAX_TAPS).len(), 2);
+        let reduced = fit(&nodes, &edges, &groups, &geometry, true).unwrap();
+        // One body tap, eight body contacts and no extra junction.
+        assert_eq!(reduced.resistors.len(), 5);
+        let &(i, j, r) = reduced.resistors.last().unwrap();
+        assert_eq!((i, j), (3, 5));
+        assert!((r - (1. + 1. / 1024.) / 8.).abs() < 1e-12);
+        assert!(
+            reduced
+                .terminals
+                .iter()
+                .all(|&(i, j)| if i < 5 { i == j } else { j == 5 })
+        );
     }
 }
