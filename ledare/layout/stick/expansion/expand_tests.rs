@@ -14640,7 +14640,9 @@ fn continued_vertical_strap_exports_individual_pieces_for_whole_and_between_join
 fn single_join_multi_contact_continued_strap_expands_while_lone_contact_refuses() {
     use buffa::{EnumValue, MessageField};
     use circuit_rust_proto::ledare::port;
-    use physical_interface_rust_proto::ledare::{Axis, MatingEnd};
+    use physical_interface_rust_proto::ledare::{
+        Axis, CanonicalRegion, MatingEnd, RegionSlab, YInterval,
+    };
     use placed_rust_proto::ledare::rows::contact::Kind as ContactKind;
     use std::collections::BTreeSet;
 
@@ -14724,6 +14726,35 @@ fn single_join_multi_contact_continued_strap_expands_while_lone_contact_refuses(
                     c.region = MessageField::some(rect.clone());
                     c.kind = EnumValue::from(ContactKind::TERMINAL);
                     c.checked_site = true;
+                    // Give each site an L-shaped nonrectangular region with the horizontal
+                    // strip as its checked designated strip, verifying `lone_pin` passes
+                    // `continues = true` through `self.take`.
+                    let mid_x = rect.x0 + (rect.x1 - rect.x0) / 2;
+                    c.site_region = MessageField::some(CanonicalRegion {
+                        slabs: vec![
+                            RegionSlab {
+                                x0: rect.x0,
+                                x1: mid_x,
+                                y_intervals: vec![YInterval {
+                                    y0: rect.y0,
+                                    y1: rect.y1 + 200,
+                                    ..Default::default()
+                                }],
+                                ..Default::default()
+                            },
+                            RegionSlab {
+                                x0: mid_x,
+                                x1: rect.x1,
+                                y_intervals: vec![YInterval {
+                                    y0: rect.y0,
+                                    y1: rect.y1,
+                                    ..Default::default()
+                                }],
+                                ..Default::default()
+                            },
+                        ],
+                        ..Default::default()
+                    });
                     c.site_designated_rect = MessageField::some(rect);
                     c.site_designated_orientation = EnumValue::from(Axis::AXIS_HORIZONTAL);
                     c.site_mating_ends = vec![

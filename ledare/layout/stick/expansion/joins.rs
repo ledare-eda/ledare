@@ -808,7 +808,7 @@ impl<'a> Expander<'a> {
             gate,
             &[],
             pins,
-            false,
+            continues,
             range,
             (0, 0),
             "the strap",
