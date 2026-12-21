@@ -478,28 +478,6 @@ impl Finishing<'_, '_> {
             })
     }
 
-    /// The edges that the block's ports declare, by port, as their words:
-    /// none in a subcell's own drawing (`Layout.edges`).
-    pub fn edges(&self) -> Vec<(String, &'static str)> {
-        if self.part().is_some() {
-            return Vec::new();
-        }
-        self.module
-            .ports
-            .iter()
-            .filter_map(|p| {
-                let word = match p.edge.as_known()? {
-                    port::Edge::TOP => "top",
-                    port::Edge::BOTTOM => "bottom",
-                    port::Edge::LEFT => "left",
-                    port::Edge::RIGHT => "right",
-                    _ => return None,
-                };
-                Some((p.name.clone(), word))
-            })
-            .collect()
-    }
-
     /// The ports that the layout pins (`Layout._ports`): the module's, or a
     /// subcell's part's.
     pub fn ports(&self) -> Vec<String> {
@@ -592,7 +570,6 @@ impl Finish for Finishing<'_, '_> {
             Fact::SharedPlate => rules.capacitors.iter().any(|c| c.shared_plate.is_set()),
             Fact::WideStubs => rules.layers.iter().any(|l| l.wide_stubs.to_i32() != 0),
             Fact::MosMarkers => !rules.mos_markers.is_empty(),
-            Fact::Block => self.part().is_none(),
             Fact::Abutting => !self.drawing.own.abutting.is_empty(),
             Fact::NativeRows => self.drawing.rows.native.is_some(),
             Fact::Stated => self.stated().next().is_some(),

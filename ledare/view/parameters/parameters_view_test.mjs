@@ -11,7 +11,6 @@ import test from "node:test";
 import { JSDOM, VirtualConsole } from "jsdom";
 
 import { followed as schematicFollowed } from "../schematic/js/select.mjs";
-import { mountPinRuler } from "./js/component.mjs";
 
 const PAGE_HTML = fs.readFileSync(
   path.join(import.meta.dirname, "fixture_page.html"),
@@ -154,15 +153,11 @@ test("mounts live Alpine view cleanly with zero console errors, zero leaked glob
     "used by the specification",
   ]);
 
-  // MOSFET matrix rows inside scrollable wrapper + EdgePin SVG ruler +
-  // Lifetime voltages + Quantities 2-col grid + 3-level nested child cards +
-  // unset optional disclosure.
+  // MOSFET matrix rows inside scrollable wrapper + Lifetime voltages +
+  // Quantities 2-col grid + 3-level nested child cards + unset optional
+  // disclosure.
   assert.ok(sr.querySelector(".mos-scroll > table.mos"));
   assert.equal(sr.querySelectorAll("table.mos tr.mrow").length, 3);
-  assert.ok(
-    sr.querySelector("svg.pin-svg"),
-    "EdgePin SVG ruler mounted via createElementNS",
-  );
   assert.equal(sr.querySelectorAll(".lifetime-panel .scale-chip").length, 3);
   assert.ok(sr.querySelector(".lifetime-panel").textContent.includes("1.8 V"));
   assert.equal(sr.querySelectorAll(".req-grid > .req-cell").length, 3);
@@ -251,25 +246,7 @@ test("inline fold drawers allow only one open at a time, keep HTML focus on the 
       "child schematic ignores root group event",
     );
 
-    // 2. Open EdgePin row & verify port chip emits kind:"net" selected by schematic
-    const pinsStrip = sr.querySelector('.pin-strip[data-field="param:pins"]');
-    pinsStrip.click();
-    await tick(dom);
-    const pinsWrap = sr.querySelector('.dwrap[data-field="param:pins"]');
-    const inpChip = pinsWrap.querySelector("button.part-chip");
-    assert.equal(inpChip.textContent, "inp");
-    inpChip.click();
-    await tick(dom);
-    assert.equal(probed.length, 2);
-    assert.equal(probed[1].kind, "net");
-    assert.equal(probed[1].name, "inp");
-    assert.deepEqual(
-      schematicFollowed(rootSchemView, probed[1], null),
-      { kind: "net", name: "inp" },
-      "root schematic selects port net inp from EdgePin chip",
-    );
-
-    // 3. Open Waiver card -> closes previously open drawer (single-open)
+    // 2. Open Waiver card -> closes previously open drawer (single-open)
     const scBox = sr.querySelector(
       '.waiver-box[data-field="param:single_cuts"]',
     );
@@ -334,15 +311,15 @@ test("inline fold drawers allow only one open at a time, keep HTML focus on the 
     assert.equal(childChip.textContent, "MN");
     childChip.click();
     await tick(dom);
-    assert.equal(probed.length, 3);
-    assert.equal(probed[2].group, "//fixture:inv_x3@pdkA");
+    assert.equal(probed.length, 2);
+    assert.equal(probed[1].group, "//fixture:inv_x3@pdkA");
     assert.deepEqual(
-      schematicFollowed(childSchemView, probed[2], null),
+      schematicFollowed(childSchemView, probed[1], null),
       { kind: "part", name: "MN" },
       "child module schematic selects MN from child-stage chip",
     );
     assert.equal(
-      schematicFollowed(rootSchemView, probed[2], null),
+      schematicFollowed(rootSchemView, probed[1], null),
       null,
       "root schematic does not hijack child module selection",
     );
@@ -517,243 +494,5 @@ test("composable fragment carries Declarative Shadow DOM live template, Arborium
   assert.ok(jsonEl, "inline JSON payload present");
   const payload = JSON.parse(jsonEl.textContent);
   assert.equal(payload.parameters.short_name, "FixtureParameters");
-  dom.window.close();
-});
-
-test("mountPinRuler renders separate labeled SVG rulers when pins span multiple edges", async () => {
-  const { dom, problems } = await loadHtml(
-    "<!DOCTYPE html><body><div id='slot'></div></body>",
-    {
-      runScripts: "outside-only",
-    },
-  );
-  const slot = dom.window.document.getElementById("slot");
-  mountPinRuler(slot, {
-    is_cleared: false,
-    rulers: [
-      {
-        edge_label: "bottom edge (x)",
-        aria_label: "bottom edge (x): inp \u2212650 nm",
-        zero_x: 160,
-        ticks: [{ port: "inp", label: "inp \u2212650 nm", x: 78 }],
-      },
-      {
-        edge_label: "left edge (y)",
-        aria_label: "left edge (y): inn +650 nm",
-        zero_x: 160,
-        ticks: [{ port: "inn", label: "inn +650 nm", x: 242 }],
-      },
-    ],
-  });
-  const groups = Array.from(slot.querySelectorAll(".pin-ruler-group"));
-  assert.equal(groups.length, 2);
-  assert.deepEqual(
-    groups.map((g) => g.querySelector(".pin-ruler-edge").textContent),
-    ["bottom edge (x)", "left edge (y)"],
-  );
-  const svgs = Array.from(slot.querySelectorAll("svg.pin-svg"));
-  assert.equal(svgs.length, 2);
-  assert.equal(
-    svgs[0].getAttribute("aria-label"),
-    "bottom edge (x): inp \u2212650 nm",
-  );
-  assert.equal(
-    svgs[1].getAttribute("aria-label"),
-    "left edge (y): inn +650 nm",
-  );
-  assertCleanConsole(problems);
-  dom.window.close();
-});
-
-test("mountPinRuler staggers overlapping labels on the same edge onto separate rows", async () => {
-  const { dom, problems } = await loadHtml(
-    "<!DOCTYPE html><body><div id='slot'></div></body>",
-    {
-      runScripts: "outside-only",
-    },
-  );
-  const slot = dom.window.document.getElementById("slot");
-  mountPinRuler(slot, {
-    is_cleared: false,
-    rulers: [
-      {
-        edge_label: "bottom edge (x)",
-        aria_label:
-          "bottom edge (x): a +1 \u00b5m, b +2 \u00b5m, far +100 \u00b5m",
-        zero_x: 160,
-        ticks: [
-          { port: "a", label: "a +1 \u00b5m", x: 160.82 },
-          { port: "b", label: "b +2 \u00b5m", x: 161.64 },
-          { port: "far", label: "far +100 \u00b5m", x: 242.0 },
-        ],
-      },
-    ],
-  });
-  const svg = slot.querySelector("svg.pin-svg");
-  assert.ok(svg, "svg mounted");
-  assert.equal(svg.getAttribute("viewBox"), "0 0 320 45");
-  const texts = Array.from(svg.querySelectorAll("text"));
-  const labelA = texts.find((t) => t.textContent === "a +1 \u00b5m");
-  const labelB = texts.find((t) => t.textContent === "b +2 \u00b5m");
-  const labelFar = texts.find((t) => t.textContent === "far +100 \u00b5m");
-  assert.ok(labelA && labelB && labelFar, "all three labels rendered");
-  assert.notEqual(
-    labelA.getAttribute("y"),
-    labelB.getAttribute("y"),
-    "closely spaced labels must sit on distinct rows",
-  );
-  assert.equal(labelA.getAttribute("y"), "29");
-  assert.equal(labelB.getAttribute("y"), "41");
-  assert.equal(labelFar.getAttribute("y"), "29");
-  assertCleanConsole(problems);
-  dom.window.close();
-});
-
-test("mountPinRuler packs dense clustered ticks without overlap in O(N log N)", async () => {
-  const { dom, problems } = await loadHtml(
-    "<!DOCTYPE html><body><div id='slot'></div></body>",
-    {
-      runScripts: "outside-only",
-    },
-  );
-  const slot = dom.window.document.getElementById("slot");
-  const ticks = [];
-  for (let i = 0; i < 400; i += 1) {
-    ticks.push({
-      port: `p${i}`,
-      label: `p${i} +${i} nm`,
-      x: 160 + (i / 400) * 3,
-    });
-  }
-  ticks.push({ port: "far", label: "far +100 \u00b5m", x: 290 });
-  // Also include a wide label slightly right of a narrow label to confirm
-  // left-edge sorting prevents leftward overlap on row 0.
-  ticks.push({ port: "left_a", label: "a", x: 30 });
-  ticks.push({ port: "left_b", label: "very_wide_pin_name_0", x: 60 });
-
-  mountPinRuler(slot, {
-    is_cleared: false,
-    rulers: [
-      {
-        edge_label: "bottom edge (x)",
-        aria_label: "dense cluster",
-        zero_x: 160,
-        ticks,
-      },
-    ],
-  });
-  const svg = slot.querySelector("svg.pin-svg");
-  assert.ok(svg, "svg mounted");
-  const texts = Array.from(svg.querySelectorAll("text"));
-  assert.equal(texts.length, ticks.length);
-  const byRow = new Map();
-  for (const el of texts) {
-    const y = Number(el.getAttribute("y"));
-    const lx = Number(el.getAttribute("x"));
-    const halfW = Math.max(18, el.textContent.length * 5.5 + 8) / 2;
-    if (!byRow.has(y)) byRow.set(y, []);
-    byRow.get(y).push([lx - halfW, lx + halfW, el.textContent]);
-  }
-  for (const [y, intervals] of byRow.entries()) {
-    intervals.sort((a, b) => a[0] - b[0]);
-    for (let i = 1; i < intervals.length; i += 1) {
-      assert.ok(
-        intervals[i - 1][1] <= intervals[i][0] + 1e-6,
-        `row y=${y} has overlapping labels ${intervals[i - 1][2]} and ${intervals[i][2]}`,
-      );
-    }
-  }
-  assertCleanConsole(problems);
-  dom.window.close();
-});
-
-test("mountPinRuler ellipsizes overlong labels to fit the 320-unit viewBox with full tooltips", async () => {
-  const { dom, problems } = await loadHtml(
-    "<!DOCTYPE html><body><div id='slot'></div></body>",
-    {
-      runScripts: "outside-only",
-    },
-  );
-  const slot = dom.window.document.getElementById("slot");
-  const longPort =
-    "very_long_descriptive_differential_clock_input_port_name_positive_branch";
-  const longWithCoord = `${longPort} +12.5 \u00b5m`;
-  const longBare = "x".repeat(90);
-
-  mountPinRuler(slot, {
-    is_cleared: false,
-    rulers: [
-      {
-        edge_label: "bottom edge (x)",
-        aria_label: "long labels",
-        zero_x: 160,
-        ticks: [
-          {
-            port: longPort,
-            coord_text: "+12.5 \u00b5m",
-            label: longWithCoord,
-            x: 242,
-          },
-          {
-            port: "bare",
-            label: longBare,
-            x: 78,
-          },
-        ],
-      },
-    ],
-  });
-  const svg = slot.querySelector("svg.pin-svg");
-  assert.ok(svg, "svg mounted");
-  const viewBoxHeight = Number(svg.getAttribute("viewBox").split(" ")[3]);
-  const allTexts = Array.from(svg.querySelectorAll("text"));
-  const zeroEl = allTexts.find((el) => el.textContent === "0");
-  assert.ok(zeroEl, "origin 0 tick label present when pins are away from 0");
-  const texts = allTexts.filter((el) => el !== zeroEl);
-  assert.equal(texts.length, 2);
-
-  let maxBaselineY = 0;
-  for (const el of texts) {
-    const rendered = el.textContent;
-    const chars = Array.from(rendered);
-    assert.ok(
-      chars.length <= 50,
-      `rendered label should fit <= 50 chars, got ${chars.length}`,
-    );
-    const lx = Number(el.getAttribute("x"));
-    const halfW = Math.max(18, chars.length * 5.5 + 8) / 2;
-    assert.ok(lx - halfW >= 4 - 1e-6, `label clips left: ${lx - halfW}`);
-    assert.ok(lx + halfW <= 316 + 1e-6, `label clips right: ${lx + halfW}`);
-    assert.notEqual(
-      el.getAttribute("y"),
-      zeroEl.getAttribute("y"),
-      "full-width labels spanning zero must sit below the origin 0 label",
-    );
-    maxBaselineY = Math.max(maxBaselineY, Number(el.getAttribute("y")));
-  }
-  assert.ok(
-    viewBoxHeight - maxBaselineY >= 4,
-    `bottom row needs >= 4 px descender clearance, got ${viewBoxHeight - maxBaselineY}`,
-  );
-  const coordEl = texts.find((el) => el.textContent.endsWith("+12.5 \u00b5m"));
-  assert.ok(coordEl, "coordinate suffix preserved after ellipsizing");
-  assert.ok(coordEl.textContent.includes("\u2026"), "ellipsis present");
-  assert.equal(coordEl.getAttribute("data-tip"), longWithCoord);
-  assert.equal(
-    coordEl.parentElement.querySelector("title").textContent,
-    longWithCoord,
-  );
-  const bareEl = texts.find((el) => el !== coordEl);
-  assert.equal(bareEl.getAttribute("data-tip"), longBare);
-  assert.equal(
-    bareEl.parentElement.querySelector("title").textContent,
-    longBare,
-  );
-  assert.notEqual(
-    coordEl.getAttribute("y"),
-    bareEl.getAttribute("y"),
-    "two full-width labels stack onto distinct rows without overlap",
-  );
-  assertCleanConsole(problems);
   dom.window.close();
 });

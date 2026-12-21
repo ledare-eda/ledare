@@ -294,7 +294,6 @@ fn collects_origins_diffs_maps_oneofs_children_extensions_and_docstrings() {
 input_pair { w { um: 1.5 } l { um: 0.15 } fingers: 4 multiplier: 1 }
 coupling { numerator: 1 denominator: 2 }
 match_level: PRECISE
-pins { port: \"inp\" at { nm: -500 } }
 single_cuts { nets: \"vdd\" why: \"narrow strap\" at: \"m1/m2\" }
 no_matched_enclosures { devices: \"M1\" why: \"asymmetrical guard\" }
 weights { key: \"zeta\" value: 2 }
@@ -362,7 +361,6 @@ input_pair { w { um: 1.5 } l { um: 0.15 } fingers: 4 multiplier: 1 }
 slices: 4
 coupling { numerator: 1 denominator: 2 }
 match_level: PRECISE
-pins { port: \"inp\" at { nm: -500 } }
 single_cuts { nets: \"vdd\" why: \"narrow strap\" at: \"m1/m2\" }
 no_matched_enclosures { devices: \"M1\" why: \"asymmetrical guard\" }
 stage { wn { um: 1.26 } wp { um: 0.84 } }

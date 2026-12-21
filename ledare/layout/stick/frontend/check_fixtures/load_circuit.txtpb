@@ -9,8 +9,8 @@ top: "load"
 modules {
   name: "load"
   kind: MANUFACTURABLE
-  ports { name: "outp" direction: OUTPUT role: SIGNAL edge: TOP }
-  ports { name: "outn" direction: OUTPUT role: SIGNAL edge: TOP }
+  ports { name: "outp" direction: OUTPUT role: SIGNAL }
+  ports { name: "outn" direction: OUTPUT role: SIGNAL }
   ports { name: "vdd" direction: INOUT role: SUPPLY }
   ports { name: "vss" direction: INOUT role: GROUND }
   netlist {

@@ -11,10 +11,10 @@ top: "split"
 modules {
   name: "split"
   kind: MANUFACTURABLE
-  ports { name: "a" direction: OUTPUT role: SIGNAL edge: TOP }
-  ports { name: "b" direction: OUTPUT role: SIGNAL edge: TOP }
-  ports { name: "c" direction: OUTPUT role: SIGNAL edge: TOP }
-  ports { name: "g" direction: INPUT role: BIAS edge: BOTTOM }
+  ports { name: "a" direction: OUTPUT role: SIGNAL }
+  ports { name: "b" direction: OUTPUT role: SIGNAL }
+  ports { name: "c" direction: OUTPUT role: SIGNAL }
+  ports { name: "g" direction: INPUT role: BIAS }
   ports { name: "vss" direction: INOUT role: GROUND }
   netlist {
     nets: [ "a", "b", "c", "g", "vss" ]

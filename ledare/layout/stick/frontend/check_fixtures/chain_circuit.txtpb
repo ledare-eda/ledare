@@ -9,8 +9,8 @@ top: "chain"
 modules {
   name: "chain"
   kind: MANUFACTURABLE
-  ports { name: "a" direction: INPUT role: SIGNAL edge: BOTTOM }
-  ports { name: "y" direction: OUTPUT role: SIGNAL edge: BOTTOM }
+  ports { name: "a" direction: INPUT role: SIGNAL }
+  ports { name: "y" direction: OUTPUT role: SIGNAL }
   ports { name: "vdd" direction: INOUT role: SUPPLY }
   ports { name: "vss" direction: INOUT role: GROUND }
   netlist {

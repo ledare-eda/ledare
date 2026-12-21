@@ -450,9 +450,6 @@ fn rails_and_exports_anchor_their_ends() {
             export("a", "nothing", false),
         ];
         let r = request(&m);
-        let nodes = nodes_of(&r);
-        let alias = ordered(nodes.iter().map(|(n, _)| (n.clone(), n.clone())).collect());
-        let runs = straight_runs(&r.graph.segments, &alias).expect("the runs");
         let continued = ordered(vec![
             ("c".to_string(), "tap.rail".to_string()),
             ("d".to_string(), "tap.rail".to_string()),
@@ -485,68 +482,11 @@ fn rails_and_exports_anchor_their_ends() {
             })
             .collect();
         lines.push("--".to_string());
-        for (node, axis, value, reason) in anchors(&r, &r.graph, &nodes, &runs, &cont_anchors) {
+        for (node, axis, value, reason) in anchors(&cont_anchors) {
             lines.push(format!("{node} {axis} {value} {reason}"));
         }
     }
     check(&lines, ANCHORS);
-}
-
-#[test]
-fn an_exports_parts_anchor_their_boundary_at_the_edge_whatever_its_first_member() {
-    // The rail r continued by d to the cell's left edge, exported as one pin
-    // of a, whose pin the parameters state at y = -0.4 um on the left edge:
-    // d's boundary there is held at it, whether the export names d first
-    // and r among its parts or r, a pin, first and d among them, as d runs
-    // along the rail's middle line, the pin's centre across.
-    for (segment, parts) in [("d", "r"), ("r", "d")] {
-        let mut m = first("sky130A");
-        m.pins.push(request_testing::request_pin(
-            "rail",
-            request_testing::shape("m1", "vss", request_testing::rect(-1001, -571, 1003, -230)),
-        ));
-        let g = cleared(&mut m);
-        g.nodes = vec![pin("r", "rail"), boundary("w", "m1", BoundarySide::LEFT)];
-        g.segments = vec![seg("d", "m1", "r", "w", LEFT, 340)];
-        g.exports = vec![Export {
-            net: "a".into(),
-            segment: segment.into(),
-            parts: vec![parts.into()],
-            ..Default::default()
-        }];
-        let r = request(&m);
-        let nodes = nodes_of(&r);
-        let alias = ordered(nodes.iter().map(|(n, _)| (n.clone(), n.clone())).collect());
-        let runs = straight_runs(&r.graph.segments, &alias).expect("the runs");
-        let terms = terminals_of(&r);
-        let cont_anchors = vec![proofs::ContinuationAnchor {
-            pin: "r".into(),
-            source: "tap.rail".into(),
-            offer_label: "tap.rail".into(),
-            strip: terms.get("r").unwrap().rect,
-            upright: false,
-            layer: "m1".into(),
-            outward: "left",
-            first_segment: "d".into(),
-            width: 340,
-            depth: lowered_rows::across(&terms.get("r").unwrap().rect, true),
-            from_pin: false,
-            path_segments: vec!["d".into()],
-            meets_pin: None,
-        }];
-        let found: Vec<String> = anchors(&r, &r.graph, &nodes, &runs, &cont_anchors)
-            .into_iter()
-            .filter(|(node, ..)| node == "w")
-            .map(|(node, axis, value, reason)| format!("{node} {axis} {value} {reason}"))
-            .collect();
-        assert_eq!(
-            found,
-            [
-                "w y -400 w: a's pin at the cell's left edge, where the parameters state it, y = -0.4 um"
-            ],
-            "{segment} first"
-        );
-    }
 }
 
 #[test]
@@ -589,9 +529,6 @@ fn a_cells_rail_pin_anchors_its_continuation_at_its_own_end_turned_or_not() {
         seg("c5", "m1", "r5", "e2", RIGHT, 1400),
     ];
     let r = request(&m);
-    let nodes = nodes_of(&r);
-    let alias = ordered(nodes.iter().map(|(n, _)| (n.clone(), n.clone())).collect());
-    let runs = straight_runs(&r.graph.segments, &alias).expect("the runs");
     let continued = ordered(vec![
         ("c1".to_string(), "cells.X1.vss".to_string()),
         ("c2".to_string(), "cells.X2.vss".to_string()),
@@ -625,7 +562,7 @@ fn a_cells_rail_pin_anchors_its_continuation_at_its_own_end_turned_or_not() {
             })
         })
         .collect();
-    let lines: Vec<String> = anchors(&r, &r.graph, &nodes, &runs, &cont_anchors)
+    let lines: Vec<String> = anchors(&cont_anchors)
         .into_iter()
         .map(|(node, axis, value, reason)| format!("{node} {axis} {value} {reason}"))
         .collect();
@@ -2516,15 +2453,11 @@ r x 833 r: at the right end of tap.rail, which c continues
 r y -401 r: at the right end of tap.rail, which c continues
 r x -831 r: at the left end of tap.rail, which d continues
 r y -401 r: at the left end of tap.rail, which d continues
-left y -400 left: a's pin at the cell's left edge, where the parameters state it, y = -0.4 um
-right y 400 right: b's pin at the cell's right edge, where the parameters state it, y = 0.4 um
 --
 r x 833 r: at the right end of tap.rail, which c continues
 r y -401 r: at the right end of tap.rail, which c continues
 r x -831 r: at the left end of tap.rail, which d continues
-r y -401 r: at the left end of tap.rail, which d continues
-left y -400 left: a's pin at the cell's left edge, where the parameters state it, y = -0.4 um
-right y 400 right: b's pin at the cell's right edge, where the parameters state it, y = 0.4 um"#;
+r y -401 r: at the left end of tap.rail, which d continues"#;
 
 /// What `unstacked` gives on these cases, recorded.
 const UNSTACKED: &str = r#"--

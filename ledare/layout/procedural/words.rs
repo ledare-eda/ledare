@@ -194,17 +194,6 @@ fn port_role(port: &Port) -> Option<&'static str> {
     }
 }
 
-/// A port's declared edge as a layout script reads it (in declaration coordinates).
-fn port_edge(port: &Port) -> Option<&'static str> {
-    match port.edge.as_known()? {
-        port::Edge::TOP => Some("top"),
-        port::Edge::BOTTOM => Some("bottom"),
-        port::Edge::LEFT => Some("left"),
-        port::Edge::RIGHT => Some("right"),
-        port::Edge::EDGE_UNSPECIFIED => None,
-    }
-}
-
 /// One optional string allocated on `heap` (`str` or `None`).
 fn opt_str<'v>(value: Option<&str>, heap: Heap<'v>) -> Value<'v> {
     match value {
@@ -219,7 +208,6 @@ fn port_record<'v>(port: &Port, heap: Heap<'v>) -> Value<'v> {
         ("name", heap.alloc(port.name.as_str())),
         ("direction", opt_str(port_direction(port), heap)),
         ("role", opt_str(port_role(port), heap)),
-        ("edge", opt_str(port_edge(port), heap)),
         (
             "complement",
             opt_str(
@@ -245,7 +233,6 @@ fn instance_port_record<'v>(
         ("pin", heap.alloc(member.pin.as_str())),
         ("direction", opt_str(port_direction(member.port), heap)),
         ("role", opt_str(port_role(member.port), heap)),
-        ("edge", opt_str(port_edge(member.port), heap)),
         (
             "complement",
             opt_str(

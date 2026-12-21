@@ -298,30 +298,6 @@ pub(super) fn collect_x_constraints(input: &PlaceInput<'_>, eq: &Equivalences) -
         mates_x.retain(|p, (q, _)| about_axis(p) && about_axis(q));
     }
 
-    // `pins_at` anchors exported vertical runs to fixed coordinates.
-    for pin_at in &expanded.pins_at {
-        let nm = match pin_at.at.as_option().and_then(|l| l.value.as_ref()) {
-            Some(units_rust_proto::ledare::length::Value::Nm(v)) => *v as f64,
-            Some(units_rust_proto::ledare::length::Value::Um(v)) => *v * 1000.0,
-            None => continue,
-        };
-        for exp in &graph.exports {
-            if exp.net == pin_at.port
-                && let Some(seg) = seg_by_name.get(exp.segment.as_str())
-            {
-                let p = across.find_ro(&seg.start);
-                fixed_x.entry(p).or_insert_with(|| {
-                    (
-                        nm,
-                        "stated",
-                        format!("Fixed by parameters `pins_at` at {:.3} µm.", nm * 1e-3),
-                        format!("node:{}", seg.start),
-                    )
-                });
-            }
-        }
-    }
-
     if let Some(cx) = centre_nm {
         let snapshot: Vec<(String, String, &'static str)> = mates_x
             .iter()

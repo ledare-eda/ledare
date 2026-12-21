@@ -22,9 +22,7 @@ use buffa::MessageField;
 use cell_rust_proto::ledare::{Rect as RectMessage, Shape};
 use graph_rust_proto::ledare::routing::Graph;
 use lowering_rust_proto::ledare::lowering::request::Completion;
-use lowering_rust_proto::ledare::lowering::{
-    Circuit, Objects, PinPosition, Placed as PlacedMessage, PortEdge, Request,
-};
+use lowering_rust_proto::ledare::lowering::{Circuit, Objects, Placed as PlacedMessage, Request};
 use placed_rust_proto::ledare::rows::{
     Anchor, Contact, Edges, Frame, Object, Owner, Pin, Row, Rows, Space, Viewed, object,
 };
@@ -532,22 +530,20 @@ pub fn known(mut graph: Graph) -> Graph {
 
 /// What a snapshot of the drawing holds that the first request reads
 /// (`Snapshot`): the PDK's descriptor, the schematic's name and module,
-/// the edges that its ports declare, the ports of a subcell's own drawing,
+/// the ports of a subcell's own drawing,
 /// the statements as their messages, every shape drawn so far and their
-/// extent, the edges at which the cell abuts, as numbers, the pins'
-/// places, and the rows' placement with the cells that its rows of cells
+/// extent, the edges at which the cell abuts, as numbers,
+/// and the rows' placement with the cells that its rows of cells
 /// placed, where they stand.
 pub struct Snapshot<'a> {
     pub rules: &'a pdk_rust_proto::ledare::Pdk,
     pub name: &'a str,
     pub module: &'a circuit_rust_proto::ledare::Module,
-    pub edges: Vec<(String, i32)>,
     pub ports: Option<&'a [String]>,
     pub stated: Vec<statements_rust_proto::ledare::Statement>,
     pub shapes: Vec<Shape>,
     pub extent: Option<RectMessage>,
     pub abutting: Vec<i32>,
-    pub positions: Vec<(String, i64)>,
     pub placed: Option<&'a Placed>,
     /// The rows whose pins and objects the caller gives the lowering, as
     /// the Python drawing's `draw` gave those of the rows that the placement
@@ -563,23 +559,18 @@ pub struct Snapshot<'a> {
 /// rule.
 pub fn first(snapshot: &Snapshot<'_>, graph: &graph_rust_proto::ledare::routing::Graph) -> Request {
     let mut module = snapshot.module.clone();
-    let mut edges = snapshot.edges.clone();
     if let Some(ports) = snapshot.ports {
         let given: Vec<_> = std::mem::take(&mut module.ports);
         module.ports = ports
             .iter()
             .map(|name| match given.iter().find(|p| &p.name == name) {
-                Some(port) => circuit_rust_proto::ledare::Port {
-                    edge: Default::default(),
-                    ..port.clone()
-                },
+                Some(port) => port.clone(),
                 None => circuit_rust_proto::ledare::Port {
                     name: name.clone(),
                     ..Default::default()
                 },
             })
             .collect();
-        edges.clear();
     }
     let rows = snapshot
         .placed
@@ -606,14 +597,6 @@ pub fn first(snapshot: &Snapshot<'_>, graph: &graph_rust_proto::ledare::routing:
         circuit: MessageField::some(Circuit {
             name: snapshot.name.to_string(),
             module: MessageField::some(module),
-            edges: edges
-                .into_iter()
-                .map(|(port, edge)| PortEdge {
-                    port,
-                    edge: edge.into(),
-                    ..Default::default()
-                })
-                .collect(),
             cut: snapshot.ports.is_some(),
             ..Default::default()
         }),
@@ -625,15 +608,6 @@ pub fn first(snapshot: &Snapshot<'_>, graph: &graph_rust_proto::ledare::routing:
                 .clone()
                 .map_or_else(MessageField::none, MessageField::some),
             abutting: snapshot.abutting.iter().map(|&e| e.into()).collect(),
-            pin_positions: snapshot
-                .positions
-                .iter()
-                .map(|(port, at)| PinPosition {
-                    port: port.clone(),
-                    at: *at,
-                    ..Default::default()
-                })
-                .collect(),
             frozen: false,
             native_rows: rows.map_or_else(MessageField::none, MessageField::some),
             ..Default::default()

@@ -10,7 +10,7 @@ top: "rc"
 modules {
   name: "rc"
   kind: MANUFACTURABLE
-  ports { name: "outp" direction: OUTPUT role: SIGNAL edge: TOP }
+  ports { name: "outp" direction: OUTPUT role: SIGNAL }
   ports { name: "vss" direction: INOUT role: GROUND }
   netlist {
     nets: [ "mid", "outp", "vss" ]

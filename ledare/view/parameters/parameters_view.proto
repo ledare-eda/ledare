@@ -121,7 +121,7 @@ message FieldView {
   string name = 1;
   uint32 number = 2;
   // Human-readable proto type label, e.g. "ledare.MosfetSize",
-  // "OutputCrossing (enum)", "repeated ledare.EdgePin".
+  // "OutputCrossing (enum)".
   string type_name = 3;
   bool required = 4;
   bool repeated = 5;
@@ -148,6 +148,10 @@ message FieldView {
   // Canonical single-field textproto snippet for the inline detail drawer.
   string raw_text = 16;
 
+  // Formerly `EdgePinsValue edge_pins = 26;`.
+  reserved 26;
+  reserved "edge_pins";
+
   // Typed effective value (unset for empty/unset optional fields).
   oneof value {
     MosfetSizeValue mosfet_size = 20;
@@ -156,7 +160,6 @@ message FieldView {
     RatioValue ratio = 23;
     LifetimeValue lifetime = 24;
     MatchLevelValue match_level = 25;
-    EdgePinsValue edge_pins = 26;
     SingleCutsListValue single_cuts = 27;
     NoMatchedEnclosuresListValue no_matched_enclosures = 28;
     ScalarValue scalar = 29;
@@ -219,22 +222,6 @@ message LifetimeValue {
 // Effective `ledare.MatchGroup.Level`.
 message MatchLevelValue {
   string level = 1;
-}
-
-// One `ledare.EdgePin` entry with optional schematic edge enrichment.
-message EdgePinEntry {
-  string port = 1;
-  int64 at_nm = 2;
-  bool given_in_nm = 3;
-  // Optional port edge from schematic ("bottom", "top", "left", "right").
-  string edge = 4;
-  // Non-empty when `at` failed whole-nm / int64 validation (holds literal + reason).
-  string at_invalid_display = 5;
-}
-
-// Effective `repeated ledare.EdgePin`.
-message EdgePinsValue {
-  repeated EdgePinEntry pins = 1;
 }
 
 // One `ledare.SingleCuts` waiver entry.

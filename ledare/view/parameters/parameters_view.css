@@ -795,68 +795,11 @@ table.mos {
   color: var(--pv-ink2);
 }
 
-/* EdgePin ruler + inline fold */
-.pin-block + .pin-block,
-.pin-block + .waiver-wrap,
+/* Waiver cards (SingleCuts / NoMatchedEnclosures) */
 .waiver-wrap + .waiver-wrap {
   border-top: 1px solid var(--pv-line);
 }
 
-.pin-strip {
-  padding: 6px 10px 7px 7px;
-  cursor: pointer;
-}
-
-.pin-strip:hover {
-  background: color-mix(in srgb, var(--pv-soft) 55%, transparent);
-}
-
-.pin-strip.changed {
-  box-shadow: inset 3px 0 0 var(--pv-warn);
-}
-
-.pin-strip.is-open {
-  background: var(--lv-card);
-  box-shadow: inset 3px 0 0 var(--pv-mark-soft);
-}
-
-.pin-strip:focus-within {
-  background: var(--pv-soft);
-  box-shadow: inset 3px 0 0 var(--pv-mark);
-}
-
-.pin-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 3px;
-}
-
-.pin-svg-slot {
-  width: 100%;
-  min-width: 0;
-}
-
-.pin-ruler-group + .pin-ruler-group {
-  margin-top: 5px;
-  padding-top: 5px;
-  border-top: 1px dashed var(--pv-line);
-}
-
-.pin-ruler-edge {
-  font: 500 9.5px/13px var(--lv-mono);
-  color: var(--pv-ink2);
-  padding-left: 20px;
-  margin-bottom: 1px;
-}
-
-.pin-svg {
-  display: block;
-  width: 100%;
-  min-height: 33px;
-}
-
-/* Waiver cards (SingleCuts / NoMatchedEnclosures) */
 .waiver-box {
   padding: 6px 10px 7px 7px;
   box-shadow: inset 3px 0 0 var(--pv-warn);

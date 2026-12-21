@@ -5,7 +5,7 @@
 //! real blocks and variants on both PDKs (`sky130A` and `gf180mcuD`), with zero
 //! simulation or layout actions:
 //! - `strongarm_four_tracks` (`sky130A`): variant diffs, NMOS/PMOS schematic
-//!   enrichment, `EdgePin` ruler with `bottom` edge, `NoMatchedEnclosures`
+//!   enrichment, `input_offset` length, `NoMatchedEnclosures`
 //!   waiver, `Lifetime` with nominal supply voltages, 11 `Quantity` cells,
 //!   `.proto` docstrings, and Arborium-highlighted canonical `.txtpb`.
 //! - `strongarm` (`gf180mcuD`): base block on the second PDK, no Diff tab.
@@ -132,11 +132,6 @@ fn strongarm_four_tracks_and_gf180_render_all_builtin_sections_and_enrichment() 
         .expect("input_offset");
     assert_eq!(input_offset["kind"].as_str(), Some("length"));
     assert_eq!(input_offset["value_text"].as_str(), Some("650 nm"));
-
-    let pins = sky["parameters"]["edge_pins"]
-        .as_array()
-        .expect("edge_pins");
-    assert!(pins.is_empty());
 
     let waivers = sky["parameters"]["waivers"].as_array().expect("waivers");
     assert_eq!(waivers.len(), 1);

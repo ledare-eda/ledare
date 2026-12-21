@@ -319,8 +319,7 @@ impl<V> FromIterator<(String, V)> for Named<V> {
 
 /// What the layout states of itself and what its routing lowerings
 /// brought, beside its statements: the edges at which it abuts
-/// (`Layout.abut`); where its pins stand along their edges, by port
-/// (`pins_at`); the fingers drawn of each device; how many lowerings drew;
+/// (`Layout.abut`); the fingers drawn of each device; how many lowerings drew;
 /// why they kept vias at one cut, by group; the vias that statements of
 /// single cuts name that they found; the cuts that those vias drew, the
 /// cuts that their vias drew alone on their layers (`single_vias`), which
@@ -331,7 +330,6 @@ impl<V> FromIterator<(String, V)> for Named<V> {
 #[derive(Clone, Debug)]
 pub struct Own<O> {
     pub abutting: BTreeSet<Edge>,
-    pub positions: Named<i64>,
     pub drawn: Named<i64>,
     pub lowerings: u64,
     pub cuts_kept: Named<String>,
@@ -347,7 +345,6 @@ impl<O> Default for Own<O> {
     fn default() -> Self {
         Own {
             abutting: BTreeSet::new(),
-            positions: Named::default(),
             drawn: Named::default(),
             lowerings: 0,
             cuts_kept: Named::default(),

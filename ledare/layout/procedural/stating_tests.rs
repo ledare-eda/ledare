@@ -112,11 +112,6 @@ fn the_statements_words_refuse_their_arguments_in_their_words() {
             "`edge 1` is \"up\": \"top\", \"bottom\", \"left\" or \"right\", an edge of the cell",
         ),
         (
-            "pins_at([1])",
-            "`pins` holds an int: a list of the parameters' pins, as `p()` reads a repeated \
-             `ledare.EdgePin` field",
-        ),
-        (
             "order(\"a\", \"b\", \"left of\")",
             "`first` is a str: a node, a segment or a rows' object, a row's bound, a tap row's \
              rail or a pin's support, of the routing",

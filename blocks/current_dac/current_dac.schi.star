@@ -27,14 +27,14 @@ if value_in(p().reference_current, "A") <= 0:
     fail("reference_current must be positive")
 
 ports([
-    bias("ibias", edge = "bottom"),
-    supply("vdd", edge = "bottom"),
+    bias("ibias"),
+    supply("vdd"),
     ground("vss"),
-    out("outp", edge = "top"),
-    out("outn", edge = "top"),
+    out("outp"),
+    out("outn"),
     port_group(
         "controls",
-        [inp(net, edge = "bottom") for bit in controls for net in (bit, bit + "n")],
+        [inp(net) for bit in controls for net in (bit, bit + "n")],
     ),
 ])
 

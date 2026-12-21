@@ -54,13 +54,7 @@ pub(super) fn collect(ctx: &SceneInput<'_>) -> NetlistData {
                 Some(port::Direction::INOUT) => "IO",
                 _ => "",
             };
-            let edge = match p.edge.as_known() {
-                Some(port::Edge::TOP) => "top",
-                Some(port::Edge::BOTTOM) => "bottom",
-                Some(port::Edge::LEFT) => "left",
-                Some(port::Edge::RIGHT) => "right",
-                _ => "",
-            };
+            let edge = "";
             port_meta.insert(
                 p.name.clone(),
                 (role.to_owned(), dir.to_owned(), edge.to_owned()),
@@ -469,13 +463,7 @@ pub(super) fn collect_ports(
             Some(port::Direction::INOUT) => "IO",
             _ => "",
         };
-        let edge = match p.edge.as_known() {
-            Some(port::Edge::TOP) => "top",
-            Some(port::Edge::BOTTOM) => "bottom",
-            Some(port::Edge::LEFT) => "left",
-            Some(port::Edge::RIGHT) => "right",
-            _ => "",
-        };
+        let edge = "";
         let port_idx = ports.len();
         ports.push(PortItem {
             name: p.name.clone(),
@@ -575,14 +563,12 @@ mod tests {
                 Port {
                     name: "vdd".to_owned(),
                     role: EnumValue::from(port::Role::SUPPLY),
-                    edge: EnumValue::from(port::Edge::TOP),
                     ..Default::default()
                 },
                 Port {
                     name: "b0".to_owned(),
                     direction: EnumValue::from(port::Direction::INPUT),
                     role: EnumValue::from(port::Role::SIGNAL),
-                    edge: EnumValue::from(port::Edge::BOTTOM),
                     group: "bits".to_owned(),
                     ..Default::default()
                 },
@@ -590,7 +576,6 @@ mod tests {
                     name: "b1".to_owned(),
                     direction: EnumValue::from(port::Direction::INPUT),
                     role: EnumValue::from(port::Role::SIGNAL),
-                    edge: EnumValue::from(port::Edge::BOTTOM),
                     group: "bits".to_owned(),
                     ..Default::default()
                 },
@@ -598,7 +583,6 @@ mod tests {
                     name: "out".to_owned(),
                     direction: EnumValue::from(port::Direction::OUTPUT),
                     role: EnumValue::from(port::Role::SIGNAL),
-                    edge: EnumValue::from(port::Edge::RIGHT),
                     ..Default::default()
                 },
             ],

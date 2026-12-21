@@ -14,7 +14,7 @@ use super::*;
 /// `finish`'s checks, in base's order, each with the facts that it runs on,
 /// in the order read; connectivity and the metal's areas run where no
 /// problem was found.
-const EXPECTED_CHECKS: [(&str, &[&str]); 37] = [
+const EXPECTED_CHECKS: [(&str, &[&str]); 35] = [
     ("owned", &[]),
     ("cells", &[]),
     ("excluded_areas", &[]),
@@ -39,9 +39,7 @@ const EXPECTED_CHECKS: [(&str, &[&str]); 37] = [
     ("wide_stubs", &["wide_stubs"]),
     ("mos_markers", &["mos_markers"]),
     ("unfound_names", &[]),
-    ("unreached", &["block"]),
     ("short_of_edges", &[]),
-    ("misplaced", &["block"]),
     ("abutment", &["abutting"]),
     ("rows_techniques", &["native_rows"]),
     ("stated_techniques", &["native_rows", "stated"]),
@@ -78,7 +76,7 @@ const EXPECTED_RECORDS: [&str; 19] = [
 ];
 
 /// Every fact, as the expected checks name them.
-const EVERY_FACT: [Fact; 19] = [
+const EVERY_FACT: [Fact; 18] = [
     Fact::FillExclusionLimit,
     Fact::ForwardBiased,
     Fact::LatchupMark,
@@ -90,7 +88,6 @@ const EVERY_FACT: [Fact; 19] = [
     Fact::SharedPlate,
     Fact::WideStubs,
     Fact::MosMarkers,
-    Fact::Block,
     Fact::Abutting,
     Fact::NativeRows,
     Fact::Stated,
@@ -312,16 +309,16 @@ fn the_metals_areas_refuse_the_layout() {
 /// turn, failing.
 #[test]
 fn a_step_that_fails_stops_the_rest() {
-    let facts = vec![Fact::NativeRows, Fact::Block];
+    let facts = vec![Fact::NativeRows];
     let mut ran = Logged {
         facts: facts.clone(),
         ..Logged::default()
     };
     assert_eq!(finish("cell", &mut ran), Ok(()));
     let order: Vec<String> = steps(&ran.log).into_iter().map(str::to_owned).collect();
-    // The fifteen checks that run on no fact, the two of a block's, the
-    // rows' techniques, connectivity, the metal's areas, and the records.
-    assert_eq!(order.len(), 20 + EXPECTED_RECORDS.len());
+    // The fifteen checks that run on no fact, the rows' techniques,
+    // connectivity, the metal's areas, and the records.
+    assert_eq!(order.len(), 18 + EXPECTED_RECORDS.len());
     for (k, failing) in order.iter().enumerate() {
         let failing: &'static str = EXPECTED_CHECKS
             .iter()

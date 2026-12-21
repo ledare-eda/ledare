@@ -33,7 +33,6 @@ use graph_rust_proto::ledare::routing::{
     native_access, node, pin, same_metal, segment, spatial_order, within,
 };
 use statements_rust_proto::ledare::{Statement, ordered, statement, two_cuts};
-use units_rust_proto::ledare::length;
 
 /// `expanded`, of a diagram or a script of `text` in the file named `file`,
 /// as text: its provenance's ranges and their callers' as `file:line:column`
@@ -226,17 +225,6 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
     }
     if !expanded.abut.is_empty() {
         let _ = writeln!(out, "abut: {}", expanded.abut.join(", "));
-    }
-    if !expanded.pins_at.is_empty() {
-        out.push_str("pins at:\n");
-        for pin in &expanded.pins_at {
-            let at = match pin.at.as_option().and_then(|l| l.value.as_ref()) {
-                Some(length::Value::Nm(nm)) => format!("{nm} nm"),
-                Some(length::Value::Um(um)) => format!("{um} um"),
-                None => "nowhere".to_string(),
-            };
-            let _ = writeln!(out, "  {} at {at}", pin.port);
-        }
     }
     if !expanded.passed.is_empty() {
         out.push_str("passes through:\n");

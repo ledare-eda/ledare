@@ -48,7 +48,7 @@ pub(crate) fn default_bool(keywords: &[Keyword], name: &str) -> bool {
 }
 
 /// Whether the keyword `name` of `keywords` is unset, `None`, where a call
-/// leaves it out, as the format reads it, an edge or a preset's
+/// leaves it out, as the format reads it, a clock's `complement` or a preset's
 /// `electrical`.
 pub(crate) fn default_unset(keywords: &[Keyword], name: &str) -> bool {
     default(keywords, name) == DefaultValue::Unset

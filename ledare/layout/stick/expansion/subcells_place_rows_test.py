@@ -8,9 +8,7 @@
   for the block, and none for the subcell's own rows (`--part`, on the block's
   whole circuit);
 - children's cells given in another order change the request's bytes but place
-  the same rows byte for byte;
-- `place_rows --part` places a subcell's rows without the block's own stated
-  pins, which refuse the block's rows without `--part`.
+  the same rows byte for byte.
 
 The block is the rows' fixture's top (rows/testdata/cells_circuit.txtpb):
 X1, drawn apart in `first`, whose cell is X1's unit at its origin, its pins
@@ -31,12 +29,10 @@ from google.protobuf import text_format
 from python.runfiles import runfiles
 
 from ledare.circuit import circuit_pb2
-from ledare.layout import cell_pb2, layout_test_pb2
+from ledare.layout import cell_pb2
 from ledare.layout.rows import placement_pb2
 
 PARAMETERS = "ledare.stick_expansion_test.ExpansionTestParameters"
-# Parameters that state the block's pins (layout_test.proto).
-PINNED = "ledare.layout_test.Pinned"
 PDK = "sky130A"
 
 # The test's files, by flag: set from the command line in `main`.
@@ -180,44 +176,6 @@ class SubcellsPlaceRowsTest(unittest.TestCase):
                 f"--cells={work / 'unit.binpb'}",
                 f"--part={level / 'part.binpb'}",
             )
-            # The subcell's rows through the binary, of parameters that state
-            # a pin of the block's at 0.0005 um, no whole number of nm.
-            pinned = text_format.Parse(
-                'pins { port: "in" at { um: 0.0005 } }', layout_test_pb2.Pinned()
-            )
-            (work / "pinned.binpb").write_bytes(pinned.SerializeToString())
-            (work / "pinned.txtpb").write_text(
-                "# proto-file: ledare/layout/layout_test.proto\n"
-                f"# proto-message: {PINNED}\n"
-            )
-
-            def pinned_rows(*flags: str) -> subprocess.CompletedProcess[str]:
-                return subprocess.run(
-                    [
-                        _file("--place_rows"),
-                        "--block=top",
-                        f"--pdk={PDK}",
-                        "--diagram=subcells.stk",
-                        f"--descriptors={_file('--stated')}",
-                        f"--parameters-text={work / 'pinned.txtpb'}",
-                        f"--parameters={work / 'pinned.binpb'}",
-                        f"--circuit={circuit}",
-                        f"--pdk-descriptor={_file('--pdk')}",
-                        f"--declarations={level / 'declarations.binpb'}",
-                        f"--statements={level / 'rows_statements.binpb'}",
-                        f"--cells={work / 'unit.binpb'}",
-                        *flags,
-                        f"--output={work / 'pinned_rows.binpb'}",
-                    ],
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                )
-
-            cls.pinned = (
-                pinned_rows(),
-                pinned_rows(f"--part={level / 'part.binpb'}"),
-            )
             cls.request, cls.rows = place_rows(
                 "block",
                 f"--declarations={work / 'declarations.binpb'}",
@@ -264,16 +222,6 @@ class SubcellsPlaceRowsTest(unittest.TestCase):
         self.assertNotEqual(self.reversed_request, self.request)
         self.assertEqual(self.reversed_rows, self.rows)
 
-    def test_place_rows_places_a_subcells_rows_without_the_blocks_pins(self) -> None:
-        # Through the binary: a pin that the block's parameters state at
-        # 0.0005 um, no whole number of nm, refuses the rows placed as the
-        # block's, without `--part`, and not as the subcell's, with it, a
-        # subcell's pins being its part's ports.
-        block, subcell = self.pinned
-        self.assertEqual(block.returncode, 1, block.stderr)
-        self.assertIn("0.0005 um is not a whole number of nanometers", block.stderr)
-        self.assertEqual(subcell.returncode, 0, subcell.stderr)
-
 
 def main() -> None:
     parser = argparse.ArgumentParser()
@@ -286,7 +234,6 @@ def main() -> None:
         "--diagram",
         "--circuit",
         "--cells",
-        "--stated",
     )
     for flag in flags:
         parser.add_argument(flag, required=True)

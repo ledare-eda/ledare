@@ -10,16 +10,15 @@
 # M3 and M4, a symmetric pair; a bias divider of resistors R0 and R1 from
 # vdd to vss, and R2, as R1 but twice as long, beside R1; and a MIM
 # capacitor C0 from bias to vss. A mirror parasitics intent selects outp
-# and outn, the pair that `matched_nets` finds, whose ports declare the
-# cell's top edge, which `pins_at` places their pins along.
+# and outn, the pair that `matched_nets` finds.
 top: "fixture"
 modules {
   name: "fixture"
   kind: MANUFACTURABLE
   ports { name: "inp" direction: INPUT role: SIGNAL }
   ports { name: "inn" direction: INPUT role: SIGNAL }
-  ports { name: "outp" direction: OUTPUT role: SIGNAL edge: TOP }
-  ports { name: "outn" direction: OUTPUT role: SIGNAL edge: TOP }
+  ports { name: "outp" direction: OUTPUT role: SIGNAL }
+  ports { name: "outn" direction: OUTPUT role: SIGNAL }
   ports { name: "bias" direction: INPUT role: BIAS }
   ports { name: "vdd" direction: INOUT role: SUPPLY }
   ports { name: "vss" direction: INOUT role: GROUND }

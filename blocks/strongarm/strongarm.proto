@@ -40,12 +40,9 @@ message StrongArmParameters {
   ledare.Ratio output_dummy_switches = 17 [features.field_presence = LEGACY_REQUIRED];
   ledare.Ratio internal_dummy_switches = 18 [features.field_presence = LEGACY_REQUIRED];
 
-  // Where the inputs' pins stand along the bottom edge, for a parent that
-  // abuts the cell, as a SAR ADC's DAC does below it (see README.md,
-  // "Standing on the DAC"). Unset, the lowering places them, beside the
-  // tail's column. Superseded by `input_offset` below; kept for wire
-  // compatibility until schema retirement.
-  repeated ledare.EdgePin pins = 13;
+  // Formerly `repeated ledare.EdgePin pins = 13;`, superseded by `input_offset`.
+  reserved 13;
+  reserved pins;
 
   // How far from the cell's axis each input's column midline stands at the
   // bottom edge (`inp` at `-input_offset`, `inn` at `+input_offset`), for a

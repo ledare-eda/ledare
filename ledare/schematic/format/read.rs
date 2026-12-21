@@ -12,8 +12,7 @@
 //! call of `schematic`, each word looked up in the vocabulary's tables or
 //! the format's own (words.rs) with its arguments and keywords, each part's
 //! name once. Where it reads against a block's schema, it also types every
-//! formula and path, binds every name, and checks every name's and edge's
-//! form; where it reads a text's shape alone, for the formatter, it does
+//! formula and path, binds every name, and checks every name's form; where it reads a text's shape alone, for the formatter, it does
 //! none of those.
 //!
 //! An entry's `when` narrows what the entry reads: the reader reads each of
@@ -35,8 +34,8 @@ use ruff_python_ast::{Expr as Py, ExprCall, Number, PySourceType, Stmt, StringFl
 use ruff_python_parser::{Mode, parse_unchecked_source};
 use ruff_text_size::{Ranged, TextRange};
 use schematic_words::{
-    COPIES, DEVICE_WORDS, DUMMY_SWITCH_SIZE, DeviceWord, EDGES, GroupWord, Keyword, Name, Net,
-    PORT_WORDS, PortWord, PresetWord, SIZE, SizeDefault, SizeRefused,
+    COPIES, DEVICE_WORDS, DUMMY_SWITCH_SIZE, DeviceWord, GroupWord, Keyword, Name, Net, PORT_WORDS,
+    PortWord, PresetWord, SIZE, SizeDefault, SizeRefused,
 };
 
 use crate::document::*;
@@ -51,9 +50,8 @@ use crate::words::{self, IntentKindWord, Word};
 type ReadPart = (PartKind, Placement, Option<When>, Option<Spanned<String>>);
 
 /// Reads `text`, a `.schi` file, against `schema`: a `Document` whose names
-/// all resolve, whose formulas and paths all type, and whose names and
-/// edges are of their forms; or every diagnostic of reading, in the order of
-/// the text.
+/// all resolve, whose formulas and paths all type, and whose names are of
+/// their forms; or every diagnostic of reading, in the order of the text.
 pub fn read(text: &str, schema: &Schema) -> Result<Document, Vec<Diagnostic>> {
     Reader::new(text, schema, true).read()
 }
@@ -1056,7 +1054,7 @@ impl<'t> Reader<'t> {
         self.port_call(call, port)
     }
 
-    /// A port, `inp("a", edge = ..., at = ...)`.
+    /// A port, `inp("a", at = ...)`.
     fn port_call(&mut self, call: &ExprCall, port: &'static PortWord) -> Option<Port> {
         // A port stated twice is refused whether or not the rest of either
         // call reads.
@@ -1084,11 +1082,6 @@ impl<'t> Reader<'t> {
             }
         }
         let table = port.keywords();
-        let edge = match args.keyword("edge") {
-            _ if Reader::unset_or_default(&args, table, "edge") => Some(None),
-            None => unreachable!("a keyword left out is its default"),
-            Some(expr) => self.edge(expr).map(Some),
-        };
         let complement = match args.keyword("complement") {
             // A word that takes no complement has none: `bind` refuses the
             // keyword.
@@ -1118,7 +1111,6 @@ impl<'t> Reader<'t> {
         Some(Port {
             word: port,
             name: name?,
-            edge: edge?,
             complement: complement?,
             no_connect: no_connect?,
             at: at?,
@@ -1756,26 +1748,6 @@ impl<'t> Reader<'t> {
             value,
             range: span(literal.range),
         })
-    }
-
-    /// A port's edge, `"top"`.
-    fn edge(&mut self, expr: &Py) -> Option<Spanned<String>> {
-        let edges: Vec<String> = EDGES
-            .iter()
-            .map(|(word, _)| format!("\"{word}\""))
-            .collect();
-        let edges = format!("an edge is None, {}", listed(&edges, "or"));
-        if !matches!(expr, Py::StringLiteral(_)) {
-            return self.fail(span(expr.range()), format!("`edge` is no string: {edges}"));
-        }
-        let edge = self.string(expr, "`edge`")?;
-        if self.checking && !EDGES.iter().any(|(word, _)| *word == edge.value) {
-            return self.fail(
-                edge.range,
-                format!("`edge` is {}: {edges}", formulas::print::quote(&edge.value)),
-            );
-        }
-        Some(edge)
     }
 
     /// Refuses a port named `name` stated twice, at the second's call,

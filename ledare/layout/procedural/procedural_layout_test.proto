@@ -36,8 +36,8 @@ message LayoutTestParameters {
   repeated ledare.SingleCuts single_cuts = 9;
   repeated ledare.NoMatchedEnclosures declined = 10;
 
-  // Where the ports' pins stand along their edges, which `pins_at` reads.
-  repeated ledare.EdgePin pins = 11;
+  reserved 11;
+  reserved pins;
 }
 
 message DummySwitches {

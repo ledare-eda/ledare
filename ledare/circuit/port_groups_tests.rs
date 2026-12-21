@@ -80,14 +80,11 @@ fn lookup_error_lists_available_groups() {
 #[test]
 fn instance_port_group_resolves_xp_xn_open_pins_and_ties() {
     use buffa::EnumValue;
-    use circuit_rust_proto::ledare::{Connection, Device, Mosfet, device, port};
+    use circuit_rust_proto::ledare::{Connection, Device, Mosfet, device};
 
-    let mut b0 = port("b0", "bottom_plates");
-    b0.edge = EnumValue::from(port::Edge::LEFT);
-    let mut b1 = port("b1", "bottom_plates");
-    b1.edge = EnumValue::from(port::Edge::LEFT);
-    let mut bd = port("bd", "bottom_plates");
-    bd.edge = EnumValue::from(port::Edge::LEFT);
+    let b0 = port("b0", "bottom_plates");
+    let b1 = port("b1", "bottom_plates");
+    let bd = port("bd", "bottom_plates");
     let child = Module {
         name: "array".to_string(),
         kind: EnumValue::from(module::Kind::MANUFACTURABLE),

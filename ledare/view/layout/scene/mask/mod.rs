@@ -334,13 +334,7 @@ pub fn build_mask_scene(inputs: &MaskInputs<'_>) -> Result<Scene, String> {
                 Some(port::Direction::INOUT) => "IO",
                 _ => "",
             };
-            let edge = match p.edge.as_known() {
-                Some(port::Edge::TOP) => "top",
-                Some(port::Edge::BOTTOM) => "bottom",
-                Some(port::Edge::LEFT) => "left",
-                Some(port::Edge::RIGHT) => "right",
-                _ => "",
-            };
+            let edge = "";
             port_meta.insert(
                 p.name.clone(),
                 (role.to_owned(), dir.to_owned(), edge.to_owned()),

@@ -91,7 +91,10 @@ filegroup(
 proto_library(
     name = "aliased_hierarchy_proto",
     srcs = ["aliased_hierarchy.proto"],
-    deps = ["//ledare:parameters_proto"],
+    deps = [
+        "//ledare:parameters_proto",
+        "//ledare:units_proto",
+    ],
 )
 
 py_proto_library(
@@ -119,12 +122,7 @@ fixture_block(
                 "l": {"nm": 500},
                 "w": {"um": 2},
             },
-            "pins": [
-                {
-                    "at": {"nm": -650},
-                    "port": "vin",
-                },
-            ],
+            "input_offset": {"nm": 650},
         },
     },
     parameters_message = "ledare.tests.parameters_view_test.AliasedLeafParameters",

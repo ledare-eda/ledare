@@ -95,9 +95,6 @@ pub enum Role {
 pub struct Port {
     /// Its role.
     pub role: Role,
-    /// The edge where a parent joins it, `"top"`, `"bottom"`, `"left"` or
-    /// `"right"`, if it declares one.
-    pub edge: Option<&'static str>,
 }
 
 /// One ordered port group of the block's own module, indexed into
@@ -117,7 +114,7 @@ pub struct InstancePortMember {
     /// Index of this port in the child module's flat `ports`.
     pub port_index: usize,
     /// The child module's port declaration (child-local `name`, `direction`,
-    /// `role`, `edge`, `complement`, `group`).
+    /// `role`, `complement`, `group`).
     pub port: circuit_rust_proto::ledare::Port,
     /// The connected parent net, or `None` if deliberately open (`no_connect`).
     pub net: Option<String>,
@@ -660,14 +657,7 @@ impl Facts {
                     Some(port::Role::CLOCK) => Role::Clock,
                     _ => Role::Unspecified,
                 };
-                let edge = match p.edge.as_known() {
-                    Some(port::Edge::TOP) => Some("top"),
-                    Some(port::Edge::BOTTOM) => Some("bottom"),
-                    Some(port::Edge::LEFT) => Some("left"),
-                    Some(port::Edge::RIGHT) => Some("right"),
-                    _ => None,
-                };
-                (p.name.clone(), Port { role, edge })
+                (p.name.clone(), Port { role })
             })
             .collect();
         use circuit_rust_proto::ledare::intent::Kind;
@@ -729,15 +719,13 @@ impl Facts {
     /// The facts that a subcell's layout is checked against: the block's,
     /// but for its ports, which are `ports`, the nets that cross its part's
     /// cut ([`crate::parts`]): each with the role of the block's port of
-    /// that net where it is one, else none, and no edge, as the edge where
-    /// a parent joins a port is the block's, which a subcell's pin needn't
-    /// reach (stick_format.md, "Subcells"); and a cut's (`cut`).
+    /// that net where it is one, else none; and a cut's (`cut`).
     pub fn of_part(&self, ports: &[String]) -> Facts {
         let ports = ports
             .iter()
             .map(|net| {
                 let role = self.ports.get(net).map_or(Role::Unspecified, |p| p.role);
-                (net.clone(), Port { role, edge: None })
+                (net.clone(), Port { role })
             })
             .collect();
         Facts {

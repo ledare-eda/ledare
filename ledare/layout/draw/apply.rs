@@ -19,9 +19,8 @@ use crate::Edge;
 /// caller's object, which `matches` compares by identity; what was drawn,
 /// where it stands (`drawing`: the cell's shapes, pins and instances' names
 /// and transforms, as the caller holds them); the statements stated, each
-/// the caller's object; the edges at which the cell abuts; the pins'
-/// places, by port, sorted; whether the cell is finished; and how many
-/// routing lowerings drew in it.
+/// the caller's object; the edges at which the cell abuts; whether the cell
+/// is finished; and how many routing lowerings drew in it.
 #[derive(Clone, Debug)]
 pub struct Origin<O, D> {
     pub layout: u64,
@@ -29,7 +28,6 @@ pub struct Origin<O, D> {
     pub drawing: D,
     pub stated: Vec<O>,
     pub abutting: BTreeSet<Edge>,
-    pub positions: Vec<(String, i64)>,
     pub frozen: bool,
     pub lowerings: u64,
 }
@@ -47,7 +45,7 @@ pub trait Compare<O, D> {
 impl<O, D> Origin<O, D> {
     /// Whether `now` is the state that this origin read, compared as
     /// `_Origin.matches` compared it: the rows by identity first, then the
-    /// layout, the drawing, the statements, the edges, the pins' places,
+    /// layout, the drawing, the statements, the edges,
     /// whether finished and the lowerings' count, in turn, each compared
     /// only where those before it are the same, as Python compared the
     /// tuple of them; the statements as a tuple's items, those that both
@@ -76,7 +74,6 @@ impl<O, D> Origin<O, D> {
             return Ok(false);
         }
         Ok(self.abutting == now.abutting
-            && self.positions == now.positions
             && self.frozen == now.frozen
             && self.lowerings == now.lowerings)
     }

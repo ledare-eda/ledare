@@ -1551,11 +1551,6 @@ pub enum StatementKind {
         /// The edges.
         edges: Vec<Formula<types::Edge>>,
     },
-    /// `pins_at(p().pins)`.
-    PinsAt {
-        /// The pins' placements.
-        pins: Formula<types::Pins>,
-    },
     /// `require(test, why = ...)`.
     Require {
         /// What the parameters must make true.
@@ -1870,15 +1865,13 @@ pub mod kinds {
 }
 
 /// The types of formula positions, as the signatures write them: those of
-/// every format, `Bool`, `Int`, `Pins` and the compound `List<T>`,
+/// every format, `Bool`, `Int`, and the compound `List<T>`,
 /// `BoolOr<T>` and `T?`, which are the crate `formulas`', and the string
 /// types of Stick's own signatures.
 pub mod types {
     use formulas::{Strings, Value, formula_type};
 
-    pub use formulas::types::{
-        Bool, BoolOr, BoolOrValue, FormulaType, Int, List, Pins, expect, name,
-    };
+    pub use formulas::types::{Bool, BoolOr, BoolOrValue, FormulaType, Int, List, expect, name};
 
     fn string(value: &Value) -> Option<String> {
         match value {

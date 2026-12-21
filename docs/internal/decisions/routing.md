@@ -138,11 +138,11 @@ as equivalent geometry.
 
 **The routing IR states no coordinate; typed objects place what is given.** A
 coordinate that a block's parameters or its native geometry give comes from a
-typed object, not from a number in the graph: a boundary that ends a port's
-exported wire at the edge where the schematic joins the port stands where the
-parameters state its pin (`pins_at`, by port and edge), and a wire that
-continues a terminal starts at the terminal's end (`continues=True`). The
-lowering derives both, in the block's own solve. *Rejected:* a general fixed
+typed object, not from a number in the graph: a `BoundLine` request from
+`line_at(...)` constrains a named conductor, midpoint, mirror axis, or landmark
+in exact quarter-nm (retiring legacy `PinPosition` and `Circuit.edges`), and a
+wire that continues a terminal starts at the terminal's end (`continues=True`).
+The lowering derives both, in the block's own solve. *Rejected:* a general fixed
 coordinate in the IR (`Design.fix`, which this replaced: an escape hatch from
 typed objects to numbers that a picture or an agent could place anything with,
 against "Routing is authored on placed terminals": layout names typed objects,
@@ -7158,21 +7158,17 @@ member's net and draws the box of their shapes, refused where they don't cover
 it on one layer (realization.rs's `one_rectangle`), which the form keeps from
 happening. Every member is the export's: a pin among the parts needs no wire of
 its own, as one that an export names first doesn't ("Export a native terminal as
-a port without a wire"), and where the schematic puts the port at an edge and
-the parameters state its place along it (`pins_at`), each member segment's
-boundary at that edge is held there, whatever the first member, as a continued
-rail's piece stands at the pin's middle across: the rows that `assembled`, the
-one assembly of every pass, states of any export's boundary, no others. A native
-access still lands on a terminal that one shape of its net covers, its bar,
-which its fill between the pad and the bar needs (graph_rows.rs's `access_lane`,
-realization.rs's `native_joins`): a native row draws each terminal on one bar,
-and an access lands on no export's pin. *Rejected:* any members, their union
-held rectangular in the solve (rows of their own for a rectangle that the rail's
-relations already hold, for the one form that uses it); any members checked only
-on the drawn shapes (a lowering would solve before the refusal, and pieces free
-to stand apart could make no rectangle where a common height would have); an
-access on a covered window of several shapes (no access lands on one, and its
-fill would need the bar that holds the pad).
+a port without a wire"). A native access still lands on a terminal that one
+shape of its net covers, its bar, which its fill between the pad and the bar
+needs (graph_rows.rs's `access_lane`, realization.rs's `native_joins`): a native
+row draws each terminal on one bar, and an access lands on no export's pin.
+*Rejected:* any members, their union held rectangular in the solve (rows of
+their own for a rectangle that the rail's relations already hold, for the one
+form that uses it); any members checked only on the drawn shapes (a lowering
+would solve before the refusal, and pieces free to stand apart could make no
+rectangle where a common height would have); an access on a covered window of
+several shapes (no access lands on one, and its fill would need the bar that
+holds the pad).
 
 **A boundary ends a wire at the cell's edge, which the lowering finds.** A graph
 `Boundary` (a script's `boundary(name, layer =, side =)`) ends one segment,
@@ -10392,16 +10388,16 @@ function that a row of cells places, ...", under Procedural layouts).
   or through its callees (while partial-unit pairs require `Part.axis` and
   `Part.pictured`), which `cuts::Tree::rules` checks per pair and the rows'
   placement reads from its part where its placer places it (`check_pairs_for`,
-  `instances::Subcell`, proposals/done/frame_fill.md, step 9); no `pins_at`; in
-  any diagram's row, no quarter turn of a subcell that draws a pair of the
-  schematic's, itself or through its callees, as its part owns what they own,
-  for good, by its own reason, as the turn would lay its vertical axis across
-  the row's or its horizontal axis upright, where the block's pairs and its fill
-  are mirrored about those axes (proposals/done/stick_hierarchy.md, "Symmetry
-  across a cut"; the rows refuse it too, `PAIRED_TURN`), keyed to the pair, not
-  to the axis, which a subcell of `"M0 | M0"` has with no pair; no subcell named
-  after a device or an instance of the block's circuit, as the row that calls it
-  places it as an instance of its name, which the placement, the drawing and the
+  `instances::Subcell`, proposals/done/frame_fill.md, step 9); in any diagram's
+  row, no quarter turn of a subcell that draws a pair of the schematic's, itself
+  or through its callees, as its part owns what they own, for good, by its own
+  reason, as the turn would lay its vertical axis across the row's or its
+  horizontal axis upright, where the block's pairs and its fill are mirrored
+  about those axes (proposals/done/stick_hierarchy.md, "Symmetry across a cut";
+  the rows refuse it too, `PAIRED_TURN`), keyed to the pair, not to the axis,
+  which a subcell of `"M0 | M0"` has with no pair; no subcell named after a
+  device or an instance of the block's circuit, as the row that calls it places
+  it as an instance of its name, which the placement, the drawing and the
   flatten would take for the circuit's; no name of a subcell's own that its
   globals read, which its derived source would bind twice. **A subcell whose
   call a `when` drops is neither evaluated nor checked in that variant**, nor
@@ -10561,56 +10557,55 @@ host fills it from its plan of the script's cuts (procedural/plan.rs), so that
 the two share one implementation (Phase 3 of
 [proposals/done/stick_hierarchy.md](../../proposals/done/stick_hierarchy.md) as
 near-IR, the user's decision of 2026-11-22). The plan runs each cut's function
-only up to its rows, so it knows no cut's exports, `pins_at` or waivers: the
-crate's rules come in two parts, those that the plan holds
-(`Tree::check_planned`), and each cut's exports and statements, which a
-subcell's own run holds once its function has run whole, against the planned
-tree (`Tree::check_ran`); the two are `Tree::check`'s rules, which Stick holds
-at once, in its order. Each speaks the words of the front end that asks
-(`Words`): a diagram's `pass_through` and diagrams, a script's `export` and
-layouts, `layout()` the block's own. There are two summaries: the call tree
-whatever the variant (`Calls`), each call at its place, of which the crate gives
-the levels and the calls beyond the block's depth; and the tree in one variant
-(`Tree`): the circuit's devices, what each is and its pairs, whether the layout
-is cut at all, and each layout's drawing, the devices of its own rows, the
-instances of its rows of cells and its calls, each at its row and a call with
-its turn, and each subcell's cut, its ports, each with what joins it on the
-other side, its pins and pass-throughs, whether it has a real vertical axis
-(`axis`), which owned devices have explicit left-to-right pair credit
-(`left_to_right_devices`) or verified top-to-bottom pair credit
-(`top_to_bottom_devices`), and its `pins_at` and waivers. What a subcell owns
-through its callees the crate derives (`Tree::owns`). Each refusal stands at the
-place of what it is about, which the items carry as the front end's own kind of
-place, so that a diagram's diagnostics keep their spans, and with them the
-goldens and the failure places that read them. The ports stay each front end's
-to find, as each reads a cut by its own rule: Stick from the metal on either
-side of it ("A subcell's part is a cut of its block's circuit, ..."), a script
-from its declarations, as a parent's metal exists only after the subcell's cell
-does. A rule of one front end's alone stays with it, as the names that a
-subcell's derived source would bind twice, Stick's (`bound_twice`). That a
-layout's same metal names its own rows of transistors' devices alone, the
-block's own layout any that its call tree draws, and which group a statement
-means, a subcell's part of one among them (`same_metal_group`, which the
-statements' check and the lowering make too, through statements.rs), is the
-crate's too (`same_metal_refused`), each front end giving its own reading of its
-rows: Stick's of a diagram's variant (frontend/parts.rs, `unrowed_in`), which it
-holds of every diagram, whatever else is refused, and the host of a subcell's
-planned cut, once its function has run, in a script's words. That a statement
-naming a placed block's group by its members' paths names a block that its
-layout places, its own rows of cells or the subcells that they place at any
-level, reads each front end's instances, so each holds it, worded alike: Stick's
-`unplaced_paths`, which it runs on a derived source alone too, and the host's
-`stating::unplaced`, over its rows of cells and its subcells' parts, in each
-run, a subcell's naming the subcell. *Rejected:* a second copy of the rules in
-the host (the user's point against duplicated complex rules: two copies drift);
-the rules over Stick's `Variant` or `Document` (the host may depend on neither
-Stick's front end nor its expansion); the crate finding the ports (each front
-end reads its cut otherwise); a refusal's place looked up in a front end's tree
-(a script's host has no Stick tree, and the summary carries each place); the
-pairs given per cut (a pair split between two cuts is neither's); the plan
-checking the whole tree with each cut's pins empty (each port would be refused
-as unpinned); a cut's exports checked in the host's own code (a second copy of a
-rule, worded apart, which the crate holds); Stick's words in a script's refusals
+only up to its rows, so it knows no cut's exports or waivers: the crate's rules
+come in two parts, those that the plan holds (`Tree::check_planned`), and each
+cut's exports and statements, which a subcell's own run holds once its function
+has run whole, against the planned tree (`Tree::check_ran`); the two are
+`Tree::check`'s rules, which Stick holds at once, in its order. Each speaks the
+words of the front end that asks (`Words`): a diagram's `pass_through` and
+diagrams, a script's `export` and layouts, `layout()` the block's own. There are
+two summaries: the call tree whatever the variant (`Calls`), each call at its
+place, of which the crate gives the levels and the calls beyond the block's
+depth; and the tree in one variant (`Tree`): the circuit's devices, what each is
+and its pairs, whether the layout is cut at all, and each layout's drawing, the
+devices of its own rows, the instances of its rows of cells and its calls, each
+at its row and a call with its turn, and each subcell's cut, its ports, each
+with what joins it on the other side, its pins and pass-throughs, whether it has
+a real vertical axis (`axis`), which owned devices have explicit left-to-right
+pair credit (`left_to_right_devices`) or verified top-to-bottom pair credit
+(`top_to_bottom_devices`), and its waivers. What a subcell owns through its
+callees the crate derives (`Tree::owns`). Each refusal stands at the place of
+what it is about, which the items carry as the front end's own kind of place, so
+that a diagram's diagnostics keep their spans, and with them the goldens and the
+failure places that read them. The ports stay each front end's to find, as each
+reads a cut by its own rule: Stick from the metal on either side of it ("A
+subcell's part is a cut of its block's circuit, ..."), a script from its
+declarations, as a parent's metal exists only after the subcell's cell does. A
+rule of one front end's alone stays with it, as the names that a subcell's
+derived source would bind twice, Stick's (`bound_twice`). That a layout's same
+metal names its own rows of transistors' devices alone, the block's own layout
+any that its call tree draws, and which group a statement means, a subcell's
+part of one among them (`same_metal_group`, which the statements' check and the
+lowering make too, through statements.rs), is the crate's too
+(`same_metal_refused`), each front end giving its own reading of its rows:
+Stick's of a diagram's variant (frontend/parts.rs, `unrowed_in`), which it holds
+of every diagram, whatever else is refused, and the host of a subcell's planned
+cut, once its function has run, in a script's words. That a statement naming a
+placed block's group by its members' paths names a block that its layout places,
+its own rows of cells or the subcells that they place at any level, reads each
+front end's instances, so each holds it, worded alike: Stick's `unplaced_paths`,
+which it runs on a derived source alone too, and the host's `stating::unplaced`,
+over its rows of cells and its subcells' parts, in each run, a subcell's naming
+the subcell. *Rejected:* a second copy of the rules in the host (the user's
+point against duplicated complex rules: two copies drift); the rules over
+Stick's `Variant` or `Document` (the host may depend on neither Stick's front
+end nor its expansion); the crate finding the ports (each front end reads its
+cut otherwise); a refusal's place looked up in a front end's tree (a script's
+host has no Stick tree, and the summary carries each place); the pairs given per
+cut (a pair split between two cuts is neither's); the plan checking the whole
+tree with each cut's pins empty (each port would be refused as unpinned); a
+cut's exports checked in the host's own code (a second copy of a rule, worded
+apart, which the crate holds); Stick's words in a script's refusals
 (`pass_through`, which a script hasn't).
 
 **A diagram's formulas are typed once, from its block's parameters' descriptors
@@ -14912,24 +14907,23 @@ the rows again in the variant's circuit and fails where they differ from the
 host's, a fault of Ledare's, as one Rust places both; states the host's rows'
 statements, the parameters' among them, in one call, where for a diagram it
 refuses the parameters' single cuts and states their least enclosures itself;
-holds the parameters' stated pins to the script's `pins_at`; states the
-`Expanded`'s statements in one call, as for a diagram, so that statements that
-are each other's images, a net's relaxation and its image's stated by two calls
-of the script's, pass together, as the host checked them; lowers the graph once,
-finishes, and writes what a diagram's drawing writes. The host's action reruns
-on every edit of the script, a comment's included, and places the rows again in
-milliseconds; the drawing reads the script too, for the places of its
-diagnostics, a conflict's lines, so it reruns on every edit, through that input,
-even where the host's outputs come out the same bytes; an edit that draws the
-same cells reruns nothing that reads them alone, the checks after it. Neither
-reads the nets' images or pdk.proto's descriptors, which only Stick's front end
-reads. A parent's two are given its children's cells, each child's Library as
-its own layout action drew it, the host's a `--cells` each, as Stick's rows
-step, and the drawing's a `--child-cells` each, as a diagram's drawing, which
-places them among the circuit's blocks and draws what the `Expanded` says of
-rows of cells, the pins passed through, the meets' check and the fill's
-exclusions (draw/applied.rs, `cells`), as for a diagram: the host writes what
-Stick's chain writes, so no step after it is the script's own
+states the `Expanded`'s statements in one call, as for a diagram, so that
+statements that are each other's images, a net's relaxation and its image's
+stated by two calls of the script's, pass together, as the host checked them;
+lowers the graph once, finishes, and writes what a diagram's drawing writes. The
+host's action reruns on every edit of the script, a comment's included, and
+places the rows again in milliseconds; the drawing reads the script too, for the
+places of its diagnostics, a conflict's lines, so it reruns on every edit,
+through that input, even where the host's outputs come out the same bytes; an
+edit that draws the same cells reruns nothing that reads them alone, the checks
+after it. Neither reads the nets' images or pdk.proto's descriptors, which only
+Stick's front end reads. A parent's two are given its children's cells, each
+child's Library as its own layout action drew it, the host's a `--cells` each,
+as Stick's rows step, and the drawing's a `--child-cells` each, as a diagram's
+drawing, which places them among the circuit's blocks and draws what the
+`Expanded` says of rows of cells, the pins passed through, the meets' check and
+the fill's exclusions (draw/applied.rs, `cells`), as for a diagram: the host
+writes what Stick's chain writes, so no step after it is the script's own
 (proposals/done/stick_hierarchy.md, Phase 3). The two are given the subcells of
 a script that places them too, level 1's parts and cells, which the host's plan,
 an action before them, and each level's template draw first, and

@@ -144,19 +144,6 @@ fn port_word<'v>(
     let name = port_name(&call, "name", name)?;
     let keywords = Keywords::new(kwargs);
     known_keywords(&call, word.word, &keywords, &names(word.keywords()))?;
-    let edge = match keywords.given("edge") {
-        None => None,
-        Some(edge) => {
-            const EDGES: &str = "an edge is None, \"top\", \"bottom\", \"left\" or \"right\"";
-            match edge.unpack_str() {
-                Some(named) => match schematic_words::edge_named(named) {
-                    Some(edge) => Some(edge),
-                    None => return Err(call.fail(format!("`edge` is {}: {EDGES}", edge.to_repr()))),
-                },
-                None => return Err(call.fail(format!("`edge` is {}: {EDGES}", described(edge)))),
-            }
-        }
-    };
     let complement = match keywords.given("complement") {
         None => None,
         Some(complement) => {
@@ -173,7 +160,7 @@ fn port_word<'v>(
         None => false,
         Some(value) => bool_of(&call, "no_connect", value)?,
     };
-    let port = word.port(name, edge, complement);
+    let port = word.port(name, complement);
     let given = Schematic::of(call.host)
         .recorder
         .borrow_mut()

@@ -436,7 +436,6 @@ fn expand_pass(
         provenance,
         statements: written.statements,
         abut: written.abut,
-        pins_at: written.pins_at,
         frames,
         top_to_bottom: symmetry::top_to_bottom(variant),
         frame_fills,

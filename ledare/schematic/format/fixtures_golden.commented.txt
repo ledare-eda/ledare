@@ -10,16 +10,16 @@ arguments.schi:6:18: `inp` takes one argument by position
 arguments.schi:7:9: `inp` takes its `name`, which is left out
         inp(),
         ^^^^^
-arguments.schi:8:32: the keyword `edge` is written twice
-        out("o", edge = "top", edge = "bottom"),
-                               ^^^^^^^^^^^^^^^
+arguments.schi:8:37: the keyword `no_connect` is written twice
+        out("o", no_connect = True, no_connect = False),
+                                    ^^^^^^^^^^^^^^^^^^
 arguments.schi:9:9: `inp` takes its `name`, which is left out
         inp(name = "n"),
         ^^^^^^^^^^^^^^^
 arguments.schi:9:13: `inp`'s `name` is positional: write it without `name = `
         inp(name = "n"),
             ^^^^^^^^^^
-arguments.schi:10:23: `supply` takes no `complement`: its keywords are `edge`, `no_connect`, `at` and `doc`
+arguments.schi:10:23: `supply` takes no `complement`: its keywords are `no_connect`, `at` and `doc`
         supply("vdd", complement = "vss"),
                       ^^^^^^^^^^^^^^^^^^
 arguments.schi:11:22: a port takes no `when`: every variant has the block's ports, as no drawn block's ports follow from its parameters, and a block whose ports do is a script
@@ -35,7 +35,7 @@ arguments.schi:13:23: `**` is outside the format: write each keyword
         ground("vss", **edges),
                       ^^^^^^^
 arguments.schi:14:18: `doc` is the last keyword of `inp`: write it after the others
-        inp("i", doc = "First.", edge = "top"),
+        inp("i", doc = "First.", no_connect = True),
                  ^^^^^^^^^^^^^^
 arguments.schi:16:66: `doc` is the last keyword of `nmos`: write it after the others
     parts = {"M1": nmos("core", size = p().input, at = (10, 10), doc = "M1.", doc = "Again.")},
@@ -451,9 +451,9 @@ literals_of_the_wrong_kind.schi:27:25: `common_centroid`'s `members` is a list o
                         ^^^^^^^^^^^^
 
 == named_twice.schi
-named_twice.schi:6:25: `edge` is "middle": an edge is None, "top", "bottom", "left" or "right"
-        inp("a", edge = "middle"),
-                        ^^^^^^^^
+named_twice.schi:6:18: `inp` takes no `edge`: its keywords are `no_connect`, `at` and `doc`
+        inp("a", edge = "top"),
+                 ^^^^^^^^^^^^
 named_twice.schi:7:9: the port `a` is stated twice, first at line 6
         inp("a"),
         ^^^^^^^^
@@ -486,28 +486,25 @@ names_and_edges.schi:6:13: `3a` is no port's name: a letter or `_`, then letters
 names_and_edges.schi:7:13: `a.b` is no port's name: a letter or `_`, then letters, digits and `_`
         inp("a.b"),
             ^^^^^
-names_and_edges.schi:8:25: `edge` is "middle": an edge is None, "top", "bottom", "left" or "right"
-        out("o", edge = "middle"),
-                        ^^^^^^^^
-names_and_edges.schi:9:25: `edge` is no string: an edge is None, "top", "bottom", "left" or "right"
-        out("p", edge = 1),
-                        ^
-names_and_edges.schi:10:35: `clk b` is no port's name: a letter or `_`, then letters, digits and `_`
+names_and_edges.schi:8:18: `out` takes no `edge`: its keywords are `no_connect`, `at` and `doc`
+        out("o", edge = "top"),
+                 ^^^^^^^^^^^^
+names_and_edges.schi:9:35: `clk b` is no port's name: a letter or `_`, then letters, digits and `_`
         clock("clk", complement = "clk b"),
                                   ^^^^^^^
-names_and_edges.schi:11:36: `complement` is None or a port's name, a string literal, `"..."`
+names_and_edges.schi:10:36: `complement` is None or a port's name, a string literal, `"..."`
         clock("clk2", complement = 2),
                                    ^
-names_and_edges.schi:13:9: the port `a1` is stated twice, first at line 12
-        inp("a1", edge = "top"),
-        ^^^^^^^^^^^^^^^^^^^^^^^
-names_and_edges.schi:18:9: `1M` is no part's name: a letter or `_`, then letters, digits and `_`
+names_and_edges.schi:12:9: the port `a1` is stated twice, first at line 11
+        inp("a1"),
+        ^^^^^^^^^
+names_and_edges.schi:17:9: `1M` is no part's name: a letter or `_`, then letters, digits and `_`
         "1M": nmos("core", size = p().input, at = (10, 10)),
         ^^^^
-names_and_edges.schi:19:9: `M 2` is no part's name: a letter or `_`, then letters, digits and `_`
+names_and_edges.schi:18:9: `M 2` is no part's name: a letter or `_`, then letters, digits and `_`
         "M 2": nmos("core", size = p().input, at = (10, 10)),
         ^^^^^
-names_and_edges.schi:20:9: the part `M1` is stated twice, first at line 17
+names_and_edges.schi:19:9: the part `M1` is stated twice, first at line 16
         "M1": pmos("core", size = p().load, at = (10, 10)),
         ^^^^
 
@@ -762,7 +759,7 @@ reads, and prints:
 
 schematic(
     ports = [
-        inp("a", edge = "top"),
+        inp("a"),
         ground("vss"),
     ],
     symbol = drawn(

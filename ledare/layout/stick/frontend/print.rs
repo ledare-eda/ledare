@@ -1175,7 +1175,6 @@ fn statement(statement: &Statement) -> P {
             ("allow_unrelated_conductors", vec![f(devices)], k)
         }
         StatementKind::Abut { edges } => ("abut", edges.iter().map(f).collect(), k),
-        StatementKind::PinsAt { pins } => ("pins_at", vec![f(pins)], k),
         StatementKind::Require { test } => ("require", vec![f(test)], k),
         StatementKind::SingleCuts { nets } => ("single_cuts", vec![f(nets)], k),
         StatementKind::LeftOf { a, b, layers } => (

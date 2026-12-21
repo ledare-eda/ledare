@@ -3,7 +3,7 @@
 
 schematic(
     ports = [
-        inp("a", edge = "middle"),
+        inp("a", edge = "top"),
         inp("a"),
         ground("vss", no_connect = 1),
         ground("vss"),

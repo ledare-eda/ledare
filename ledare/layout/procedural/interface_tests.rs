@@ -3272,6 +3272,39 @@ def layout():
         &make_grouped_inputs(priv_sub).of_subcell(sub_part.clone()),
     );
     assert!(err.contains("private subcell"), "{err}");
+
+    // Private subcell allows both `statement(line_at(...))` and
+    // `guarantees = [line_at(landmark(...), ...)]`.
+    for (label, sub_src) in [
+        (
+            "local statement(line_at(...))",
+            priv_sub.replace(
+                "    return interface(\n        ports = [port(\"vdd\", xc.port(\"vdd\").site(\"left\")), port(\"vss\", rvss)],\n        guarantees = [reaches_group(\"supplies\", to = \"left\")],\n    )",
+                "    statement(line_at(midline(rvss), y = 0))\n    return interface(\n        ports = [\n            port(\"vdd\", xc.port(\"vdd\").site(\"left\")),\n            port(\"vss\", rvss),\n            port(\"topp\", xc.port(\"inp\").site()),\n            port(\"topn\", xc.port(\"inn\").site()),\n        ],\n    )",
+            ),
+        ),
+        (
+            "guaranteed line_at(landmark(...))",
+            priv_sub.replace(
+                "    return interface(\n        ports = [port(\"vdd\", xc.port(\"vdd\").site(\"left\")), port(\"vss\", rvss)],\n        guarantees = [reaches_group(\"supplies\", to = \"left\")],\n    )",
+                "    return interface(\n        ports = [\n            port(\"vdd\", xc.port(\"vdd\").site(\"left\")),\n            port(\"vss\", rvss),\n            port(\"topp\", xc.port(\"inp\").site()),\n            port(\"topn\", xc.port(\"inn\").site()),\n        ],\n        landmarks = {\"vss_y\": midline(rvss)},\n        guarantees = [line_at(landmark(\"vss_y\"), y = 0)],\n    )",
+            ),
+        ),
+    ] {
+        let p = crate::plan(&make_grouped_inputs(&sub_src)).expect(label);
+        let (_, part) = p
+            .subcells
+            .iter()
+            .find(|(_, pt)| pt.name == "sub")
+            .expect("planned subcell part");
+        let run = crate::run(&make_grouped_inputs(&sub_src).of_subcell(part.clone()))
+            .unwrap_or_else(|e| panic!("{label} must pass in private subcell: {e:?}"));
+        assert_eq!(
+            run.expanded.bound_lines.len(),
+            1,
+            "{label}: expected 1 BoundLine in private subcell"
+        );
+    }
 }
 
 #[test]

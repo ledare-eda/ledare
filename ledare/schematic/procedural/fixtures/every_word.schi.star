@@ -10,17 +10,17 @@ if current <= 0:
 right = child("right")
 
 ports([
-    inp("inp", edge = "bottom"),
-    out("out", edge = "top"),
-    inout("io", edge = "left"),
+    inp("inp"),
+    out("out"),
+    inout("io"),
     port_group(
         "clocks",
         [
-            clock("clk", edge = "top", complement = "clkb"),
-            clock("clkb", edge = "top", complement = "clk"),
+            clock("clk", complement = "clkb"),
+            clock("clkb", complement = "clk"),
         ],
     ),
-    bias("nbias", edge = "right"),
+    bias("nbias"),
     supply("vdd"),
     ground("vss"),
     ground("sub", no_connect = True),

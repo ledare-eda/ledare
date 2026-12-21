@@ -11,23 +11,17 @@
 //!   `"core"` device class (`SUPPLY_CLASS = "core"`), matching sign-off's
 //!   resolution of `ledare.Lifetime` supply scales.
 //! - From elaborated `ledare.Package` circuits (`--circuit` and
-//!   `--module-circuit`): supplies authoritative port `edge` declarations
-//!   (including unset edges) on `ledare.EdgePin` for every block kind (`.schi`,
-//!   `.schi.star`, or Python) across root and children, and validates `.schi`
-//!   part links against the actual devices and MOSFET polarities in each module.
+//!   `--module-circuit`): validates `.schi` part links against the actual
+//!   devices and MOSFET polarities in each module across root and children.
 //! - From drawn `.schi` files (`schematic_format::read_shape`): extracts MOSFET
 //!   polarity (`NMOS`/`PMOS`) and part names (`M1, M2`) for `ledare.MosfetSize`
-//!   (and `w = p().wn` `ledare.Length` fields), dummy-switch part names for
-//!   `ledare.Ratio` fields, and fallback port `edge` names when no elaborated
-//!   circuit is supplied. Procedural `.schi.star` scripts are not statically
-//!   analyzed; their authoritative port edges come from their elaborated
-//!   `ledare.Package`.
+//!   (and `w = p().wn` `ledare.Length` fields) and dummy-switch part names for
+//!   `ledare.Ratio` fields. Procedural `.schi.star` scripts are not statically
+//!   analyzed.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use circuit_rust_proto::ledare::{
-    Package, Polarity as CircuitPolarity, device, module, port as circuit_port,
-};
+use circuit_rust_proto::ledare::{Package, Polarity as CircuitPolarity, device, module};
 use parameters_view_rust_proto::ledare::view::parameters::{
     FieldView, MessageView, ParametersViewData, Polarity, field_view,
 };
@@ -90,30 +84,11 @@ impl PartClaim {
     }
 }
 
-/// Unambiguous or conflicting port edge hint gathered from a drawn `.schi` file.
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum PortEdgeHint {
-    Fixed(String),
-    Ambiguous,
-}
-
-impl PortEdgeHint {
-    fn resolved(&self) -> Option<&str> {
-        match self {
-            Self::Fixed(edge) => Some(edge.as_str()),
-            Self::Ambiguous => None,
-        }
-    }
-}
-
-/// Authoritative device and port-edge inventory from an elaborated `ledare.Package`.
+/// Authoritative device inventory from an elaborated `ledare.Package`.
 #[derive(Clone, Debug, Default)]
 struct CircuitFacts {
     /// Device name -> `Some(Polarity)` for MOSFETs, `None` for other devices.
     devices: BTreeMap<String, Option<Polarity>>,
-    /// Declared port name -> `Some(edge)` (`"top"`, `"bottom"`, `"left"`,
-    /// `"right"`) or `None` when the elaborated port explicitly has no edge.
-    port_edges: BTreeMap<String, Option<String>>,
 }
 
 /// Hints extracted from one block's drawn `.schi` file.
@@ -126,24 +101,9 @@ struct SchematicHints {
     /// Parameter field path (e.g. `"output_dummy_switches"`,
     /// `"dummy_switches.precharge"`) -> dummy switch part names.
     ratio_fields: BTreeMap<String, Vec<String>>,
-    /// Port name -> cell edge (`"bottom"`, `"top"`, `"left"`, `"right"`), or
-    /// `Ambiguous` when conflicting.
-    port_edges: BTreeMap<String, PortEdgeHint>,
 }
 
 impl SchematicHints {
-    fn record_port_edge(&mut self, port: String, edge: String) {
-        match self.port_edges.get(&port) {
-            None => {
-                self.port_edges.insert(port, PortEdgeHint::Fixed(edge));
-            }
-            Some(PortEdgeHint::Fixed(existing)) if existing == &edge => {}
-            Some(_) => {
-                self.port_edges.insert(port, PortEdgeHint::Ambiguous);
-            }
-        }
-    }
-
     fn record_part_claim(&mut self, part: &str, field: Option<&str>) {
         self.part_claims
             .entry(part.to_owned())
@@ -316,16 +276,6 @@ fn decode_circuit_facts(bytes: &[u8], source: &str) -> Result<Option<CircuitFact
         return Ok(None);
     };
     let mut facts = CircuitFacts::default();
-    for port in &top.ports {
-        let edge = match port.edge.as_known() {
-            Some(circuit_port::Edge::TOP) => Some("top".to_owned()),
-            Some(circuit_port::Edge::BOTTOM) => Some("bottom".to_owned()),
-            Some(circuit_port::Edge::LEFT) => Some("left".to_owned()),
-            Some(circuit_port::Edge::RIGHT) => Some("right".to_owned()),
-            _ => None,
-        };
-        facts.port_edges.insert(port.name.clone(), edge);
-    }
     if let Some(module::Body::Netlist(nl)) = &top.body {
         for dev in &nl.devices {
             let pol = match &dev.kind {
@@ -453,25 +403,6 @@ fn apply_field_hints(
                 }
             }
         }
-        Some(field_view::Value::EdgePins(eps)) => {
-            for pin in &mut eps.pins {
-                if !pin.edge.is_empty() {
-                    continue;
-                }
-                if let Some(c) = circuit {
-                    // When the elaborated circuit protobuf is present, its port
-                    // edge declaration (including an unset edge) is authoritative.
-                    if let Some(Some(edge)) = c.port_edges.get(&pin.port) {
-                        pin.edge = edge.clone();
-                    }
-                } else if let Some(edge) = hints
-                    .and_then(|s| s.port_edges.get(&pin.port))
-                    .and_then(PortEdgeHint::resolved)
-                {
-                    pin.edge = edge.to_owned();
-                }
-            }
-        }
         Some(field_view::Value::NestedMessage(nested)) => {
             if let Some(sub) = nested.message.as_option_mut() {
                 apply_message_hints(sub, module, &local_path, enrichment);
@@ -512,12 +443,6 @@ fn extract_schi_hints(text: &str) -> SchematicHints {
     let Ok(doc) = schematic_format::read_shape(text) else {
         return hints;
     };
-
-    for port in doc.schematic.flat_ports() {
-        if let Some(edge) = &port.edge {
-            hints.record_port_edge(port.name.value.clone(), edge.value.clone());
-        }
-    }
 
     for part in &doc.schematic.parts {
         let PartKind::Device(dev) = &part.kind else {
@@ -590,7 +515,7 @@ mod tests {
     use buffa::Message;
     use circuit_rust_proto::ledare::{Device, Module, Mosfet, Netlist, Port as CircuitPort};
     use parameters_view_rust_proto::ledare::view::parameters::{
-        ChildBlockValue, EdgePinEntry, EdgePinsValue, LengthValue, MosfetSizeValue, RatioValue,
+        ChildBlockValue, LengthValue, MosfetSizeValue, RatioValue,
     };
 
     fn mosfet_device(name: &str, polarity: CircuitPolarity) -> Device {
@@ -621,12 +546,12 @@ mod tests {
     }
 
     #[test]
-    fn extracts_schi_polarity_parts_ratios_and_edges() {
+    fn extracts_schi_polarity_parts_and_ratios() {
         let schi = r#"
 schematic(
     ports = [
-        inp("inp", edge = "bottom", at = (10, 20)),
-        out("outp", edge = "top", at = (30, 10)),
+        inp("inp", at = (10, 20)),
+        out("outp", at = (30, 10)),
     ],
     parts = {
         "M0": nmos("core", size = p().tail, at = (20, 20)),
@@ -679,18 +604,6 @@ schematic(
             }))),
             ..Default::default()
         });
-        msg.fields.push(FieldView {
-            name: "pins".into(),
-            value: Some(field_view::Value::EdgePins(Box::new(EdgePinsValue {
-                pins: vec![EdgePinEntry {
-                    port: "inp".into(),
-                    at_nm: -650,
-                    ..Default::default()
-                }],
-                ..Default::default()
-            }))),
-            ..Default::default()
-        });
         data.parameters = Some(msg).into();
         apply(&mut data, &enrichment);
 
@@ -722,18 +635,12 @@ schematic(
             }
             other => panic!("expected length, got {other:?}"),
         }
-        match &fields[4].value {
-            Some(field_view::Value::EdgePins(ep)) => {
-                assert_eq!(ep.pins[0].edge, "bottom");
-            }
-            other => panic!("expected edge pins, got {other:?}"),
-        }
     }
 
     #[test]
-    fn ignores_starlark_scripts_and_uses_circuit_for_authoritative_port_edges() {
+    fn ignores_starlark_scripts_for_static_mosfet_hints() {
         let star = r#"
-ports([inp("inp", edge = "left"), out("outp", edge = "bottom")])
+ports([inp("inp"), out("outp")])
 nmos("MN", "core", d = "outp", g = "inp", s = "vss", b = "vss", size = p().input)
 "#;
         let pkg = simple_pkg(
@@ -741,12 +648,10 @@ nmos("MN", "core", d = "outp", g = "inp", s = "vss", b = "vss", size = p().input
             vec![
                 CircuitPort {
                     name: "inp".into(),
-                    edge: circuit_port::Edge::TOP.into(),
                     ..Default::default()
                 },
                 CircuitPort {
                     name: "outp".into(),
-                    edge: circuit_port::Edge::EDGE_UNSPECIFIED.into(),
                     ..Default::default()
                 },
             ],
@@ -770,25 +675,6 @@ nmos("MN", "core", d = "outp", g = "inp", s = "vss", b = "vss", size = p().input
             }))),
             ..Default::default()
         });
-        msg.fields.push(FieldView {
-            name: "pins".into(),
-            value: Some(field_view::Value::EdgePins(Box::new(EdgePinsValue {
-                pins: vec![
-                    EdgePinEntry {
-                        port: "inp".into(),
-                        at_nm: 0,
-                        ..Default::default()
-                    },
-                    EdgePinEntry {
-                        port: "outp".into(),
-                        at_nm: 500,
-                        ..Default::default()
-                    },
-                ],
-                ..Default::default()
-            }))),
-            ..Default::default()
-        });
         data.parameters = Some(msg).into();
         apply(&mut data, &enrichment);
 
@@ -799,22 +685,15 @@ nmos("MN", "core", d = "outp", g = "inp", s = "vss", b = "vss", size = p().input
             }
             other => panic!("expected mosfet, got {other:?}"),
         }
-        match &data.parameters.fields[1].value {
-            Some(field_view::Value::EdgePins(ep)) => {
-                assert_eq!(ep.pins[0].edge, "top");
-                assert_eq!(ep.pins[1].edge, "");
-            }
-            other => panic!("expected edge pins, got {other:?}"),
-        }
     }
 
     #[test]
-    fn circuit_validates_schi_devices_polarities_and_authoritative_unset_edges() {
+    fn circuit_validates_schi_devices_and_polarities() {
         let schi = r#"
 schematic(
     ports = [
-        inp("inp", edge = "left", at = (10, 20)),
-        out("outp", edge = "bottom", at = (30, 10)),
+        inp("inp", at = (10, 20)),
+        out("outp", at = (30, 10)),
     ],
     parts = {
         "M_OK": nmos("core", size = p().ok, at = (10, 10)),
@@ -829,12 +708,10 @@ schematic(
             vec![
                 CircuitPort {
                     name: "inp".into(),
-                    edge: circuit_port::Edge::RIGHT.into(),
                     ..Default::default()
                 },
                 CircuitPort {
                     name: "outp".into(),
-                    edge: circuit_port::Edge::EDGE_UNSPECIFIED.into(),
                     ..Default::default()
                 },
             ],
@@ -863,25 +740,6 @@ schematic(
                 ..Default::default()
             });
         }
-        msg.fields.push(FieldView {
-            name: "pins".into(),
-            value: Some(field_view::Value::EdgePins(Box::new(EdgePinsValue {
-                pins: vec![
-                    EdgePinEntry {
-                        port: "inp".into(),
-                        at_nm: 0,
-                        ..Default::default()
-                    },
-                    EdgePinEntry {
-                        port: "outp".into(),
-                        at_nm: 200,
-                        ..Default::default()
-                    },
-                ],
-                ..Default::default()
-            }))),
-            ..Default::default()
-        });
         data.parameters = Some(msg).into();
         apply(&mut data, &enrichment);
 
@@ -906,23 +764,13 @@ schematic(
             }
             other => panic!("expected mosfet, got {other:?}"),
         }
-        match &data.parameters.fields[3].value {
-            Some(field_view::Value::EdgePins(ep)) => {
-                assert_eq!(ep.pins[0].edge, "right");
-                assert_eq!(
-                    ep.pins[1].edge, "",
-                    "elaborated unset port edge must not fall back to .schi hint"
-                );
-            }
-            other => panic!("expected edge pins, got {other:?}"),
-        }
     }
 
     #[test]
     fn hierarchical_module_dag_enriches_shared_and_nested_children() {
         let leaf_schi = r#"
 schematic(
-    ports = [inp("a", edge = "top", at = (4, 9))],
+    ports = [inp("a", at = (4, 9))],
     parts = {
         "MN": nmos("core", w = p().wn, l = p().l, at = (10, 10)),
     },
@@ -933,7 +781,6 @@ schematic(
             "leaf",
             vec![CircuitPort {
                 name: "a".into(),
-                edge: circuit_port::Edge::BOTTOM.into(),
                 ..Default::default()
             }],
             vec![mosfet_device("MN", CircuitPolarity::NMOS)],
@@ -958,32 +805,14 @@ schematic(
                         value: Some(field_view::Value::ChildBlock(Box::new(ChildBlockValue {
                             name: "leaf".into(),
                             message: Some(MessageView {
-                                fields: vec![
-                                    FieldView {
-                                        name: "wn".into(),
-                                        value: Some(field_view::Value::Length(Box::new(
-                                            LengthValue {
-                                                nm: 840,
-                                                ..Default::default()
-                                            },
-                                        ))),
+                                fields: vec![FieldView {
+                                    name: "wn".into(),
+                                    value: Some(field_view::Value::Length(Box::new(LengthValue {
+                                        nm: 840,
                                         ..Default::default()
-                                    },
-                                    FieldView {
-                                        name: "pins".into(),
-                                        value: Some(field_view::Value::EdgePins(Box::new(
-                                            EdgePinsValue {
-                                                pins: vec![EdgePinEntry {
-                                                    port: "a".into(),
-                                                    at_nm: 0,
-                                                    ..Default::default()
-                                                }],
-                                                ..Default::default()
-                                            },
-                                        ))),
-                                        ..Default::default()
-                                    },
-                                ],
+                                    }))),
+                                    ..Default::default()
+                                }],
                                 ..Default::default()
                             })
                             .into(),
@@ -1023,15 +852,6 @@ schematic(
                     assert_eq!(l.parts, vec!["MN"]);
                 }
                 other => panic!("expected length, got {other:?}"),
-            }
-            match &leaf.message.fields[1].value {
-                Some(field_view::Value::EdgePins(ep)) => {
-                    assert_eq!(
-                        ep.pins[0].edge, "bottom",
-                        "grandchild circuit overrides .schi edge across shared DAG"
-                    );
-                }
-                other => panic!("expected edge pins, got {other:?}"),
             }
         }
     }

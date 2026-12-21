@@ -3,8 +3,8 @@
 
 schematic(
     ports = [
-        inp("vin", edge = "bottom", at = (4, 14)),
-        out("vout", edge = "top", at = (10, 6)),
+        inp("vin", at = (4, 14)),
+        out("vout", at = (10, 6)),
         ground("vss"),
     ],
     parts = {

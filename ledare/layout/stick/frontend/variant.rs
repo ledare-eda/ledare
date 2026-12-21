@@ -15,8 +15,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use formulas::EdgePin;
-
 use crate::document::Span;
 pub use crate::document::{LineCoord, PartEnd, PinEntry, PinFilter, PinFilterKind};
 
@@ -2757,11 +2755,6 @@ pub enum StatementKind {
     Abut {
         /// The edges.
         edges: Vec<Edge>,
-    },
-    /// `pins_at(pins)`.
-    PinsAt {
-        /// Each pin's place.
-        pins: Vec<EdgePin>,
     },
     /// `single_cuts(nets)`.
     SingleCuts {

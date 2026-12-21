@@ -5,13 +5,13 @@ schematic(
     ports = [
         inp("a", "b"),
         inp(),
-        out("o", edge = "top", edge = "bottom"),
+        out("o", no_connect = True, no_connect = False),
         inp(name = "n"),
         supply("vdd", complement = "vss"),
         clock("clk", when = on),
         ground(*names),
         ground("vss", **edges),
-        inp("i", doc = "First.", edge = "top"),
+        inp("i", doc = "First.", no_connect = True),
     ],
     parts = {"M1": nmos("core", size = p().input, at = (10, 10), doc = "M1.", doc = "Again.")},
     intents = [

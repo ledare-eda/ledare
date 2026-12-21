@@ -17,11 +17,11 @@
 
 use std::collections::BTreeMap;
 
-use buffa::{EnumValue, MessageField};
+use buffa::EnumValue;
 use cell_rust_proto::ledare::RelaxationStatement;
 use expansion_rust_proto::ledare::stick::{FillExclusion, Meeting, PassedPin};
 use graph_rust_proto::ledare::routing::{SameMetal, Spacing, Width, same_metal};
-use parameters_rust_proto::ledare::{EdgePin, SingleCuts};
+use parameters_rust_proto::ledare::SingleCuts;
 use placed_rust_proto::ledare::rows::contact::Kind;
 use statements_rust_proto::ledare::{Statement, TwoCuts, statement, two_cuts};
 use stick_frontend::Span;
@@ -29,18 +29,16 @@ use stick_frontend::variant::{
     Coverage, Cuts, Def, Gate, Half, Id, Item, Join, PinFilter, RailJoin, Released, StatementKind,
     StrapJoin, Variant,
 };
-use units_rust_proto::ledare::{Length, length};
 
 use super::{Expander, all_straps, origin};
 use crate::statements::{SINGLE_CUTS_WHY, draws_rows, stated};
 
-/// What the statements give beside the graph: the layout's statements, the
-/// abutting edges and the pins' places; and of rows of cells, the pins
+/// What the statements give beside the graph: the layout's statements and the
+/// abutting edges; and of rows of cells, the pins
 /// passed through, the meets and the fill's exclusions.
 pub(super) struct Written {
     pub statements: Vec<Statement>,
     pub abut: Vec<String>,
-    pub pins_at: Vec<EdgePin>,
     pub passed: Vec<PassedPin>,
     pub meets: Vec<Meeting>,
     pub fill_exclusions: Vec<FillExclusion>,
@@ -54,7 +52,6 @@ impl Expander<'_> {
         let mut found = Written {
             statements: Vec::new(),
             abut: Vec::new(),
-            pins_at: Vec::new(),
             passed: Vec::new(),
             meets: Vec::new(),
             fill_exclusions: Vec::new(),
@@ -118,16 +115,6 @@ impl Expander<'_> {
                             found.abut.push(edge);
                         }
                     }
-                }
-                StatementKind::PinsAt { pins } => {
-                    found.pins_at.extend(pins.iter().map(|pin| EdgePin {
-                        port: pin.port.clone(),
-                        at: MessageField::some(Length {
-                            value: Some(length::Value::Nm(pin.at)),
-                            ..Default::default()
-                        }),
-                        ..Default::default()
-                    }));
                 }
                 StatementKind::NoEndPads { nets, layers, at } if !at.is_empty() => {
                     if let Some(statement) = self.no_end_pads_at(written, nets, layers, at) {

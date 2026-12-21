@@ -27,7 +27,6 @@ layout(
         same_metal(["R1", "R2"], coverage = "none"),
         allow_unrelated_conductors(["M3", "M4"], why = "a group that asks for none"),
         allow_unrelated_conductors(["M1"], why = "a group named in part"),
-        pins_at(p().pins),
         least_spaces(layers = ["m9", "poly"], why = "a layer of no PDK's"),
         least_spaces(nets = ["outn"], layers = ["diff"], why = "the rows' figures of a net"),
         least_spaces(nets = ["tail"], layers = ["m2"], why = "tail's"),

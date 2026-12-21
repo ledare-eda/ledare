@@ -24,14 +24,14 @@ array = child("dac")
 plates = [port.name for port in array.port_group("bottom_plates")]
 
 ports([
-    inp("topp", edge = "bottom"),
-    inp("topn", edge = "bottom"),
-    port_group("positive", [inp(b + "p", edge = "bottom") for b in plates]),
-    port_group("negative", [inp(b + "n", edge = "bottom") for b in plates]),
-    clock("clk", edge = "top", complement = "clkb"),
-    clock("clkb", edge = "top", complement = "clk"),
-    out("outp", edge = "top"),
-    out("outn", edge = "top"),
+    inp("topp"),
+    inp("topn"),
+    port_group("positive", [inp(b + "p") for b in plates]),
+    port_group("negative", [inp(b + "n") for b in plates]),
+    clock("clk", complement = "clkb"),
+    clock("clkb", complement = "clk"),
+    out("outp"),
+    out("outn"),
     supply("vdd"),
     ground("vss"),
 ])

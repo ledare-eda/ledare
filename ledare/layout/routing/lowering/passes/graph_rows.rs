@@ -3196,19 +3196,8 @@ pub fn anchor_point(anchor: &ContinuationAnchor) -> (i128, i128, &'static str) {
 
 /// The coordinates that the graph's typed objects fix, rather than the
 /// solve (`anchors`): every continuation anchor starts at its strip's outward
-/// end, at its middle across, inset by `min(w/2, d - w/2)` along the strip;
-/// and a boundary that ends an exported wire at the edge where the schematic
-/// joins the port stands where the parameters state the port's pin along that
-/// edge, as does the boundary of the run that a run's export makes the pin,
-/// or of a segment among an export's parts, whether its first member is a
-/// segment or a pin.
-pub fn anchors(
-    request: &Request,
-    graph: &Graph,
-    nodes: &Ordered<String, Node>,
-    runs: &[Vec<Segment>],
-    continuation_anchors: &[ContinuationAnchor],
-) -> Vec<Anchor> {
+/// end, at its middle across, inset by `min(w/2, d - w/2)` along the strip.
+pub fn anchors(continuation_anchors: &[ContinuationAnchor]) -> Vec<Anchor> {
     let mut found: Vec<Anchor> = Vec::new();
     for anchor in continuation_anchors {
         let (x, y, end) = anchor_point(anchor);
@@ -3223,66 +3212,6 @@ pub fn anchors(
         );
         found.push((anchor.pin.clone(), "x", x, reason.clone()));
         found.push((anchor.pin.clone(), "y", y, reason));
-    }
-    let positions = &request.placed.pin_positions;
-    let edges = &request.circuit.edges;
-    let named: HashMap<&str, &Segment> = graph
-        .segments
-        .iter()
-        .map(|s| (s.name.as_str(), s))
-        .collect();
-    for export in &graph.exports {
-        let (Some(&position), Some(edge)) = (
-            positions.get(export.net.as_str()),
-            edges.get(export.net.as_str()),
-        ) else {
-            continue;
-        };
-        // The export's segments, its first member's (its run's, with
-        // `run`) where it is one, a pin's being none.
-        let mut exported: Vec<&Segment> = match named.get(export.segment.as_str()) {
-            // The runs hold every segment; one that none holds is a bug.
-            Some(_) if export.run => runs
-                .iter()
-                .find(|r| r.iter().any(|s| s.name == export.segment))
-                .expect("a run of every segment")
-                .iter()
-                .collect(),
-            Some(&segment) => vec![segment],
-            None => Vec::new(),
-        };
-        // The pin's other members that are segments, a rail's pieces to
-        // the edges among them, whatever its first member is: each
-        // continues the pin's rail on its middle line (`Export.parts`, as
-        // the reading holds them), so its boundary at the edge stands at the
-        // pin's centre along it.
-        exported.extend(
-            export
-                .parts
-                .iter()
-                .filter_map(|p| named.get(p.as_str()).copied()),
-        );
-        let edge = edge.name();
-        for s in exported {
-            for end in [&s.start, &s.end] {
-                if let Some(b) = boundary_of(nodes.get(end.as_str()))
-                    && side_name(&b.side) == edge
-                {
-                    let axis = if matches!(edge, "top" | "bottom") {
-                        "x"
-                    } else {
-                        "y"
-                    };
-                    let reason = format!(
-                        "{end}: {}'s pin at the cell's {edge} edge, where the parameters \
-                         state it, {axis} = {} um",
-                        export.net,
-                        um(position.into())
-                    );
-                    found.push((end.clone(), axis, position.into(), reason));
-                }
-            }
-        }
     }
     found
 }

@@ -304,16 +304,6 @@ impl Finishing<'_, '_> {
             .collect()
     }
 
-    /// The cell's pins, each its net and its rectangle.
-    fn pins_of_cell(&self) -> Vec<(String, Rect)> {
-        self.drawing
-            .cell
-            .pins
-            .iter()
-            .map(|p| (p.net.clone(), cell_tree::rect(p.rect.as_option())))
-            .collect()
-    }
-
     /// The check `step` of those that call `finish/`'s crates.
     pub(crate) fn checked(&mut self, step: &str) -> Result<Vec<String>, Stop> {
         match step {
@@ -338,35 +328,6 @@ impl Finishing<'_, '_> {
                 let flat = self.flat()?;
                 let shapes = spacing_shapes(&flat);
                 mos_markers::problems(&self.inputs.tech, &shapes).map_err(|e| self.rules_failed(e))
-            }
-            "unreached" => {
-                let pins = self.pins_of_cell();
-                let pins: Vec<(&str, Rect)> = pins.iter().map(|(n, r)| (n.as_str(), *r)).collect();
-                let edges = self.edges();
-                let edges: Vec<(&str, &str)> =
-                    edges.iter().map(|(p, w)| (p.as_str(), *w)).collect();
-                Ok(pinning::unreached(&pins, &self.bbox()?, &edges))
-            }
-            "misplaced" => {
-                let pins = self.pins_of_cell();
-                let pins: Vec<(&str, Rect)> = pins.iter().map(|(n, r)| (n.as_str(), *r)).collect();
-                let edges = self.edges();
-                let edges: Vec<(&str, &str)> =
-                    edges.iter().map(|(p, w)| (p.as_str(), *w)).collect();
-                let positions: Vec<(&str, i64)> = self
-                    .drawing
-                    .own
-                    .positions
-                    .entries()
-                    .iter()
-                    .map(|(p, nm)| (p.as_str(), *nm))
-                    .collect();
-                let bbox = self.bbox()?;
-                pinning::misplaced(&pins, &bbox, &edges, &positions).map_err(
-                    |pinning::UnknownEdge(word)| {
-                        self.raised("KeyError", &ledare_literals::quoted(&word))
-                    },
-                )
             }
             "connectivity" => self.connectivity(),
             "areas" => self.areas(),

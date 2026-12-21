@@ -219,10 +219,6 @@ fn the_first_request_refuses_what_its_records_cant_hold() {
             "request.completion: unknown value 7",
         ),
         (
-            Box::new(|m| m.circuit.get_or_insert_default().edges[1].edge = EnumValue::from(9)),
-            "request.circuit.edges[1].edge: unknown value 9",
-        ),
-        (
             Box::new(|m| placed(m).abutting[0] = EnumValue::from(0)),
             "request.placed.abutting[0]: unspecified",
         ),
@@ -234,22 +230,8 @@ fn the_first_request_refuses_what_its_records_cant_hold() {
             "request.pins: 'pa' comes twice",
         ),
         (
-            Box::new(|m| {
-                let edge = m.circuit.edges[0].clone();
-                m.circuit.get_or_insert_default().edges.push(edge);
-            }),
-            "request.circuit.edges: 'a' comes twice",
-        ),
-        (
             Box::new(|m| placed(m).abutting.push(EnumValue::from(1))),
             "request.placed.abutting: 'top' comes twice",
-        ),
-        (
-            Box::new(|m| {
-                let position = m.placed.pin_positions[0].clone();
-                placed(m).pin_positions.push(position);
-            }),
-            "request.placed.pin_positions: 'b' comes twice",
         ),
         (
             // Equal but for its source: the member that comes twice is the
@@ -1659,13 +1641,6 @@ fn the_written_first_request_gives_its_every_value() {
         (r.circuit.name.as_str(), r.circuit.module.name.as_str()),
         ("pair", "pair")
     );
-    let edges: Vec<(&str, Edge)> = r
-        .circuit
-        .edges
-        .iter()
-        .map(|(p, e)| (p.as_str(), *e))
-        .collect();
-    assert_eq!(edges, [("a", Edge::Left), ("b", Edge::Right)]);
     let stated: Vec<String> = r.stated.iter().map(|s| s.to_string()).collect();
     assert_eq!(
         stated,
@@ -1685,12 +1660,6 @@ fn the_written_first_request_gives_its_every_value() {
     );
     assert_eq!(p.extent, Some(Rect::new(-700, 50, 700, 950)));
     assert_eq!(p.abutting, BTreeSet::from([Edge::Top, Edge::Left]));
-    let positions: Vec<(&str, i64)> = p
-        .pin_positions
-        .iter()
-        .map(|(k, v)| (k.as_str(), *v))
-        .collect();
-    assert_eq!(positions, [("b", 400), ("a", -400)]);
     assert_eq!(p.matched_terminals.len(), 2);
     assert!(
         p.matched_terminals
@@ -4455,11 +4424,6 @@ fn request_refusals_name_each_enum_rectangle_and_row_reference() {
     // One written request, mutated at the public conversion boundary. Enum
     // zero means unspecified; unknown numbers retain their value and path.
     let cases: Vec<(&str, Edit<lowering::Request>, &str)> = vec![
-        (
-            "a circuit edge must specify a side",
-            Box::new(|m| m.circuit.get_or_insert_default().edges[0].edge = EnumValue::from(0)),
-            "request.circuit.edges[0].edge: unspecified",
-        ),
         (
             "an abutting side must be a known edge",
             Box::new(|m| placed(m).abutting[1] = EnumValue::from(9)),

@@ -25,12 +25,10 @@ fn decodes_the_first_request() {
     );
     assert!(first.widen);
     let circuit = first.circuit.as_option().expect("the circuit is set");
-    assert_eq!(circuit.edges[1].port, "b");
-    assert_eq!(circuit.edges[1].edge.as_known(), Some(port::Edge::RIGHT));
+    assert_eq!(circuit.name, "pair");
     let placed = first.placed.as_option().expect("the placed is set");
     let abutting: Vec<_> = placed.abutting.iter().map(|e| e.as_known()).collect();
     assert_eq!(abutting, [Some(port::Edge::TOP), Some(port::Edge::LEFT)]);
-    assert_eq!(placed.pin_positions[0].port, "b");
     assert!(placed.native_rows.as_option().is_some());
     assert_eq!(first.stated.len(), 2);
     assert_eq!(first.pins[1].name, "pb");

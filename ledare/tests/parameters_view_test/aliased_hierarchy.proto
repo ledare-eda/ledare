@@ -6,13 +6,16 @@ edition = "2023";
 package ledare.tests.parameters_view_test;
 
 import "ledare/parameters.proto";
+import "ledare/units.proto";
 
 // Drawn child fixture parameters used behind an alias without `_schematic_views`.
 message AliasedLeafParameters {
   // Input NMOS size.
   ledare.MosfetSize input = 1 [features.field_presence = LEGACY_REQUIRED];
-  // Edge pins along the cell boundary.
-  repeated ledare.EdgePin pins = 2;
+  reserved 2;
+  reserved pins;
+  // Input offset along the cell boundary.
+  ledare.Length input_offset = 3;
 
   extensions 100 to 199;
 }

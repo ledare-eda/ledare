@@ -588,7 +588,6 @@ impl Walker<'_, '_> {
                     self.formula(edge);
                 }
             }
-            StatementKind::PinsAt { pins } => self.formula(pins),
             StatementKind::Require { test } => {
                 self.evaluator
                     .require(&test.node, statement.entry.why.as_ref());

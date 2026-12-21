@@ -10,11 +10,11 @@ use std::process::ExitCode;
 use parameters_view::enrich::Enrichment;
 use parameters_view::html::Options;
 use parameters_view_rust_proto::ledare::view::parameters::{
-    ChildBlockValue, EdgePinEntry, EdgePinsValue, FieldDiff, FieldOrigin, FieldView, LengthValue,
-    LifetimeValue, MatchLevelValue, MessageView, MosfetSizeValue, NestedMessageValue,
-    NoMatchedEnclosuresEntry, NoMatchedEnclosuresListValue, OriginKind, ParametersViewData,
-    Polarity, QuantityValue, RatioValue, RawTextproto, ScalarValue, SingleCutsEntry,
-    SingleCutsListValue, field_view, scalar_value,
+    ChildBlockValue, FieldDiff, FieldOrigin, FieldView, LengthValue, LifetimeValue,
+    MatchLevelValue, MessageView, MosfetSizeValue, NestedMessageValue, NoMatchedEnclosuresEntry,
+    NoMatchedEnclosuresListValue, OriginKind, ParametersViewData, Polarity, QuantityValue,
+    RatioValue, RawTextproto, ScalarValue, SingleCutsEntry, SingleCutsListValue, field_view,
+    scalar_value,
 };
 
 fn build_rich_variant_fixture() -> ParametersViewData {
@@ -254,45 +254,7 @@ fn build_rich_variant_fixture() -> ParametersViewData {
         ..Default::default()
     });
 
-    // 3. EdgePin + SingleCuts (16 vias to test Show all toggle) + NoMatchedEnclosures
-    params.fields.push(FieldView {
-        name: "pins".into(),
-        number: 9,
-        type_name: "repeated ledare.EdgePin".into(),
-        repeated: true,
-        doc: "Stated input pin positions along the bottom edge.".into(),
-        is_set: true,
-        is_active: true,
-        origin: Some(FieldOrigin {
-            kind: OriginKind::ORIGIN_FILE.into(),
-            badge: "file".into(),
-            location: "parameters/pdkA.txtpb".into(),
-            ..Default::default()
-        })
-        .into(),
-        raw_text: "pins { port: \"inp\" at { nm: -650 } } pins { port: \"inn\" at { nm: 650 } }"
-            .into(),
-        value: Some(field_view::Value::EdgePins(Box::new(EdgePinsValue {
-            pins: vec![
-                EdgePinEntry {
-                    port: "inp".into(),
-                    at_nm: -650,
-                    given_in_nm: true,
-                    edge: "bottom".into(),
-                    ..Default::default()
-                },
-                EdgePinEntry {
-                    port: "inn".into(),
-                    at_nm: 650,
-                    given_in_nm: true,
-                    edge: "bottom".into(),
-                    ..Default::default()
-                },
-            ],
-            ..Default::default()
-        }))),
-        ..Default::default()
-    });
+    // 3. SingleCuts (16 vias to test Show all toggle) + NoMatchedEnclosures
     params.fields.push(FieldView {
         name: "single_cuts".into(),
         number: 10,

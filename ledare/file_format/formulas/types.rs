@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The types of formula positions: what a position takes, and what a formula
-//! there evaluates to. The crate has those of every format, `Bool`, `Int` and
-//! `Pins`, and the compound `List<T>`, `BoolOr<T>` and `T?`; a format states
+//! there evaluates to. The crate has those of every format, `Bool` and `Int`,
+//! and the compound `List<T>`, `BoolOr<T>` and `T?`; a format states
 //! the string types of its own signatures with [`formula_type!`].
 
 use std::marker::PhantomData;
 
-use crate::evaluate::{EdgePin, Value};
+use crate::evaluate::Value;
 use crate::typing::Expect;
 
 /// A formula type: what a position of it takes, and what a formula of it
@@ -67,9 +67,6 @@ formula_type!(
 formula_type!(
     /// An integer: a length in nm, or a count.
     Int, i64, |v| match v { Value::Int(i) => Some(*i), _ => None }, |e| e.int = true);
-formula_type!(
-    /// The parameters' pin placements, a `repeated ledare.EdgePin` field.
-    Pins, Vec<EdgePin>, |v| match v { Value::Pins(pins) => Some(pins.clone()), _ => None }, |e| e.pins = true);
 
 /// A list of a string type `T`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

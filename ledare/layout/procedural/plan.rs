@@ -32,7 +32,7 @@
 //! there, holds the part that it is given to the planned one, and once its
 //! function has run whole checks the rest of the rules of its cut against
 //! the planned tree ([`check_ran`]): its exports exactly its part's ports,
-//! no `pins_at`, and a waiver of its own drawing alone.
+//! and a waiver of its own drawing alone.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -370,7 +370,7 @@ pub(crate) fn planned_cut(
 /// The rules of the crate `cuts` of the subcell `index` of `planned`'s
 /// tree that hold once its function has run whole, recording `recorder`
 /// (`Tree::check_ran`), in a script's words: its exports, each of its net
-/// at its call, exactly its part's ports; no `pins_at`; each waiver of a
+/// at its call, exactly its part's ports; each waiver of a
 /// group that it draws whole itself; and each same metal of its own rows'
 /// devices, of a group whole or of every member that it draws of a group
 /// that other layouts draw too. That the block's own layout states such a
@@ -385,21 +385,17 @@ pub(crate) fn check_ran(planned: &(Planned, usize), recorder: &Recorder) -> Vec<
     cut.pins = (recorder.exports.iter())
         .map(|(net, at)| cuts::Item::new(net.clone(), at.clone()))
         .collect();
-    let mut statements: Vec<cuts::Statement<Place>> = (recorder.pins_at_calls.iter())
-        .map(|at| cuts::Statement::PinsAt(at.clone()))
-        .chain(
-            recorder
-                .waivers
-                .iter()
-                .map(|(members, at)| cuts::Statement::Waiver {
-                    members: members.clone(),
-                    at: at.clone(),
-                }),
-        )
+    let mut statements: Vec<cuts::Statement<Place>> = recorder
+        .waivers
+        .iter()
+        .map(|(members, at)| cuts::Statement::Waiver {
+            members: members.clone(),
+            at: at.clone(),
+        })
         .collect();
     // In the order of the cut's calls.
     statements.sort_by_key(|statement| match statement {
-        cuts::Statement::PinsAt(at) | cuts::Statement::Waiver { at, .. } => at.call.start,
+        cuts::Statement::Waiver { at, .. } => at.call.start,
     });
     cut.statements = statements;
     let mut refused = tree.check_ran(*index, cuts::Words::Script);

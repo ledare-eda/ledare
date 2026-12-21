@@ -30,9 +30,11 @@ def layout():
         reach = access("q_reach%d" % i, pin, layer = "m4", side = "down")
         segment("q_drop%d" % i, reach.landing, track.taps[i], layer = "m4", direction = "down")
 
-    # Every pin of the cells', passed through: the drawing pins those of `q`
-    # that reach the top edge alone.
+    # Every pin of the cells', passed through; of `q`, only `upper`'s pins,
+    # which reach the top edge.
     for row in ["upper", "lower"]:
         for net in ["g1", "g2", "q", "vss"]:
+            if net == "q" and row != "upper":
+                continue
             for pin in contacts(row, net):
                 export(net, pin)

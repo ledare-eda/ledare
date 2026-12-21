@@ -660,15 +660,13 @@ _TWO_ROWS = """layout(
 
 def _two_rows(
     work: Path,
-    edge: circuit_pb2.Port.Edge | None = None,
     *,
     apart: tuple[str, ...] = (),
 ) -> Library:
     """The cells that `_TWO_ROWS` draws by every step, in `work`, in a copy
-    of the parent's circuit that places X2 too, its port s at `edge` where
-    given, and where `apart` names the rows, a `pass_through` for each, in
-    that order, in place of the one for both; with the rows that
-    `place_rows` placed beside them, `rows.binpb`."""
+    of the parent's circuit that places X2 too, and where `apart` names the
+    rows, a `pass_through` for each, in that order, in place of the one for
+    both; with the rows that `place_rows` placed beside them, `rows.binpb`."""
     package = circuit_pb2.Package.FromString(_variant().circuit.read_bytes())
     (module,) = [m for m in package.modules if m.name == package.top]
     for port in ("d", "g"):
@@ -677,9 +675,6 @@ def _two_rows(
         added.CopyFrom(written)
         added.name = f"{port}2"
         module.netlist.nets.append(f"{port}2")
-    if edge is not None:
-        (s,) = [p for p in module.ports if p.name == "s"]
-        s.edge = edge
     (x1,) = module.netlist.instances
     x2 = module.netlist.instances.add()
     x2.CopyFrom(x1)
@@ -738,28 +733,6 @@ class TwoRowsTest(unittest.TestCase):
         own = {(shape.layer, shape.rect) for shape in top.shapes if shape.net == "s"}
         for pin in expected:
             self.assertIn(pin, own)
-
-    def test_a_port_at_an_edge_passes_its_pins_at_that_edge(self) -> None:
-        """With s placed at the bottom edge, where a parent joins it: of the
-        cells' pins of s, which span each child from its bottom edge to its
-        top, `pass_through` passes the lower row's alone, which reaches the
-        parent's bottom edge, and not the upper row's, which stands inside
-        the cell, as the DAC comparator passes its arrays' top plates' pins
-        and not the comparator's inputs that they meet: whether one
-        statement passes both rows or one statement each, in either order,
-        as the port's pins are taken together."""
-        for apart in ((), ("x1", "x2"), ("x2", "x1")):
-            with self.subTest(apart=apart), tempfile.TemporaryDirectory() as work:
-                cells = _two_rows(Path(work), circuit_pb2.Port.BOTTOM, apart=apart)
-                top = from_library(cells)
-                placed = {i.name: i for i in top.instances}
-                lower = sorted((p.layer, p.rect) for p in placed["X2"].pins("s"))
-                upper = sorted((p.layer, p.rect) for p in placed["X1"].pins("s"))
-                self.assertTrue(lower and upper)
-                self.assertEqual(min(r.y0 for _, r in lower), top.bbox.y0)
-                self.assertGreater(min(r.y0 for _, r in upper), top.bbox.y0)
-                pins = sorted((p.layer, p.rect) for p in top.pins if p.net == "s")
-                self.assertEqual(pins, lower)
 
     def test_schematic_bindings_enforce_child_field_and_disambiguate_identical_geometry(
         self,

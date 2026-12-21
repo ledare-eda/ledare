@@ -13,7 +13,7 @@
 //!   takes them then, so that `stick_declarations` writes them beside the
 //!   rows' declarations.
 //! - [`stated`]: the layout's statement of each other statement but the
-//!   orders, the gaps, `abut`, `pins_at` and `require`, which
+//!   orders, the gaps, `abut` and `require`, which
 //!   the expansion gives in its `Expanded` ([`crate::expand`]), with the
 //!   vias' cuts that its joins state and the gaps that its symmetry
 //!   statements hold equal.
@@ -61,7 +61,7 @@ pub(crate) fn draws_rows(kind: &StatementKind) -> bool {
 
 /// The layout's statement of `written`, of `variant`; `None` for one that
 /// the graph's orders, the rows' declarations or the expansion's own fields
-/// hold: the orders, the gaps, `abut` and `pins_at`, and a row of
+/// hold: the orders, the gaps and `abut`, and a row of
 /// cells' `meet`, `line_up`, `pass_through` and `exclude_fill`; and for
 /// a `no_end_pads` that names joins (`at`), whose vias only the expansion
 /// knows, which states it (`Expander::written`).
@@ -145,7 +145,6 @@ pub(crate) fn stated(variant: &Variant, written: &variant::Statement) -> Option<
             ..Default::default()
         })),
         StatementKind::Abut { .. }
-        | StatementKind::PinsAt { .. }
         | StatementKind::LeftOf { .. }
         | StatementKind::LeftOfContacts { .. }
         | StatementKind::Above { .. }

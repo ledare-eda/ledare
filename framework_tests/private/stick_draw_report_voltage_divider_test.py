@@ -48,6 +48,7 @@ from ledare import units
 from ledare.circuit import circuit_pb2
 from ledare.layout.draw_failure_pb2 import DrawFailure
 from ledare.layout.drawers import diagram_drawer
+from ledare.layout.errors import LayoutError
 from ledare.layout.routing.derived_gaps import points_unlike
 from ledare.layout.routing.lowering.metric import ConstraintError, WorkLimit
 from ledare.layout.routing.lowering.results import Limits
@@ -566,43 +567,39 @@ class VoltageDividerTest(unittest.TestCase):
         self.assertIn("grid", found.outcome.message)
 
     def test_a_lowering_layout_error_is_a_refusal(self) -> None:
-        # Populating the deprecated `ledare.EdgePin` field against a checked
-        # interface diagram without `pins_at` is refused at lowering as a
-        # LayoutError (`REFUSED`, empty `refusal_class`).
-        name = "blocks/strongarm/strongarm_gf180mcuD_parameters.binpb"
+        # Setting `wire_width` below gf180mcuD's least metal width passes static
+        # checks and expansion, and is refused at lowering as a LayoutError
+        # (`REFUSED`, empty `refusal_class`).
+        name = "blocks/voltage_divider/voltage_divider_gf180mcuD_parameters.binpb"
         variant = stick_layouts.Variant(
-            "strongarm", "strongarm", "gf180mcuD", "", "", "", "", "", ""
+            "voltage_divider",
+            "voltage_divider",
+            "gf180mcuD",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
         )
         parameters = type(stick_layouts.parameters(variant)).FromString(
             Path(_located(own_path(f"{name}"))).read_bytes()
         )
-        (field,) = (
-            f.name
-            for f in parameters.DESCRIPTOR.fields
-            if f.is_repeated
-            and f.message_type is not None
-            and f.message_type.full_name == "ledare.EdgePin"
-        )
-        pin = getattr(parameters, field).add()
-        pin.port = "inp"
-        pin.at.nm = -590
-        edited = Path(os.environ["TEST_TMPDIR"]) / "legacy_pin" / "parameters.binpb"
+        parameters.wire_width.nm = 100
+        edited = Path(os.environ["TEST_TMPDIR"]) / "narrow_width" / "parameters.binpb"
         edited.parent.mkdir(parents=True, exist_ok=True)
         edited.write_bytes(parameters.SerializeToString())
         found, outcome = _kept(
             lambda: report.draw(
-                "strongarm",
-                "strongarm",
+                "voltage_divider",
+                "voltage_divider",
                 "gf180mcuD",
-                Path(_located(ARGS.strongarm)),
+                Path(_located(ARGS.diagram)),
                 _find({name: edited}),
             )
         )
         refused = outcome.error
-        assert isinstance(refused, diagram_drawer.DrawingRefused), refused
-        self.assertEqual(
-            (refused.stage, refused.refusal_class), (DrawFailure.LOWERING, "")
-        )
+        self.assertIs(type(refused), LayoutError)
         self.assertEqual(found.outcome.stage, pb.LOWERING)
         self.assertEqual(pb.FailureKind.Name(found.outcome.kind), "REFUSED")
         self.assertTrue(

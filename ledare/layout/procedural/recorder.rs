@@ -12,7 +12,6 @@ use expansion_rust_proto::ledare::stick::{
     Meeting, Origin, PassedPin, RowPair, UnpairedPin,
 };
 use lowering_rust_proto::ledare::lowering::BoundLine;
-use parameters_rust_proto::ledare::EdgePin;
 use placed_rust_proto::ledare::rows::Rows;
 use placed_rust_proto::ledare::rows::contact;
 use placed_rust_proto::ledare::rows::object::Role;
@@ -266,8 +265,6 @@ pub(crate) struct Recorder {
     pub routing: Routing,
     /// The edges on which the cell abuts its neighbours (`abut`).
     pub abut: Vec<String>,
-    /// Where the ports' pins stand along their edges (`pins_at`).
-    pub pins_at: Vec<EdgePin>,
     /// The `no_end_pads` calls whose `at` lists vias, in their order.
     pub at_vias: Vec<AtVias>,
     /// The statements by paths stated before `place_rows`, in their order.
@@ -302,9 +299,6 @@ pub(crate) struct Recorder {
     /// call, in their order: a subcell's pins, which its cut's check holds
     /// to its ports (plan.rs).
     pub exports: Vec<(String, Place)>,
-    /// The call of each `pins_at`, in their order, which a subcell's cut's
-    /// check refuses.
-    pub pins_at_calls: Vec<Place>,
     /// Each waiver of a matched group, `allow_unrelated_conductors`, its
     /// members as written, at its call, in their order, which a subcell's
     /// cut's check holds to its own drawing.
@@ -416,7 +410,6 @@ impl Recorder {
             placed: None,
             routing: Routing::default(),
             abut: Vec::new(),
-            pins_at: Vec::new(),
             at_vias: Vec::new(),
             paths: Vec::new(),
             meets: Vec::new(),
@@ -428,7 +421,6 @@ impl Recorder {
             top_to_bottom: None,
             top_to_bottom_axis: None,
             exports: Vec::new(),
-            pins_at_calls: Vec::new(),
             waivers: Vec::new(),
             same_metals: Vec::new(),
             planned: None,
@@ -656,7 +648,6 @@ impl Recorder {
                 provenance,
                 statements: layout_statements,
                 abut: self.abut,
-                pins_at: self.pins_at,
                 top_to_bottom: self.top_to_bottom.is_some(),
                 frame_fills,
                 top_to_bottom_axes,

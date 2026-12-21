@@ -731,22 +731,11 @@ fn flat_shapes(drawing: &Drawing, name: &str) -> Result<Vec<(String, Rect, Strin
     Ok(found)
 }
 
-/// Whether `rect` reaches the edge `edge` of `bbox` (`_at_edge`).
-fn at_edge(rect: &Rect, bbox: &Rect, edge: port::Edge) -> bool {
-    match edge {
-        port::Edge::TOP => rect.y1 >= bbox.y1,
-        port::Edge::BOTTOM => rect.y0 <= bbox.y0,
-        port::Edge::RIGHT => rect.x1 >= bbox.x1,
-        _ => rect.x0 <= bbox.x0,
-    }
-}
-
 /// What the expansion says of the diagram's rows of cells, done once its
 /// graph is lowered, where the rows stand then (as the Python drawing's `cells` did):
 /// each pin that a `pass_through` passes drawn and pinned as the port's
-/// own, of a port that the schematic places at an edge the pins that reach
-/// that edge of the cell drawn so far alone, where one does; each `meet`
-/// checked on the drawn cell (`met`); and each `exclude_fill` stated.
+/// own; each `meet` checked on the drawn cell (`met`); and each
+/// `exclude_fill` stated.
 fn cells(
     drawing: &mut Drawing,
     inputs: &Inputs,
@@ -757,11 +746,6 @@ fn cells(
     let placed = placed(drawing)?;
     let none = Rows::default();
     let rows = placed.rows.as_option().unwrap_or(&none);
-    let box_ = if expanded.passed.is_empty() {
-        None
-    } else {
-        bbox(drawing, &module.name)?
-    };
     // The contacts that each port's statements pass, in their order, each
     // once (`_by_port`).
     let mut by_port: Vec<(String, Vec<String>)> = Vec::new();
@@ -829,31 +813,6 @@ fn cells(
                 name.clone(),
                 found,
             ));
-        }
-        let edge = module
-            .ports
-            .iter()
-            .find(|p| p.name == port)
-            .and_then(|p| p.edge.as_known())
-            .filter(|e| {
-                matches!(
-                    e,
-                    port::Edge::TOP | port::Edge::BOTTOM | port::Edge::LEFT | port::Edge::RIGHT
-                )
-            });
-        if let (Some(edge), Some(bbox)) = (edge, box_) {
-            let reaching: Vec<_> = passed
-                .iter()
-                .filter(|(_, _, s, _, _, found)| {
-                    contact_site_rects(found, s)
-                        .iter()
-                        .any(|r| at_edge(r, &bbox, edge))
-                })
-                .cloned()
-                .collect();
-            if !reaching.is_empty() {
-                passed = reaching;
-            }
         }
         for (instance, child_port, shape, _scope, contact_name, found) in passed {
             let layer = shape.layer.clone();

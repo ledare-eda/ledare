@@ -148,8 +148,8 @@ group properties' words.
 | -- | -- | -- |
 | `ports` | a list of ports or port groups, once |  |
 | `port_group` | the group's name, a list of ports |  |
-| `inp`, `out`, `inout`, `supply`, `ground`, `bias` | the port's name | `edge = None`, `no_connect = False` |
-| `clock` | the port's name | `edge = None`, `complement = None`, `no_connect = False` |
+| `inp`, `out`, `inout`, `supply`, `ground`, `bias` | the port's name | `no_connect = False` |
+| `clock` | the port's name | `complement = None`, `no_connect = False` |
 | `symbol` | a symbol (`box`, `triangle`, `trapezoid` or `drawn`), once at most |  |
 | `box`, `triangle`, `trapezoid` |  | `left = None`, `right = None`, `top = None`, `bottom = None`, `size = None`, `names = None`, `label = None`, `art = None` |
 | `drawn` |  | `box`, `pins`, `art` |

@@ -379,14 +379,7 @@ layout(
     let facts = Facts {
         module: schematic(&["out", "vss"]),
         devices: devices.into(),
-        ports: [(
-            "vss".to_string(),
-            Port {
-                role: Role::Ground,
-                edge: None,
-            },
-        )]
-        .into(),
+        ports: [("vss".to_string(), Port { role: Role::Ground })].into(),
         groups: Vec::new(),
         resistance_critical: Default::default(),
         placed: Vec::new(),
@@ -464,14 +457,7 @@ fn the_variant_carries_the_pairs_that_the_written_order_binds() {
     let facts = Facts {
         module: schematic(&["x", "y", "z", "vss"]),
         devices: Default::default(),
-        ports: [(
-            "vss".to_string(),
-            Port {
-                role: Role::Ground,
-                edge: None,
-            },
-        )]
-        .into(),
+        ports: [("vss".to_string(), Port { role: Role::Ground })].into(),
         groups: Vec::new(),
         resistance_critical: Default::default(),
         placed: Vec::new(),
@@ -573,14 +559,7 @@ fn the_variant_binds_no_pair_of_a_column_and_a_band_that_it_is_unordered_against
     let facts = Facts {
         module: schematic(&["x", "y", "vss"]),
         devices: Default::default(),
-        ports: [(
-            "vss".to_string(),
-            Port {
-                role: Role::Ground,
-                edge: None,
-            },
-        )]
-        .into(),
+        ports: [("vss".to_string(), Port { role: Role::Ground })].into(),
         groups: Vec::new(),
         resistance_critical: Default::default(),
         placed: Vec::new(),
@@ -690,14 +669,7 @@ fn pair_facts() -> Facts {
             ("M2".to_string(), nmos("outp", "inn")),
         ]
         .into(),
-        ports: [(
-            "vss".to_string(),
-            Port {
-                role: Role::Ground,
-                edge: None,
-            },
-        )]
-        .into(),
+        ports: [("vss".to_string(), Port { role: Role::Ground })].into(),
         groups: Vec::new(),
         resistance_critical: Default::default(),
         placed: Vec::new(),
@@ -1790,7 +1762,6 @@ fn cells_facts() -> Facts {
     .map(|(name, device)| (name.to_string(), device));
     let port = || crate::facts::Port {
         role: crate::facts::Role::Signal,
-        edge: None,
     };
     let ports = ["a", "clk", "outn", "outp", "vdd", "vss"].map(|p| (p.to_string(), port()));
     let images = [
@@ -2477,7 +2448,6 @@ layout(
             port.to_string(),
             crate::facts::Port {
                 role: crate::facts::Role::Signal,
-                edge: None,
             },
         );
     }
@@ -3716,7 +3686,7 @@ fn tiled_facts(square: bool) -> Facts {
             .map(|(t, n)| (t.to_string(), n.to_string()))
             .into(),
     };
-    let port = |role: Role| Port { role, edge: None };
+    let port = |role: Role| Port { role };
     let layers = ["m1", "m2", "m3", "m4", "m5"].map(String::from);
     Facts {
         module: schematic(&["top", "bn", "bp", "vss"]),
@@ -4590,13 +4560,9 @@ fn top_to_bottom_only_subcell_sets_part_fields_and_composes_across_levels() {
     let mut facts = pair_facts();
     facts.module = schematic(&["outn", "outp", "inp", "inn", "tail", "bias", "vss"]);
     for port in ["outn", "outp", "inp", "inn", "bias"] {
-        facts.ports.insert(
-            port.to_string(),
-            Port {
-                role: Role::Signal,
-                edge: None,
-            },
-        );
+        facts
+            .ports
+            .insert(port.to_string(), Port { role: Role::Signal });
     }
     facts.pairs.push(("M1".to_string(), "M2".to_string()));
     facts.images = [
@@ -4714,13 +4680,9 @@ fn top_to_bottom_refuses_unmirrored_mos_borrowed_flag_and_wrapper_without_own_ax
     let mut facts = pair_facts();
     facts.module = schematic(&["outn", "outp", "inp", "inn", "tail", "bias", "vss"]);
     for port in ["outn", "outp", "inp", "inn", "bias"] {
-        facts.ports.insert(
-            port.to_string(),
-            Port {
-                role: Role::Signal,
-                edge: None,
-            },
-        );
+        facts
+            .ports
+            .insert(port.to_string(), Port { role: Role::Signal });
     }
     facts.pairs.push(("M1".to_string(), "M2".to_string()));
     facts.images = [
@@ -6394,14 +6356,7 @@ fn a_column_whose_landings_are_all_in_other_frames_keeps_its_orders() {
     let facts = Facts {
         module: schematic(&["a", "b", "c", "x", "y", "vss"]),
         devices: Default::default(),
-        ports: [(
-            "vss".to_string(),
-            Port {
-                role: Role::Ground,
-                edge: None,
-            },
-        )]
-        .into(),
+        ports: [("vss".to_string(), Port { role: Role::Ground })].into(),
         groups: Vec::new(),
         resistance_critical: Default::default(),
         placed: Vec::new(),
@@ -6545,14 +6500,7 @@ fn foreign_only_column_keeps_most_gap_and_shield_sound() {
     let facts = Facts {
         module: schematic(&["a", "b", "x", "y", "vss"]),
         devices: Default::default(),
-        ports: [(
-            "vss".to_string(),
-            Port {
-                role: Role::Ground,
-                edge: None,
-            },
-        )]
-        .into(),
+        ports: [("vss".to_string(), Port { role: Role::Ground })].into(),
         groups: Vec::new(),
         resistance_critical: Default::default(),
         placed: Vec::new(),
@@ -6631,14 +6579,7 @@ fn foreign_column_respects_authored_vertical_separation() {
             },
         )]
         .into(),
-        ports: [(
-            "vss".to_string(),
-            Port {
-                role: Role::Ground,
-                edge: None,
-            },
-        )]
-        .into(),
+        ports: [("vss".to_string(), Port { role: Role::Ground })].into(),
         groups: Vec::new(),
         resistance_critical: Default::default(),
         placed: Vec::new(),
@@ -6852,14 +6793,7 @@ fn reversed_left_of_on_foreign_vias_is_refused() {
     let facts = Facts {
         module: schematic(&["a", "b", "c", "vss"]),
         devices: Default::default(),
-        ports: [(
-            "vss".to_string(),
-            Port {
-                role: Role::Ground,
-                edge: None,
-            },
-        )]
-        .into(),
+        ports: [("vss".to_string(), Port { role: Role::Ground })].into(),
         groups: Vec::new(),
         resistance_critical: Default::default(),
         placed: Vec::new(),
@@ -7015,14 +6949,7 @@ fn shield_evaluates_shared_foreign_frame_and_catches_in_between_metal() {
     let facts = Facts {
         module: schematic(&["a", "y", "vss"]),
         devices: Default::default(),
-        ports: [(
-            "vss".to_string(),
-            Port {
-                role: Role::Ground,
-                edge: None,
-            },
-        )]
-        .into(),
+        ports: [("vss".to_string(), Port { role: Role::Ground })].into(),
         groups: Vec::new(),
         resistance_critical: Default::default(),
         placed: Vec::new(),
@@ -7218,14 +7145,7 @@ fn clear_refuses_foreign_column_between_tracks_in_cleared_interval() {
             ("M2".to_string(), make_mos("d2", "g2")),
         ]
         .into(),
-        ports: [(
-            "vss".to_string(),
-            Port {
-                role: Role::Ground,
-                edge: None,
-            },
-        )]
-        .into(),
+        ports: [("vss".to_string(), Port { role: Role::Ground })].into(),
         groups: Vec::new(),
         resistance_critical: Default::default(),
         placed: Vec::new(),
@@ -7397,14 +7317,7 @@ fn shared_cell_pin_reversed_explicit_chain_passes_frontend() {
             },
         )]
         .into(),
-        ports: [(
-            "bias".to_string(),
-            Port {
-                role: Role::Signal,
-                edge: Some("top"),
-            },
-        )]
-        .into(),
+        ports: [("bias".to_string(), Port { role: Role::Signal })].into(),
         groups: Vec::new(),
         resistance_critical: Default::default(),
         placed: Vec::new(),
@@ -7475,14 +7388,7 @@ fn vertical_order_is_lazy_on_single_frame_and_linear_at_1000_tracks() {
     let facts = Facts {
         module: schematic(&["vss", "sig"]),
         devices: Default::default(),
-        ports: [(
-            "vss".to_string(),
-            Port {
-                role: Role::Ground,
-                edge: None,
-            },
-        )]
-        .into(),
+        ports: [("vss".to_string(), Port { role: Role::Ground })].into(),
         groups: Vec::new(),
         resistance_critical: Default::default(),
         placed: Vec::new(),
@@ -7782,14 +7688,7 @@ fn mixed_frame_column_binds_ends_columns_clear_and_respects_vertical_separation(
             ),
         ]
         .into(),
-        ports: [(
-            "vss".to_string(),
-            Port {
-                role: Role::Ground,
-                edge: None,
-            },
-        )]
-        .into(),
+        ports: [("vss".to_string(), Port { role: Role::Ground })].into(),
         groups: Vec::new(),
         resistance_critical: Default::default(),
         placed: Vec::new(),
@@ -8214,15 +8113,7 @@ fn block_ports_without_pins_are_refused_in_the_front_end() {
         .collect();
     facts.ports = ["inp", "inn", "outn", "outp", "vss", "extra"]
         .into_iter()
-        .map(|name| {
-            (
-                name.to_string(),
-                Port {
-                    role: Role::Signal,
-                    edge: None,
-                },
-            )
-        })
+        .map(|name| (name.to_string(), Port { role: Role::Signal }))
         .collect();
     let Some(circuit_rust_proto::ledare::module::Body::Netlist(netlist)) = &mut facts.module.body
     else {

@@ -6,8 +6,8 @@
 //! write what Stick's expansion writes, a spacing's, a width's and a same
 //! metal's graph item named by its text and the layout's statement beside
 //! it, `spacing`, `min_width`, `same_metal`, `least_spaces`, `least_widths`,
-//! `no_end_pads`, `clear`, `shield`, `allow_unrelated_conductors`, `abut` and
-//! `pins_at`; and
+//! `no_end_pads`, `clear`, `shield`, `allow_unrelated_conductors` and
+//! `abut`; and
 //! Python's statements of a choice that the graph leaves open, `order` and
 //! `side`. A via's room for two cuts, `cuts`, is stated where a routing
 //! word makes the via ([`state_cuts`]).
@@ -27,13 +27,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use buffa::MessageField;
-
 use graph_rust_proto::ledare::routing::{Graph, SameMetal, Spacing, Width, same_metal};
-use parameters_rust_proto::ledare::EdgePin;
 use procedural_host::{
-    Call, Diagnostic, Keywords, MessageValue, Place, Reading, described, known_keywords, listed,
-    nearest, no_keywords, str_of, strs,
+    Call, Diagnostic, Keywords, Place, described, known_keywords, listed, nearest, str_of, strs,
 };
 use starlark::environment::GlobalsBuilder;
 use starlark::eval::Evaluator;
@@ -42,7 +38,6 @@ use starlark::values::Value;
 use starlark::values::dict::DictRef;
 use starlark::values::list::ListRef;
 use statements::{Coverage, Relaxed, Stated, Value as Written, Written as Statement};
-use units_rust_proto::ledare::{Length, length};
 
 use crate::handles::thing_of;
 use crate::host::{Inputs, Layout, stating};
@@ -1134,82 +1129,6 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
             .borrow_mut()
             .waivers
             .push((devices, call.place.clone()));
-        Ok(Value::new_none())
-    }
-
-    /// The ports' pins stand where `pins` says along their edges, each a
-    /// `ledare.EdgePin` of the parameters, `p().pins` (`Layout.pins_at`):
-    /// each a port's of the module that declares an edge, placed once over
-    /// every call, on the grid, as `Layout.pins_at` checks it
-    /// (`statements::pin_problem`, `pin_grid_problem`).
-    fn pins_at<'v>(
-        #[starlark(require = pos)] pins: Value<'v>,
-        #[starlark(kwargs)] kwargs: DictRef<'v>,
-        eval: &mut Evaluator<'v, '_, '_>,
-    ) -> starlark::Result<Value<'v>> {
-        let call = layout_call(eval, "pins_at")?;
-        no_keywords(&call, "pins_at", kwargs)?;
-        // A subcell states none, which its cut's check refuses at the call
-        // once its function has run (plan.rs), as its pins are its placer's
-        // to join, its part's ports, at no edge of the block's.
-        let layout = Layout::of(call.host);
-        layout
-            .recorder
-            .borrow_mut()
-            .pins_at_calls
-            .push(call.place.clone());
-        if layout.subcell {
-            return Ok(Value::new_none());
-        }
-        let wanted = "a list of the parameters' pins, as `p()` reads a repeated `ledare.EdgePin` \
-                      field";
-        let Some(list) = ListRef::from_value(pins) else {
-            return Err(call.fail(format!("`pins` is {}: {wanted}", described(pins))));
-        };
-        // Each pin checked as `Layout.pins_at` checks it, against those of
-        // the calls before and those before it in this one.
-        let inputs = layout.inputs;
-        let mut placed: Vec<String> = (layout.recorder.borrow().pins_at.iter())
-            .map(|pin| pin.port.clone())
-            .collect();
-        let mut found = Vec::new();
-        for item in list.content() {
-            let pin = MessageValue::from_value(*item)
-                .filter(|m| m.0.full_name == "ledare.EdgePin")
-                .ok_or_else(|| call.fail(format!("`pins` holds {}: {wanted}", described(*item))))?;
-            let port = match pin.0.fields.get("port") {
-                Some(Reading::Str(port)) => port.clone(),
-                _ => String::new(),
-            };
-            let at = match pin.0.fields.get("at") {
-                Some(Reading::Int(at)) => Some(*at),
-                _ => None,
-            };
-            let block = &inputs.package().top;
-            let refused =
-                statements::pin_problem(inputs.module(), block, &port, &placed, at.is_some())
-                    .or_else(|| {
-                        at.and_then(|at| {
-                            statements::pin_grid_problem(&port, at, inputs.tech().grid())
-                        })
-                    });
-            if let Some(words) = refused {
-                return Err(call.fail(words));
-            }
-            let Some(at) = at else {
-                return Err(call.fail("a pin's place passed its check unread, a fault of Ledare's"));
-            };
-            placed.push(port.clone());
-            found.push(EdgePin {
-                port,
-                at: MessageField::some(Length {
-                    value: Some(length::Value::Nm(at)),
-                    ..Default::default()
-                }),
-                ..Default::default()
-            });
-        }
-        layout.recorder.borrow_mut().pins_at.extend(found);
         Ok(Value::new_none())
     }
 

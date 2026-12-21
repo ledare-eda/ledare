@@ -50,7 +50,7 @@ mod when;
 mod tests;
 
 pub use diagnostic::Diagnostic;
-pub use evaluate::{EdgePin, Evaluated, Evaluator, Mismatch, Source, Value, Values};
+pub use evaluate::{Evaluated, Evaluator, Mismatch, Source, Value, Values};
 pub use schema::{MessageSchema, Pdk, Reading, Schema};
 pub use tree::{ArithOp, Binding, CompareOp, Expr, Formula, LogicOp, Node, Span, Spanned};
 pub use typing::{Expect, Holds, Strings, Type, Typer};

@@ -122,7 +122,7 @@ class FromMessageTest(unittest.TestCase):
         self.write("statements.binpb", Statements().SerializeToString())
         self.write("parameters.binpb", b"")
         (self.work / "parameters.txtpb").write_text(
-            "# proto-message: ledare.layout_test.Pinned\n"
+            "# proto-message: ledare.layout_test.Stated\n"
         )
         self.rows = testing.rows_of(testing.INVERTER, "up")
         self.inverter = native.declarations(self.rows)

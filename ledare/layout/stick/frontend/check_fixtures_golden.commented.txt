@@ -1061,37 +1061,28 @@ groups.stk:28:9: the devices M3, M4 aren't exactly the members of one matched gr
 groups.stk:29:9: the devices M1 aren't exactly the members of one matched group of the schematic's that asks for no unrelated conductors (NoUnrelatedConductors); those that do: M1+M2 (in gf180mcuD, sky130A)
         allow_unrelated_conductors(["M1"], why = "a group named in part"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-groups.stk:30:9: the pin "nope" is of no port of the schematic (in gf180mcuD, sky130A)
-        pins_at(p().pins),
-        ^^^^^^^^^^^^^^^^^
-groups.stk:30:9: the port "bias" declares no edge, along which its pin would stand (in gf180mcuD, sky130A)
-        pins_at(p().pins),
-        ^^^^^^^^^^^^^^^^^
-groups.stk:30:9: the port "inp" is placed twice (in gf180mcuD, sky130A)
-        pins_at(p().pins),
-        ^^^^^^^^^^^^^^^^^
-groups.stk:31:9: "m9" is none of the PDK's metals, "poly" or "diff" (in gf180mcuD, sky130A)
+groups.stk:30:9: "m9" is none of the PDK's metals, "poly" or "diff" (in gf180mcuD, sky130A)
         least_spaces(layers = ["m9", "poly"], why = "a layer of no PDK's"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-groups.stk:32:9: "outn"'s image under the schematic's pairs, "outp", needs the same `least_spaces` on the same layers (in gf180mcuD, sky130A)
+groups.stk:31:9: "outn"'s image under the schematic's pairs, "outp", needs the same `least_spaces` on the same layers (in gf180mcuD, sky130A)
         least_spaces(nets = ["outn"], layers = ["diff"], why = "the rows' figures of a net"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-groups.stk:32:9: the rows' poly and diffusion figures are the block's, of no net and of no metal: state them apart (in gf180mcuD, sky130A)
+groups.stk:31:9: the rows' poly and diffusion figures are the block's, of no net and of no metal: state them apart (in gf180mcuD, sky130A)
         least_spaces(nets = ["outn"], layers = ["diff"], why = "the rows' figures of a net"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-groups.stk:34:9: another `least_spaces` covers some of the same nets on the same layers: a line is kept at the least by one statement (in gf180mcuD, sky130A)
+groups.stk:33:9: another `least_spaces` covers some of the same nets on the same layers: a line is kept at the least by one statement (in gf180mcuD, sky130A)
         least_spaces(layers = ["m2", "m3"], why = "every net's, over tail's"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-groups.stk:35:9: "inp"'s image under the schematic's pairs, "inn", needs the same `least_spaces` on the same layers (in gf180mcuD, sky130A)
+groups.stk:34:9: "inp"'s image under the schematic's pairs, "inn", needs the same `least_spaces` on the same layers (in gf180mcuD, sky130A)
         least_spaces(nets = ["inp"], layers = ["m4"], why = "inp's, but not inn's"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-groups.stk:36:9: "poly" is none of the PDK's metals (in gf180mcuD, sky130A)
+groups.stk:35:9: "poly" is none of the PDK's metals (in gf180mcuD, sky130A)
         least_widths(layers = ["poly"], why = "not a metal"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-groups.stk:38:9: another `least_widths` covers some of the same nets on the same layers: a line is kept at the least by one statement (in gf180mcuD, sky130A)
+groups.stk:37:9: another `least_widths` covers some of the same nets on the same layers: a line is kept at the least by one statement (in gf180mcuD, sky130A)
         least_widths(layers = ["m2", "m3"], why = "every net's, over tail's"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-groups.stk:39:9: "inp"'s image under the schematic's pairs, "inn", needs the same `least_widths` on the same layers (in gf180mcuD, sky130A)
+groups.stk:38:9: "inp"'s image under the schematic's pairs, "inn", needs the same `least_widths` on the same layers (in gf180mcuD, sky130A)
         least_widths(nets = ["inp"], layers = ["m4"], why = "inp's, but not inn's"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -1642,9 +1633,6 @@ listed: pin_ends.stk:21:42: "outn" at `a` on `t2` has no image under the symmetr
 
 == pins.stk
 passes on: 
-pins.stk:9:17: `outn_col`'s pin doesn't reach the top edge, where the schematic says that a parent joins "outn", and no other pin of "outn" that the diagram makes does: run one on to that edge (`to`) and make it, or its piece there, the pin (in gf180mcuD, sky130A)
-                outn_col := column("outn", to = "top", pin = "bottom"),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 pins.stk:9:17: `outn_col`'s pin is from the bottom edge, which it doesn't run on to: `to` has no "bottom" (in gf180mcuD, sky130A)
                 outn_col := column("outn", to = "top", pin = "bottom"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1660,9 +1648,6 @@ pins.stk:12:17: `vss_col`'s pin is between things joined to it, and `t_tail` isn
 pins.stk:15:17: `top`'s pin is from the right edge, which it doesn't run on to: `to` has no "right" (in gf180mcuD, sky130A)
                 top := rail("vdd", to = "left", pin = "right"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-pins.stk:17:21: a wire's pin doesn't reach the top edge, where the schematic says that a parent joins "outn", and no other pin of "outn" that the diagram makes does: run one on to that edge (`to`) and make it, or its piece there, the pin (in gf180mcuD, sky130A)
-                    wire("outn", [contacts(pair, "outn"), outn_col], pin = [outn_col, vss_col]),
-                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 pins.stk:17:21: a wire's pin is between things joined to it, and `vss_col` isn't (in gf180mcuD, sky130A)
                     wire("outn", [contacts(pair, "outn"), outn_col], pin = [outn_col, vss_col]),
                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -1720,18 +1705,6 @@ passes on:
 placed_paths_unplaced.stk:23:13: `allow_unrelated_conductors` in the subcell `core` names a group of "XC", which it doesn't place: a statement covers its own drawing, and names a group of a block that its rows of cells place, or those of a subcell that it calls (in gf180mcuD, sky130A)
             allow_unrelated_conductors(["XC/M1", "XC/M2"], why = "not its own"),
             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-== port_edges.stk
-passes on: 
-port_edges.stk:9:17: `outn_col`'s pin doesn't reach the top edge, where the schematic says that a parent joins "outn", and no other pin of "outn" that the diagram makes does: run one on to that edge (`to`) and make it, or its piece there, the pin (in gf180mcuD, sky130A)
-                outn_col := column("outn", to = "bottom", pin = "bottom"),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-port_edges.stk:11:17: `inp_col`'s pin doesn't reach the bottom edge, where the schematic says that a parent joins "inp", and no other pin of "inp" that the diagram makes does: run one on to that edge (`to`) and make it, or its piece there, the pin (in gf180mcuD, sky130A)
-                inp_col := column("inp", pin = [t_inp, t_inp_2]),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-port_edges.stk:22:21: a wire's pin doesn't reach the bottom edge, where the schematic says that a parent joins "inp", and no other pin of "inp" that the diagram makes does: run one on to that edge (`to`) and make it, or its piece there, the pin (in gf180mcuD, sky130A)
-                    wire("inp", [gate(pair, "inp"), inp_col], to = "right", pin = True),
-                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == rail_gates.stk
 passes on: 
@@ -1975,9 +1948,6 @@ strap_pins_refused.stk:19:17: the strap on "vss"'s pin is between two columns, a
 strap_pins_refused.stk:19:17: this strap lands on `body`'s right end, where another strap lands already, and their vias would stand in one place: list this strap's other joins in that strap (in gf180mcuD, sky130A)
                 strap("vss", body, a, b, layer = "m2", pin = [a, a]),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-strap_pins_refused.stk:20:17: this strap's pin of "outp" reaches no edge, as a strap runs on to none, where the schematic says that a parent joins "outp" at the top edge, and no other pin of "outp" that the diagram makes does: run a wire or a column on to that edge (`to`) and make it, or its piece there, the pin (in gf180mcuD, sky130A)
-                strap("outp", contacts(chain, "outp"), pin = True),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == strap_pins_unpaired.stk
 passes on: gf180mcuD, sky130A
@@ -2134,12 +2104,6 @@ subcells_pin_not_crossing.stk:18:21: this pin is of "mid", which crosses no cut 
 subcells_pin_not_crossing.stk:26:21: this pin is of "mid", which crosses no cut of the subcell `divider`: nothing on the other side joins "mid", no device that it doesn't own, no metal of the rest of the block's drawing and no port of the block, so no parent would join the pin (in gf180mcuD, sky130A)
                     strap("mid", contacts(chain, "mid"), mid_col, pin = True),
                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-
-== subcells_pins_at.stk
-passes on: 
-subcells_pins_at.stk:27:13: `pins_at` in the subcell `tail_source`: a subcell's pins are its placer's to join, at no edge of the block's, and the block's own layout places the block's pins (in gf180mcuD, sky130A)
-            pins_at(p().pins),
-            ^^^^^^^^^^^^^^^^^
 
 == subcells_refused.stk
 passes on: 

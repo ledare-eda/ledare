@@ -75,7 +75,7 @@ const FINISHED: &str = "supplies_7726644a2f25:\n  port ina, inb, outa, outb, vss
     4.75)-(-1.405, 5.38) um, ina is 0 um from the cell's top edge, where the cell abuts its \
     neighbours (Layout.abut): it keeps 0.13 um, half its layer's spacing or what it needs beyond \
     the half that a neighbour's shape keeps, unless the routing ends it at that edge as a pin or \
-    a rail, or it is the pin of a port that the schematic joins there\n\nRows:\nNative rows (top \
+    a rail\n\nRows:\nNative rows (top \
     to bottom):\nrow(\"M1 | M2\", sd=\"down\", name=\"pair\"): active y = 2.59 to 4.59 um; \
     furthest point (-3.22, 4.59) um, tap distance 4.310 um, limit 20 um, held by tap row \
     ground\ntap(\"vss\", name=\"ground\"): active y = 0 to 0.36 um\nminimum gaps (nm): (2000,)";

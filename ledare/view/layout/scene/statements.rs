@@ -548,55 +548,6 @@ pub(super) fn build(
             overlays: abut_overlays,
         });
     }
-    if !inputs.expanded.pins_at.is_empty() {
-        let mut desc = Vec::new();
-        let mut ni = Vec::new();
-        let mut pin_overlays = Vec::new();
-        for p in &inputs.expanded.pins_at {
-            let pos = match p.at.as_option().and_then(|l| l.value.as_ref()) {
-                Some(units_rust_proto::ledare::length::Value::Nm(nm)) => {
-                    format!("{:.2} µm", *nm as f64 * 1e-3)
-                }
-                Some(units_rust_proto::ledare::length::Value::Um(um)) => {
-                    format!("{um:.2} µm")
-                }
-                None => "?".to_owned(),
-            };
-            let tag = format!("{}={pos}", p.port);
-            desc.push(tag.clone());
-            if let Some(&idx) = net_index.get(&p.port) {
-                ni.push(idx);
-                for v in vias {
-                    if v.net == Some(idx)
-                        && matches!(v.kind.as_str(), "top" | "bot" | "left" | "right")
-                    {
-                        pin_overlays.push(OverlayKind::Badge {
-                            l: [v.lx, v.ly],
-                            p: [v.px, v.py],
-                            label: tag.clone(),
-                            tone: "info".to_owned(),
-                        });
-                    }
-                }
-            }
-        }
-        statements.push(StatementItem {
-            id: "pins-at".to_owned(),
-            kind: "pins_at".to_owned(),
-            badge: "PIN".to_owned(),
-            title: format!("pins_at({})", desc.join(", ")),
-            source: String::new(),
-            why: String::new(),
-            detail: format!(
-                "Fixes boundary port pin coordinate(s): {}.",
-                desc.join(", ")
-            ),
-            nets: ni,
-            devices: Vec::new(),
-            entities: Vec::new(),
-            overlays: pin_overlays,
-        });
-    }
     if inputs.expanded.top_to_bottom {
         statements.push(StatementItem {
             id: "top-to-bottom".to_owned(),

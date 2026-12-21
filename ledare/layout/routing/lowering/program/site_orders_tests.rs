@@ -667,7 +667,6 @@ fn cross_held_uses_assembled_order_extents_including_wire_caps() {
             circuit: request::Circuit {
                 name: "test".into(),
                 module: Default::default(),
-                edges: Ordered::new(),
                 cut: false,
             },
             stated: Vec::new(),
@@ -675,7 +674,6 @@ fn cross_held_uses_assembled_order_extents_including_wire_caps() {
                 shapes: Vec::new(),
                 extent: None,
                 abutting: BTreeSet::new(),
-                pin_positions: Ordered::new(),
                 matched_terminals: HashSet::new(),
                 frozen: false,
                 native_rows: None,
@@ -988,7 +986,6 @@ fn cross_held_uses_facing_end_of_straight_run() {
             circuit: request::Circuit {
                 name: "test".into(),
                 module: Default::default(),
-                edges: Ordered::new(),
                 cut: false,
             },
             stated: Vec::new(),
@@ -996,7 +993,6 @@ fn cross_held_uses_facing_end_of_straight_run() {
                 shapes: Vec::new(),
                 extent: None,
                 abutting: BTreeSet::new(),
-                pin_positions: Ordered::new(),
                 matched_terminals: HashSet::new(),
                 frozen: false,
                 native_rows: None,

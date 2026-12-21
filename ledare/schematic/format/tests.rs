@@ -110,7 +110,6 @@ fn shape(port: &str, intent: &str) -> String {
 fn other_than_default(keyword: &Keyword) -> String {
     match (keyword.name, keyword.default) {
         (_, Some(DefaultValue::Bool(value))) => (if value { "False" } else { "True" }).into(),
-        ("edge", Some(DefaultValue::Unset)) => "\"top\"".into(),
         ("complement", Some(DefaultValue::Unset)) => "\"clkb\"".into(),
         ("electrical", Some(DefaultValue::Unset)) => "[]".into(),
         ("exclude_capacitances", Some(DefaultValue::Empty)) => "[(\"a\", \"b\")]".into(),
@@ -517,7 +516,7 @@ fn print_writes_the_canonical_text() {
                 at=(10, 10), flip=False, turn=0, doc=\"One side.\")}, \
                 labels=[label('a', at='M1.g', side=None), label('vss', at='M1.b')], \
                 wires=[], \
-                ports=[inp('a', edge=None, no_connect=False), ground('vss')], \
+                ports=[inp('a', no_connect=False), ground('vss')], \
                 intents=[parasitic_symmetry(capacitance=True, resistance=False), \
                 minimal_match(['M1'], electrical=None, without=[])], requires=[], \
                 doc='The pair.')";

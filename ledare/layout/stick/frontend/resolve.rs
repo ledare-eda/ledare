@@ -3648,9 +3648,6 @@ impl<'a> Builder<'a> {
                     .filter_map(|e| Edge::new(&e))
                     .collect(),
             },
-            K::PinsAt { pins } => StatementKind::PinsAt {
-                pins: self.value(pins).unwrap_or_default(),
-            },
             // It holds, as evaluate refuses one that fails.
             K::Require { .. } => return None,
             K::SingleCuts { nets } => {

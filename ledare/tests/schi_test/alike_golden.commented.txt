@@ -7,7 +7,7 @@
 #   bazel run //ledare/tests/schi_test:alike_test -- --update
 
 == gf180mcuD small
-module alike_2a8a5b02766f
+module alike_05a4240144cf
 -- intents
 geometric: R1+R2: unit_devices (from minimal_match)
 geometric: R1+R2: gate_direction (from minimal_match)
@@ -43,50 +43,43 @@ coupling: clk: aggressor (from clock port)
 coupling: clkb: aggressor (from clock port)
 -- package
 modules {
-  name: "alike_2a8a5b02766f"
+  name: "alike_05a4240144cf"
   kind: MANUFACTURABLE
   ports {
     name: "inp"
     direction: INPUT
     role: SIGNAL
-    edge: BOTTOM
   }
   ports {
     name: "inn"
     direction: INPUT
     role: SIGNAL
-    edge: BOTTOM
   }
   ports {
     name: "outp"
     direction: OUTPUT
     role: SIGNAL
-    edge: TOP
   }
   ports {
     name: "outn"
     direction: OUTPUT
     role: SIGNAL
-    edge: TOP
   }
   ports {
     name: "vb"
     direction: INPUT
     role: BIAS
-    edge: LEFT
   }
   ports {
     name: "clk"
     direction: INPUT
     role: CLOCK
-    edge: RIGHT
     complement: "clkb"
   }
   ports {
     name: "clkb"
     direction: INPUT
     role: CLOCK
-    edge: RIGHT
     complement: "clk"
   }
   ports {
@@ -309,7 +302,7 @@ modules {
     }
   }
 }
-top: "alike_2a8a5b02766f"
+top: "alike_05a4240144cf"
 -- images
 images {
   net: "inn"
@@ -321,7 +314,7 @@ images {
 }
 
 == gf180mcuD large
-module alike_4564852ca139
+module alike_98d2eb7adc99
 -- intents
 geometric: R1+R2: unit_devices (from minimal_match)
 geometric: R1+R2: gate_direction (from minimal_match)
@@ -351,50 +344,43 @@ coupling: clk: aggressor (from clock port)
 coupling: clkb: aggressor (from clock port)
 -- package
 modules {
-  name: "alike_4564852ca139"
+  name: "alike_98d2eb7adc99"
   kind: MANUFACTURABLE
   ports {
     name: "inp"
     direction: INPUT
     role: SIGNAL
-    edge: BOTTOM
   }
   ports {
     name: "inn"
     direction: INPUT
     role: SIGNAL
-    edge: BOTTOM
   }
   ports {
     name: "outp"
     direction: OUTPUT
     role: SIGNAL
-    edge: TOP
   }
   ports {
     name: "outn"
     direction: OUTPUT
     role: SIGNAL
-    edge: TOP
   }
   ports {
     name: "vb"
     direction: INPUT
     role: BIAS
-    edge: LEFT
   }
   ports {
     name: "clk"
     direction: INPUT
     role: CLOCK
-    edge: RIGHT
     complement: "clkb"
   }
   ports {
     name: "clkb"
     direction: INPUT
     role: CLOCK
-    edge: RIGHT
     complement: "clk"
   }
   ports {
@@ -611,7 +597,7 @@ modules {
     }
   }
 }
-top: "alike_4564852ca139"
+top: "alike_98d2eb7adc99"
 -- images
 images {
   net: "inn"
@@ -623,7 +609,7 @@ images {
 }
 
 == sky130A small
-module alike_89c6f7742f13
+module alike_df706e2abef7
 -- intents
 geometric: R1+R2: unit_devices (from minimal_match)
 geometric: R1+R2: gate_direction (from minimal_match)
@@ -659,50 +645,43 @@ coupling: clk: aggressor (from clock port)
 coupling: clkb: aggressor (from clock port)
 -- package
 modules {
-  name: "alike_89c6f7742f13"
+  name: "alike_df706e2abef7"
   kind: MANUFACTURABLE
   ports {
     name: "inp"
     direction: INPUT
     role: SIGNAL
-    edge: BOTTOM
   }
   ports {
     name: "inn"
     direction: INPUT
     role: SIGNAL
-    edge: BOTTOM
   }
   ports {
     name: "outp"
     direction: OUTPUT
     role: SIGNAL
-    edge: TOP
   }
   ports {
     name: "outn"
     direction: OUTPUT
     role: SIGNAL
-    edge: TOP
   }
   ports {
     name: "vb"
     direction: INPUT
     role: BIAS
-    edge: LEFT
   }
   ports {
     name: "clk"
     direction: INPUT
     role: CLOCK
-    edge: RIGHT
     complement: "clkb"
   }
   ports {
     name: "clkb"
     direction: INPUT
     role: CLOCK
-    edge: RIGHT
     complement: "clk"
   }
   ports {
@@ -925,7 +904,7 @@ modules {
     }
   }
 }
-top: "alike_89c6f7742f13"
+top: "alike_df706e2abef7"
 -- images
 images {
   net: "inn"
@@ -937,7 +916,7 @@ images {
 }
 
 == sky130A large
-module alike_1786ddb9f162
+module alike_bd90428a4360
 -- intents
 geometric: R1+R2: unit_devices (from minimal_match)
 geometric: R1+R2: gate_direction (from minimal_match)
@@ -967,50 +946,43 @@ coupling: clk: aggressor (from clock port)
 coupling: clkb: aggressor (from clock port)
 -- package
 modules {
-  name: "alike_1786ddb9f162"
+  name: "alike_bd90428a4360"
   kind: MANUFACTURABLE
   ports {
     name: "inp"
     direction: INPUT
     role: SIGNAL
-    edge: BOTTOM
   }
   ports {
     name: "inn"
     direction: INPUT
     role: SIGNAL
-    edge: BOTTOM
   }
   ports {
     name: "outp"
     direction: OUTPUT
     role: SIGNAL
-    edge: TOP
   }
   ports {
     name: "outn"
     direction: OUTPUT
     role: SIGNAL
-    edge: TOP
   }
   ports {
     name: "vb"
     direction: INPUT
     role: BIAS
-    edge: LEFT
   }
   ports {
     name: "clk"
     direction: INPUT
     role: CLOCK
-    edge: RIGHT
     complement: "clkb"
   }
   ports {
     name: "clkb"
     direction: INPUT
     role: CLOCK
-    edge: RIGHT
     complement: "clk"
   }
   ports {
@@ -1227,7 +1199,7 @@ modules {
     }
   }
 }
-top: "alike_1786ddb9f162"
+top: "alike_bd90428a4360"
 -- images
 images {
   net: "inn"

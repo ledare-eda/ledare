@@ -71,13 +71,11 @@ fn empty_request(pdk: &str) -> lowering::Request {
     m.pins.clear();
     m.objects = MessageField::none();
     m.stated.clear();
-    m.circuit.get_or_insert_default().edges.clear();
     let p = m.placed.get_or_insert_default();
     p.native_rows = MessageField::none();
     p.shapes.clear();
     p.extent = MessageField::none();
     p.abutting.clear();
-    p.pin_positions.clear();
     p.matched_terminals.clear();
     p.bound_lines.clear();
     p.frozen = false;

@@ -34,8 +34,8 @@ message FormulasTestParameters {
   ledare.MosfetSize unit = 7 [features.field_presence = LEGACY_REQUIRED];
   // A message that may be unset, whose fields a formula can't read.
   ledare.MosfetSize spare = 8;
-  // Pins.
-  repeated ledare.EdgePin pins = 9;
+  reserved 9;
+  reserved pins;
   // Fields that a formula can't read.
   double ratio = 10;
   repeated ledare.SingleCuts single_cuts = 11;

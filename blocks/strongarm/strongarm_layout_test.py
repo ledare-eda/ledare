@@ -74,9 +74,16 @@ def _cell(pdk: str, variant: str) -> Cell:
 
 class StrongArmLayoutTest(unittest.TestCase):
     def test_draws_the_pins_where_stated_and_the_rails_to_the_edges(self) -> None:
+        edges = {
+            "inp": "bottom",
+            "inn": "bottom",
+            "clk": "top",
+            "clkb": "top",
+            "outp": "top",
+            "outn": "top",
+        }
         for pdk_name in STRONGARM.processes:
             p = STRONGARM.parameters(pdk_name, StrongArmParameters)
-            edges = strongarm(p, pdk_testing.load(pdk_name)).edges
             for variant in _VARIANTS:
                 with self.subTest(pdk=pdk_name, variant=variant):
                     cell = _cell(pdk_name, variant)

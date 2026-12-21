@@ -18,28 +18,28 @@
 entries {
   name: "inverter gf180mcuD"
   drawn {
-    sha256: "5105e7f2c42c58e257bfd769e37a2e7beb39d804f38b51918a46d49c6f05a9de"
+    sha256: "e35a1efecc2deaecf57a77a42bf565e49fdea1415167c72d25567c742c87e3ca"
     shapes: 171
     pins: 4
     cells: 1
     bbox { x0: -1.8 y0: -0.16 x1: 1.71 y1: 7.28 }
     description_sha256: "1d0758732a16800d25f204fdf2349418b2e99960a91ec5f01aacb730ea5c748b"
-    pins_sha256: "11c8295030ea4be22c9a83544c736b20b0ac5e94d0421f46c9b23cfa5eb1a98a"
-    shapes_sha256: "f32f2eecfcae8a83300ff91e3f053ffe969322b5e659f0f068c2d68b718fdeee"
-    other_sha256: "3ae9ed6ee6865088f35e0466c26e3c9ddeac1bfe8efeb2bea0c19db2aa8d871e"
+    pins_sha256: "30cefd4060bd29a45d6c1943a26ffd6388ab2dfd8ce782d83a69e79305d06683"
+    shapes_sha256: "01d8e891b525bbccafc7b9ad98c770dd62a049f9df1e20e42fe688d589113633"
+    other_sha256: "bcceebe36771f18c5be8d535bceadcf5d4778091a089fc371e4427c565be9bcd"
   }
 }
 entries {
   name: "inverter_x3 gf180mcuD"
   drawn {
-    sha256: "cb34515410417ae0716a6b3935b8d9c58a15f5b963c95da7df6277ed16e844c7"
+    sha256: "415e84df0cca8e4373cc5c8810480db84f10ec697621916f3cb0b43ca230aef2"
     shapes: 201
     pins: 4
     cells: 1
     bbox { x0: -1.8 y0: -0.16 x1: 1.71 y1: 14.32 }
     description_sha256: "9d105b2600bf8b8a4ab1426ead83835202bdb32c6d89459924d3bdeac1bdb7d4"
-    pins_sha256: "3c15d2c7b01ee48c19ef6d082e1b8e924f5c84cae8205d2f432e7730c3892d71"
-    shapes_sha256: "dde234229e0dcf7288e4298612bbb01a2e5c71e7171cca7f0b46d7c91e639acf"
-    other_sha256: "349c273e6051bf9e7cccbbaecfef3db98c4e983cb4e4e4d8866dc724d5eae983"
+    pins_sha256: "7741afbcd7721b8725c00d43b40f21bd98a2d8138143b5a70c172c36e2e65b40"
+    shapes_sha256: "424126597b9048a809f4fa5fcdd52377a4b54abbad2c1bdbfe4379890d818709"
+    other_sha256: "df34e81699b56d85f44540341322a434ab1d68c049efb5b60a414354536e5be7"
   }
 }

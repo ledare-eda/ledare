@@ -866,7 +866,6 @@ fn small_request(pdk: &str) -> request::Request {
     req.placed.matched_terminals.clear();
     req.placed.extent = None;
     req.placed.abutting.clear();
-    req.placed.pin_positions = Ordered::new();
     req.placed.frozen = false;
     req
 }

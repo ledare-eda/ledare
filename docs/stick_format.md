@@ -360,7 +360,6 @@ layout(
     their vertical `|` rule, and vertical `|` pairs are tracked and required
     explicitly in `Part.left_to_right_devices`, so borrowing an unpaired
     vertical axis never credits an unmirrored pair);
-  - a subcell states no `pins_at`;
   - a subcell turned 90 or 270, in a row of cells of the block's or of a
     subcell's, stands as a turned child block does: its pins and its bound turn
     with it, so its pins lie across where they stood upright, at its sides, and
@@ -514,8 +513,6 @@ And free text, `Text`, for `why`.
 Composite:
 
 - `VEdges` is `VEdge` or `List[VEdge]`; `HEdges` is `HEdge` or `List[HEdge]`.
-- `Pins` is the parameters' pin placements, a `repeated ledare.EdgePin` field.
-  Only `pins_at` takes it.
 - `T?` is `T` or `None`.
 
 ### Things
@@ -623,7 +620,6 @@ block's BUILD, and the PDKs that the block's parameters files are keyed by.
     (`p().output_crossing` is `"three_levels"` | `"four_tracks"`);
   - `ledare.Length`: `Int`, in nm. A length written in µm must be a whole number
     of nm, which each variant checks;
-  - `repeated ledare.EdgePin`: `Pins`;
   - another message: its fields, read by a further `.field`.
 - Whether a field may be unset:
   - A scalar or enum field reads its default when unset (`[default = 2]`, else
@@ -1599,19 +1595,13 @@ exclude_fill(*rows: Ref<Cells | Resistors | Capacitors | CapacitorUnits>, why: T
   them, so a meet whose rows stand in two frames is refused.
 - **`pass_through(row, ...)`** gives each port of this block that nothing in the
   diagram pins, by no wire's, column's or rail's `pin`, the pins of its net of
-  the rows' cells, where they stand, as its own; but of a port that the
-  schematic places at an edge, where a parent joins it (`edge = "bottom"`), its
-  cells' pins that reach that edge of the drawn cell alone, where one does. A
-  port that the diagram pins keeps its own pin, and none of its cells' pins is
-  passed. In the DAC comparator, `pass_through(comparator, arrays)` passes
-  `clk`, both pins of `clkb`, `outp`, `outn`, each bottom plate's, whatever
-  their number, and `topp` and `topn` at the arrays' top plates' columns, which
-  reach its bottom edge, where the schematic places them, and not at the
-  comparator's inputs, which the plates meet inside the cell; and not `vdd` and
-  `vss`, which its wires pin. Each row is passed through once, and a
-  `pass_through` passes a port at least. It passes a port's pins all, or at its
-  edge all that reach it, never some that the diagram chooses; a script passes
-  those that it names, each by `export(net, pin)`
+  the rows' cells, where they stand, as its own. A port that the diagram pins
+  keeps its own pin, and none of its cells' pins is passed. Each row is passed
+  through once, and a `pass_through` passes a port at least. It passes a port's
+  pins all, never some that the diagram chooses; authored `interface(...)`
+  layouts select specific child sites with `forward(...)` /
+  `contact_set(..., only_sites = ...)` and a script passes those that it names,
+  each by `export(net, pin)`
   ([procedural_layouts.md](procedural_layouts.md#rows-of-cells)).
 - **`exclude_fill(row, ..., why = ...)`** excludes foundry fill from the named
   rows of cells and passive rows, for the reason that `why` gives. A statement
@@ -2964,7 +2954,6 @@ min_width(nets: F<List[Net]>, value: F<Int?>, *, layers: F<List[Layer]>? = None)
 shield(net: F<Net>, *, by: F<Net>) -> Statement
 allow_unrelated_conductors(devices: F<List[Device]>, *, why: Text) -> Statement
 abut(*edges: F<Edge>) -> Statement
-pins_at(pins: F<Pins>) -> Statement
 require(test: F<Bool>, *, why: Text) -> Statement
 line_up(a: ContactSet, b: ContactSet) -> Statement
 meet(a: ContactSet, b: ContactSet) -> Statement
@@ -2986,7 +2975,6 @@ align_axes(*items: Ref<Frame | Rail>) -> Statement
 | `shield(net, by = net)` | The layout's technique of that name: along each column of `net` on m3 or above, at every height, the nearest metal of the column's layer on each side that isn't `net`'s (a column, a wire or a via) is of the `by` net, a supply or ground, and lands on a rail of `by` or is its pin, or a cell's pin of it that `pass_through` passes, with no other net's column on a neighbouring metal over the column or between them. |
 | `allow_unrelated_conductors(devices, why = "...")` | The layout's technique of that name: the lowering doesn't keep this drawing's other nets' routing off the gates of the matched group that asks for no unrelated conductors, named by all its members, the schematic's own, or a placed block's by their paths (`["X1/M1", "X1/M2"]`); one statement for each group. |
 | `abut(edge, ...)` | The layout's `abut`: the cell abuts its neighbours on those edges. |
-| `pins_at(p().pins)` | The layout's `pins_at`: the parameters say where each pin stands along its edge. |
 | `require(formula, why = "...")` | The diagram is for parameters that make the formula true. For others the front end refuses, with `why` and the values of the parameters that the formula reads, and reports every `require` that fails. |
 | `line_up(contact_set(a, net), contact_set(b, net))` | Two sets of pins of one net (whole, or narrowed with `only`/`without` on rows of schematic instances), of two rows of cells of one frame, in either order: `b`'s row, or its half with its image, moves across so that the middle of its pins stands at the middle of `a`'s, rounded towards zero to the grid; it joins nothing (see [Rows of cells](#rows-of-cells)). |
 | `meet(contact_set(upper, net), contact_set(lower, net))` | A `line_up` whose pins touch: two sets of pins of one net (whole, or narrowed with `only`/`without` on rows of schematic instances), of rows of cells that abut, `upper` right above `lower` with `exact_gap(upper, lower, 0)` written, stand at one place across and are joined by touching (see [Rows of cells](#rows-of-cells)). |
@@ -3445,9 +3433,6 @@ rows or the drawn cell, as below.
 - **`abut(edge, ...)`.** The lowering: it states `abut`, which refuses no edge,
   and keeps each shape's margin from those edges, but what meets a neighbour
   there. `finish`: the margins in the drawn cell.
-- **`pins_at(pins)`.** `resolve`: each pin's port, its edge and its place. The
-  lowering: it states `pins_at`, which refuses a place off the grid, and ends
-  each port's exported wire there. `finish`: a pin of each port centred there.
 - **`require(test, why = ...)`.** `resolve` alone.
 - **`line_up(a, b)`.** Reading: `contact_set(of, net, ...)` sets without
   `inner`/`outer`. `resolve`: each set of a row of cells or a half of one, and
@@ -3756,16 +3741,11 @@ schematic; a row of cells that calls a subcell places no instance, and its
   parts, each part's `cuts` and its image part's alike (see
   [Symmetry](#symmetry)).
 - **Pins:** an edge in `pin` is in `to`; `pin = [a, b]` names two things joined
-  to the thing, of a strap two columns among its joins; each pin of `pins_at` is
-  of a port of the schematic that declares an edge, with a place, and no port's
-  twice; of a port that the schematic says a parent joins at an edge, and that
-  the diagram makes a pin of, one pin reaches that edge: `pin = edge`, or
-  `pin = True` on a thing whose `to` has the edge; a strap's pin, which reaches
-  no edge, is refused there unless another pin of the port reaches it. A strap's
-  `pin = [a, b]` names two columns that differ. A port that a strap pins is the
-  diagram's pin, which no `pass_through` passes, and a subcell's export. Every
-  port of the block's schematic has a pin of the diagram's own (`pin = ...`) or
-  is passed through from a row of cells (`pass_through`), so an unpinned port
+  to the thing, of a strap two columns among its joins; a strap's `pin = [a, b]`
+  names two columns that differ. A port that a strap pins is the diagram's pin,
+  which no `pass_through` passes, and a subcell's export. Every port of the
+  block's schematic has a pin of the diagram's own (`pin = ...` or `interface`)
+  or is passed through from a row of cells (`pass_through`), so an unpinned port
   fails before lowering rather than in `Layout.finish`.
 - **Widths:** a `min_width`'s `nets` name a net at least; its value is more than
   0 nm, and its `layers` are metals from m2 up, at least one where it is written

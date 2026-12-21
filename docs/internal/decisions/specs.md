@@ -10136,39 +10136,39 @@ held to the PDK's electromigration limits ..."), the voltage test (signoff.md,
 "A block's devices are held to the PDK's voltage figures at its use's supplies,
 ...") and the children test (below) find among the message's top-level fields by
 its type (`message_type.full_name`; `requirements.lifetime`), as the layout
-finds `ledare.EdgePin` fields, never by a field's name; a field inside another
-message isn't found. Two such fields, none on a target whose `unchecked` doesn't
-name `electromigration`, one that the use's file doesn't set (`HasField`, so
-that a stated 0 °C stays apart from none), and one without a temperature or
-supplies fail the tests, naming the target, the PDK and the field. The
-temperature is a quantity of `degC`, `{ value: 125 unit: "degC" }`, which the
-checks read by `value_in` in °C. The test takes its limits at that temperature
-and simulates its currents there, at each supply that the use states and every
-MOSFET corner with every passive corner (`corners() * passive_corners()`); the
-corners are all that it chooses, as a use can't choose its die's. Two equal
-supplies, or one not above 0, fail the test too. Each use states both, each
-value's source in its comment; a family of blocks shares them through a `.bzl`
-constant, as `SAR_ADC` states its blocks'. No product here states its lifetime
-or its supply, so today's uses on gf180mcuD state 125 °C, the hottest
-temperature at which any block's spec checks that it works, at which the folded
-cascode's parameter file reckons its widths, and those on sky130A 90 °C, the
-temperature of SKY130's own limits (signoff.md, "SKY130's limits are its
-standard cells' tech LEF's, ..."), a cooler life than 125 °C, but for the
-inverter's, which states 125 °C, against Ledare's rough estimate of SKY130's
-limits there: the blocks are demos of the framework, so one sky130A block
-exercises the estimate, and the buffer, which places the inverter, passes at 90
-°C (decided by the user: proposals/done/estimates.md, decision 9); and supplies
-of 0.9, 1.0 and 1.1, `pvt`'s tolerance, on gf180mcuD, and of 0.9, 1.0 and 1.083
-on sky130A, 1.95 / 1.8 at most, beyond which SKY130's models of its 1.8 V
-devices aren't valid, which the voltage test holds them to (decided by the user:
-proposals/done/signoff.md, decision 3), each with comments that say so; a use
-hotter than every column of limits, the PDK's and Ledare's estimates', fails
-("no source covers ..."), and a higher supply on sky130A fails the voltage test,
-unless the target lists it. The checks that read the pool hold the use at its
-temperature, and no spec's test reads it, so that a use's temperature moves the
-pool's results alone. The test, not the message, requires the field, of every
-use that it measures on any PDK, naming the target, the PDK and the field, so
-that one rule holds for every block; a target whose `unchecked` names
+finds `ledare.SingleCuts` fields, never by a field's name; a field inside
+another message isn't found. Two such fields, none on a target whose `unchecked`
+doesn't name `electromigration`, one that the use's file doesn't set
+(`HasField`, so that a stated 0 °C stays apart from none), and one without a
+temperature or supplies fail the tests, naming the target, the PDK and the
+field. The temperature is a quantity of `degC`, `{ value: 125 unit: "degC" }`,
+which the checks read by `value_in` in °C. The test takes its limits at that
+temperature and simulates its currents there, at each supply that the use states
+and every MOSFET corner with every passive corner
+(`corners() * passive_corners()`); the corners are all that it chooses, as a use
+can't choose its die's. Two equal supplies, or one not above 0, fail the test
+too. Each use states both, each value's source in its comment; a family of
+blocks shares them through a `.bzl` constant, as `SAR_ADC` states its blocks'.
+No product here states its lifetime or its supply, so today's uses on gf180mcuD
+state 125 °C, the hottest temperature at which any block's spec checks that it
+works, at which the folded cascode's parameter file reckons its widths, and
+those on sky130A 90 °C, the temperature of SKY130's own limits (signoff.md,
+"SKY130's limits are its standard cells' tech LEF's, ..."), a cooler life than
+125 °C, but for the inverter's, which states 125 °C, against Ledare's rough
+estimate of SKY130's limits there: the blocks are demos of the framework, so one
+sky130A block exercises the estimate, and the buffer, which places the inverter,
+passes at 90 °C (decided by the user: proposals/done/estimates.md, decision 9);
+and supplies of 0.9, 1.0 and 1.1, `pvt`'s tolerance, on gf180mcuD, and of 0.9,
+1.0 and 1.083 on sky130A, 1.95 / 1.8 at most, beyond which SKY130's models of
+its 1.8 V devices aren't valid, which the voltage test holds them to (decided by
+the user: proposals/done/signoff.md, decision 3), each with comments that say
+so; a use hotter than every column of limits, the PDK's and Ledare's estimates',
+fails ("no source covers ..."), and a higher supply on sky130A fails the voltage
+test, unless the target lists it. The checks that read the pool hold the use at
+its temperature, and no spec's test reads it, so that a use's temperature moves
+the pool's results alone. The test, not the message, requires the field, of
+every use that it measures on any PDK, naming the target, the PDK and the field,
+so that one rule holds for every block; a target whose `unchecked` names
 `electromigration`, whose opt-out `voltages` follows, states none. *Rejected:* a
 fixed field name (a misspelt one would turn the check off without a word); an
 attribute of `ledare_block` and `ledare_variant` (a use's requirements in two

@@ -88,13 +88,10 @@ lengths_that_fail.stk:13:49: `p().width` is a length with no value (in gf180mcuD
 lengths_that_fail.stk:18:28: `p().gap` is 0.0005 µm, which is no whole number of nm (in gf180mcuD, sky130A)
         min_width(["vss"], p().gap),
                            ^^^^^^^
-lengths_that_fail.stk:19:17: the pin "out" of `p().pins` is 0.1234 µm, which is no whole number of nm (in gf180mcuD, sky130A)
-        pins_at(p().pins),
-                ^^^^^^^^
-lengths_that_fail.stk:20:43: `p().unit.w` is NaN µm, which is no length (in gf180mcuD, sky130A)
+lengths_that_fail.stk:19:43: `p().unit.w` is NaN µm, which is no length (in gf180mcuD, sky130A)
         spacing(["vss"], ["out"], times = p().unit.w),
                                           ^^^^^^^^^^
-lengths_that_fail.stk:21:42: `p().unit.l` is 10000000000000000 µm, a number of nm beyond 64 bits (in gf180mcuD, sky130A)
+lengths_that_fail.stk:20:42: `p().unit.l` is 10000000000000000 µm, a number of nm beyond 64 bits (in gf180mcuD, sky130A)
         spacing(["vss"], ["in"], times = p().unit.l),
                                          ^^^^^^^^^^
 
@@ -157,10 +154,9 @@ evaluates on gf180mcuD:
   31:17 ["out"] = ["out"], a literal
   31:26 ["vss"] = ["vss"], a literal
   31:43 fingers = 3, computed
-  32:17 p().pins = ["out" at 1500 nm, "vss" at -200 nm, "in" at 9210000000000000000 nm], p().pins
-  34:13 floor == -4 and remainder == 1 and negative_remainder == -1 and least_remainder == 0 = True, computed
-  37:17 p().count == 2 and -p().count == -2 = True, computed
-  38:17 p().label == "" and not p().doubled = True, computed
+  33:13 floor == -4 and remainder == 1 and negative_remainder == -1 and least_remainder == 0 = True, computed
+  36:17 p().count == 2 and -p().count == -2 = True, computed
+  37:17 p().label == "" and not p().doubled = True, computed
 evaluates on sky130A:
   gf180 = False, computed
   wide = False, computed
@@ -183,7 +179,6 @@ evaluates on sky130A:
   31:17 ["out"] = ["out"], a literal
   31:26 ["vss"] = ["vss"], a literal
   31:43 fingers = 3, computed
-  32:17 p().pins = ["out" at 1500 nm, "vss" at -200 nm, "in" at 9210000000000000000 nm], p().pins
-  34:13 floor == -4 and remainder == 1 and negative_remainder == -1 and least_remainder == 0 = True, computed
-  37:17 p().count == 2 and -p().count == -2 = True, computed
-  38:17 p().label == "" and not p().doubled = True, computed
+  33:13 floor == -4 and remainder == 1 and negative_remainder == -1 and least_remainder == 0 = True, computed
+  36:17 p().count == 2 and -p().count == -2 = True, computed
+  37:17 p().label == "" and not p().doubled = True, computed

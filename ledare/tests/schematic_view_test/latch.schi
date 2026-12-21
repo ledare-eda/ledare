@@ -5,13 +5,13 @@ long_life = p().long_life
 
 schematic(
     ports = [
-        inp("inp", edge = "bottom", at = (8, 20)),
-        inp("inn", edge = "bottom", at = (32, 20)),
-        out("outp", edge = "top", at = (8, 15)),
-        out("outn", edge = "top", at = (32, 15)),
-        bias("vb", edge = "left", at = (16, 32)),
-        clock("clk", edge = "right", complement = "clkb", at = (40, 10)),
-        clock("clkb", edge = "right", complement = "clk", at = (54, 10)),
+        inp("inp", at = (8, 20)),
+        inp("inn", at = (32, 20)),
+        out("outp", at = (8, 15)),
+        out("outn", at = (32, 15)),
+        bias("vb", at = (16, 32)),
+        clock("clk", complement = "clkb", at = (40, 10)),
+        clock("clkb", complement = "clk", at = (54, 10)),
         supply("vdd"),
         ground("vss"),
     ],

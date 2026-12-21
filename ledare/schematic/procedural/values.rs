@@ -17,7 +17,7 @@ use circuit_rust_proto::ledare::{Port, port};
 use declarations_rust_proto::ledare::procedural as proto;
 use procedural_host::{Call, Place, no_keywords, str_of};
 use schematic_geometry::GridPoint;
-use schematic_words::{MosfetSize, Net, edge_word};
+use schematic_words::{MosfetSize, Net};
 use starlark::environment::MethodsBuilder;
 use starlark::eval::Evaluator;
 use starlark::starlark_module;
@@ -84,7 +84,6 @@ fn port_record<'v>(port: &Port, heap: Heap<'v>) -> Value<'v> {
         ("name", heap.alloc(port.name.as_str())),
         ("direction", text(direction(port))),
         ("role", text(role(port))),
-        ("edge", text(port.edge.as_known().and_then(edge_word))),
         (
             "complement",
             text(Some(port.complement.as_str()).filter(|name| !name.is_empty())),

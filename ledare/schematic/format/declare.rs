@@ -363,17 +363,13 @@ impl Writer<'_> {
     }
 
     fn port(&self, port: &Port, group: Option<&str>) -> proto::DeclaredPort {
-        const READ: &str = "reading holds a port's names to their form and its edge to one";
+        const READ: &str = "reading holds a port's names to their form";
         let name = Name::port(&port.name.value).expect(READ);
-        let edge = port
-            .edge
-            .as_ref()
-            .map(|edge| schematic_words::edge_named(&edge.value).expect(READ));
         let complement = port
             .complement
             .as_ref()
             .map(|complement| Name::port(&complement.value).expect(READ));
-        let mut built = port.word.port(name, edge, complement);
+        let mut built = port.word.port(name, complement);
         if let Some(group) = group {
             built.group = group.to_string();
         }

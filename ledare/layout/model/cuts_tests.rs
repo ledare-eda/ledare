@@ -483,22 +483,6 @@ fn a_subcell_that_borrows_a_vertical_axis_without_mirroring_its_pair_is_refused(
 }
 
 #[test]
-fn a_subcell_states_no_pins_at() {
-    let mut s = cut("s", drawing("def s", &[], &[], &[]));
-    s.statements = vec![Statement::PinsAt("pins_at")];
-    let tree = tree(drawing("layout", &[], &[], &[("s", "cells", 0)]), vec![s]);
-    assert_eq!(
-        refusals(&tree),
-        [(
-            "pins_at",
-            "`pins_at` in the subcell `s`: a subcell's pins are its placer's to join, at no edge \
-             of the block's, and the block's own layout places the block's pins"
-                .to_string()
-        )]
-    );
-}
-
-#[test]
 fn a_subcells_waiver_covers_a_group_that_it_draws_whole_itself() {
     let waiver = |members: &[&str], at: At| Statement::Waiver {
         members: members.iter().map(|m| m.to_string()).collect(),
@@ -669,13 +653,10 @@ fn the_refusals_come_in_the_order_of_the_rules() {
         why: "it is a port of the block".to_string(),
     }];
     s.pins = items(&[("x", "pin")]);
-    s.statements = vec![
-        Statement::Waiver {
-            members: vec!["M0".to_string()],
-            at: "waiver",
-        },
-        Statement::PinsAt("pins_at"),
-    ];
+    s.statements = vec![Statement::Waiver {
+        members: vec!["M0".to_string()],
+        at: "waiver",
+    }];
     let p = with_l2r(
         cut(
             "p",
@@ -702,7 +683,7 @@ fn the_refusals_come_in_the_order_of_the_rules() {
         places(&tree),
         [
             "twice", "layout", "layout", "split", "def s", "def s", "pin", "def s", "waiver",
-            "pins_at", "turn",
+            "turn",
         ]
     );
 }
@@ -732,13 +713,10 @@ fn broken() -> Tree<At> {
         why: "it is a port of the block".to_string(),
     }];
     s.pins = items(&[("x", "pin")]);
-    s.statements = vec![
-        Statement::Waiver {
-            members: vec!["M0".to_string()],
-            at: "waiver",
-        },
-        Statement::PinsAt("pins_at"),
-    ];
+    s.statements = vec![Statement::Waiver {
+        members: vec!["M0".to_string()],
+        at: "waiver",
+    }];
     let mut p = with_l2r(
         cut(
             "p",
@@ -780,7 +758,7 @@ fn the_plan_holds_every_rule_but_each_cuts_exports_and_statements() {
     // Its unpinned port at the subcell, its stray pin at the pin.
     assert_eq!(
         at(tree.check_ran(0, Words::Diagram)),
-        ["def s", "pin", "waiver", "pins_at"]
+        ["def s", "pin", "waiver"]
     );
     assert_eq!(at(tree.check_ran(1, Words::Diagram)), ["p's pin"]);
 }
@@ -846,8 +824,6 @@ fn a_scripts_refusals_speak_its_words() {
              the block's own layout draws: a group that several layouts draw is waived by the \
              block's own layout alone, as matching measures it on the block's cell, and a \
              subcell's waiver covers its own drawing",
-            "`pins_at` in the subcell `s`: a subcell's pins are its placer's to join, at no edge \
-             of the block's, and the block's own layout places the block's pins",
         ]
     );
 }

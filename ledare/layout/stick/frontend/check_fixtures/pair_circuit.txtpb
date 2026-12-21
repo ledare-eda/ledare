@@ -10,10 +10,10 @@ top: "pair"
 modules {
   name: "pair"
   kind: MANUFACTURABLE
-  ports { name: "inp" direction: INPUT role: SIGNAL edge: BOTTOM }
-  ports { name: "inn" direction: INPUT role: SIGNAL edge: BOTTOM }
-  ports { name: "outp" direction: OUTPUT role: SIGNAL edge: TOP }
-  ports { name: "outn" direction: OUTPUT role: SIGNAL edge: TOP }
+  ports { name: "inp" direction: INPUT role: SIGNAL }
+  ports { name: "inn" direction: INPUT role: SIGNAL }
+  ports { name: "outp" direction: OUTPUT role: SIGNAL }
+  ports { name: "outn" direction: OUTPUT role: SIGNAL }
   ports { name: "bias" direction: INPUT role: BIAS }
   ports { name: "vss" direction: INOUT role: GROUND }
   netlist {

@@ -48,7 +48,7 @@
 //! callable's kind, never by a module name alone, as a host word's name stays
 //! bound in the module. The plan runs
 //! each cut's function only up to its `place_rows`, so a cut's exports, its
-//! pins, and its statements after its rows, its `pins_at` and its waivers,
+//! pins, and its statements after its rows, its waivers,
 //! aren't known when it checks the tree: it checks the tree but those
 //! ([`Tree::check_planned`]), and the host checks each cut's exports and
 //! statements once the cut's function has run whole, against the planned
@@ -391,8 +391,6 @@ pub struct Port {
 /// A subcell's statement that the rules read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Statement<S> {
-    /// A `pins_at`, at its call.
-    PinsAt(S),
     /// A waiver of a matched group, `allow_unrelated_conductors`: its
     /// members, as written, at its call.
     Waiver {
@@ -560,8 +558,7 @@ impl<S: Clone> Tree<S> {
     ///   calls, has a real vertical axis ([`Cut::axis`]) or both members of
     ///   that pair verified in [`Cut::top_to_bottom_devices`], composed level
     ///   by level, as the rows' check of its pairs is silent without one;
-    /// - a subcell states no `pins_at`, as its pins are its placer's to
-    ///   join, at no edge of the block's, and it waives, by
+    /// - a subcell waives, by
     ///   `allow_unrelated_conductors`, only a matched group that it draws
     ///   whole itself, every unit of every member in its own rows: a group
     ///   that several layouts draw, a member's units among them, a subcell and one
@@ -593,7 +590,7 @@ impl<S: Clone> Tree<S> {
     /// the subcell `index` of [`Tree::subcells`] alone, in their order, in
     /// the words of `words`, once its function has run whole, against the
     /// ownership that the tree's other items plan: each net that crosses its
-    /// cut pinned or passed through, no other pinned, no `pins_at`, and a
+    /// cut pinned or passed through, no other pinned, and a
     /// waiver of its own drawing alone. With [`Tree::check_planned`], every
     /// rule of [`Tree::check`].
     pub fn check_ran(&self, index: usize, words: Words) -> Vec<Refusal<S>> {
@@ -1126,8 +1123,8 @@ impl<S: Clone> Tree<S> {
     /// What the rules refuse of `cut`'s statements, the layout numbered `k`
     /// of the tree's, after the block's own layout's, of which `drawers`
     /// holds the layouts that draw each device, whole or some of its units,
-    /// and `names` each layout's name, in the words of `words`: a `pins_at`,
-    /// and a waiver of a group that it doesn't draw whole itself, every unit
+    /// and `names` each layout's name, in the words of `words`: a waiver of
+    /// a group that it doesn't draw whole itself, every unit
     /// of every member, each at its call.
     fn statements_refused(
         &self,
@@ -1144,15 +1141,6 @@ impl<S: Clone> Tree<S> {
         let mut found = Vec::new();
         for statement in &cut.statements {
             match statement {
-                Statement::PinsAt(at) => found.push(Refusal::new(
-                    at.clone(),
-                    format!(
-                        "`pins_at` in the subcell `{}`: a subcell's pins are its placer's to \
-                         join, at no edge of the block's, and the block's own layout places the \
-                         block's pins",
-                        cut.name
-                    ),
-                )),
                 // A placed block's group, which the block draws whole, is
                 // the subcell's to waive where it places the block.
                 Statement::Waiver { members, .. }

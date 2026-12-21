@@ -329,7 +329,6 @@ _SUBCELL_BLOCKS = {
     "subcells_passives_turned_refused": "divider",
     "subcells_pin_internal": "pair",
     "subcells_pin_not_crossing": "divider",
-    "subcells_pins_at": "pair",
     "subcells_refused": "ota",
     "subcells_same_metal": "pair",
     "subcells_same_metal_refused": "pair",

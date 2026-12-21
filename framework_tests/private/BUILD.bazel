@@ -3663,6 +3663,7 @@ py_test(
         "//ledare:units",
         "//ledare/circuit:circuit_py_pb2",
         "//ledare/layout:draw_failure_py_pb2",
+        "//ledare/layout:errors",
         "//ledare/layout:statements",
         "//ledare/layout/drawers:diagram_drawer",
         "//ledare/layout/routing:derived_gaps",

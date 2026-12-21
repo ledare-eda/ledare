@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
-use circuit_rust_proto::ledare::{Intent, PdkResistor, Sensitive, intent};
+use circuit_rust_proto::ledare::{Intent, PdkResistor, Sensitive, intent, port};
 
 fn resistor() -> device::Kind {
     PdkResistor {
@@ -287,19 +287,17 @@ fn validation_is_the_scripts_error() {
 }
 
 #[test]
-fn a_port_is_built_anew_with_an_edge_that_names_one() {
+fn a_port_is_built_anew_with_its_declared_fields() {
+    use circuit_rust_proto::ledare::port;
+
     let mut given = declared("a", port::Role::CLOCK, false);
     let stated = given.port.get_or_insert_default();
     stated.complement = "ab".to_string();
-    stated.edge = port::Edge::LEFT.into();
     stated.direction = 9.into();
     let built = port_of(&given);
-    assert_eq!(built.edge, port::Edge::LEFT);
     assert_eq!(built.direction.to_i32(), 9);
     assert_eq!(built.role, port::Role::CLOCK);
     assert_eq!(built.complement, "ab");
-    given.port.get_or_insert_default().edge = 7.into();
-    assert_eq!(port_of(&given).edge.to_i32(), 0);
 }
 
 #[test]

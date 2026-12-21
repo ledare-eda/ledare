@@ -9,7 +9,6 @@ import dataclasses
 import re
 import unittest
 from collections.abc import Mapping, Sequence
-from typing import Any, cast
 
 from ledare import parameters_pb2, parameters_test_pb2, units, units_pb2
 from ledare.circuit import canonical, circuit_pb2, devices, symmetry
@@ -267,55 +266,6 @@ class SchematicTest(unittest.TestCase):
         self.assertEqual(drawn, [])
         counted(parameters_test_pb2.Count(n=8), sky130)
         self.assertEqual(drawn, [8])
-
-    def test_ports_declare_where_a_parent_joins_them(self) -> None:
-        """An edge is part of the port, and so of the circuit and its name;
-        a port without one, which promises a parent none, leaves the
-        circuit as it was."""
-        pdk = pdk_testing.load("sky130A")
-        mosfets = {
-            "MP": pdk.device_class("core").pmos(w=2000, l=150),
-            "MN": pdk.device_class("core").nmos(w=1000, l=150),
-        }
-        plain = _inverter_netlist(mosfets).build("inverter", _PORTS)
-        edged = _inverter_netlist(mosfets).build(
-            "inverter",
-            [
-                inp("a", edge="bottom"),
-                out("y", edge="top"),
-                supply("vdd"),
-                ground("vss"),
-            ],
-        )
-        self.assertEqual(plain.edges, {})
-        self.assertEqual(edged.edges, {"a": "bottom", "y": "top"})
-        self.assertEqual(
-            [port.edge for port in edged.module.ports],
-            [
-                circuit_pb2.Port.BOTTOM,
-                circuit_pb2.Port.TOP,
-                circuit_pb2.Port.EDGE_UNSPECIFIED,
-                circuit_pb2.Port.EDGE_UNSPECIFIED,
-            ],
-        )
-        self.assertNotEqual(plain.name, edged.name)
-        sideways = _inverter_netlist(mosfets).build(
-            "inverter",
-            [
-                inp("a", edge="left"),
-                out("y", edge="right"),
-                supply("vdd"),
-                ground("vss"),
-            ],
-        )
-        self.assertEqual(sideways.edges, {"a": "left", "y": "right"})
-        self.assertEqual(
-            [port.edge for port in sideways.module.ports][:2],
-            [circuit_pb2.Port.LEFT, circuit_pb2.Port.RIGHT],
-        )
-        self.assertNotEqual(sideways.name, edged.name)
-        with self.assertRaisesRegex(SchematicError, "port a's edge is 'middle'"):
-            PortSpec("a", edge=cast(Any, "middle")).proto()
 
 
 class ErrorTest(unittest.TestCase):

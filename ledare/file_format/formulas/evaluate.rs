@@ -36,20 +36,9 @@ pub enum Value {
     Str(String),
     /// A list of strings.
     List(Vec<String>),
-    /// The parameters' pin placements.
-    Pins(Vec<EdgePin>),
     /// A message of the parameters that is set, which a formula only tests
     /// against `None`: `p().spare != None`. One that is unset is `None`.
     Message,
-}
-
-/// A pin's placement, a `ledare.EdgePin` of the parameters.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct EdgePin {
-    /// The port.
-    pub port: String,
-    /// Where the pin's centre stands along its edge, in nm.
-    pub at: i64,
 }
 
 impl fmt::Display for Value {
@@ -64,16 +53,6 @@ impl fmt::Display for Value {
             Value::Int(value) => write!(f, "{value}"),
             Value::Str(value) => write!(f, "{value:?}"),
             Value::List(values) => write!(f, "{values:?}"),
-            Value::Pins(pins) => {
-                f.write_str("[")?;
-                for (index, pin) in pins.iter().enumerate() {
-                    if index > 0 {
-                        f.write_str(", ")?;
-                    }
-                    write!(f, "{:?} at {} nm", pin.port, pin.at)?;
-                }
-                f.write_str("]")
-            }
             Value::Message => f.write_str("set"),
         }
     }
@@ -631,17 +610,6 @@ impl<'a> Evaluator<'a> {
                 (Reading::Length { .. }, Some(Field::Message(length))) => {
                     Value::Int(self.length(node, &format!("`{written}`"), length)?)
                 }
-                (Reading::Pins, None) => Value::Pins(Vec::new()),
-                (Reading::Pins, Some(Field::List(items))) => {
-                    let mut pins = Vec::new();
-                    for item in items {
-                        let Field::Message(pin) = item else {
-                            return self.fail(node.range, format!("`{written}` holds no messages"));
-                        };
-                        pins.push(self.pin(node, &written, pin)?);
-                    }
-                    Value::Pins(pins)
-                }
                 (Reading::Message { index: next, .. }, set) if !last => {
                     index = *next;
                     message = match set {
@@ -679,30 +647,6 @@ impl<'a> Evaluator<'a> {
             }
         };
         self.fail(node.range, message)
-    }
-
-    fn pin(&mut self, node: &Node, written: &str, pin: &DynamicMessage) -> Result<EdgePin, Failed> {
-        let field = |name: &str| {
-            pin.message_descriptor()
-                .field_by_name(name)
-                .and_then(|field| pin.field_by_number(field.number()))
-        };
-        let port = match field("port") {
-            Some(Field::String(port)) => port.clone(),
-            _ => String::new(),
-        };
-        let at = match field("at") {
-            Some(Field::Message(length)) => {
-                self.length(node, &format!("the pin {port:?} of `{written}`"), length)?
-            }
-            _ => {
-                return self.fail(
-                    node.range,
-                    format!("the pin {port:?} of `{written}` has no `at`, which is always set"),
-                );
-            }
-        };
-        Ok(EdgePin { port, at })
     }
 
     /// `require(test, why = ...)`: `test` evaluated as a position's formula,
