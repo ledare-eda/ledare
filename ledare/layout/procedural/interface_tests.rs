@@ -1,0 +1,1239 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Unit tests for procedural layout `interface(...)`, single-use declaration
+//! tracking, `statement(line_at(...))`, `run(piece)`, `union(...)`,
+//! `placed.instance(...).port(...).site(...)` / `.sites`, `only_sites` /
+//! `without_sites`, `place_rows(..., align = (...))` with `landmark_of`, and
+//! explicit refusal of routing to nonrectangular sites.
+
+use buffa::{EnumValue, Message, MessageField};
+use cell_rust_proto::ledare::{Library, Rect as ProtoRect, cell};
+use cell_tree::Tree;
+use child_cells::{Child, ChildBinding, Children};
+use declarations_rust_proto::ledare::procedural::{InstanceBinding, SchematicBindings};
+use expansion_rust_proto::ledare::stick::{authored_access_leaf, authored_line};
+use physical_interface_rust_proto::ledare::{
+    Axis, CanonicalRegion, ConnectForm, ConnectRequirement, DesignatedConductor, InterfaceIdentity,
+    InterfacePort, Landmark, PhysicalInterface, RegionSlab, Requirement, RequirementOrigin, Site,
+    YInterval, requirement, requirement_origin,
+};
+
+use crate::run;
+use crate::testing::{dac_inputs, program};
+
+fn err_text(text: &str, inp: &crate::Inputs) -> String {
+    match run(inp) {
+        Ok(_) => panic!("expected script to fail:\n{text}"),
+        Err(diags) => diags
+            .iter()
+            .map(|d| d.render(crate::testing::NAME, text))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    }
+}
+
+fn checked_dac_inputs(text: &str, nonrect_vdd: bool) -> crate::Inputs {
+    checked_dac_inputs_full(text, nonrect_vdd, false, false)
+}
+
+fn checked_dac_inputs_with_options(
+    text: &str,
+    nonrect_vdd: bool,
+    designate_nonrect_strip: bool,
+) -> crate::Inputs {
+    checked_dac_inputs_full(text, nonrect_vdd, designate_nonrect_strip, false)
+}
+
+fn checked_dac_inputs_full(
+    text: &str,
+    nonrect_vdd: bool,
+    designate_nonrect_strip: bool,
+    sole_named_vdd: bool,
+) -> crate::Inputs {
+    checked_dac_inputs_with_key(
+        text,
+        nonrect_vdd,
+        designate_nonrect_strip,
+        sole_named_vdd.then_some("bus"),
+        "sig_mid",
+    )
+}
+
+fn checked_dac_inputs_with_key(
+    text: &str,
+    nonrect_vdd: bool,
+    designate_nonrect_strip: bool,
+    sole_named_vdd_key: Option<&str>,
+    landmark_name: &str,
+) -> crate::Inputs {
+    let sole_named_vdd = sole_named_vdd_key.is_some();
+    let base = dac_inputs(text);
+    let latch_lib = base.cells()[0].clone();
+    let half_lib = base.cells()[1].clone();
+    let pdk_digest = physical_interface::sha256_hex(&base.tech().pdk().encode_to_vec());
+
+    let build_checked = |field: &str,
+                         target: &str,
+                         lib: &Library,
+                         multi_vdd: bool,
+                         nonrect: bool,
+                         landmark_y_qnm: i64|
+     -> Child {
+        let bytes = lib.encode_to_vec();
+        let tree = Tree::read(bytes.clone()).expect("tree");
+        let fp = physical_interface::top_cell_fingerprint(&tree).expect("fp");
+        let geom = lib
+            .cells
+            .iter()
+            .find(|c| c.name == lib.top)
+            .and_then(|c| match &c.body {
+                Some(cell::Body::Geometry(g)) => Some(g),
+                _ => None,
+            })
+            .expect("top geom");
+        let mut by_net: std::collections::BTreeMap<String, Vec<(&str, ProtoRect)>> =
+            std::collections::BTreeMap::new();
+        for p in &geom.pins {
+            let r = p.rect.as_option().unwrap();
+            by_net
+                .entry(p.net.clone())
+                .or_default()
+                .push((p.layer.as_str(), r.clone()));
+        }
+        let rect_region = |x0: i64, y0: i64, x1: i64, y1: i64| CanonicalRegion {
+            slabs: vec![RegionSlab {
+                x0,
+                x1,
+                y_intervals: vec![YInterval {
+                    y0,
+                    y1,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let mut x0 = i64::MAX;
+        let mut y0 = i64::MAX;
+        let mut x1 = i64::MIN;
+        let mut y1 = i64::MIN;
+        for rect in geom
+            .shapes
+            .iter()
+            .filter_map(|s| s.rect.as_option())
+            .chain(geom.pins.iter().filter_map(|p| p.rect.as_option()))
+        {
+            x0 = x0.min(rect.x0);
+            y0 = y0.min(rect.y0);
+            x1 = x1.max(rect.x1);
+            y1 = y1.max(rect.y1);
+        }
+        let outline = ProtoRect {
+            x0,
+            y0,
+            x1,
+            y1,
+            ..Default::default()
+        };
+
+        let mut ports = Vec::new();
+        let mut requirements = Vec::new();
+        for (net, pins) in by_net {
+            if multi_vdd && sole_named_vdd && net == "vdd" {
+                let (layer, r) = &pins[0];
+                let reg = rect_region(r.x0, r.y0, r.x1, r.y1);
+                ports.push(InterfacePort {
+                    name: net,
+                    single_unnamed_site: false,
+                    sites: vec![Site {
+                        key: sole_named_vdd_key.unwrap_or("bus").into(),
+                        layer: (*layer).into(),
+                        region: MessageField::some(reg),
+                        straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                });
+            } else if multi_vdd && net == "vdd" {
+                let (layer, r) = &pins[0];
+                let mid_x = (r.x0 + r.x1) / 2;
+                let left_reg = rect_region(r.x0, r.y0, mid_x - 20, r.y1);
+                let right_reg = rect_region(mid_x + 20, r.y0, r.x1, r.y1);
+                let probe_reg = rect_region(mid_x - 10, r.y0, mid_x + 10, r.y1);
+                let l_site_reg = if nonrect {
+                    // Explicit L-shaped nonrectangular region (2 slabs of different y spans).
+                    CanonicalRegion {
+                        slabs: vec![
+                            RegionSlab {
+                                x0: r.x0,
+                                x1: r.x0 + 60,
+                                y_intervals: vec![YInterval {
+                                    y0: r.y0,
+                                    y1: r.y1,
+                                    ..Default::default()
+                                }],
+                                ..Default::default()
+                            },
+                            RegionSlab {
+                                x0: r.x0 + 60,
+                                x1: mid_x - 20,
+                                y_intervals: vec![YInterval {
+                                    y0: r.y0,
+                                    y1: r.y0 + 60,
+                                    ..Default::default()
+                                }],
+                                ..Default::default()
+                            },
+                        ],
+                        ..Default::default()
+                    }
+                } else {
+                    left_reg
+                };
+                let left_designated = if nonrect && designate_nonrect_strip {
+                    let slab0 = &l_site_reg.slabs[0];
+                    let yint = &slab0.y_intervals[0];
+                    MessageField::some(DesignatedConductor {
+                        orientation: EnumValue::from(Axis::AXIS_VERTICAL),
+                        x0: slab0.x0,
+                        y0: yint.y0,
+                        x1: slab0.x1,
+                        y1: yint.y1,
+                        ..Default::default()
+                    })
+                } else {
+                    MessageField::none()
+                };
+                ports.push(InterfacePort {
+                    name: net.clone(),
+                    single_unnamed_site: false,
+                    sites: vec![
+                        Site {
+                            key: "left".into(),
+                            layer: (*layer).into(),
+                            region: MessageField::some(l_site_reg),
+                            straight_orientation: EnumValue::from(if nonrect {
+                                Axis::AXIS_UNSPECIFIED
+                            } else {
+                                Axis::AXIS_HORIZONTAL
+                            }),
+                            designated: left_designated,
+                            optional_site: false,
+                            ..Default::default()
+                        },
+                        Site {
+                            key: "right".into(),
+                            layer: (*layer).into(),
+                            region: MessageField::some(right_reg),
+                            straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                            optional_site: false,
+                            ..Default::default()
+                        },
+                        Site {
+                            key: "probe".into(),
+                            layer: (*layer).into(),
+                            region: MessageField::some(probe_reg),
+                            straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                            optional_site: true,
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                });
+                requirements.push(Requirement {
+                    port: net.clone(),
+                    origin: MessageField::some(RequirementOrigin {
+                        source: Some(requirement_origin::Source::Own(Box::default())),
+                        ..Default::default()
+                    }),
+                    kind: Some(requirement::Kind::Connect(Box::new(ConnectRequirement {
+                        form: EnumValue::from(ConnectForm::CONNECT_FORM_ALL_OF),
+                        site_keys: vec!["left".into(), "right".into()],
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                });
+            } else {
+                let (layer, r) = &pins[0];
+                let reg = rect_region(r.x0, r.y0, r.x1, r.y1);
+                ports.push(InterfacePort {
+                    name: net,
+                    single_unnamed_site: true,
+                    sites: vec![Site {
+                        key: String::new(),
+                        layer: (*layer).into(),
+                        region: MessageField::some(reg),
+                        straight_orientation: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                });
+            }
+        }
+        let iface = PhysicalInterface {
+            format_version: physical_interface::FORMAT_VERSION,
+            semantics_version: physical_interface::SEMANTICS_VERSION,
+            identity: MessageField::some(InterfaceIdentity {
+                target_label: target.into(),
+                top_cell: lib.top.clone(),
+                pdk: lib.pdk.clone(),
+                pdk_rules_digest: pdk_digest.clone(),
+                cell_fingerprint: fp,
+                declarations_digest: format!("decl-{field}"),
+                unchecked: false,
+                ..Default::default()
+            }),
+            outline: MessageField::some(outline),
+            landmarks: vec![Landmark {
+                name: landmark_name.into(),
+                axis: EnumValue::from(Axis::AXIS_HORIZONTAL),
+                coordinate_quarter_nm: landmark_y_qnm,
+                ..Default::default()
+            }],
+            ports,
+            requirements,
+            ..Default::default()
+        };
+        let expected = physical_interface::expected_identity_of(&iface).expect("expected");
+        Child::with_binding(
+            lib.clone(),
+            bytes,
+            format!("{target}'s layout"),
+            ChildBinding {
+                field: field.into(),
+                target_label: target.into(),
+                interface: Some(iface),
+                expected: Some(expected),
+            },
+        )
+    };
+
+    let bindings = SchematicBindings {
+        module: "dac".into(),
+        instances: vec![
+            InstanceBinding {
+                name: "XC".into(),
+                child_field: "comparator".into(),
+                ..Default::default()
+            },
+            InstanceBinding {
+                name: "XP".into(),
+                child_field: "half_primary".into(),
+                ..Default::default()
+            },
+            InstanceBinding {
+                name: "XN".into(),
+                child_field: "half_primary".into(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    base.with_bindings(bindings).with_children(Children::new([
+        build_checked(
+            "comparator",
+            "//pkg:latch",
+            &latch_lib,
+            true,
+            nonrect_vdd,
+            1600,
+        ),
+        build_checked("half_primary", "//pkg:half", &half_lib, false, false, 800),
+    ]))
+}
+
+#[test]
+fn single_use_declaration_tracking_and_statement_rules() {
+    let dac_rows = "comp = cells(\"comparator\", \"XC\")\n\
+        arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+        rvss = rail(\"vss\", \"vss\")\n\
+        placed = place_rows([comp, arrays, rvss], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+        xc = placed.instance(\"XC\")\n";
+
+    // 1. Unused `port(...)` diagnosed at construction line.
+    let unused_port = program(&format!(
+        "{dac_rows}\
+         dangling = port(\"vdd\", xc.port(\"vdd\").site(\"left\"))\n\
+         return interface(ports = [port(\"vdd\", xc.port(\"vdd\").site(\"right\")), port(\"vss\", rvss)])\n"
+    ));
+    let err = err_text(&unused_port, &checked_dac_inputs(&unused_port, false));
+    assert!(err.contains("unused `port` declaration"), "{err}");
+
+    // 2. Duplicate consumption of `port(...)` diagnosed at both consumer spans.
+    let dup_port = program(&format!(
+        "{dac_rows}\
+         p1 = port(\"vdd\", xc.port(\"vdd\").site(\"left\"))\n\
+         return interface(ports = [p1, p1])\n"
+    ));
+    let err = err_text(&dup_port, &checked_dac_inputs(&dup_port, false));
+    assert!(err.contains("duplicate use of `port` declaration"), "{err}");
+
+    // 3. Helper-returned declaration + unevaluated branch + shared line value all succeed!
+    let helper_ok = "def make_port(name, src):\n\
+         \x20\x20\x20\x20return port(name, src)\n\
+         \n\
+         def layout():\n\
+         \x20\x20\x20\x20comp = cells(\"comparator\", \"XC\")\n\
+         \x20\x20\x20\x20arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         \x20\x20\x20\x20rvss = rail(\"vss\", \"vss\")\n\
+         \x20\x20\x20\x20placed = place_rows([comp, arrays, rvss], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         \x20\x20\x20\x20xc = placed.instance(\"XC\")\n\
+         \x20\x20\x20\x20if False:\n\
+         \x20\x20\x20\x20\x20\x20\x20\x20port(\"vss\", rvss)\n\
+         \x20\x20\x20\x20m = midline(rvss)\n\
+         \x20\x20\x20\x20statement(line_at(m, y = 0))\n\
+         \x20\x20\x20\x20return interface(\n\
+         \x20\x20\x20\x20\x20\x20\x20\x20ports = [\n\
+         \x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20make_port(\"vdd\", xc.port(\"vdd\").site(\"left\")),\n\
+         \x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20make_port(\"vss\", rvss),\n\
+         \x20\x20\x20\x20\x20\x20\x20\x20],\n\
+         \x20\x20\x20\x20\x20\x20\x20\x20landmarks = {\"vss_y\": m, \"mid_y\": midline(xc.port(\"vdd\").site(\"left\"), rvss)},\n\
+         \x20\x20\x20\x20\x20\x20\x20\x20guarantees = [abut(\"left\", \"right\"), line_at(landmark(\"vss_y\"), y = 0)],\n\
+         \x20\x20\x20\x20)\n";
+    let out = run(&checked_dac_inputs(helper_ok, false))
+        .unwrap_or_else(|e| panic!("helper_ok failed: {e:?}"));
+    let authored = out
+        .expanded
+        .authored_interface
+        .as_option()
+        .expect("authored");
+    assert!(authored.explicit_interface);
+    assert_eq!(authored.landmarks.len(), 2);
+    assert_eq!(authored.abut_edges, vec!["left", "right"]);
+    assert_eq!(authored.line_positions.len(), 2);
+
+    // 4. `statement(abut(...))` rejected at call site (`statement` accepts ONLY `line_at`).
+    let bad_stmt = program(&format!(
+        "{dac_rows}\
+         statement(abut(\"left\"))\n\
+         return interface(ports = [port(\"vss\", rvss)])\n"
+    ));
+    let err = err_text(&bad_stmt, &checked_dac_inputs(&bad_stmt, false));
+    assert!(
+        err.contains("statement") && err.contains("line_at"),
+        "{err}"
+    );
+
+    // 5. Mixing legacy `export(...)` with returned `interface(...)` rejected.
+    let mixed = program(&format!(
+        "{dac_rows}\
+         export(\"vss\", terminal(\"t\", source = \"vss.rail\"))\n\
+         return interface(ports = [port(\"vdd\", xc.port(\"vdd\").site(\"left\")), port(\"vss\", rvss)])\n"
+    ));
+    let err = err_text(&mixed, &checked_dac_inputs(&mixed, false));
+    assert!(err.contains("cannot mix legacy `export(...)`"), "{err}");
+}
+
+#[test]
+fn placed_instance_selectors_union_run_filters_and_nonrectangular_refusal() {
+    // 1. Valid: `placed.instance("XC").port("vdd").site("left")`, `.sites` order
+    //    (including optional), `union(...)`, `run(seg)`, `only_sites`/`without_sites`.
+    let script = program(
+        "comp = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         xc = placed.instance(\"XC\")\n\
+         vdd_port = xc.port(\"vdd\")\n\
+         if len(vdd_port.sites) != 3:\n\
+         \x20\x20\x20\x20fail(\"expected 3 sites including optional\")\n\
+         left_site = vdd_port.site(\"left\")\n\
+         right_site = vdd_port.site(\"right\")\n\
+         probe_site = vdd_port.site(\"probe\")\n\
+         if not probe_site.optional:\n\
+         \x20\x20\x20\x20fail(\"expected probe to be optional\")\n\
+         # Route to `right` via `only_sites` and `terminal(source = site)`:\n\
+         [r_term] = contacts(\"comparator\", \"vdd\", only_sites = [\"right\"])\n\
+         r_via = land(\"v_r\", r_term, top = \"m3\")\n\
+         t_left = terminal(\"vdd_l\", source = left_site)\n\
+         l_via = land(\"v_l\", t_left, top = \"m3\")\n\
+         seg = segment(\"s_vdd\", l_via, r_via, layer = \"m3\", direction = \"right\")\n\
+         return interface(\n\
+         \x20\x20\x20\x20ports = [\n\
+         \x20\x20\x20\x20\x20\x20\x20\x20port(\"vdd\", sites = {\"main\": union(run(seg), right_site), \"probe\": probe_site}, optional_sites = [\"probe\"]),\n\
+         \x20\x20\x20\x20\x20\x20\x20\x20port(\"vss\", xc.port(\"vss\").site()),\n\
+         \x20\x20\x20\x20],\n\
+         \x20\x20\x20\x20landmarks = {\"xc_sig\": landmark_of(\"XC\", \"sig_mid\")},\n\
+         \x20\x20\x20\x20requires_from_parent = [connect(\"vdd\", all_of = [\"main\"])],\n\
+         )\n",
+    );
+    let out = run(&checked_dac_inputs(&script, false)).unwrap_or_else(|e| panic!("failed: {e:?}"));
+    let authored = out
+        .expanded
+        .authored_interface
+        .as_option()
+        .expect("authored");
+    assert!(authored.explicit_interface);
+    let vdd = authored
+        .ports
+        .iter()
+        .find(|p| p.name == "vdd")
+        .expect("vdd");
+    assert_eq!(vdd.sites.len(), 2);
+    assert_eq!(vdd.sites[0].key, "main");
+    assert_eq!(vdd.sites[0].leaves.len(), 2);
+    assert!(matches!(
+        vdd.sites[0].leaves[0].kind,
+        Some(authored_access_leaf::Kind::Segments(_))
+    ));
+    assert!(matches!(
+        vdd.sites[0].leaves[1].kind,
+        Some(authored_access_leaf::Kind::ChildSite(_))
+    ));
+    assert_eq!(vdd.sites[1].key, "probe");
+    assert!(vdd.sites[1].optional_site);
+    assert_eq!(authored.landmarks.len(), 1);
+    assert!(matches!(
+        authored.landmarks[0]
+            .line
+            .as_option()
+            .and_then(|l| l.kind.as_ref()),
+        Some(authored_line::Kind::Single(_))
+    ));
+
+    // 2. Nonrectangular child site (`left` is L-shaped):
+    //    - Copying into `interface(ports = [...])` SUCCEEDS,
+    //    - Routing to it via `terminal(..., source = left_site)` is EXPLICITLY REFUSED!
+    //    - Routing to it via `contacts(..., only_sites = ["left"])` is EXPLICITLY REFUSED!
+    let copy_nonrect = program(
+        "comp = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         xc = placed.instance(\"XC\")\n\
+         return interface(\n\
+         \x20\x20\x20\x20ports = [\n\
+         \x20\x20\x20\x20\x20\x20\x20\x20port(\"vdd\", xc.port(\"vdd\").site(\"left\")),\n\
+         \x20\x20\x20\x20\x20\x20\x20\x20port(\"vss\", xc.port(\"vss\").site()),\n\
+         \x20\x20\x20\x20],\n\
+         )\n",
+    );
+    run(&checked_dac_inputs(&copy_nonrect, true))
+        .expect("copying nonrectangular site into interface must succeed");
+
+    let route_nonrect_term = program(
+        "comp = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         left_site = placed.instance(\"XC\").port(\"vdd\").site(\"left\")\n\
+         terminal(\"vdd_l\", source = left_site)\n",
+    );
+    let err = err_text(
+        &route_nonrect_term,
+        &checked_dac_inputs(&route_nonrect_term, true),
+    );
+    assert!(err.contains("nonrectangular"), "{err}");
+
+    let route_nonrect_contacts = program(
+        "comp = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         contacts(\"comparator\", \"vdd\", only_sites = [\"left\"])\n",
+    );
+    let err = err_text(
+        &route_nonrect_contacts,
+        &checked_dac_inputs(&route_nonrect_contacts, true),
+    );
+    assert!(err.contains("nonrectangular"), "{err}");
+}
+
+#[test]
+fn place_rows_alignment_tuple_accepts_landmark_of_and_rejects_local_landmark() {
+    // 1. Aligning two frames with `(landmark_of("XC", "sig_mid"), landmark_of("XP", "sig_mid"))` succeeds!
+    let align_ok = program(
+        "comp = cells(\"comparator\", \"XC\")\n\
+         arr = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         placed = place_rows(\n\
+         \x20\x20\x20\x20[frame(\"f_c\", [comp]), frame(\"f_a\", [arr])],\n\
+         \x20\x20\x20\x20align = (landmark_of(\"XC\", \"sig_mid\"), landmark_of(\"XP\", \"sig_mid\")),\n\
+         )\n\
+         xc = placed.instance(\"XC\")\n\
+         return interface(\n\
+         \x20\x20\x20\x20ports = [\n\
+         \x20\x20\x20\x20\x20\x20\x20\x20port(\"vdd\", xc.port(\"vdd\").site(\"right\")),\n\
+         \x20\x20\x20\x20\x20\x20\x20\x20port(\"vss\", xc.port(\"vss\").site()),\n\
+         \x20\x20\x20\x20],\n\
+         )\n",
+    );
+    let out = run(&checked_dac_inputs(&align_ok, false))
+        .unwrap_or_else(|e| panic!("align failed: {e:?}"));
+    // Verify XC's and XP's transformed `sig_mid` landmarks now have the exact same y in quarter-nm!
+    let mut xc_y = None;
+    let mut xp_y = None;
+    for r in &out.rows.rows {
+        for pi in &r.placed_instances {
+            for lm in &pi.landmarks {
+                if lm.name == "sig_mid" {
+                    if pi.instance == "XC" {
+                        xc_y = Some(lm.coordinate_quarter_nm);
+                    } else if pi.instance == "XP" {
+                        xp_y = Some(lm.coordinate_quarter_nm);
+                    }
+                }
+            }
+        }
+    }
+    assert!(xc_y.is_some() && xc_y == xp_y, "XC={xc_y:?} vs XP={xp_y:?}");
+
+    // 2. Passing local `landmark("mid")` inside `place_rows(..., align = ...)` is rejected!
+    let bad_local_lm = program(
+        "comp = cells(\"comparator\", \"XC\")\n\
+         arr = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         place_rows(\n\
+         \x20\x20\x20\x20[frame(\"f_c\", [comp]), frame(\"f_a\", [arr])],\n\
+         \x20\x20\x20\x20align = (landmark(\"mid\"), landmark_of(\"XP\", \"sig_mid\")),\n\
+         )\n",
+    );
+    let err = err_text(&bad_local_lm, &checked_dac_inputs(&bad_local_lm, false));
+    assert!(err.contains("landmark"), "{err}");
+}
+
+#[test]
+fn designated_conductor_strip_sets_procedural_midline_bound_line() {
+    use lowering_rust_proto::ledare::lowering::{bound_line, line_term};
+
+    let with_designated = |text: &str| checked_dac_inputs_with_options(text, true, true);
+
+    for (label, row_stmt, coord_kw) in [
+        ("identity", "cells(\"comparator\", \"XC\")", "x"),
+        (
+            "mirrored",
+            "cells(\"comparator\", \"XC\", mirrored = [\"XC\"])",
+            "x",
+        ),
+        (
+            "rot90",
+            "cells(\"comparator\", \"XC\", turned = {\"XC\": 90})",
+            "y",
+        ),
+    ] {
+        let src = program(&format!(
+            "comp = {row_stmt}\n\
+             arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+             placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+             xc = placed.instance(\"XC\")\n\
+             left_site = xc.port(\"vdd\").site(\"left\")\n\
+             statement(line_at(midline(left_site), {coord_kw} = 0))\n\
+             return interface(\n\
+             \x20\x20\x20\x20ports = [\n\
+             \x20\x20\x20\x20\x20\x20\x20\x20port(\"vdd\", left_site),\n\
+             \x20\x20\x20\x20\x20\x20\x20\x20port(\"vss\", xc.port(\"vss\").site()),\n\
+             \x20\x20\x20\x20],\n\
+             )\n"
+        ));
+        let out = run(&with_designated(&src)).unwrap_or_else(|e| panic!("{label} failed: {e:?}"));
+        let row = out
+            .rows
+            .rows
+            .iter()
+            .find(|r| r.name == "comparator")
+            .expect("comparator row");
+        let contact = row
+            .contacts
+            .iter()
+            .find(|c| c.device == "XC" && c.terminal == "vdd" && c.site_key == "left")
+            .expect("XC.vdd left contact");
+        let des_rect = contact
+            .site_designated_rect
+            .as_option()
+            .expect("site_designated_rect set");
+        let bbox_rect = contact
+            .shape
+            .as_option()
+            .and_then(|s| s.rect.as_option())
+            .expect("bbox rect");
+        let expected_q = if coord_kw == "x" {
+            2 * (des_rect.x0 + des_rect.x1)
+        } else {
+            2 * (des_rect.y0 + des_rect.y1) - 4 * row.offset
+        };
+        let bbox_q = if coord_kw == "x" {
+            2 * (bbox_rect.x0 + bbox_rect.x1)
+        } else {
+            2 * (bbox_rect.y0 + bbox_rect.y1) - 4 * row.offset
+        };
+        assert_ne!(
+            expected_q, bbox_q,
+            "{label}: strip midline must differ from L-shape bbox centre"
+        );
+        assert_eq!(out.expanded.bound_lines.len(), 1);
+        let Some(bound_line::Source::Single(term)) = &out.expanded.bound_lines[0].source else {
+            panic!("{label}: expected Single bound_line");
+        };
+        let Some(line_term::Kind::Placed(pl)) = &term.kind else {
+            panic!("{label}: expected PlacedLine term");
+        };
+        assert_eq!(
+            pl.local_quarter_nm, expected_q,
+            "{label}: BoundLine must use designated strip midline, not bbox"
+        );
+    }
+
+    // Without DesignatedConductor, the same non-rectangular L-shaped site is rejected by midline().
+    let undesignated_src = program(
+        "comp = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         xc = placed.instance(\"XC\")\n\
+         statement(line_at(midline(xc.port(\"vdd\").site(\"left\")), x = 0))\n",
+    );
+    let err = err_text(
+        &undesignated_src,
+        &checked_dac_inputs(&undesignated_src, true),
+    );
+    assert!(err.contains("undirected or bent"), "{err}");
+}
+
+#[test]
+fn only_and_without_reject_unkeyed_site_ref_and_accept_bare_pin_and_keyed_site() {
+    // 1. Unkeyed `site("XC.vdd")` inside `only` or `without` on `contacts(...)`
+    //    or `contact_set(...)` must be rejected with a clear diagnostic explaining
+    //    to use the bare pin string `"XC.vdd"` or keyed `site("XC.vdd", "key")`.
+    for (label, call_expr) in [
+        (
+            "contacts only",
+            "contacts(\"comparator\", \"vdd\", only = [site(\"XC.vdd\")])",
+        ),
+        (
+            "contacts without",
+            "contacts(\"comparator\", \"vdd\", without = [site(\"XC.vdd\")])",
+        ),
+        (
+            "contact_set only",
+            "contact_set(\"comparator\", \"vdd\", only = [site(\"XC.vdd\")])",
+        ),
+        (
+            "contact_set without",
+            "contact_set(\"comparator\", \"vdd\", without = [site(\"XC.vdd\")])",
+        ),
+    ] {
+        let src = program(&format!(
+            "comp = cells(\"comparator\", \"XC\")\n\
+             arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+             place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+             {call_expr}\n"
+        ));
+        let err = err_text(&src, &checked_dac_inputs(&src, false));
+        assert!(
+            err.contains("without a site key")
+                && err.contains("\"XC.vdd\"")
+                && err.contains("site(\"XC.vdd\", \"key\")"),
+            "{label}: unexpected diagnostic: {err}"
+        );
+    }
+
+    // 2. Bare pin string `"XC.vdd"` selects default non-optional sites (`left`, `right`),
+    //    and keyed `site("XC.vdd", "left")` selects only `left`.
+    let valid_src = program(
+        "comp = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         defaults = contacts(\"comparator\", \"vdd\", only = [\"XC.vdd\"])\n\
+         if len(defaults) != 2:\n\
+         \x20\x20\x20\x20fail(\"expected 2 default sites, got \" + str(len(defaults)))\n\
+         v0 = land(\"v0\", defaults[0], top = \"m4\")\n\
+         v1 = land(\"v1\", defaults[1], top = \"m4\")\n\
+         s = segment(\"s\", v0, v1, layer = \"m4\", direction = \"right\")\n\
+         export(\"vdd\", s)\n",
+    );
+    run(&checked_dac_inputs(&valid_src, false))
+        .unwrap_or_else(|e| panic!("valid bare pin filter must succeed: {e:?}"));
+
+    let valid_keyed_src = program(
+        "comp = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         left_only = contacts(\"comparator\", \"vdd\", only = [site(\"XC.vdd\", \"left\")])\n\
+         if len(left_only) != 1:\n\
+         \x20\x20\x20\x20fail(\"expected 1 keyed site, got \" + str(len(left_only)))\n\
+         export(\"vdd\", left_only[0])\n",
+    );
+    run(&checked_dac_inputs(&valid_keyed_src, false))
+        .unwrap_or_else(|e| panic!("valid keyed site filter must succeed: {e:?}"));
+}
+
+#[test]
+fn rail_export_avoids_colliding_segment_name() {
+    // Naming an unrelated M3 segment `vdd.rail.pin` must not hijack `port("vdd", vdd_rail)`:
+    // the physical export must allocate a fresh M1 rail-pin terminal node on `vdd.rail`.
+    let src = "def layout():\n\
+        \x20\x20\x20\x20vdd_rail = rail(\"vdd\", \"vdd\")\n\
+        \x20\x20\x20\x20pmos_row = row(\"pmos\", \"M3\", sd = \"up\")\n\
+        \x20\x20\x20\x20place_rows([vdd_rail, pmos_row])\n\
+        \x20\x20\x20\x20b_top = boundary(\"b_top\", layer = \"m3\", side = \"top\")\n\
+        \x20\x20\x20\x20b_bot = boundary(\"b_bot\", layer = \"m3\", side = \"bottom\")\n\
+        \x20\x20\x20\x20segment(\"vdd.rail.pin\", b_bot, b_top, layer = \"m3\", direction = \"up\")\n\
+        \x20\x20\x20\x20return interface(\n\
+        \x20\x20\x20\x20\x20\x20\x20\x20ports = [\n\
+        \x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20\x20port(\"vdd\", vdd_rail),\n\
+        \x20\x20\x20\x20\x20\x20\x20\x20],\n\
+        \x20\x20\x20\x20)\n";
+    let expanded = run(&crate::testing::inputs(src))
+        .unwrap_or_else(|e| panic!("rail export with colliding segment name must succeed: {e:?}"));
+    let graph = expanded.expanded.graph.as_option().expect("graph");
+    let vdd_exp = graph
+        .exports
+        .iter()
+        .find(|e| e.net == "vdd")
+        .expect("vdd export");
+    assert_ne!(
+        vdd_exp.segment, "vdd.rail.pin",
+        "rail export must not reuse the unrelated M3 segment named `vdd.rail.pin`"
+    );
+    let pin_node = graph.nodes.iter().find_map(|n| match &n.kind {
+        Some(graph_rust_proto::ledare::routing::node::Kind::Pin(p))
+            if p.name == vdd_exp.segment =>
+        {
+            Some(p)
+        }
+        _ => None,
+    });
+    let pin_node = pin_node.expect("exported rail pin must be a Pin node in graph.nodes");
+    assert_eq!(pin_node.source, "vdd.rail");
+}
+
+#[test]
+fn rail_export_includes_continuation_segments_in_export_parts() {
+    let src = "def layout():\n\
+        \x20\x20\x20\x20vdd_rail = rail(\"vdd\", \"vdd\")\n\
+        \x20\x20\x20\x20pmos_row = row(\"pmos\", \"M3\", sd = \"up\")\n\
+        \x20\x20\x20\x20place_rows([vdd_rail, pmos_row])\n\
+        \x20\x20\x20\x20vdd_via = via(\"vdd_via\", bottom = \"m1\", top = \"m3\")\n\
+        \x20\x20\x20\x20segment(\"vdd_ext_l\", terminal(\"vdd_el\", source = \"vdd.rail\"), vdd_via, layer = \"m1\", direction = \"left\", continues = True)\n\
+        \x20\x20\x20\x20segment(\"vdd_to_l\", vdd_via, boundary(\"vdd_bl\", layer = \"m1\", side = \"left\"), layer = \"m1\", direction = \"left\", continues = True)\n\
+        \x20\x20\x20\x20segment(\"vdd_to_r\", terminal(\"vdd_er\", source = \"vdd.rail\"), boundary(\"vdd_br\", layer = \"m1\", side = \"right\"), layer = \"m1\", direction = \"right\", continues = True)\n\
+        \x20\x20\x20\x20return interface(ports = [port(\"vdd\", vdd_rail)])\n";
+    let out = run(&crate::testing::inputs(src))
+        .unwrap_or_else(|e| panic!("rail export with extensions must succeed: {e:?}"));
+    let graph = out.expanded.graph.as_option().expect("graph");
+    let vdd_exports: Vec<_> = graph.exports.iter().filter(|e| e.net == "vdd").collect();
+    assert_eq!(vdd_exports.len(), 1, "must emit one combined rail export");
+    let mut members = vec![vdd_exports[0].segment.as_str()];
+    members.extend(vdd_exports[0].parts.iter().map(String::as_str));
+    for expected in ["vdd_ext_l", "vdd_to_l", "vdd_to_r"] {
+        assert!(
+            members.contains(&expected),
+            "combined rail export must include continuation `{expected}`: {members:?}"
+        );
+    }
+    assert!(
+        members.iter().any(|m| {
+            graph.nodes.iter().any(|n| {
+                matches!(
+                    &n.kind,
+                    Some(graph_rust_proto::ledare::routing::node::Kind::Pin(p))
+                        if p.name == *m && p.source == "vdd.rail"
+                )
+            })
+        }),
+        "combined rail export must include a Pin node for vdd.rail: {members:?}"
+    );
+}
+
+#[test]
+fn duplicate_and_overlapping_union_operands_are_rejected() {
+    let make_src = |extra_decl: &str, iface_body: &str| {
+        format!(
+            "def layout():\n\
+             \x20\x20\x20\x20vdd_rail = rail(\"vdd\", \"vdd\")\n\
+             \x20\x20\x20\x20pmos_row = row(\"pmos\", \"M3\", sd = \"up\")\n\
+             \x20\x20\x20\x20place_rows([vdd_rail, pmos_row])\n\
+             \x20\x20\x20\x20j_bot = boundary(\"j_bot\", layer = \"m3\", side = \"bottom\")\n\
+             \x20\x20\x20\x20j_mid = junction(\"j_mid\", layer = \"m3\")\n\
+             \x20\x20\x20\x20j_top = boundary(\"j_top\", layer = \"m3\", side = \"top\")\n\
+             \x20\x20\x20\x20y_mid = segment(\"y_mid\", j_bot, j_mid, layer = \"m3\", direction = \"up\")\n\
+             \x20\x20\x20\x20y_top = segment(\"y_top\", j_mid, j_top, layer = \"m3\", direction = \"up\")\n\
+             \x20\x20\x20\x20vdd_ext = segment(\"vdd_ext\", terminal(\"vdd_el\", source = \"vdd.rail\"), boundary(\"vdd_bl\", layer = \"m1\", side = \"left\"), layer = \"m1\", direction = \"left\", continues = True)\n\
+             {extra_decl}\
+             \x20\x20\x20\x20return interface({iface_body})\n"
+        )
+    };
+
+    // Disjoint segments in union succeed with 2 exports.
+    let ok = make_src("", "ports = [port(\"vdd\", union(y_mid, y_top))]");
+    let out = run(&crate::testing::inputs(&ok))
+        .unwrap_or_else(|e| panic!("disjoint union must succeed: {e:?}"));
+    let graph = out.expanded.graph.as_option().expect("graph");
+    assert_eq!(graph.exports.len(), 2);
+
+    // Repeated segment, run+member, member+run, rail+extension, rail+terminal, and overlapping sites fail.
+    for (label, extra_decl, iface_body) in [
+        (
+            "repeated segment",
+            "",
+            "ports = [port(\"vdd\", union(y_mid, y_top, y_mid))]",
+        ),
+        (
+            "run then member",
+            "",
+            "ports = [port(\"vdd\", union(run(y_top), y_mid))]",
+        ),
+        (
+            "member then run",
+            "",
+            "ports = [port(\"vdd\", union(y_mid, run(y_top)))]",
+        ),
+        (
+            "rail then extension",
+            "",
+            "ports = [port(\"vdd\", union(vdd_rail, vdd_ext))]",
+        ),
+        (
+            "extension then rail",
+            "",
+            "ports = [port(\"vdd\", union(vdd_ext, vdd_rail))]",
+        ),
+        (
+            "rail then terminal",
+            "    vdd_t = terminal(\"vdd_t\", source = \"vdd.rail\")\n",
+            "ports = [port(\"vdd\", union(vdd_rail, vdd_t))]",
+        ),
+        (
+            "overlapping named sites",
+            "",
+            "ports = [port(\"vdd\", sites = {\"a\": y_mid, \"b\": run(y_top)})], requires_from_parent = [connect(\"vdd\", all_sites = True)]",
+        ),
+    ] {
+        let src = make_src(extra_decl, iface_body);
+        let err = err_text(&src, &crate::testing::inputs(&src));
+        assert!(
+            err.contains("overlaps earlier") || err.contains("more than once"),
+            "{label}: expected duplicate-source error, got:\n{err}"
+        );
+    }
+
+    // Repeated child site in union is also rejected.
+    let dup_site = program(
+        "comp = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         xc = placed.instance(\"XC\")\n\
+         return interface(ports = [port(\"vdd\", union(xc.port(\"vdd\").site(\"left\"), xc.port(\"vdd\").site(\"left\")))])\n",
+    );
+    let err = err_text(&dup_site, &checked_dac_inputs(&dup_site, false));
+    assert!(
+        err.contains("more than once"),
+        "duplicate child site must fail:\n{err}"
+    );
+
+    // Chained `continues` segment with implicit width followed by a segment with
+    // explicit `min_width` matching the rail height belong to the same lowered
+    // straight run, so exporting both `run(near)` and `run(far)` must fail.
+    let rail_height = out
+        .rows
+        .rows
+        .iter()
+        .find(|r| r.name == "vdd")
+        .and_then(|r| r.rail.as_option())
+        .and_then(|rc| rc.shape.as_option())
+        .and_then(|s| s.rect.as_option())
+        .map(|r| r.y1 - r.y0)
+        .expect("vdd rail height");
+    for (label, far_continues) in [
+        ("both continues, far explicit rail height", true),
+        (
+            "near continues implicit, far non-continues explicit rail height",
+            false,
+        ),
+    ] {
+        let far_flag = if far_continues {
+            ", continues = True"
+        } else {
+            ""
+        };
+        let src = format!(
+            "def layout():\n\
+             \x20\x20\x20\x20vdd_rail = rail(\"vdd\", \"vdd\")\n\
+             \x20\x20\x20\x20pmos_row = row(\"pmos\", \"M3\", sd = \"up\")\n\
+             \x20\x20\x20\x20place_rows([vdd_rail, pmos_row])\n\
+             \x20\x20\x20\x20j_l = junction(\"j_l\", layer = \"m1\")\n\
+             \x20\x20\x20\x20vdd_ext_l = segment(\"vdd_ext_l\", terminal(\"vdd_el\", source = \"vdd.rail\"), j_l, layer = \"m1\", direction = \"left\", continues = True)\n\
+             \x20\x20\x20\x20vdd_to_l = segment(\"vdd_to_l\", j_l, boundary(\"vdd_bl\", layer = \"m1\", side = \"left\"), layer = \"m1\", direction = \"left\", min_width = {rail_height}{far_flag})\n\
+             \x20\x20\x20\x20return interface(ports = [port(\"vdd\", union(run(vdd_ext_l), run(vdd_to_l)))])\n"
+        );
+        let err = err_text(&src, &crate::testing::inputs(&src));
+        assert!(
+            err.contains("overlaps earlier") || err.contains("more than once"),
+            "{label}: expected overlapping-run rejection, got:\n{err}"
+        );
+    }
+}
+
+#[test]
+fn place_rows_align_allows_midline_across_exact_gaps_and_rejects_free_gaps() {
+    let make_src = |gaps_arg: &str| {
+        format!(
+            "def layout():\n\
+             \x20\x20\x20\x20vdd_rail = rail(\"vdd\", \"vdd\")\n\
+             \x20\x20\x20\x20pmos_row = row(\"pmos\", \"M3\", sd = \"up\")\n\
+             \x20\x20\x20\x20vss_rail = rail(\"vss\", \"vss\")\n\
+             \x20\x20\x20\x20nmos_row = row(\"nmos\", \"M1\", sd = \"down\")\n\
+             \x20\x20\x20\x20s = rail(\"s\", \"vss\")\n\
+             \x20\x20\x20\x20place_rows([\n\
+             \x20\x20\x20\x20\x20\x20\x20\x20frame(\"first\", [vdd_rail, pmos_row, vss_rail]{gaps_arg}),\n\
+             \x20\x20\x20\x20\x20\x20\x20\x20frame(\"second\", [nmos_row, s]),\n\
+             \x20\x20\x20\x20], align = (midline(vdd_rail, vss_rail), midline(s)))\n"
+        )
+    };
+
+    // Exact gaps between vdd_rail and vss_rail fix their midpoint and align cleanly.
+    let pinned_src = make_src(
+        ", gaps = [exact_gap(\"vdd\", \"pmos\", 2000), exact_gap(\"pmos\", \"vss\", 2000)]",
+    );
+    let out = run(&crate::testing::inputs(&pinned_src))
+        .unwrap_or_else(|e| panic!("midline across exact_gaps must succeed: {e:?}"));
+    let rail_mid_twice = |name: &str| -> i64 {
+        let r = out.rows.rows.iter().find(|r| r.name == name).unwrap();
+        let rect = r
+            .rail
+            .as_option()
+            .unwrap()
+            .shape
+            .as_option()
+            .unwrap()
+            .rect
+            .as_option()
+            .unwrap();
+        rect.y0 + rect.y1
+    };
+    assert_eq!(
+        rail_mid_twice("vdd") + rail_mid_twice("vss"),
+        2 * rail_mid_twice("s"),
+        "aligned second-frame rail must sit at exact midpoint of vdd and vss rails"
+    );
+
+    // Free gaps (omitted or least_gap) between vdd_rail and vss_rail are refused.
+    for (label, gaps_arg) in [
+        ("default free gaps", ""),
+        (
+            "one least_gap",
+            ", gaps = [exact_gap(\"vdd\", \"pmos\", 2000), least_gap(\"pmos\", \"vss\", 2000)]",
+        ),
+    ] {
+        let src = make_src(gaps_arg);
+        let err = err_text(&src, &crate::testing::inputs(&src));
+        assert!(
+            err.contains("depends on a free gap"),
+            "{label}: expected free-gap refusal, got:\n{err}"
+        );
+    }
+}
+
+#[test]
+fn placed_port_site_rejects_empty_key_on_ambiguous_and_single_unnamed_ports() {
+    // 1. Checked single-unnamed port (`XC.outn` or similar) rejects `.site("")`.
+    let checked_src = program(
+        "comp = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         placed.instance(\"XC\").port(\"vdd\").site(\"\")\n",
+    );
+    let err = err_text(&checked_src, &checked_dac_inputs(&checked_src, false));
+    assert!(
+        err.contains("non-empty identifier"),
+        "checked port `.site(\"\")` must be rejected:\n{err}"
+    );
+
+    // 2. Legacy (unchecked) multi-pin port rejects `.site("")` instead of returning the first pin.
+    let legacy_src = program(
+        "comp = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         placed.instance(\"XC\").port(\"vss\").site(\"\")\n",
+    );
+    let err = err_text(&legacy_src, &dac_inputs(&legacy_src));
+    assert!(
+        err.contains("non-empty identifier"),
+        "legacy port `.site(\"\")` must be rejected:\n{err}"
+    );
+}
+
+#[test]
+fn placed_port_site_without_key_rejects_sole_named_site() {
+    let make_inputs = |src: &str| checked_dac_inputs_full(src, false, false, true);
+    let omitted = program(
+        "comp = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         placed.instance(\"XC\").port(\"vdd\").site()\n",
+    );
+    let err = err_text(&omitted, &make_inputs(&omitted));
+    assert!(
+        err.contains("expects an unnamed site") && err.contains("\"bus\""),
+        "omitted key on sole named site must be rejected:\n{err}"
+    );
+    let explicit = program(
+        "comp = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         s = placed.instance(\"XC\").port(\"vdd\").site(\"bus\")\n\
+         if s.site_key != \"bus\": fail(\"expected bus\")\n",
+    );
+    run(&make_inputs(&explicit))
+        .unwrap_or_else(|e| panic!("explicit `.site(\"bus\")` must succeed: {e:?}"));
+}
+
+#[test]
+fn whole_run_aliases_canonicalize_to_same_bound_line_segment() {
+    use lowering_rust_proto::ledare::lowering::{bound_line, line_term};
+
+    // Two consecutive segments (`y_mid` and `y_top`) in one vertical straight
+    // run referenced via `midline(run(y_top))` in a guarantee and
+    // `midline(run(y_mid))` in a local statement must emit the exact same
+    // canonical segment name in `Expanded.bound_lines` so lowering rejects the
+    // duplicate position.
+    for (desc, guar_expr, stmt_expr) in [
+        (
+            "run(y_top) vs run(y_mid)",
+            "midline(run(y_top))",
+            "midline(run(y_mid))",
+        ),
+        ("y_top vs y_mid", "midline(y_top)", "midline(y_mid)"),
+        (
+            "run(y_top) vs y_mid",
+            "midline(run(y_top))",
+            "midline(y_mid)",
+        ),
+    ] {
+        let src = format!(
+            "def layout():\n\
+             \x20\x20\x20\x20vdd_rail = rail(\"vdd\", \"vdd\")\n\
+             \x20\x20\x20\x20pmos_row = row(\"pmos\", \"M3\", sd = \"up\")\n\
+             \x20\x20\x20\x20place_rows([vdd_rail, pmos_row])\n\
+             \x20\x20\x20\x20v1 = via(\"v1\", bottom = \"m2\", top = \"m3\")\n\
+             \x20\x20\x20\x20v2 = via(\"v2\", bottom = \"m2\", top = \"m3\")\n\
+             \x20\x20\x20\x20y_mid = segment(\"y_mid\", v1, v2, layer = \"m3\", direction = \"up\")\n\
+             \x20\x20\x20\x20y_top = segment(\"y_top\", v2, boundary(\"y_top_b\", layer = \"m3\", side = \"top\"), layer = \"m3\", direction = \"up\")\n\
+             \x20\x20\x20\x20statement(line_at({stmt_expr}, x = 0))\n\
+             \x20\x20\x20\x20return interface(\n\
+             \x20\x20\x20\x20\x20\x20\x20\x20ports = [port(\"vdd\", vdd_rail)],\n\
+             \x20\x20\x20\x20\x20\x20\x20\x20landmarks = {{\"y_col\": {guar_expr}}},\n\
+             \x20\x20\x20\x20\x20\x20\x20\x20guarantees = [line_at(landmark(\"y_col\"), x = 0)],\n\
+             \x20\x20\x20\x20)\n"
+        );
+        let out = run(&crate::testing::inputs(&src))
+            .unwrap_or_else(|e| panic!("{desc}: script evaluation should succeed: {e:?}"));
+        assert_eq!(out.expanded.bound_lines.len(), 2, "{desc}");
+        let segs: Vec<&str> = out
+            .expanded
+            .bound_lines
+            .iter()
+            .map(|bl| match &bl.source {
+                Some(bound_line::Source::Single(t)) => match &t.kind {
+                    Some(line_term::Kind::Segment(s)) => s.as_str(),
+                    other => panic!("{desc}: expected Segment term, got {other:?}"),
+                },
+                other => panic!("{desc}: expected Single bound line, got {other:?}"),
+            })
+            .collect();
+        assert_eq!(
+            segs[0], segs[1],
+            "{desc}: whole-run aliases must canonicalize to the same segment name"
+        );
+        assert_eq!(segs[0], "y_mid", "{desc}");
+    }
+}
+
+#[test]
+fn keyword_identifier_keys_accepted_across_procedural_interface_and_filters() {
+    // Keyword identifiers such as `"in"` are valid identifier keys in Stick and
+    // must likewise be accepted across Procedural `sites`, `landmarks`,
+    // `landmark(...)`, `.site(...)`, `landmark_of(...)`, `site(...)`, and
+    // `only_sites`/`without_sites`.
+    let src = program(
+        "comp = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         xc = placed.instance(\"XC\")\n\
+         in_site = xc.port(\"vdd\").site(\"in\")\n\
+         if in_site.site_key != \"in\": fail(\"expected site key `in`\")\n\
+         [c1] = contacts(\"comparator\", \"vdd\", only_sites = [\"in\"])\n\
+         [c2] = contacts(\"comparator\", \"vdd\", only = [site(\"XC.vdd\", \"in\")])\n\
+         if c1 != c2: fail(\"expected identical `in` terminal\")\n\
+         v_in = via(\"v_in\", bottom = \"m2\", top = \"m3\", at = c1)\n\
+         seg_in = segment(\"seg_in\", v_in, boundary(\"b_in\", layer = \"m3\", side = \"top\"), layer = \"m3\", direction = \"up\")\n\
+         contact_set(\"comparator\", \"vdd\", only_sites = [\"in\"])\n\
+         contact_set(\"comparator\", \"vdd\", only = [site(\"XC.vdd\", \"in\")])\n\
+         return interface(\n\
+             ports = [\n\
+                 port(\"vdd\", sites = {\"in\": run(seg_in)}),\n\
+                 port(\"vss\", xc.port(\"vss\").site()),\n\
+             ],\n\
+             landmarks = {\"in\": landmark_of(\"XC\", \"in\")},\n\
+             guarantees = [line_at(landmark(\"in\"), y = 0)],\n\
+         )\n",
+    );
+    let inp = checked_dac_inputs_with_key(&src, false, false, Some("in"), "in");
+    let out = run(&inp).unwrap_or_else(|e| {
+        panic!("keyword identifier key \"in\" must be accepted in procedural layouts: {e:?}")
+    });
+    let iface = out
+        .expanded
+        .authored_interface
+        .as_option()
+        .expect("authored_interface");
+    assert_eq!(iface.ports[0].sites[0].key, "in");
+    assert_eq!(iface.landmarks[0].name, "in");
+    assert_eq!(iface.line_positions[0].guaranteed_landmark, "in");
+}
+
+#[test]
+fn procedural_correspondence_and_image_reject_unequal_checked_site_dimensions() {
+    // `XP` and `XN` are identical mirrored DAC halves, while `XC` (comparator)
+    // has distinct checked site geometry on the same layer: pairing `XC.vss`
+    // with `XP.vss` under `half_turn` must be rejected by BOTH `correspondence`
+    // and `image`, while pairing `XP.vss` with `XN.vss` succeeds.
+    let bad_corr = program(
+        "comp = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         a = terminal(\"ta\", source = placed.instance(\"XC\").port(\"vss\").site())\n\
+         b = terminal(\"tb\", source = placed.instance(\"XP\").port(\"vss\").site())\n\
+         correspondence(\"rot\", [(a, b)], kind = \"half_turn\", about = (a, b))\n",
+    );
+    let err = err_text(&bad_corr, &checked_dac_inputs(&bad_corr, false));
+    assert!(
+        err.contains("aren't each other's images"),
+        "correspondence(half_turn) must reject unequal checked site dimensions:\n{err}"
+    );
+
+    let ok_corr = program(
+        "comp = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         a = terminal(\"ta\", source = placed.instance(\"XP\").port(\"vss\").site())\n\
+         b = terminal(\"tb\", source = placed.instance(\"XN\").port(\"vss\").site())\n\
+         va = via(\"va\", bottom = \"m1\", top = \"m2\", at = a)\n\
+         vb = via(\"vb\", bottom = \"m1\", top = \"m2\", at = b)\n\
+         correspondence(\"rot\", [(a, b), (va, vb)], kind = \"half_turn\", about = (a, b))\n",
+    );
+    run(&checked_dac_inputs(&ok_corr, false)).unwrap_or_else(|e| {
+        panic!("equal checked site dimensions must pass correspondence: {e:?}")
+    });
+
+    let bad_img = program(
+        "comp = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         a = terminal(\"ta\", source = placed.instance(\"XC\").port(\"vss\").site())\n\
+         b = terminal(\"tb\", source = placed.instance(\"XP\").port(\"vss\").site())\n\
+         va = via(\"va\", bottom = \"m1\", top = \"m2\", at = a)\n\
+         image(\"rot\", [a, va], kind = \"half_turn\", attach = {a: b}, about = (a, b))\n",
+    );
+    let err = err_text(&bad_img, &checked_dac_inputs(&bad_img, false));
+    assert!(
+        err.contains("aren't each other's images"),
+        "image(half_turn) must reject unequal checked site dimensions:\n{err}"
+    );
+
+    let ok_img = program(
+        "comp = cells(\"comparator\", \"XC\")\n\
+         arrays = cells(\"arrays\", \"XP | XN\", mirrored = [\"XP\"])\n\
+         placed = place_rows([comp, arrays], gaps = [exact_gap(\"comparator\", \"arrays\", 0)])\n\
+         a = terminal(\"ta\", source = placed.instance(\"XP\").port(\"vss\").site())\n\
+         b = terminal(\"tb\", source = placed.instance(\"XN\").port(\"vss\").site())\n\
+         va = via(\"va\", bottom = \"m1\", top = \"m2\", at = a)\n\
+         image(\"rot\", [a, va], kind = \"half_turn\", attach = {a: b}, about = (a, b))\n",
+    );
+    run(&checked_dac_inputs(&ok_img, false))
+        .unwrap_or_else(|e| panic!("equal checked site dimensions must pass image: {e:?}"));
+}

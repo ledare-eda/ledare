@@ -86,11 +86,15 @@ use circuit_rust_proto::ledare::{Instance, Module, intent, module, port};
 use devices::{Rect, Shape};
 use geometry::Transform;
 use ledare_literals::quoted;
+use physical_interface::{
+    Region, site_straight_orientation, transform_axis, transform_line_quarter_nm,
+};
+use physical_interface_rust_proto::ledare::{Axis, PhysicalInterface, guarantee};
 use tech::{LeastRows, Tech};
 
 use crate::declarations::{
-    Half, Instances, LineUp, Meet, PinRef, Pins, instances_repr, line_up_repr, located, meet_repr,
-    pins_repr,
+    FilterScope, Half, Instances, LineUp, Meet, Pins, SiteCandidate, instances_repr, line_up_repr,
+    located, meet_repr, pins_repr, resolve_pin_site_filter,
 };
 use placed::{MatchedGroup, MatchedMember, PlacedChannels};
 
@@ -114,6 +118,9 @@ pub struct Children<'a> {
     pub differing: &'a BTreeSet<String>,
     pub modules: &'a BTreeMap<String, Module>,
     pub subcells: &'a BTreeMap<String, Subcell>,
+    /// Resolved checked `PhysicalInterface`s of placed direct child instances,
+    /// keyed by schematic instance name (`PlaceRequest.child_interfaces`).
+    pub child_interfaces: Option<&'a BTreeMap<String, PhysicalInterface>>,
 }
 
 /// Why a subcell that has an axis of its own, or that draws a member of a
@@ -187,6 +194,75 @@ pub struct Pin {
     /// where the cell passes another drawing's pin on (cell.proto's
     /// `Pin.scope`); "" for the cell's own.
     pub scope: String,
+    /// Site key on a checked child interface (`""` for single unnamed site or
+    /// unchecked/legacy pin projection).
+    pub site_key: String,
+    /// Whether this pin is an optional site (excluded from default contact sets).
+    pub optional_site: bool,
+    /// Exact canonical region in parent coordinates for a checked child site.
+    pub site_region: Option<Region>,
+    /// Transformed straight-conductor orientation for a checked child site.
+    pub site_orientation: Axis,
+    /// Transformed designated-conductor strip rectangle in parent coordinates
+    /// when `Site.designated` is set.
+    pub site_designated_rect: Option<Rect>,
+    /// True iff this pin was projected from a checked `PhysicalInterface`.
+    pub checked_site: bool,
+}
+
+/// One placed landmark of a checked child instance, transformed into row
+/// coordinates in exact signed quarter-nanometers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlacedLandmark {
+    pub name: String,
+    pub axis: Axis,
+    pub coordinate_quarter_nm: i64,
+}
+
+/// Authored port metadata of a placed checked child instance.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlacedPort {
+    pub name: String,
+    pub net: String,
+    pub single_unnamed_site: bool,
+    pub site_keys: Vec<String>,
+}
+
+/// Checked physical interface metadata carried alongside a placed child cell.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlacedInstanceInfo {
+    pub instance: String,
+    pub cell: String,
+    pub landmarks: Vec<PlacedLandmark>,
+    pub ports: Vec<PlacedPort>,
+}
+
+impl PlacedInstanceInfo {
+    /// Shifts every transformed landmark by `(dx, dy)` in integer nm.
+    pub fn moved(&self, dx: i64, dy: i64) -> PlacedInstanceInfo {
+        let landmarks = self
+            .landmarks
+            .iter()
+            .map(|lm| {
+                let delta = match lm.axis {
+                    Axis::AXIS_HORIZONTAL => i128::from(dy) * 4,
+                    Axis::AXIS_VERTICAL => i128::from(dx) * 4,
+                    Axis::AXIS_UNSPECIFIED => 0,
+                };
+                let shifted = i128::from(lm.coordinate_quarter_nm) + delta;
+                PlacedLandmark {
+                    name: lm.name.clone(),
+                    axis: lm.axis,
+                    coordinate_quarter_nm: i64::try_from(shifted)
+                        .expect("shifted landmark coordinate within 64-bit quarter-nm"),
+                }
+            })
+            .collect();
+        PlacedInstanceInfo {
+            landmarks,
+            ..self.clone()
+        }
+    }
 }
 
 /// A placed cell's shape on a layer that a row reads its cells' own shapes
@@ -288,11 +364,19 @@ pub struct Placed {
     pub fill: Option<usize>,
     pub matched: Vec<MatchedGroup>,
     pub channels: Vec<PlacedChannels>,
+    pub interface_info: Option<PlacedInstanceInfo>,
+    pub subcell_twice_axis_y: Option<i64>,
 }
 
 impl Placed {
     /// Moved by (dx, dy), everything of it.
     fn moved(&self, dx: i64, dy: i64) -> Placed {
+        let shift = Transform {
+            x: dx,
+            y: dy,
+            rotation: 0,
+            mirror: false,
+        };
         Placed {
             transform: self.transform.moved(dx, dy),
             bbox: self.bbox.moved(dx, dy),
@@ -301,6 +385,11 @@ impl Placed {
                 .iter()
                 .map(|p| Pin {
                     shape: moved(&p.shape, dx, dy),
+                    site_region: p.site_region.as_ref().map(|r| {
+                        r.transform(&shift)
+                            .expect("shifted site region within 64-bit nm")
+                    }),
+                    site_designated_rect: p.site_designated_rect.map(|r| r.moved(dx, dy)),
                     ..p.clone()
                 })
                 .collect(),
@@ -315,6 +404,8 @@ impl Placed {
                 .collect(),
             matched: matched_moved(&self.matched, &|r: &Rect| r.moved(dx, dy)),
             channels: channels_moved(&self.channels, &|r: &Rect| r.moved(dx, dy)),
+            interface_info: self.interface_info.as_ref().map(|info| info.moved(dx, dy)),
+            subcell_twice_axis_y: self.subcell_twice_axis_y.map(|t| t + 2 * dy),
             ..self.clone()
         }
     }
@@ -850,6 +941,18 @@ pub fn oriented(mirrored: bool, turn: i64) -> Transform {
     }
 }
 
+struct OwnPin {
+    port: String,
+    shape: Shape,
+    scope: String,
+    site_key: String,
+    optional_site: bool,
+    site_region: Option<Region>,
+    site_orientation: Axis,
+    site_designated_rect: Option<Rect>,
+    checked_site: bool,
+}
+
 /// A cell of the row in its own coordinates, its module's name, its shapes
 /// at every depth on the layout's nets, its pins with their ports and the
 /// drawings that drew them (cell.proto's `Pin.scope`) and its box; and the records
@@ -857,11 +960,15 @@ pub fn oriented(mirrored: bool, turn: i64) -> Transform {
 struct Own {
     cell: String,
     shapes: Vec<Shape>,
-    pins: Vec<(String, Shape, String)>,
+    pins: Vec<OwnPin>,
     bbox: Rect,
     abutting: BTreeSet<Side>,
     matched: Vec<MatchedGroup>,
     channels: Vec<PlacedChannels>,
+    has_checked_interface: bool,
+    own_landmarks: Vec<PlacedLandmark>,
+    own_ports: Vec<PlacedPort>,
+    subcell_twice_axis_y: Option<i64>,
 }
 
 /// A rectangle of a cell's message, or what is wrong with it: unset or
@@ -1233,36 +1340,153 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
             _ => None,
         })
         .expect("a cell that `flat` read");
-    let mut pins = Vec::with_capacity(geometry.pins.len());
-    for (k, p) in geometry.pins.iter().enumerate() {
-        let Some(outer) = connections.get(p.net.as_str()) else {
-            if subcell.is_some() {
-                return Err(format!(
-                    "its cell has a pin of {}, which doesn't cross its cut: a subcell's pins \
-                     are of the nets that cross it, its part's ports",
-                    quoted(&p.net)
-                ));
-            }
-            return Err(format!(
-                "its cell has a pin of {}, which is no port of its module, {module}",
-                quoted(&p.net)
-            ));
-        };
-        let rect = rect_of(&p.rect, &format!("{module}'s pins[{k}]"))?;
-        pins.push((
-            p.net.clone(),
-            Shape::new(&p.layer, rect, outer),
-            p.scope.clone(),
-        ));
-    }
-    let abutting = geometry
+    let checked_interface = children
+        .child_interfaces
+        .and_then(|map| map.get(name))
+        .filter(|iface| !iface.identity.as_option().is_none_or(|id| id.unchecked));
+
+    let mut abutting: BTreeSet<Side> = geometry
         .abutting
         .iter()
         .filter_map(|e| e.as_known().and_then(Side::of))
         .collect();
+
+    let (pins, has_checked_interface, own_landmarks, own_ports) =
+        if let Some(iface) = checked_interface {
+            for g in &iface.guarantees {
+                if let Some(guarantee::Kind::Abutment(abut)) = &g.kind {
+                    for edge in &abut.edges {
+                        if let Some(side) = edge.as_known().and_then(Side::of) {
+                            abutting.insert(side);
+                        }
+                    }
+                }
+            }
+            let mut pins = Vec::new();
+            let mut own_ports = Vec::with_capacity(iface.ports.len());
+            for port in &iface.ports {
+                let outer = net(&port.name);
+                let mut site_keys = Vec::with_capacity(port.sites.len());
+                for site in &port.sites {
+                    let Some(proto_region) = site.region.as_option() else {
+                        return Err(format!(
+                            "its physical interface port {} site {} has no region",
+                            quoted(&port.name),
+                            quoted(&site.key)
+                        ));
+                    };
+                    let region = Region::from_proto_normalized(proto_region).map_err(|e| {
+                        format!(
+                            "its physical interface port {} site {} has an invalid region: {e}",
+                            quoted(&port.name),
+                            quoted(&site.key)
+                        )
+                    })?;
+                    let bounds = region.bounds().ok_or_else(|| {
+                        format!(
+                            "its physical interface port {} site {} has an empty region",
+                            quoted(&port.name),
+                            quoted(&site.key)
+                        )
+                    })?;
+                    let orientation = site_straight_orientation(site);
+                    let designated_rect = if let Some(des) = site.designated.as_option() {
+                        if des.x0 >= des.x1 || des.y0 >= des.y1 {
+                            return Err(format!(
+                                "its physical interface port {} site {} has an empty designated \
+                                 conductor",
+                                quoted(&port.name),
+                                quoted(&site.key)
+                            ));
+                        }
+                        Some(Rect::new(des.x0, des.y0, des.x1, des.y1))
+                    } else {
+                        None
+                    };
+                    site_keys.push(site.key.clone());
+                    pins.push(OwnPin {
+                        port: port.name.clone(),
+                        shape: Shape::new(&site.layer, bounds, &outer),
+                        scope: String::new(),
+                        site_key: site.key.clone(),
+                        optional_site: site.optional_site,
+                        site_region: Some(region),
+                        site_orientation: orientation,
+                        site_designated_rect: designated_rect,
+                        checked_site: true,
+                    });
+                }
+                own_ports.push(PlacedPort {
+                    name: port.name.clone(),
+                    net: outer,
+                    single_unnamed_site: port.single_unnamed_site,
+                    site_keys,
+                });
+            }
+            let mut own_landmarks = Vec::with_capacity(iface.landmarks.len());
+            let landmark_limit_q = i128::from(stacking::REACH) * 4;
+            for lm in &iface.landmarks {
+                let axis = lm.axis.as_known().unwrap_or(Axis::AXIS_UNSPECIFIED);
+                if axis == Axis::AXIS_UNSPECIFIED {
+                    return Err(format!(
+                        "its physical interface landmark {} has an unspecified axis",
+                        quoted(&lm.name)
+                    ));
+                }
+                if i128::from(lm.coordinate_quarter_nm).abs() > landmark_limit_q {
+                    return Err(format!(
+                        "its physical interface landmark {} coordinate {} quarter-nm exceeds the \
+                         placement coordinate limit (±{landmark_limit_q} quarter-nm)",
+                        quoted(&lm.name),
+                        lm.coordinate_quarter_nm,
+                    ));
+                }
+                own_landmarks.push(PlacedLandmark {
+                    name: lm.name.clone(),
+                    axis,
+                    coordinate_quarter_nm: lm.coordinate_quarter_nm,
+                });
+            }
+            (pins, true, own_landmarks, own_ports)
+        } else {
+            let mut pins = Vec::with_capacity(geometry.pins.len());
+            for (k, p) in geometry.pins.iter().enumerate() {
+                let Some(outer) = connections.get(p.net.as_str()) else {
+                    if subcell.is_some() {
+                        return Err(format!(
+                            "its cell has a pin of {}, which doesn't cross its cut: a subcell's \
+                             pins are of the nets that cross it, its part's ports",
+                            quoted(&p.net)
+                        ));
+                    }
+                    return Err(format!(
+                        "its cell has a pin of {}, which is no port of its module, {module}",
+                        quoted(&p.net)
+                    ));
+                };
+                let rect = rect_of(&p.rect, &format!("{module}'s pins[{k}]"))?;
+                pins.push(OwnPin {
+                    port: p.net.clone(),
+                    shape: Shape::new(&p.layer, rect, outer),
+                    scope: p.scope.clone(),
+                    site_key: String::new(),
+                    optional_site: false,
+                    site_region: None,
+                    site_orientation: Axis::AXIS_UNSPECIFIED,
+                    site_designated_rect: None,
+                    checked_site: false,
+                });
+            }
+            (pins, false, Vec::new(), Vec::new())
+        };
     if subcell.is_some() {
         drawn_blocks(children, library, module, geometry)?;
     }
+    let subcell_twice_axis_y = if subcell.is_some() {
+        geometry.twice_axis_y
+    } else {
+        None
+    };
     let records = found.records.unwrap_or_default();
     Ok(Own {
         cell: module.clone(),
@@ -1272,6 +1496,10 @@ fn own(tech: &Tech, children: &Children<'_>, name: &str) -> std::result::Result<
         abutting,
         channels: records.placed_channels(),
         matched: records.groups,
+        has_checked_interface,
+        own_landmarks,
+        own_ports,
+        subcell_twice_axis_y,
     })
 }
 
@@ -1392,18 +1620,93 @@ impl Standing {
         let pins = own
             .pins
             .iter()
-            .map(|(port, s, scope)| {
-                let rail = s.rect.x0 == own.bbox.x0 && s.rect.x1 == own.bbox.x1;
-                Pin {
-                    port: port.clone(),
-                    shape: Shape::new(&s.layer, transform.rect(&s.rect), &s.net),
-                    rail,
-                    upright: rail && quarter,
-                    no_cuts: Vec::new(),
-                    scope: scope.clone(),
+            .map(|p| {
+                if p.checked_site {
+                    let transformed_region = p.site_region.as_ref().map(|r| {
+                        r.transform(&transform)
+                            .expect("placed site region within 64-bit nm")
+                    });
+                    let rect = transformed_region
+                        .as_ref()
+                        .and_then(Region::bounds)
+                        .unwrap_or_else(|| transform.rect(&p.shape.rect));
+                    let site_orientation = transform_axis(p.site_orientation, &transform)
+                        .expect("valid placement rotation");
+                    let site_designated_rect = p.site_designated_rect.map(|r| transform.rect(&r));
+                    Pin {
+                        port: p.port.clone(),
+                        shape: Shape::new(&p.shape.layer, rect, &p.shape.net),
+                        rail: false,
+                        upright: false,
+                        no_cuts: Vec::new(),
+                        scope: p.scope.clone(),
+                        site_key: p.site_key.clone(),
+                        optional_site: p.optional_site,
+                        site_region: transformed_region,
+                        site_orientation,
+                        site_designated_rect,
+                        checked_site: true,
+                    }
+                } else {
+                    let rail = p.shape.rect.x0 == own.bbox.x0 && p.shape.rect.x1 == own.bbox.x1;
+                    Pin {
+                        port: p.port.clone(),
+                        shape: Shape::new(
+                            &p.shape.layer,
+                            transform.rect(&p.shape.rect),
+                            &p.shape.net,
+                        ),
+                        rail,
+                        upright: rail && quarter,
+                        no_cuts: Vec::new(),
+                        scope: p.scope.clone(),
+                        site_key: String::new(),
+                        optional_site: false,
+                        site_region: None,
+                        site_orientation: Axis::AXIS_UNSPECIFIED,
+                        site_designated_rect: None,
+                        checked_site: false,
+                    }
                 }
             })
             .collect();
+        let interface_info = own.has_checked_interface.then(|| {
+            let landmarks = own
+                .own_landmarks
+                .iter()
+                .map(|lm| {
+                    let (axis, coord_q) =
+                        transform_line_quarter_nm(lm.axis, lm.coordinate_quarter_nm, &transform)
+                            .expect("valid landmark transform");
+                    PlacedLandmark {
+                        name: lm.name.clone(),
+                        axis,
+                        coordinate_quarter_nm: i64::try_from(coord_q)
+                            .expect("transformed landmark coordinate within 64-bit quarter-nm"),
+                    }
+                })
+                .collect();
+            PlacedInstanceInfo {
+                instance: self.name.clone(),
+                cell: own.cell.clone(),
+                landmarks,
+                ports: own.own_ports.clone(),
+            }
+        });
+        let subcell_twice_axis_y = if transform.rotation.rem_euclid(180) == 0 {
+            own.subcell_twice_axis_y.map(|own_twice| {
+                let (_, low) = transform
+                    .wide_point(0, 0)
+                    .expect("placed subcell transform within 128-bit nm");
+                let (_, high) = transform
+                    .wide_point(0, 1)
+                    .expect("placed subcell transform within 128-bit nm");
+                let twice_y = (high - low) * i128::from(own_twice) + 2 * low;
+                i64::try_from(twice_y).expect("placed subcell twice_axis_y within 64-bit nm")
+            })
+        } else {
+            None
+        };
         Placed {
             instance: self.name.clone(),
             cell: own.cell.clone(),
@@ -1416,6 +1719,8 @@ impl Standing {
             fill: self.fill,
             matched: matched_moved(&own.matched, &|r: &Rect| transform.rect(r)),
             channels: channels_moved(&own.channels, &|r: &Rect| transform.rect(r)),
+            interface_info,
+            subcell_twice_axis_y,
         }
     }
 
@@ -2423,7 +2728,20 @@ fn bounded(tech: &Tech, least: LeastRows, mut cells: Vec<Placed>) -> Result<Draw
     let crosses = crosses(tech, least, &drawn)?;
     for cell in &mut cells {
         for pin in &mut cell.pins {
-            pin.no_cuts = no_cuts(tech, &asks, &shapes, &owned, &pin.shape)?;
+            if let Some(region) = &pin.site_region {
+                let mut merged: Vec<(String, String)> = Vec::new();
+                for rect in region.rects() {
+                    let slab_shape = Shape::new(&pin.shape.layer, rect, &pin.shape.net);
+                    for entry in no_cuts(tech, &asks, &shapes, &owned, &slab_shape)? {
+                        if !merged.iter().any(|(cut, _)| cut == &entry.0) {
+                            merged.push(entry);
+                        }
+                    }
+                }
+                pin.no_cuts = merged;
+            } else {
+                pin.no_cuts = no_cuts(tech, &asks, &shapes, &owned, &pin.shape)?;
+            }
         }
         for open in &mut cell.open {
             open.also = open_also(tech, least, &open.shape.layer, &drawn)?;
@@ -2450,13 +2768,69 @@ pub struct Named<'a> {
 /// each pair at one place across, left to right.
 pub type Pairs = Vec<(PinAt, PinAt)>;
 
-/// The pins of `row` selected by `pins` (its half, net, and optional
-/// `only`/`without` filter), left to right by their middles across, those of
-/// one middle by their layers, so that two sets' pins at one place pair layer
-/// by layer, whatever order their cells hold them in.
-fn pins_of(row: &Named<'_>, pins: &Pins) -> Vec<PinAt> {
+struct NamedRowScope<'a> {
+    row: &'a Named<'a>,
+    pins: &'a Pins,
+}
+
+impl<'a> NamedRowScope<'a> {
+    fn in_half(&self, k: usize) -> bool {
+        let split = self.row.declared.left.len();
+        match self.pins.half {
+            Half::Whole => true,
+            Half::Left => k < split,
+            Half::Right => k >= split,
+        }
+    }
+}
+
+impl FilterScope for NamedRowScope<'_> {
+    fn scope_name(&self) -> String {
+        what_moves(self.pins)
+    }
+
+    fn is_device_row(&self) -> bool {
+        false
+    }
+
+    fn has_device(&self, device: &str) -> bool {
+        self.row
+            .drawn
+            .cells
+            .iter()
+            .enumerate()
+            .filter(|(k, _)| self.in_half(*k))
+            .any(|(_, c)| c.instance == device)
+    }
+
+    fn pin_nets(&self, device: &str, terminal: &str) -> Vec<&str> {
+        let Some(cell) = self
+            .row
+            .drawn
+            .cells
+            .iter()
+            .enumerate()
+            .filter(|(k, _)| self.in_half(*k))
+            .find(|(_, c)| c.instance == device)
+            .map(|(_, c)| c)
+        else {
+            return Vec::new();
+        };
+        cell.pins
+            .iter()
+            .filter(|p| p.port == terminal)
+            .map(|p| p.shape.net.as_str())
+            .collect()
+    }
+}
+
+fn collect_pin_candidates<'a>(
+    row: &'a Named<'a>,
+    pins: &Pins,
+) -> (Vec<PinAt>, Vec<SiteCandidate<'a>>) {
     let split = row.declared.left.len();
-    let mut found: Vec<PinAt> = Vec::new();
+    let mut locations = Vec::new();
+    let mut candidates = Vec::new();
     for (k, cell) in row.drawn.cells.iter().enumerate() {
         let inside = match pins.half {
             Half::Whole => true,
@@ -2467,16 +2841,37 @@ fn pins_of(row: &Named<'_>, pins: &Pins) -> Vec<PinAt> {
             continue;
         }
         for (j, pin) in cell.pins.iter().enumerate() {
-            if pin.shape.net == pins.net
-                && pins
-                    .filter
-                    .as_ref()
-                    .is_none_or(|f| f.matches(&cell.instance, &pin.port))
-            {
-                found.push(PinAt { cell: k, pin: j });
+            if pin.shape.net == pins.net {
+                let idx = locations.len();
+                locations.push(PinAt { cell: k, pin: j });
+                candidates.push(SiteCandidate {
+                    index: idx,
+                    device: cell.instance.as_str(),
+                    terminal: pin.port.as_str(),
+                    site_key: pin.site_key.as_str(),
+                    optional_site: pin.optional_site,
+                    checked_site: pin.checked_site,
+                });
             }
         }
     }
+    (locations, candidates)
+}
+
+/// The pins of `row` selected by `pins` (its half, net, and optional
+/// `only`/`without`/`only_sites`/`without_sites` filter), left to right by
+/// their middles across, those of one middle by their layers, so that two sets'
+/// pins at one place pair layer by layer, whatever order their cells hold them
+/// in. Default sets exclude optional sites on checked child blocks.
+fn pins_of(row: &Named<'_>, pins: &Pins) -> Vec<PinAt> {
+    let (locations, candidates) = collect_pin_candidates(row, pins);
+    let scope = NamedRowScope { row, pins };
+    let Ok(selected) =
+        resolve_pin_site_filter(&candidates, &pins.net, pins.filter.as_ref(), &scope, true)
+    else {
+        return Vec::new();
+    };
+    let mut found: Vec<PinAt> = selected.into_iter().map(|idx| locations[idx]).collect();
     let middle = |at: &PinAt| {
         let r = row.drawn.pin(*at).shape.rect;
         i128::from(r.x0) + i128::from(r.x1)
@@ -2488,76 +2883,15 @@ fn pins_of(row: &Named<'_>, pins: &Pins) -> Vec<PinAt> {
     found
 }
 
-/// Validates `pins.filter` (if any) against the cells and pins of `row`.
+/// Validates `pins.filter` (if any) against the cells, pins, and checked sites
+/// of `row`.
 fn check_filter(row: &Named<'_>, pins: &Pins) -> std::result::Result<(), String> {
-    let Some(filter) = &pins.filter else {
+    if pins.filter.is_none() {
         return Ok(());
-    };
-    let (keyword, list) = filter.keyword_and_pins();
-    if list.is_empty() {
-        return Err(format!(
-            "{keyword} names no pin: give one or more as \"instance.pin\""
-        ));
     }
-    let split = row.declared.left.len();
-    let in_half = |k: usize| match pins.half {
-        Half::Whole => true,
-        Half::Left => k < split,
-        Half::Right => k >= split,
-    };
-    let mut seen: BTreeSet<(&str, &str)> = BTreeSet::new();
-    for pin_ref in list {
-        if pin_ref.device.is_empty() || pin_ref.terminal.is_empty() {
-            return Err(format!(
-                "{keyword} names {}: each pin is \"instance.pin\"",
-                quoted(&pin_ref.written())
-            ));
-        }
-        if !seen.insert((pin_ref.device.as_str(), pin_ref.terminal.as_str())) {
-            return Err(format!(
-                "{keyword} names {} twice: name each pin once",
-                quoted(&pin_ref.written())
-            ));
-        }
-        let Some(cell) = row
-            .drawn
-            .cells
-            .iter()
-            .enumerate()
-            .filter(|(k, _)| in_half(*k))
-            .find(|(_, c)| c.instance == pin_ref.device)
-            .map(|(_, c)| c)
-        else {
-            return Err(format!(
-                "{keyword} names {}, but {} is no cell of {}",
-                quoted(&pin_ref.written()),
-                pin_ref.device,
-                what_moves(pins)
-            ));
-        };
-        let matching_port: Vec<&str> = cell
-            .pins
-            .iter()
-            .filter(|p| p.port == pin_ref.terminal)
-            .map(|p| p.shape.net.as_str())
-            .collect();
-        if matching_port.is_empty() {
-            return Err(format!(
-                "{keyword} names {}, but {} has no pin {}",
-                quoted(&pin_ref.written()),
-                pin_ref.device,
-                quoted(&pin_ref.terminal)
-            ));
-        }
-        if !matching_port.contains(&pins.net.as_str()) {
-            return Err(format!(
-                "{keyword} names {}, whose net is {}, not {}",
-                quoted(&pin_ref.written()),
-                quoted(matching_port[0]),
-                quoted(&pins.net)
-            ));
-        }
-    }
+    let (_, candidates) = collect_pin_candidates(row, pins);
+    let scope = NamedRowScope { row, pins };
+    resolve_pin_site_filter(&candidates, &pins.net, pins.filter.as_ref(), &scope, true)?;
     Ok(())
 }
 
@@ -2567,12 +2901,11 @@ fn pins_named(pins: &Pins) -> String {
     match &pins.filter {
         None => format!("pins of {} in {}", pins.net, what_moves(pins)),
         Some(filter) => {
-            let (keyword, list) = filter.keyword_and_pins();
-            let names: Vec<String> = list.iter().map(PinRef::written).collect();
             format!(
-                "pins of {} ({keyword} {}) in {}",
+                "pins of {} ({} {}) in {}",
                 pins.net,
-                names.join(", "),
+                filter.keyword(),
+                filter.display_items().join(", "),
                 what_moves(pins)
             )
         }
@@ -2658,6 +2991,22 @@ fn meeting(tech: &Tech, rows: &[Named<'_>], a: usize, b: usize, meet: &Meet) -> 
     let mut twice: Option<i128> = None;
     for (x, y) in theirs.iter().zip(&ours) {
         let (p, q) = (rows[a].drawn.pin(*x), rows[b].drawn.pin(*y));
+        for (pin, inst, net) in [
+            (p, &rows[a].drawn.cells[x.cell].instance, &meet.a.net),
+            (q, &rows[b].drawn.cells[y.cell].instance, &meet.b.net),
+        ] {
+            if pin.site_region.as_ref().is_some_and(|r| !r.is_rectangle()) {
+                let site_desc = if pin.site_key.is_empty() {
+                    String::new()
+                } else {
+                    format!(" site {}", quoted(&pin.site_key))
+                };
+                return Err(refused(format!(
+                    "{inst}'s{site_desc} pin of {net} is nonrectangular: `meet` requires \
+                     rectangular access sites",
+                )));
+            }
+        }
         if p.shape.layer != q.shape.layer {
             return Err(refused(format!(
                 "{}'s pin of {} is on {} and {}'s on {}: pins join by touching on one layer",
@@ -3040,14 +3389,61 @@ pub fn met(
             ..bounded(tech, least, cells)?
         };
     }
+    let uses_sites = |filter: &Option<crate::declarations::PinFilter>| {
+        matches!(
+            filter,
+            Some(
+                crate::declarations::PinFilter::OnlySites(_)
+                    | crate::declarations::PinFilter::WithoutSites(_)
+            )
+        ) || matches!(
+            filter,
+            Some(
+                crate::declarations::PinFilter::Only(list)
+                    | crate::declarations::PinFilter::Without(list)
+            ) if list.iter().any(|p| p.site.is_some())
+        )
+    };
+    let mut seen_met: BTreeMap<MetPin, (usize, usize, &Meet, bool)> = BTreeMap::new();
     let mut pairs = Vec::with_capacity(meets.len());
     for meet in meets {
         let (a, b) = (
             index(&meet.a.row).expect("a row of cells"),
             index(&meet.b.row).expect("a row of cells"),
         );
+        let seam = (a.min(b), a.max(b));
+        let meet_uses_sites = uses_sites(&meet.a.filter) || uses_sites(&meet.b.filter);
         let theirs = pins_of(&rows[a], &meet.a);
         let ours = pins_of(&rows[b], &meet.b);
+        for (row_idx, sel) in [(a, &theirs), (b, &ours)] {
+            for p in sel {
+                let key: MetPin = (row_idx, p.cell, p.pin);
+                let pin = &rows[row_idx].drawn.cells[p.cell].pins[p.pin];
+                let is_checked = pin.site_region.is_some() || !pin.site_key.is_empty();
+                if let Some(&(prev_lo, prev_hi, earlier, prev_uses_sites)) = seen_met.get(&key)
+                    && ((prev_lo, prev_hi) == seam
+                        || meet_uses_sites
+                        || prev_uses_sites
+                        || is_checked)
+                {
+                    let inst = &rows[row_idx].drawn.cells[p.cell].instance;
+                    let site_desc = if pin.site_key.is_empty() {
+                        format!("{}.{}.{}", rows[row_idx].name, inst, pin.port)
+                    } else {
+                        format!(
+                            "{}.{}.{} (site {:?})",
+                            rows[row_idx].name, inst, pin.port, pin.site_key
+                        )
+                    };
+                    return Err(Across::Meet(meet).refused(format!(
+                        "placed site {site_desc} already participates in {}: a placed site may \
+                         participate in at most one meet",
+                        Across::Meet(earlier).code(),
+                    )));
+                }
+                seen_met.insert(key, (seam.0, seam.1, meet, meet_uses_sites));
+            }
+        }
         pairs.push(theirs.into_iter().zip(ours).collect());
     }
     Ok(pairs)

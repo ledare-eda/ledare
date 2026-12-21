@@ -698,6 +698,9 @@ fn ranges(document: &Document) -> Vec<Span> {
             }
         }
         straps(&mut found, &frame.thing.straps);
+        for symmetry in &frame.thing.symmetry {
+            found.push(symmetry.range);
+        }
     }
     straps(&mut found, &document.layout.straps);
     found
@@ -951,6 +954,7 @@ pub(crate) fn definitions_in(layout: &Layout) -> Vec<(String, Kind, Span)> {
     }
     fn straps(found: &mut Vec<(String, Kind, Span)>, straps: &[Strap]) {
         for strap in straps {
+            add(found, &strap.label, Kind::Strap, strap.range);
             for join in strap.joins.iter().flat_map(joins) {
                 match join {
                     StrapJoin::Via(via) => add(found, &via.label, Kind::Via, via.range),
@@ -1000,6 +1004,9 @@ pub(crate) fn definitions_in(layout: &Layout) -> Vec<(String, Kind, Span)> {
             }
         }
         straps(&mut found, &frame.thing.straps);
+        for symmetry in &frame.thing.symmetry {
+            add(&mut found, &symmetry.label, Kind::Mirror, symmetry.range);
+        }
     }
     straps(&mut found, &layout.straps);
     found
@@ -1368,6 +1375,37 @@ fn rename(document: &mut Document, from: &str, to: &str) {
             one(b, from, to);
         }
     }
+    fn rename_access(access: &mut AccessExpr, from: &str, to: &str) {
+        match access {
+            AccessExpr::BetweenJoins { first, last, .. } => {
+                for end in [first.as_mut(), last.as_mut()] {
+                    if let JoinEndpoint::Label(r) = end
+                        && r.name == from
+                    {
+                        r.name = to.to_string();
+                    }
+                }
+            }
+            AccessExpr::Union { items, .. } => {
+                for item in items {
+                    rename_access(item, from, to);
+                }
+            }
+            _ => {}
+        }
+    }
+    if let Some(iface) = &mut document.layout.interface {
+        for port in &mut iface.ports {
+            match &mut port.body {
+                PortBody::Single(access) => rename_access(access, from, to),
+                PortBody::Sites { sites, .. } => {
+                    for (_, access) in sites {
+                        rename_access(access, from, to);
+                    }
+                }
+            }
+        }
+    }
 }
 
 fn move_track(document: &Document, name: &str, to: &Place) -> Result<Document, Vec<Diagnostic>> {
@@ -1614,6 +1652,56 @@ fn merge(
             }
         }
     }
+    fn check_merge_access(
+        access: &AccessExpr,
+        upper: &str,
+        lower: &str,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        match access {
+            AccessExpr::BetweenJoins {
+                run,
+                first,
+                last,
+                range,
+            } => {
+                if let (JoinEndpoint::Label(a), JoinEndpoint::Label(b)) =
+                    (first.as_ref(), last.as_ref())
+                    && ([a.name.as_str(), b.name.as_str()] == [upper, lower]
+                        || [a.name.as_str(), b.name.as_str()] == [lower, upper])
+                {
+                    diagnostics.push(Diagnostic::new(
+                        *range,
+                        format!(
+                            "`between_joins` on `{}` brackets `{upper}` and `{lower}`, which one \
+                             track can't hold",
+                            run.name
+                        ),
+                    ));
+                }
+            }
+            AccessExpr::Union { items, .. } => {
+                for item in items {
+                    check_merge_access(item, upper, lower, diagnostics);
+                }
+            }
+            _ => {}
+        }
+    }
+    if let Some(iface) = &document.layout.interface {
+        for port in &iface.ports {
+            match &port.body {
+                PortBody::Single(access) => {
+                    check_merge_access(access, upper, lower, &mut diagnostics);
+                }
+                PortBody::Sites { sites, .. } => {
+                    for (_, access) in sites {
+                        check_merge_access(access, upper, lower, &mut diagnostics);
+                    }
+                }
+            }
+        }
+    }
     if !diagnostics.is_empty() {
         return Err(diagnostics);
     }
@@ -1773,6 +1861,82 @@ fn split(
                 ));
             } else if goes.contains(&new) {
                 end.name = new_label.to_string();
+            }
+        }
+    }
+    // Rewrite `between_joins(col, track, ...)` references in `interface(...)`
+    // the same way as legacy `Pin::Between` on columns.
+    #[allow(clippy::too_many_arguments)]
+    fn split_access(
+        access: &mut AccessExpr,
+        wires: &[Labelled<Wire>],
+        order: &[Which],
+        new: Which,
+        name: &str,
+        new_label: &str,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        match access {
+            AccessExpr::BetweenJoins {
+                run,
+                first,
+                last,
+                range,
+            } => {
+                let run_label = run.name.as_str();
+                let goes: BTreeSet<Which> = wires
+                    .iter()
+                    .zip(order)
+                    .filter(|(wire, _)| {
+                        wire.thing
+                            .joins
+                            .iter()
+                            .flat_map(joins)
+                            .any(|join| match join {
+                                Join::Column(c) => c.name == run_label,
+                                Join::Via(via) => via.thing.column.name == run_label,
+                                _ => false,
+                            })
+                    })
+                    .map(|(_, which)| *which)
+                    .collect();
+                for end in [first.as_mut(), last.as_mut()] {
+                    if let JoinEndpoint::Label(r) = end
+                        && r.name == name
+                    {
+                        if goes.len() > 1 {
+                            diagnostics.push(Diagnostic::new(
+                                *range,
+                                format!(
+                                    "`between_joins` on `{run_label}` ends at `{name}`, whose \
+                                     joins with it the split would put on both tracks"
+                                ),
+                            ));
+                        } else if goes.contains(&new) {
+                            r.name = new_label.to_string();
+                        }
+                    }
+                }
+            }
+            AccessExpr::Union { items, .. } => {
+                for item in items {
+                    split_access(item, wires, order, new, name, new_label, diagnostics);
+                }
+            }
+            _ => {}
+        }
+    }
+    if let Some(iface) = &mut after.layout.interface {
+        for port in &mut iface.ports {
+            match &mut port.body {
+                PortBody::Single(access) => {
+                    split_access(access, wires, order, new, name, new_label, &mut diagnostics);
+                }
+                PortBody::Sites { sites, .. } => {
+                    for (_, access) in sites {
+                        split_access(access, wires, order, new, name, new_label, &mut diagnostics);
+                    }
+                }
             }
         }
     }

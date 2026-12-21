@@ -237,15 +237,18 @@ fn writes_cuts(arguments: &str) -> bool {
     false
 }
 
-/// Whether a single top-level argument `arg` (already trimmed) is an `only =`
-/// or `without =` keyword argument of `contacts(...)`.
+/// Whether a single top-level argument `arg` (already trimmed) is an `only =`,
+/// `without =`, `only_sites =`, or `without_sites =` keyword argument of
+/// `contacts(...)`.
 fn is_filter_arg(arg: &str) -> bool {
-    ["only", "without"].iter().any(|keyword| {
-        arg.strip_prefix(keyword).is_some_and(|rest| {
-            rest.trim_start_matches(python_format::is_space)
-                .starts_with('=')
+    ["only", "without", "only_sites", "without_sites"]
+        .iter()
+        .any(|keyword| {
+            arg.strip_prefix(keyword).is_some_and(|rest| {
+                rest.trim_start_matches(python_format::is_space)
+                    .starts_with('=')
+            })
         })
-    })
 }
 
 /// `arguments` of a `contacts(...)` call with any top-level `only = ...` or
@@ -303,15 +306,17 @@ pub(crate) fn join(text: &[u8], origin: Option<&Origin>, cuts: &str) -> Result<S
     join_with_pins(text, origin, cuts, None)
 }
 
-/// Like [`join`], and when `only_pins` names pins on a `contacts(...)` call
-/// whose vias split across multiple cut choices, narrows the suggestion with
-/// `only = [...]` (stripping any existing `only`/`without` and omitting any
-/// join label so split rooms don't duplicate it).
+/// Like [`join`], and when `only_items` gives pre-formatted selector items
+/// (`"X1.y"` or `site("X1.y", "top")`) on a `contacts(...)` call whose vias
+/// split across multiple cut choices, narrows the suggestion with
+/// `only = [...]` (stripping any existing `only`/`without`/`only_sites`/
+/// `without_sites` and omitting any join label so split rooms don't duplicate
+/// it).
 fn join_with_pins(
     text: &[u8],
     origin: Option<&Origin>,
     cuts: &str,
-    only_pins: Option<&[&str]>,
+    only_items: Option<&[String]>,
 ) -> Result<String, Undecoded> {
     let Some(origin) = origin else {
         return Ok(String::new());
@@ -333,16 +338,12 @@ fn join_with_pins(
         return Ok(String::new());
     }
     if call.word == "contacts"
-        && let Some(pins) = only_pins
-        && !pins.is_empty()
+        && let Some(items) = only_items
+        && !items.is_empty()
     {
         let base = strip_filter_args(call.arguments);
         if !base.is_empty() {
-            let listed = pins
-                .iter()
-                .map(|pin| format!("{pin:?}"))
-                .collect::<Vec<_>>()
-                .join(", ");
+            let listed = items.join(", ");
             return Ok(format!("contacts({base}, only = [{listed}], {cuts})"));
         }
     }
@@ -450,10 +451,12 @@ pub fn reported(
         ..Default::default()
     };
     // Spans whose vias split across more than one cut choice (`room.way`), and
-    // per-(span, pin) ways so multi-shape ports or capacitor units whose own
-    // contacts split across ways aren't suggested with contradictory `only`.
+    // per-(span, pin, site_key) ways so multi-shape ports, capacitor units, or
+    // checked child sites whose contacts split across ways are narrowed with
+    // the least specific exact filter without reintroducing excluded sites.
+    type SpanSiteKey<'a> = ((u32, u32), &'a str, &'a str);
     let mut span_ways: HashMap<(u32, u32), BTreeSet<i32>> = HashMap::new();
-    let mut span_pin_ways: HashMap<((u32, u32), &str), BTreeSet<i32>> = HashMap::new();
+    let mut span_site_ways: HashMap<SpanSiteKey<'_>, BTreeSet<i32>> = HashMap::new();
     for room in &choices.rooms {
         let way = room.way.to_i32();
         for v in &room.vias {
@@ -461,8 +464,8 @@ pub fn reported(
                 let span = (o.start, o.end);
                 span_ways.entry(span).or_default().insert(way);
                 if !o.pin.is_empty() {
-                    span_pin_ways
-                        .entry((span, o.pin.as_str()))
+                    span_site_ways
+                        .entry((span, o.pin.as_str(), o.site_key.as_str()))
                         .or_default()
                         .insert(way);
                 }
@@ -474,7 +477,10 @@ pub fn reported(
         // Python's arguments are evaluated.
         let choice = place(&room.choice)?;
         let cuts = format!("cuts = \"{}\"", cuts_of(room.way.to_i32()));
-        let mut room_pins: HashMap<(u32, u32), Option<BTreeSet<&str>>> = HashMap::new();
+        // Per split span: maps pin -> (pin_default_sites, non_optional site keys, optional site keys).
+        type PinSites<'a> =
+            std::collections::BTreeMap<&'a str, (u32, BTreeSet<&'a str>, BTreeSet<&'a str>)>;
+        let mut room_sites: HashMap<(u32, u32), Option<PinSites<'_>>> = HashMap::new();
         for v in &room.vias {
             let Some(o) = traced.get(v.via.as_str()) else {
                 continue;
@@ -483,31 +489,73 @@ pub fn reported(
             if span_ways.get(&span).is_none_or(|ways| ways.len() <= 1) {
                 continue;
             }
-            let entry = room_pins
+            let entry = room_sites
                 .entry(span)
-                .or_insert_with(|| Some(BTreeSet::new()));
+                .or_insert_with(|| Some(std::collections::BTreeMap::new()));
             if o.pin.is_empty()
-                || span_pin_ways
-                    .get(&(span, o.pin.as_str()))
+                || span_site_ways
+                    .get(&(span, o.pin.as_str(), o.site_key.as_str()))
                     .is_none_or(|ways| ways.len() > 1)
             {
                 *entry = None;
-            } else if let Some(pins) = entry {
-                pins.insert(o.pin.as_str());
+            } else if let Some(by_pin) = entry {
+                let pin_entry = by_pin
+                    .entry(o.pin.as_str())
+                    .or_insert_with(|| (o.pin_default_sites, BTreeSet::new(), BTreeSet::new()));
+                pin_entry.0 = pin_entry.0.max(o.pin_default_sites);
+                if o.optional_site {
+                    pin_entry.2.insert(o.site_key.as_str());
+                } else {
+                    pin_entry.1.insert(o.site_key.as_str());
+                }
+            }
+        }
+        let mut room_items: HashMap<(u32, u32), Vec<String>> = HashMap::new();
+        for (span, maybe_pins) in room_sites {
+            let Some(by_pin) = maybe_pins else {
+                continue;
+            };
+            let mut items: Vec<String> = Vec::new();
+            for (pin, (default_count, non_opt, opt)) in by_pin {
+                let can_collapse_bare = !non_opt.is_empty()
+                    && if default_count == 0 {
+                        // Legacy/device pin or single unnamed site.
+                        non_opt.iter().all(|k| k.is_empty())
+                    } else {
+                        non_opt.len() == default_count as usize
+                    };
+                if can_collapse_bare {
+                    items.push(format!("{pin:?}"));
+                } else {
+                    for key in non_opt {
+                        if key.is_empty() {
+                            items.push(format!("{pin:?}"));
+                        } else {
+                            items.push(format!("site({pin:?}, {key:?})"));
+                        }
+                    }
+                }
+                for key in opt {
+                    if key.is_empty() {
+                        items.push(format!("{pin:?}"));
+                    } else {
+                        items.push(format!("site({pin:?}, {key:?})"));
+                    }
+                }
+            }
+            if !items.is_empty() {
+                room_items.insert(span, items);
             }
         }
         let mut vias = Vec::with_capacity(room.vias.len());
         for v in &room.vias {
             let origin = traced.get(v.via.as_str()).copied();
-            let only: Option<Vec<&str>> = origin.and_then(|o| {
-                room_pins
-                    .get(&(o.start, o.end))
-                    .and_then(|pins| pins.as_ref())
-                    .map(|pins| pins.iter().copied().collect())
-            });
+            let only: Option<&[String]> = origin
+                .and_then(|o| room_items.get(&(o.start, o.end)))
+                .map(Vec::as_slice);
             vias.push(RoomJoin {
                 via: buffa::MessageField::some(place(&v.via)?),
-                join: join_with_pins(text, origin, &cuts, only.as_deref())?,
+                join: join_with_pins(text, origin, &cuts, only)?,
                 ..Default::default()
             });
         }

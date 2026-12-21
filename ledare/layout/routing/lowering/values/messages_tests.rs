@@ -5577,6 +5577,21 @@ fn bound_lines_reject_duplicate_canonical_positions_and_allow_distinct_coinciden
         "unexpected error: {err}"
     );
 
+    // 2b. Self-bisector `midline(x, x)` collapses to single `x` -> rejected as duplicate.
+    let mut dup_self_mid = request();
+    placed(&mut dup_self_mid).bound_lines = vec![
+        single("single_w1", lowering::LineAxis::Y, 200, "w1"),
+        mid("self_mid_w1", lowering::LineAxis::Y, 200, "w1", "w1"),
+    ];
+    let err = request_of_message(&dup_self_mid).expect_err("self-bisector duplicate rejected");
+    assert!(
+        err.contains("request.placed.bound_lines")
+            && err.contains("duplicate y position")
+            && err.contains("'single_w1'")
+            && err.contains("'self_mid_w1'"),
+        "unexpected error: {err}"
+    );
+
     // 3. Reordered / deduplicated mirror source sets under different labels/names -> rejected.
     let mut dup_mirror = request();
     placed(&mut dup_mirror).bound_lines = vec![

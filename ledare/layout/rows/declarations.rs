@@ -349,55 +349,563 @@ pub enum Half {
     Right,
 }
 
-/// One device or instance pin, as a pin filter names it (declarations.proto's
-/// `PinRef`): `device` (such as `"X3"`) and `terminal` (such as `"y"`).
+/// One device or instance pin, optionally naming one site on a checked child
+/// block (declarations.proto's `PinRef`): `device` (such as `"X3"`), `terminal`
+/// (such as `"y"`), and optional `site` key (such as `"top"`).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct PinRef {
     pub device: String,
     pub terminal: String,
+    pub site: Option<String>,
 }
 
 impl PinRef {
-    /// A pin's written form, `device.terminal`, such as `"X3.y"`.
-    pub fn written(&self) -> String {
+    /// Constructs a bare pin reference without a site key.
+    pub fn bare(device: impl Into<String>, terminal: impl Into<String>) -> Self {
+        Self {
+            device: device.into(),
+            terminal: terminal.into(),
+            site: None,
+        }
+    }
+
+    /// Constructs a keyed site reference `site("device.terminal", "key")`.
+    pub fn keyed(
+        device: impl Into<String>,
+        terminal: impl Into<String>,
+        site: impl Into<String>,
+    ) -> Self {
+        Self {
+            device: device.into(),
+            terminal: terminal.into(),
+            site: Some(site.into()),
+        }
+    }
+
+    /// The circuit pin part, `device.terminal`, such as `"X3.y"`.
+    pub fn pin_written(&self) -> String {
         format!("{}.{}", self.device, self.terminal)
+    }
+
+    /// Human-readable written form: `"X3.y"` for a bare pin, or
+    /// `site("X3.y", "top")` for a keyed site.
+    pub fn written(&self) -> String {
+        match &self.site {
+            None => self.pin_written(),
+            Some(key) => format!("site({}, {})", quote(&self.pin_written()), quote(key)),
+        }
+    }
+
+    /// Code literal form inside a filter list: `"X3.y"` for a bare pin, or
+    /// `site("X3.y", "top")` for a keyed site.
+    pub fn code(&self) -> String {
+        match &self.site {
+            None => quote(&self.pin_written()),
+            Some(key) => format!("site({}, {})", quote(&self.pin_written()), quote(key)),
+        }
     }
 }
 
-/// Which pins of a row or half on a net a `contact_set` selects
-/// (declarations.proto's `PinSet.filter`): only the listed pins, or every pin
-/// except the listed ones.
+/// Which pins or sites of a row or half on a net a `contact_set` or `contacts`
+/// selects (declarations.proto's `PinSet.filter`):
+/// - `Only(pins)`: union of listed bare pins (each denoting its default
+///   non-optional sites) and keyed `site(pin, key)` selectors.
+/// - `Without(pins)`: default non-optional sites minus the listed selectors.
+/// - `OnlySites(sites)`: expand each literal site key on every participating
+///   pin of this net in the row/half.
+/// - `WithoutSites(sites)`: default non-optional sites minus the expanded keys.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PinFilter {
     Only(Vec<PinRef>),
     Without(Vec<PinRef>),
+    OnlySites(Vec<String>),
+    WithoutSites(Vec<String>),
 }
 
 impl PinFilter {
-    /// Whether `(device, terminal)` is selected by this filter.
+    /// The filter keyword (`"only"`, `"without"`, `"only_sites"`, or
+    /// `"without_sites"`).
+    pub fn keyword(&self) -> &'static str {
+        match self {
+            PinFilter::Only(_) => "only",
+            PinFilter::Without(_) => "without",
+            PinFilter::OnlySites(_) => "only_sites",
+            PinFilter::WithoutSites(_) => "without_sites",
+        }
+    }
+
+    /// Whether a legacy/unchecked `(device, terminal)` pair matches a whole-pin
+    /// filter (`Only`/`Without` without site keys). Prefer
+    /// [`resolve_pin_site_filter`] wherever placed site metadata is available.
     pub fn matches(&self, device: &str, terminal: &str) -> bool {
         let has = |pins: &[PinRef]| {
             pins.iter()
-                .any(|p| p.device == device && p.terminal == terminal)
+                .any(|p| p.device == device && p.terminal == terminal && p.site.is_none())
         };
         match self {
             PinFilter::Only(pins) => has(pins),
             PinFilter::Without(pins) => !has(pins),
+            PinFilter::OnlySites(_) | PinFilter::WithoutSites(_) => false,
         }
     }
 
-    /// The keyword (`"only"` or `"without"`) and pins of this filter.
-    pub fn keyword_and_pins(&self) -> (&'static str, &[PinRef]) {
+    /// Formats the filter entries for code representation (`only = [...]`, etc.).
+    pub fn code_items(&self) -> Vec<String> {
         match self {
-            PinFilter::Only(pins) => ("only", pins),
-            PinFilter::Without(pins) => ("without", pins),
+            PinFilter::Only(pins) | PinFilter::Without(pins) => {
+                pins.iter().map(PinRef::code).collect()
+            }
+            PinFilter::OnlySites(sites) | PinFilter::WithoutSites(sites) => {
+                sites.iter().map(|s| quote(s)).collect()
+            }
+        }
+    }
+
+    /// Formats the filter entries for diagnostic display.
+    pub fn display_items(&self) -> Vec<String> {
+        match self {
+            PinFilter::Only(pins) | PinFilter::Without(pins) => {
+                pins.iter().map(PinRef::written).collect()
+            }
+            PinFilter::OnlySites(sites) | PinFilter::WithoutSites(sites) => {
+                sites.iter().map(|s| quote(s)).collect()
+            }
+        }
+    }
+}
+
+/// One placed contact candidate on a target net in a row or half, used by
+/// [`resolve_pin_site_filter`].
+#[derive(Clone, Copy, Debug)]
+pub struct SiteCandidate<'a> {
+    /// Caller-chosen index identifying this contact in physical order.
+    pub index: usize,
+    /// Instance or device name (e.g. `"X1"`, `"R1"`).
+    pub device: &'a str,
+    /// Port or terminal name (e.g. `"vdd"`, `"a"`).
+    pub terminal: &'a str,
+    /// Site key on a checked child interface (`""` for single unnamed site or
+    /// non-checked/device contact).
+    pub site_key: &'a str,
+    /// Whether this contact is an optional site (excluded from default sets).
+    pub optional_site: bool,
+    /// Whether this contact was projected from a checked `PhysicalInterface`.
+    pub checked_site: bool,
+}
+
+/// Context describing the cells/devices in a row or half for rich filter error
+/// messages (missing occurrence, missing pin, wrong net, device row refusal).
+pub trait FilterScope {
+    /// Human-readable description of the row or half (e.g. `"row upper"`,
+    /// `"the left half of row arrays"`).
+    fn scope_name(&self) -> String;
+    /// Whether this row is a device row (transistors, resistors, capacitors,
+    /// diodes, taps) rather than a row of block cells.
+    fn is_device_row(&self) -> bool;
+    /// Whether `device` is present in this row/half.
+    fn has_device(&self, device: &str) -> bool;
+    /// Nets connected to `(device, terminal)` in this row/half; empty if
+    /// `device` has no such pin/port.
+    fn pin_nets(&self, device: &str, terminal: &str) -> Vec<&str>;
+}
+
+/// Resolves an optional [`PinFilter`] over the placed `candidates` on `net` in
+/// physical order, enforcing every pin- and site-filter rule:
+/// - Default set omits `optional_site` contacts.
+/// - Bare `PinRef` denotes its pin's part of the default set.
+/// - Keyed `site(pin, key)` resolves against all sites (including optional),
+///   rejecting stale keys even in `without`.
+/// - `only_sites` / `without_sites` expand each literal site key on every
+///   participating pin on `net` (including pins tied together), rejecting
+///   device rows, unnamed sites, or missing keys with occurrence, local port,
+///   and available names.
+/// - Rejects optional sites in `without` or `without_sites`.
+/// - Rejects duplicate or overlapping selections within the filter (allowing a
+///   bare pin alongside one of its optional sites in `only`).
+///
+/// Returns the selected candidate `index` values in physical order, or an error
+/// message. When `allow_empty_unfiltered` is true and `filter` is `None`, an
+/// empty candidate list returns `Ok(Vec::new())`; when `filter` is `Some(_)`,
+/// an empty result is returned as `Ok(Vec::new())` if `allow_empty_filtered` is
+/// true (so row placement can format its standard empty-pins refusal) or as
+/// `Err(...)` if `allow_empty_filtered` is false.
+pub fn resolve_pin_site_filter(
+    candidates: &[SiteCandidate<'_>],
+    net: &str,
+    filter: Option<&PinFilter>,
+    scope: &dyn FilterScope,
+    allow_empty_filtered: bool,
+) -> Result<Vec<usize>, String> {
+    let default_positions: Vec<usize> = candidates
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| !c.optional_site)
+        .map(|(pos, _)| pos)
+        .collect();
+
+    let Some(filter) = filter else {
+        return Ok(default_positions
+            .into_iter()
+            .map(|pos| candidates[pos].index)
+            .collect());
+    };
+
+    let format_available = |device: &str, terminal: &str| -> String {
+        let names: Vec<String> = candidates
+            .iter()
+            .filter(|c| c.device == device && c.terminal == terminal && !c.site_key.is_empty())
+            .map(|c| quote(c.site_key))
+            .collect();
+        if names.is_empty() {
+            "none (unnamed site)".to_string()
+        } else {
+            names.join(", ")
+        }
+    };
+
+    match filter {
+        PinFilter::Only(list) | PinFilter::Without(list) => {
+            let is_without = matches!(filter, PinFilter::Without(_));
+            let keyword = filter.keyword();
+            if list.is_empty() {
+                return Err(format!(
+                    "{keyword} names no pin: give one or more as \"instance.pin\""
+                ));
+            }
+            let mut seen_refs: std::collections::BTreeSet<(&str, &str, Option<&str>)> =
+                std::collections::BTreeSet::new();
+            let mut selected_positions: std::collections::BTreeSet<usize> =
+                std::collections::BTreeSet::new();
+            let mut matched_by: Vec<Option<String>> = vec![None; candidates.len()];
+
+            for pin_ref in list {
+                if pin_ref.device.is_empty() || pin_ref.terminal.is_empty() {
+                    return Err(format!(
+                        "{keyword} names {}: each pin is \"instance.pin\"",
+                        quoted(&pin_ref.written())
+                    ));
+                }
+                if !seen_refs.insert((
+                    pin_ref.device.as_str(),
+                    pin_ref.terminal.as_str(),
+                    pin_ref.site.as_deref(),
+                )) {
+                    let display = if pin_ref.site.is_none() {
+                        quoted(&pin_ref.written())
+                    } else {
+                        pin_ref.written()
+                    };
+                    return Err(format!(
+                        "{keyword} names {display} twice: name each pin once"
+                    ));
+                }
+                if !scope.has_device(&pin_ref.device) {
+                    let noun = if scope.is_device_row() {
+                        "device"
+                    } else {
+                        "cell"
+                    };
+                    let display = if pin_ref.site.is_none() {
+                        quoted(&pin_ref.written())
+                    } else {
+                        pin_ref.written()
+                    };
+                    return Err(format!(
+                        "{keyword} names {display}, but {} is no {noun} of {}",
+                        pin_ref.device,
+                        scope.scope_name()
+                    ));
+                }
+                let matching_nets = scope.pin_nets(&pin_ref.device, &pin_ref.terminal);
+                if matching_nets.is_empty() {
+                    let display = if pin_ref.site.is_none() {
+                        quoted(&pin_ref.written())
+                    } else {
+                        pin_ref.written()
+                    };
+                    return Err(format!(
+                        "{keyword} names {display}, but {} has no pin {}",
+                        pin_ref.device,
+                        quoted(&pin_ref.terminal)
+                    ));
+                }
+                if !matching_nets.contains(&net) {
+                    let display = if pin_ref.site.is_none() {
+                        quoted(&pin_ref.written())
+                    } else {
+                        pin_ref.written()
+                    };
+                    return Err(format!(
+                        "{keyword} names {display}, whose net is {}, not {}",
+                        quoted(matching_nets[0]),
+                        quoted(net)
+                    ));
+                }
+
+                let pin_positions: Vec<usize> = candidates
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, c)| c.device == pin_ref.device && c.terminal == pin_ref.terminal)
+                    .map(|(pos, _)| pos)
+                    .collect();
+
+                let entry_positions: Vec<usize> = match &pin_ref.site {
+                    None => {
+                        let non_opt: Vec<usize> = pin_positions
+                            .iter()
+                            .copied()
+                            .filter(|&pos| !candidates[pos].optional_site)
+                            .collect();
+                        if non_opt.is_empty() {
+                            return Err(format!(
+                                "{keyword} names {}, which has no default (non-optional) sites on \
+                                 net {}",
+                                quoted(&pin_ref.written()),
+                                quoted(net)
+                            ));
+                        }
+                        non_opt
+                    }
+                    Some(key) => {
+                        if key.is_empty() {
+                            return Err(format!(
+                                "{keyword} names {} with an empty site key",
+                                pin_ref.written()
+                            ));
+                        }
+                        if scope.is_device_row() {
+                            return Err(format!(
+                                "{keyword} names {}, but {} is a device row and schematic device \
+                                 terminals have no named sites",
+                                pin_ref.written(),
+                                scope.scope_name()
+                            ));
+                        }
+                        if pin_positions
+                            .iter()
+                            .all(|&pos| !candidates[pos].checked_site)
+                        {
+                            return Err(format!(
+                                "{keyword} names {}, but instance {} port {} has no checked \
+                                 physical interface with named sites",
+                                pin_ref.written(),
+                                pin_ref.device,
+                                quoted(&pin_ref.terminal)
+                            ));
+                        }
+                        if pin_positions
+                            .iter()
+                            .all(|&pos| candidates[pos].site_key.is_empty())
+                        {
+                            return Err(format!(
+                                "{keyword} names {}, but instance {} port {} exposes a single \
+                                 unnamed site (available sites: none)",
+                                pin_ref.written(),
+                                pin_ref.device,
+                                quoted(&pin_ref.terminal)
+                            ));
+                        }
+                        let matched: Vec<usize> = pin_positions
+                            .iter()
+                            .copied()
+                            .filter(|&pos| candidates[pos].site_key == key.as_str())
+                            .collect();
+                        if matched.is_empty() {
+                            return Err(format!(
+                                "{keyword} names {}, but instance {} port {} has no site {} \
+                                 (available sites: {})",
+                                pin_ref.written(),
+                                pin_ref.device,
+                                quoted(&pin_ref.terminal),
+                                quote(key),
+                                format_available(&pin_ref.device, &pin_ref.terminal)
+                            ));
+                        }
+                        if is_without && matched.iter().any(|&pos| candidates[pos].optional_site) {
+                            return Err(format!(
+                                "{keyword} names {}, but site {} of instance {} port {} is an \
+                                 optional site and is already excluded by default",
+                                pin_ref.written(),
+                                quote(key),
+                                pin_ref.device,
+                                quoted(&pin_ref.terminal)
+                            ));
+                        }
+                        matched
+                    }
+                };
+
+                for pos in entry_positions {
+                    if let Some(prev) = &matched_by[pos] {
+                        let c = &candidates[pos];
+                        let site_desc = if c.site_key.is_empty() {
+                            format!("{}.{}", c.device, c.terminal)
+                        } else {
+                            format!("site(\"{}.{}\", \"{}\")", c.device, c.terminal, c.site_key)
+                        };
+                        return Err(format!(
+                            "{keyword} selects {site_desc} more than once (via {prev} and {})",
+                            pin_ref.code()
+                        ));
+                    }
+                    matched_by[pos] = Some(pin_ref.code());
+                    selected_positions.insert(pos);
+                }
+            }
+
+            let result: Vec<usize> = if is_without {
+                default_positions
+                    .into_iter()
+                    .filter(|pos| !selected_positions.contains(pos))
+                    .map(|pos| candidates[pos].index)
+                    .collect()
+            } else {
+                selected_positions
+                    .into_iter()
+                    .map(|pos| candidates[pos].index)
+                    .collect()
+            };
+            if result.is_empty() && !allow_empty_filtered {
+                return Err(format!(
+                    "{keyword} leaves no contacts of net {} in {}",
+                    quoted(net),
+                    scope.scope_name()
+                ));
+            }
+            Ok(result)
+        }
+        PinFilter::OnlySites(keys) | PinFilter::WithoutSites(keys) => {
+            let is_without = matches!(filter, PinFilter::WithoutSites(_));
+            let keyword = filter.keyword();
+            if keys.is_empty() {
+                return Err(format!(
+                    "{keyword} names no site: give one or more site key names"
+                ));
+            }
+            if scope.is_device_row() {
+                return Err(format!(
+                    "{keyword} cannot be used on {}: device terminals have no named sites",
+                    scope.scope_name()
+                ));
+            }
+            let mut seen_keys: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+            for key in keys {
+                if key.is_empty() {
+                    return Err(format!("{keyword} contains an empty site key"));
+                }
+                if !seen_keys.insert(key.as_str()) {
+                    return Err(format!(
+                        "{keyword} names site {} twice: name each site key once",
+                        quote(key)
+                    ));
+                }
+            }
+
+            // Collect every participating (device, terminal) on this net in order.
+            let mut pins: Vec<(&str, &str)> = Vec::new();
+            for c in candidates {
+                if !pins.contains(&(c.device, c.terminal)) {
+                    pins.push((c.device, c.terminal));
+                }
+            }
+            if pins.is_empty() {
+                if allow_empty_filtered {
+                    return Ok(Vec::new());
+                }
+                return Err(format!(
+                    "{keyword}: there are no pins of net {} in {}",
+                    quoted(net),
+                    scope.scope_name()
+                ));
+            }
+
+            let mut selected_positions: std::collections::BTreeSet<usize> =
+                std::collections::BTreeSet::new();
+            for (device, terminal) in pins {
+                let pin_positions: Vec<usize> = candidates
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, c)| c.device == device && c.terminal == terminal)
+                    .map(|(pos, _)| pos)
+                    .collect();
+                if pin_positions
+                    .iter()
+                    .all(|&pos| !candidates[pos].checked_site)
+                {
+                    return Err(format!(
+                        "{keyword} cannot select named sites on instance {device} port {} in {}: \
+                         it has no checked physical interface",
+                        quoted(terminal),
+                        scope.scope_name()
+                    ));
+                }
+                if pin_positions
+                    .iter()
+                    .all(|&pos| candidates[pos].site_key.is_empty())
+                {
+                    return Err(format!(
+                        "{keyword} cannot select named sites on instance {device} port {} in {}: \
+                         it exposes a single unnamed site (available sites: none)",
+                        quoted(terminal),
+                        scope.scope_name()
+                    ));
+                }
+                for key in keys {
+                    let matched: Vec<usize> = pin_positions
+                        .iter()
+                        .copied()
+                        .filter(|&pos| candidates[pos].site_key == key.as_str())
+                        .collect();
+                    if matched.is_empty() {
+                        return Err(format!(
+                            "{keyword} names site {}, which does not exist on instance {device} \
+                             port {} in {} (available sites: {})",
+                            quote(key),
+                            quoted(terminal),
+                            scope.scope_name(),
+                            format_available(device, terminal)
+                        ));
+                    }
+                    if is_without && matched.iter().any(|&pos| candidates[pos].optional_site) {
+                        return Err(format!(
+                            "{keyword} names site {}, which is an optional site on instance \
+                             {device} port {} and is already excluded by default",
+                            quote(key),
+                            quoted(terminal)
+                        ));
+                    }
+                    selected_positions.extend(matched);
+                }
+            }
+
+            let result: Vec<usize> = if is_without {
+                default_positions
+                    .into_iter()
+                    .filter(|pos| !selected_positions.contains(pos))
+                    .map(|pos| candidates[pos].index)
+                    .collect()
+            } else {
+                selected_positions
+                    .into_iter()
+                    .map(|pos| candidates[pos].index)
+                    .collect()
+            };
+            if result.is_empty() && !allow_empty_filtered {
+                return Err(format!(
+                    "{keyword} leaves no contacts of net {} in {}",
+                    quoted(net),
+                    scope.scope_name()
+                ));
+            }
+            Ok(result)
         }
     }
 }
 
 /// The pins of a row of cells, or of a half of a mirrored one, on one of
 /// the layout's nets (declarations.proto's `PinSet`, Stick's
-/// `contact_set(row, net)`), optionally narrowed by `only` or `without`.
+/// `contact_set(row, net)`), optionally narrowed by `only`, `without`,
+/// `only_sites`, or `without_sites`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pins {
     pub row: String,
@@ -456,9 +964,11 @@ pub fn pins_repr(pins: &Pins) -> String {
     let filter = match &pins.filter {
         None => String::new(),
         Some(filter) => {
-            let (keyword, list) = filter.keyword_and_pins();
-            let items: Vec<String> = list.iter().map(|p| quote(&p.written())).collect();
-            format!(", {keyword} = [{}]", items.join(", "))
+            format!(
+                ", {} = [{}]",
+                filter.keyword(),
+                filter.code_items().join(", ")
+            )
         }
     };
     format!("contact_set({row}, {}{filter})", quote(&pins.net))

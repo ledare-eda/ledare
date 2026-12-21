@@ -242,6 +242,7 @@ fn place_of(
             cells: Vec::new(),
             modules: true,
             subcells: Vec::new(),
+            child_interfaces: Vec::new(),
         },
     )
     .map(rows_of)
@@ -348,6 +349,7 @@ fn place_with(
             cells: cells.to_vec(),
             modules: true,
             subcells: Vec::new(),
+            child_interfaces: Vec::new(),
         },
     )
     .map(rows_of)
@@ -655,6 +657,7 @@ fn placed_as(
             cells: Vec::new(),
             modules: false,
             subcells: Vec::new(),
+            child_interfaces: Vec::new(),
         },
     )
 }
@@ -971,6 +974,7 @@ fn placed_with(
             cells: Vec::new(),
             modules: true,
             subcells: Vec::new(),
+            child_interfaces: Vec::new(),
         },
     )
 }

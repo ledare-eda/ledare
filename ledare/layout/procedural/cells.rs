@@ -40,6 +40,7 @@ use starlark::values::tuple::UnpackTuple;
 
 use crate::calls::{Called, MOST, is_name};
 use crate::host::{Layout, Mode, PROGRAM};
+use crate::interface::SiteRefValue;
 use crate::recorder::{FillStated, LineUpStated, MeetStated};
 use crate::rows::{
     before_placement, declare, new_row_name, refused, row_before_placement, source, turns,
@@ -443,6 +444,91 @@ fn whose_half(row: &str, half: Half) -> String {
     }
 }
 
+/// Parses one entry of `only` or `without` (`"instance.pin"` or `site("instance.pin", "key")`).
+pub(crate) fn parse_pin_or_site_entry(
+    call: &Call,
+    keyword: &'static str,
+    item: Value<'_>,
+) -> starlark::Result<PinRef> {
+    if let Some(sr) = SiteRefValue::from_value(item) {
+        let Some(site) = &sr.site else {
+            return Err(call.fail(format!(
+                "`{keyword}` holds `site(\"{}.{}\")` without a site key: use the bare pin \
+                 string \"{}.{}\" for default sites, or `site(\"{}.{}\", \"key\")` for a named \
+                 site",
+                sr.device, sr.terminal, sr.device, sr.terminal, sr.device, sr.terminal
+            )));
+        };
+        return Ok(PinRef {
+            device: sr.device.clone(),
+            terminal: sr.terminal.clone(),
+            site: Some(site.clone()),
+        });
+    }
+    let Some(text) = item.unpack_str() else {
+        return Err(call.fail(format!(
+            "`{keyword}` holds {}: expected a pin \"instance.pin\" or `site(\"instance.pin\", \
+             \"key\")`",
+            described(item)
+        )));
+    };
+    let Leaf::Pin(pin) = Leaf::parse(text).map_err(|_| {
+        call.fail(format!(
+            "`{keyword}` holds {text:?}, which is no pin's name: name each pin as \
+             \"instance.pin\", such as \"X3.y\""
+        ))
+    })?
+    else {
+        return Err(call.fail(format!(
+            "`{keyword}` holds {text:?}, which is no pin's name: name each pin as \
+             \"instance.pin\", such as \"X3.y\""
+        )));
+    };
+    Ok(PinRef {
+        device: pin.part.to_string(),
+        terminal: pin.pin.to_string(),
+        site: None,
+    })
+}
+
+/// Parses `only_sites = [...]` or `without_sites = [...]` into a canonically
+/// sorted [`PinFilter`].
+pub(crate) fn parse_site_keys_filter(
+    call: &Call,
+    keyword: &'static str,
+    value: Value<'_>,
+) -> starlark::Result<PinFilter> {
+    let items = strs(
+        call,
+        keyword,
+        value,
+        "a non-empty list of site names, each a str",
+    )?;
+    if items.is_empty() {
+        return Err(call.fail(format!("`{keyword}` is empty: name one or more site names")));
+    }
+    let mut seen: BTreeSet<&str> = BTreeSet::new();
+    for s in &items {
+        if s.is_empty() || !file_format::is_identifier(s) {
+            return Err(call.fail(format!(
+                "`{keyword}` holds {s:?}, which is not a valid site name identifier"
+            )));
+        }
+        if !seen.insert(s.as_str()) {
+            return Err(call.fail(format!(
+                "`{keyword}` names site {s:?} twice: name each site once"
+            )));
+        }
+    }
+    let mut sorted = items;
+    sorted.sort();
+    Ok(if keyword == "only_sites" {
+        PinFilter::OnlySites(sorted)
+    } else {
+        PinFilter::WithoutSites(sorted)
+    })
+}
+
 /// Parses and validates `only = [...]` or `without = [...]` on `contact_set`
 /// against `row`'s instances in `half` and their schematic connections on
 /// `net`, returning a canonically sorted [`PinFilter`].
@@ -463,13 +549,14 @@ fn parse_pin_filter(
              \"instance.pin\" on a row of instances alone"
         )));
     }
-    let items = strs(
-        call,
-        keyword,
-        value,
-        "a non-empty list of pins, each \"instance.pin\"",
-    )?;
-    if items.is_empty() {
+    let Some(list) = ListRef::from_value(value) else {
+        return Err(call.fail(format!(
+            "`{keyword}` is {}: a non-empty list of pins, each \"instance.pin\" or \
+             `site(\"instance.pin\", \"key\")`",
+            described(value)
+        )));
+    };
+    if list.content().is_empty() {
         return Err(call.fail(format!(
             "`{keyword}` is empty: name one or more pins as \"instance.pin\""
         )));
@@ -478,25 +565,10 @@ fn parse_pin_filter(
     let all_names = cells.names();
     let all = instances(call);
     let whose = whose_half(row, half);
-    let mut parsed: Vec<PinRef> = Vec::with_capacity(items.len());
+    let mut parsed: Vec<PinRef> = Vec::with_capacity(list.content().len());
     let mut seen: BTreeSet<PinRef> = BTreeSet::new();
-    for item in items {
-        let Leaf::Pin(pin) = Leaf::parse(&item).map_err(|_| {
-            call.fail(format!(
-                "`{keyword}` holds {item:?}, which is no pin's name: name each pin as \
-                 \"instance.pin\", such as \"X3.y\""
-            ))
-        })?
-        else {
-            return Err(call.fail(format!(
-                "`{keyword}` holds {item:?}, which is no pin's name: name each pin as \
-                 \"instance.pin\", such as \"X3.y\""
-            )));
-        };
-        let pin_ref = PinRef {
-            device: pin.part.to_string(),
-            terminal: pin.pin.to_string(),
-        };
+    for item in list.content() {
+        let pin_ref = parse_pin_or_site_entry(call, keyword, *item)?;
         if !seen.insert(pin_ref.clone()) {
             return Err(call.fail(format!(
                 "`{keyword}` names {:?} twice: name each pin once",
@@ -540,23 +612,27 @@ fn parse_pin_filter(
         parsed.push(pin_ref);
     }
     parsed.sort();
+    let uses_sites = parsed.iter().any(|p| p.site.is_some());
     let filter = if keyword == "only" {
         PinFilter::Only(parsed)
     } else {
-        let remaining = all
-            .iter()
-            .filter(|i| names.iter().any(|n| n == &i.name))
-            .flat_map(|i| {
-                i.connections
-                    .iter()
-                    .filter(|c| c.net == net)
-                    .map(|c| (i.name.as_str(), c.port.as_str()))
-            })
-            .any(|(dev, port)| !parsed.iter().any(|p| p.device == dev && p.terminal == port));
-        if !remaining {
-            return Err(call.fail(format!(
-                "`without` leaves no pin of {net:?} in {whose}: every pin of {net:?} is excluded"
-            )));
+        if !uses_sites {
+            let remaining = all
+                .iter()
+                .filter(|i| names.iter().any(|n| n == &i.name))
+                .flat_map(|i| {
+                    i.connections
+                        .iter()
+                        .filter(|c| c.net == net)
+                        .map(|c| (i.name.as_str(), c.port.as_str()))
+                })
+                .any(|(dev, port)| !parsed.iter().any(|p| p.device == dev && p.terminal == port));
+            if !remaining {
+                return Err(call.fail(format!(
+                    "`without` leaves no pin of {net:?} in {whose}: every pin of {net:?} is \
+                     excluded"
+                )));
+            }
         }
         PinFilter::Without(parsed)
     };
@@ -589,6 +665,13 @@ fn sets_overlap(call: &Call, a: &Pins, b: &Pins) -> SetOverlap {
     };
     if !subcells.is_empty() {
         return SetOverlap::Subcell;
+    }
+    let uses_sites = |f: &PinFilter| match f {
+        PinFilter::Only(list) | PinFilter::Without(list) => list.iter().any(|p| p.site.is_some()),
+        PinFilter::OnlySites(_) | PinFilter::WithoutSites(_) => true,
+    };
+    if a.filter.as_ref().is_some_and(uses_sites) || b.filter.as_ref().is_some_and(uses_sites) {
+        return SetOverlap::None;
     }
     let a_names = of_half(&cells, a.half);
     let b_names = of_half(&cells, b.half);
@@ -799,13 +882,34 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
     ) -> starlark::Result<Value<'v>> {
         let call = crate::words::layout_call(eval, "contact_set")?;
         let keywords = Keywords::new(kwargs);
-        known_keywords(&call, "contact_set", &keywords, &["only", "without"])?;
+        known_keywords(
+            &call,
+            "contact_set",
+            &keywords,
+            &["only", "without", "only_sites", "without_sites"],
+        )?;
         let only = keywords.given("only");
         let without = keywords.given("without");
-        if only.is_some() && without.is_some() {
+        let only_sites = keywords.given("only_sites");
+        let without_sites = keywords.given("without_sites");
+        let given_count = usize::from(only.is_some())
+            + usize::from(without.is_some())
+            + usize::from(only_sites.is_some())
+            + usize::from(without_sites.is_some());
+        if given_count > 1 {
+            if only.is_some()
+                && without.is_some()
+                && only_sites.is_none()
+                && without_sites.is_none()
+            {
+                return Err(call.fail(
+                    "`contact_set` takes `only` or `without`, not both: name either the pins to \
+                     keep or the pins to leave out",
+                ));
+            }
             return Err(call.fail(
-                "`contact_set` takes `only` or `without`, not both: name either the pins to keep \
-                 or the pins to leave out",
+                "`contact_set` takes at most one of `only`, `without`, `only_sites`, or \
+                 `without_sites`",
             ));
         }
         let (name, half) = match HalfValue::from_value(row) {
@@ -870,15 +974,21 @@ pub(crate) fn cells_words(builder: &mut GlobalsBuilder) {
             };
             return Err(call.fail(format!("{whose} has no pin of {net:?}: {why}")));
         }
-        let filter = match (only, without) {
-            (Some(value), None) => Some(parse_pin_filter(
+        let filter = match (only, without, only_sites, without_sites) {
+            (Some(value), None, None, None) => Some(parse_pin_filter(
                 &call, &name, &cells, half, &net, &subcells, "only", value,
             )?),
-            (None, Some(value)) => Some(parse_pin_filter(
+            (None, Some(value), None, None) => Some(parse_pin_filter(
                 &call, &name, &cells, half, &net, &subcells, "without", value,
             )?),
-            (None, None) => None,
-            (Some(_), Some(_)) => unreachable!("checked above"),
+            (None, None, Some(value), None) => {
+                Some(parse_site_keys_filter(&call, "only_sites", value)?)
+            }
+            (None, None, None, Some(value)) => {
+                Some(parse_site_keys_filter(&call, "without_sites", value)?)
+            }
+            (None, None, None, None) => None,
+            _ => unreachable!("checked above"),
         };
         Ok(eval.heap().alloc(PinSetValue {
             row: name,

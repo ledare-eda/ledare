@@ -220,8 +220,10 @@ fn select_filters_by_structured_device_and_terminal() {
         pins: vec![PinEntry {
             device: dev.to_string(),
             terminal: term.to_string(),
+            site: None,
             range: Span::default(),
         }],
+        sites: Vec::new(),
         range: Span::default(),
     };
 

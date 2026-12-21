@@ -517,6 +517,17 @@ impl<'a> Expander<'a> {
             }
         }
         self.on_metal.push(("m1".to_string(), on_metal));
+        self.rails_made.insert(
+            id,
+            super::RailMade {
+                row_name: self.label(self.lines.band(id)),
+                source_contact: source.clone(),
+                pins: pins.clone(),
+                edges: edges.clone(),
+                beyond_pieces: beyond_pieces.clone(),
+                ends: ends.clone(),
+            },
+        );
         let Some(pin) = &rail.pin else {
             return;
         };
@@ -614,16 +625,43 @@ impl<'a> Expander<'a> {
     /// is refused.
     fn strap_made(&mut self, strap: &Strap) -> bool {
         let name = self.strap_name(strap);
+        let strap_id = self.variant.strap_id(strap);
         if !self.claim(&name, strap.range) {
             return true;
         }
-        if strap.pin.is_some() && self.lone_pin(strap) {
+        let iface_exported = self.variant.is_interface_strap_exported(strap);
+        if (strap.pin.is_some() || iface_exported)
+            && let Some(lone) = self.lone_pin(strap, strap.pin.is_some())
+        {
+            if let (Some(id), Some(node)) = (strap_id, lone) {
+                self.labelled_straps
+                    .insert(id, super::StrapExpanded::LonePin { node });
+            }
             return true;
         }
         let who = format!("the strap {name}");
         let pieces = match strap_kind(self.variant, strap) {
-            StrapKind::Diode => self.diode(strap, &name),
-            StrapKind::Rows => self.rows_strap(strap, &name),
+            StrapKind::Diode => {
+                let pieces = self.diode(strap, &name);
+                if let Some(id) = strap_id {
+                    self.labelled_straps.insert(
+                        id,
+                        super::StrapExpanded::Diode {
+                            pieces: pieces.clone(),
+                        },
+                    );
+                }
+                pieces
+            }
+            StrapKind::Rows => {
+                let links = self.rows_strap_links(strap, &name);
+                let pieces: Vec<String> = links.iter().map(|(p, ..)| p.clone()).collect();
+                if let Some(id) = strap_id {
+                    self.labelled_straps
+                        .insert(id, super::StrapExpanded::Rows { links });
+                }
+                pieces
+            }
             StrapKind::Beside(line) => {
                 let Some(line) = line else {
                     // Refused with the stations.
@@ -700,6 +738,15 @@ impl<'a> Expander<'a> {
                     if let Some(pin) = &strap.pin {
                         self.run_pin(strap.range, who, &strap.net, pin, &run, &made);
                     }
+                    if let Some(id) = strap_id {
+                        self.labelled_straps.insert(
+                            id,
+                            super::StrapExpanded::Beside {
+                                line,
+                                made: Box::new(made.clone()),
+                            },
+                        );
+                    }
                     self.straps_made.push(StrapMade { name, bands, made });
                     return false;
                 }
@@ -738,18 +785,18 @@ impl<'a> Expander<'a> {
     /// refused, and so is a cell's pin, which draws nothing of the block's
     /// own and is its pin by `pass_through`. A layer written otherwise than the terminal's is
     /// refused. Whether it was such a strap, which it then expands whole.
-    fn lone_pin(&mut self, strap: &Strap) -> bool {
+    fn lone_pin(&mut self, strap: &Strap, emit_export: bool) -> Option<Option<String>> {
         let [join] = strap.joins.iter().flat_map(Item::joins).collect::<Vec<_>>()[..] else {
-            return false;
+            return None;
         };
         let (of, net, gate, pins, range) = match join {
             StrapJoin::Contacts(c) => (c.of, &c.net, false, c.pins.as_ref(), c.range),
             StrapJoin::Gate(g) => (g.of, &g.net, true, None, g.range),
-            _ => return false,
+            _ => return None,
         };
         let taken = self.take(None, &of, net, gate, &[], pins, range, (0, 0), "the strap");
         let [t] = &taken[..] else {
-            return false;
+            return None;
         };
         let refusal = match &self.variant.thing(of.band).def {
             Def::Cells(_) => Some(format!(
@@ -794,7 +841,7 @@ impl<'a> Expander<'a> {
                 strap.range,
                 format!("the strap {name} takes one terminal alone as its pin, and {why}"),
             );
-            return true;
+            return Some(None);
         }
         let own = layer_of(t.contact).to_string();
         if strap.layer_written && strap.layer != own {
@@ -808,12 +855,14 @@ impl<'a> Expander<'a> {
                     strap.layer
                 ),
             );
-            return true;
+            return Some(None);
         }
         self.pin(t);
         let node = t.contact.name.clone();
-        self.export(&strap.net, &node, false);
-        true
+        if emit_export {
+            self.export(&strap.net, &node, false);
+        }
+        Some(Some(node))
     }
 
     /// What a strap takes of each of its sets, by its band, in the order
@@ -821,6 +870,8 @@ impl<'a> Expander<'a> {
     fn strap_sets(&mut self, strap: &Strap) -> Vec<(Id, Vec<Taken<'a>>)> {
         let mut bands: Vec<(Id, Vec<Taken<'a>>)> = Vec::new();
         let mut keys: BTreeMap<(Of, &str, bool), Span> = BTreeMap::new();
+        let mut seen: BTreeMap<String, (Span, String, Of, bool, bool)> = BTreeMap::new();
+        let strap_name = self.strap_name(strap);
         for join in strap.joins.iter().flat_map(Item::joins) {
             let (of, net, gate, pins, range) = match join {
                 StrapJoin::Contacts(c) => (c.of, c.net.as_str(), false, c.pins.as_ref(), c.range),
@@ -829,10 +880,58 @@ impl<'a> Expander<'a> {
             };
             let key = *keys.entry((of, net, gate)).or_insert(range);
             let found = self.take(None, &of, net, gate, &[], pins, range, (0, 0), "the strap");
-            let found = found.into_iter().map(|t| Taken { key, ..t });
+            let mut kept = Vec::new();
+            for t in found {
+                if let Some((_prev_range, prev_set, prev_of, prev_filtered, prev_checked)) =
+                    seen.get(&t.contact.name)
+                {
+                    let opposite_halves = prev_of.band == t.of.band
+                        && prev_of.half.is_some()
+                        && t.of.half.is_some()
+                        && prev_of.half != t.of.half;
+                    let check_overlap =
+                        t.filtered || *prev_filtered || t.contact.checked_site || *prev_checked;
+                    if !opposite_halves && check_overlap {
+                        let target =
+                            if !t.contact.device.is_empty() && !t.contact.terminal.is_empty() {
+                                if t.contact.site_key.is_empty() {
+                                    format!("`{}.{}`", t.contact.device, t.contact.terminal)
+                                } else {
+                                    format!(
+                                        "`site(\"{}.{}\", {:?})`",
+                                        t.contact.device, t.contact.terminal, t.contact.site_key
+                                    )
+                                }
+                            } else {
+                                format!("contact `{}`", t.contact.name)
+                            };
+                        self.fail(
+                            t.range,
+                            format!(
+                                "overlapping selections on strap {strap_name}: {target} is \
+                                 selected by both {prev_set} and {}",
+                                t.set
+                            ),
+                        );
+                        continue;
+                    }
+                } else {
+                    seen.insert(
+                        t.contact.name.clone(),
+                        (
+                            t.range,
+                            t.set.clone(),
+                            t.of,
+                            t.filtered,
+                            t.contact.checked_site,
+                        ),
+                    );
+                }
+                kept.push(Taken { key, ..t });
+            }
             match bands.last_mut() {
-                Some((band, taken)) if *band == of.band => taken.extend(found),
-                _ => bands.push((of.band, found.collect())),
+                Some((band, taken)) if *band == of.band => taken.extend(kept),
+                _ => bands.push((of.band, kept)),
             }
         }
         for (_, taken) in &mut bands {
@@ -888,9 +987,9 @@ impl<'a> Expander<'a> {
     /// A strap between things one above the other: each contact of a set
     /// joined to the one of the next set below that faces it.
     /// Joins a strap's things one above the other, each pair of facing
-    /// contacts by a piece up: the pieces made.
-    fn rows_strap(&mut self, strap: &Strap, name: &str) -> Vec<String> {
-        let mut made: Vec<String> = Vec::new();
+    /// contacts by a piece up: returns `(piece_name, lower_contact, upper_contact)`.
+    fn rows_strap_links(&mut self, strap: &Strap, name: &str) -> Vec<(String, String, String)> {
+        let mut made: Vec<(String, String, String)> = Vec::new();
         let bands = self.strap_sets(strap);
         for pair in bands.windows(2) {
             let (upper, lower) = (&pair[0].1, &pair[1].1);
@@ -989,7 +1088,7 @@ impl<'a> Expander<'a> {
                 if let Some(width) = strap.width {
                     self.size_last(width);
                 }
-                made.push(piece);
+                made.push((piece, low.contact.name.clone(), high.contact.name.clone()));
             }
         }
         made

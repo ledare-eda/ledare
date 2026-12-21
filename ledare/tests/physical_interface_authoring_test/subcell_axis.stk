@@ -1,0 +1,86 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""Checked parent placing a mirror_y private subcell and publishing `axis(my)`."""
+
+top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
+axis_y = {"gf180mcuD": 16200, "sky130A": 5880}[pdk()]
+
+
+def caps():
+    """Draw C1 and C2 mirrored top to bottom so the subcell records `twice_axis_y`."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    left_end(c1, c2),
+                    right_end(c1, c2),
+                    com_col := column("com", to = ["top", "bottom"], pin = True),
+                ],
+                rows = [
+                    c1 := capacitors("C1", contacts = "right"),
+                    c2 := capacitors("C2", contacts = "right"),
+                ],
+                straps = [
+                    strap("outn", contacts(c1, "outn"), layer = top, pin = True),
+                    strap("outp", contacts(c2, "outp"), layer = top, pin = True),
+                    strap("com", contacts(c1, "com"), com_col, layer = top),
+                    strap("com", contacts(c2, "com"), com_col, layer = top),
+                ],
+                symmetry = [
+                    mirror_y(nets = schematic()),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    interface = interface(
+        ports = [
+            port("com", contact_set(stage, "com")),
+            port("outn", contact_set(stage, "outn")),
+            port("outp", contact_set(stage, "outp")),
+            port("cb_a", cb_a_strap),
+            port("cb_b", cb_b_col),
+            port("vss", tie),
+        ],
+        landmarks = {"stage_axis": axis(my)},
+        guarantees = [
+            line_at(landmark("stage_axis"), y = axis_y),
+        ],
+    ),
+    frames = [
+        left := frame(
+            columns = [
+                left_end(stage),
+                right_end(stage),
+            ],
+            rows = [
+                stage := cells(caps()),
+            ],
+            symmetry = [
+                my := mirror_y(axis = stage),
+            ],
+        ),
+        side := frame(
+            columns = [
+                left_end(cb, tie),
+                right_end(cb, tie),
+                cb_b_col := column("cb_b", to = "bottom"),
+            ],
+            rows = [
+                cb := capacitors("CB", contacts = "right"),
+                tie := rail("vss"),
+            ],
+            straps = [
+                cb_a_strap := strap("cb_a", contacts(cb, "cb_a"), layer = top),
+                strap("cb_b", contacts(cb, "cb_b"), cb_b_col, layer = top),
+            ],
+        ),
+    ],
+    align = "bottom",
+    statements = [
+        least_gap(left, side, 6000),
+    ],
+)

@@ -2414,3 +2414,535 @@ pub fn validate_drawing_bindings(
 
     Ok(())
 }
+
+/// Transforms a conductor or line [`Axis`] under an orthogonal [`Transform`].
+pub fn transform_axis(axis: Axis, transform: &Transform) -> Result<Axis, InterfaceError> {
+    if transform.unit_images().is_err() {
+        return Err(InterfaceError::Malformed(format!(
+            "unsupported placement rotation {} degrees (expected 0, 90, 180, or 270)",
+            transform.rotation
+        )));
+    }
+    Ok(match (axis, transform.rotation) {
+        (Axis::AXIS_UNSPECIFIED, _) => Axis::AXIS_UNSPECIFIED,
+        (Axis::AXIS_HORIZONTAL, 0 | 180) => Axis::AXIS_HORIZONTAL,
+        (Axis::AXIS_HORIZONTAL, 90 | 270) => Axis::AXIS_VERTICAL,
+        (Axis::AXIS_VERTICAL, 0 | 180) => Axis::AXIS_VERTICAL,
+        (Axis::AXIS_VERTICAL, 90 | 270) => Axis::AXIS_HORIZONTAL,
+        _ => unreachable!("unit_images checked rotation"),
+    })
+}
+
+/// Transforms an exact quarter-nm line `(axis, coordinate_quarter_nm)` under an
+/// orthogonal [`Transform`] (mirror about x, then CCW rotate, then translate).
+pub fn transform_line_quarter_nm(
+    axis: Axis,
+    coordinate_quarter_nm: i64,
+    transform: &Transform,
+) -> Result<(Axis, i128), InterfaceError> {
+    if transform.unit_images().is_err() {
+        return Err(InterfaceError::Malformed(format!(
+            "unsupported placement rotation {} degrees (expected 0, 90, 180, or 270)",
+            transform.rotation
+        )));
+    }
+    let q = i128::from(coordinate_quarter_nm);
+    let tx = i128::from(transform.x) * 4;
+    let ty = i128::from(transform.y) * 4;
+    match axis {
+        Axis::AXIS_HORIZONTAL => {
+            let qm = if transform.mirror { -q } else { q };
+            Ok(match transform.rotation {
+                0 => (Axis::AXIS_HORIZONTAL, qm + ty),
+                90 => (Axis::AXIS_VERTICAL, -qm + tx),
+                180 => (Axis::AXIS_HORIZONTAL, -qm + ty),
+                270 => (Axis::AXIS_VERTICAL, qm + tx),
+                _ => unreachable!("unit_images checked rotation"),
+            })
+        }
+        Axis::AXIS_VERTICAL => Ok(match transform.rotation {
+            0 => (Axis::AXIS_VERTICAL, q + tx),
+            90 => (Axis::AXIS_HORIZONTAL, q + ty),
+            180 => (Axis::AXIS_VERTICAL, -q + tx),
+            270 => (Axis::AXIS_HORIZONTAL, -q + ty),
+            _ => unreachable!("unit_images checked rotation"),
+        }),
+        Axis::AXIS_UNSPECIFIED => Err(InterfaceError::Malformed(
+            "cannot transform a line with unspecified axis".to_string(),
+        )),
+    }
+}
+
+/// Formats an exact quarter-nanometer coordinate in nanometers without
+/// rounding (e.g. `400` -> `100 nm`, `402` -> `100.5 nm`, `401` -> `100.25 nm`).
+pub fn format_quarter_nm(quarter_nm: i128) -> String {
+    let neg = quarter_nm < 0;
+    let abs = quarter_nm.unsigned_abs();
+    let whole = abs / 4;
+    let rem = abs % 4;
+    let sign = if neg { "-" } else { "" };
+    match rem {
+        0 => format!("{sign}{whole} nm"),
+        1 => format!("{sign}{whole}.25 nm"),
+        2 => format!("{sign}{whole}.5 nm"),
+        3 => format!("{sign}{whole}.75 nm"),
+        _ => unreachable!(),
+    }
+}
+
+/// Returns the known straight-conductor orientation of a [`Site`], preferring
+/// its explicit `straight_orientation` and falling back to its
+/// `designated` conductor strip orientation if set.
+pub fn site_straight_orientation(site: &Site) -> Axis {
+    if let Some(axis) = known_axis(site.straight_orientation) {
+        return axis;
+    }
+    if let Some(designated) = site.designated.as_option()
+        && let Some(axis) = known_axis(designated.orientation)
+    {
+        return axis;
+    }
+    Axis::AXIS_UNSPECIFIED
+}
+
+/// Returns the transverse bounds `(low, high)` in integer nm of a rectangular
+/// straight site along its known orientation, or `None` if the site is
+/// nonrectangular or has no known straight orientation.
+///
+/// For a horizontal conductor (`AXIS_HORIZONTAL`), returns `(y0, y1)` (so its
+/// horizontal midline lies at `2 * (y0 + y1)` quarter-nm). For a vertical
+/// conductor (`AXIS_VERTICAL`), returns `(x0, x1)`.
+pub fn site_transverse_bounds(region: &Region, orientation: Axis) -> Option<(i64, i64)> {
+    let rect = region.single_rect()?;
+    match orientation {
+        Axis::AXIS_HORIZONTAL => Some((rect.y0, rect.y1)),
+        Axis::AXIS_VERTICAL => Some((rect.x0, rect.x1)),
+        Axis::AXIS_UNSPECIFIED => None,
+    }
+}
+
+/// Returns the straight-conductor strip rectangle for a placed site whose
+/// transformed `orientation`, optional `designated_rect`, and optional
+/// canonical `region` are known.
+///
+/// Requires a known orientation (`AXIS_HORIZONTAL` or `AXIS_VERTICAL`). When
+/// `designated_rect` is present and non-empty, returns that exact strip even
+/// when `region` is non-rectangular (for example an L- or U-shaped site with a
+/// designated arm). Otherwise requires `region` to be a single rectangle,
+/// rejecting an undesignated non-rectangular bend.
+pub fn placed_site_strip_rect(
+    orientation: Axis,
+    designated_rect: Option<Rect>,
+    region: Option<&Region>,
+) -> Option<Rect> {
+    if orientation == Axis::AXIS_UNSPECIFIED {
+        return None;
+    }
+    if let Some(rect) = designated_rect {
+        return (rect.x0 < rect.x1 && rect.y0 < rect.y1).then_some(rect);
+    }
+    region.and_then(Region::single_rect)
+}
+
+/// Returns the exact signed quarter-nm midline coordinate of `rect` along
+/// `orientation` (`2 * (y0 + y1)` for horizontal, `2 * (x0 + x1)` for
+/// vertical), or `None` if `orientation` is unspecified.
+pub fn rect_midline_quarter_nm(rect: Rect, orientation: Axis) -> Option<i128> {
+    match orientation {
+        Axis::AXIS_HORIZONTAL => Some(2 * (i128::from(rect.y0) + i128::from(rect.y1))),
+        Axis::AXIS_VERTICAL => Some(2 * (i128::from(rect.x0) + i128::from(rect.x1))),
+        Axis::AXIS_UNSPECIFIED => None,
+    }
+}
+
+/// Returns the exact signed quarter-nm midline coordinate of a placed checked
+/// site given its proto `site_orientation`, optional `site_designated_rect`,
+/// and optional `site_region`, or `None` if the site is undirected or
+/// non-rectangular without a designated conductor strip.
+pub fn placed_site_midline_quarter_nm(
+    orientation: Axis,
+    designated_rect: Option<&ProtoRect>,
+    site_region: Option<&physical_interface_rust_proto::ledare::CanonicalRegion>,
+) -> Option<i128> {
+    let designated = designated_rect.map(|r| Rect::new(r.x0, r.y0, r.x1, r.y1));
+    let region = site_region.and_then(|r| Region::from_proto_normalized(r).ok());
+    let strip = placed_site_strip_rect(orientation, designated, region.as_ref())?;
+    rect_midline_quarter_nm(strip, orientation)
+}
+
+/// Authored requirement form for a `connect(...)` declaration checked statically
+/// before placement by both Stick and procedural front ends.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AuthoredConnectKind {
+    AllOf(Vec<String>),
+    AnyOf(Vec<String>),
+    AllSites,
+}
+
+/// One active `connect(...)` declaration on a port with its frontend source tag.
+#[derive(Clone, Debug)]
+pub struct AuthoredConnect<S> {
+    pub kind: AuthoredConnectKind,
+    pub source: S,
+    pub display: String,
+    pub location: String,
+}
+
+/// Inputs for validating the authored `connect(...)` policy and `optional_sites`
+/// on one declared block port before placement.
+#[derive(Clone, Debug)]
+pub struct AuthoredPortPolicyInput<'a, S> {
+    pub port: &'a str,
+    pub port_source: S,
+    /// `None` for a single unnamed site (`port("a", access)`), or
+    /// `Some((site_keys_in_authored_order, optional_site_keys))` for
+    /// `port("vdd", sites = {...}, optional_sites = [...])`.
+    pub named_sites: Option<(&'a [String], &'a [String])>,
+    pub connects: &'a [AuthoredConnect<S>],
+}
+
+/// Validates authored `connect(...)` requirements and `optional_sites` for one
+/// block port by site name before placement.
+///
+/// Enforces:
+/// - Single unnamed site allows 0 `connect`s or a single `all_sites = True`.
+/// - Non-empty `sites`; `optional_sites` known and not covering all sites.
+/// - `all_sites = True` stands alone and cannot be combined with `optional_sites`.
+/// - `all_of`/`any_of` non-empty, known, and disjoint from `optional_sites`.
+/// - Multi-site port requires at least one active `connect` (omission diagnostic
+///   shows both `all_sites = True` / `all_of` and `any_of` over remaining
+///   non-optional sites without auto-selecting).
+/// - Union of active `connect`s and `optional_sites` covers every active site
+///   (actionable omission diagnostic lists existing active declarations
+///   alongside uncovered sites).
+/// - Static redundancy check by site name: expands `all_of`/`all_sites` into
+///   singletons and keeps each `any_of` as one choice; rejects equal choices or
+///   any choice subsuming another in full while allowing overlapping
+///   non-contained choices such as `(a, b)` + `(b, c)`.
+pub fn check_authored_port_policy<S: Copy>(
+    input: &AuthoredPortPolicyInput<'_, S>,
+) -> Vec<(S, String)> {
+    let mut errors = Vec::new();
+    let port = input.port;
+    let Some((sites, optional_sites)) = input.named_sites else {
+        // Single unnamed site.
+        let mut seen_all_sites = false;
+        for c in input.connects {
+            match &c.kind {
+                AuthoredConnectKind::AllSites => {
+                    if seen_all_sites {
+                        errors.push((
+                            c.source,
+                            format!(
+                                "duplicate `connect({port:?}, all_sites = True)` on port `{port}`"
+                            ),
+                        ));
+                    }
+                    seen_all_sites = true;
+                }
+                AuthoredConnectKind::AllOf(_) | AuthoredConnectKind::AnyOf(_) => {
+                    errors.push((
+                        c.source,
+                        format!(
+                            "port `{port}` has a single unnamed site and cannot use `all_of` or \
+                             `any_of`: omit `connect` or write `connect({port:?}, all_sites = True)`"
+                        ),
+                    ));
+                }
+            }
+        }
+        return errors;
+    };
+
+    if sites.is_empty() {
+        errors.push((
+            input.port_source,
+            format!("port `{port}` must declare at least one site in `sites`"),
+        ));
+        return errors;
+    }
+
+    let known: BTreeSet<&str> = sites.iter().map(String::as_str).collect();
+    let available_list: String = sites
+        .iter()
+        .map(|s| format!("{s:?}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+
+    let mut opt_set: BTreeSet<&str> = BTreeSet::new();
+    let mut structural_error = false;
+    for opt in optional_sites {
+        if !known.contains(opt.as_str()) {
+            errors.push((
+                input.port_source,
+                format!(
+                    "port `{port}` `optional_sites` names unknown site {opt:?} (available sites: \
+                     {available_list})"
+                ),
+            ));
+            structural_error = true;
+        } else {
+            opt_set.insert(opt.as_str());
+        }
+    }
+    if !structural_error && opt_set.len() == known.len() {
+        errors.push((
+            input.port_source,
+            format!(
+                "port `{port}` marks every site as optional ({available_list}): at least one site \
+                 must remain required"
+            ),
+        ));
+        structural_error = true;
+    }
+
+    for c in input.connects {
+        match &c.kind {
+            AuthoredConnectKind::AllSites => {
+                if !opt_set.is_empty() {
+                    errors.push((
+                        c.source,
+                        format!(
+                            "`connect({port:?}, all_sites = True)` includes every site and cannot \
+                             be combined with `optional_sites` on port `{port}`"
+                        ),
+                    ));
+                    structural_error = true;
+                }
+                if input.connects.len() > 1 {
+                    errors.push((
+                        c.source,
+                        format!(
+                            "`connect({port:?}, all_sites = True)` stands alone and cannot be \
+                             combined with other `connect` declarations on port `{port}`"
+                        ),
+                    ));
+                    structural_error = true;
+                }
+            }
+            AuthoredConnectKind::AllOf(keys) | AuthoredConnectKind::AnyOf(keys) => {
+                let kw = if matches!(c.kind, AuthoredConnectKind::AllOf(_)) {
+                    "all_of"
+                } else {
+                    "any_of"
+                };
+                if keys.is_empty() {
+                    errors.push((
+                        c.source,
+                        format!(
+                            "`connect({port:?}, {kw} = [...])` must list at least one site name"
+                        ),
+                    ));
+                    structural_error = true;
+                    continue;
+                }
+                for k in keys {
+                    if !known.contains(k.as_str()) {
+                        errors.push((
+                            c.source,
+                            format!(
+                                "`connect` on port `{port}` names unknown site {k:?} (available \
+                                 sites: {available_list})"
+                            ),
+                        ));
+                        structural_error = true;
+                    } else if opt_set.contains(k.as_str()) {
+                        errors.push((
+                            c.source,
+                            format!(
+                                "`connect` on port `{port}` names optional site {k:?}: \
+                                 `optional_sites` must be disjoint from connection requirements"
+                            ),
+                        ));
+                        structural_error = true;
+                    }
+                }
+            }
+        }
+    }
+
+    if structural_error {
+        return errors;
+    }
+
+    // Single named site: allowed with 0 connects (defaults to 1 connection).
+    if sites.len() == 1 && input.connects.is_empty() {
+        return errors;
+    }
+
+    // Multi-site port missing its entire policy.
+    if sites.len() > 1 && input.connects.is_empty() {
+        let remaining: Vec<&str> = sites
+            .iter()
+            .map(String::as_str)
+            .filter(|s| !opt_set.contains(s))
+            .collect();
+        let rem_quoted: String = remaining
+            .iter()
+            .map(|s| format!("{s:?}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let msg = if opt_set.is_empty() {
+            format!(
+                "multi-site port `{port}` requires at least one `connect` declaration in \
+                 `requires_from_parent`: write `connect({port:?}, all_sites = True)` if every \
+                 site must be fed, or `connect({port:?}, any_of = [{rem_quoted}])` if any one \
+                 feed suffices"
+            )
+        } else {
+            format!(
+                "multi-site port `{port}` requires at least one `connect` declaration in \
+                 `requires_from_parent` for its non-optional sites ({rem_quoted}): write \
+                 `connect({port:?}, all_of = [{rem_quoted}])` (or drop `optional_sites` and use \
+                 `all_sites = True`) if every required site must be fed, or \
+                 `connect({port:?}, any_of = [{rem_quoted}])` if any one required feed suffices"
+            )
+        };
+        errors.push((input.port_source, msg));
+        return errors;
+    }
+
+    // Coverage check: union of active connects + optional_sites must cover all sites.
+    let mut covered: BTreeSet<&str> = opt_set.clone();
+    for c in input.connects {
+        match &c.kind {
+            AuthoredConnectKind::AllSites => {
+                covered.extend(known.iter().copied());
+            }
+            AuthoredConnectKind::AllOf(keys) | AuthoredConnectKind::AnyOf(keys) => {
+                for k in keys {
+                    covered.insert(k.as_str());
+                }
+            }
+        }
+    }
+    let uncovered: Vec<&str> = sites
+        .iter()
+        .map(String::as_str)
+        .filter(|s| !covered.contains(s))
+        .collect();
+    if !uncovered.is_empty() {
+        let count_words = if uncovered.len() == 1 {
+            "one site".to_string()
+        } else {
+            format!("{} sites", uncovered.len())
+        };
+        let uncovered_plain = uncovered.join(", ");
+        let uncovered_quoted = uncovered
+            .iter()
+            .map(|s| format!("{s:?}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let existing_lines = input
+            .connects
+            .iter()
+            .map(|c| format!("  existing: {}", c.display))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let example = if uncovered.len() == 1 {
+            format!("connect({port:?}, all_of = [{uncovered_quoted}])")
+        } else {
+            format!("connect({port:?}, any_of = [{uncovered_quoted}])")
+        };
+        errors.push((
+            input.port_source,
+            format!(
+                "{port} has {count_words} outside its connection requirements: {uncovered_plain}\n\
+                 {existing_lines}\n  For a separate feed, add another connect on {port}. Both \
+                 lines must hold.\n  Example: {example}\n  Extend the existing any_of only if one \
+                 feed can serve the entire port.\n  For extra access that cannot replace a \
+                 required feed, use optional_sites."
+            ),
+        ));
+    }
+
+    // Static redundancy check by site name before placement:
+    // expand `all_of`/`all_sites` into singletons, keep each `any_of` as one choice.
+    let mut choices: Vec<(BTreeSet<&str>, usize)> = Vec::new();
+    for (idx, c) in input.connects.iter().enumerate() {
+        match &c.kind {
+            AuthoredConnectKind::AllSites => {
+                for k in sites {
+                    choices.push((BTreeSet::from([k.as_str()]), idx));
+                }
+            }
+            AuthoredConnectKind::AllOf(keys) => {
+                for k in keys {
+                    choices.push((BTreeSet::from([k.as_str()]), idx));
+                }
+            }
+            AuthoredConnectKind::AnyOf(keys) => {
+                let set: BTreeSet<&str> = keys.iter().map(String::as_str).collect();
+                choices.push((set, idx));
+            }
+        }
+    }
+    let fmt_choice = |set: &BTreeSet<&str>| -> String {
+        let items: Vec<&str> = set.iter().copied().collect();
+        format!("({})", items.join(", "))
+    };
+    let fmt_src = |c: &AuthoredConnect<S>| -> String {
+        if c.location.is_empty() {
+            format!("`{}`", c.display)
+        } else {
+            format!("`{}` ({})", c.display, c.location)
+        }
+    };
+    let mut reported_pairs: BTreeSet<(usize, usize)> = BTreeSet::new();
+    for i in 0..choices.len() {
+        for j in (i + 1)..choices.len() {
+            let (set_i, ci) = &choices[i];
+            let (set_j, cj) = &choices[j];
+            if set_i == set_j {
+                if reported_pairs.insert((*ci, *cj)) {
+                    let a = &input.connects[*ci];
+                    let b = &input.connects[*cj];
+                    errors.push((
+                        b.source,
+                        format!(
+                            "redundant connection requirement on port `{port}`: {} repeats {} \
+                             (both require {})",
+                            fmt_src(b),
+                            fmt_src(a),
+                            fmt_choice(set_i)
+                        ),
+                    ));
+                }
+            } else if set_i.is_subset(set_j) {
+                if reported_pairs.insert((*ci, *cj)) {
+                    let stronger = &input.connects[*ci];
+                    let weaker = &input.connects[*cj];
+                    errors.push((
+                        weaker.source,
+                        format!(
+                            "redundant connection requirement on port `{port}`: {} requiring {} \
+                             already satisfies {} requiring {}; use `optional_sites` for extra \
+                             access instead",
+                            fmt_src(stronger),
+                            fmt_choice(set_i),
+                            fmt_src(weaker),
+                            fmt_choice(set_j)
+                        ),
+                    ));
+                }
+            } else if set_j.is_subset(set_i) && reported_pairs.insert((*cj, *ci)) {
+                let stronger = &input.connects[*cj];
+                let weaker = &input.connects[*ci];
+                errors.push((
+                    weaker.source,
+                    format!(
+                        "redundant connection requirement on port `{port}`: {} requiring {} \
+                         already satisfies {} requiring {}; use `optional_sites` for extra access \
+                         instead",
+                        fmt_src(stronger),
+                        fmt_choice(set_j),
+                        fmt_src(weaker),
+                        fmt_choice(set_i)
+                    ),
+                ));
+            }
+        }
+    }
+
+    errors
+}

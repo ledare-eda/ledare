@@ -18,7 +18,7 @@ use std::fmt;
 use formulas::EdgePin;
 
 use crate::document::Span;
-pub use crate::document::{PartEnd, PinEntry, PinFilter, PinFilterKind};
+pub use crate::document::{LineCoord, PartEnd, PinEntry, PinFilter, PinFilterKind};
 
 /// A thing of a variant: its index in [`Variant::things`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -35,8 +35,11 @@ impl Id {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Variant {
     /// Every thing that exists, by its [`Id`]: rows, passive rows, rails,
-    /// tracks, columns, wires, vias and frames.
+    /// tracks, columns, wires, vias, frames, labelled straps, and labelled
+    /// mirrors.
     pub things: Vec<Thing>,
+    /// Optional explicit physical interface (`interface = interface(...)`).
+    pub interface: Option<Interface>,
     /// The frames, left to right.
     pub frames: Vec<Id>,
     /// `align`: the edge at which the frames' rows stand level, if any.
@@ -140,9 +143,417 @@ impl Variant {
                     .map(|s| s.net.clone()),
             );
         }
+        if let Some(iface) = &self.interface {
+            nets.extend(iface.ports.iter().map(|p| p.name.clone()));
+        }
         nets.sort();
         nets.dedup();
         nets
+    }
+
+    /// The resolved strap referenced by a `Def::Strap` `Id`.
+    pub fn strap_of(&self, id: Id) -> &Strap {
+        match &self.thing(id).def {
+            Def::Strap(r) => match r.frame {
+                Some(f) => &self.frame(self.frames[f]).straps[r.index],
+                None => &self.straps[r.index],
+            },
+            other => panic!("{id:?} is a {}, not a strap", other.word()),
+        }
+    }
+
+    /// The resolved `(frame_index, Symmetry)` referenced by a `Def::Mirror` `Id`.
+    pub fn mirror_of(&self, id: Id) -> (usize, &Symmetry) {
+        match &self.thing(id).def {
+            Def::Mirror(r) => (r.frame, &self.frame(self.frames[r.frame]).symmetry[r.index]),
+            other => panic!("{id:?} is a {}, not a mirror", other.word()),
+        }
+    }
+
+    /// The net carried by a conductor thing (`Wire`, `Column`, `Rail`, `Strap`),
+    /// or `None` for other things.
+    pub fn conductor_net(&self, id: Id) -> Option<&str> {
+        match &self.thing(id).def {
+            Def::Wire(w) => Some(&w.net),
+            Def::Column(c) => Some(&c.net),
+            Def::Rail(r) => Some(&r.net),
+            Def::Strap(_) => Some(&self.strap_of(id).net),
+            _ => None,
+        }
+    }
+
+    /// Every leaf `AccessExpr` in `self.interface` that directly selects
+    /// conductor `id` (unwrapping `AccessExpr::Union` recursively, across both
+    /// single-site and named-site ports).
+    pub fn interface_access_for(&self, id: Id) -> Vec<&AccessExpr> {
+        fn collect<'a>(expr: &'a AccessExpr, target: Id, out: &mut Vec<&'a AccessExpr>) {
+            match expr {
+                AccessExpr::Run { id, .. }
+                | AccessExpr::EdgePart { run: id, .. }
+                | AccessExpr::RunAtEnd { run: id, .. }
+                | AccessExpr::BetweenJoins { run: id, .. }
+                    if *id == target =>
+                {
+                    out.push(expr);
+                }
+                AccessExpr::Union { items, .. } => {
+                    for item in items {
+                        collect(item, target, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let Some(iface) = &self.interface else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for port in &iface.ports {
+            match &port.body {
+                PortBody::Single(expr) => collect(expr, id, &mut out),
+                PortBody::Sites { sites, .. } => {
+                    for site in sites {
+                        collect(&site.access, id, &mut out);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// Whether conductor `id` is referenced by any active port access expression
+    /// in `self.interface`.
+    pub fn is_interface_exported(&self, id: Id) -> bool {
+        !self.interface_access_for(id).is_empty()
+    }
+
+    /// Whether `strap` (identified by its call `range`) is referenced by any
+    /// active port access expression in `self.interface`.
+    pub fn is_interface_strap_exported(&self, strap: &Strap) -> bool {
+        let Some(id) = self.strap_id(strap) else {
+            return false;
+        };
+        self.is_interface_exported(id)
+    }
+
+    /// The `Def::Strap` [`Id`] for `strap` if it was labelled, else `None`.
+    pub fn strap_id(&self, strap: &Strap) -> Option<Id> {
+        self.things.iter().enumerate().find_map(|(i, thing)| {
+            if matches!(thing.def, Def::Strap(_)) && thing.range == strap.range {
+                Some(Id(i as u32))
+            } else {
+                None
+            }
+        })
+    }
+
+    /// Descriptive name for a run (`Wire`, `Rail`, or `Strap`) in diagnostics,
+    /// naming an unlabelled wire by its track.
+    pub fn run_owner_name(&self, id: Id) -> String {
+        let thing = self.thing(id);
+        if let Some(label) = &thing.label {
+            return format!("`{label}`");
+        }
+        match &thing.def {
+            Def::Wire(w) => format!("a wire on {}", self.name(w.track)),
+            _ => self.name(id),
+        }
+    }
+
+    /// Returns `(owner_id, owner_description)` for the wire, rail, or strap
+    /// that contains `via_id`.
+    pub fn via_owner(&self, via_id: Id) -> (Option<Id>, String) {
+        let v = self.via(via_id);
+        if let Some(of) = v.of {
+            return (Some(of), self.run_owner_name(of));
+        }
+        for strap in self
+            .frames
+            .iter()
+            .flat_map(|&f| self.frame(f).straps.iter())
+            .chain(&self.straps)
+        {
+            let has_via = strap
+                .joins
+                .iter()
+                .flat_map(Item::joins)
+                .any(|j| matches!(j, StrapJoin::Via(id) if *id == via_id));
+            if has_via {
+                return match self.strap_id(strap) {
+                    Some(sid) => (Some(sid), self.name(sid)),
+                    None => (None, format!("a strap on {:?}", strap.net)),
+                };
+            }
+        }
+        (None, "another run".to_string())
+    }
+
+    /// Returns `(owner_id, owner_description)` for the wire, rail, or strap
+    /// that contains the labelled join at `def_range`.
+    pub fn join_label_owner(&self, def_range: Span) -> Option<(Option<Id>, String)> {
+        for (i, thing) in self.things.iter().enumerate() {
+            let id = Id(i as u32);
+            match &thing.def {
+                Def::Wire(w) => {
+                    let owns = w.joins.iter().flat_map(Item::joins).any(|j| match j {
+                        Join::Contacts(c) => c.range == def_range,
+                        Join::Gate(g) => g.range == def_range,
+                        _ => false,
+                    });
+                    if owns {
+                        return Some((Some(id), self.run_owner_name(id)));
+                    }
+                }
+                Def::Rail(r) => {
+                    let owns = r.joins.iter().any(|j| match j {
+                        RailJoin::Contacts(c) => c.range == def_range,
+                        RailJoin::Gate(g) => g.range == def_range,
+                        _ => false,
+                    });
+                    if owns {
+                        return Some((Some(id), self.name(id)));
+                    }
+                }
+                _ => {}
+            }
+        }
+        for strap in self
+            .frames
+            .iter()
+            .flat_map(|&f| self.frame(f).straps.iter())
+            .chain(&self.straps)
+        {
+            let owns = strap.joins.iter().flat_map(Item::joins).any(|j| match j {
+                StrapJoin::Contacts(c) => c.range == def_range,
+                StrapJoin::Gate(g) => g.range == def_range,
+                StrapJoin::Rail(l) => l.range == def_range,
+                _ => false,
+            });
+            if owns {
+                return Some(match self.strap_id(strap) {
+                    Some(sid) => (Some(sid), self.name(sid)),
+                    None => (None, format!("a strap on {:?}", strap.net)),
+                });
+            }
+        }
+        None
+    }
+
+    /// Whether two `between_joins` endpoints on `run` name the same target
+    /// (including column/via aliases, identical `contact_set`/`gate` selectors
+    /// ignoring spans and filter entry order, and a join label paired with its
+    /// matching `contact_set`, `gate`, or rail target).
+    pub fn same_join_endpoint(&self, run: Id, a: &JoinEndpoint, b: &JoinEndpoint) -> bool {
+        enum EndpointKey<'a> {
+            Thing(Id),
+            JoinRange(Span),
+            Contacts(Of, &'a str, &'a [Part], Option<&'a PinFilter>),
+            Gate(Of, &'a str, &'a [Part]),
+        }
+
+        fn canonical_thing(variant: &Variant, run_is_col: bool, id: Id) -> Id {
+            match &variant.thing(id).def {
+                Def::Via(v) if run_is_col => match v.of {
+                    Some(owner) => match &variant.thing(owner).def {
+                        Def::Wire(w) => w.track,
+                        _ => owner,
+                    },
+                    None => id,
+                },
+                Def::Via(v) => v.column,
+                _ => id,
+            }
+        }
+        fn join_label_key(
+            variant: &Variant,
+            run: Id,
+            run_is_col: bool,
+            def_range: Span,
+        ) -> EndpointKey<'_> {
+            match &variant.thing(run).def {
+                Def::Wire(w) => {
+                    for join in w.joins.iter().flat_map(Item::joins) {
+                        match join {
+                            Join::Contacts(c) if c.range == def_range => {
+                                return EndpointKey::Contacts(
+                                    c.of,
+                                    c.net.as_str(),
+                                    &c.parts,
+                                    c.pins.as_ref(),
+                                );
+                            }
+                            Join::Gate(g) if g.range == def_range => {
+                                return EndpointKey::Gate(g.of, g.net.as_str(), &g.parts);
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                Def::Rail(r) => {
+                    for join in &r.joins {
+                        match join {
+                            RailJoin::Contacts(c) if c.range == def_range => {
+                                return EndpointKey::Contacts(
+                                    c.of,
+                                    c.net.as_str(),
+                                    &c.parts,
+                                    c.pins.as_ref(),
+                                );
+                            }
+                            RailJoin::Gate(g) if g.range == def_range => {
+                                return EndpointKey::Gate(g.of, g.net.as_str(), &g.parts);
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                Def::Strap(_) => {
+                    let strap = variant.strap_of(run);
+                    for join in strap.joins.iter().flat_map(Item::joins) {
+                        match join {
+                            StrapJoin::Contacts(c) if c.range == def_range => {
+                                return EndpointKey::Contacts(
+                                    c.of,
+                                    c.net.as_str(),
+                                    &c.parts,
+                                    c.pins.as_ref(),
+                                );
+                            }
+                            StrapJoin::Gate(g) if g.range == def_range => {
+                                return EndpointKey::Gate(g.of, g.net.as_str(), &g.parts);
+                            }
+                            StrapJoin::Rail(l) if l.range == def_range => {
+                                return EndpointKey::Thing(canonical_thing(
+                                    variant, run_is_col, l.rail,
+                                ));
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                _ => {}
+            }
+            EndpointKey::JoinRange(def_range)
+        }
+        fn key_of<'a>(
+            variant: &'a Variant,
+            run: Id,
+            run_is_col: bool,
+            ep: &'a JoinEndpoint,
+        ) -> EndpointKey<'a> {
+            match ep {
+                JoinEndpoint::Thing(id, _) => {
+                    EndpointKey::Thing(canonical_thing(variant, run_is_col, *id))
+                }
+                JoinEndpoint::JoinLabel { def_range, .. } => {
+                    join_label_key(variant, run, run_is_col, *def_range)
+                }
+                JoinEndpoint::ContactSet(cs) => {
+                    EndpointKey::Contacts(cs.of, cs.net.as_str(), &cs.parts, cs.pins.as_ref())
+                }
+                JoinEndpoint::Gate { of, net, parts, .. } => {
+                    EndpointKey::Gate(*of, net.as_str(), parts)
+                }
+            }
+        }
+        let run_is_col = matches!(self.thing(run).def, Def::Column(_));
+        let same_parts = |pa: &[Part], pb: &[Part]| -> bool {
+            match (
+                crate::symmetry::eval_part_slice(pa),
+                crate::symmetry::eval_part_slice(pb),
+            ) {
+                (Some(sa), Some(sb)) => sa == sb,
+                _ => {
+                    pa.len() == pb.len()
+                        && pa.iter().zip(pb).all(|(x, y)| x.end == y.end && x.n == y.n)
+                }
+            }
+        };
+        let same_pins = |fa: Option<&PinFilter>, fb: Option<&PinFilter>| -> bool {
+            match (fa, fb) {
+                (None, None) => true,
+                (Some(x), Some(y)) => {
+                    if x.kind != y.kind {
+                        return false;
+                    }
+                    let xp: BTreeSet<(&str, &str, Option<&str>)> = x
+                        .pins
+                        .iter()
+                        .map(|p| {
+                            (
+                                p.device.as_str(),
+                                p.terminal.as_str(),
+                                p.site.as_ref().map(|s| s.value.as_str()),
+                            )
+                        })
+                        .collect();
+                    let yp: BTreeSet<(&str, &str, Option<&str>)> = y
+                        .pins
+                        .iter()
+                        .map(|p| {
+                            (
+                                p.device.as_str(),
+                                p.terminal.as_str(),
+                                p.site.as_ref().map(|s| s.value.as_str()),
+                            )
+                        })
+                        .collect();
+                    let xs: BTreeSet<&str> = x.sites.iter().map(|s| s.value.as_str()).collect();
+                    let ys: BTreeSet<&str> = y.sites.iter().map(|s| s.value.as_str()).collect();
+                    xp == yp && xs == ys
+                }
+                _ => false,
+            }
+        };
+
+        match (
+            key_of(self, run, run_is_col, a),
+            key_of(self, run, run_is_col, b),
+        ) {
+            (EndpointKey::Thing(x), EndpointKey::Thing(y)) => x == y,
+            (EndpointKey::JoinRange(x), EndpointKey::JoinRange(y)) => x == y,
+            (EndpointKey::Contacts(oa, na, pa, fa), EndpointKey::Contacts(ob, nb, pb, fb)) => {
+                oa == ob && na == nb && same_parts(pa, pb) && same_pins(fa, fb)
+            }
+            (EndpointKey::Gate(oa, na, pa), EndpointKey::Gate(ob, nb, pb)) => {
+                oa == ob && na == nb && same_parts(pa, pb)
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether `run_id` (a wire, rail, or labelled strap) directly lists a via
+    /// on `col_id`.
+    pub fn run_lists_column(&self, run_id: Id, col_id: Id) -> bool {
+        match &self.thing(run_id).def {
+            Def::Wire(w) => w
+                .joins
+                .iter()
+                .flat_map(Item::joins)
+                .any(|j| matches!(j, Join::Via(v) if self.via(*v).column == col_id)),
+            Def::Rail(r) => r
+                .joins
+                .iter()
+                .any(|j| matches!(j, RailJoin::Via(v) if self.via(*v).column == col_id)),
+            Def::Strap(_) => self
+                .strap_of(run_id)
+                .joins
+                .iter()
+                .flat_map(Item::joins)
+                .any(|j| matches!(j, StrapJoin::Via(v) if self.via(*v).column == col_id)),
+            _ => false,
+        }
+    }
+
+    /// Whether labelled strap `strap_id` directly owns `via_id`.
+    pub fn strap_owns_via(&self, strap_id: Id, via_id: Id) -> bool {
+        matches!(self.thing(strap_id).def, Def::Strap(_))
+            && self
+                .strap_of(strap_id)
+                .joins
+                .iter()
+                .flat_map(Item::joins)
+                .any(|j| matches!(j, StrapJoin::Via(v) if *v == via_id))
     }
 
     /// The thing `id`.
@@ -301,6 +712,14 @@ impl Variant {
                 _ => None,
             })
             .collect();
+        let line_statements: Vec<&[LineExpr]> = self
+            .statements
+            .iter()
+            .filter_map(|s| match &s.kind {
+                StatementKind::AlignLines { lines } => Some(lines.as_slice()),
+                _ => None,
+            })
+            .collect();
         let strap_groups = || -> Vec<BTreeMap<usize, Id>> {
             let mut raw: Vec<BTreeSet<Id>> = Vec::new();
             for strap in &self.straps {
@@ -338,6 +757,291 @@ impl Variant {
                 })
                 .collect()
         };
+        if axis_statements.is_empty() && !line_statements.is_empty() {
+            // Merge connected `align_lines(...)` groups across ALL frame anchors
+            // (including non-rail anchors such as `midline(g3, g4)`, `axis(...)`,
+            // and `landmark_of(...)`) before projecting rail members, and
+            // combine partial `align_lines` with inter-frame rail straps.
+            #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+            enum AlignSourceKey {
+                Rail(Id),
+                Site(String, String, String),
+            }
+            #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+            enum AlignAnchorKey {
+                Rail(Id),
+                AxisRow(Id),
+                LandmarkOfInstance(String, String),
+                Site(String, String, String),
+                Midpoint(AlignSourceKey, AlignSourceKey),
+            }
+            let instance_frame = |inst: &str| -> Option<usize> {
+                let mut found = None;
+                for thing in &self.things {
+                    if let Def::Cells(cells) = &thing.def
+                        && cells.subcell.is_none()
+                        && cells.pattern.half(None).iter().any(|name| *name == inst)
+                        && let Some(frame) = thing.frame
+                        && found.replace(frame).is_some()
+                    {
+                        return None;
+                    }
+                }
+                found
+            };
+            let source_frame_and_key = |src: &MidlineSource| -> Option<(usize, AlignSourceKey)> {
+                match src {
+                    MidlineSource::Conductor(id, _) => match &self.thing(*id).def {
+                        Def::Rail(_) => Some((self.thing(*id).frame?, AlignSourceKey::Rail(*id))),
+                        _ => None,
+                    },
+                    MidlineSource::Site { pin, .. } => Some((
+                        instance_frame(&pin.device)?,
+                        AlignSourceKey::Site(
+                            pin.device.clone(),
+                            pin.terminal.clone(),
+                            pin.site
+                                .as_ref()
+                                .map(|s| s.value.clone())
+                                .unwrap_or_default(),
+                        ),
+                    )),
+                    MidlineSource::ContactSet(_) => None,
+                }
+            };
+            let single_anchor = |key: AlignSourceKey| -> AlignAnchorKey {
+                match key {
+                    AlignSourceKey::Rail(id) => AlignAnchorKey::Rail(id),
+                    AlignSourceKey::Site(d, t, s) => AlignAnchorKey::Site(d, t, s),
+                }
+            };
+            let resolve_anchor = |start: &LineExpr| -> Option<(usize, AlignAnchorKey)> {
+                let mut cur = start;
+                let mut seen: BTreeSet<&str> = BTreeSet::new();
+                while let LineExpr::Landmark { name, .. } = cur {
+                    if !seen.insert(name.as_str()) {
+                        return None;
+                    }
+                    let iface = self.interface.as_ref()?;
+                    cur = &iface.landmarks.iter().find(|l| l.name == *name)?.line;
+                }
+                match cur {
+                    LineExpr::Midline {
+                        first,
+                        second: None,
+                        ..
+                    } => {
+                        let (f, key) = source_frame_and_key(first)?;
+                        Some((f, single_anchor(key)))
+                    }
+                    LineExpr::Midline {
+                        first,
+                        second: Some(second),
+                        ..
+                    } => {
+                        let (fa, ka) = source_frame_and_key(first)?;
+                        let (fb, kb) = source_frame_and_key(second)?;
+                        if fa != fb {
+                            return None;
+                        }
+                        let anchor = if ka == kb {
+                            single_anchor(ka)
+                        } else if ka < kb {
+                            AlignAnchorKey::Midpoint(ka, kb)
+                        } else {
+                            AlignAnchorKey::Midpoint(kb, ka)
+                        };
+                        Some((fa, anchor))
+                    }
+                    LineExpr::Axis { mirror, .. } => {
+                        let (f, sym) = self.mirror_of(*mirror);
+                        if sym.kind != SymmetryKind::MirrorY || sym.within.is_some() {
+                            return None;
+                        }
+                        let (single_rows, _) = self.frame_axis_anchors(self.frames[f]);
+                        let [only] = single_rows.as_slice() else {
+                            return None;
+                        };
+                        let anchor = if matches!(self.thing(*only).def, Def::Rail(_)) {
+                            AlignAnchorKey::Rail(*only)
+                        } else {
+                            AlignAnchorKey::AxisRow(*only)
+                        };
+                        Some((f, anchor))
+                    }
+                    LineExpr::LandmarkOf { target, name, .. } => match target {
+                        LandmarkTarget::Instance(inst, _) => Some((
+                            instance_frame(inst)?,
+                            AlignAnchorKey::LandmarkOfInstance(inst.clone(), name.clone()),
+                        )),
+                        LandmarkTarget::Row(row_id, _) => {
+                            let thing = self.thing(*row_id);
+                            let Def::Cells(cells) = &thing.def else {
+                                return None;
+                            };
+                            let inst = if let Some(subcell) = &cells.subcell {
+                                subcell.clone()
+                            } else {
+                                let placed = cells.pattern.half(None);
+                                match placed.as_slice() {
+                                    [only] => (*only).to_string(),
+                                    _ => return None,
+                                }
+                            };
+                            Some((
+                                thing.frame?,
+                                AlignAnchorKey::LandmarkOfInstance(inst, name.clone()),
+                            ))
+                        }
+                    },
+                    LineExpr::Landmark { .. } => None,
+                }
+            };
+            let mut groups: Vec<BTreeMap<usize, AlignAnchorKey>> = Vec::new();
+            for lines in &line_statements {
+                let mut own: BTreeMap<usize, AlignAnchorKey> = BTreeMap::new();
+                for line in *lines {
+                    let Some((f, anchor)) = resolve_anchor(line) else {
+                        return Vec::new();
+                    };
+                    if own.insert(f, anchor).is_some() {
+                        return Vec::new();
+                    }
+                }
+                if own.len() < 2 {
+                    continue;
+                }
+                let (meeting, apart): (Vec<_>, Vec<_>) = groups
+                    .into_iter()
+                    .partition(|g| own.keys().any(|f| g.contains_key(f)));
+                let mut merged = BTreeMap::new();
+                for g in meeting {
+                    merged.extend(g);
+                }
+                for (f, anchor) in own {
+                    if let Some(earlier) = merged.get(&f)
+                        && *earlier != anchor
+                    {
+                        return Vec::new();
+                    }
+                    merged.insert(f, anchor);
+                }
+                groups = apart;
+                groups.push(merged);
+            }
+            if groups.len() != 1 {
+                return Vec::new();
+            }
+            let line_group = groups.into_iter().next().expect("one align_lines group");
+            if line_group.len() == n || self.align.is_some() {
+                if line_group.len() == n && self.align.is_some() {
+                    return Vec::new();
+                }
+                let rails: Vec<Id> = line_group
+                    .into_values()
+                    .filter_map(|a| match a {
+                        AlignAnchorKey::Rail(id) => Some(id),
+                        _ => None,
+                    })
+                    .collect();
+                return if rails.len() >= 2 {
+                    vec![AlignedRails {
+                        rails,
+                        by: AlignedBy::AlignLines,
+                    }]
+                } else {
+                    Vec::new()
+                };
+            }
+            // Partial `align_lines` without `layout(align = ...)`: combine with
+            // inter-frame rail straps via frame + anchor union-find.
+            let mut frame_uf: Vec<usize> = (0..n).collect();
+            let find_frame = |uf: &mut [usize], mut x: usize| -> usize {
+                while uf[x] != x {
+                    uf[x] = uf[uf[x]];
+                    x = uf[x];
+                }
+                x
+            };
+            let mut anchor_uf: BTreeMap<AlignAnchorKey, AlignAnchorKey> = BTreeMap::new();
+            let find_anchor = |uf: &BTreeMap<AlignAnchorKey, AlignAnchorKey>,
+                               mut x: AlignAnchorKey|
+             -> AlignAnchorKey {
+                while let Some(p) = uf.get(&x) {
+                    if *p == x {
+                        break;
+                    }
+                    x = p.clone();
+                }
+                x
+            };
+            let mut anchor_sources: BTreeMap<AlignAnchorKey, (bool, bool)> = BTreeMap::new();
+            let mut all_anchors: BTreeMap<AlignAnchorKey, usize> = BTreeMap::new();
+            let mut add_edge =
+                |u: usize, v: usize, bu: AlignAnchorKey, bv: AlignAnchorKey, from_line: bool| {
+                    let ru = find_frame(&mut frame_uf, u);
+                    let rv = find_frame(&mut frame_uf, v);
+                    let rbu = find_anchor(&anchor_uf, bu.clone());
+                    let rbv = find_anchor(&anchor_uf, bv.clone());
+                    if ru == rv {
+                        return;
+                    }
+                    frame_uf[rv] = ru;
+                    all_anchors.insert(bu, u);
+                    all_anchors.insert(bv, v);
+                    let (au, su) = anchor_sources.get(&rbu).copied().unwrap_or((false, false));
+                    let (av, sv) = anchor_sources.get(&rbv).copied().unwrap_or((false, false));
+                    if rbu != rbv {
+                        anchor_uf.insert(rbv, rbu.clone());
+                    }
+                    anchor_sources.insert(rbu, (au || av || from_line, su || sv || !from_line));
+                };
+            if let Some((&s_0, s_0_anchor)) = line_group.iter().next() {
+                for (&f, anchor) in line_group.iter().skip(1) {
+                    add_edge(s_0, f, s_0_anchor.clone(), anchor.clone(), true);
+                }
+            }
+            for group in strap_groups() {
+                if let Some((&g_0, &gb_0)) = group.iter().next() {
+                    for (&f, &gb) in group.iter().skip(1) {
+                        add_edge(
+                            g_0,
+                            f,
+                            AlignAnchorKey::Rail(gb_0),
+                            AlignAnchorKey::Rail(gb),
+                            false,
+                        );
+                    }
+                }
+            }
+            let mut by_root: BTreeMap<AlignAnchorKey, Vec<(usize, Id)>> = BTreeMap::new();
+            for (anchor, frame_idx) in all_anchors {
+                if let AlignAnchorKey::Rail(id) = anchor {
+                    let root = find_anchor(&anchor_uf, AlignAnchorKey::Rail(id));
+                    by_root.entry(root).or_default().push((frame_idx, id));
+                }
+            }
+            let mut result: Vec<AlignedRails> = Vec::new();
+            for (root, mut members) in by_root {
+                if members.len() < 2 {
+                    continue;
+                }
+                members.sort_by_key(|&(f, id)| (f, id));
+                let (has_line, has_strap) =
+                    anchor_sources.get(&root).copied().unwrap_or((false, false));
+                let by = match (has_line, has_strap) {
+                    (true, true) => AlignedBy::AlignLinesAndStrap,
+                    (true, false) => AlignedBy::AlignLines,
+                    (false, _) => AlignedBy::Strap,
+                };
+                result.push(AlignedRails {
+                    rails: members.into_iter().map(|(_, id)| id).collect(),
+                    by,
+                });
+            }
+            result.sort_by_key(|g| g.rails.first().copied());
+            return result;
+        }
 
         if axis_statements.is_empty() {
             if self.align.is_some() {
@@ -985,10 +1689,14 @@ impl Variant {
 pub enum AlignedBy {
     /// Held level by `align_axes(...)`.
     AlignAxes,
+    /// Held level by `align_lines(...)`.
+    AlignLines,
     /// Held level by inter-frame rail straps without `layout(align = ...)`.
     Strap,
     /// Held level by `align_axes(...)` combined with inter-frame rail straps.
     AlignAxesAndStrap,
+    /// Held level by `align_lines(...)` combined with inter-frame rail straps.
+    AlignLinesAndStrap,
 }
 
 impl AlignedBy {
@@ -996,8 +1704,10 @@ impl AlignedBy {
     pub fn holds_phrase(self) -> &'static str {
         match self {
             AlignedBy::AlignAxes => "`align_axes` holds",
+            AlignedBy::AlignLines => "`align_lines` holds",
             AlignedBy::Strap => "inter-frame rail straps hold",
             AlignedBy::AlignAxesAndStrap => "`align_axes` and inter-frame rail straps hold",
+            AlignedBy::AlignLinesAndStrap => "`align_lines` and inter-frame rail straps hold",
         }
     }
 
@@ -1005,8 +1715,10 @@ impl AlignedBy {
     pub fn by_phrase(self) -> &'static str {
         match self {
             AlignedBy::AlignAxes => "`align_axes`",
+            AlignedBy::AlignLines => "`align_lines`",
             AlignedBy::Strap => "inter-frame rail straps",
             AlignedBy::AlignAxesAndStrap => "`align_axes` and inter-frame rail straps",
+            AlignedBy::AlignLinesAndStrap => "`align_lines` and inter-frame rail straps",
         }
     }
 }
@@ -1065,6 +1777,28 @@ pub enum Def {
     Wire(Wire),
     /// A join with a column: `via(column, ...)`, or the column's bare name.
     Via(Via),
+    /// A labelled strap (`label := strap(...)`).
+    Strap(StrapRef),
+    /// A labelled whole-frame `mirror_x` or `mirror_y`.
+    Mirror(MirrorRef),
+}
+
+/// Reference to a labelled strap stored in `Frame.straps` or `Variant.straps`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StrapRef {
+    /// Owning frame index, or `None` for a layout-level strap.
+    pub frame: Option<usize>,
+    /// Index into the owning `straps` vector.
+    pub index: usize,
+}
+
+/// Reference to a labelled whole-frame symmetry stored in `Frame.symmetry`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MirrorRef {
+    /// Owning frame index.
+    pub frame: usize,
+    /// Index into `Frame.symmetry`.
+    pub index: usize,
 }
 
 impl Def {
@@ -1083,6 +1817,8 @@ impl Def {
             Def::Column(_) => "column",
             Def::Wire(_) => "wire",
             Def::Via(_) => "via",
+            Def::Strap(_) => "strap",
+            Def::Mirror(_) => "mirror",
         }
     }
 }
@@ -2063,6 +2799,359 @@ pub enum StatementKind {
         /// The frames and rails, in the order written.
         items: Vec<Id>,
     },
+    /// `align_lines(first, second, *more)`: align horizontal lines across
+    /// frames side by side in exact quarter-nm arithmetic.
+    AlignLines {
+        /// Two or more resolved horizontal line expressions.
+        lines: Vec<LineExpr>,
+    },
+    /// `line_at(line, *, x | y)`: local line position constraint or check.
+    LineAt(LineAtSpec),
+}
+
+/// Resolved explicit physical interface of a variant.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Interface {
+    /// Active port declarations in authored order.
+    pub ports: Vec<PortDecl>,
+    /// Active local landmark declarations in authored order.
+    pub landmarks: Vec<LandmarkDecl>,
+    /// Active public guarantees (`abut`, `line_at`).
+    pub guarantees: Vec<GuaranteeDecl>,
+    /// Active parent connection requirements (`connect`).
+    pub requires_from_parent: Vec<ConnectDecl>,
+    /// Source span of the `interface(...)` call.
+    pub range: Span,
+}
+
+/// One active port declaration inside [`Interface`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PortDecl {
+    /// Schematic port name.
+    pub name: String,
+    /// Single unnamed site or named sites table.
+    pub body: PortBody,
+    /// Source span of the `port(...)` call.
+    pub range: Span,
+}
+
+/// Resolved site body of a [`PortDecl`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PortBody {
+    /// Single unnamed site (`port("a", access)`).
+    Single(AccessExpr),
+    /// Named sites table (`port("vdd", sites = {...}, optional_sites = [...])`).
+    Sites {
+        /// Declared sites in authored order.
+        sites: Vec<SiteDecl>,
+        /// Site keys marked optional in authored order.
+        optional_sites: Vec<String>,
+        /// Source span of the `sites` dictionary.
+        range: Span,
+    },
+}
+
+/// One resolved named site of a multi-site or named single-site port.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SiteDecl {
+    /// Public site key.
+    pub key: String,
+    /// Resolved access expression for this site.
+    pub access: AccessExpr,
+    /// Whether this site is listed in `optional_sites`.
+    pub optional: bool,
+    /// Source span of the site key in the `sites` dictionary.
+    pub key_range: Span,
+}
+
+/// Resolved access expression for a port or site.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AccessExpr {
+    /// Whole local wire, column, rail, or strap.
+    Run {
+        /// Resolved thing [`Id`].
+        id: Id,
+        /// Reference span.
+        range: Span,
+    },
+    /// Outermost piece of `run` to `edge`, stopping at the first join.
+    EdgePart {
+        /// Resolved conductor [`Id`].
+        run: Id,
+        /// Target cell edge.
+        edge: Edge,
+        /// Call span.
+        range: Span,
+    },
+    /// Entire straight run reaching `edge`.
+    RunAtEnd {
+        /// Resolved conductor [`Id`].
+        run: Id,
+        /// Target cell edge.
+        edge: Edge,
+        /// Call span.
+        range: Span,
+    },
+    /// Continuous subrun of `run` between `first` and `last` joins.
+    BetweenJoins {
+        /// Resolved conductor [`Id`].
+        run: Id,
+        /// First join endpoint.
+        first: Box<JoinEndpoint>,
+        /// Second join endpoint.
+        last: Box<JoinEndpoint>,
+        /// Call span.
+        range: Span,
+    },
+    /// Selected direct child site (`site("X1.vdd"[, "key"])`).
+    Site {
+        /// Child instance pin and optional site key.
+        pin: PinEntry,
+        /// Call span.
+        range: Span,
+    },
+    /// Singleton private subcell contact set.
+    ContactSet(ContactSet),
+    /// Flattened union of two or more access expressions.
+    Union {
+        /// Member access leaves in authored order.
+        items: Vec<AccessExpr>,
+        /// Call span.
+        range: Span,
+    },
+}
+
+impl AccessExpr {
+    /// Source span of this resolved access expression.
+    pub fn range(&self) -> Span {
+        match self {
+            AccessExpr::Run { range, .. }
+            | AccessExpr::EdgePart { range, .. }
+            | AccessExpr::RunAtEnd { range, .. }
+            | AccessExpr::BetweenJoins { range, .. }
+            | AccessExpr::Site { range, .. }
+            | AccessExpr::Union { range, .. } => *range,
+            AccessExpr::ContactSet(set) => set.range,
+        }
+    }
+}
+
+/// One resolved endpoint of [`AccessExpr::BetweenJoins`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum JoinEndpoint {
+    /// Resolved thing [`Id`] (column, rail, wire, via, row, or strap).
+    Thing(Id, Span),
+    /// Label of a named join (`contacts` / `gate`) on a wire or strap.
+    JoinLabel {
+        /// Join label name.
+        name: String,
+        /// Span of the active join definition.
+        def_range: Span,
+        /// Span of the reference in `between_joins`.
+        range: Span,
+    },
+    /// Resolved `contact_set(...)` endpoint.
+    ContactSet(ContactSet),
+    /// Resolved `gate(...)` endpoint.
+    Gate {
+        /// Target row or half-row.
+        of: Of,
+        /// Gate net name.
+        net: String,
+        /// Optional `inner`/`outer` part selectors.
+        parts: Vec<Part>,
+        /// Call span.
+        range: Span,
+    },
+}
+
+impl JoinEndpoint {
+    /// Source span of this resolved join endpoint.
+    pub fn range(&self) -> Span {
+        match self {
+            JoinEndpoint::Thing(_, range)
+            | JoinEndpoint::JoinLabel { range, .. }
+            | JoinEndpoint::Gate { range, .. } => *range,
+            JoinEndpoint::ContactSet(set) => set.range,
+        }
+    }
+}
+
+/// One resolved local landmark declaration inside [`Interface::landmarks`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LandmarkDecl {
+    /// Public landmark name.
+    pub name: String,
+    /// Resolved line expression defining this landmark.
+    pub line: LineExpr,
+    /// Source span of the landmark name.
+    pub name_range: Span,
+}
+
+/// One resolved input to [`LineExpr::Midline`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MidlineSource {
+    /// Resolved local wire, column, rail, or straight strap.
+    Conductor(Id, Span),
+    /// Direct child site (`site("X1.y"[, "k"])`).
+    Site {
+        /// Child instance pin and optional site key.
+        pin: PinEntry,
+        /// Call span.
+        range: Span,
+    },
+    /// Singleton contact set on a private subcell row.
+    ContactSet(ContactSet),
+}
+
+impl MidlineSource {
+    /// Source span of this midline source.
+    pub fn range(&self) -> Span {
+        match self {
+            MidlineSource::Conductor(_, range) | MidlineSource::Site { range, .. } => *range,
+            MidlineSource::ContactSet(set) => set.range,
+        }
+    }
+}
+
+/// Resolved target of [`LineExpr::LandmarkOf`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LandmarkTarget {
+    /// Direct schematic child instance name.
+    Instance(String, Span),
+    /// Resolved private `cells` row [`Id`].
+    Row(Id, Span),
+}
+
+impl LandmarkTarget {
+    /// Source span of this landmark target.
+    pub fn range(&self) -> Span {
+        match self {
+            LandmarkTarget::Instance(_, range) | LandmarkTarget::Row(_, range) => *range,
+        }
+    }
+}
+
+/// Resolved line expression (`axis`, `midline`, `landmark`, or `landmark_of`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LineExpr {
+    /// Symmetry axis of a labelled whole-frame `mirror_x` or `mirror_y`.
+    Axis {
+        /// Resolved `Def::Mirror` thing [`Id`].
+        mirror: Id,
+        /// Call span.
+        range: Span,
+    },
+    /// Centreline of one source or midpoint of two parallel sources.
+    Midline {
+        /// First source.
+        first: Box<MidlineSource>,
+        /// Optional second parallel source.
+        second: Option<Box<MidlineSource>>,
+        /// Call span.
+        range: Span,
+    },
+    /// Local landmark reference (`landmark("name")`).
+    Landmark {
+        /// Landmark name in `interface.landmarks`.
+        name: String,
+        /// Call span.
+        range: Span,
+    },
+    /// Child block or private subcell row landmark (`landmark_of(...)`).
+    LandmarkOf {
+        /// Direct child instance or private cells row.
+        target: LandmarkTarget,
+        /// Public landmark name exported by the child.
+        name: String,
+        /// Call span.
+        range: Span,
+    },
+}
+
+impl LineExpr {
+    /// Source span of this line expression.
+    pub fn range(&self) -> Span {
+        match self {
+            LineExpr::Axis { range, .. }
+            | LineExpr::Midline { range, .. }
+            | LineExpr::Landmark { range, .. }
+            | LineExpr::LandmarkOf { range, .. } => *range,
+        }
+    }
+}
+
+/// Resolved `line_at(line, x = value | y = value)` specification.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LineAtSpec {
+    /// Target line expression.
+    pub line: LineExpr,
+    /// Coordinate axis (`X` or `Y`).
+    pub coord: LineCoord,
+    /// Required line coordinate in nm.
+    pub value: i64,
+    /// Call span.
+    pub range: Span,
+}
+
+/// Resolved guarantee inside [`Interface::guarantees`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GuaranteeDecl {
+    /// Guarantee payload (`Abut` or `LineAt`).
+    pub kind: GuaranteeKind,
+    /// Call span.
+    pub range: Span,
+}
+
+/// Resolved guarantee payload.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum GuaranteeKind {
+    /// Cell edge abutment guarantee (`abut(...)`).
+    Abut {
+        /// Guaranteed abutting edges.
+        edges: Vec<Edge>,
+    },
+    /// Published landmark position guarantee (`line_at(landmark(...), ...)`).
+    LineAt(LineAtSpec),
+}
+
+/// Resolved parent connection requirement (`connect(...)`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConnectDecl {
+    /// Target port name.
+    pub port: String,
+    /// Requirement payload.
+    pub kind: ConnectKind,
+    /// Call span.
+    pub range: Span,
+}
+
+/// Resolved requirement form of a [`ConnectDecl`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ConnectKind {
+    /// Every listed site must be connected.
+    AllOf(Vec<String>),
+    /// At least one listed site must be connected.
+    AnyOf(Vec<String>),
+    /// Every site of the port must be connected.
+    AllSites,
+}
+
+impl ConnectDecl {
+    /// Human-readable form of this `connect(...)` declaration for diagnostics.
+    pub fn display_call(&self) -> String {
+        match &self.kind {
+            ConnectKind::AllOf(sites) => {
+                let items: Vec<String> = sites.iter().map(|s| format!("{s:?}")).collect();
+                format!("connect({:?}, all_of = [{}])", self.port, items.join(", "))
+            }
+            ConnectKind::AnyOf(sites) => {
+                let items: Vec<String> = sites.iter().map(|s| format!("{s:?}")).collect();
+                format!("connect({:?}, any_of = [{}])", self.port, items.join(", "))
+            }
+            ConnectKind::AllSites => format!("connect({:?}, all_sites = True)", self.port),
+        }
+    }
 }
 
 /// A point that the symmetry statements that compare it give no image.

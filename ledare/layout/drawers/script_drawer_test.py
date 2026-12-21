@@ -438,6 +438,35 @@ class DrawTest(unittest.TestCase):
             physical_interface_pb2.ExpectedInterfaceIdentity,
         ]:
             fp = from_library(lib).fingerprint()
+            top = next(c for c in lib.cells if c.name == lib.top)
+            ports: list[physical_interface_pb2.InterfacePort] = []
+            for pin in top.geometry.pins:
+                r = pin.rect
+                ports.append(
+                    physical_interface_pb2.InterfacePort(
+                        name=pin.net,
+                        single_unnamed_site=True,
+                        sites=[
+                            physical_interface_pb2.Site(
+                                key="",
+                                layer=pin.layer,
+                                region=physical_interface_pb2.CanonicalRegion(
+                                    slabs=[
+                                        physical_interface_pb2.RegionSlab(
+                                            x0=r.x0,
+                                            x1=r.x1,
+                                            y_intervals=[
+                                                physical_interface_pb2.YInterval(
+                                                    y0=r.y0, y1=r.y1
+                                                )
+                                            ],
+                                        )
+                                    ]
+                                ),
+                            )
+                        ],
+                    )
+                )
             iface = physical_interface_pb2.PhysicalInterface(
                 format_version=1,
                 semantics_version=1,
@@ -451,31 +480,7 @@ class DrawTest(unittest.TestCase):
                     unchecked=False,
                 ),
                 outline=cell_pb2.Rect(x0=0, y0=0, x1=1000, y1=200),
-                ports=[
-                    physical_interface_pb2.InterfacePort(
-                        name="d",
-                        single_unnamed_site=True,
-                        sites=[
-                            physical_interface_pb2.Site(
-                                key="",
-                                layer="m1",
-                                region=physical_interface_pb2.CanonicalRegion(
-                                    slabs=[
-                                        physical_interface_pb2.RegionSlab(
-                                            x0=0,
-                                            x1=200,
-                                            y_intervals=[
-                                                physical_interface_pb2.YInterval(
-                                                    y0=0, y1=200
-                                                )
-                                            ],
-                                        )
-                                    ]
-                                ),
-                            )
-                        ],
-                    )
-                ],
+                ports=ports,
             )
             digest = _physical_interface.interface_digest(
                 iface.SerializeToString(deterministic=True)

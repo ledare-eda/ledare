@@ -351,6 +351,7 @@ fn place_through_draw_rows(inputs: &mut Inputs, carried_cells: Vec<Library>, tag
             cells: carried_cells,
             modules: has_cells,
             subcells: Vec::new(),
+            ..Default::default()
         },
     )
     .unwrap_or_else(|e| panic!("{tag}: rows_placing failed: {e:?}"));

@@ -161,7 +161,9 @@ pub(crate) fn stated(variant: &Variant, written: &variant::Statement) -> Option<
         | StatementKind::LineUp { .. }
         | StatementKind::PassThrough { .. }
         | StatementKind::ExcludeFill { .. }
-        | StatementKind::AlignAxes { .. } => return None,
+        | StatementKind::AlignAxes { .. }
+        | StatementKind::AlignLines { .. }
+        | StatementKind::LineAt(_) => return None,
     };
     Some(Statement {
         kind: Some(kind),

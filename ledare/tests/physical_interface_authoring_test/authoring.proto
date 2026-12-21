@@ -1,0 +1,22 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+edition = "2023";
+
+package ledare.tests.physical_interface_authoring_test;
+
+import "ledare/units.proto";
+
+message InvParameters {
+  ledare.Length wn = 1 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length wp = 2 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length l = 3 [features.field_presence = LEGACY_REQUIRED];
+}
+
+message BufParameters {
+  InvParameters inv = 1 [features.field_presence = LEGACY_REQUIRED];
+}
+
+message CmpParameters {
+  BufParameters buf = 1 [features.field_presence = LEGACY_REQUIRED];
+}

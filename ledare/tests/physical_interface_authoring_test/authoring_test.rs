@@ -1,0 +1,525 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! End-to-end dual-PDK (`gf180mcuD` + `sky130A`) verification of checked
+//! `PhysicalInterface` publication authored in both Stick (`.stk`) and
+//! procedural scripts (`.stk.star`) across a 3-level hierarchy:
+//! leaf inverter -> multi-site buffer -> two-frame landmark-aligned parent.
+
+use cell_rust_proto::ledare::{Library, cell};
+use physical_interface_rust_proto::ledare::{
+    Axis, ConnectForm, DrawingBindings, ExpectedInterfaceIdentity, InterfaceReport,
+    PhysicalInterface, guarantee, requirement,
+};
+
+fn read_bytes(env_var: &str) -> Vec<u8> {
+    let rf = runfiles::Runfiles::create().expect("runfiles");
+    let rel = std::env::var(env_var).unwrap_or_else(|_| panic!("missing env {env_var}"));
+    let path = rf.rlocation(&rel).expect("rlocation");
+    std::fs::read(&path).unwrap_or_else(|e| panic!("read {}: {e}", path.display()))
+}
+
+fn read_proto<M: buffa::Message + Default>(env_var: &str) -> M {
+    let bytes = read_bytes(env_var);
+    build_decode::decode(&bytes).unwrap_or_else(|e| panic!("decode {env_var}: {e}"))
+}
+
+fn load_published(
+    block: &str,
+    pdk: &str,
+) -> (
+    PhysicalInterface,
+    ExpectedInterfaceIdentity,
+    InterfaceReport,
+) {
+    let key = |kind: &str| format!("{}_{}_{}", block.to_uppercase(), pdk.to_uppercase(), kind);
+    let iface: PhysicalInterface = read_proto(&key("INTERFACE"));
+    let ident: ExpectedInterfaceIdentity = read_proto(&key("IDENTITY"));
+    let report: InterfaceReport = read_proto(&key("REPORT"));
+    assert!(report.checked, "{block}/{pdk}: report must be checked");
+    assert!(
+        report.passed,
+        "{block}/{pdk}: report must pass: {:#?}",
+        report.entries
+    );
+    let id = iface.identity.as_option().expect("identity populated");
+    assert!(
+        !id.unchecked,
+        "{block}/{pdk}: published interface must be checked"
+    );
+    assert_eq!(id.pdk, pdk, "{block}/{pdk}: pdk mismatch");
+    let recomputed = physical_interface::expected_identity_of(&iface).expect("expected identity");
+    assert_eq!(
+        ident, recomputed,
+        "{block}/{pdk}: identity expectation mismatch"
+    );
+    (iface, ident, report)
+}
+
+#[test]
+fn leaf_inverters_publish_checked_interfaces_landmarks_and_bound_line_position_on_both_pdks() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        for block in ["inv_stick", "inv_script"] {
+            let (iface, _, _) = load_published(block, pdk);
+            let port_names: Vec<&str> = iface.ports.iter().map(|p| p.name.as_str()).collect();
+            assert_eq!(port_names, ["a", "y", "vdd", "vss"], "{block}/{pdk}");
+            for p in &iface.ports {
+                assert!(p.single_unnamed_site, "{block}/{pdk} port {}", p.name);
+                assert_eq!(p.sites.len(), 1);
+                assert_eq!(
+                    p.sites[0].straight_orientation.as_known(),
+                    Some(Axis::AXIS_VERTICAL),
+                    "{block}/{pdk} port {} column must preserve vertical orientation",
+                    p.name
+                );
+            }
+            let lm = |name: &str| {
+                iface
+                    .landmarks
+                    .iter()
+                    .find(|l| l.name == name)
+                    .unwrap_or_else(|| panic!("{block}/{pdk}: missing landmark {name}"))
+            };
+            assert_eq!(lm("vdd_rail").axis.as_known(), Some(Axis::AXIS_HORIZONTAL));
+            assert_eq!(lm("vss_rail").axis.as_known(), Some(Axis::AXIS_HORIZONTAL));
+            assert_eq!(lm("rails_mid").axis.as_known(), Some(Axis::AXIS_HORIZONTAL));
+            assert_eq!(
+                lm("rails_mid").coordinate_quarter_nm * 2,
+                lm("vdd_rail").coordinate_quarter_nm + lm("vss_rail").coordinate_quarter_nm,
+                "{block}/{pdk}: rails_mid must be exact quarter-nm midpoint"
+            );
+            assert_eq!(lm("y_col").axis.as_known(), Some(Axis::AXIS_VERTICAL));
+            assert_eq!(
+                lm("y_col").coordinate_quarter_nm,
+                0,
+                "{block}/{pdk}: bound line_at(landmark(\"y_col\"), x = 0) must hold exactly"
+            );
+            assert!(
+                iface
+                    .guarantees
+                    .iter()
+                    .any(|g| matches!(g.kind, Some(guarantee::Kind::Abutment(_)))),
+                "{block}/{pdk}: abutment guarantee missing"
+            );
+            assert!(
+                iface.guarantees.iter().any(|g| matches!(
+                    &g.kind,
+                    Some(guarantee::Kind::PublishedPosition(pos))
+                        if pos.landmark == "y_col" && pos.coordinate_nm == 0
+                )),
+                "{block}/{pdk}: PublishedPosition guarantee on y_col missing"
+            );
+        }
+    }
+}
+
+#[test]
+fn multi_site_buffers_publish_sites_optional_sites_policies_and_child_origins_on_both_pdks() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        for block in ["buf_stick", "buf_script"] {
+            let (iface, _, _) = load_published(block, pdk);
+            let port_names: Vec<&str> = iface.ports.iter().map(|p| p.name.as_str()).collect();
+            assert_eq!(port_names, ["a", "y", "vdd", "vss"], "{block}/{pdk}");
+
+            // `a` and `y` copied from checked children X1.a / X2.y with exact SiteOrigins.
+            let a_port = iface.ports.iter().find(|p| p.name == "a").unwrap();
+            assert_eq!(a_port.sites[0].origins.len(), 1);
+            assert_eq!(a_port.sites[0].origins[0].instance, "X1");
+            assert_eq!(a_port.sites[0].origins[0].port, "a");
+
+            let y_port = iface.ports.iter().find(|p| p.name == "y").unwrap();
+            assert_eq!(y_port.sites[0].origins.len(), 1);
+            assert_eq!(y_port.sites[0].origins[0].instance, "X2");
+            assert_eq!(y_port.sites[0].origins[0].port, "y");
+
+            // `vdd` has `left`, `right`, and optional `bus` (horizontal m4 track).
+            let vdd = iface.ports.iter().find(|p| p.name == "vdd").unwrap();
+            let mut vdd_keys: Vec<(&str, bool)> = vdd
+                .sites
+                .iter()
+                .map(|s| (s.key.as_str(), s.optional_site))
+                .collect();
+            vdd_keys.sort();
+            assert_eq!(
+                vdd_keys,
+                [("bus", true), ("left", false), ("right", false)],
+                "{block}/{pdk}"
+            );
+            let bus_site = vdd.sites.iter().find(|s| s.key == "bus").unwrap();
+            assert_eq!(
+                bus_site.straight_orientation.as_known(),
+                Some(Axis::AXIS_HORIZONTAL)
+            );
+
+            // `vss` has `left`, `right` (both non-optional).
+            let vss = iface.ports.iter().find(|p| p.name == "vss").unwrap();
+            let vss_keys: Vec<&str> = vss.sites.iter().map(|s| s.key.as_str()).collect();
+            assert_eq!(vss_keys, ["left", "right"], "{block}/{pdk}");
+
+            // Policies: `vdd` ALL_OF [left, right], `vss` ANY_OF [left, right].
+            let vdd_req = iface
+                .requirements
+                .iter()
+                .find(|r| r.port == "vdd")
+                .expect("vdd req");
+            let Some(requirement::Kind::Connect(c)) = &vdd_req.kind else {
+                panic!("expected connect on vdd");
+            };
+            assert_eq!(c.form.as_known(), Some(ConnectForm::CONNECT_FORM_ALL_OF));
+            assert_eq!(c.site_keys, ["left", "right"]);
+
+            let vss_req = iface
+                .requirements
+                .iter()
+                .find(|r| r.port == "vss")
+                .expect("vss req");
+            let Some(requirement::Kind::Connect(c)) = &vss_req.kind else {
+                panic!("expected connect on vss");
+            };
+            assert_eq!(c.form.as_known(), Some(ConnectForm::CONNECT_FORM_ANY_OF));
+            assert_eq!(c.site_keys, ["left", "right"]);
+
+            // Landmarks `rails_mid` (from child X1) and `vdd_bus` (horizontal).
+            assert!(iface.landmarks.iter().any(|l| l.name == "rails_mid"));
+            assert!(iface.landmarks.iter().any(|l| l.name == "vdd_bus"));
+        }
+    }
+}
+
+#[test]
+fn two_frame_parents_align_child_landmarks_filter_sites_and_export_unions_on_both_pdks() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        for block in ["cmp_stick", "cmp_script"] {
+            let (iface, _, _) = load_published(block, pdk);
+            let port_names: Vec<&str> = iface.ports.iter().map(|p| p.name.as_str()).collect();
+            assert_eq!(
+                port_names,
+                ["al", "ar", "yl", "yr", "vdd", "vss"],
+                "{block}/{pdk}"
+            );
+            let (expected_layer, expected_axis) = if block == "cmp_stick" {
+                ("m3", Axis::AXIS_VERTICAL)
+            } else {
+                ("m4", Axis::AXIS_HORIZONTAL)
+            };
+            for pname in ["vdd", "vss"] {
+                let p = iface.ports.iter().find(|p| p.name == pname).unwrap();
+                assert_eq!(p.sites.len(), 1);
+                assert_eq!(p.sites[0].layer, expected_layer, "{block}/{pdk} {pname}");
+                assert_eq!(
+                    p.sites[0].straight_orientation.as_known(),
+                    Some(expected_axis),
+                    "{block}/{pdk} {pname} must stay straight after union"
+                );
+            }
+            // Verify `left_mid` (XL's `rails_mid`) and `right_mid` (XR's `rails_mid`)
+            // aligned to the EXACT same quarter-nm coordinate!
+            let left_mid = iface
+                .landmarks
+                .iter()
+                .find(|l| l.name == "left_mid")
+                .expect("left_mid");
+            let right_mid = iface
+                .landmarks
+                .iter()
+                .find(|l| l.name == "right_mid")
+                .expect("right_mid");
+            assert_eq!(left_mid.axis.as_known(), Some(Axis::AXIS_HORIZONTAL));
+            assert_eq!(right_mid.axis.as_known(), Some(Axis::AXIS_HORIZONTAL));
+            assert_eq!(
+                left_mid.coordinate_quarter_nm, right_mid.coordinate_quarter_nm,
+                "{block}/{pdk}: align_lines must align XL and XR rails_mid landmarks exactly"
+            );
+        }
+    }
+}
+
+#[test]
+fn three_stop_column_between_joins_and_whole_preserve_physical_pins_gds_labels_and_single_site() {
+    let y_pins_of = |block: &str, pdk: &str| -> Vec<(String, i64, i64, i64, i64)> {
+        let lib: Library = read_proto(&format!(
+            "{}_{}_CELLS",
+            block.to_uppercase(),
+            pdk.to_uppercase()
+        ));
+        let top = lib
+            .cells
+            .iter()
+            .find_map(|c| match (&c.body, c.name == lib.top) {
+                (Some(cell::Body::Geometry(g)), true) => Some(g),
+                _ => None,
+            })
+            .expect("top cell geometry");
+        top.pins
+            .iter()
+            .filter(|p| p.net == "y")
+            .map(|p| {
+                let r = p.rect.as_option().expect("pin rect");
+                (p.layer.clone(), r.x0, r.y0, r.x1, r.y1)
+            })
+            .collect()
+    };
+    let y_gds_labels_of = |block: &str, pdk: &str| -> Vec<(u16, u16, i32, i32, String)> {
+        let lib: Library = read_proto(&format!(
+            "{}_{}_CELLS",
+            block.to_uppercase(),
+            pdk.to_uppercase()
+        ));
+        let bytes = read_bytes(&format!(
+            "{}_{}_GDS",
+            block.to_uppercase(),
+            pdk.to_uppercase()
+        ));
+        let gds_lib = gds::read(&bytes).expect("read gds");
+        let top = gds_lib
+            .structures
+            .iter()
+            .find(|s| s.name == lib.top)
+            .unwrap_or_else(|| panic!("{block}/{pdk}: missing top gds structure {:?}", lib.top));
+        let mut labels: Vec<(u16, u16, i32, i32, String)> = top
+            .elements
+            .iter()
+            .filter_map(|el| match &el.kind {
+                gds::ElementKind::Text(t) if t.string == "y" => Some((
+                    t.layer,
+                    t.text_type,
+                    t.position.x,
+                    t.position.y,
+                    t.string.clone(),
+                )),
+                _ => None,
+            })
+            .collect();
+        labels.sort();
+        labels
+    };
+
+    for pdk in ["gf180mcuD", "sky130A"] {
+        // 1. `between_joins(y_pin, t_y_pmos, t_y_nmos)` vs legacy `pin = [t_y_pmos, t_y_nmos]`:
+        //    identical 2 overlapping physical pin records and 2 GDS labels, grouped into ONE public site.
+        let legacy_pins = y_pins_of("inv_three_stop_legacy", pdk);
+        let authored_pins = y_pins_of("inv_three_stop_authored", pdk);
+        assert_eq!(
+            legacy_pins.len(),
+            2,
+            "{pdk}: three-stop column between outer tracks must produce 2 pin shapes"
+        );
+        assert_eq!(
+            authored_pins, legacy_pins,
+            "{pdk}: authored between_joins must preserve identical physical pins to legacy pin=[a, b]"
+        );
+        let legacy_labels = y_gds_labels_of("inv_three_stop_legacy", pdk);
+        let authored_labels = y_gds_labels_of("inv_three_stop_authored", pdk);
+        assert_eq!(legacy_labels.len(), 2, "{pdk}: expected 2 GDS labels on y");
+        assert_eq!(
+            authored_labels, legacy_labels,
+            "{pdk}: authored between_joins must preserve identical GDS labels to legacy"
+        );
+        let (iface, _, _) = load_published("inv_three_stop_authored", pdk);
+        let y_port = iface.ports.iter().find(|p| p.name == "y").expect("y port");
+        assert!(y_port.single_unnamed_site, "{pdk}: single unnamed site");
+        assert_eq!(
+            y_port.sites.len(),
+            1,
+            "{pdk}: two pieces must form one public site"
+        );
+        assert_eq!(
+            y_port.sites[0].straight_orientation.as_known(),
+            Some(Axis::AXIS_VERTICAL),
+            "{pdk}: combined column site must preserve vertical orientation"
+        );
+        let bindings: DrawingBindings = read_proto(&format!(
+            "INV_THREE_STOP_AUTHORED_{}_BINDINGS",
+            pdk.to_uppercase()
+        ));
+        let y_backings: Vec<_> = bindings
+            .site_backings
+            .iter()
+            .filter(|sb| sb.port == "y")
+            .collect();
+        assert_eq!(y_backings.len(), 1, "{pdk}: one SiteBacking for y");
+        assert_eq!(
+            y_backings[0].pin_indices.len(),
+            2,
+            "{pdk}: both pin_indices recorded"
+        );
+        assert_eq!(
+            y_backings[0].pin_shape_ordinals,
+            vec![0, 1],
+            "{pdk}: both pin_shape_ordinals recorded under the single site"
+        );
+
+        // 2. Whole-column `port("y", y_pin)` vs legacy `pin = True`:
+        //    identical physical pin records, identical GDS labels, and one public site.
+        let whole_legacy_pins = y_pins_of("inv_three_stop_whole_legacy", pdk);
+        let whole_authored_pins = y_pins_of("inv_three_stop_whole_authored", pdk);
+        assert_eq!(
+            whole_authored_pins, whole_legacy_pins,
+            "{pdk}: whole column pins parity"
+        );
+        let whole_legacy_labels = y_gds_labels_of("inv_three_stop_whole_legacy", pdk);
+        let whole_authored_labels = y_gds_labels_of("inv_three_stop_whole_authored", pdk);
+        assert_eq!(
+            whole_authored_labels, whole_legacy_labels,
+            "{pdk}: whole column GDS labels parity"
+        );
+        let (whole_iface, _, _) = load_published("inv_three_stop_whole_authored", pdk);
+        let whole_y = whole_iface
+            .ports
+            .iter()
+            .find(|p| p.name == "y")
+            .expect("y port");
+        assert!(whole_y.single_unnamed_site);
+        assert_eq!(whole_y.sites.len(), 1);
+    }
+}
+
+fn net_pins_of(block: &str, pdk: &str, net: &str) -> Vec<(String, i64, i64, i64, i64)> {
+    let lib: Library = read_proto(&format!(
+        "{}_{}_CELLS",
+        block.to_uppercase(),
+        pdk.to_uppercase()
+    ));
+    let top = lib
+        .cells
+        .iter()
+        .find_map(|c| match (&c.body, c.name == lib.top) {
+            (Some(cell::Body::Geometry(g)), true) => Some(g),
+            _ => None,
+        })
+        .expect("top cell geometry");
+    top.pins
+        .iter()
+        .filter(|p| p.net == net)
+        .map(|p| {
+            let r = p.rect.as_option().expect("pin rect");
+            (p.layer.clone(), r.x0, r.y0, r.x1, r.y1)
+        })
+        .collect()
+}
+
+#[test]
+fn multi_piece_rail_run_at_end_and_shared_via_between_joins_publish_full_geometry_on_both_pdks() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let (iface, _, _) = load_published("inv_stick_selectors", pdk);
+
+        // 1. `run_at_end(vdd, "left")` over a 2-piece tap-rail extension must publish
+        //    the exact full physical pin rectangle (no truncation at the rail end).
+        let vdd_pins = net_pins_of("inv_stick_selectors", pdk, "vdd");
+        assert_eq!(
+            vdd_pins.len(),
+            1,
+            "{pdk}: expected one exported vdd rail-extension pin"
+        );
+        let (ref pin_layer, px0, py0, px1, py1) = vdd_pins[0];
+        assert_eq!(pin_layer, "m1", "{pdk}: vdd tap-rail extension must be m1");
+        let vdd_port = iface.ports.iter().find(|p| p.name == "vdd").expect("vdd");
+        assert_eq!(vdd_port.sites.len(), 1);
+        let site = &vdd_port.sites[0];
+        assert_eq!(site.layer, "m1");
+        let region = physical_interface::Region::from_proto_normalized(
+            site.region.as_option().expect("vdd site region"),
+        )
+        .expect("valid vdd region");
+        let bounds = region.bounds().expect("non-empty bounds");
+        assert_eq!(
+            (bounds.x0, bounds.y0, bounds.x1, bounds.y1),
+            (px0, py0, px1, py1),
+            "{pdk}: run_at_end(vdd, \"left\") site must match the full exported pin width without truncation"
+        );
+
+        // 2. `between_joins(w_input, a_pin, gate(nmos, "a"))` resolves the shared gate via
+        //    even though `gate(pmos, "a")` is the primary owner of the via stop.
+        let a_port = iface.ports.iter().find(|p| p.name == "a").expect("a");
+        assert_eq!(a_port.sites.len(), 1);
+        assert_eq!(
+            a_port.sites[0].straight_orientation.as_known(),
+            Some(Axis::AXIS_HORIZONTAL),
+            "{pdk}: horizontal input subrun must preserve horizontal orientation"
+        );
+    }
+}
+
+#[test]
+fn procedural_rail_export_ignores_colliding_m3_segment_name_on_both_pdks() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let (iface, _, _) = load_published("inv_script_rail_collision", pdk);
+        let vdd_pins = net_pins_of("inv_script_rail_collision", pdk, "vdd");
+        assert_eq!(
+            vdd_pins.len(),
+            1,
+            "{pdk}: whole-rail export must emit one combined physical m1 pin"
+        );
+        let (ref pin_layer, px0, py0, px1, py1) = vdd_pins[0];
+        assert_eq!(
+            pin_layer, "m1",
+            "{pdk}: physical vdd pin must stay on m1 rail, never redirected to m3 segment `vdd.rail.pin`"
+        );
+        let vdd_port = iface.ports.iter().find(|p| p.name == "vdd").expect("vdd");
+        assert_eq!(vdd_port.sites.len(), 1);
+        let site = &vdd_port.sites[0];
+        assert_eq!(site.layer, "m1");
+        assert_eq!(
+            site.straight_orientation.as_known(),
+            Some(Axis::AXIS_HORIZONTAL)
+        );
+        let region = physical_interface::Region::from_proto_normalized(
+            site.region.as_option().expect("vdd site region"),
+        )
+        .expect("valid vdd region");
+        let bounds = region.bounds().expect("non-empty bounds");
+        assert_eq!(
+            (px0, py0, px1, py1),
+            (bounds.x0, bounds.y0, bounds.x1, bounds.y1),
+            "{pdk}: physical vdd pin must match the full published whole-rail site including both extensions"
+        );
+    }
+}
+
+#[test]
+fn straight_diode_strap_publishes_vertical_orientation_and_midline_position_on_both_pdks() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let (iface, _, _) = load_published("diode_strap", pdk);
+        let ibias = iface
+            .ports
+            .iter()
+            .find(|p| p.name == "ibias")
+            .expect("ibias");
+        assert_eq!(ibias.sites.len(), 1);
+        assert_eq!(ibias.sites[0].layer, "m1");
+        assert_eq!(
+            ibias.sites[0].straight_orientation.as_known(),
+            Some(Axis::AXIS_VERTICAL),
+            "{pdk}: straight single-piece diode strap must preserve vertical orientation"
+        );
+        let bias_x = iface
+            .landmarks
+            .iter()
+            .find(|l| l.name == "bias_x")
+            .expect("bias_x landmark");
+        assert_eq!(bias_x.axis.as_known(), Some(Axis::AXIS_VERTICAL));
+        assert_eq!(
+            bias_x.coordinate_quarter_nm, 0,
+            "{pdk}: line_at(midline(bias_link), x = 0) must hold exactly"
+        );
+    }
+}
+
+#[test]
+fn private_subcell_mirror_y_axis_resolves_and_positions_from_twice_axis_y_on_both_pdks() {
+    let expected = [("gf180mcuD", 16200_i64), ("sky130A", 5880_i64)];
+    for (pdk, y_nm) in expected {
+        let (iface, _, _) = load_published("subcell_axis", pdk);
+        let stage_axis = iface
+            .landmarks
+            .iter()
+            .find(|l| l.name == "stage_axis")
+            .expect("stage_axis landmark");
+        assert_eq!(stage_axis.axis.as_known(), Some(Axis::AXIS_HORIZONTAL));
+        assert_eq!(
+            stage_axis.coordinate_quarter_nm,
+            4 * y_nm,
+            "{pdk}: axis(my) must match the private subcell's checked twice_axis_y height"
+        );
+    }
+}

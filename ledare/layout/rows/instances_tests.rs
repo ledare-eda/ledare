@@ -68,6 +68,7 @@ fn placed_in(pdk: &str, module: &str, row: &Instances) -> Result<Drawn> {
         differing: &BTreeSet::new(),
         modules: &modules,
         subcells: &BTreeMap::new(),
+        child_interfaces: None,
     };
     drawn(&tech(pdk), LeastRows::default(), &children, row)
 }
@@ -370,6 +371,7 @@ fn what_it_can_t_place_is_refused_after_its_source_and_its_code() {
             differing: &BTreeSet::new(),
             modules,
             subcells: &BTreeMap::new(),
+            child_interfaces: None,
         };
         match drawn(
             &tech("sky130A"),
@@ -487,6 +489,7 @@ fn beside(tech: &Tech, left: Library, right: Library) -> Drawn {
         differing: &BTreeSet::new(),
         modules: &BTreeMap::new(),
         subcells: &BTreeMap::new(),
+        child_interfaces: None,
     };
     drawn(
         tech,
@@ -1053,6 +1056,7 @@ fn a_cells_metal_keeps_its_own_space_as_an_object() {
             differing: &BTreeSet::new(),
             modules: &modules,
             subcells: &BTreeMap::new(),
+            child_interfaces: None,
         };
         drawn(
             &sky,
@@ -1134,6 +1138,7 @@ fn a_stub_of_a_wide_plate_keeps_the_plates_space_as_an_object() {
             differing: &BTreeSet::new(),
             modules: &modules,
             subcells: &BTreeMap::new(),
+            child_interfaces: None,
         };
         drawn(
             &gf,
@@ -1337,6 +1342,7 @@ fn a_lone_cell_with_an_axis_of_its_own_stands_on_it_unless_turned_a_quarter() {
         cells: &cells,
         modules: &modules,
         subcells: &BTreeMap::new(),
+        child_interfaces: None,
     };
     assert_eq!(
         drawn(
@@ -1415,6 +1421,7 @@ fn across_rows(
         cells,
         modules: &modules,
         subcells: &BTreeMap::new(),
+        child_interfaces: None,
     };
     placed_across(pdk, &children, declared, meets, line_ups)
 }
@@ -1737,6 +1744,7 @@ fn a_mirrored_row_keeps_cuts_clear_of_an_array_that_only_its_finished_halves_mak
         cells: &cells,
         modules: &BTreeMap::new(),
         subcells: &BTreeMap::new(),
+        child_interfaces: None,
     };
     let row = named(
         "arrays",
@@ -1864,6 +1872,7 @@ fn pins_at_one_place_pair_by_their_layers_whatever_their_cells_order() {
         cells: &cells,
         modules: &modules,
         subcells: &BTreeMap::new(),
+        child_interfaces: None,
     };
     let (above, below) = (
         named("above", &["XU"], None, &[], &[]),
@@ -2034,6 +2043,7 @@ impl Pinned {
             differing: &self.differing,
             modules: &self.modules,
             subcells: &self.subcells,
+            child_interfaces: None,
         };
         placed_across(pdk, &children, declared, meets, line_ups)
     }
@@ -2788,6 +2798,7 @@ fn placed_changed(
         differing: &BTreeSet::new(),
         modules: &modules,
         subcells: &BTreeMap::new(),
+        child_interfaces: None,
     };
     let found = drawn(&tech(pdk), LeastRows::default(), &children, row).expect("placed");
     backstop_holds(&tech(pdk), &found);
@@ -2993,6 +3004,7 @@ fn placed_as(
         differing: &BTreeSet::new(),
         modules: &BTreeMap::new(),
         subcells: &BTreeMap::new(),
+        child_interfaces: None,
     };
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let groups: Vec<crate::native::FillGroup> = fill_groups
@@ -4029,6 +4041,7 @@ fn a_mirrored_rows_every_seam_abuts_on_its_own_instances_nets() {
             differing: &BTreeSet::new(),
             modules: &BTreeMap::new(),
             subcells: &BTreeMap::new(),
+            child_interfaces: None,
         };
         let row = named(
             "cells",
@@ -4102,6 +4115,7 @@ fn alone(tech: &Tech, library: Library) -> Drawn {
         differing: &BTreeSet::new(),
         modules: &modules,
         subcells: &BTreeMap::new(),
+        child_interfaces: None,
     };
     drawn(
         tech,
@@ -4470,6 +4484,7 @@ fn a_pin_met_to_a_mim_bottom_plates_pin_refuses_what_the_plate_refuses() {
         cells: &cells,
         modules: &modules,
         subcells: &BTreeMap::new(),
+        child_interfaces: None,
     };
     let (above, below) = (
         named("above", &["XU"], None, &[], &[]),
@@ -4711,6 +4726,7 @@ fn filtered_pin_sets_narrow_line_up_and_meet_and_refuse_invalid_filters() {
     let pin_ref = |device: &str, terminal: &str| PinRef {
         device: device.to_string(),
         terminal: terminal.to_string(),
+        site: None,
     };
     let filtered = |row: &str, half: Half, net: &str, filter: PinFilter| Pins {
         row: row.to_string(),
@@ -4752,6 +4768,7 @@ fn filtered_pin_sets_narrow_line_up_and_meet_and_refuse_invalid_filters() {
         cells: &libs,
         modules: &modules,
         subcells: &BTreeMap::new(),
+        child_interfaces: None,
     };
     let declared = [
         named("upper", &["X1", "X2"], None, &[], &[]),

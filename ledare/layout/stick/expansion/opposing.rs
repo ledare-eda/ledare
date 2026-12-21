@@ -71,7 +71,7 @@ use statements_rust_proto::ledare::{Statement, statement, two_cuts};
 use stick_frontend::variant::{Bound, Cuts, Def, Id, Join, Released, Side, StatementKind};
 use stick_frontend::{DeviceKind, PdkLayers, Span};
 
-use super::{Expander, Taken, origin, origin_on_pin};
+use super::{Expander, OriginPin, Taken, origin, origin_on_pin};
 use crate::contacts::{layer_of, window};
 
 /// Whether `family`'s vias land on a run of the wire's track between two of
@@ -180,7 +180,7 @@ pub(crate) struct Escaping {
 pub(super) struct End {
     pub pin: String,
     /// The `"<device>.<terminal>"` pin for `Origin.pin`, or `""`.
-    pub origin_pin: String,
+    pub origin_pin: OriginPin,
     pub joins: Vec<Span>,
     pub set: String,
 }
@@ -1263,7 +1263,7 @@ impl Expander<'_> {
                     o.upper.range()
                 };
                 let pin = if !is_via {
-                    String::new()
+                    OriginPin::default()
                 } else if is_lower {
                     o.lower.origin_pin.clone()
                 } else {
@@ -1311,7 +1311,7 @@ impl Expander<'_> {
                 o.upper.range()
             };
             let pin = if !is_via {
-                String::new()
+                OriginPin::default()
             } else if is_lower {
                 o.lower.origin_pin.clone()
             } else {

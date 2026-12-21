@@ -394,6 +394,7 @@ fn layout(layout: &Layout) -> P {
         "layout",
         Vec::new(),
         Keywords::new()
+            .p("interface", layout.interface.as_ref().map(interface))
             .p("frames", Some(list(frames, true)))
             .formula("align", &layout.align)
             .entries("straps", layout.straps.iter().map(strap).collect(), true)
@@ -404,6 +405,180 @@ fn layout(layout: &Layout) -> P {
             )
             .done(),
     )
+}
+
+fn interface(iface: &Interface) -> P {
+    let ports: Vec<P> = iface.ports.iter().map(port_decl).collect();
+    let landmarks = (!iface.landmarks.is_empty()).then(|| {
+        P::Dict(
+            iface
+                .landmarks
+                .iter()
+                .map(|(k, v)| (quote(&k.value), line_expr(v)))
+                .collect(),
+        )
+    });
+    let guarantees: Vec<P> = iface.guarantees.iter().map(guarantee_decl).collect();
+    let requires: Vec<P> = iface
+        .requires_from_parent
+        .iter()
+        .map(connect_decl)
+        .collect();
+    call(
+        "interface",
+        Vec::new(),
+        Keywords::new()
+            .p("ports", Some(list(ports, true)))
+            .p("landmarks", landmarks)
+            .entries("guarantees", guarantees, true)
+            .entries("requires_from_parent", requires, true)
+            .done(),
+    )
+}
+
+fn port_decl(port: &PortDecl) -> P {
+    match &port.body {
+        PortBody::Single(access) => call(
+            "port",
+            vec![string(&port.name), access_expr(access)],
+            Keywords::new().entry(&port.entry),
+        ),
+        PortBody::Sites {
+            sites,
+            optional_sites,
+            ..
+        } => {
+            let dict = P::Dict(
+                sites
+                    .iter()
+                    .map(|(k, v)| (quote(&k.value), access_expr(v)))
+                    .collect(),
+            );
+            let optional = (!optional_sites.is_empty())
+                .then(|| list(optional_sites.iter().map(string).collect(), false));
+            call(
+                "port",
+                vec![string(&port.name)],
+                Keywords::new()
+                    .p("sites", Some(dict))
+                    .p("optional_sites", optional)
+                    .entry(&port.entry),
+            )
+        }
+    }
+}
+
+fn site_entry(pin: &PinEntry) -> P {
+    match &pin.site {
+        None => call("site", vec![P::Text(quote(&pin.name()))], Vec::new()),
+        Some(key) => call(
+            "site",
+            vec![P::Text(quote(&pin.name())), string(key)],
+            Vec::new(),
+        ),
+    }
+}
+
+fn access_expr(expr: &AccessExpr) -> P {
+    match expr {
+        AccessExpr::Run(r) => name(r),
+        AccessExpr::EdgePart { run, edge, .. } => {
+            call("edge_part", vec![name(run), f(edge)], Vec::new())
+        }
+        AccessExpr::RunAtEnd { run, edge, .. } => {
+            call("run_at_end", vec![name(run), f(edge)], Vec::new())
+        }
+        AccessExpr::BetweenJoins {
+            run, first, last, ..
+        } => call(
+            "between_joins",
+            vec![name(run), join_endpoint(first), join_endpoint(last)],
+            Vec::new(),
+        ),
+        AccessExpr::Site { pin, .. } => site_entry(pin),
+        AccessExpr::ContactSet(set) => contact_set(set),
+        AccessExpr::Union { items, .. } => {
+            call("union", items.iter().map(access_expr).collect(), Vec::new())
+        }
+    }
+}
+
+fn join_endpoint(end: &JoinEndpoint) -> P {
+    match end {
+        JoinEndpoint::Label(r) => name(r),
+        JoinEndpoint::ContactSet(set) => contact_set(set),
+        JoinEndpoint::Gate { of, net, parts, .. } => self::parts(
+            call("gate", vec![self::of(of), string(net)], Vec::new()),
+            parts,
+        ),
+    }
+}
+
+fn midline_source(source: &MidlineSource) -> P {
+    match source {
+        MidlineSource::Conductor(r) => name(r),
+        MidlineSource::Site { pin, .. } => site_entry(pin),
+        MidlineSource::ContactSet(set) => contact_set(set),
+    }
+}
+
+fn line_expr(expr: &LineExpr) -> P {
+    match expr {
+        LineExpr::Axis { mirror, .. } => call("axis", vec![name(mirror)], Vec::new()),
+        LineExpr::Midline { first, second, .. } => {
+            let mut args = vec![midline_source(first)];
+            if let Some(sec) = second {
+                args.push(midline_source(sec));
+            }
+            call("midline", args, Vec::new())
+        }
+        LineExpr::Landmark { name, .. } => call("landmark", vec![string(name)], Vec::new()),
+        LineExpr::LandmarkOf { target, name, .. } => {
+            let t = match target {
+                LandmarkTarget::Instance(s) => string(s),
+                LandmarkTarget::Row(r) => self::name(r),
+            };
+            call("landmark_of", vec![t, string(name)], Vec::new())
+        }
+    }
+}
+
+fn line_at_call(spec: &LineAtSpec, entry: &Entry) -> P {
+    call(
+        "line_at",
+        vec![line_expr(&spec.line)],
+        Keywords::new()
+            .p(spec.coord.word(), Some(f(&spec.value)))
+            .entry(entry),
+    )
+}
+
+fn guarantee_decl(g: &GuaranteeDecl) -> P {
+    match &g.kind {
+        GuaranteeKind::Abut { edges } => call(
+            "abut",
+            edges.iter().map(f).collect(),
+            Keywords::new().entry(&g.entry),
+        ),
+        GuaranteeKind::LineAt(spec) => line_at_call(spec, &g.entry),
+    }
+}
+
+fn connect_decl(c: &ConnectDecl) -> P {
+    let kw = match &c.kind {
+        ConnectKind::AllOf { sites, .. } => Keywords::new().p(
+            "all_of",
+            Some(list(sites.iter().map(string).collect(), false)),
+        ),
+        ConnectKind::AnyOf { sites, .. } => Keywords::new().p(
+            "any_of",
+            Some(list(sites.iter().map(string).collect(), false)),
+        ),
+        ConnectKind::AllSites { .. } => {
+            Keywords::new().p("all_sites", Some(P::Text("True".to_string())))
+        }
+    };
+    call("connect", vec![string(&c.port)], kw.entry(&c.entry))
 }
 
 fn frame(frame: &Frame) -> P {
@@ -613,11 +788,22 @@ fn contacts_of(of: &ContactsOf) -> P {
 
 fn pin_filter(filter: &Option<PinFilter>) -> Option<(&'static str, P)> {
     let filter = filter.as_ref()?;
-    let items: Vec<P> = filter
-        .sorted_pins()
-        .into_iter()
-        .map(|p| P::Text(quote(&p.name())))
-        .collect();
+    let items: Vec<P> = if filter.kind.is_site_list() {
+        filter
+            .sorted_sites()
+            .into_iter()
+            .map(|s| P::Text(quote(&s.value)))
+            .collect()
+    } else {
+        filter
+            .sorted_pins()
+            .into_iter()
+            .map(|p| match &p.site {
+                None => P::Text(quote(&p.name())),
+                Some(_) => site_entry(p),
+            })
+            .collect()
+    };
     Some((filter.kind.word(), list(items, false)))
 }
 
@@ -759,15 +945,18 @@ fn strap(strap: &Strap) -> P {
         StrapJoin::Contacts(set) => contacts(set, contacts_of),
         StrapJoin::Gate(gate) => self::gate(gate),
     }));
-    call(
-        "strap",
-        args,
-        Keywords::new()
-            .formula("layer", &strap.layer)
-            .formula("cuts", &strap.cuts)
-            .formula("min_width", &strap.width)
-            .p("pin", pin(&strap.pin))
-            .entry(&strap.entry),
+    labelled(
+        &strap.label,
+        call(
+            "strap",
+            args,
+            Keywords::new()
+                .formula("layer", &strap.layer)
+                .formula("cuts", &strap.cuts)
+                .formula("min_width", &strap.width)
+                .p("pin", pin(&strap.pin))
+                .entry(&strap.entry),
+        ),
     )
 }
 
@@ -806,7 +995,7 @@ fn within(within: &Option<Within>) -> Option<P> {
 /// its `when`, which says only in which variants it exists: the name of its
 /// correspondence (proposals/done/stick_blocks.md, "Naming").
 pub(crate) fn symmetry_text(symmetry: &Symmetry) -> String {
-    let mut p = self::symmetry(symmetry);
+    let mut p = symmetry_call(symmetry);
     if let P::Call { keywords, .. } = &mut p {
         keywords.retain(|(name, _)| *name != "when");
     }
@@ -814,6 +1003,10 @@ pub(crate) fn symmetry_text(symmetry: &Symmetry) -> String {
 }
 
 fn symmetry(symmetry: &Symmetry) -> P {
+    labelled(&symmetry.label, symmetry_call(symmetry))
+}
+
+fn symmetry_call(symmetry: &Symmetry) -> P {
     let (word, keywords) = match &symmetry.kind {
         SymmetryKind::MirrorX {
             nets,
@@ -959,6 +1152,10 @@ fn statement(statement: &Statement) -> P {
         StatementKind::PassThrough { rows } => ("pass_through", rows.iter().map(name).collect(), k),
         StatementKind::ExcludeFill { rows } => ("exclude_fill", rows.iter().map(name).collect(), k),
         StatementKind::AlignAxes { items } => ("align_axes", items.iter().map(name).collect(), k),
+        StatementKind::AlignLines { lines } => {
+            ("align_lines", lines.iter().map(line_expr).collect(), k)
+        }
+        StatementKind::LineAt(spec) => return line_at_call(spec, &statement.entry),
     };
     call(word, args, keywords.entry(&statement.entry))
 }

@@ -43,6 +43,10 @@ use circuit_rust_proto::ledare::Mosfet;
 use devices::passives::{self, Capacitor, Diode, Drawing, Resistor};
 use devices::{Rect, Shape, mos, primitives};
 use ledare_literals::quoted;
+use physical_interface::{
+    Region, format_quarter_nm, placed_site_strip_rect, rect_midline_quarter_nm,
+};
+use physical_interface_rust_proto::ledare::Axis;
 use placed::{
     Align, AlignLink, Apart, Edges, Gap, MatchedGroup, MatchedMember, PlacedChannels, Reach,
     StepReach, Stepped,
@@ -56,7 +60,7 @@ use crate::declarations::{
     Taps, capacitor_units_repr, capacitors_repr, diodes_repr, instances_repr, line_up_repr,
     located, meet_repr, one_diode, resistor_images, resistors_repr, unit_count, unit_turn,
 };
-use crate::instances::{self as cells, Children, Named, Pairs};
+use crate::instances::{self as cells, Children, Named, Pairs, PlacedInstanceInfo};
 use crate::planning::{self, MosRow};
 use crate::stacking::{self, Second, Setter, Stacked};
 use crate::taps::{self as row_taps, Held, Hold, Limits};
@@ -220,13 +224,25 @@ pub struct Frame {
 
 /// One end of a vertical alignment link between frames
 /// (`declarations.proto`'s `AlignAnchor`): a frame's top row's top, its
-/// bottom row's bottom, or the horizontal axis (or rail middle) of one
-/// named row of it.
+/// bottom row's bottom, the horizontal axis (or rail middle) of one named row,
+/// a placed child's transformed horizontal landmark, a straight horizontal
+/// placed site midline, or the midpoint of two parallel horizontal conductors
+/// in one frame.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DeclaredAlignAnchor {
     Top,
     Bottom,
     Row(String),
+    Landmark {
+        instance: String,
+        landmark: String,
+    },
+    Site {
+        instance: String,
+        port: String,
+        site: String,
+    },
+    MidlinePair(Box<DeclaredAlignAnchor>, Box<DeclaredAlignAnchor>),
 }
 
 /// One vertical alignment link between two frames (`declarations.proto`'s
@@ -404,6 +420,20 @@ pub struct Contact {
     /// a tap or body rail.
     pub device: String,
     pub terminal: String,
+    /// Site key on a checked child block interface (`""` for single unnamed
+    /// site or legacy/device contacts).
+    pub site_key: String,
+    /// Whether this contact is an optional site on a checked child interface.
+    pub optional_site: bool,
+    /// Exact canonical region in layout coordinates for a checked child site.
+    pub site_region: Option<Region>,
+    /// Transformed straight-conductor orientation for a checked child site.
+    pub site_orientation: Axis,
+    /// Transformed designated-conductor strip rectangle in layout coordinates
+    /// when `Site.designated` is set.
+    pub site_designated_rect: Option<Rect>,
+    /// True iff this contact was projected from a checked `PhysicalInterface`.
+    pub checked_site: bool,
 }
 
 impl Contact {
@@ -494,6 +524,13 @@ pub struct Row {
     /// under two sets of markers or more (placed.proto's `Row.markers`);
     /// none in any other frame, whose rows stand under its class's.
     pub markers: Vec<String>,
+    /// Checked child interface metadata (transformed landmarks and authored
+    /// port order) for direct checked child instances placed in this row.
+    pub placed_instances: Vec<PlacedInstanceInfo>,
+    /// Twice the horizontal symmetry axis height (`2 * y`, in placed cell nm)
+    /// for a single-subcell row of cells whose subcell recorded
+    /// `Geometry.twice_axis_y` and is not rotated by 90 or 270 degrees.
+    pub subcell_twice_axis_y: Option<i64>,
 }
 
 /// A frame as placed beside the others (native.py's `NativeFrame`).
@@ -2605,6 +2642,12 @@ fn passive_row(
                     scope: String::new(),
                     device: String::new(),
                     terminal: String::new(),
+                    site_key: String::new(),
+                    optional_site: false,
+                    site_region: None,
+                    site_orientation: Axis::AXIS_UNSPECIFIED,
+                    site_designated_rect: None,
+                    checked_site: false,
                 });
             }
             continue;
@@ -2629,6 +2672,12 @@ fn passive_row(
             scope: String::new(),
             device: t.device.clone(),
             terminal,
+            site_key: String::new(),
+            optional_site: false,
+            site_region: None,
+            site_orientation: Axis::AXIS_UNSPECIFIED,
+            site_designated_rect: None,
+            checked_site: false,
         });
     }
     if rail.is_none()
@@ -2691,6 +2740,8 @@ fn passive_row(
         plan: None,
         placements: Vec::new(),
         markers: Vec::new(),
+        placed_instances: Vec::new(),
+        subcell_twice_axis_y: None,
     })
 }
 
@@ -2732,18 +2783,26 @@ fn instance_row(
     let mut contacts = Vec::new();
     for cell in &drawn.cells {
         for (k, pin) in cell.pins.iter().enumerate() {
-            let of_port: Vec<usize> = (0..cell.pins.len())
-                .filter(|&j| cell.pins[j].port == pin.port)
-                .collect();
             let base = format!("{name}.{}.{}", cell.instance, pin.port);
-            let key = if of_port.len() > 1 {
-                let place = of_port
-                    .iter()
-                    .position(|&j| j == k)
-                    .expect("a pin of its port");
-                format!("{base}.{place}")
+            let key = if pin.checked_site {
+                if pin.site_key.is_empty() {
+                    base
+                } else {
+                    format!("{base}.{}", pin.site_key)
+                }
             } else {
-                base
+                let of_port: Vec<usize> = (0..cell.pins.len())
+                    .filter(|&j| cell.pins[j].port == pin.port)
+                    .collect();
+                if of_port.len() > 1 {
+                    let place = of_port
+                        .iter()
+                        .position(|&j| j == k)
+                        .expect("a pin of its port");
+                    format!("{base}.{place}")
+                } else {
+                    base
+                }
             };
             contacts.push(Contact {
                 name: key,
@@ -2757,6 +2816,12 @@ fn instance_row(
                 scope: pin.scope.clone(),
                 device: cell.instance.clone(),
                 terminal: pin.port.clone(),
+                site_key: pin.site_key.clone(),
+                optional_site: pin.optional_site,
+                site_region: pin.site_region.clone(),
+                site_orientation: pin.site_orientation,
+                site_designated_rect: pin.site_designated_rect,
+                checked_site: pin.checked_site,
             });
         }
     }
@@ -2870,6 +2935,15 @@ fn instance_row(
             })
             .collect(),
         markers: Vec::new(),
+        placed_instances: drawn
+            .cells
+            .iter()
+            .filter_map(|c| c.interface_info.clone())
+            .collect(),
+        subcell_twice_axis_y: match drawn.cells.as_slice() {
+            [cell] => cell.subcell_twice_axis_y,
+            _ => None,
+        },
     })
 }
 
@@ -5222,6 +5296,12 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
                 scope: String::new(),
                 device: String::new(),
                 terminal: String::new(),
+                site_key: String::new(),
+                optional_site: false,
+                site_region: None,
+                site_orientation: Axis::AXIS_UNSPECIFIED,
+                site_designated_rect: None,
+                checked_site: false,
             };
             records.pins.insert(&key, contact.shape.clone());
             records.objects.insert(&contact.obstacle(), support);
@@ -5244,6 +5324,12 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
                 scope: String::new(),
                 device: String::new(),
                 terminal: String::new(),
+                site_key: String::new(),
+                optional_site: false,
+                site_region: None,
+                site_orientation: Axis::AXIS_UNSPECIFIED,
+                site_designated_rect: None,
+                checked_site: false,
             };
             records.pins.insert(&key, contact.shape.clone());
             records.objects.insert(&contact.obstacle(), r);
@@ -5294,6 +5380,8 @@ fn finish_frame(given: &Given<'_>, prepared: PreparedFrame<'_>) -> Placing<Place
                     .unwrap_or_default(),
                 None => Vec::new(),
             },
+            placed_instances: Vec::new(),
+            subcell_twice_axis_y: None,
         });
     }
     let mut ring_tops = Vec::new();
@@ -6895,9 +6983,9 @@ fn frames_placed(
     let first = placed[0].clone();
     let mut moved: Vec<Placement> = vec![first.clone()];
     let mut offsets = vec![0];
-    let named_twice = named_anchors(given, &frames, &placed, &named, align)?;
+    let named_quarter = named_anchors(given, &frames, &placed, &named, align)?;
     let side = align.str();
-    let step = 2 * i128::from(tech.grid());
+    let step_quarter = 4 * i128::from(tech.grid());
     let mut dy_by_frame = vec![0i64; placed.len()];
     let mut resolved_links: Vec<AlignLink> = Vec::with_capacity(ordered_links.len());
     if !ordered_links.is_empty() {
@@ -6916,9 +7004,9 @@ fn frames_placed(
                 &link.ref_anchor,
                 "place_frames",
             )?;
-            let target_twice = target.twice_y + 2 * i128::from(dy_by_frame[link.reference]);
-            let diff = target_twice - own.twice_y;
-            if !(own.is_edge && target.is_edge) && diff.rem_euclid(step) != 0 {
+            let target_quarter = target.quarter_y + 4 * i128::from(dy_by_frame[link.reference]);
+            let diff = target_quarter - own.quarter_y;
+            if !(own.is_edge && target.is_edge) && diff.rem_euclid(step_quarter) != 0 {
                 if own.is_rail && target.is_rail {
                     return refused(format!(
                         "place_frames: frame {}'s rail and frame {}'s rail can't stand level on \
@@ -6932,21 +7020,22 @@ fn frames_placed(
                     ));
                 }
                 return refused(format!(
-                    "place_frames: frame {}'s {} (at y = {} nm) and frame {}'s {} (at y = {} nm) \
-                     can't stand level on the {} nm grid (their axes differ by {} nm, which is \
-                     not a multiple of the grid): adjust a gap between mirrored rows inside one \
-                     of the frames or its subcell by a grid step so both axes share grid parity",
+                    "place_frames: frame {}'s {} (at y = {}) and frame {}'s {} (at y = {}) can't \
+                     stand level on the {} nm grid (their lines differ by {}, which is not a \
+                     multiple of the {} nm grid): adjust a gap or conductor width so both lines \
+                     share grid parity",
                     quoted(&frames[link.reference].name),
                     target.detail,
-                    halved(target_twice),
+                    format_quarter_nm(target_quarter),
                     quoted(&frames[link.frame].name),
                     own.detail,
-                    halved(own.twice_y),
+                    format_quarter_nm(own.quarter_y),
                     tech.grid(),
-                    halved(diff),
+                    format_quarter_nm(diff),
+                    tech.grid(),
                 ));
             }
-            dy_by_frame[link.frame] = stacking::reached(diff / 2, "a frame")?;
+            dy_by_frame[link.frame] = stacking::reached(diff / 4, "a frame")?;
             resolved_links.push(AlignLink {
                 frame: link.frame,
                 reference: link.reference,
@@ -6959,8 +7048,8 @@ fn frames_placed(
         let native = &placed[k];
         let dy = if !ordered_links.is_empty() {
             dy_by_frame[k]
-        } else if !named_twice.is_empty() {
-            stacking::reached((named_twice[0] - named_twice[k]) / 2, "a frame")?
+        } else if !named_quarter.is_empty() {
+            stacking::reached((named_quarter[0] - named_quarter[k]) / 4, "a frame")?
         } else if side == Some("bottom") {
             first.rows[first.rows.len() - 1].envelope.y0
                 - native.rows[native.rows.len() - 1].envelope.y0
@@ -6998,6 +7087,35 @@ fn frames_placed(
         )?;
         moved.push(shifted(native, dx, dy));
         offsets.push(dx);
+    }
+    // Recheck every alignment link after final frame placement.
+    for link in &ordered_links {
+        let own_after = resolve_anchor(
+            given,
+            &frames[link.frame],
+            &moved[link.frame],
+            &link.anchor,
+            "place_frames",
+        )?;
+        let target_after = resolve_anchor(
+            given,
+            &frames[link.reference],
+            &moved[link.reference],
+            &link.ref_anchor,
+            "place_frames",
+        )?;
+        if own_after.quarter_y != target_after.quarter_y {
+            return refused(format!(
+                "place_frames: alignment verification failed between frame {}'s {} (at y = {}) \
+                 and frame {}'s {} (at y = {})",
+                quoted(&frames[link.reference].name),
+                target_after.detail,
+                format_quarter_nm(target_after.quarter_y),
+                quoted(&frames[link.frame].name),
+                own_after.detail,
+                format_quarter_nm(own_after.quarter_y),
+            ));
+        }
     }
     let bridges: Vec<Vec<Bridge>> = moved.iter().map(|p| held_bridges(tech, p)).collect();
     let aligned = if !resolved_links.is_empty() {
@@ -7158,9 +7276,85 @@ fn halved(twice: i128) -> String {
     format!("{sign}{}{half}", whole / 2)
 }
 
+fn validate_align_anchor(
+    frames: &[Frame],
+    f_idx: usize,
+    anchor: &DeclaredAlignAnchor,
+    nested: bool,
+) -> Placing<()> {
+    let f = &frames[f_idx];
+    let frame_instances = |frame: &Frame| -> Vec<String> {
+        frame
+            .rows
+            .iter()
+            .filter_map(|r| match r {
+                Native::Instances(i) => Some(i.names()),
+                _ => None,
+            })
+            .flatten()
+            .collect()
+    };
+    match anchor {
+        DeclaredAlignAnchor::Top | DeclaredAlignAnchor::Bottom => Ok(()),
+        DeclaredAlignAnchor::Row(name) => {
+            let rows: Vec<Value> = f.rows.iter().map(Native::name_value).collect();
+            if !rows.iter().any(|r| r.str() == Some(name.as_str())) {
+                let listed: Vec<String> = rows
+                    .iter()
+                    .map(|r| match r {
+                        Value::Str(s) => s.clone(),
+                        other => other.repr(),
+                    })
+                    .collect();
+                return refused(format!(
+                    "place_frames align_links: frame {} has no row {} (its rows are {})",
+                    quoted(&f.name),
+                    quoted(name),
+                    listed.join(", ")
+                ));
+            }
+            Ok(())
+        }
+        DeclaredAlignAnchor::Landmark { instance, .. }
+        | DeclaredAlignAnchor::Site { instance, .. } => {
+            let own_instances = frame_instances(f);
+            if !own_instances.iter().any(|n| n == instance) {
+                if let Some(other) = frames
+                    .iter()
+                    .find(|other| frame_instances(other).iter().any(|n| n == instance))
+                {
+                    return refused(format!(
+                        "place_frames align_links: instance {} belongs to frame {}, not frame {}",
+                        quoted(instance),
+                        quoted(&other.name),
+                        quoted(&f.name)
+                    ));
+                }
+                return refused(format!(
+                    "place_frames align_links: frame {} places no instance {}",
+                    quoted(&f.name),
+                    quoted(instance)
+                ));
+            }
+            Ok(())
+        }
+        DeclaredAlignAnchor::MidlinePair(first, second) => {
+            if nested {
+                return refused(
+                    "place_frames align_links: nested midlines are not supported; pass two \
+                     conductors directly",
+                );
+            }
+            validate_align_anchor(frames, f_idx, first, true)?;
+            validate_align_anchor(frames, f_idx, second, true)
+        }
+    }
+}
+
 /// Validate `links` for `frames`: `n - 1` links covering frames `1..n` once
 /// each and forming a spanning tree rooted at frame `0`, with every named row
-/// present in its frame, returned in topological order (parent before child).
+/// or instance present in its frame, returned in topological order (parent
+/// before child).
 fn validate_align_links(
     frames: &[Frame],
     links: &[DeclaredAlignLink],
@@ -7174,29 +7368,6 @@ fn validate_align_links(
         ));
     }
     let mut by_frame: Vec<Option<DeclaredAlignLink>> = vec![None; frames.len()];
-    let check_anchor = |f_idx: usize, anchor: &DeclaredAlignAnchor| -> Placing<()> {
-        let DeclaredAlignAnchor::Row(name) = anchor else {
-            return Ok(());
-        };
-        let f = &frames[f_idx];
-        let rows: Vec<Value> = f.rows.iter().map(Native::name_value).collect();
-        if !rows.iter().any(|r| r.str() == Some(name.as_str())) {
-            let listed: Vec<String> = rows
-                .iter()
-                .map(|r| match r {
-                    Value::Str(s) => s.clone(),
-                    other => other.repr(),
-                })
-                .collect();
-            return refused(format!(
-                "place_frames align_links: frame {} has no row {} (its rows are {})",
-                quoted(&f.name),
-                quoted(name),
-                listed.join(", ")
-            ));
-        }
-        Ok(())
-    };
     for link in links {
         if link.frame == 0
             || link.frame >= frames.len()
@@ -7218,8 +7389,8 @@ fn validate_align_links(
                 quoted(&frames[link.frame].name)
             ));
         }
-        check_anchor(link.frame, &link.anchor)?;
-        check_anchor(link.reference, &link.ref_anchor)?;
+        validate_align_anchor(frames, link.frame, &link.anchor, false)?;
+        validate_align_anchor(frames, link.reference, &link.ref_anchor, false)?;
         by_frame[link.frame] = Some(link.clone());
     }
     let mut children: Vec<Vec<usize>> = vec![Vec::new(); frames.len()];
@@ -7243,12 +7414,12 @@ fn validate_align_links(
     Ok(ordered)
 }
 
-/// One resolved alignment anchor in a placed frame: its row name, twice its
-/// vertical coordinate (`2 * y`), whether it is a rail or a frame edge, and
-/// a short label for parity refusal messages.
+/// One resolved alignment anchor in a placed frame: its row name, its vertical
+/// coordinate in signed quarter-nm (`4 * y`), whether it is a rail or a frame
+/// edge, and a short label for diagnostics.
 struct ResolvedAnchor {
     row: String,
-    twice_y: i128,
+    quarter_y: i128,
     is_rail: bool,
     is_edge: bool,
     detail: String,
@@ -7267,7 +7438,7 @@ fn resolve_anchor(
             let row = &native.rows[0];
             Ok(ResolvedAnchor {
                 row: row.name.clone(),
-                twice_y: 2 * i128::from(row.envelope.y1),
+                quarter_y: 4 * i128::from(row.envelope.y1),
                 is_rail: false,
                 is_edge: true,
                 detail: format!("top of row {}", quoted(&row.name)),
@@ -7277,7 +7448,7 @@ fn resolve_anchor(
             let row = &native.rows[native.rows.len() - 1];
             Ok(ResolvedAnchor {
                 row: row.name.clone(),
-                twice_y: 2 * i128::from(row.envelope.y0),
+                quarter_y: 4 * i128::from(row.envelope.y0),
                 is_rail: false,
                 is_edge: true,
                 detail: format!("bottom of row {}", quoted(&row.name)),
@@ -7305,7 +7476,7 @@ fn resolve_anchor(
                 let rect = rail.shape.rect;
                 return Ok(ResolvedAnchor {
                     row: name.clone(),
-                    twice_y: i128::from(rect.y0) + i128::from(rect.y1),
+                    quarter_y: 2 * (i128::from(rect.y0) + i128::from(rect.y1)),
                     is_rail: true,
                     is_edge: false,
                     detail: format!("{name}'s {} nm", rect.height()),
@@ -7381,7 +7552,7 @@ fn resolve_anchor(
                 let twice_y = (high - low) * i128::from(own) + 2 * low;
                 return Ok(ResolvedAnchor {
                     row: name.clone(),
-                    twice_y,
+                    quarter_y: 2 * twice_y,
                     is_rail: false,
                     is_edge: false,
                     detail: format!("subcell `{}` in row {}", cell.name, quoted(name)),
@@ -7403,7 +7574,7 @@ fn resolve_anchor(
                 let twice_y = i128::from(bounds.y0) + i128::from(bounds.y1);
                 return Ok(ResolvedAnchor {
                     row: name.clone(),
-                    twice_y,
+                    quarter_y: 2 * twice_y,
                     is_rail: false,
                     is_edge: false,
                     detail: format!("self-image row {}", quoted(name)),
@@ -7431,12 +7602,264 @@ fn resolve_anchor(
                 quoted(&frame.name)
             ))
         }
+        DeclaredAlignAnchor::Landmark { instance, landmark } => {
+            let found = native.rows.iter().find_map(|row| {
+                row.placed_instances
+                    .iter()
+                    .find(|inst| inst.instance == *instance)
+                    .map(|inst| (row, inst))
+            });
+            let Some((row, inst)) = found else {
+                let exists = native
+                    .rows
+                    .iter()
+                    .any(|r| r.placements.iter().any(|p| p.name == *instance));
+                if exists {
+                    return refused(format!(
+                        "{context}: landmark_of({}, {}) in frame {} requires a checked physical \
+                         interface on instance {}",
+                        quoted(instance),
+                        quoted(landmark),
+                        quoted(&frame.name),
+                        quoted(instance),
+                    ));
+                }
+                return refused(format!(
+                    "{context}: frame {} places no instance {}",
+                    quoted(&frame.name),
+                    quoted(instance)
+                ));
+            };
+            let Some(lm) = inst.landmarks.iter().find(|lm| lm.name == *landmark) else {
+                let available: Vec<String> =
+                    inst.landmarks.iter().map(|l| quoted(&l.name)).collect();
+                let avail = if available.is_empty() {
+                    "none".to_string()
+                } else {
+                    available.join(", ")
+                };
+                return refused(format!(
+                    "{context}: instance {} in frame {} has no landmark {} (available landmarks: \
+                     {avail})",
+                    quoted(instance),
+                    quoted(&frame.name),
+                    quoted(landmark),
+                ));
+            };
+            if lm.axis != Axis::AXIS_HORIZONTAL {
+                return refused(format!(
+                    "{context}: landmark_of({}, {}) in frame {} is vertical after placement and \
+                     cannot align frames horizontally",
+                    quoted(instance),
+                    quoted(landmark),
+                    quoted(&frame.name),
+                ));
+            }
+            Ok(ResolvedAnchor {
+                row: row.name.clone(),
+                quarter_y: i128::from(lm.coordinate_quarter_nm),
+                is_rail: false,
+                is_edge: false,
+                detail: format!("landmark_of({}, {})", quoted(instance), quoted(landmark)),
+            })
+        }
+        DeclaredAlignAnchor::Site {
+            instance,
+            port,
+            site,
+        } => {
+            let found_row = native
+                .rows
+                .iter()
+                .find(|row| row.placements.iter().any(|p| p.name == *instance));
+            let Some(row) = found_row else {
+                return refused(format!(
+                    "{context}: frame {} places no instance {}",
+                    quoted(&frame.name),
+                    quoted(instance)
+                ));
+            };
+            let matching: Vec<&Contact> = row
+                .contacts
+                .iter()
+                .filter(|c| c.device == *instance && c.terminal == *port)
+                .collect();
+            if matching.is_empty() {
+                return refused(format!(
+                    "{context}: instance {} in frame {} has no port {}",
+                    quoted(instance),
+                    quoted(&frame.name),
+                    quoted(port)
+                ));
+            }
+            let selected: &Contact = if site.is_empty() {
+                if matching.len() != 1 {
+                    let available: Vec<String> = matching
+                        .iter()
+                        .filter(|c| !c.site_key.is_empty())
+                        .map(|c| quoted(&c.site_key))
+                        .collect();
+                    return refused(format!(
+                        "{context}: instance {} port {} in frame {} has multiple sites ({}); name \
+                         a specific site",
+                        quoted(instance),
+                        quoted(port),
+                        quoted(&frame.name),
+                        available.join(", ")
+                    ));
+                }
+                if !matching[0].site_key.is_empty() {
+                    return refused(format!(
+                        "{context}: `site(\"{instance}.{port}\")` expects an unnamed site, but \
+                         {instance}.{port} in frame {} has named site {}: write \
+                         `site(\"{instance}.{port}\", {})`",
+                        quoted(&frame.name),
+                        quoted(&matching[0].site_key),
+                        quoted(&matching[0].site_key),
+                    ));
+                }
+                matching[0]
+            } else {
+                let Some(contact) = matching.iter().copied().find(|c| c.site_key == *site) else {
+                    let available: Vec<String> = matching
+                        .iter()
+                        .filter(|c| !c.site_key.is_empty())
+                        .map(|c| quoted(&c.site_key))
+                        .collect();
+                    let avail = if available.is_empty() {
+                        "none (unnamed site)".to_string()
+                    } else {
+                        available.join(", ")
+                    };
+                    return refused(format!(
+                        "{context}: instance {} port {} in frame {} has no site {} (available \
+                         sites: {avail})",
+                        quoted(instance),
+                        quoted(port),
+                        quoted(&frame.name),
+                        quoted(site),
+                    ));
+                };
+                contact
+            };
+            let Some(region) = &selected.site_region else {
+                return refused(format!(
+                    "{context}: site of {instance}.{port} in frame {} has no checked physical \
+                     interface; publish a named landmark on the child block instead",
+                    quoted(&frame.name),
+                ));
+            };
+            let Some(strip_rect) = placed_site_strip_rect(
+                selected.site_orientation,
+                selected.site_designated_rect,
+                Some(region),
+            ) else {
+                return refused(format!(
+                    "{context}: site of {instance}.{port} in frame {} is not a straight directed \
+                     conductor; publish a named child landmark instead",
+                    quoted(&frame.name),
+                ));
+            };
+            if selected.site_orientation != Axis::AXIS_HORIZONTAL {
+                return refused(format!(
+                    "{context}: site of {instance}.{port} in frame {} is vertical after placement \
+                     and cannot align frames horizontally",
+                    quoted(&frame.name),
+                ));
+            }
+            let Some(quarter_y) = rect_midline_quarter_nm(strip_rect, Axis::AXIS_HORIZONTAL) else {
+                return refused(format!(
+                    "{context}: site of {instance}.{port} in frame {} is not a straight \
+                     horizontal conductor",
+                    quoted(&frame.name),
+                ));
+            };
+            let detail = if site.is_empty() {
+                format!("midline({instance}.{port})")
+            } else {
+                format!("midline(site(\"{instance}.{port}\", \"{site}\"))")
+            };
+            Ok(ResolvedAnchor {
+                row: row.name.clone(),
+                quarter_y,
+                is_rail: false,
+                is_edge: false,
+                detail,
+            })
+        }
+        DeclaredAlignAnchor::MidlinePair(first, second) => {
+            if matches!(**first, DeclaredAlignAnchor::MidlinePair(_, _))
+                || matches!(**second, DeclaredAlignAnchor::MidlinePair(_, _))
+            {
+                return refused(format!(
+                    "{context}: nested midlines are not supported; bisect two conductors directly"
+                ));
+            }
+            let a = resolve_anchor(given, frame, native, first, context)?;
+            let b = resolve_anchor(given, frame, native, second, context)?;
+            if a.row != b.row {
+                // Two rows in the same frame have a fixed relative offset iff
+                // every gap between them is pinned (not `AtLeast`).
+                let row_index = |name: &str| {
+                    native
+                        .rows
+                        .iter()
+                        .position(|r| r.name == name)
+                        .expect("resolved row exists")
+                };
+                let ia = row_index(&a.row);
+                let ib = row_index(&b.row);
+                let (lo, hi) = if ia < ib { (ia, ib) } else { (ib, ia) };
+                let has_free_gap = if frame.gaps.is_empty() {
+                    true
+                } else {
+                    (lo..hi).any(|g| {
+                        !matches!(
+                            frame.gaps.get(g).and_then(StatedGap::gap),
+                            Some(Gap::Pinned(_))
+                        )
+                    })
+                };
+                if has_free_gap {
+                    return refused(format!(
+                        "{context}: midpoint of {} (row {}) and {} (row {}) in frame {} depends \
+                         on a free gap between those rows and cannot align frames before lowering",
+                        a.detail,
+                        quoted(&a.row),
+                        b.detail,
+                        quoted(&b.row),
+                        quoted(&frame.name),
+                    ));
+                }
+            }
+            let sum = a.quarter_y.checked_add(b.quarter_y).ok_or_else(|| {
+                Failure::Error(Error::Overflow(format!(
+                    "{context}: midpoint coordinate overflowed 128-bit quarter-nm"
+                )))
+            })?;
+            if sum.rem_euclid(2) != 0 {
+                return refused(format!(
+                    "{context}: midpoint of {} and {} in frame {} cannot be represented in exact \
+                     quarter-nm",
+                    a.detail,
+                    b.detail,
+                    quoted(&frame.name),
+                ));
+            }
+            Ok(ResolvedAnchor {
+                row: a.row,
+                quarter_y: sum / 2,
+                is_rail: false,
+                is_edge: false,
+                detail: format!("midline({}, {})", a.detail, b.detail),
+            })
+        }
     }
 }
 
-/// Twice the vertical anchor coordinate of each frame's named row, as placed
-/// alone, left to right; empty where the frames align at their top or bottom
-/// rows or via `align_links`.
+/// Vertical anchor coordinate in quarter-nm of each frame's named row, as
+/// placed alone, left to right; empty where the frames align at their top or
+/// bottom rows or via `align_links`.
 fn named_anchors(
     given: &Given<'_>,
     frames: &[Frame],
@@ -7458,13 +7881,13 @@ fn named_anchors(
             &context,
         )?);
     }
-    let step = 2 * i128::from(given.tech.grid());
+    let step = 4 * i128::from(given.tech.grid());
     let all_rails = anchors.iter().all(|a| a.is_rail);
     if let Some((k, bad)) = anchors
         .iter()
         .enumerate()
         .skip(1)
-        .find(|(_, a)| (a.twice_y - anchors[0].twice_y).rem_euclid(step) != 0)
+        .find(|(_, a)| (a.quarter_y - anchors[0].quarter_y).rem_euclid(step) != 0)
     {
         if all_rails {
             let heights: Vec<&str> = anchors.iter().map(|a| a.detail.as_str()).collect();
@@ -7475,7 +7898,7 @@ fn named_anchors(
                 heights.join(", ")
             ));
         }
-        let diff = anchors[0].twice_y - bad.twice_y;
+        let diff = anchors[0].quarter_y - bad.quarter_y;
         return refused(format!(
             "{context}: frame {}'s {} (at y = {} nm) and frame {}'s {} (at y = {} nm) can't \
              stand level on the {} nm grid (their axes differ by {} nm, which is not a multiple \
@@ -7483,15 +7906,15 @@ fn named_anchors(
              subcell by a grid step so both axes share grid parity",
             quoted(&frames[0].name),
             anchors[0].detail,
-            halved(anchors[0].twice_y),
+            halved(anchors[0].quarter_y / 2),
             quoted(&frames[k].name),
             bad.detail,
-            halved(bad.twice_y),
+            halved(bad.quarter_y / 2),
             given.tech.grid(),
-            halved(diff),
+            halved(diff / 2),
         ));
     }
-    Ok(anchors.into_iter().map(|a| a.twice_y).collect())
+    Ok(anchors.into_iter().map(|a| a.quarter_y).collect())
 }
 
 /// The box of `rows`' envelopes.
@@ -7680,10 +8103,21 @@ fn checked_apart(
 /// `native`, every shape, contact, pin and bound moved by `dx` across and
 /// `dy` up, each row's offset `dy` higher (native.py's `_shifted`).
 fn shifted(native: &Placement, dx: i64, dy: i64) -> Placement {
+    let shift = geometry::Transform {
+        x: dx,
+        y: dy,
+        rotation: 0,
+        mirror: false,
+    };
     // A contact moved, its shape and its region, as `_shifted`'s own.
     let contact = |c: &Contact, dx: i64, dy: i64| Contact {
         shape: moved(&c.shape, dx, dy),
         region: c.region.moved(dx, dy),
+        site_region: c.site_region.as_ref().map(|r| {
+            r.transform(&shift)
+                .expect("shifted contact site region within 64-bit nm")
+        }),
+        site_designated_rect: c.site_designated_rect.map(|r| r.moved(dx, dy)),
         ..c.clone()
     };
     let rows = native
@@ -7704,6 +8138,12 @@ fn shifted(native: &Placement, dx: i64, dy: i64) -> Placement {
                     ..p.clone()
                 })
                 .collect(),
+            placed_instances: r
+                .placed_instances
+                .iter()
+                .map(|inst| inst.moved(dx, dy))
+                .collect(),
+            subcell_twice_axis_y: r.subcell_twice_axis_y.map(|t| t + 2 * dy),
             ..r.clone()
         })
         .collect();

@@ -92,6 +92,7 @@ type Words = Vec<(PartEnd, i64)>;
 
 struct Points<'a> {
     ix: &'a Index<'a>,
+    facts: &'a Facts,
     points: BTreeMap<Key, Found>,
     /// The metals on which the `no_end_pads` whose `at` names a join
     /// release its vias' rooms, by the join's place: the union of their
@@ -331,6 +332,7 @@ fn points<'a>(ix: &'a Index<'a>, facts: &'a Facts) -> Points<'a> {
     }
     let mut p = Points {
         ix,
+        facts,
         points: BTreeMap::new(),
         released,
         metals,
@@ -455,13 +457,82 @@ fn points<'a>(ix: &'a Index<'a>, facts: &'a Facts) -> Points<'a> {
     p
 }
 
-/// Marks the ends of a column's pin piece: of `pin = True`, the column's
-/// two ends; of an edge, that edge and the join nearest it; of `[a, b]`, its
-/// joins on the two lines.
+/// Resolve a `between_joins` endpoint on a column to the line `Id` where the
+/// column lands, if any.
+fn column_endpoint_line(p: &Points, ep: &JoinEndpoint) -> Option<Id> {
+    let v = p.ix.variant;
+    match ep {
+        JoinEndpoint::Thing(target, _) => match &v.thing(*target).def {
+            Def::Track(_)
+            | Def::Rail(_)
+            | Def::Row(_)
+            | Def::Cells(_)
+            | Def::Resistors(_)
+            | Def::Capacitors(_)
+            | Def::CapacitorUnits(_)
+            | Def::Diodes(_) => Some(*target),
+            Def::Wire(w) => Some(w.track),
+            Def::Strap(_) => p.ix.strap_line(v.strap_of(*target)),
+            Def::Via(via) => {
+                if let Some(of) = via.of {
+                    match &v.thing(of).def {
+                        Def::Wire(w) => Some(w.track),
+                        Def::Rail(_) => Some(of),
+                        _ => None,
+                    }
+                } else {
+                    all_straps(v)
+                        .into_iter()
+                        .find(|strap| {
+                            strap
+                                .joins
+                                .iter()
+                                .flat_map(Item::joins)
+                                .any(|j| matches!(j, StrapJoin::Via(vid) if vid == target))
+                        })
+                        .and_then(|strap| p.ix.strap_line(strap))
+                }
+            }
+            _ => None,
+        },
+        JoinEndpoint::JoinLabel { def_range, .. } => {
+            if let Some((Some(oid), _)) = v.join_label_owner(*def_range) {
+                match &v.thing(oid).def {
+                    Def::Wire(w) => Some(w.track),
+                    Def::Rail(_) => Some(oid),
+                    Def::Strap(_) => p.ix.strap_line(v.strap_of(oid)),
+                    _ => None,
+                }
+            } else {
+                all_straps(v)
+                    .into_iter()
+                    .find(|strap| {
+                        strap.joins.iter().flat_map(Item::joins).any(|j| match j {
+                            StrapJoin::Contacts(c) => c.range == *def_range,
+                            StrapJoin::Gate(g) => g.range == *def_range,
+                            StrapJoin::Rail(l) => l.range == *def_range,
+                            StrapJoin::Via(_) => false,
+                        })
+                    })
+                    .and_then(|strap| p.ix.strap_line(strap))
+            }
+        }
+        JoinEndpoint::ContactSet(set) => Some(set.of.band),
+        JoinEndpoint::Gate { of, .. } => Some(of.band),
+    }
+}
+
+/// Marks the ends of a column's pin piece: of `pin = True` or an active
+/// interface whole/run-at-end export, the column's two ends; of an edge part,
+/// that edge and the join nearest it; of `[a, b]` or `between_joins(c, a, b)`,
+/// its joins on the two lines.
 fn column_pin_ends(p: &mut Points, id: Id, frame: usize) {
     let v = p.ix.variant;
     let column = v.column(id);
-    let Some(pin) = &column.pin else { return };
+    let access = v.interface_access_for(id);
+    if column.pin.is_none() && access.is_empty() {
+        return;
+    }
     // Its joins on its frame's lines, top to bottom.
     let mut joins: Vec<(usize, Id)> =
         p.ix.landings
@@ -478,30 +549,343 @@ fn column_pin_ends(p: &mut Points, id: Id, frame: usize) {
     let key = |line: Id| (Line::Line(line), Place::Column(id));
     let edge = |e: Edge| (Line::Edge(e), Place::Column(id));
     let mut ends = Vec::new();
-    match pin {
-        Pin::Whole => {
-            for (e, nearest) in [(Edge::Top, joins.first()), (Edge::Bottom, joins.last())] {
-                if column.to.contains(&e) {
-                    ends.push(edge(e));
-                } else if let Some(&(_, line)) = nearest {
-                    ends.push(key(line));
-                }
+    let push_whole = |ends: &mut Vec<Key>| {
+        for (e, nearest) in [(Edge::Top, joins.first()), (Edge::Bottom, joins.last())] {
+            if column.to.contains(&e) {
+                ends.push(edge(e));
+            } else if let Some(&(_, line)) = nearest {
+                ends.push(key(line));
             }
         }
-        Pin::Edge(e) => {
-            ends.push(edge(*e));
-            let nearest = if *e == Edge::Top {
-                joins.first()
-            } else {
-                joins.last()
-            };
-            ends.extend(nearest.map(|&(_, line)| key(line)));
+    };
+    let push_edge = |ends: &mut Vec<Key>, e: Edge| {
+        ends.push(edge(e));
+        let nearest = if e == Edge::Top {
+            joins.first()
+        } else {
+            joins.last()
+        };
+        ends.extend(nearest.map(|&(_, line)| key(line)));
+    };
+    if let Some(pin) = &column.pin {
+        match pin {
+            Pin::Whole => push_whole(&mut ends),
+            Pin::Edge(e) => push_edge(&mut ends, *e),
+            Pin::Between(a, b) => ends.extend([key(*a), key(*b)]),
         }
-        Pin::Between(a, b) => ends.extend([key(*a), key(*b)]),
+    }
+    for expr in access {
+        match expr {
+            AccessExpr::Run { .. } | AccessExpr::RunAtEnd { .. } => push_whole(&mut ends),
+            AccessExpr::EdgePart { edge: e, .. } => push_edge(&mut ends, *e),
+            AccessExpr::BetweenJoins { first, last, .. } => {
+                for ep in [first.as_ref(), last.as_ref()] {
+                    if let Some(line) = column_endpoint_line(p, ep) {
+                        ends.push(key(line));
+                    }
+                }
+            }
+            _ => {}
+        }
     }
     for end in ends {
         p.pin_end(&end);
     }
+}
+
+/// Resolved `(device, terminal)` identities carried by `(of, net, gate)` on
+/// `of.band`, narrowed by non-site `PinFilter`s where present.
+/// Resolves the `(device, terminal)` pairs of a contact or gate set on `of`
+/// carrying `net`, applying any whole-pin `only`/`without` filter.
+pub(crate) fn resolved_contact_devices(
+    v: &Variant,
+    facts: &Facts,
+    of: Of,
+    net: &str,
+    gate: bool,
+    pins: Option<&PinFilter>,
+) -> BTreeSet<(String, String)> {
+    let (pattern, contacts, dummies): (&Pattern, &[&str], i64) = match &v.thing(of.band).def {
+        Def::Row(row) => (&row.pattern, &["d", "s"], row.dummies),
+        Def::Resistors(r) => (&r.pattern, &["a", "b"], 0),
+        Def::Capacitors(c) => (&c.pattern, &["a", "b"], 0),
+        Def::CapacitorUnits(u) => (&u.pattern, &["a", "b"], 0),
+        Def::Diodes(d) => (&d.pattern, &["a", "c"], 0),
+        Def::Cells(c) => (&c.pattern, &[], 0),
+        _ => return BTreeSet::new(),
+    };
+    let is_row = matches!(v.thing(of.band).def, Def::Row(_));
+    let is_diode = matches!(v.thing(of.band).def, Def::Diodes(_));
+    let is_cells = matches!(v.thing(of.band).def, Def::Cells(_));
+    let mut out = BTreeSet::new();
+    if let Def::Cells(c) = &v.thing(of.band).def
+        && let Some(subcell) = &c.subcell
+        && c.exports.iter().any(|e| e == net)
+    {
+        out.insert((subcell.clone(), net.to_string()));
+    }
+    for device in pattern.half(of.half) {
+        if is_cells {
+            if let Some(d) = facts.devices.get(device.as_str()) {
+                for (term, tnet) in &d.terminals {
+                    if tnet == net {
+                        out.insert((device.clone(), term.clone()));
+                    }
+                }
+            } else if let Def::Cells(c) = &v.thing(of.band).def
+                && c.exports.iter().any(|e| e == net)
+            {
+                out.insert((device.clone(), net.to_string()));
+            }
+            continue;
+        }
+        let Some(d) = facts.devices.get(device.as_str()).map(|d| &d.terminals) else {
+            continue;
+        };
+        if gate {
+            if is_row {
+                if d.get("g").is_some_and(|n| n == net) {
+                    out.insert((device.clone(), "g".to_string()));
+                }
+                if dummies > 0 && d.get("b").is_some_and(|n| n == net) {
+                    out.insert((device.clone(), "b".to_string()));
+                }
+            }
+        } else {
+            let body = if is_diode { facts.body(device) } else { None };
+            for &t in contacts {
+                if Some(t) != body && d.get(t).is_some_and(|n| n == net) {
+                    out.insert((device.clone(), t.to_string()));
+                }
+            }
+        }
+    }
+    if let Some(filter) = pins {
+        match filter.kind {
+            PinFilterKind::Only => {
+                let allowed: BTreeSet<(&str, &str)> = filter
+                    .pins
+                    .iter()
+                    .map(|e| (e.device.as_str(), e.terminal.as_str()))
+                    .collect();
+                out.retain(|(d, t)| allowed.contains(&(d.as_str(), t.as_str())));
+            }
+            PinFilterKind::Without => {
+                let blocked: BTreeSet<(&str, &str)> = filter
+                    .pins
+                    .iter()
+                    .filter(|e| e.site.is_none())
+                    .map(|e| (e.device.as_str(), e.terminal.as_str()))
+                    .collect();
+                out.retain(|(d, t)| !blocked.contains(&(d.as_str(), t.as_str())));
+            }
+            PinFilterKind::OnlySites | PinFilterKind::WithoutSites => {}
+        }
+    }
+    out
+}
+
+/// Site-level selection of one `PinFilter` on a specific `(device, terminal)`,
+/// ignoring source spans.
+pub(crate) enum SiteSelection<'a> {
+    All,
+    Empty,
+    OnlyKeys(BTreeSet<&'a str>),
+    ExceptKeys(BTreeSet<&'a str>),
+}
+
+pub(crate) fn site_selection_on<'a>(
+    filter: &'a PinFilter,
+    dev: &str,
+    term: &str,
+) -> SiteSelection<'a> {
+    match filter.kind {
+        PinFilterKind::Only => {
+            let mut keys = BTreeSet::new();
+            for entry in &filter.pins {
+                if entry.device == dev && entry.terminal == term {
+                    match &entry.site {
+                        None => return SiteSelection::All,
+                        Some(k) => {
+                            keys.insert(k.value.as_str());
+                        }
+                    }
+                }
+            }
+            if keys.is_empty() {
+                SiteSelection::Empty
+            } else {
+                SiteSelection::OnlyKeys(keys)
+            }
+        }
+        PinFilterKind::Without => {
+            let mut keys = BTreeSet::new();
+            for entry in &filter.pins {
+                if entry.device == dev && entry.terminal == term {
+                    match &entry.site {
+                        None => return SiteSelection::Empty,
+                        Some(k) => {
+                            keys.insert(k.value.as_str());
+                        }
+                    }
+                }
+            }
+            if keys.is_empty() {
+                SiteSelection::All
+            } else {
+                SiteSelection::ExceptKeys(keys)
+            }
+        }
+        PinFilterKind::OnlySites => {
+            SiteSelection::OnlyKeys(filter.sites.iter().map(|s| s.value.as_str()).collect())
+        }
+        PinFilterKind::WithoutSites => {
+            SiteSelection::ExceptKeys(filter.sites.iter().map(|s| s.value.as_str()).collect())
+        }
+    }
+}
+
+fn site_selections_overlap(a: &SiteSelection<'_>, b: &SiteSelection<'_>) -> bool {
+    match (a, b) {
+        (SiteSelection::Empty, _) | (_, SiteSelection::Empty) => false,
+        (SiteSelection::All, SiteSelection::OnlyKeys(k))
+        | (SiteSelection::OnlyKeys(k), SiteSelection::All) => !k.is_empty(),
+        (SiteSelection::All, _) | (_, SiteSelection::All) => true,
+        (SiteSelection::OnlyKeys(x), SiteSelection::OnlyKeys(y)) => !x.is_disjoint(y),
+        (SiteSelection::OnlyKeys(x), SiteSelection::ExceptKeys(y))
+        | (SiteSelection::ExceptKeys(y), SiteSelection::OnlyKeys(x)) => !x.is_subset(y),
+        (SiteSelection::ExceptKeys(_), SiteSelection::ExceptKeys(_)) => true,
+    }
+}
+
+/// One symbolic endpoint of a slice of an ordered contact list of length `N`,
+/// measured either from the inner end (`Inner(k) = k`) or from the outer end
+/// (`Outer(k) = N - k`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PartBound {
+    Inner(i128),
+    Outer(i128),
+}
+
+impl PartBound {
+    /// Strict ordering for every valid list length `N` strictly larger than
+    /// the combined inner and outer offsets.
+    fn lt_asymptotic(self, other: Self) -> bool {
+        match (self, other) {
+            (PartBound::Inner(a), PartBound::Inner(b)) => a < b,
+            (PartBound::Inner(_), PartBound::Outer(_)) => true,
+            (PartBound::Outer(_), PartBound::Inner(_)) => false,
+            (PartBound::Outer(a), PartBound::Outer(b)) => a > b,
+        }
+    }
+
+    fn shift_toward_outer(self, delta: i128) -> Self {
+        match self {
+            PartBound::Inner(k) => PartBound::Inner(k + delta),
+            PartBound::Outer(k) => PartBound::Outer(k - delta),
+        }
+    }
+
+    fn shift_toward_inner(self, delta: i128) -> Self {
+        match self {
+            PartBound::Inner(k) => PartBound::Inner(k - delta),
+            PartBound::Outer(k) => PartBound::Outer(k + delta),
+        }
+    }
+}
+
+/// Evaluates nested `inner`/`outer` [`Part`] operations into the symbolic
+/// half-open slice `[lo, hi)` they select from a list of contacts, or `None`
+/// if the composition is provably empty/invalid.
+pub(crate) fn eval_part_slice(parts: &[Part]) -> Option<(PartBound, PartBound)> {
+    let mut lo = PartBound::Inner(0);
+    let mut hi = PartBound::Outer(0);
+    for part in parts {
+        let n = i128::from(part.n);
+        if n == 0 {
+            return None;
+        }
+        match (part.end, n > 0) {
+            (PartEnd::Inner, true) => {
+                let next_hi = lo.shift_toward_outer(n);
+                if hi.lt_asymptotic(next_hi) {
+                    return None;
+                }
+                hi = next_hi;
+            }
+            (PartEnd::Outer, true) => {
+                let next_lo = hi.shift_toward_inner(n);
+                if next_lo.lt_asymptotic(lo) {
+                    return None;
+                }
+                lo = next_lo;
+            }
+            (PartEnd::Inner, false) => {
+                let next_hi = hi.shift_toward_inner(-n);
+                if !lo.lt_asymptotic(next_hi) {
+                    return None;
+                }
+                hi = next_hi;
+            }
+            (PartEnd::Outer, false) => {
+                let next_lo = lo.shift_toward_outer(-n);
+                if !next_lo.lt_asymptotic(hi) {
+                    return None;
+                }
+                lo = next_lo;
+            }
+        }
+    }
+    lo.lt_asymptotic(hi).then_some((lo, hi))
+}
+
+/// Whether two `inner`/`outer` part chains can select a common contact,
+/// normalizing equivalent nestings such as `outer(S)` and `outer(outer(S))`.
+fn parts_overlap(a: &[Part], b: &[Part]) -> bool {
+    let (Some((lo_a, hi_a)), Some((lo_b, hi_b))) = (eval_part_slice(a), eval_part_slice(b)) else {
+        return false;
+    };
+    lo_a.lt_asymptotic(hi_b) && lo_b.lt_asymptotic(hi_a)
+}
+
+/// Whether a written `contacts(...)` / `gate(...)` join on a wire or strap
+/// resolves to any contact selected by a `between_joins` `contact_set(...)` or
+/// `gate(...)` endpoint, comparing resolved contact identities and canonical
+/// part/filter values without source spans.
+#[allow(clippy::too_many_arguments)]
+fn contact_selector_matches(
+    p: &Points,
+    join_of: Of,
+    join_net: &str,
+    gate: bool,
+    join_parts: &[Part],
+    join_pins: Option<&PinFilter>,
+    ep_of: Of,
+    ep_net: &str,
+    ep_parts: &[Part],
+    ep_pins: Option<&PinFilter>,
+) -> bool {
+    if join_of.band != ep_of.band || join_net != ep_net {
+        return false;
+    }
+    if !parts_overlap(join_parts, ep_parts) {
+        return false;
+    }
+    let join_devs =
+        resolved_contact_devices(p.ix.variant, p.facts, join_of, join_net, gate, join_pins);
+    let ep_devs = resolved_contact_devices(p.ix.variant, p.facts, ep_of, ep_net, gate, ep_pins);
+    let common: Vec<&(String, String)> = join_devs.intersection(&ep_devs).collect();
+    if common.is_empty() {
+        return false;
+    }
+    let (Some(jf), Some(ef)) = (join_pins, ep_pins) else {
+        return true;
+    };
+    common.iter().any(|(dev, term)| {
+        let s1 = site_selection_on(jf, dev, term);
+        let s2 = site_selection_on(ef, dev, term);
+        site_selections_overlap(&s1, &s2)
+    })
 }
 
 fn wire_points(p: &mut Points, id: Id, wire: &Wire) {
@@ -641,10 +1025,66 @@ fn wire_points(p: &mut Points, id: Id, wire: &Wire) {
             edges.push((edge, key));
         }
     }
-    pins(p, &wire.pin, &keys, &edges, |j| match joins.get(j) {
+    let wire_column = |j: usize| match joins.get(j) {
         Some(Join::Via(via)) => Some(v.via(*via).column),
         _ => None,
-    });
+    };
+    pins(p, &wire.pin, &keys, &edges, wire_column);
+    for expr in v.interface_access_for(id) {
+        match expr {
+            AccessExpr::Run { .. } | AccessExpr::RunAtEnd { .. } => {
+                pins(p, &Some(Pin::Whole), &keys, &edges, wire_column);
+            }
+            AccessExpr::EdgePart { edge, .. } => {
+                pins(p, &Some(Pin::Edge(*edge)), &keys, &edges, wire_column);
+            }
+            AccessExpr::BetweenJoins { first, last, .. } => {
+                for ep in [first.as_ref(), last.as_ref()] {
+                    for (i, join) in joins.iter().enumerate() {
+                        let matched = match (ep, join) {
+                            (JoinEndpoint::Thing(target, _), Join::Via(via)) => {
+                                *target == *via || v.via(*via).column == *target
+                            }
+                            (JoinEndpoint::Thing(target, _), Join::Contacts(c)) => {
+                                c.of.band == *target
+                            }
+                            (JoinEndpoint::Thing(target, _), Join::Gate(g)) => g.of.band == *target,
+                            (JoinEndpoint::JoinLabel { def_range, .. }, Join::Contacts(c)) => {
+                                c.range == *def_range
+                            }
+                            (JoinEndpoint::JoinLabel { def_range, .. }, Join::Gate(g)) => {
+                                g.range == *def_range
+                            }
+                            (JoinEndpoint::ContactSet(set), Join::Contacts(c)) => {
+                                contact_selector_matches(
+                                    p,
+                                    c.of,
+                                    &c.net,
+                                    false,
+                                    &c.parts,
+                                    c.pins.as_ref(),
+                                    set.of,
+                                    &set.net,
+                                    &set.parts,
+                                    set.pins.as_ref(),
+                                )
+                            }
+                            (JoinEndpoint::Gate { of, net, parts, .. }, Join::Gate(g)) => {
+                                contact_selector_matches(
+                                    p, g.of, &g.net, true, &g.parts, None, *of, net, parts, None,
+                                )
+                            }
+                            _ => false,
+                        };
+                        if matched {
+                            p.pin_end(&keys[i].clone());
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 /// What a join of a wire or a strap is to the directions along its line:
@@ -875,9 +1315,37 @@ fn rail_points(p: &mut Points, id: Id, rail: &Rail) {
             _ => None,
         })
         .collect();
-    pins(p, &rail.pin, &keys, &edges, |i| {
-        columns.get(i).copied().flatten()
-    });
+    let rail_column = |i: usize| columns.get(i).copied().flatten();
+    pins(p, &rail.pin, &keys, &edges, rail_column);
+    for expr in v.interface_access_for(id) {
+        match expr {
+            AccessExpr::Run { .. } => {
+                pins(p, &Some(Pin::Whole), &keys, &edges, rail_column);
+            }
+            AccessExpr::EdgePart { edge, .. } => {
+                pins(p, &Some(Pin::Edge(*edge)), &keys, &edges, rail_column);
+            }
+            AccessExpr::RunAtEnd { edge, .. } => {
+                if let Some((_, key)) = edges.iter().find(|(e, _)| e == edge) {
+                    p.pin_end(&key.clone());
+                }
+            }
+            AccessExpr::BetweenJoins { first, last, .. } => {
+                let col_of = |ep: &JoinEndpoint| match ep {
+                    JoinEndpoint::Thing(target, _) => match &v.thing(*target).def {
+                        Def::Column(_) => Some(*target),
+                        Def::Via(via) => Some(via.column),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                if let (Some(a), Some(b)) = (col_of(first), col_of(last)) {
+                    pins(p, &Some(Pin::Between(a, b)), &keys, &edges, rail_column);
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 /// The point of a row's set of contacts, or of gate straps, on the row's
@@ -1006,15 +1474,90 @@ fn strap_points(p: &mut Points, strap: &Strap) {
             .iter()
             .all(|j| matches!(j, StrapJoin::Contacts(_) | StrapJoin::Gate(_)))
             && (joins.len() == 1 || joins.iter().any(|j| matches!(j, StrapJoin::Gate(_)))));
-    if !along && strap.pin.is_some() {
-        for join in &joins {
-            let (of, net, gate) = match join {
-                StrapJoin::Contacts(c) => (c.of, &c.net, false),
-                StrapJoin::Gate(g) => (g.of, &g.net, true),
-                _ => continue,
-            };
-            for of in p.row_sets(of) {
-                p.pin_end(&set_key(of, net, gate));
+    if !along {
+        let mark_all = |p: &mut Points| {
+            for join in &joins {
+                let (of, net, gate) = match join {
+                    StrapJoin::Contacts(c) => (c.of, &c.net, false),
+                    StrapJoin::Gate(g) => (g.of, &g.net, true),
+                    _ => continue,
+                };
+                for of in p.row_sets(of) {
+                    p.pin_end(&set_key(of, net, gate));
+                }
+            }
+        };
+        if strap.pin.is_some() {
+            mark_all(p);
+        }
+        if let Some(strap_id) = v.strap_id(strap) {
+            for expr in v.interface_access_for(strap_id) {
+                match expr {
+                    AccessExpr::Run { .. } => mark_all(p),
+                    AccessExpr::BetweenJoins { first, last, .. } => {
+                        for ep in [first.as_ref(), last.as_ref()] {
+                            for join in &joins {
+                                let matched = match (ep, join) {
+                                    (JoinEndpoint::Thing(target, _), StrapJoin::Contacts(c))
+                                        if c.of.band == *target =>
+                                    {
+                                        Some((c.of, &c.net, false))
+                                    }
+                                    (JoinEndpoint::Thing(target, _), StrapJoin::Gate(g))
+                                        if g.of.band == *target =>
+                                    {
+                                        Some((g.of, &g.net, true))
+                                    }
+                                    (
+                                        JoinEndpoint::JoinLabel { def_range, .. },
+                                        StrapJoin::Contacts(c),
+                                    ) if c.range == *def_range => Some((c.of, &c.net, false)),
+                                    (
+                                        JoinEndpoint::JoinLabel { def_range, .. },
+                                        StrapJoin::Gate(g),
+                                    ) if g.range == *def_range => Some((g.of, &g.net, true)),
+                                    (JoinEndpoint::ContactSet(set), StrapJoin::Contacts(c))
+                                        if contact_selector_matches(
+                                            p,
+                                            c.of,
+                                            &c.net,
+                                            false,
+                                            &c.parts,
+                                            c.pins.as_ref(),
+                                            set.of,
+                                            &set.net,
+                                            &set.parts,
+                                            set.pins.as_ref(),
+                                        ) =>
+                                    {
+                                        let target_of =
+                                            if c.of.half.is_some() { c.of } else { set.of };
+                                        Some((target_of, &c.net, false))
+                                    }
+                                    (
+                                        JoinEndpoint::Gate { of, net, parts, .. },
+                                        StrapJoin::Gate(g),
+                                    ) if contact_selector_matches(
+                                        p, g.of, &g.net, true, &g.parts, None, *of, net, parts,
+                                        None,
+                                    ) =>
+                                    {
+                                        let target_of =
+                                            if g.of.half.is_some() { g.of } else { *of };
+                                        Some((target_of, &g.net, true))
+                                    }
+                                    _ => None,
+                                };
+                                if let Some((of, net, gate)) = matched {
+                                    for of in p.row_sets(of) {
+                                        p.pin_end(&set_key(of, net, gate));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
+                }
             }
         }
     }
@@ -1179,7 +1722,7 @@ fn strap_points(p: &mut Points, strap: &Strap) {
         let of = if last { sets.last() } else { sets.first() }.copied()?;
         Some(set_key(of, net, gate))
     };
-    let ends: Vec<Key> = match strap.pin {
+    let mut ends: Vec<Key> = match strap.pin {
         Some(Pin::Whole) => end_of(strap.joins.first(), false)
             .into_iter()
             .chain(end_of(strap.joins.last(), true))
@@ -1193,6 +1736,100 @@ fn strap_points(p: &mut Points, strap: &Strap) {
             .collect(),
         _ => Vec::new(),
     };
+    if let Some(strap_id) = v.strap_id(strap) {
+        for expr in v.interface_access_for(strap_id) {
+            match expr {
+                AccessExpr::Run { .. } => {
+                    ends.extend(end_of(strap.joins.first(), false));
+                    ends.extend(end_of(strap.joins.last(), true));
+                }
+                AccessExpr::BetweenJoins { first, last, .. } => {
+                    for ep in [first.as_ref(), last.as_ref()] {
+                        for (i, key) in &keys {
+                            match (ep, joins[*i]) {
+                                (JoinEndpoint::Thing(target, _), StrapJoin::Via(via))
+                                    if *target == *via || v.via(*via).column == *target =>
+                                {
+                                    ends.push(key.clone());
+                                }
+                                (JoinEndpoint::Thing(target, _), StrapJoin::Rail(l))
+                                    if l.rail == *target =>
+                                {
+                                    ends.push(key.clone());
+                                }
+                                (JoinEndpoint::Thing(target, _), StrapJoin::Contacts(c))
+                                    if c.of.band == *target =>
+                                {
+                                    for of in p.row_sets(c.of) {
+                                        ends.push(set_key(of, &c.net, false));
+                                    }
+                                }
+                                (JoinEndpoint::Thing(target, _), StrapJoin::Gate(g))
+                                    if g.of.band == *target =>
+                                {
+                                    for of in p.row_sets(g.of) {
+                                        ends.push(set_key(of, &g.net, true));
+                                    }
+                                }
+                                (
+                                    JoinEndpoint::JoinLabel { def_range, .. },
+                                    StrapJoin::Contacts(c),
+                                ) if c.range == *def_range => {
+                                    for of in p.row_sets(c.of) {
+                                        ends.push(set_key(of, &c.net, false));
+                                    }
+                                }
+                                (JoinEndpoint::JoinLabel { def_range, .. }, StrapJoin::Gate(g))
+                                    if g.range == *def_range =>
+                                {
+                                    for of in p.row_sets(g.of) {
+                                        ends.push(set_key(of, &g.net, true));
+                                    }
+                                }
+                                (JoinEndpoint::JoinLabel { def_range, .. }, StrapJoin::Rail(l))
+                                    if l.range == *def_range =>
+                                {
+                                    ends.push(key.clone());
+                                }
+                                (JoinEndpoint::ContactSet(set), StrapJoin::Contacts(c))
+                                    if contact_selector_matches(
+                                        p,
+                                        c.of,
+                                        &c.net,
+                                        false,
+                                        &c.parts,
+                                        c.pins.as_ref(),
+                                        set.of,
+                                        &set.net,
+                                        &set.parts,
+                                        set.pins.as_ref(),
+                                    ) =>
+                                {
+                                    let target_of = if c.of.half.is_some() { c.of } else { set.of };
+                                    for of in p.row_sets(target_of) {
+                                        ends.push(set_key(of, &c.net, false));
+                                    }
+                                }
+                                (JoinEndpoint::Gate { of, net, parts, .. }, StrapJoin::Gate(g))
+                                    if contact_selector_matches(
+                                        p, g.of, &g.net, true, &g.parts, None, *of, net, parts,
+                                        None,
+                                    ) =>
+                                {
+                                    let target_of = if g.of.half.is_some() { g.of } else { *of };
+                                    for of in p.row_sets(target_of) {
+                                        ends.push(set_key(of, &g.net, true));
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
     for key in ends {
         p.pin_end(&key);
     }

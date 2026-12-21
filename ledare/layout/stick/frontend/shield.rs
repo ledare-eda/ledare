@@ -32,6 +32,95 @@ struct Metal {
     thing: Id,
 }
 
+/// A shielding conductor on `by` that stands nearest beside a column of a
+/// shielded net on m3 or above at one height and side, and therefore must be
+/// grounded (join a rail of `by` or be its pin).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShieldGuard {
+    /// The shielded column on m3 or above.
+    pub column: Id,
+    /// Which side of `column` (`"left"` or `"right"`).
+    pub side: &'static str,
+    /// Display name of the horizontal line where the guard stands.
+    pub line: String,
+    /// The shielding column or wire on `by`.
+    pub thing: Id,
+    /// Human-readable description of `thing` for diagnostics.
+    pub what: String,
+}
+
+/// Returns every nearest shielding conductor of `by` beside every m3+ column
+/// of `net` in `v`, for post-placement grounding verification in expansion.
+pub fn shield_guards(v: &Variant, facts: &Facts, net: &str, by: &str) -> Vec<ShieldGuard> {
+    let ix = Index::new(v, facts);
+    let level = |layer: &str| Index::level(facts, layer);
+    let columns: Vec<Id> = ix
+        .column
+        .keys()
+        .copied()
+        .filter(|&c| {
+            let column = v.column(c);
+            column.net == net && level(&column.layer).is_some_and(|l| l >= 2)
+        })
+        .collect();
+    let mut guards = Vec::new();
+    for column in columns {
+        let (decl_f, _) = ix.column[&column];
+        let at = ix.column[&column];
+        let layer = v.column(column).layer.clone();
+        let (eval_f, span, filter_vertical) = match ix.foreign_only_frame(column) {
+            Some(Some(lf)) => (lf, ix.span_in_frame(column, lf), false),
+            Some(None) => (decl_f, ix.span.get(&column).copied(), true),
+            None if ix.has_foreign_landing(column) => (decl_f, ix.effective_span(column), true),
+            None => (decl_f, ix.span.get(&column).copied(), false),
+        };
+        let Some((top, bottom)) = span else {
+            continue;
+        };
+        let lines = &ix.lines[eval_f];
+        if lines.is_empty() {
+            continue;
+        }
+        let top = top.max(0) as usize;
+        let bottom = (bottom.max(0) as usize).min(lines.len().saturating_sub(1));
+        for (h, &line) in lines.iter().enumerate().take(bottom + 1).skip(top) {
+            if filter_vertical && !ix.reaches_line(column, line) {
+                continue;
+            }
+            let metal = beside(&ix, decl_f, eval_f, h, &layer, column, by);
+            for left in [true, false] {
+                let side_metal: Vec<&Metal> = metal
+                    .iter()
+                    .filter(|m| m.net != net && if left { m.at < at } else { m.at > at })
+                    .collect();
+                let Some(place) = (if left {
+                    side_metal.iter().map(|m| m.at).max()
+                } else {
+                    side_metal.iter().map(|m| m.at).min()
+                }) else {
+                    continue;
+                };
+                let nearest: Vec<&&Metal> = side_metal.iter().filter(|m| m.at == place).collect();
+                if nearest.iter().any(|m| m.net != by) {
+                    continue;
+                }
+                let word = if left { "left" } else { "right" };
+                let line_name = v.name(line);
+                for m in nearest {
+                    guards.push(ShieldGuard {
+                        column,
+                        side: word,
+                        line: line_name.clone(),
+                        thing: m.thing,
+                        what: m.what.clone(),
+                    });
+                }
+            }
+        }
+    }
+    guards
+}
+
 pub(crate) fn check(
     ix: &Index,
     facts: &Facts,
@@ -58,7 +147,7 @@ pub(crate) fn check(
         ));
         return;
     }
-    let grounded = grounded(ix, by);
+    let grounded = grounded(ix, facts, by);
     for column in columns {
         let (decl_f, _) = ix.column[&column];
         let at = ix.column[&column];
@@ -316,10 +405,13 @@ fn between(
 
 /// A node of the graph of what a net's things join: a thing, or a net's
 /// contacts (`gate` false) or gate straps in a row or a half.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Node {
     Thing(Id),
     Set(Of, bool),
+    /// One `(row, device, terminal, site_key)` contact site on a `cells` row,
+    /// where `""` represents unnamed or unmentioned sites of that pin.
+    CellPinSite(Id, String, String, String),
 }
 
 /// The nodes of a set of contacts or gate straps: the set's, and where it is
@@ -347,17 +439,288 @@ fn sets(ix: &Index, of: Of, gate: bool) -> Vec<Node> {
     nodes
 }
 
+/// Collects every explicitly named site key mentioned on `by` for each
+/// `(cells_row, device, terminal)` in `v`, always including `""` for unnamed
+/// or unmentioned sites.
+fn collect_cell_site_keys(
+    v: &Variant,
+    facts: &Facts,
+    by: &str,
+) -> BTreeMap<(Id, String, String), BTreeSet<String>> {
+    fn record_filter(
+        v: &Variant,
+        facts: &Facts,
+        by: &str,
+        of: Of,
+        pins: Option<&PinFilter>,
+        universe: &mut BTreeMap<(Id, String, String), BTreeSet<String>>,
+    ) {
+        if !matches!(v.thing(of.band).def, Def::Cells(_)) {
+            return;
+        }
+        let devs = crate::symmetry::resolved_contact_devices(v, facts, of, by, false, None);
+        for (dev, term) in &devs {
+            universe
+                .entry((of.band, dev.clone(), term.clone()))
+                .or_default()
+                .insert(String::new());
+        }
+        let Some(filter) = pins else {
+            return;
+        };
+        match filter.kind {
+            PinFilterKind::Only | PinFilterKind::Without => {
+                for entry in &filter.pins {
+                    if let Some(site) = &entry.site {
+                        universe
+                            .entry((of.band, entry.device.clone(), entry.terminal.clone()))
+                            .or_default()
+                            .insert(site.value.clone());
+                    }
+                }
+            }
+            PinFilterKind::OnlySites | PinFilterKind::WithoutSites => {
+                for (dev, term) in &devs {
+                    let keys = universe
+                        .entry((of.band, dev.clone(), term.clone()))
+                        .or_default();
+                    for site in &filter.sites {
+                        keys.insert(site.value.clone());
+                    }
+                }
+            }
+        }
+    }
+
+    let mut universe: BTreeMap<(Id, String, String), BTreeSet<String>> = BTreeMap::new();
+    for thing in &v.things {
+        match &thing.def {
+            Def::Wire(wire) if wire.net == by => {
+                for join in wire.joins.iter().flat_map(Item::joins) {
+                    if let Join::Contacts(c) = join {
+                        record_filter(v, facts, by, c.of, c.pins.as_ref(), &mut universe);
+                    }
+                }
+            }
+            Def::Rail(rail) if rail.net == by => {
+                for join in &rail.joins {
+                    if let RailJoin::Contacts(c) = join {
+                        record_filter(v, facts, by, c.of, c.pins.as_ref(), &mut universe);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    for strap in all_straps(v) {
+        if strap.net != by {
+            continue;
+        }
+        for join in strap.joins.iter().flat_map(Item::joins) {
+            if let StrapJoin::Contacts(c) = join {
+                record_filter(v, facts, by, c.of, c.pins.as_ref(), &mut universe);
+            }
+        }
+    }
+    if let Some(iface) = &v.interface {
+        fn visit_access(
+            v: &Variant,
+            facts: &Facts,
+            by: &str,
+            expr: &AccessExpr,
+            universe: &mut BTreeMap<(Id, String, String), BTreeSet<String>>,
+        ) {
+            match expr {
+                AccessExpr::Site { pin, .. } => {
+                    for (index, thing) in v.things.iter().enumerate() {
+                        let Def::Cells(cells) = &thing.def else {
+                            continue;
+                        };
+                        let in_row = cells.pattern.left.iter().any(|d| d == &pin.device)
+                            || cells
+                                .pattern
+                                .right
+                                .as_ref()
+                                .is_some_and(|r| r.iter().any(|d| d == &pin.device));
+                        if in_row {
+                            let keys = universe
+                                .entry((Id(index as u32), pin.device.clone(), pin.terminal.clone()))
+                                .or_default();
+                            keys.insert(String::new());
+                            if let Some(site) = &pin.site {
+                                keys.insert(site.value.clone());
+                            }
+                        }
+                    }
+                }
+                AccessExpr::ContactSet(set) => {
+                    record_filter(v, facts, by, set.of, set.pins.as_ref(), universe);
+                }
+                AccessExpr::Union { items, .. } => {
+                    for item in items {
+                        visit_access(v, facts, by, item, universe);
+                    }
+                }
+                _ => {}
+            }
+        }
+        for port in &iface.ports {
+            if port.name != by {
+                continue;
+            }
+            match &port.body {
+                PortBody::Single(expr) => {
+                    visit_access(v, facts, by, expr, &mut universe);
+                }
+                PortBody::Sites { sites, .. } => {
+                    for site in sites {
+                        visit_access(v, facts, by, &site.access, &mut universe);
+                    }
+                }
+            }
+        }
+    }
+    universe
+}
+
+/// Resolves a contact set on `by` into graph nodes, narrowing `cells` rows by
+/// exact `(device, terminal, site)` selection and non-cell rows by half when a
+/// pin filter targets one half alone.
+fn contact_nodes(
+    ix: &Index,
+    facts: &Facts,
+    by: &str,
+    of: Of,
+    pins: Option<&PinFilter>,
+    universe: &BTreeMap<(Id, String, String), BTreeSet<String>>,
+) -> Vec<Node> {
+    use crate::symmetry::SiteSelection;
+    let v = ix.variant;
+    if matches!(v.thing(of.band).def, Def::Cells(_)) {
+        let devs = crate::symmetry::resolved_contact_devices(v, facts, of, by, false, pins);
+        let mut nodes = Vec::new();
+        for (dev, term) in devs {
+            let selection = match pins {
+                None => SiteSelection::All,
+                Some(filter) => crate::symmetry::site_selection_on(filter, &dev, &term),
+            };
+            let key = (of.band, dev.clone(), term.clone());
+            let all_keys = universe.get(&key);
+            match selection {
+                SiteSelection::Empty => {}
+                SiteSelection::All => {
+                    if let Some(keys) = all_keys {
+                        for k in keys {
+                            nodes.push(Node::CellPinSite(
+                                of.band,
+                                dev.clone(),
+                                term.clone(),
+                                k.clone(),
+                            ));
+                        }
+                    } else {
+                        nodes.push(Node::CellPinSite(of.band, dev, term, String::new()));
+                    }
+                }
+                SiteSelection::OnlyKeys(only) => {
+                    for k in only {
+                        nodes.push(Node::CellPinSite(
+                            of.band,
+                            dev.clone(),
+                            term.clone(),
+                            k.to_string(),
+                        ));
+                    }
+                }
+                SiteSelection::ExceptKeys(except) => {
+                    if let Some(keys) = all_keys {
+                        for k in keys {
+                            if !except.contains(k.as_str()) {
+                                nodes.push(Node::CellPinSite(
+                                    of.band,
+                                    dev.clone(),
+                                    term.clone(),
+                                    k.clone(),
+                                ));
+                            }
+                        }
+                    } else {
+                        nodes.push(Node::CellPinSite(of.band, dev, term, String::new()));
+                    }
+                }
+            }
+        }
+        return nodes;
+    }
+    if pins.is_some() && of.half.is_none() {
+        let has_halves = match &v.thing(of.band).def {
+            Def::Row(row) => row.pattern.right.is_some(),
+            Def::Resistors(r) => r.pattern.right.is_some(),
+            Def::CapacitorUnits(u) => u.pattern.right.is_some(),
+            _ => false,
+        };
+        if has_halves {
+            let left_hit = !crate::symmetry::resolved_contact_devices(
+                v,
+                facts,
+                Of {
+                    band: of.band,
+                    half: Some(Half::Left),
+                },
+                by,
+                false,
+                pins,
+            )
+            .is_empty();
+            let right_hit = !crate::symmetry::resolved_contact_devices(
+                v,
+                facts,
+                Of {
+                    band: of.band,
+                    half: Some(Half::Right),
+                },
+                by,
+                false,
+                pins,
+            )
+            .is_empty();
+            return match (left_hit, right_hit) {
+                (true, false) => sets(
+                    ix,
+                    Of {
+                        band: of.band,
+                        half: Some(Half::Left),
+                    },
+                    false,
+                ),
+                (false, true) => sets(
+                    ix,
+                    Of {
+                        band: of.band,
+                        half: Some(Half::Right),
+                    },
+                    false,
+                ),
+                (false, false) => Vec::new(),
+                (true, true) => sets(ix, of, false),
+            };
+        }
+    }
+    sets(ix, of, false)
+}
+
 /// The columns and wires of `by` that join a rail of `by`, through what the
 /// diagram joins, columns, wires, straps and the contacts and gate straps
 /// that they take, or are its pins, or join such a pin: a wire, column or
 /// rail that pins `by`, or the contacts of `by` of a row of cells that a
 /// `pass_through` passes as the cell's pin of `by`, its cells' own, a row
 /// of instances or a subcell's.
-fn grounded(ix: &Index, by: &str) -> BTreeSet<Id> {
+fn grounded(ix: &Index, facts: &Facts, by: &str) -> BTreeSet<Id> {
     let v = ix.variant;
+    let site_keys = collect_cell_site_keys(v, facts, by);
     let mut edges: BTreeMap<Node, BTreeSet<Node>> = BTreeMap::new();
     let mut link = |a: Node, b: Node| {
-        edges.entry(a).or_default().insert(b);
+        edges.entry(a.clone()).or_default().insert(b.clone());
         edges.entry(b).or_default().insert(a);
     };
     let mut roots = BTreeSet::new();
@@ -366,20 +729,22 @@ fn grounded(ix: &Index, by: &str) -> BTreeSet<Id> {
         let node = Node::Thing(id);
         match &thing.def {
             Def::Wire(wire) if wire.net == by => {
-                if wire.pin.is_some() {
-                    roots.insert(node);
+                if wire.pin.is_some() || v.is_interface_exported(id) {
+                    roots.insert(node.clone());
                 }
                 for join in wire.joins.iter().flat_map(Item::joins) {
                     match join {
-                        Join::Via(via) => link(node, Node::Thing(v.via(*via).column)),
+                        Join::Via(via) => link(node.clone(), Node::Thing(v.via(*via).column)),
                         Join::Contacts(c) => {
-                            for set in sets(ix, c.of, false) {
-                                link(node, set);
+                            for set in
+                                contact_nodes(ix, facts, by, c.of, c.pins.as_ref(), &site_keys)
+                            {
+                                link(node.clone(), set);
                             }
                         }
                         Join::Gate(g) => {
                             for set in sets(ix, g.of, true) {
-                                link(node, set);
+                                link(node.clone(), set);
                             }
                         }
                         Join::End(_) => {}
@@ -387,24 +752,28 @@ fn grounded(ix: &Index, by: &str) -> BTreeSet<Id> {
                 }
             }
             Def::Rail(rail) if rail.net == by => {
-                roots.insert(node);
+                roots.insert(node.clone());
                 for join in &rail.joins {
                     match join {
-                        RailJoin::Via(via) => link(node, Node::Thing(v.via(*via).column)),
+                        RailJoin::Via(via) => link(node.clone(), Node::Thing(v.via(*via).column)),
                         RailJoin::Contacts(c) => {
-                            for set in sets(ix, c.of, false) {
-                                link(node, set);
+                            for set in
+                                contact_nodes(ix, facts, by, c.of, c.pins.as_ref(), &site_keys)
+                            {
+                                link(node.clone(), set);
                             }
                         }
                         RailJoin::Gate(g) => {
                             for set in sets(ix, g.of, true) {
-                                link(node, set);
+                                link(node.clone(), set);
                             }
                         }
                     }
                 }
             }
-            Def::Column(column) if column.net == by && column.pin.is_some() => {
+            Def::Column(column)
+                if column.net == by && (column.pin.is_some() || v.is_interface_exported(id)) =>
+            {
                 roots.insert(node);
             }
             _ => {}
@@ -421,16 +790,18 @@ fn grounded(ix: &Index, by: &str) -> BTreeSet<Id> {
             .flat_map(|j| match j {
                 StrapJoin::Rail(Landing { rail, .. }) => vec![Node::Thing(*rail)],
                 StrapJoin::Via(via) => vec![Node::Thing(v.via(*via).column)],
-                StrapJoin::Contacts(c) => sets(ix, c.of, false),
+                StrapJoin::Contacts(c) => {
+                    contact_nodes(ix, facts, by, c.of, c.pins.as_ref(), &site_keys)
+                }
                 StrapJoin::Gate(g) => sets(ix, g.of, true),
             })
             .collect();
         for pair in nodes.windows(2) {
-            link(pair[0], pair[1]);
+            link(pair[0].clone(), pair[1].clone());
         }
         // A strap that is `by`'s pin is a root, as a pinned wire is.
-        if strap.pin.is_some() {
-            roots.extend(nodes.iter().copied());
+        if strap.pin.is_some() || v.is_interface_strap_exported(strap) {
+            roots.extend(nodes.iter().cloned());
         }
     }
     for statement in &v.statements {
@@ -438,23 +809,115 @@ fn grounded(ix: &Index, by: &str) -> BTreeSet<Id> {
             && ports.iter().any(|port| port == by)
         {
             for &row in rows {
-                roots.extend(sets(
+                roots.extend(contact_nodes(
                     ix,
+                    facts,
+                    by,
                     Of {
                         band: row,
                         half: None,
                     },
-                    false,
+                    None,
+                    &site_keys,
                 ));
+            }
+        }
+    }
+    if let Some(iface) = &v.interface {
+        fn collect_child_roots(
+            ix: &Index,
+            facts: &Facts,
+            by: &str,
+            expr: &AccessExpr,
+            site_keys: &BTreeMap<(Id, String, String), BTreeSet<String>>,
+            roots: &mut BTreeSet<Node>,
+        ) {
+            let v = ix.variant;
+            match expr {
+                AccessExpr::Site { pin, .. } => {
+                    for (index, thing) in v.things.iter().enumerate() {
+                        let Def::Cells(cells) = &thing.def else {
+                            continue;
+                        };
+                        let id = Id(index as u32);
+                        let in_row = cells.pattern.left.iter().any(|d| d == &pin.device)
+                            || cells
+                                .pattern
+                                .right
+                                .as_ref()
+                                .is_some_and(|r| r.iter().any(|d| d == &pin.device));
+                        if !in_row {
+                            continue;
+                        }
+                        if let Some(site) = &pin.site {
+                            roots.insert(Node::CellPinSite(
+                                id,
+                                pin.device.clone(),
+                                pin.terminal.clone(),
+                                site.value.clone(),
+                            ));
+                        } else {
+                            let key = (id, pin.device.clone(), pin.terminal.clone());
+                            if let Some(keys) = site_keys.get(&key) {
+                                for k in keys {
+                                    roots.insert(Node::CellPinSite(
+                                        id,
+                                        pin.device.clone(),
+                                        pin.terminal.clone(),
+                                        k.clone(),
+                                    ));
+                                }
+                            } else {
+                                roots.insert(Node::CellPinSite(
+                                    id,
+                                    pin.device.clone(),
+                                    pin.terminal.clone(),
+                                    String::new(),
+                                ));
+                            }
+                        }
+                    }
+                }
+                AccessExpr::ContactSet(set) => {
+                    roots.extend(contact_nodes(
+                        ix,
+                        facts,
+                        by,
+                        set.of,
+                        set.pins.as_ref(),
+                        site_keys,
+                    ));
+                }
+                AccessExpr::Union { items, .. } => {
+                    for item in items {
+                        collect_child_roots(ix, facts, by, item, site_keys, roots);
+                    }
+                }
+                _ => {}
+            }
+        }
+        for port in &iface.ports {
+            if port.name != by {
+                continue;
+            }
+            match &port.body {
+                PortBody::Single(expr) => {
+                    collect_child_roots(ix, facts, by, expr, &site_keys, &mut roots);
+                }
+                PortBody::Sites { sites, .. } => {
+                    for site in sites {
+                        collect_child_roots(ix, facts, by, &site.access, &site_keys, &mut roots);
+                    }
+                }
             }
         }
     }
     let mut reached = roots.clone();
     let mut stack: Vec<Node> = roots.into_iter().collect();
     while let Some(node) = stack.pop() {
-        for &next in edges.get(&node).into_iter().flatten() {
-            if reached.insert(next) {
-                stack.push(next);
+        for next in edges.get(&node).into_iter().flatten() {
+            if reached.insert(next.clone()) {
+                stack.push(next.clone());
             }
         }
     }
@@ -462,7 +925,7 @@ fn grounded(ix: &Index, by: &str) -> BTreeSet<Id> {
         .into_iter()
         .filter_map(|node| match node {
             Node::Thing(id) => Some(id),
-            Node::Set(..) => None,
+            Node::Set(..) | Node::CellPinSite(..) => None,
         })
         .collect()
 }

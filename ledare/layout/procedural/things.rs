@@ -246,6 +246,12 @@ pub(crate) struct Terminal {
     /// expansion writes a cell's pin at the join that takes it, and which
     /// `export` passes through as the block's pin (`Expanded.passed`).
     pub cell: bool,
+    /// Named site key on a checked child port (empty when unnamed or legacy).
+    pub site_key: String,
+    /// Whether this contact comes from an `optional_sites` entry on a checked child.
+    pub optional_site: bool,
+    /// Exact canonical region when this terminal stands at a checked child site.
+    pub site_region: Option<physical_interface::Region>,
 }
 
 /// A via between two metals.
@@ -746,6 +752,9 @@ impl Routing {
                     native_area: EnumValue::from(area),
                     ..Default::default()
                 }))));
+                let mut origin = origin;
+                origin.site_key = t.site_key.clone();
+                origin.optional_site = t.optional_site;
                 self.nodes.push(origin);
             }
             Kind::Junction { layer, reaching } => {

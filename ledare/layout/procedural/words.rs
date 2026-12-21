@@ -319,6 +319,7 @@ pub(crate) fn host_words(builder: &mut GlobalsBuilder) {
         crate::correspondences::correspondence_words,
         crate::holds::hold_words,
         crate::stating::statement_words,
+        crate::interface::interface_words,
     ] {
         program_words(builder, words, top_level_refusal);
     }

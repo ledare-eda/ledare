@@ -11,7 +11,7 @@ target: "checked_drawn_l"
 target: "checked_drawn_two_site"
 target: "checked_drawn_abutting_pin1"
 target: "paired"
-target: "paired_l_child"
+target: "forwarded_l_child"
 target: "paired_wrapped"
 target: "stacked"
 target: "stacked_pin1_child"
@@ -80,7 +80,6 @@ guideline_decline {
 guideline_decline {
   check: "redundant_cuts"
   target: "paired"
-  target: "paired_l_child"
   target: "paired_list"
   target: "paired_wrapped"
   why: "a via lands on each of the children's pin columns, a via's pad wide"
@@ -92,10 +91,11 @@ guideline_decline {
 guideline_decline {
   check: "redundant_cuts"
   target: "placing"
+  target: "forwarded_l_child"
   why: "the diagram joins the ports by one cut, as the fixture draws it"
   item { name: "in: via3" at_most: 2 }
   item { name: "out: via3" at_most: 2 }
-  item { name: "vss: via3" at_most: 1 }
+  item { name: "vss: via3" at_most: 1 target: "placing" }
 }
 
 guideline_decline {

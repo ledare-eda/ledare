@@ -123,11 +123,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use buffa::{EnumValue, MessageField};
 use expansion_rust_proto::ledare::stick::{
-    ColumnIndex, Expanded, FrameIndex, Freed, Origin, TrackIndex, WireIndex,
+    AuthoredInterface, ColumnIndex, Expanded, FrameIndex, Freed, Origin, TrackIndex, WireIndex,
 };
 use graph_rust_proto::ledare::routing::{
     Export, Graph, Node, Pin, Segment, Via, node, pin, segment,
 };
+use lowering_rust_proto::ledare::lowering::BoundLine;
 use placed_rust_proto::ledare::rows::{Contact, Row, Rows, contact::Kind, object::Role};
 use stick_frontend::variant::{
     AlignedRails, ColumnsEntry, ContactSet, Contacts, Def, Edge, Half, Id, Item, Join, Landing, Of,
@@ -142,6 +143,8 @@ use crate::lines::Lines;
 mod brackets;
 #[path = "feet.rs"]
 mod feet;
+#[path = "interface.rs"]
+mod interface;
 #[path = "joins.rs"]
 mod joins;
 #[path = "opposing.rs"]
@@ -323,7 +326,9 @@ fn expand_pass(
         rail_ends: BTreeMap::new(),
         columns_made: BTreeMap::new(),
         wires_made: BTreeMap::new(),
+        rails_made: BTreeMap::new(),
         straps_made: Vec::new(),
+        labelled_straps: BTreeMap::new(),
         feet: Vec::new(),
         orders: Vec::new(),
         on_metal: Vec::new(),
@@ -338,6 +343,8 @@ fn expand_pass(
         distances: Vec::new(),
         unpaired: Vec::new(),
         cell_pin_pairs: Vec::new(),
+        authored_interface: None,
+        bound_lines: Vec::new(),
         free,
         diagnostics: Vec::new(),
     };
@@ -374,6 +381,8 @@ fn expand_pass(
     // with any other refusal of the statements, all sorted by place.
     let refused = !expander.diagnostics.is_empty();
     let mut written = expander.written();
+    expander.expand_authored_interface(rows, &mut written.abut);
+    expander.check_shield_grounding(facts, &written.passed);
     if !refused && !expander.diagnostics.is_empty() {
         return Pass::Done(Box::new(Err(expander.diagnostics)));
     }
@@ -436,6 +445,10 @@ fn expand_pass(
         unpaired: expander.unpaired,
         constructions: expander.constructions_made,
         cell_pin_pairs: expander.cell_pin_pairs,
+        authored_interface: expander
+            .authored_interface
+            .map_or_else(MessageField::none, MessageField::some),
+        bound_lines: expander.bound_lines,
         freed: match free {
             Free::Nothing => MessageField::none(),
             Free::Tracks(labels) => MessageField::some(Freed {
@@ -618,9 +631,13 @@ pub(crate) struct Expander<'a> {
     columns_made: BTreeMap<Id, ColumnMade>,
     /// What each wire's run made, which its orders name.
     wires_made: BTreeMap<Id, run::Made>,
+    /// What each rail made, for `interface(...)` access resolution.
+    rails_made: BTreeMap<Id, RailMade>,
     /// What each strap between things side by side made, which the
     /// tracks' orders name, in the order of the text.
     straps_made: Vec<StrapMade>,
+    /// What each labelled strap made, keyed by its `Def::Strap` [`Id`].
+    labelled_straps: BTreeMap<Id, StrapExpanded>,
     /// Each foot's via that a wire made, beyond its row's bound, which an
     /// order of its own holds there ([`Expander::foot`]).
     feet: Vec<feet::Made>,
@@ -661,7 +678,51 @@ pub(crate) struct Expander<'a> {
     /// The rows of cells' pins that each symmetry statement pairs as mirror
     /// images, in the order of the statements (`Expanded.cell_pin_pairs`).
     cell_pin_pairs: Vec<expansion_rust_proto::ledare::stick::CellPinPairs>,
+    /// Resolved authored physical interface (or local `line_at` checks) to
+    /// forward to `draw`.
+    authored_interface: Option<AuthoredInterface>,
+    /// Lowering `BoundLine` constraints emitted from `line_at(...)`.
+    bound_lines: Vec<BoundLine>,
     diagnostics: Vec<Diagnostic>,
+}
+
+/// Pin and site provenance attached to a via `Origin` for cut-choice suggestions.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct OriginPin {
+    pub pin: String,
+    pub site_key: String,
+    pub optional_site: bool,
+    pub pin_default_sites: u32,
+}
+
+/// What a rail made: its row name, native rail contact, pins, edge segments,
+/// and beyond-end pieces on each side.
+pub(crate) struct RailMade {
+    pub row_name: String,
+    pub source_contact: String,
+    pub pins: Vec<String>,
+    pub edges: Vec<(Edge, String, bool)>,
+    pub beyond_pieces: BTreeMap<Edge, Vec<(String, Option<Id>)>>,
+    pub ends: BTreeMap<Edge, String>,
+}
+
+/// What a labelled strap expanded to, for `interface(...)` access and `midline`
+/// resolution.
+enum StrapExpanded {
+    Beside {
+        line: Id,
+        made: Box<run::Made>,
+    },
+    Rows {
+        /// `(piece_name, lower_contact_name, upper_contact_name)`.
+        links: Vec<(String, String, String)>,
+    },
+    Diode {
+        pieces: Vec<String>,
+    },
+    LonePin {
+        node: String,
+    },
 }
 
 /// What a column made: its nodes top to bottom, each with the lines where
@@ -870,9 +931,12 @@ fn origin(name: &str, range: Span, what: String) -> Origin {
     }
 }
 
-fn origin_on_pin(name: &str, range: Span, what: String, pin: String) -> Origin {
+fn origin_on_pin(name: &str, range: Span, what: String, pin: OriginPin) -> Origin {
     Origin {
-        pin,
+        pin: pin.pin,
+        site_key: pin.site_key,
+        optional_site: pin.optional_site,
+        pin_default_sites: pin.pin_default_sites,
         ..origin(name, range, what)
     }
 }
@@ -1008,9 +1072,22 @@ impl<'a> Expander<'a> {
         match &contacts.pins {
             None => base,
             Some(filter) => {
-                let pins: Vec<String> =
-                    filter.sorted_pins().into_iter().map(|p| p.name()).collect();
-                format!("{base}.{}.{}", filter.kind.word(), pins.join(","))
+                let items: Vec<String> = if filter.kind.is_site_list() {
+                    let mut sites: Vec<&str> =
+                        filter.sites.iter().map(|s| s.value.as_str()).collect();
+                    sites.sort_unstable();
+                    sites.into_iter().map(str::to_string).collect()
+                } else {
+                    filter
+                        .sorted_pins()
+                        .into_iter()
+                        .map(|p| match &p.site {
+                            None => p.name(),
+                            Some(site) => format!("{}.{}", p.name(), site.value),
+                        })
+                        .collect()
+                };
+                format!("{base}.{}.{}", filter.kind.word(), items.join(","))
             }
         }
     }
@@ -1171,7 +1248,18 @@ impl<'a> Expander<'a> {
         let Some(row) = self.row(of.band, range) else {
             return Vec::new();
         };
-        let mut contacts = self.placed.select(row, kinds, net, of.half, pins);
+        let is_device_row = !matches!(def, Def::Cells(_));
+        let mut contacts =
+            match self
+                .placed
+                .select_checked(row, kinds, net, of.half, pins, is_device_row)
+            {
+                Ok(contacts) => contacts,
+                Err(message) => {
+                    self.fail(pins.map_or(range, |f| f.range), message);
+                    return Vec::new();
+                }
+            };
         if contacts.is_empty() {
             let refused = (!gate)
                 .then(|| self.uncontacted(&row.name, net, &set, by))
@@ -1179,6 +1267,35 @@ impl<'a> Expander<'a> {
                 .unwrap_or_else(|| format!("{set} are none as the rows are placed"));
             self.fail(range, refused);
             return Vec::new();
+        }
+        // Explicitly refuse routing contacts to any checked child site whose
+        // region is nonrectangular (nonrectangular routing solver support is
+        // deferred; exporting/unioning nonrectangular sites remains allowed).
+        for contact in &contacts {
+            if contact.checked_site
+                && let Some(reg) = contact.site_region.as_option()
+                && !physical_interface::Region::from_proto_normalized(reg)
+                    .map(|r| r.is_rectangle())
+                    .unwrap_or(true)
+            {
+                let site_desc = if contact.site_key.is_empty() {
+                    format!("`{}.{}`", contact.device, contact.terminal)
+                } else {
+                    format!(
+                        "`site(\"{}.{}\", {:?})`",
+                        contact.device, contact.terminal, contact.site_key
+                    )
+                };
+                self.fail(
+                    range,
+                    format!(
+                        "cannot route to nonrectangular site {site_desc} on {}: routing contacts \
+                         to nonrectangular sites is not yet supported",
+                        variant.name(of.band)
+                    ),
+                );
+                return Vec::new();
+            }
         }
         if let Some(half) = of.half.filter(|_| !parts.is_empty()) {
             match contacts::part(&contacts, half, parts) {
@@ -1268,9 +1385,18 @@ impl<'a> Expander<'a> {
         let (kinds, what) = kinds(&self.variant.thing(set.of.band).def, &set.net, false);
         let words = self.set_words(&set.of, what, &set.net, set.pins.as_ref());
         let row = self.row(set.of.band, set.range).ok_or(Untaken::Unplaced)?;
-        let members = self
-            .placed
-            .select(row, kinds, &set.net, set.of.half, set.pins.as_ref());
+        let is_device_row = !matches!(self.variant.thing(set.of.band).def, Def::Cells(_));
+        let members = match self.placed.select_checked(
+            row,
+            kinds,
+            &set.net,
+            set.of.half,
+            set.pins.as_ref(),
+            is_device_row,
+        ) {
+            Ok(members) => members,
+            Err(message) => return Err(Untaken::Uncontacted(message)),
+        };
         if members.is_empty() {
             return Err(match self.uncontacted(&row.name, &set.net, &words, by) {
                 Some(refusal) => Untaken::Uncontacted(refusal),
@@ -1282,6 +1408,33 @@ impl<'a> Expander<'a> {
         };
         contacts::part(&members, half, &set.parts)
             .map_err(|(part, given)| Untaken::Part(part, given, words))
+    }
+
+    /// Resolves `set`'s placed contacts (respecting half, `only`/`without` and
+    /// `only_sites`/`without_sites` filters, and `inner`/`outer` parts) without
+    /// emitting diagnostics.
+    pub(super) fn resolve_contact_set_readonly(&self, set: &ContactSet) -> Vec<&'a Contact> {
+        let band = self.lines.band(set.of.band);
+        let (kinds, _) = kinds(&self.variant.thing(band).def, &set.net, false);
+        let name = self.variant.thing(band).label.clone().unwrap_or_default();
+        let Some(row) = self.placed.row(&name) else {
+            return Vec::new();
+        };
+        let is_device_row = !matches!(self.variant.thing(band).def, Def::Cells(_));
+        let Ok(members) = self.placed.select_checked(
+            row,
+            kinds,
+            &set.net,
+            set.of.half,
+            set.pins.as_ref(),
+            is_device_row,
+        ) else {
+            return Vec::new();
+        };
+        match set.of.half.filter(|_| !set.parts.is_empty()) {
+            Some(half) => contacts::part(&members, half, &set.parts).unwrap_or_default(),
+            None => members,
+        }
     }
 
     /// Why a join of `net` on the row named `row`, `set` in the diagram's
@@ -1317,26 +1470,59 @@ impl<'a> Expander<'a> {
     /// `only`/`without`, or `""` where the join's row does not allow pin
     /// filtering (transistor rows, subcell rows) or the contact carries no
     /// structured device/terminal.
-    fn origin_pin(&self, taken: &Taken) -> String {
+    fn origin_pin(&self, taken: &Taken) -> OriginPin {
         if taken.gate || taken.contact.device.is_empty() || taken.contact.terminal.is_empty() {
-            return String::new();
+            return OriginPin::default();
         }
-        let filterable = match &self.variant.thing(taken.band).def {
+        let def = &self.variant.thing(taken.band).def;
+        let filterable = match def {
             Def::Cells(c) => c.subcell.is_none(),
             Def::Resistors(_) | Def::Capacitors(_) | Def::CapacitorUnits(_) | Def::Diodes(_) => {
                 true
             }
             _ => false,
         };
-        if filterable {
-            format!("{}.{}", taken.contact.device, taken.contact.terminal)
-        } else {
-            String::new()
+        if !filterable {
+            return OriginPin::default();
+        }
+        let pin = format!("{}.{}", taken.contact.device, taken.contact.terminal);
+        if !taken.contact.checked_site {
+            return OriginPin {
+                pin,
+                ..Default::default()
+            };
+        }
+        let (kinds, _) = kinds(def, &taken.net, false);
+        let row_label = self
+            .variant
+            .thing(self.lines.band(taken.band))
+            .label
+            .as_deref()
+            .unwrap_or("");
+        let pin_default_sites = self
+            .placed
+            .row(row_label)
+            .map(|row| {
+                self.placed.default_site_count(
+                    row,
+                    kinds,
+                    &taken.net,
+                    taken.of.half,
+                    &taken.contact.device,
+                    &taken.contact.terminal,
+                )
+            })
+            .unwrap_or(0);
+        OriginPin {
+            pin,
+            site_key: taken.contact.site_key.clone(),
+            optional_site: taken.contact.optional_site,
+            pin_default_sites,
         }
     }
 
     fn node(&mut self, kind: node::Kind, name: &str, range: Span, what: String) {
-        self.node_on_pin(kind, name, range, what, String::new());
+        self.node_on_pin(kind, name, range, what, OriginPin::default());
     }
 
     fn node_on_pin(
@@ -1345,7 +1531,7 @@ impl<'a> Expander<'a> {
         name: &str,
         range: Span,
         what: String,
-        pin: String,
+        pin: OriginPin,
     ) {
         if matches!(kind, node::Kind::Via(_)) {
             self.vias.insert(name.to_string());

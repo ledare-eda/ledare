@@ -174,8 +174,16 @@ pub(super) struct SteppedSlots {
 /// and its continued rails' end pins; and of those, the pins of a row's
 /// contacts on its own metal, each with its band, which a piece of it
 /// lands on, on a pin's metal, as no via does.
+#[derive(Clone)]
 pub(super) struct Made {
+    pub name: String,
     pub stops: Vec<String>,
+    /// Text spans of every join that produced or shares each stop in `stops`.
+    pub stop_ranges: Vec<Vec<Span>>,
+    /// Piece-name keys of every join that produced or shares each stop in `stops`
+    /// (`Contact.name` for contact and gate stops, or `<contact>.left_end`/`.right_end`
+    /// for continued rails).
+    pub stop_keys: Vec<Vec<String>>,
     pub pieces: Vec<(String, String, String)>,
     /// Its straight runs, left to right, each its pieces' indices, as the
     /// lowering finds them ([`straight`]).
@@ -350,11 +358,13 @@ impl<'a> Expander<'a> {
         // A contact or gate strap on the frame's axis, which is in both
         // halves of its row (stick_format.md, "Halves"), that the joins of
         // both halves take in one group, is taken once, by the first: its
-        // via is the other join's too.
+        // via is the other join's too. Any other duplicate contact across
+        // joins of one wire or strap (for instance overlapping site filters
+        // after subtraction) is refused.
         let mut twice: Vec<(Taken<'a>, usize)> = Vec::new();
         let mut once: Vec<Taken<'a>> = Vec::new();
         for t in taken {
-            let first = once.iter().position(|u| {
+            let first_axis = once.iter().position(|u| {
                 u.contact.name == t.contact.name
                     && group_of(u) == group_of(&t)
                     && u.of.band == t.of.band
@@ -362,10 +372,39 @@ impl<'a> Expander<'a> {
                     && t.of.half.is_some()
                     && u.of.half != t.of.half
             });
-            match first {
-                Some(u) => twice.push((t, u)),
-                None => once.push(t),
+            if let Some(u) = first_axis {
+                twice.push((t, u));
+                continue;
             }
+            if let Some(earlier) = once.iter().find(|u| {
+                u.contact.name == t.contact.name
+                    && (t.filtered
+                        || u.filtered
+                        || t.contact.checked_site
+                        || u.contact.checked_site)
+            }) {
+                let target = if !t.contact.device.is_empty() && !t.contact.terminal.is_empty() {
+                    if t.contact.site_key.is_empty() {
+                        format!("`{}.{}`", t.contact.device, t.contact.terminal)
+                    } else {
+                        format!(
+                            "`site(\"{}.{}\", {:?})`",
+                            t.contact.device, t.contact.terminal, t.contact.site_key
+                        )
+                    }
+                } else {
+                    format!("contact `{}`", t.contact.name)
+                };
+                self.fail(
+                    t.range,
+                    format!(
+                        "overlapping selections on {}: {target} is selected by both {} and {}",
+                        run.words, earlier.set, t.set
+                    ),
+                );
+                continue;
+            }
+            once.push(t);
         }
         let taken = once;
         // The columns over a set of the run, in brackets with it.
@@ -411,16 +450,18 @@ impl<'a> Expander<'a> {
                 if sets.is_empty() {
                     continue;
                 }
-                // Of a part or pin filter, its contacts alone, which the spine
-                // stands over.
+                // Resolve the complete contact set named by `over` (including
+                // unfiltered default-site sets when bracketed joins use site
+                // filters) so expansion checks exact membership and places the
+                // spine over the requested contacts alone.
                 let chosen = match over {
-                    Some(over) if !over.parts.is_empty() || over.pins.is_some() => {
+                    Some(over) => {
                         let Some(chosen) = self.contact_set(over, "the column") else {
                             continue;
                         };
                         Some(chosen)
                     }
-                    _ => None,
+                    None => None,
                 };
                 // The set's contacts that the joins in the brackets take,
                 // left to right, each with its set in the diagram's words: a
@@ -711,6 +752,7 @@ impl<'a> Expander<'a> {
                     && twice.is_empty()
                     && run.to.is_empty()
                     && self.variant.wire(wire).pin.is_none()
+                    && !self.variant.is_interface_exported(wire)
                     && self.stated_width(&run.net, &wire_layer).is_none()
                     && run
                         .items
@@ -1114,6 +1156,10 @@ impl<'a> Expander<'a> {
         let mut stop_of: Vec<Option<Stop>> = vec![None; taken.len()];
         let mut refused: BTreeSet<u32> = BTreeSet::new();
         let mut vias: Vec<Option<String>> = vec![None; taken.len()];
+        // Additional `(contact_key, join_span)` contributors that share a stop's
+        // node (aligned opposite-row vias, shared capacitor-foot vias, duplicate
+        // axis-contact joins, and strap rail-landing join spans).
+        let mut shared_contributors: BTreeMap<String, (Vec<String>, Vec<Span>)> = BTreeMap::new();
         // Each contact that shares the via of one facing it comes after it.
         let order: Vec<usize> = (0..taken.len())
             .filter(|k| !shared.contains_key(k))
@@ -1206,6 +1252,9 @@ impl<'a> Expander<'a> {
                     // join's `cuts` names.
                     if let Some(via) = &vias[u] {
                         self.join_vias.entry(t.range).or_default().push(via.clone());
+                        let entry = shared_contributors.entry(via.clone()).or_default();
+                        entry.0.push(t.contact.name.clone());
+                        entry.1.push(t.range);
                     }
                     continue;
                 }
@@ -1360,6 +1409,9 @@ impl<'a> Expander<'a> {
                         // An aligned foot of another row's via, which is no
                         // stop of its own, as a shared contact's isn't.
                         Some(super::feet::FootVia::Shared(via)) => {
+                            let entry = shared_contributors.entry(via.clone()).or_default();
+                            entry.0.push(t.contact.name.clone());
+                            entry.1.push(t.range);
                             vias[k] = Some(via);
                             stop_of[k] = None;
                             continue;
@@ -1453,6 +1505,13 @@ impl<'a> Expander<'a> {
                 .map(|s| s.node.clone())
                 .or_else(|| vias[k].clone())
         };
+        for (t, u) in &twice {
+            if let Some(node) = node_of(*u) {
+                let entry = shared_contributors.entry(node).or_default();
+                entry.0.push(t.contact.name.clone());
+                entry.1.push(t.range);
+            }
+        }
         // What a join makes of each contact of its set, a point of the
         // symmetry statements: its via, or none where its node is its pin on
         // its own metal, which the rows place. A wire's join is a point of
@@ -1781,6 +1840,11 @@ impl<'a> Expander<'a> {
                             .entry(*join)
                             .or_default()
                             .push(stop.node.clone());
+                        shared_contributors
+                            .entry(stop.node.clone())
+                            .or_default()
+                            .1
+                            .push(*join);
                         let point = Point {
                             line: Line::Line(*rail),
                             place: Place::RailEnd(*rail, half),
@@ -2345,7 +2409,10 @@ impl<'a> Expander<'a> {
             })
             .collect();
         let made = Made {
+            name: run.name.clone(),
             stops: Vec::new(),
+            stop_ranges: Vec::new(),
+            stop_keys: Vec::new(),
             runs: straight(&sized),
             pieces,
             metal: on_metal,
@@ -2381,6 +2448,36 @@ impl<'a> Expander<'a> {
             );
             self.fail(self.variant.thing(*via).range, message);
         }
+        // Collect every stop's contributing keys and spans before continued
+        // rails rewrite `stop.node` to an end pin.
+        let stop_ranges: Vec<Vec<Span>> = stops
+            .iter()
+            .map(|s| {
+                let mut ranges = vec![s.range];
+                if let Some((_, extra)) = shared_contributors.get(&s.node) {
+                    for &r in extra {
+                        if !ranges.contains(&r) {
+                            ranges.push(r);
+                        }
+                    }
+                }
+                ranges
+            })
+            .collect();
+        let stop_keys: Vec<Vec<String>> = stops
+            .iter()
+            .map(|s| {
+                let mut keys = vec![s.key.clone()];
+                if let Some((extra, _)) = shared_contributors.get(&s.node) {
+                    for k in extra {
+                        if !k.is_empty() && !keys.contains(k) {
+                            keys.push(k.clone());
+                        }
+                    }
+                }
+                keys
+            })
+            .collect();
         // A continued rail's stop by its end pin, the left one where it
         // has one.
         for (i, stop) in stops.iter_mut().enumerate() {
@@ -2556,6 +2653,8 @@ impl<'a> Expander<'a> {
         }
         Some(Made {
             stops: stops.into_iter().map(|s| s.node).collect(),
+            stop_ranges,
+            stop_keys,
             ..made
         })
     }
@@ -2603,18 +2702,17 @@ impl<'a> Expander<'a> {
         if t.of.half.is_some() || !halves {
             return vec![(t.of.band, t.of)];
         }
-        let (kinds, _) = super::kinds(def, &t.net, t.gate);
         let name = variant.thing(t.of.band).label.clone().unwrap_or_default();
         let Some(row) = self.placed.row(&name) else {
             return Vec::new();
         };
+        let axis = self.placed.axis(row);
+        let w = window(t.contact);
         [Half::Left, Half::Right]
             .into_iter()
-            .filter(|&half| {
-                self.placed
-                    .select(row, kinds, &t.net, Some(half), None)
-                    .iter()
-                    .any(|c| c.name == t.contact.name)
+            .filter(|&half| match half {
+                Half::Left => w.x0 <= axis,
+                Half::Right => w.x1 >= axis,
             })
             .map(|half| {
                 (

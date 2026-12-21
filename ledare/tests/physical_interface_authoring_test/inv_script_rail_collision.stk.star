@@ -1,0 +1,85 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""Procedural inverter fixture naming an M3 segment `vdd.rail.pin` while exporting `vdd_rail`."""
+
+PIN_WIDTH = {"gf180mcuD": 0, "sky130A": 330}[pdk()]
+
+def layout():
+    """Draw the inverter with a colliding M3 segment name and export `vdd_rail` on M1.
+
+    Returns:
+      The authored physical interface for the inverter layout.
+    """
+    vdd_rail = rail("vdd", "vdd")
+    pmos_row = row("pmos", "MP", sd = "up")
+    nmos_row = row("nmos", "MN", sd = "down")
+    vss_rail = rail("vss", "vss")
+    place_rows([vdd_rail, pmos_row, nmos_row, vss_rail])
+
+    for i, c in enumerate(contacts("pmos", "vdd")):
+        segment("vdd_strap_%d" % i, c, terminal("vdd_t_%d" % i, source = "vdd.rail"), layer = "m1", direction = "up")
+    for i, c in enumerate(contacts("nmos", "vss")):
+        segment("vss_strap_%d" % i, c, terminal("vss_t_%d" % i, source = "vss.rail"), layer = "m1", direction = "down")
+
+    vdd_left_via = via("vdd_via", bottom = "m1", top = "m3")
+    segment("vdd_ext_l", terminal("vdd_el", source = "vdd.rail"), vdd_left_via, layer = "m1", direction = "left", continues = True)
+    segment("vdd_to_l", vdd_left_via, boundary("vdd_bl", layer = "m1", side = "left"), layer = "m1", direction = "left", continues = True)
+    segment("vdd_to_r", terminal("vdd_er", source = "vdd.rail"), boundary("vdd_br", layer = "m1", side = "right"), layer = "m1", direction = "right", continues = True)
+
+    vss_right_via = via("vss_via", bottom = "m1", top = "m3")
+    segment("vss_ext_r", terminal("vss_er", source = "vss.rail"), vss_right_via, layer = "m1", direction = "right", continues = True)
+    segment("vss_to_r", vss_right_via, boundary("vss_br", layer = "m1", side = "right"), layer = "m1", direction = "right", continues = True)
+    segment("vss_to_l", terminal("vss_el", source = "vss.rail"), boundary("vss_bl", layer = "m1", side = "left"), layer = "m1", direction = "left", continues = True)
+
+    # Deliberately name the M3 column segment `vdd.rail.pin` to verify that
+    # `port("vdd", vdd_rail)` does not redirect its physical M1 pin to this M3 wire.
+    vdd_col_up = segment("vdd.rail.pin", vdd_left_via, boundary("vdd_top", layer = "m3", side = "top"), layer = "m3", direction = "up", min_width = PIN_WIDTH)
+    segment("vdd_col_dn", vdd_left_via, boundary("vdd_bot", layer = "m3", side = "bottom"), layer = "m3", direction = "down", min_width = PIN_WIDTH)
+
+    vss_col_up = segment("vss_col_up", vss_right_via, boundary("vss_top", layer = "m3", side = "top"), layer = "m3", direction = "up", min_width = PIN_WIDTH)
+    segment("vss_col_dn", vss_right_via, boundary("vss_bot", layer = "m3", side = "bottom"), layer = "m3", direction = "down", min_width = PIN_WIDTH)
+
+    [gp] = gate("pmos", "a")
+    [gn] = gate("nmos", "a")
+    a_mid = via("a_mid", bottom = "m1", top = "m2")
+    segment("a_up", a_mid, gp, layer = "m1", direction = "up")
+    segment("a_dn", a_mid, gn, layer = "m1", direction = "down")
+    a_via = via("a_via", bottom = "m2", top = "m3")
+    a_l = segment("a_l", a_via, a_mid, layer = "m2", direction = "right")
+    a_col_up = segment("a_col_up", a_via, boundary("a_top", layer = "m3", side = "top"), layer = "m3", direction = "up", min_width = PIN_WIDTH)
+    segment("a_col_dn", a_via, boundary("a_bot", layer = "m3", side = "bottom"), layer = "m3", direction = "down", min_width = PIN_WIDTH)
+
+    [yp_c] = contacts("pmos", "y")
+    [yn_c] = contacts("nmos", "y")
+    yp_a = access("yp_a", yp_c, layer = "m2", side = "up")
+    yn_a = access("yn_a", yn_c, layer = "m2", side = "down")
+    yp_via = via("yp_via", bottom = "m2", top = "m3")
+    yn_via = via("yn_via", bottom = "m2", top = "m3")
+    segment("yp_h", yp_via, yp_a.landing, layer = "m2", direction = "right")
+    segment("yn_h", yn_via, yn_a.landing, layer = "m2", direction = "right")
+    segment("y_mid", yn_via, yp_via, layer = "m3", direction = "up", min_width = PIN_WIDTH)
+    y_top = segment("y_top", yp_via, boundary("y_top_b", layer = "m3", side = "top"), layer = "m3", direction = "up", min_width = PIN_WIDTH)
+
+    above(bound("vdd"), yp_via, bound("pmos"), a_l, bound("nmos"), yn_via, bound("vss"), name = "inv_stack")
+    left_of(a_col_up, vdd_col_up, layers = ["m3"], name = "a_left_vdd")
+    left_of(vdd_col_up, bound("pmos"), name = "vdd_left_rows")
+    left_of(bound("pmos"), vss_col_up, name = "rows_left_vss")
+    left_of(vdd_col_up, y_top, layers = ["m3"], name = "vdd_left_y")
+    left_of(y_top, vss_col_up, layers = ["m3"], name = "y_left_vss")
+
+    return interface(
+        ports = [
+            port("a", run(a_col_up)),
+            port("y", run(y_top)),
+            port("vdd", vdd_rail),
+            port("vss", run(vss_col_up)),
+        ],
+        landmarks = {
+            "vdd_rail": midline(vdd_rail),
+            "y_col": midline(y_top),
+        },
+        guarantees = [
+            line_at(landmark("y_col"), x = 0),
+        ],
+    )

@@ -204,6 +204,7 @@ pub fn placed(source: &dyn Source) -> Result<Placement, Failure> {
                 cells,
                 modules: true,
                 subcells,
+                child_interfaces: Vec::new(),
             },
         )?);
     }
@@ -213,7 +214,7 @@ pub fn placed(source: &dyn Source) -> Result<Placement, Failure> {
     let mut children = build_children(raw_cells, binding_specs)?;
     children.set_pdk_rules_digest(pdk_rules_digest);
     let read_rows = read(&inputs)?;
-    let cells = resolve_carried_cells(
+    let (cells, child_interfaces) = resolve_carried_cells(
         &read_rows.declarations,
         &package,
         bindings.as_ref(),
@@ -227,6 +228,7 @@ pub fn placed(source: &dyn Source) -> Result<Placement, Failure> {
             cells,
             modules: true,
             subcells,
+            child_interfaces,
         },
     )?)
 }
@@ -291,10 +293,10 @@ fn resolve_carried_cells(
     bindings: Option<&SchematicBindings>,
     children: &mut Children,
     pdk: &str,
-) -> Result<Vec<Library>, Failed> {
+) -> Result<(Vec<Library>, Vec<message::ChildInterface>), Failed> {
     let Some(top_module): Option<&Module> = package.modules.iter().find(|m| m.name == package.top)
     else {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), Vec::new()));
     };
     let name = top_module.name.as_str();
     let modules: HashMap<&str, &str> = match &top_module.body {
@@ -332,6 +334,7 @@ fn resolve_carried_cells(
     }
     let mut tops: Vec<(&str, &str, &Library)> = Vec::new();
     let mut cells = Vec::new();
+    let mut child_interfaces = Vec::new();
     for (instance, at) in &found {
         let child = children.child(*at);
         let Some(library) = child.library() else {
@@ -340,6 +343,15 @@ fn resolve_carried_cells(
                 child.source()
             )));
         };
+        if let Some(iface) = child.interface()
+            && !iface.identity.as_option().is_none_or(|id| id.unchecked)
+        {
+            child_interfaces.push(message::ChildInterface {
+                instance: instance.clone(),
+                interface: MessageField::some(iface.clone()),
+                ..Default::default()
+            });
+        }
         if let Some(&(_, prev_label, prev_lib)) = tops.iter().find(|(t, _, _)| *t == child.top()) {
             if prev_lib != library {
                 return Err(Failed::Refused(format!(
@@ -356,7 +368,8 @@ fn resolve_carried_cells(
         tops.push((child.top(), child.label(), library));
         cells.push(library.clone());
     }
-    Ok(cells)
+    child_interfaces.sort_by(|a, b| a.instance.cmp(&b.instance));
+    Ok((cells, child_interfaces))
 }
 
 fn resolve_instance(

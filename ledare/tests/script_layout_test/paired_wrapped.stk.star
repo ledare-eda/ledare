@@ -34,7 +34,7 @@ def inner():
     place_rows([cells("pair", "X1 | X2", mirrored = ["X1"])])
 
     across_in = _joined("in", contacts("pair", "in"))
-    across_vss = _joined("vss", contacts("pair", "vss"))
+    across_vss = _joined("vss", contacts("pair", "vss", only_sites = ["north"]))
     across_out = _joined("out", contacts("pair", "out"))
     above(across_in, across_vss, across_out, layers = ["m4"], name = "lanes")
 

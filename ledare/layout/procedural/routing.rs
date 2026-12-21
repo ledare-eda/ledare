@@ -49,7 +49,7 @@ use procedural_host::{
     Call, Keywords, Place, bool_of, described, known_keywords, listed, nearest, no_keywords,
     str_of, strs,
 };
-use rows::declarations::CellRow;
+use rows::declarations::{CellRow, Half, PinFilter, SiteCandidate, resolve_pin_site_filter};
 use rows::native::Native;
 use starlark::environment::GlobalsBuilder;
 use starlark::eval::Evaluator;
@@ -59,9 +59,12 @@ use starlark::values::dict::DictRef;
 use starlark::values::list::{AllocList, ListRef};
 use starlark::values::tuple::{TupleRef, UnpackTuple};
 
+use crate::cells::{parse_pin_or_site_entry, parse_site_keys_filter};
 use crate::handles::{handle, thing_of};
 use crate::host::Layout;
+use crate::interface::PlacedSiteValue;
 use crate::recorder::{Declared, Placed};
+use crate::rows::ScriptRowScope;
 use crate::stating::state_cuts;
 use crate::things::{
     Access, Area, Axis, Collector, Edge, Kind, On, Reach, Routing, Segment, Terminal, Thing, Via,
@@ -352,6 +355,124 @@ fn at_cell(placed: &Placed, declared: &[Declared], source: &str) -> bool {
         .is_some_and(|d| matches!(d.row, Native::Instances(_)))
 }
 
+/// Refuses routing landings (`contacts` / `terminal`) to a checked child site
+/// whose exact `CanonicalRegion` is nonrectangular.
+fn check_rectangular_contact(
+    call: &Call,
+    contact: &placed_rust_proto::ledare::rows::Contact,
+) -> starlark::Result<()> {
+    if !contact.checked_site {
+        return Ok(());
+    }
+    let Some(region) = contact.site_region.as_option() else {
+        return Ok(());
+    };
+    let Ok(parsed) = physical_interface::Region::from_proto_normalized(region) else {
+        return Ok(());
+    };
+    if !parsed.is_rectangle() {
+        let site_desc = if contact.site_key.is_empty() {
+            format!("{}.{}", contact.device, contact.terminal)
+        } else {
+            format!(
+                "{}.{} (site {:?})",
+                contact.device, contact.terminal, contact.site_key
+            )
+        };
+        return Err(call.fail(format!(
+            "cannot route to nonrectangular site {site_desc}: routing landings currently require \
+             rectangular sites"
+        )));
+    }
+    Ok(())
+}
+
+/// Extract the exact canonical region of a checked placed contact (or `None`
+/// for legacy/device contacts).
+fn checked_site_region_of(
+    contact: &placed_rust_proto::ledare::rows::Contact,
+) -> Option<physical_interface::Region> {
+    if !contact.checked_site {
+        return None;
+    }
+    if let Some(proto_region) = contact.site_region.as_option()
+        && let Ok(region) = physical_interface::Region::from_proto_normalized(proto_region)
+    {
+        return Some(region);
+    }
+    let rect = contact.shape.as_option()?.rect.as_option()?;
+    if rect.x0 >= rect.x1 || rect.y0 >= rect.y1 {
+        return None;
+    }
+    let proto = physical_interface_rust_proto::ledare::CanonicalRegion {
+        slabs: vec![physical_interface_rust_proto::ledare::RegionSlab {
+            x0: rect.x0,
+            x1: rect.x1,
+            y_intervals: vec![physical_interface_rust_proto::ledare::YInterval {
+                y0: rect.y0,
+                y1: rect.y1,
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    physical_interface::Region::from_proto_normalized(&proto).ok()
+}
+
+/// Parses optional `only`, `without`, `only_sites`, or `without_sites`
+/// keywords on `contacts(...)`.
+fn parse_contacts_filter(
+    call: &Call,
+    keywords: &Keywords<'_>,
+) -> starlark::Result<Option<PinFilter>> {
+    let only = keywords.given("only");
+    let without = keywords.given("without");
+    let only_sites = keywords.given("only_sites");
+    let without_sites = keywords.given("without_sites");
+    let count = usize::from(only.is_some())
+        + usize::from(without.is_some())
+        + usize::from(only_sites.is_some())
+        + usize::from(without_sites.is_some());
+    if count > 1 {
+        return Err(call.fail(
+            "`contacts` takes at most one of `only`, `without`, `only_sites`, or `without_sites`",
+        ));
+    }
+    match (only, without, only_sites, without_sites) {
+        (None, None, None, None) => Ok(None),
+        (Some(val), None, None, None) | (None, Some(val), None, None) => {
+            let keyword = if only.is_some() { "only" } else { "without" };
+            let Some(list) = ListRef::from_value(val) else {
+                return Err(call.fail(format!(
+                    "`{keyword}` is {}: a non-empty list of pins, each \"instance.pin\" or \
+                     `site(\"instance.pin\", \"key\")`",
+                    described(val)
+                )));
+            };
+            if list.content().is_empty() {
+                return Err(call.fail(format!(
+                    "`{keyword}` is empty: name one or more pins as \"instance.pin\""
+                )));
+            }
+            let mut parsed = Vec::with_capacity(list.content().len());
+            for item in list.content() {
+                parsed.push(parse_pin_or_site_entry(call, keyword, *item)?);
+            }
+            Ok(Some(if only.is_some() {
+                PinFilter::Only(parsed)
+            } else {
+                PinFilter::Without(parsed)
+            }))
+        }
+        (None, None, Some(val), None) => Ok(Some(parse_site_keys_filter(call, "only_sites", val)?)),
+        (None, None, None, Some(val)) => {
+            Ok(Some(parse_site_keys_filter(call, "without_sites", val)?))
+        }
+        _ => unreachable!("checked above"),
+    }
+}
+
 /// The terminals of `row`'s contacts of `kind` on `net`, left to right, as
 /// `contacts` and `gate` give them: each the one that an earlier call made
 /// of its contact, or a new one, named by its source, its native area
@@ -368,7 +489,19 @@ fn contact_terminals<'v>(
     gates: bool,
     eval: &mut Evaluator<'v, '_, '_>,
 ) -> starlark::Result<Value<'v>> {
-    no_keywords(&call, word, kwargs)?;
+    let filter = if gates {
+        no_keywords(&call, word, kwargs)?;
+        None
+    } else {
+        let keywords = Keywords::new(kwargs);
+        known_keywords(
+            &call,
+            word,
+            &keywords,
+            &["only", "without", "only_sites", "without_sites"],
+        )?;
+        parse_contacts_filter(&call, &keywords)?
+    };
     let layout = Layout::of(call.host);
     let made = {
         let mut borrowed = layout.recorder.borrow_mut();
@@ -424,6 +557,36 @@ fn contact_terminals<'v>(
                 .cloned();
             w.map_or(0, |w| i128::from(w.x0) + i128::from(w.x1))
         });
+        if filter.is_some() || cells {
+            let candidates: Vec<SiteCandidate<'_>> = found
+                .iter()
+                .enumerate()
+                .map(|(index, c)| SiteCandidate {
+                    index,
+                    device: c.device.as_str(),
+                    terminal: c.terminal.as_str(),
+                    site_key: c.site_key.as_str(),
+                    optional_site: c.optional_site,
+                    checked_site: c.checked_site,
+                })
+                .collect();
+            let scope = ScriptRowScope {
+                row_name: &placed.name,
+                half: Half::Whole,
+                declared,
+                module: layout.inputs.module(),
+                contacts: &placed.contacts,
+            };
+            let selected = resolve_pin_site_filter(
+                &candidates,
+                net,
+                filter.as_ref(),
+                &scope,
+                filter.is_none(),
+            )
+            .map_err(|msg| call.fail(msg))?;
+            found = selected.into_iter().map(|idx| found[idx]).collect();
+        }
         if found.is_empty() {
             // A net whose region the rows draw without a contact has none to
             // join, which the region's refusal says.
@@ -451,11 +614,24 @@ fn contact_terminals<'v>(
                 placed.name
             )));
         }
-        let names: Vec<String> = found.iter().map(|c| c.name.clone()).collect();
+        for c in &found {
+            check_rectangular_contact(&call, c)?;
+        }
+        let entries: Vec<(String, String, bool, Option<physical_interface::Region>)> = found
+            .iter()
+            .map(|c| {
+                (
+                    c.name.clone(),
+                    c.site_key.clone(),
+                    c.optional_site,
+                    checked_site_region_of(c),
+                )
+            })
+            .collect();
         let set = format!("the {what} of `{}` on {net:?}", placed.name);
         let mut made = Vec::new();
         let routing = &mut recorder.routing;
-        for source in names {
+        for (source, site_key, optional_site, site_region) in entries {
             if let Some(thing) = routing.contacts.get(&source) {
                 made.push(thing.clone());
                 continue;
@@ -498,6 +674,9 @@ fn contact_terminals<'v>(
                 layer,
                 rect,
                 cell: cells,
+                site_key,
+                optional_site,
+                site_region,
             };
             let thing = routing.make(
                 source.clone(),
@@ -804,8 +983,53 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
             let recorder = &mut *borrowed;
             let rows = rows_placed(&call, &recorder.placed, "terminal")?;
             let name = new_name(&call, &recorder.routing, name, "terminal")?;
-            let source = required(&call, "terminal", &keywords, "source")?;
-            let source = str_of(&call, "source", source, "a pin of the placed rows, a str")?;
+            let source_val = required(&call, "terminal", &keywords, "source")?;
+            let (source_name, site_key, optional_site, site_region) =
+                if let Some(site) = PlacedSiteValue::from_value(source_val) {
+                    if !site.is_rectangle {
+                        return Err(call.fail(format!(
+                            "cannot route to nonrectangular site {site}: routing landings \
+                             currently require rectangular sites"
+                        )));
+                    }
+                    let matched = rows
+                        .rows
+                        .rows
+                        .iter()
+                        .flat_map(|r| &r.contacts)
+                        .find(|c| c.name == site.contact);
+                    (
+                        site.contact.clone(),
+                        site.site_key.clone(),
+                        site.optional,
+                        matched.and_then(checked_site_region_of),
+                    )
+                } else {
+                    let s = str_of(
+                        &call,
+                        "source",
+                        source_val,
+                        "a pin of the placed rows, a str, or a placed site handle",
+                    )?;
+                    let matched = rows
+                        .rows
+                        .rows
+                        .iter()
+                        .flat_map(|r| &r.contacts)
+                        .find(|c| c.name == s);
+                    if let Some(c) = matched {
+                        check_rectangular_contact(&call, c)?;
+                        (
+                            s.to_string(),
+                            c.site_key.clone(),
+                            c.optional_site,
+                            checked_site_region_of(c),
+                        )
+                    } else {
+                        (s.to_string(), String::new(), false, None)
+                    }
+                };
+            let source = source_name.as_str();
             let area = match keywords.given("native_area") {
                 None => Area::Off,
                 Some(value) if value.unpack_bool() == Some(false) => Area::Off,
@@ -832,6 +1056,9 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                     layer,
                     rect,
                     cell,
+                    site_key,
+                    optional_site,
+                    site_region,
                 }),
             );
             // A cell's pin enters the graph with what meets it, so that one

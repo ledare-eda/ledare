@@ -3184,11 +3184,26 @@ impl<'a> Checker<'a> {
                             && sets(found, over)
                         {
                             placed.insert(column);
+                            let has_site_filter =
+                                over.pins.as_ref().is_some_and(PinFilter::uses_sites)
+                                    || items.iter().any(|(_, _, other)| {
+                                        other.iter().any(|&(of, net, gate, pins)| {
+                                            !gate
+                                                && of == over.of
+                                                && net == over.net
+                                                && pins.is_some_and(PinFilter::uses_sites)
+                                        })
+                                    });
                             let has_filter = over.pins.is_some()
                                 || found.iter().any(|&(of, net, gate, pins)| {
                                     !gate && of == over.of && net == over.net && pins.is_some()
                                 });
-                            if has_filter
+                            if has_site_filter {
+                                // Site-level filters (`only_sites`, `without_sites`, or keyed
+                                // `site(...)` entries) depend on placed child site membership and
+                                // are checked during expansion once the full `over` contact set is
+                                // resolved.
+                            } else if has_filter
                                 && over.parts.is_empty()
                                 && self.filterable_row(over.of.band)
                             {
@@ -3386,7 +3401,8 @@ impl<'a> Checker<'a> {
                     // (`Facts::of_part`), as parts.rs refuses any other.
                     // Either refusal leaves the `over` check to run, as an
                     // `over` that a `when` left unplaced is a fault of its own.
-                    else if unlisted && column.pin.is_none() {
+                    else if unlisted && column.pin.is_none() && !self.v.is_interface_exported(id)
+                    {
                         let pin = if self.facts.ports.contains_key(&column.net) {
                             "make it its net's pin, as a cell passes a net through (`pin = True`), \
                              "
@@ -4043,6 +4059,9 @@ impl<'a> Checker<'a> {
         ) {
             return None;
         }
+        if a_pins.is_some_and(PinFilter::uses_sites) || b_pins.is_some_and(PinFilter::uses_sites) {
+            return None;
+        }
         let sa = self.selected_pins(a_of, net, a_pins);
         let sb = self.selected_pins(b_of, net, b_pins);
         sa.intersection(&sb).next().cloned()
@@ -4091,6 +4110,30 @@ impl<'a> Checker<'a> {
         }
         if let Some(filter) = pins {
             let keyword = filter.kind.word();
+            let is_cells = matches!(self.v.thing(of.band).def, Def::Cells(_));
+            if filter.kind.is_site_list() && !is_cells {
+                self.fail(
+                    filter.range,
+                    format!(
+                        "`{keyword}` selects named sites of a row of cells, not a device row: \
+                         {} has no block layout sites",
+                        self.name(of.band)
+                    ),
+                );
+                return false;
+            }
+            if !is_cells && let Some(entry) = filter.pins.iter().find(|p| p.site.is_some()) {
+                self.fail(
+                    entry.range,
+                    format!(
+                        "`{keyword}` uses {}, but {} is a device row and schematic device \
+                         terminals have no named sites",
+                        entry.code(),
+                        self.name(of.band)
+                    ),
+                );
+                return false;
+            }
             match &self.v.thing(of.band).def {
                 Def::Row(_) => {
                     self.fail(
@@ -4161,6 +4204,9 @@ impl<'a> Checker<'a> {
             .map(String::as_str)
             .collect();
         let in_whole: BTreeSet<&str> = pattern.half(None).into_iter().map(String::as_str).collect();
+        if filter.kind.is_site_list() {
+            return true;
+        }
         let mut ok = true;
         for entry in &filter.pins {
             let pin_name = entry.name();
@@ -4249,6 +4295,7 @@ impl<'a> Checker<'a> {
         }
         if ok
             && filter.kind == PinFilterKind::Without
+            && !filter.uses_sites()
             && self.selected_pins(of, net, Some(filter)).is_empty()
         {
             let what = if cells { "pins" } else { "contacts" };
@@ -5903,12 +5950,22 @@ impl<'a> Checker<'a> {
                     }
                 }
                 StatementKind::AlignAxes { .. } => {}
+                StatementKind::AlignLines { lines } => {
+                    for line in lines {
+                        self.check_line_expr(line);
+                    }
+                }
+                StatementKind::LineAt(spec) => {
+                    self.check_line_at(spec);
+                }
             }
         }
         if !duplicate_excluded {
             self.exclude_fill_spans();
         }
         self.align_axes();
+        self.check_align_lines();
+        self.check_interface();
         // The nets of `single_cuts`: no `cuts` on their joins, and their
         // partners and images named too.
         for (net, &range) in &single {
@@ -7594,6 +7651,1216 @@ impl<'a> Checker<'a> {
                         ),
                     );
                 }
+            }
+        }
+    }
+
+    /// Find active `Cells` rows placing schematic instance `inst`, returning
+    /// `(row_id, frame_index)` pairs.
+    fn placed_cell_instance_rows(&self, inst: &str) -> Vec<(Id, usize)> {
+        let mut found = Vec::new();
+        for (i, thing) in self.v.things.iter().enumerate() {
+            if let Def::Cells(cells) = &thing.def
+                && cells.subcell.is_none()
+                && cells.pattern.half(None).iter().any(|name| *name == inst)
+                && let Some(frame) = thing.frame
+            {
+                found.push((Id(i as u32), frame));
+            }
+        }
+        found
+    }
+
+    /// Resolve a `Landmark` reference through `interface.landmarks`, returning
+    /// the resolved non-landmark `LineExpr` if it exists and is acyclic.
+    fn resolve_local_landmark<'b>(&'b self, start: &'b LineExpr) -> Option<&'b LineExpr> {
+        let iface = self.v.interface.as_ref()?;
+        let mut cur = start;
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
+        while let LineExpr::Landmark { name, .. } = cur {
+            if !seen.insert(name.as_str()) {
+                return None;
+            }
+            let next = iface.landmarks.iter().find(|l| l.name == *name)?;
+            cur = &next.line;
+        }
+        Some(cur)
+    }
+
+    /// Statically determine a strap's line coordinate when unambiguous from its
+    /// joins: straps joining contacts/gates across distinct rows run vertically
+    /// (`LineCoord::X`); side-by-side straps run horizontally (`LineCoord::Y`);
+    /// diode straps and lone-terminal pin straps have no straight orientation
+    /// (`None`).
+    fn strap_static_coord(&self, strap: &Strap) -> Option<LineCoord> {
+        if strap.is_diode() {
+            return None;
+        }
+        let joins: Vec<&StrapJoin> = strap.joins.iter().flat_map(Item::joins).collect();
+        if joins.len() <= 1 {
+            return None;
+        }
+        let mut bands = Vec::new();
+        let mut all_sets = true;
+        for join in &joins {
+            match join {
+                StrapJoin::Contacts(c) => bands.push(c.of.band),
+                StrapJoin::Gate(g) => bands.push(g.of.band),
+                _ => all_sets = false,
+            }
+        }
+        if all_sets {
+            bands.dedup();
+            if bands.len() > 1 {
+                return Some(LineCoord::X);
+            }
+        }
+        Some(LineCoord::Y)
+    }
+
+    /// Statically determine whether a `midline` source is known to be
+    /// horizontal (`LineCoord::Y`) or vertical (`LineCoord::X`), returning
+    /// `None` when orientation depends on placed geometry or expansion.
+    fn static_midline_source_coord(&self, src: &MidlineSource) -> Option<LineCoord> {
+        match src {
+            MidlineSource::Conductor(id, _) => match &self.v.thing(*id).def {
+                Def::Wire(_) | Def::Rail(_) => Some(LineCoord::Y),
+                Def::Column(_) => Some(LineCoord::X),
+                Def::Strap(_) => self.strap_static_coord(self.v.strap_of(*id)),
+                _ => None,
+            },
+            MidlineSource::Site { .. } | MidlineSource::ContactSet(_) => None,
+        }
+    }
+
+    /// Statically determine whether a line expression is known to be horizontal
+    /// (`LineCoord::Y`) or vertical (`LineCoord::X`), returning `None` when
+    /// orientation depends on placed child geometry or an unknown/cyclic landmark.
+    fn static_line_coord(&self, expr: &LineExpr) -> Option<LineCoord> {
+        let resolved = match expr {
+            LineExpr::Landmark { .. } => self.resolve_local_landmark(expr)?,
+            other => other,
+        };
+        match resolved {
+            LineExpr::Axis { mirror, .. } => {
+                let (_, sym) = self.v.mirror_of(*mirror);
+                match sym.kind {
+                    SymmetryKind::MirrorX => Some(LineCoord::X),
+                    SymmetryKind::MirrorY => Some(LineCoord::Y),
+                    SymmetryKind::HalfTurn => None,
+                }
+            }
+            LineExpr::Midline { first, second, .. } => match second {
+                None => self.static_midline_source_coord(first),
+                Some(second) => match (
+                    self.static_midline_source_coord(first),
+                    self.static_midline_source_coord(second),
+                ) {
+                    (Some(a), Some(b)) if a == b => Some(a),
+                    (Some(_), Some(_)) => None,
+                    (Some(a), None) | (None, Some(a)) => Some(a),
+                    (None, None) => None,
+                },
+            },
+            LineExpr::Landmark { .. } | LineExpr::LandmarkOf { .. } => None,
+        }
+    }
+
+    /// Check a `site("X1.vdd"[, "key"])` reference. When `expected_net` is
+    /// `Some`, verify that `X1.vdd` connects to that net in the schematic.
+    fn check_site_pin(&mut self, pin: &PinEntry, expected_net: Option<&str>, range: Span) {
+        let Some(dev) = self.facts.devices.get(&pin.device) else {
+            self.fail(
+                range,
+                format!(
+                    "{} names unknown instance {:?}: not a device or block instance of the \
+                     schematic",
+                    pin.code(),
+                    pin.device
+                ),
+            );
+            return;
+        };
+        if dev.kind != DeviceKind::Instance {
+            self.fail(
+                range,
+                format!(
+                    "{} names {}, not a placed block instance: device terminals have no layout \
+                     sites",
+                    pin.code(),
+                    dev.kind.what()
+                ),
+            );
+            return;
+        }
+        let Some(net) = dev.net(&pin.terminal) else {
+            self.fail(
+                range,
+                format!(
+                    "{} names unknown port {:?} on instance {:?}",
+                    pin.code(),
+                    pin.terminal,
+                    pin.device
+                ),
+            );
+            return;
+        };
+        if let Some(expected) = expected_net
+            && net != expected
+        {
+            self.fail(
+                range,
+                format!(
+                    "{} connects to net {:?}, not port net {:?}",
+                    pin.code(),
+                    net,
+                    expected
+                ),
+            );
+        }
+        let rows = self.placed_cell_instance_rows(&pin.device);
+        if rows.is_empty() {
+            self.fail(
+                range,
+                format!(
+                    "{} names instance {:?}, which is not placed in any active row of cells",
+                    pin.code(),
+                    pin.device
+                ),
+            );
+        } else if rows.len() > 1 {
+            self.fail(
+                range,
+                format!(
+                    "{} names instance {:?}, which appears in more than one active row of cells",
+                    pin.code(),
+                    pin.device
+                ),
+            );
+        }
+    }
+
+    /// Check a `between_joins` endpoint against `run`.
+    /// Whether two `between_joins` endpoints on `run` name the exact same
+    /// target (e.g. the same column twice, a column and its via on `run`, the
+    /// same track/rail twice, the same contact/gate selector twice, or the
+    /// same join label twice).
+    fn same_between_endpoint(&self, run: Id, a: &JoinEndpoint, b: &JoinEndpoint) -> bool {
+        self.v.same_join_endpoint(run, a, b)
+    }
+
+    fn check_join_endpoint(&mut self, run: Id, run_net: &str, ep: &JoinEndpoint) {
+        let run_is_col = matches!(self.v.thing(run).def, Def::Column(_));
+        let run_is_wire = matches!(self.v.thing(run).def, Def::Wire(_));
+        let run_is_rail = matches!(self.v.thing(run).def, Def::Rail(_));
+        let run_is_strap = matches!(self.v.thing(run).def, Def::Strap(_));
+        match ep {
+            JoinEndpoint::Thing(id, range) => match &self.v.thing(*id).def {
+                Def::Track(_) => {
+                    if !run_is_col {
+                        self.fail(
+                            *range,
+                            format!(
+                                "`between_joins` endpoint {} is a track, which can only stop a \
+                                 column, not {}",
+                                self.name(*id),
+                                self.name(run)
+                            ),
+                        );
+                    } else if !self.joined(run, *id) {
+                        self.fail(
+                            *range,
+                            format!(
+                                "`between_joins` on {} references {}, which {} does not cross",
+                                self.name(run),
+                                self.name(*id),
+                                self.name(run)
+                            ),
+                        );
+                    }
+                }
+                Def::Column(col) => {
+                    if col.net != run_net {
+                        self.fail(
+                            *range,
+                            format!(
+                                "{} is on net {:?}, not {:?} like {}",
+                                self.name(*id),
+                                col.net,
+                                run_net,
+                                self.name(run)
+                            ),
+                        );
+                    } else if run_is_col {
+                        self.fail(
+                            *range,
+                            format!(
+                                "`between_joins` on {} cannot stop at column {}",
+                                self.name(run),
+                                self.name(*id)
+                            ),
+                        );
+                    } else if !self.v.run_lists_column(run, *id) {
+                        self.fail(
+                            *range,
+                            format!(
+                                "`between_joins` on {} references {}, which {} does not join",
+                                self.name(run),
+                                self.name(*id),
+                                self.name(run)
+                            ),
+                        );
+                    }
+                }
+                Def::Wire(w) => {
+                    if w.net != run_net {
+                        self.fail(
+                            *range,
+                            format!(
+                                "{} is on net {:?}, not {:?} like {}",
+                                self.name(*id),
+                                w.net,
+                                run_net,
+                                self.name(run)
+                            ),
+                        );
+                    } else if !run_is_col {
+                        self.fail(
+                            *range,
+                            format!(
+                                "`between_joins` endpoint {} is a wire, which cannot stop {}",
+                                self.name(*id),
+                                self.name(run)
+                            ),
+                        );
+                    } else if !self.v.run_lists_column(*id, run) {
+                        self.fail(
+                            *range,
+                            format!(
+                                "`between_joins` on {} references {}, which does not join {}",
+                                self.name(run),
+                                self.name(*id),
+                                self.name(run)
+                            ),
+                        );
+                    }
+                }
+                Def::Rail(r) => {
+                    if r.net != run_net {
+                        self.fail(
+                            *range,
+                            format!(
+                                "{} is on net {:?}, not {:?} like {}",
+                                self.name(*id),
+                                r.net,
+                                run_net,
+                                self.name(run)
+                            ),
+                        );
+                    } else if run_is_col {
+                        if !self.joined(run, *id) {
+                            self.fail(
+                                *range,
+                                format!(
+                                    "`between_joins` on {} references {}, which {} does not join",
+                                    self.name(run),
+                                    self.name(*id),
+                                    self.name(run)
+                                ),
+                            );
+                        }
+                    } else if run_is_strap {
+                        let lands = self
+                            .v
+                            .strap_of(run)
+                            .joins
+                            .iter()
+                            .flat_map(Item::joins)
+                            .any(|j| matches!(j, StrapJoin::Rail(l) if l.rail == *id));
+                        if !lands {
+                            self.fail(
+                                *range,
+                                format!(
+                                    "`between_joins` on {} references {}, which {} does not land on",
+                                    self.name(run),
+                                    self.name(*id),
+                                    self.name(run)
+                                ),
+                            );
+                        }
+                    } else {
+                        self.fail(
+                            *range,
+                            format!(
+                                "`between_joins` endpoint {} is a rail, which cannot stop {}",
+                                self.name(*id),
+                                self.name(run)
+                            ),
+                        );
+                    }
+                }
+                Def::Strap(_) => {
+                    let s = self.v.strap_of(*id);
+                    if s.net != run_net {
+                        self.fail(
+                            *range,
+                            format!(
+                                "{} is on net {:?}, not {:?} like {}",
+                                self.name(*id),
+                                s.net,
+                                run_net,
+                                self.name(run)
+                            ),
+                        );
+                    } else if !run_is_col {
+                        self.fail(
+                            *range,
+                            format!(
+                                "`between_joins` endpoint {} is a strap, which cannot stop {}",
+                                self.name(*id),
+                                self.name(run)
+                            ),
+                        );
+                    } else if !self.v.run_lists_column(*id, run) {
+                        self.fail(
+                            *range,
+                            format!(
+                                "`between_joins` on {} references {}, which does not join {}",
+                                self.name(run),
+                                self.name(*id),
+                                self.name(run)
+                            ),
+                        );
+                    }
+                }
+                Def::Via(v) => {
+                    if self.v.column(v.column).net != run_net {
+                        self.fail(
+                            *range,
+                            format!(
+                                "{} is on net {:?}, not {:?} like {}",
+                                self.name(*id),
+                                self.v.column(v.column).net,
+                                run_net,
+                                self.name(run)
+                            ),
+                        );
+                    } else if run_is_col {
+                        if v.column != run {
+                            self.fail(
+                                *range,
+                                format!(
+                                    "`between_joins` on {} cannot use via {}, which belongs to \
+                                     {}, not {}",
+                                    self.name(run),
+                                    self.name(*id),
+                                    self.name(v.column),
+                                    self.name(run)
+                                ),
+                            );
+                        }
+                    } else if run_is_wire || run_is_rail {
+                        if v.of != Some(run) {
+                            let (_, owner) = self.v.via_owner(*id);
+                            self.fail(
+                                *range,
+                                format!(
+                                    "`between_joins` on {} cannot use via {}, which belongs to \
+                                     {owner}, not {}",
+                                    self.name(run),
+                                    self.name(*id),
+                                    self.name(run)
+                                ),
+                            );
+                        }
+                    } else if run_is_strap && !self.v.strap_owns_via(run, *id) {
+                        let (_, owner) = self.v.via_owner(*id);
+                        self.fail(
+                            *range,
+                            format!(
+                                "`between_joins` on {} cannot use via {}, which belongs to \
+                                 {owner}, not {}",
+                                self.name(run),
+                                self.name(*id),
+                                self.name(run)
+                            ),
+                        );
+                    }
+                }
+                Def::Row(_)
+                | Def::Cells(_)
+                | Def::Resistors(_)
+                | Def::Capacitors(_)
+                | Def::CapacitorUnits(_)
+                | Def::Diodes(_) => {}
+                other => {
+                    self.fail(
+                        *range,
+                        format!(
+                            "`between_joins` endpoint {} is a {}, which cannot stop a run",
+                            self.name(*id),
+                            other.word()
+                        ),
+                    );
+                }
+            },
+            JoinEndpoint::JoinLabel {
+                name,
+                def_range,
+                range,
+            } => {
+                if let Some((owner_id, owner_desc)) = self.v.join_label_owner(*def_range) {
+                    if owner_id != Some(run) {
+                        self.fail(
+                            *range,
+                            format!(
+                                "`between_joins` on {} cannot use join `{name}`, which belongs to \
+                                 {owner_desc}, not {}",
+                                self.name(run),
+                                self.name(run)
+                            ),
+                        );
+                    }
+                } else {
+                    self.fail(
+                        *range,
+                        format!(
+                            "`between_joins` on {} cannot use join `{name}`, which does not \
+                             belong to {}",
+                            self.name(run),
+                            self.name(run)
+                        ),
+                    );
+                }
+            }
+            JoinEndpoint::ContactSet(set) => {
+                if set.net != run_net {
+                    self.fail(
+                        set.range,
+                        format!(
+                            "this `contact_set` is on net {:?}, not {:?} like {}",
+                            set.net,
+                            run_net,
+                            self.name(run)
+                        ),
+                    );
+                } else {
+                    self.set(set.of, &set.net, false, set.pins.as_ref(), set.range);
+                }
+            }
+            JoinEndpoint::Gate { of, net, range, .. } => {
+                if net != run_net {
+                    self.fail(
+                        *range,
+                        format!(
+                            "this `gate` is on net {:?}, not {:?} like {}",
+                            net,
+                            run_net,
+                            self.name(run)
+                        ),
+                    );
+                } else {
+                    self.set(*of, net, true, None, *range);
+                }
+            }
+        }
+    }
+
+    /// Check an access expression for port `port_name`.
+    fn check_access_expr(&mut self, port_name: &str, expr: &AccessExpr) {
+        match expr {
+            AccessExpr::Run { id, range } => {
+                if let Some(net) = self.v.conductor_net(*id)
+                    && net != port_name
+                {
+                    self.fail(
+                        *range,
+                        format!(
+                            "{} carries net {:?}, not port {:?}",
+                            self.name(*id),
+                            net,
+                            port_name
+                        ),
+                    );
+                }
+            }
+            AccessExpr::EdgePart { run, edge, range }
+            | AccessExpr::RunAtEnd { run, edge, range } => {
+                let func = if matches!(expr, AccessExpr::EdgePart { .. }) {
+                    "edge_part"
+                } else {
+                    "run_at_end"
+                };
+                if let Some(net) = self.v.conductor_net(*run)
+                    && net != port_name
+                {
+                    self.fail(
+                        *range,
+                        format!(
+                            "{} carries net {:?}, not port {:?}",
+                            self.name(*run),
+                            net,
+                            port_name
+                        ),
+                    );
+                }
+                let (valid_edges, reached): (&[Edge], &[Edge]) = match &self.v.thing(*run).def {
+                    Def::Wire(w) => (&[Edge::Left, Edge::Right], w.to.as_slice()),
+                    Def::Rail(r) => (&[Edge::Left, Edge::Right], r.to.as_slice()),
+                    Def::Column(c) => (&[Edge::Top, Edge::Bottom], c.to.as_slice()),
+                    Def::Strap(_) => {
+                        self.fail(
+                            *range,
+                            format!(
+                                "`{func}` cannot select an edge of strap {}: straps do not run \
+                                 to cell edges",
+                                self.name(*run)
+                            ),
+                        );
+                        return;
+                    }
+                    _ => (&[], &[]),
+                };
+                if !valid_edges.contains(edge) {
+                    self.fail(
+                        *range,
+                        format!(
+                            "`{func}` edge {edge:?} does not match the direction of {}",
+                            self.name(*run)
+                        ),
+                    );
+                } else if !reached.contains(edge) {
+                    self.fail(
+                        *range,
+                        format!(
+                            "{} does not reach the {edge:?} edge: add {edge:?} to its `to` edges \
+                             or select a part of the run that exists",
+                            self.name(*run)
+                        ),
+                    );
+                }
+            }
+            AccessExpr::BetweenJoins {
+                run,
+                first,
+                last,
+                range,
+            } => {
+                let Some(net) = self.v.conductor_net(*run).map(str::to_string) else {
+                    return;
+                };
+                if net != port_name {
+                    self.fail(
+                        *range,
+                        format!(
+                            "{} carries net {:?}, not port {:?}",
+                            self.name(*run),
+                            net,
+                            port_name
+                        ),
+                    );
+                }
+                self.check_join_endpoint(*run, &net, first);
+                self.check_join_endpoint(*run, &net, last);
+                if self.same_between_endpoint(*run, first, last) {
+                    self.fail(
+                        *range,
+                        format!(
+                            "`between_joins` on {} requires two distinct endpoints, not the same \
+                             endpoint twice",
+                            self.name(*run)
+                        ),
+                    );
+                }
+            }
+            AccessExpr::Site { pin, range } => {
+                self.check_site_pin(pin, Some(port_name), *range);
+            }
+            AccessExpr::ContactSet(set) => {
+                if !matches!(self.v.thing(set.of.band).def, Def::Cells(_)) {
+                    self.fail(
+                        set.range,
+                        format!(
+                            "`contact_set` in port {port_name:?} access references {} ({}), not a \
+                             row of cells: `contact_set` in port access only selects a placed \
+                             block or private subcell site",
+                            self.name(set.of.band),
+                            self.v.thing(set.of.band).def.word()
+                        ),
+                    );
+                } else if set.net != port_name {
+                    self.fail(
+                        set.range,
+                        format!(
+                            "this `contact_set` is on net {:?}, not port {:?}",
+                            set.net, port_name
+                        ),
+                    );
+                } else {
+                    self.set(set.of, &set.net, false, set.pins.as_ref(), set.range);
+                }
+            }
+            AccessExpr::Union { items, .. } => {
+                for item in items {
+                    self.check_access_expr(port_name, item);
+                }
+            }
+        }
+    }
+
+    /// Check a line expression (`axis`, `midline`, `landmark`, `landmark_of`).
+    fn check_line_expr(&mut self, expr: &LineExpr) {
+        match expr {
+            LineExpr::Axis { mirror, range } => {
+                let (_, sym) = self.v.mirror_of(*mirror);
+                if sym.within.is_some()
+                    || !matches!(sym.kind, SymmetryKind::MirrorX | SymmetryKind::MirrorY)
+                {
+                    self.fail(
+                        *range,
+                        format!(
+                            "`axis` requires a whole-frame `mirror_x` or `mirror_y`, not {}",
+                            self.name(*mirror)
+                        ),
+                    );
+                }
+            }
+            LineExpr::Midline {
+                first,
+                second,
+                range,
+            } => {
+                for src in std::iter::once(first.as_ref()).chain(second.as_deref()) {
+                    match src {
+                        MidlineSource::Conductor(_, _) => {}
+                        MidlineSource::Site { pin, range } => {
+                            self.check_site_pin(pin, None, *range);
+                        }
+                        MidlineSource::ContactSet(set) => {
+                            self.set(set.of, &set.net, false, set.pins.as_ref(), set.range);
+                        }
+                    }
+                }
+                if let Some(second) = second
+                    && let (Some(a), Some(b)) = (
+                        self.static_midline_source_coord(first),
+                        self.static_midline_source_coord(second),
+                    )
+                    && a != b
+                {
+                    self.fail(
+                        *range,
+                        "`midline` requires two parallel conductors, not one horizontal and one \
+                         vertical",
+                    );
+                }
+            }
+            LineExpr::Landmark { name, range } => {
+                let found = self
+                    .v
+                    .interface
+                    .as_ref()
+                    .is_some_and(|iface| iface.landmarks.iter().any(|l| l.name == *name));
+                if !found {
+                    let port_hint = if self
+                        .v
+                        .interface
+                        .as_ref()
+                        .is_some_and(|iface| iface.ports.iter().any(|p| p.name == *name))
+                        || self.facts.ports.contains_key(name)
+                    {
+                        " (a port of the same name is not a landmark; declare it in `landmarks`)"
+                    } else {
+                        ""
+                    };
+                    self.fail(*range, format!("unknown landmark {name:?}{port_hint}"));
+                }
+            }
+            LineExpr::LandmarkOf { target, range, .. } => match target {
+                LandmarkTarget::Instance(inst, inst_range) => {
+                    let Some(dev) = self.facts.devices.get(inst) else {
+                        self.fail(
+                            *inst_range,
+                            format!(
+                                "`landmark_of` names unknown instance {inst:?}: not a block \
+                                 instance of the schematic"
+                            ),
+                        );
+                        return;
+                    };
+                    if dev.kind != DeviceKind::Instance {
+                        self.fail(
+                            *inst_range,
+                            format!(
+                                "`landmark_of` names {inst:?}, which is {}, not a block instance",
+                                dev.kind.what()
+                            ),
+                        );
+                        return;
+                    }
+                    let rows = self.placed_cell_instance_rows(inst);
+                    if rows.is_empty() {
+                        self.fail(
+                            *range,
+                            format!(
+                                "`landmark_of` names instance {inst:?}, which is not placed in \
+                                 any active row of cells"
+                            ),
+                        );
+                    } else if rows.len() > 1 {
+                        self.fail(
+                            *range,
+                            format!(
+                                "`landmark_of` names instance {inst:?}, which appears in more \
+                                 than one active row of cells"
+                            ),
+                        );
+                    }
+                }
+                LandmarkTarget::Row(row_id, row_range) => {
+                    if !matches!(self.v.thing(*row_id).def, Def::Cells(_)) {
+                        self.fail(
+                            *row_range,
+                            format!(
+                                "`landmark_of` requires a block instance name or a row of cells, \
+                                 not {}",
+                                self.name(*row_id)
+                            ),
+                        );
+                    }
+                }
+            },
+        }
+    }
+
+    /// Check a `line_at(line, x = ... | y = ...)` declaration or statement.
+    fn check_line_at(&mut self, spec: &LineAtSpec) {
+        self.check_line_expr(&spec.line);
+        if let Some(expected) = self.static_line_coord(&spec.line)
+            && expected != spec.coord
+        {
+            let got = match spec.coord {
+                LineCoord::X => "x",
+                LineCoord::Y => "y",
+            };
+            let want = match expected {
+                LineCoord::X => "x",
+                LineCoord::Y => "y",
+            };
+            let dir = match expected {
+                LineCoord::X => "vertical",
+                LineCoord::Y => "horizontal",
+            };
+            self.fail(
+                spec.range,
+                format!("`line_at` sets `{got}`, but this line is {dir} and takes `{want}`"),
+            );
+        }
+    }
+
+    /// Check `align_lines(...)` statements: multi-frame only, no mixing with
+    /// `align_axes`, no statically vertical lines, no cross-frame midpoints,
+    /// distinct frames per statement, and a connected group of aligned frames.
+    fn check_align_lines(&mut self) {
+        let mut statements: Vec<(Span, &[LineExpr])> = Vec::new();
+        let has_align_axes = self
+            .v
+            .statements
+            .iter()
+            .any(|s| matches!(s.kind, StatementKind::AlignAxes { .. }));
+        for s in &self.v.statements {
+            if let StatementKind::AlignLines { lines } = &s.kind {
+                statements.push((s.range, lines.as_slice()));
+            }
+        }
+        if statements.is_empty() {
+            return;
+        }
+        if has_align_axes {
+            for &(range, _) in &statements {
+                self.fail(
+                    range,
+                    "cannot use both `align_lines` and legacy `align_axes` in the same layout",
+                );
+            }
+            return;
+        }
+        if self.v.frames.len() < 2 {
+            for &(range, _) in &statements {
+                self.fail(
+                    range,
+                    "this `align_lines` aligns frames side by side, but the layout has only one \
+                     frame",
+                );
+            }
+            return;
+        }
+        let mut groups: Vec<(BTreeSet<usize>, Span)> = Vec::new();
+        for (range, lines) in statements {
+            let mut own: BTreeSet<usize> = BTreeSet::new();
+            let mut ok = true;
+            for line in lines {
+                if self.static_line_coord(line) == Some(LineCoord::X) {
+                    self.fail(
+                        line.range(),
+                        "`align_lines` aligns horizontal lines vertically across frames, not a \
+                         vertical line",
+                    );
+                    ok = false;
+                    continue;
+                }
+                // Check for wires or straps still to be routed.
+                let unfixed_conductors: Vec<(Span, Id)> = {
+                    let resolved = match line {
+                        LineExpr::Landmark { .. } => self.resolve_local_landmark(line),
+                        other => Some(other),
+                    };
+                    if let Some(LineExpr::Midline { first, second, .. }) = resolved {
+                        std::iter::once(first.as_ref())
+                            .chain(second.as_deref())
+                            .filter_map(|src| match src {
+                                MidlineSource::Conductor(id, src_range)
+                                    if matches!(
+                                        self.v.thing(*id).def,
+                                        Def::Wire(_) | Def::Strap(_)
+                                    ) =>
+                                {
+                                    Some((*src_range, *id))
+                                }
+                                _ => None,
+                            })
+                            .collect()
+                    } else {
+                        Vec::new()
+                    }
+                };
+                for (src_range, id) in unfixed_conductors {
+                    self.fail(
+                        src_range,
+                        format!(
+                            "`align_lines` requires a line fixed during row placement, not {} \
+                             which is routed after frames are placed",
+                            self.name(id)
+                        ),
+                    );
+                    ok = false;
+                }
+                let frame_res = self.align_line_frame(line);
+                match frame_res {
+                    Ok(Some(f)) => {
+                        if !own.insert(f) {
+                            let frame_desc =
+                                self.v.thing(self.v.frames[f]).label.as_ref().map_or_else(
+                                    || "the same frame".to_string(),
+                                    |label| format!("frame `{label}`"),
+                                );
+                            self.fail(
+                                line.range(),
+                                format!(
+                                    "more than one line in this `align_lines` belongs to \
+                                     {frame_desc}: give at most one horizontal line per frame"
+                                ),
+                            );
+                            ok = false;
+                        }
+                    }
+                    Ok(None) => {
+                        ok = false;
+                    }
+                    Err(msg) => {
+                        self.fail(line.range(), msg);
+                        ok = false;
+                    }
+                }
+            }
+            if !ok || own.len() < 2 {
+                continue;
+            }
+            let (meeting, apart): (Vec<_>, Vec<_>) = groups
+                .into_iter()
+                .partition(|(g, _)| own.iter().any(|f| g.contains(f)));
+            let mut merged = own;
+            for (g, _) in meeting {
+                merged.extend(g);
+            }
+            groups = apart;
+            groups.push((merged, range));
+        }
+        if groups.len() > 1 {
+            for &(_, range) in &groups[1..] {
+                self.fail(
+                    range,
+                    "these `align_lines` statements align separate groups of frames: connect them \
+                     through a shared frame or combine them into one group",
+                );
+            }
+        }
+        if let Some((group, range)) = groups.first()
+            && group.len() == self.v.frames.len()
+            && self.v.align.is_some()
+        {
+            self.fail(
+                *range,
+                "`align_lines` already aligns every frame, so `layout(align = ...)` is redundant \
+                 and conflicts with it: remove `align` from `layout`",
+            );
+        }
+    }
+
+    /// Determine the single frame index of a line expression used in
+    /// `align_lines`, returning `Err` if a `midline(a, b)` spans two frames.
+    fn align_line_frame(&self, expr: &LineExpr) -> Result<Option<usize>, String> {
+        let source_frame = |src: &MidlineSource| -> Option<usize> {
+            match src {
+                MidlineSource::Conductor(id, _) => self.v.thing(*id).frame,
+                MidlineSource::Site { pin, .. } => {
+                    let rows = self.placed_cell_instance_rows(&pin.device);
+                    (rows.len() == 1).then(|| rows[0].1)
+                }
+                MidlineSource::ContactSet(set) => self.v.thing(set.of.band).frame,
+            }
+        };
+        let resolved = match expr {
+            LineExpr::Landmark { .. } => match self.resolve_local_landmark(expr) {
+                Some(inner) => inner,
+                None => return Ok(None),
+            },
+            other => other,
+        };
+        match resolved {
+            LineExpr::Axis { mirror, .. } => Ok(Some(self.v.mirror_of(*mirror).0)),
+            LineExpr::LandmarkOf { target, .. } => match target {
+                LandmarkTarget::Instance(inst, _) => {
+                    let rows = self.placed_cell_instance_rows(inst);
+                    Ok((rows.len() == 1).then(|| rows[0].1))
+                }
+                LandmarkTarget::Row(row_id, _) => Ok(self.v.thing(*row_id).frame),
+            },
+            LineExpr::Midline { first, second, .. } => match second {
+                None => Ok(source_frame(first)),
+                Some(second) => {
+                    let fa = source_frame(first);
+                    let fb = source_frame(second);
+                    match (fa, fb) {
+                        (Some(a), Some(b)) if a != b => Err(
+                            "`align_lines` cannot align a `midline` that spans two different \
+                             frames: pass a line fixed within a single frame"
+                                .to_string(),
+                        ),
+                        (Some(a), Some(_)) => Ok(Some(a)),
+                        _ => Ok(None),
+                    }
+                }
+            },
+            LineExpr::Landmark { .. } => Ok(None),
+        }
+    }
+
+    /// Check an explicit `interface = interface(...)` declaration: active port
+    /// coverage, access expressions, landmark acyclicity, guarantees, and
+    /// multi-site connection policies.
+    fn check_interface(&mut self) {
+        let Some(iface) = self.v.interface.as_ref() else {
+            return;
+        };
+
+        // 1. Check declared ports against the active schematic's ports.
+        let mut seen_ports: BTreeMap<&str, Span> = BTreeMap::new();
+        for port in &iface.ports {
+            if let Some(&first) = seen_ports.get(port.name.as_str()) {
+                self.fail(
+                    port.range,
+                    format!(
+                        "port {:?} is declared more than once in `interface` (first declared \
+                         at byte {})",
+                        port.name, first.start
+                    ),
+                );
+            } else {
+                seen_ports.insert(port.name.as_str(), port.range);
+            }
+            if !self.facts.ports.contains_key(&port.name) {
+                self.fail(
+                    port.range,
+                    format!(
+                        "port {:?} in `interface` is not a port of the schematic module {:?}",
+                        port.name, self.facts.module.name
+                    ),
+                );
+                continue;
+            }
+            match &port.body {
+                PortBody::Single(access) => {
+                    self.check_access_expr(&port.name, access);
+                }
+                PortBody::Sites { sites, .. } => {
+                    for site in sites {
+                        self.check_access_expr(&port.name, &site.access);
+                    }
+                }
+            }
+        }
+        for name in self.facts.ports.keys() {
+            if !seen_ports.contains_key(name.as_str()) {
+                self.fail(
+                    iface.range,
+                    format!(
+                        "schematic port {name:?} has no active `port(...)` declaration in \
+                         `interface`"
+                    ),
+                );
+            }
+        }
+
+        // 2. Check landmarks: validate referenced lines and detect cycles.
+        let landmark_map: BTreeMap<&str, &LandmarkDecl> = iface
+            .landmarks
+            .iter()
+            .map(|l| (l.name.as_str(), l))
+            .collect();
+        for lm in &iface.landmarks {
+            self.check_line_expr(&lm.line);
+        }
+        let mut visited: BTreeSet<&str> = BTreeSet::new();
+        for lm in &iface.landmarks {
+            if visited.contains(lm.name.as_str()) {
+                continue;
+            }
+            let mut chain: Vec<&str> = Vec::new();
+            let mut cur_name = lm.name.as_str();
+            loop {
+                if let Some(pos) = chain.iter().position(|&n| n == cur_name) {
+                    let mut cycle: Vec<&str> = chain[pos..].to_vec();
+                    cycle.push(cur_name);
+                    self.fail(
+                        lm.name_range,
+                        format!("cyclic landmark definition: {}", cycle.join(" -> ")),
+                    );
+                    break;
+                }
+                if visited.contains(cur_name) {
+                    break;
+                }
+                chain.push(cur_name);
+                if let Some(decl) = landmark_map.get(cur_name)
+                    && let LineExpr::Landmark { name: next, .. } = &decl.line
+                {
+                    cur_name = next.as_str();
+                    continue;
+                }
+                break;
+            }
+            for name in chain {
+                visited.insert(name);
+            }
+        }
+
+        // 3. Check guarantees (`abut` and `line_at`).
+        let mut abut_edges: BTreeMap<Edge, Span> = BTreeMap::new();
+        let mut guaranteed_landmarks: BTreeMap<&str, Span> = BTreeMap::new();
+        for g in &iface.guarantees {
+            match &g.kind {
+                GuaranteeKind::Abut { edges } => {
+                    for &edge in edges {
+                        if let Some(&first) = abut_edges.get(&edge) {
+                            self.fail(
+                                g.range,
+                                format!(
+                                    "`abut` names edge {edge:?} more than once in `guarantees` \
+                                     (first at byte {})",
+                                    first.start
+                                ),
+                            );
+                        } else {
+                            abut_edges.insert(edge, g.range);
+                        }
+                    }
+                }
+                GuaranteeKind::LineAt(spec) => {
+                    self.check_line_at(spec);
+                    if let LineExpr::Landmark { name, .. } = &spec.line {
+                        if let Some(&first) = guaranteed_landmarks.get(name.as_str()) {
+                            self.fail(
+                                spec.range,
+                                format!(
+                                    "`guarantees` sets `line_at` on landmark {name:?} more than \
+                                     once (first at byte {})",
+                                    first.start
+                                ),
+                            );
+                        } else {
+                            guaranteed_landmarks.insert(name.as_str(), spec.range);
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. Check `requires_from_parent` (`connect` policies) using the shared
+        // static policy checker.
+        let mut connects_by_port: BTreeMap<&str, Vec<&ConnectDecl>> = BTreeMap::new();
+        for req in &iface.requires_from_parent {
+            if !seen_ports.contains_key(req.port.as_str()) {
+                self.fail(
+                    req.range,
+                    format!(
+                        "`connect` names port {:?}, which has no active `port(...)` declaration \
+                         in `interface`",
+                        req.port
+                    ),
+                );
+                continue;
+            }
+            connects_by_port
+                .entry(req.port.as_str())
+                .or_default()
+                .push(req);
+        }
+        for port in &iface.ports {
+            let named_sites_owned: Option<(Vec<String>, Vec<String>)> = match &port.body {
+                PortBody::Single(_) => None,
+                PortBody::Sites {
+                    sites,
+                    optional_sites,
+                    ..
+                } => Some((
+                    sites.iter().map(|s| s.key.clone()).collect(),
+                    optional_sites.clone(),
+                )),
+            };
+            let connects: Vec<physical_interface::AuthoredConnect<Span>> = connects_by_port
+                .get(port.name.as_str())
+                .map(|list| {
+                    list.iter()
+                        .map(|c| physical_interface::AuthoredConnect {
+                            kind: match &c.kind {
+                                ConnectKind::AllOf(s) => {
+                                    physical_interface::AuthoredConnectKind::AllOf(s.clone())
+                                }
+                                ConnectKind::AnyOf(s) => {
+                                    physical_interface::AuthoredConnectKind::AnyOf(s.clone())
+                                }
+                                ConnectKind::AllSites => {
+                                    physical_interface::AuthoredConnectKind::AllSites
+                                }
+                            },
+                            display: c.display_call(),
+                            location: format!("byte {}", c.range.start),
+                            source: c.range,
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let input = physical_interface::AuthoredPortPolicyInput {
+                port: &port.name,
+                port_source: port.range,
+                named_sites: named_sites_owned
+                    .as_ref()
+                    .map(|(s, o)| (s.as_slice(), o.as_slice())),
+                connects: &connects,
+            };
+            for (span, msg) in physical_interface::check_authored_port_policy(&input) {
+                self.fail(span, msg);
             }
         }
     }

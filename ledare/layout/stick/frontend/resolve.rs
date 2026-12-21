@@ -820,7 +820,23 @@ impl<'a> Builder<'a> {
                 }
             }
             for strap in &f.straps {
+                let exists = self.frame_exists && self.exists(&strap.entry);
+                if strap.label.is_some() {
+                    self.slot(Kind::Strap, &strap.label, strap.range, exists, Some(index));
+                }
                 self.collect_strap_vias(strap, Some(index), &rails);
+            }
+            for symmetry in &f.symmetry {
+                if symmetry.label.is_some() {
+                    let exists = self.frame_exists && self.exists(&symmetry.entry);
+                    self.slot(
+                        Kind::Mirror,
+                        &symmetry.label,
+                        symmetry.range,
+                        exists,
+                        Some(index),
+                    );
+                }
             }
             if self.frame_exists {
                 index += 1;
@@ -828,33 +844,39 @@ impl<'a> Builder<'a> {
         }
         self.frame_exists = true;
         for strap in &layout.straps {
+            if strap.label.is_some() {
+                let exists = self.exists(&strap.entry);
+                self.slot(Kind::Strap, &strap.label, strap.range, exists, None);
+            }
             self.collect_strap_vias(strap, None, &rails);
         }
-        // At most one of a label's definitions exists, a join's too.
-        for (name, joins) in &self.joins {
-            let existing: Vec<Span> = joins.iter().filter(|j| j.1).map(|j| j.0).collect();
-            for range in existing.iter().skip(1) {
-                self.diagnostics.push(Diagnostic::new(
-                    *range,
-                    format!(
-                        "`{name}` has {} definitions that exist in this variant, where at most \
-                         one of a label's may",
-                        existing.len()
-                    ),
-                ));
+        // At most one of a label's definitions exists in a variant, across both
+        // things (columns, wires, vias, ...) and labelled joins.
+        let names: BTreeSet<String> = self
+            .joins
+            .keys()
+            .chain(self.labels.keys())
+            .cloned()
+            .collect();
+        for name in names {
+            let mut existing: Vec<Span> = Vec::new();
+            if let Some(joins) = self.joins.get(&name) {
+                existing.extend(joins.iter().filter(|j| j.1).map(|j| j.0));
             }
-        }
-        for (name, slots) in &self.labels {
-            let existing: Vec<&Slot> = slots
-                .iter()
-                .map(|&s| &self.slots[s])
-                .filter(|s| s.id.is_some())
-                .collect();
+            if let Some(slots) = self.labels.get(&name) {
+                existing.extend(
+                    slots
+                        .iter()
+                        .map(|&s| &self.slots[s])
+                        .filter(|s| s.id.is_some())
+                        .map(|s| s.label.as_ref().map_or(Span::default(), |l| l.range)),
+                );
+            }
             if existing.len() > 1 {
-                for slot in &existing[1..] {
-                    let range = slot.label.as_ref().map_or(Span::default(), |l| l.range);
+                existing.sort_by_key(|r| (r.start, r.end));
+                for range in existing.iter().skip(1) {
                     self.diagnostics.push(Diagnostic::new(
-                        range,
+                        *range,
                         format!(
                             "`{name}` has {} definitions that exist in this variant, where at \
                              most one of a label's may",
@@ -1019,6 +1041,13 @@ impl<'a> Builder<'a> {
                     range: *range,
                     net: net.clone(),
                 });
+            }
+            if let Some(id) = self
+                .labels
+                .get(&reference.name)
+                .and_then(|slots| slots.iter().find_map(|&s| self.slots[s].id))
+            {
+                return Some(Released::Via(id));
             }
             self.fail(
                 reference.range,
@@ -1664,12 +1693,25 @@ impl<'a> Builder<'a> {
             self.define(id, Def::Frame(built));
             frames.push(id);
         }
-        let straps = layout
-            .straps
-            .iter()
-            .filter_map(|s| self.strap(s, None))
-            .collect();
+        let mut straps = Vec::new();
+        for s in &layout.straps {
+            if let Some(built) = self.strap(s, None) {
+                let strap_index = straps.len();
+                if s.label.is_some() {
+                    let id = self.defined(s.range);
+                    self.define(
+                        id,
+                        Def::Strap(StrapRef {
+                            frame: None,
+                            index: strap_index,
+                        }),
+                    );
+                }
+                straps.push(built);
+            }
+        }
         let align = self.keyword(&layout.align).and_then(|a| Edge::new(&a));
+        let interface = layout.interface.as_ref().map(|iface| self.interface(iface));
         let statements = layout
             .statements
             .iter()
@@ -1693,6 +1735,7 @@ impl<'a> Builder<'a> {
             .collect();
         Variant {
             things,
+            interface,
             frames,
             align,
             straps,
@@ -1703,6 +1746,339 @@ impl<'a> Builder<'a> {
             part: None,
             callees: Vec::new(),
         }
+    }
+
+    fn interface(&mut self, iface: &doc::Interface) -> Interface {
+        let mut ports = Vec::new();
+        for port in &iface.ports {
+            if !self.exists(&port.entry) {
+                continue;
+            }
+            let body = match &port.body {
+                doc::PortBody::Single(access) => {
+                    let Some(resolved) = self.access_expr(access) else {
+                        continue;
+                    };
+                    PortBody::Single(resolved)
+                }
+                doc::PortBody::Sites {
+                    sites,
+                    sites_range,
+                    optional_sites,
+                    ..
+                } => {
+                    let opt_set: BTreeSet<&str> =
+                        optional_sites.iter().map(|s| s.value.as_str()).collect();
+                    let mut resolved_sites = Vec::with_capacity(sites.len());
+                    for (key, access) in sites {
+                        let Some(resolved) = self.access_expr(access) else {
+                            continue;
+                        };
+                        resolved_sites.push(SiteDecl {
+                            key: key.value.clone(),
+                            access: resolved,
+                            optional: opt_set.contains(key.value.as_str()),
+                            key_range: key.range,
+                        });
+                    }
+                    PortBody::Sites {
+                        sites: resolved_sites,
+                        optional_sites: optional_sites.iter().map(|s| s.value.clone()).collect(),
+                        range: *sites_range,
+                    }
+                }
+            };
+            ports.push(PortDecl {
+                name: port.name.value.clone(),
+                body,
+                range: port.range,
+            });
+        }
+        let mut landmarks = Vec::new();
+        for (name, line) in &iface.landmarks {
+            if let Some(resolved) = self.line_expr(line) {
+                landmarks.push(LandmarkDecl {
+                    name: name.value.clone(),
+                    line: resolved,
+                    name_range: name.range,
+                });
+            }
+        }
+        let mut guarantees = Vec::new();
+        for g in &iface.guarantees {
+            if !self.exists(&g.entry) {
+                continue;
+            }
+            match &g.kind {
+                doc::GuaranteeKind::Abut { edges } => {
+                    let mut resolved = Vec::new();
+                    for edge in edges {
+                        if let Some(word) = self.value(edge)
+                            && let Some(e) = Edge::new(&word)
+                        {
+                            resolved.push(e);
+                        }
+                    }
+                    if !resolved.is_empty() {
+                        guarantees.push(GuaranteeDecl {
+                            kind: GuaranteeKind::Abut { edges: resolved },
+                            range: g.range,
+                        });
+                    }
+                }
+                doc::GuaranteeKind::LineAt(spec) => {
+                    if let Some(resolved) = self.line_at_spec(spec) {
+                        guarantees.push(GuaranteeDecl {
+                            kind: GuaranteeKind::LineAt(resolved),
+                            range: g.range,
+                        });
+                    }
+                }
+            }
+        }
+        let mut requires_from_parent = Vec::new();
+        for c in &iface.requires_from_parent {
+            if !self.exists(&c.entry) {
+                continue;
+            }
+            let kind = match &c.kind {
+                doc::ConnectKind::AllOf { sites, .. } => {
+                    ConnectKind::AllOf(sites.iter().map(|s| s.value.clone()).collect())
+                }
+                doc::ConnectKind::AnyOf { sites, .. } => {
+                    ConnectKind::AnyOf(sites.iter().map(|s| s.value.clone()).collect())
+                }
+                doc::ConnectKind::AllSites { .. } => ConnectKind::AllSites,
+            };
+            requires_from_parent.push(ConnectDecl {
+                port: c.port.value.clone(),
+                kind,
+                range: c.range,
+            });
+        }
+        Interface {
+            ports,
+            landmarks,
+            guarantees,
+            requires_from_parent,
+            range: iface.range,
+        }
+    }
+
+    fn access_expr(&mut self, expr: &doc::AccessExpr) -> Option<AccessExpr> {
+        match expr {
+            doc::AccessExpr::Run(r) => {
+                let id = self.reference(r)?;
+                Some(AccessExpr::Run { id, range: r.range })
+            }
+            doc::AccessExpr::EdgePart { run, edge, range } => {
+                let id = self.reference(run)?;
+                let word = self.value(edge)?;
+                let e = Edge::new(&word)?;
+                Some(AccessExpr::EdgePart {
+                    run: id,
+                    edge: e,
+                    range: *range,
+                })
+            }
+            doc::AccessExpr::RunAtEnd { run, edge, range } => {
+                let id = self.reference(run)?;
+                let word = self.value(edge)?;
+                let e = Edge::new(&word)?;
+                Some(AccessExpr::RunAtEnd {
+                    run: id,
+                    edge: e,
+                    range: *range,
+                })
+            }
+            doc::AccessExpr::BetweenJoins {
+                run,
+                first,
+                last,
+                range,
+            } => {
+                let id = self.reference(run)?;
+                let first = self.join_endpoint(first)?;
+                let last = self.join_endpoint(last)?;
+                Some(AccessExpr::BetweenJoins {
+                    run: id,
+                    first: Box::new(first),
+                    last: Box::new(last),
+                    range: *range,
+                })
+            }
+            doc::AccessExpr::Site { pin, range } => Some(AccessExpr::Site {
+                pin: pin.clone(),
+                range: *range,
+            }),
+            doc::AccessExpr::ContactSet(set) => {
+                Some(AccessExpr::ContactSet(self.contact_set(set)?))
+            }
+            doc::AccessExpr::Union { items, range } => {
+                let mut flat = Vec::new();
+                let mut ok = true;
+                for item in items {
+                    match self.access_expr(item) {
+                        Some(AccessExpr::Union { items: inner, .. }) => flat.extend(inner),
+                        Some(other) => flat.push(other),
+                        None => ok = false,
+                    }
+                }
+                ok.then_some(AccessExpr::Union {
+                    items: flat,
+                    range: *range,
+                })
+            }
+        }
+    }
+
+    fn join_endpoint(&mut self, end: &doc::JoinEndpoint) -> Option<JoinEndpoint> {
+        match end {
+            doc::JoinEndpoint::Label(r) => {
+                if let Some(joins) = self.joins.get(&r.name) {
+                    let active: Vec<Span> = joins.iter().filter(|j| j.1).map(|j| j.0).collect();
+                    match active.as_slice() {
+                        [def_range] => {
+                            return Some(JoinEndpoint::JoinLabel {
+                                name: r.name.clone(),
+                                def_range: *def_range,
+                                range: r.range,
+                            });
+                        }
+                        [] => {
+                            if let Some(id) = self
+                                .labels
+                                .get(&r.name)
+                                .and_then(|slots| slots.iter().find_map(|&s| self.slots[s].id))
+                            {
+                                return Some(JoinEndpoint::Thing(id, r.range));
+                            }
+                            self.fail(
+                                r.range,
+                                format!(
+                                    "`{}` names a join that doesn't exist in this variant",
+                                    r.name
+                                ),
+                            );
+                            return None;
+                        }
+                        _ => {
+                            self.fail(
+                                r.range,
+                                format!(
+                                    "`{}` labels more than one active join in this variant",
+                                    r.name
+                                ),
+                            );
+                            return None;
+                        }
+                    }
+                }
+                let id = self.reference(r)?;
+                Some(JoinEndpoint::Thing(id, r.range))
+            }
+            doc::JoinEndpoint::ContactSet(set) => {
+                Some(JoinEndpoint::ContactSet(self.contact_set(set)?))
+            }
+            doc::JoinEndpoint::Gate {
+                of,
+                net,
+                parts,
+                range,
+            } => {
+                let of = match of {
+                    doc::Of::Row(row) => self.reference(row).map(|band| Of { band, half: None }),
+                    doc::Of::Half(half) => self.half(half),
+                }?;
+                let net = self.net(net);
+                let parts = self.parts(parts)?;
+                Some(JoinEndpoint::Gate {
+                    of,
+                    net,
+                    parts,
+                    range: *range,
+                })
+            }
+        }
+    }
+
+    fn midline_source(&mut self, source: &doc::MidlineSource) -> Option<MidlineSource> {
+        match source {
+            doc::MidlineSource::Conductor(r) => {
+                let id = self.reference(r)?;
+                Some(MidlineSource::Conductor(id, r.range))
+            }
+            doc::MidlineSource::Site { pin, range } => Some(MidlineSource::Site {
+                pin: pin.clone(),
+                range: *range,
+            }),
+            doc::MidlineSource::ContactSet(set) => {
+                Some(MidlineSource::ContactSet(self.contact_set(set)?))
+            }
+        }
+    }
+
+    fn line_expr(&mut self, expr: &doc::LineExpr) -> Option<LineExpr> {
+        match expr {
+            doc::LineExpr::Axis { mirror, range } => {
+                let id = self.reference(mirror)?;
+                Some(LineExpr::Axis {
+                    mirror: id,
+                    range: *range,
+                })
+            }
+            doc::LineExpr::Midline {
+                first,
+                second,
+                range,
+            } => {
+                let first = self.midline_source(first)?;
+                let second = match second {
+                    Some(sec) => Some(Box::new(self.midline_source(sec)?)),
+                    None => None,
+                };
+                Some(LineExpr::Midline {
+                    first: Box::new(first),
+                    second,
+                    range: *range,
+                })
+            }
+            doc::LineExpr::Landmark { name, range } => Some(LineExpr::Landmark {
+                name: name.value.clone(),
+                range: *range,
+            }),
+            doc::LineExpr::LandmarkOf {
+                target,
+                name,
+                range,
+            } => {
+                let target = match target {
+                    doc::LandmarkTarget::Instance(s) => {
+                        LandmarkTarget::Instance(s.value.clone(), s.range)
+                    }
+                    doc::LandmarkTarget::Row(r) => {
+                        let id = self.reference(r)?;
+                        LandmarkTarget::Row(id, r.range)
+                    }
+                };
+                Some(LineExpr::LandmarkOf {
+                    target,
+                    name: name.value.clone(),
+                    range: *range,
+                })
+            }
+        }
+    }
+
+    fn line_at_spec(&mut self, spec: &doc::LineAtSpec) -> Option<LineAtSpec> {
+        let value = self.value(&spec.value)??;
+        let line = self.line_expr(&spec.line)?;
+        Some(LineAtSpec {
+            line,
+            coord: spec.coord,
+            value,
+            range: spec.range,
+        })
     }
 
     fn frame(&mut self, frame: &doc::Frame, index: usize) -> Frame {
@@ -1939,17 +2315,41 @@ impl<'a> Builder<'a> {
             }
         }
         self.ends(frame, &rows);
-        let straps: Vec<Strap> = frame
-            .straps
-            .iter()
-            .filter_map(|s| self.strap(s, Some(index)))
-            .collect();
+        let mut straps: Vec<Strap> = Vec::new();
+        for s in &frame.straps {
+            if let Some(built) = self.strap(s, Some(index)) {
+                let strap_index = straps.len();
+                if s.label.is_some() {
+                    let id = self.defined(s.range);
+                    self.define(
+                        id,
+                        Def::Strap(StrapRef {
+                            frame: Some(index),
+                            index: strap_index,
+                        }),
+                    );
+                }
+                straps.push(built);
+            }
+        }
         let nets = self.frame_nets(index, &straps);
-        let symmetry = frame
-            .symmetry
-            .iter()
-            .filter_map(|s| self.symmetry(s, &nets))
-            .collect();
+        let mut symmetry = Vec::new();
+        for s in &frame.symmetry {
+            if let Some(built) = self.symmetry(s, &nets) {
+                let sym_index = symmetry.len();
+                if s.label.is_some() {
+                    let id = self.defined(s.range);
+                    self.define(
+                        id,
+                        Def::Mirror(MirrorRef {
+                            frame: index,
+                            index: sym_index,
+                        }),
+                    );
+                }
+                symmetry.push(built);
+            }
+        }
         Frame {
             columns,
             rows,
@@ -3046,6 +3446,19 @@ impl<'a> Builder<'a> {
                     .into_iter()
                     .collect::<Option<Vec<Id>>>()?;
                 StatementKind::AlignAxes { items }
+            }
+            K::AlignLines { lines } => {
+                let resolved = lines
+                    .iter()
+                    .map(|line| self.line_expr(line))
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .collect::<Option<Vec<LineExpr>>>()?;
+                StatementKind::AlignLines { lines: resolved }
+            }
+            K::LineAt(spec) => {
+                let resolved = self.line_at_spec(spec)?;
+                StatementKind::LineAt(resolved)
             }
         };
         Some(Statement {

@@ -139,7 +139,7 @@ fn handles<'v>(things: &[Arc<Thing>], heap: Heap<'v>) -> Value<'v> {
 /// The attributes of `thing`'s handle, by its kind.
 fn attributes(thing: &Thing) -> &'static [&'static str] {
     match &thing.kind {
-        Kind::Terminal(_) => &["name", "source", "net", "layer", "rect"],
+        Kind::Terminal(_) => &["name", "source", "net", "layer", "rect", "site_key"],
         Kind::Junction { .. } => &["name", "layer", "reaching"],
         Kind::Via(_) => &["name", "bottom", "top", "at"],
         Kind::Boundary { .. } => &["name", "layer", "side"],
@@ -173,6 +173,7 @@ fn attribute_of<'v>(thing: &Thing, attribute: &str, heap: Heap<'v>) -> Option<Va
         (Kind::Terminal(t), "net") => text(&t.net),
         (Kind::Terminal(t), "layer") => text(&t.layer),
         (Kind::Terminal(t), "rect") => rect_value(&t.rect, heap),
+        (Kind::Terminal(t), "site_key") => text(&t.site_key),
         (Kind::Junction { layer, .. }, "layer") => text(layer),
         (Kind::Junction { reaching, .. }, "reaching") => Value::new_bool(*reaching),
         (Kind::Via(v), "bottom") => text(&v.bottom),

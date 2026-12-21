@@ -229,6 +229,9 @@ impl Walker<'_, '_> {
     }
 
     fn layout(&mut self, layout: &Layout) {
+        if let Some(iface) = &layout.interface {
+            self.interface(iface);
+        }
         self.optional(&layout.align);
         for frame in &layout.frames {
             // A frame that doesn't exist takes its entries with it, whose
@@ -242,6 +245,81 @@ impl Walker<'_, '_> {
         }
         for statement in &layout.statements {
             self.statement(statement);
+        }
+    }
+
+    fn interface(&mut self, iface: &Interface) {
+        for port in &iface.ports {
+            if !self.exists(&port.entry) {
+                continue;
+            }
+            match &port.body {
+                PortBody::Single(access) => self.access_expr(access),
+                PortBody::Sites { sites, .. } => {
+                    for (_, access) in sites {
+                        self.access_expr(access);
+                    }
+                }
+            }
+        }
+        for (_, line) in &iface.landmarks {
+            self.line_expr(line);
+        }
+        for g in &iface.guarantees {
+            if !self.exists(&g.entry) {
+                continue;
+            }
+            match &g.kind {
+                GuaranteeKind::Abut { edges } => {
+                    for edge in edges {
+                        self.formula(edge);
+                    }
+                }
+                GuaranteeKind::LineAt(spec) => {
+                    self.line_expr(&spec.line);
+                    self.formula(&spec.value);
+                }
+            }
+        }
+    }
+
+    fn access_expr(&mut self, expr: &AccessExpr) {
+        match expr {
+            AccessExpr::Run(_) | AccessExpr::Site { .. } => {}
+            AccessExpr::EdgePart { edge, .. } | AccessExpr::RunAtEnd { edge, .. } => {
+                self.formula(edge);
+            }
+            AccessExpr::BetweenJoins { first, last, .. } => {
+                self.join_endpoint(first);
+                self.join_endpoint(last);
+            }
+            AccessExpr::ContactSet(set) => self.contact_set(set),
+            AccessExpr::Union { items, .. } => {
+                for item in items {
+                    self.access_expr(item);
+                }
+            }
+        }
+    }
+
+    fn join_endpoint(&mut self, end: &JoinEndpoint) {
+        match end {
+            JoinEndpoint::Label(_) => {}
+            JoinEndpoint::ContactSet(set) => self.contact_set(set),
+            JoinEndpoint::Gate { parts, .. } => self.parts(parts),
+        }
+    }
+
+    fn line_expr(&mut self, expr: &LineExpr) {
+        if let LineExpr::Midline { first, second, .. } = expr {
+            if let MidlineSource::ContactSet(set) = first.as_ref() {
+                self.contact_set(set);
+            }
+            if let Some(sec) = second
+                && let MidlineSource::ContactSet(set) = sec.as_ref()
+            {
+                self.contact_set(set);
+            }
         }
     }
 
@@ -510,6 +588,15 @@ impl Walker<'_, '_> {
             | StatementKind::PassThrough { .. }
             | StatementKind::ExcludeFill { .. }
             | StatementKind::AlignAxes { .. } => {}
+            StatementKind::AlignLines { lines } => {
+                for line in lines {
+                    self.line_expr(line);
+                }
+            }
+            StatementKind::LineAt(spec) => {
+                self.line_expr(&spec.line);
+                self.formula(&spec.value);
+            }
         }
     }
 }
@@ -521,6 +608,17 @@ fn walk_whens(layout: &Layout, visit: &mut impl FnMut(&When)) {
             visit(when);
         }
     };
+    if let Some(iface) = &layout.interface {
+        for port in &iface.ports {
+            entry(&port.entry);
+        }
+        for g in &iface.guarantees {
+            entry(&g.entry);
+        }
+        for c in &iface.requires_from_parent {
+            entry(&c.entry);
+        }
+    }
     fn track(track: &Track, entry: &mut impl FnMut(&Entry)) {
         entry(&track.entry);
         for wire in &track.wires {
