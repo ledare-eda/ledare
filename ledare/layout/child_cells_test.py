@@ -523,37 +523,117 @@ class ChildCellsTest(unittest.TestCase):
                 self.pdk.descriptor.SerializeToString(deterministic=True)
             ).hexdigest()
         )
-        if split_region:
-            mid = (bbox.x0 + bbox.x1) // 2
-            region = physical_interface_pb2.CanonicalRegion(
+
+        def _rect_region(
+            x0: int, y0: int, x1: int, y1: int, *, split: bool
+        ) -> physical_interface_pb2.CanonicalRegion:
+            if split and x1 - x0 >= 2:
+                mid = (x0 + x1) // 2
+                return physical_interface_pb2.CanonicalRegion(
+                    slabs=[
+                        physical_interface_pb2.RegionSlab(
+                            x0=x0,
+                            x1=mid,
+                            y_intervals=[
+                                physical_interface_pb2.YInterval(y0=y0, y1=y1)
+                            ],
+                        ),
+                        physical_interface_pb2.RegionSlab(
+                            x0=mid,
+                            x1=x1,
+                            y_intervals=[
+                                physical_interface_pb2.YInterval(y0=y0, y1=y1)
+                            ],
+                        ),
+                    ]
+                )
+            return physical_interface_pb2.CanonicalRegion(
                 slabs=[
                     physical_interface_pb2.RegionSlab(
-                        x0=bbox.x0,
-                        x1=mid,
-                        y_intervals=[
-                            physical_interface_pb2.YInterval(y0=bbox.y0, y1=bbox.y1)
-                        ],
-                    ),
-                    physical_interface_pb2.RegionSlab(
-                        x0=mid,
-                        x1=bbox.x1,
-                        y_intervals=[
-                            physical_interface_pb2.YInterval(y0=bbox.y0, y1=bbox.y1)
-                        ],
-                    ),
-                ]
-            )
-        else:
-            region = physical_interface_pb2.CanonicalRegion(
-                slabs=[
-                    physical_interface_pb2.RegionSlab(
-                        x0=bbox.x0,
-                        x1=bbox.x1,
-                        y_intervals=[
-                            physical_interface_pb2.YInterval(y0=bbox.y0, y1=bbox.y1)
-                        ],
+                        x0=x0,
+                        x1=x1,
+                        y_intervals=[physical_interface_pb2.YInterval(y0=y0, y1=y1)],
                     )
                 ]
+            )
+
+        top_cell = next(
+            (c for c in library.cells if c.name == library.top),
+            None,
+        )
+        pins_by_net: dict[str, list[cell_pb2.Pin]] = {}
+        if top_cell is not None:
+            for pin in top_cell.geometry.pins:
+                pins_by_net.setdefault(pin.net, []).append(pin)
+
+        ports: list[physical_interface_pb2.InterfacePort] = []
+        requirements: list[physical_interface_pb2.Requirement] = []
+        if pins_by_net:
+            for port_idx, port_name in enumerate(sorted(pins_by_net)):
+                pins = pins_by_net[port_name]
+                sites: list[physical_interface_pb2.Site] = []
+                for site_idx, pin in enumerate(pins):
+                    r = pin.rect
+                    key = "main" if len(pins) == 1 else f"site_{site_idx}"
+                    sites.append(
+                        physical_interface_pb2.Site(
+                            key=key,
+                            layer=pin.layer,
+                            region=_rect_region(
+                                r.x0,
+                                r.y0,
+                                r.x1,
+                                r.y1,
+                                split=split_region and port_idx == 0 and site_idx == 0,
+                            ),
+                        )
+                    )
+                ports.append(
+                    physical_interface_pb2.InterfacePort(
+                        name=port_name,
+                        single_unnamed_site=False,
+                        sites=sites,
+                    )
+                )
+                requirements.append(
+                    physical_interface_pb2.Requirement(
+                        port=port_name,
+                        origin=physical_interface_pb2.RequirementOrigin(
+                            own=physical_interface_pb2.OwnRequirementOrigin()
+                        ),
+                        connect=physical_interface_pb2.ConnectRequirement(
+                            form=form,
+                            site_keys=[s.key for s in sites],
+                        ),
+                    )
+                )
+        else:
+            ports.append(
+                physical_interface_pb2.InterfacePort(
+                    name="y",
+                    single_unnamed_site=False,
+                    sites=[
+                        physical_interface_pb2.Site(
+                            key="main",
+                            layer="m1",
+                            region=_rect_region(
+                                bbox.x0, bbox.y0, bbox.x1, bbox.y1, split=split_region
+                            ),
+                        )
+                    ],
+                )
+            )
+            requirements.append(
+                physical_interface_pb2.Requirement(
+                    port="y",
+                    origin=physical_interface_pb2.RequirementOrigin(
+                        own=physical_interface_pb2.OwnRequirementOrigin()
+                    ),
+                    connect=physical_interface_pb2.ConnectRequirement(
+                        form=form,
+                        site_keys=["main"],
+                    ),
+                )
             )
         iface = physical_interface_pb2.PhysicalInterface(
             format_version=1,
@@ -569,31 +649,8 @@ class ChildCellsTest(unittest.TestCase):
                 unchecked=False,
             ),
             outline=cell_pb2.Rect(x0=bbox.x0, y0=bbox.y0, x1=bbox.x1, y1=bbox.y1),
-            ports=[
-                physical_interface_pb2.InterfacePort(
-                    name="y",
-                    single_unnamed_site=False,
-                    sites=[
-                        physical_interface_pb2.Site(
-                            key="main",
-                            layer="m1",
-                            region=region,
-                        )
-                    ],
-                )
-            ],
-            requirements=[
-                physical_interface_pb2.Requirement(
-                    port="y",
-                    origin=physical_interface_pb2.RequirementOrigin(
-                        own=physical_interface_pb2.OwnRequirementOrigin()
-                    ),
-                    connect=physical_interface_pb2.ConnectRequirement(
-                        form=form,
-                        site_keys=["main"],
-                    ),
-                )
-            ],
+            ports=ports,
+            requirements=requirements,
         )
         digest = _physical_interface.interface_digest(
             iface.SerializeToString(deterministic=True)
