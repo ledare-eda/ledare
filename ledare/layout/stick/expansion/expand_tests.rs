@@ -14454,3 +14454,184 @@ fn mirrored_axis_contacts_reject_conflicting_continues_in_either_join_order() {
         BTreeSet::from(["stages.X1.vss", "stages.X2.vss"])
     );
 }
+
+#[test]
+fn continued_vertical_strap_exports_individual_pieces_for_whole_and_between_joins() {
+    use buffa::{EnumValue, MessageField};
+    use cell_rust_proto::ledare::Rect as ProtoRect;
+    use circuit_rust_proto::ledare::port;
+    use physical_interface_rust_proto::ledare::{Axis, MatingEnd};
+    use placed_rust_proto::ledare::rows::contact::Kind as ContactKind;
+    use std::collections::BTreeSet;
+
+    let messages = |found: Vec<stick_frontend::Diagnostic>| -> Vec<String> {
+        found.into_iter().map(|d| d.message).collect()
+    };
+    let pool = Arc::new(DescriptorPool::decode(&runfile("EXPANSION_TEST_DESCRIPTORS")).unwrap());
+    let pdk_pool = Arc::new(DescriptorPool::decode(&runfile("PDK_DESCRIPTORS")).unwrap());
+    let layers = PdkLayers::decode(&pdk_pool, &runfile("GF180MCUD")).unwrap();
+    let circuit = runfile("FIXTURE_CIRCUIT");
+    let facts = Facts::decode(&circuit, &runfile("FIXTURE_IMAGES"), layers)
+        .unwrap()
+        .without_port_pin_check();
+    let pdk = Pdk::new("gf180mcuD");
+    let schema = Schema::new(&pool, MESSAGE, std::slice::from_ref(&pdk)).unwrap();
+    let parameters = DynamicMessage::new_by_name(pool.clone(), MESSAGE).unwrap();
+    let circuit_pkg = Package::decode_from_slice(&circuit).unwrap();
+    let pdk_desc = PdkDescriptor::decode_from_slice(&runfile("GF180MCUD")).unwrap();
+    let fixture_cells = Library::decode_from_slice(&runfile("FIXTURE_CELLS")).unwrap();
+
+    for (label, port_expr, outer_continues) in [
+        ("whole_continued", "s", true),
+        (
+            "between_joins_continued",
+            "between_joins(s, contact_set(r_top, \"vss\"), contact_set(r_bot, \"vss\"))",
+            true,
+        ),
+        ("whole_ordinary", "s", false),
+    ] {
+        let outer_flag = if outer_continues {
+            ", continues = True"
+        } else {
+            ""
+        };
+        let doc = format!(
+            "layout(
+    interface = interface(
+        ports = [
+            port(\"bias\", p_bias),
+            port(\"inn\", p_inn),
+            port(\"inp\", p_inp),
+            port(\"mid\", p_mid),
+            port(\"outn\", p_outn),
+            port(\"outp\", p_outp),
+            port(\"vdd\", p_vdd),
+            port(\"vss\", {port_expr}),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(r_top, r_mid, r_bot),
+                right_end(r_top, r_mid, r_bot),
+                p_bias := column(\"bias\", to = [\"top\", \"bottom\"]),
+                p_inn := column(\"inn\", to = [\"top\", \"bottom\"]),
+                p_inp := column(\"inp\", to = [\"top\", \"bottom\"]),
+                p_mid := column(\"mid\", to = [\"top\", \"bottom\"]),
+                p_outn := column(\"outn\", to = [\"top\", \"bottom\"]),
+                p_outp := column(\"outp\", to = [\"top\", \"bottom\"]),
+                p_vdd := column(\"vdd\", to = [\"top\", \"bottom\"]),
+            ],
+            rows = [
+                r_top := cells(\"XS\"),
+                r_mid := cells(\"XV\"),
+                r_bot := cells(\"XW\"),
+            ],
+            straps = [
+                s := strap(
+                    \"vss\",
+                    contacts(r_top, \"vss\"{outer_flag}),
+                    contacts(r_mid, \"vss\"),
+                    contacts(r_bot, \"vss\"{outer_flag}),
+                    layer = \"m1\",
+                ),
+            ],
+        ),
+    ],
+)
+"
+        );
+        let document = read(&doc, &schema).unwrap();
+        let values = evaluate(&document, &parameters, pdk.clone()).unwrap();
+        let sw = switches(&document, &parameters, pdk.clone());
+        let variant = resolve(&document, &sw, &values, &facts).unwrap();
+        let declarations = crate::declarations(&variant, "test.stk", &doc).unwrap();
+        let mut rows =
+            stick_expansion_testing::placed(declarations, &circuit_pkg, &pdk_desc, &fixture_cells)
+                .unwrap();
+
+        // Give each stacked row an aligned vertical m1 `vss` strip offering
+        // top and bottom continuations at the outer rows (and ordinary m1 at mid).
+        let row_y = [
+            ("r_top", 4000, 5000),
+            ("r_mid", 2000, 3000),
+            ("r_bot", 0, 1000),
+        ];
+        for (row_name, y0, y1) in row_y {
+            let row = rows
+                .rows
+                .iter_mut()
+                .find(|r| r.name == row_name)
+                .expect("row");
+            for c in &mut row.contacts {
+                if c.shape.as_option().is_some_and(|s| s.net == "vss") {
+                    let rect = ProtoRect {
+                        x0: 200,
+                        y0,
+                        x1: 700,
+                        y1,
+                        ..Default::default()
+                    };
+                    if let Some(s) = c.shape.as_option_mut() {
+                        s.layer = "m1".into();
+                        s.rect = MessageField::some(rect.clone());
+                    }
+                    c.region = MessageField::some(rect.clone());
+                    c.kind = EnumValue::from(ContactKind::TERMINAL);
+                    c.checked_site = true;
+                    c.site_designated_rect = MessageField::some(rect);
+                    c.site_designated_orientation = EnumValue::from(Axis::AXIS_VERTICAL);
+                    c.site_mating_ends = vec![
+                        MatingEnd {
+                            side: EnumValue::from(port::Edge::TOP),
+                            continuable: true,
+                            ..Default::default()
+                        },
+                        MatingEnd {
+                            side: EnumValue::from(port::Edge::BOTTOM),
+                            continuable: true,
+                            ..Default::default()
+                        },
+                    ];
+                }
+            }
+        }
+
+        let exp = super::expand_freeing(&variant, &rows, &facts, &super::Free::Nothing)
+            .map_err(messages)
+            .unwrap_or_else(|e| panic!("{label}: expansion failed: {e:?}"));
+        let graph = exp.graph.as_option().unwrap();
+        let vss_exports: Vec<_> = graph.exports.iter().filter(|e| e.net == "vss").collect();
+        if outer_continues {
+            assert_eq!(
+                vss_exports.len(),
+                2,
+                "{label}: continued multi-piece strap must export individual pieces, got: \
+                 {vss_exports:?}"
+            );
+            assert!(
+                vss_exports.iter().all(|e| e.parts.is_empty()),
+                "{label}: continued multi-piece strap must not emit Export.parts: {vss_exports:?}"
+            );
+        } else {
+            assert_eq!(
+                vss_exports.len(),
+                1,
+                "{label}: ordinary multi-piece strap should combine into one Export.parts: \
+                 {vss_exports:?}"
+            );
+            assert_eq!(vss_exports[0].parts.len(), 1);
+        }
+        let exported_segs: BTreeSet<&str> = vss_exports
+            .iter()
+            .flat_map(|e| {
+                std::iter::once(e.segment.as_str()).chain(e.parts.iter().map(String::as_str))
+            })
+            .collect();
+        assert_eq!(
+            exported_segs.len(),
+            2,
+            "{label}: both vertical pieces exported"
+        );
+    }
+}

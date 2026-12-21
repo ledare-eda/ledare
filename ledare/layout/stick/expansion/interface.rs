@@ -89,8 +89,9 @@ impl PortExportTracker {
 
 impl<'a> Expander<'a> {
     /// Map each segment name in `self.graph` to the ordered list of segments in
-    /// its straight run, combining precomputed conductor runs and graph chaining.
-    fn authored_straight_run_members(&self, rows: &Rows) -> BTreeMap<String, Vec<String>> {
+    /// its straight run, combining precomputed conductor runs and graph chaining,
+    /// while recording every traced continuing segment in `self.continued_segments`.
+    fn authored_straight_run_members(&mut self, rows: &Rows) -> BTreeMap<String, Vec<String>> {
         let mut members: BTreeMap<String, Vec<String>> = BTreeMap::new();
         let mut add_run = |names: Vec<String>| {
             if names.is_empty() {
@@ -377,6 +378,8 @@ impl<'a> Expander<'a> {
                 add_if_new(run.iter().map(|s| s.name.clone()).collect());
             }
         }
+        self.continued_segments
+            .extend(continued_width.keys().cloned());
         members
     }
 
@@ -1310,8 +1313,8 @@ impl<'a> Expander<'a> {
                             return;
                         }
                         if !tracker.suppress_exports {
-                            if single_straight && pieces.len() > 1 {
-                                self.export_parts(port_name, &pieces[0], pieces[1..].to_vec());
+                            if single_straight {
+                                self.export_straight_pieces(port_name, &pieces);
                             } else {
                                 for p in &pieces {
                                     self.export(port_name, p, false);
@@ -1977,15 +1980,7 @@ impl<'a> Expander<'a> {
                                     return;
                                 }
                                 if !tracker.suppress_exports {
-                                    if selected.len() > 1 {
-                                        self.export_parts(
-                                            port_name,
-                                            &selected[0],
-                                            selected[1..].to_vec(),
-                                        );
-                                    } else {
-                                        self.export(port_name, &selected[0], false);
-                                    }
+                                    self.export_straight_pieces(port_name, selected);
                                 }
                                 out.push(AuthoredAccessLeaf {
                                     label,
@@ -2323,22 +2318,8 @@ impl<'a> Expander<'a> {
                     self.fail(range, msg);
                     return;
                 }
-                let continuing = names.iter().any(|n| {
-                    self.continued_segments.contains(n)
-                        || self
-                            .graph
-                            .segments
-                            .iter()
-                            .any(|s| s.name == *n && s.continues)
-                });
                 if !tracker.suppress_exports {
-                    if names.len() > 1 && !continuing {
-                        self.export_parts(port_name, &names[0], names[1..].to_vec());
-                    } else {
-                        for p in &names {
-                            self.export(port_name, p, false);
-                        }
-                    }
+                    self.export_straight_pieces(port_name, &names);
                 }
                 out.push(AuthoredAccessLeaf {
                     label,
