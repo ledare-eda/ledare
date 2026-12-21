@@ -540,13 +540,14 @@ pub fn free_picks(choices: &[CutChoice], site: &str) -> Result<Vec<Pick>, Error>
         .collect())
 }
 
-/// An optional nonrectangular site-rectangle choice introduced when cut choice
-/// `choice` selects option `option` (for example, a matched-device two-cut
-/// enclosure square that only exists on a two-cut option).
+/// An optional nonrectangular site-rectangle or access-lane choice introduced
+/// when a cut-choice pick (`pick`, and optional site-alternative `guard`) is
+/// selected (for example, a matched-device two-cut enclosure square or a
+/// nonrectangular access escape-lane choice on a cut-choice via).
 #[derive(Clone, Debug)]
 pub struct GuardedSiteChoice {
-    pub choice: String,
-    pub option: usize,
+    pub pick: Pick,
+    pub guard: Option<String>,
     pub name: String,
     pub options: Vec<Vec<Wide>>,
     pub reason: String,
@@ -1094,18 +1095,35 @@ pub fn choose_cuts_guarded<S: Solver + Clone>(
     let joint = joint_rows_guarded(constraints, option_rows, &st.out, units_big, guards)?;
     st.rows.extend(joint);
     for sc in &option_rows.site_choices {
-        let Some(kept) = st.out.get(sc.choice.as_str()) else {
+        let mut triggers: Vec<String> = Vec::new();
+        let mut reachable = true;
+        for (choice_name, opt_k) in &sc.pick {
+            let Some(kept) = st.out.get(choice_name.as_str()) else {
+                reachable = false;
+                break;
+            };
+            let Some((opt_binary, _)) = kept.get(opt_k) else {
+                reachable = false;
+                break;
+            };
+            if kept.len() > 1 {
+                if !triggers.iter().any(|t| t == opt_binary) {
+                    triggers.push(opt_binary.clone());
+                }
+            } else if let Some(g) = guards.choice(choice_name)
+                && !triggers.iter().any(|t| t == g)
+            {
+                triggers.push(g.to_string());
+            }
+        }
+        if !reachable {
             continue;
-        };
-        let Some((opt_binary, _)) = kept.get(&sc.option) else {
-            continue;
-        };
-        let guard = guards.choice(&sc.choice);
-        let trigger: Option<&str> = if kept.len() == 1 {
-            guard
-        } else {
-            Some(opt_binary.as_str())
-        };
+        }
+        if let Some(g) = sc.guard.as_deref()
+            && !triggers.iter().any(|t| t == g)
+        {
+            triggers.push(g.to_string());
+        }
         let mut rect_bins: Vec<String> = Vec::with_capacity(sc.options.len());
         for (j, diffs) in sc.options.iter().enumerate() {
             let bin = format!("$binary.{}.{j}", sc.name);
@@ -1116,15 +1134,12 @@ pub fn choose_cuts_guarded<S: Solver + Clone>(
             rect_bins.push(bin);
         }
         let mut terms: Vec<(String, i128)> = rect_bins.into_iter().map(|b| (b, 1)).collect();
-        let lower = match trigger {
-            Some(t) => {
-                terms.push((t.to_string(), -1));
-                0
-            }
-            None => 1,
-        };
+        let n = i128::try_from(triggers.len()).expect("a trigger count");
+        for t in triggers {
+            terms.push((t, -1));
+        }
         st.rows
-            .push(row(terms, lower, None, &sc.reason, &sc.names)?);
+            .push(row(terms, 1 - n, None, &sc.reason, &sc.names)?);
     }
     let mut group_of: std::collections::HashMap<&str, &CutChoice> =
         std::collections::HashMap::new();

@@ -3528,3 +3528,97 @@ fn nonrectangular_procedural_parent_access_routes_cleanly_on_both_pdks() {
         );
     }
 }
+
+#[test]
+fn nonrectangular_inverted_u_downward_access_and_shared_terminal_pass_drc_lvs_on_both_pdks() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        // 1. Downward access() on inverted-U X2.a with foreign X2/y in cavity.
+        let (child_iface, _, _) = load_published("nonrect_child", pdk);
+        let child_a = site_region_of(&child_iface, "a");
+        let child_y = site_region_of(&child_iface, "y");
+        let (u_parent_iface, _, _) = load_published("nonrect_parent_inverted_u_access", pdk);
+        assert!(
+            !site_region_of(&u_parent_iface, "a").is_rectangle(),
+            "{pdk}: passed-through `a` must remain nonrectangular"
+        );
+        let top_u = load_top_geometry("nonrect_parent_inverted_u_access", pdk);
+        let x1_y = placed_region(&top_u, "X1", &child_y);
+        let x2_a = placed_region(&top_u, "X2", &child_a);
+        let x1_y_bounds = x1_y.bounds().expect("x1.y bounds");
+        let x2_a_bounds = x2_a.bounds().expect("x2.a bounds");
+        let mut x1_m3_touches = 0usize;
+        let mut x2_m3_touches = 0usize;
+        let mut mid_via3_cuts = 0usize;
+        for shape in &top_u.shapes {
+            if shape.net != "mid" {
+                continue;
+            }
+            let r = proto_to_rect(shape.rect.as_option().expect("shape rect"));
+            if shape.layer == "via3" {
+                mid_via3_cuts += 1;
+            }
+            if shape.layer == "m3" {
+                if r.overlaps(&x1_y_bounds) {
+                    x1_m3_touches += 1;
+                }
+                if r.overlaps(&x2_a_bounds) {
+                    x2_m3_touches += 1;
+                }
+            }
+        }
+        assert!(
+            x1_m3_touches > 0 && x2_m3_touches > 0 && mid_via3_cuts >= 2,
+            "{pdk}: expected downward m3 escapes from both X1.y and X2.a with via3 landings \
+             (x1_m3={x1_m3_touches}, x2_m3={x2_m3_touches}, via3={mid_via3_cuts})"
+        );
+
+        // 2. Shared-terminal orthogonal `two_x` + `two_y` + downward access() on L-shaped X1.y.
+        let (wide_child_iface, _, _) = load_published("nonrect_wide_l_child", pdk);
+        let wide_y = site_region_of(&wide_child_iface, "y");
+        let wide_a = site_region_of(&wide_child_iface, "a");
+        let (_shared_iface, _, _) = load_published("nonrect_parent_shared_terminal_access", pdk);
+        let top_shared = load_top_geometry("nonrect_parent_shared_terminal_access", pdk);
+        let shared_x1_y = placed_region(&top_shared, "X1", &wide_y);
+        let shared_x2_a = placed_region(&top_shared, "X2", &wide_a);
+        let shared_x1_y_bounds = shared_x1_y.bounds().expect("shared x1.y bounds");
+        let shared_x2_a_bounds = shared_x2_a.bounds().expect("shared x2.a bounds");
+        let mut via2_on_x1_y = 0usize;
+        let mut via3_on_x1_y = 0usize;
+        let mut x2_shared_m3_touches = 0usize;
+        for shape in &top_shared.shapes {
+            if shape.net != "mid" {
+                continue;
+            }
+            let r = proto_to_rect(shape.rect.as_option().expect("shape rect"));
+            if shape.layer == "via2" && r.overlaps(&shared_x1_y_bounds) {
+                assert!(
+                    shared_x1_y.contains_rect(&r),
+                    "{pdk}: shared-terminal via2 cut {r:?} exited exact L-shape X1.y"
+                );
+                via2_on_x1_y += 1;
+            }
+            if shape.layer == "via3" && r.overlaps(&shared_x1_y_bounds) {
+                assert!(
+                    shared_x1_y.contains_rect(&r),
+                    "{pdk}: shared-terminal via3 cut {r:?} exited exact L-shape X1.y"
+                );
+                via3_on_x1_y += 1;
+            }
+            if shape.layer == "m3" && r.overlaps(&shared_x2_a_bounds) {
+                x2_shared_m3_touches += 1;
+            }
+        }
+        assert_eq!(
+            via2_on_x1_y, 2,
+            "{pdk}: expected 2 via2 cuts (`two_y`) inside L-shaped X1.y"
+        );
+        assert_eq!(
+            via3_on_x1_y, 2,
+            "{pdk}: expected 2 via3 cuts (`two_x`) inside L-shaped X1.y"
+        );
+        assert!(
+            x2_shared_m3_touches > 0,
+            "{pdk}: expected downward m3 escape from inverted-U X2.a"
+        );
+    }
+}

@@ -23,6 +23,7 @@ pub(super) struct GuardCache {
     none: HashMap<Vec<usize>, String>,
     or: HashMap<Vec<String>, String>,
     and: HashMap<Vec<String>, String>,
+    not: HashMap<String, String>,
     id: usize,
 }
 
@@ -140,6 +141,31 @@ impl GuardCache {
                 Ok(z)
             }
         }
+    }
+
+    pub(super) fn not_lit<S: Solver + Clone>(
+        &mut self,
+        constraints: &mut Constraints<S>,
+        lit: &str,
+        reason: &str,
+        names: &[String],
+    ) -> Result<String, Error> {
+        if let Some(existing) = self.not.get(lit) {
+            return Ok(existing.clone());
+        }
+        let z = format!("{OWN}ov_not.{}", self.id);
+        self.id += 1;
+        constraints.add_row(row(
+            vec![(z.clone(), 1), (lit.to_string(), 1)],
+            1,
+            Some(1),
+            reason,
+            names,
+            "",
+            "",
+        )?);
+        self.not.insert(lit.to_string(), z.clone());
+        Ok(z)
     }
 }
 

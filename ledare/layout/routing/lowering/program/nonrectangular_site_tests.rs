@@ -1840,12 +1840,21 @@ fn nonrectangular_access_landing_supports_l_and_u_sites_both_pdks() {
                 drawn.shapes.iter().any(|(_, s)| s.layer == "via3"),
                 "{pdk}/{label}: expected via3 cuts at access landing"
             );
-            for (_, s) in &drawn.shapes {
+            for (owner, s) in &drawn.shapes {
                 if s.layer == "m3" {
                     assert!(
                         !s.rect.overlaps(&cavity_metal),
                         "{pdk}/{label}: drawn m3 {s:?} overlapped cavity foreign metal"
                     );
+                    if owner == "acc_v" {
+                        let inside = l_site.contains_rect(&s.rect);
+                        let disjoint = !l_site.overlaps_interior_rect(&s.rect);
+                        assert!(
+                            inside || disjoint,
+                            "{pdk}/{label}: access landing m3 pad {s:?} partially overhung \
+                             checked L-shape site"
+                        );
+                    }
                 }
             }
         }
@@ -2095,6 +2104,286 @@ fn dotted_names_generate_distinct_nonrectangular_site_choice_binaries() {
         assert!(
             (4960..=5400).contains(&x2) && u2.contains_point(x2, y2),
             "{pdk}: (p.a, v) at ({x2}, {y2}) must sit in u2's rightmost leg"
+        );
+    }
+}
+
+#[test]
+fn inverted_u_downward_access_escapes_around_cavity_obstacle_and_rejects_all_arms_blocked() {
+    for pdk in PDKS {
+        // Inverted-U m3 site (left leg [0, 440], right leg [1760, 2200], top
+        // crossbar [0, 2200] × [1160, 1600]) with a tall foreign m3 obstacle
+        // inside the cavity extending below both legs: downward access() must
+        // solve via an unobstructed leg without needing any external pin-arm
+        // constraint, and must fail cleanly when all arms are blocked.
+        let u_site = inverted_u(0, 0, 2200, 1600, 440);
+        let cavity_metal = Rect::new(820, -600, 1380, 860);
+        let build_case = |extra_obstacles: &[Rect]| -> lowering::Request {
+            let mut m = empty_request(pdk);
+            add_checked_site_pin(
+                &mut m, "u_row", "p_u", "XU", "a", "u_site", "sig", "m3", &u_site,
+            );
+            add_drawn(&mut m, "m3", "other", cavity_metal);
+            for (i, &obs) in extra_obstacles.iter().enumerate() {
+                add_drawn(&mut m, "m3", &format!("blk_{i}"), obs);
+            }
+            m.graph
+                .get_or_insert_default()
+                .nodes
+                .push(request_testing::via("acc_v", "m3", "m4", None, None));
+            m.graph
+                .get_or_insert_default()
+                .segments
+                .push(request_testing::segment(
+                    "acc_esc",
+                    "m3",
+                    "p_u",
+                    "acc_v",
+                    Direction::DOWN,
+                    0,
+                    false,
+                ));
+            m.graph
+                .get_or_insert_default()
+                .accesses
+                .push(graph::NativeAccess {
+                    name: "acc_u".into(),
+                    pin: "p_u".into(),
+                    landing: "acc_v".into(),
+                    side: EnumValue::from(AccessSide::DOWN),
+                    ..Default::default()
+                });
+            add_rect_pin(
+                &mut m,
+                "dst",
+                "sig",
+                "m4",
+                Rect::new(2800, -1600, 3400, -1000),
+            );
+            m.graph
+                .get_or_insert_default()
+                .segments
+                .push(request_testing::segment(
+                    "s_out",
+                    "m4",
+                    "acc_v",
+                    "dst",
+                    Direction::RIGHT,
+                    0,
+                    false,
+                ));
+            m
+        };
+
+        // 1. Cavity obstacle alone: unobstructed legs allow downward escape
+        //    through both decide and draw replay.
+        let drawn = lower_and_replay(&build_case(&[])).unwrap_or_else(|e| {
+            panic!("{pdk}: downward access() on inverted-U with cavity obstacle failed: {e:?}")
+        });
+        let (px, py) = point_xy(&drawn, "p_u");
+        let (lx, ly) = point_xy(&drawn, "acc_v");
+        assert!(
+            u_site.contains_point(px, py),
+            "{pdk}: pin ({px}, {py}) exited exact inverted-U"
+        );
+        assert_eq!(px, lx, "{pdk}: downward escape must stay vertical");
+        assert!(
+            ly <= py,
+            "{pdk}: landing y={ly} must be at or below pin y={py}"
+        );
+        assert!(
+            (0..=440).contains(&px) || (1760..=2200).contains(&px),
+            "{pdk}: downward escape x={px} must use one of the unobstructed legs"
+        );
+        for (_, s) in &drawn.shapes {
+            if s.layer == "m3" {
+                assert!(
+                    !s.rect.overlaps(&cavity_metal),
+                    "{pdk}: drawn m3 {s:?} overlapped cavity obstacle {cavity_metal:?}"
+                );
+            }
+        }
+
+        // 2. Blocking only the right leg vertically below still leaves the
+        //    left leg unobstructed and forces escape down the left leg.
+        let right_blocker = Rect::new(1600, -600, 2360, -240);
+        let drawn_left = lower_and_replay(&build_case(&[right_blocker])).unwrap_or_else(|e| {
+            panic!("{pdk}: downward access() with one leg blocked must escape via left leg: {e:?}")
+        });
+        let (lpx, lpy) = point_xy(&drawn_left, "p_u");
+        assert!(
+            (0..=440).contains(&lpx) && u_site.contains_point(lpx, lpy),
+            "{pdk}: expected escape via left leg [0, 440], got ({lpx}, {lpy})"
+        );
+
+        // 3. Blocking BOTH legs vertically below while destination sits below
+        //    all obstacles must fail cleanly.
+        let left_blocker = Rect::new(-160, -600, 600, -240);
+        assert!(
+            lower_and_replay(&build_case(&[left_blocker, right_blocker])).is_err(),
+            "{pdk}: downward access() must fail when cavity and both legs are blocked below"
+        );
+
+        // 4. Obstructing all three maximal rectangles alongside their windows
+        //    must fail cleanly.
+        let side_blockers = [
+            Rect::new(-200, 0, 640, 1600),
+            Rect::new(1560, 0, 2400, 1600),
+            Rect::new(0, 1160, 2200, 1600),
+        ];
+        assert!(
+            lower_and_replay(&build_case(&side_blockers)).is_err(),
+            "{pdk}: downward access() must fail when every arm is obstructed alongside"
+        );
+    }
+}
+
+#[test]
+fn shared_terminal_orthogonal_two_cut_vias_and_access_on_l_shaped_site() {
+    for pdk in PDKS {
+        // L-shaped m3 site with 700 nm arms:
+        // vertical stem [0, 700] × [0, 2400], horizontal arm [0, 2400] × [0, 700],
+        // empty upper-right corner [700, 2400] × [700, 2400].
+        // Sharing ONE terminal `p_l` across `extra_x` (m3-m4, two_x),
+        // `extra_y` (m2-m3, two_y), and downward `access()` (m4, down) must
+        // validate each footprint independently against the maximal rectangles
+        // and solve + replay cleanly on both PDKs.
+        let l_site =
+            ExactRegion::from_rects([Rect::new(0, 0, 700, 2400), Rect::new(0, 0, 2400, 700)])
+                .expect("L-shape");
+        let empty_corner = Rect::new(700, 700, 2400, 2400);
+
+        let mut m = empty_request(pdk);
+        add_checked_site_pin(
+            &mut m, "l_row", "p_l", "XL", "y", "l_site", "sig", "m3", &l_site,
+        );
+        m.graph
+            .get_or_insert_default()
+            .nodes
+            .push(request_testing::via(
+                "extra_x",
+                "m3",
+                "m4",
+                Some("p_l"),
+                None,
+            ));
+        m.graph
+            .get_or_insert_default()
+            .nodes
+            .push(request_testing::via(
+                "extra_y",
+                "m2",
+                "m3",
+                Some("p_l"),
+                None,
+            ));
+        add_two_cuts(&mut m, "extra_x", CutsAxis::X);
+        add_two_cuts(&mut m, "extra_y", CutsAxis::Y);
+
+        m.graph
+            .get_or_insert_default()
+            .nodes
+            .push(request_testing::via("acc_v", "m3", "m4", None, None));
+        m.graph
+            .get_or_insert_default()
+            .segments
+            .push(request_testing::segment(
+                "acc_esc",
+                "m3",
+                "p_l",
+                "acc_v",
+                Direction::DOWN,
+                0,
+                false,
+            ));
+        m.graph
+            .get_or_insert_default()
+            .accesses
+            .push(graph::NativeAccess {
+                name: "acc_l".into(),
+                pin: "p_l".into(),
+                landing: "acc_v".into(),
+                side: EnumValue::from(AccessSide::DOWN),
+                ..Default::default()
+            });
+        m.graph
+            .get_or_insert_default()
+            .orders
+            .push(graph::SpatialOrder {
+                name: "drop".into(),
+                direction: EnumValue::from(graph::spatial_order::Direction::TOP_TO_BOTTOM),
+                items: vec!["extra_x".into(), "acc_v".into()],
+                layers: vec!["m4".into()],
+                ..Default::default()
+            });
+        add_rect_pin(
+            &mut m,
+            "dst",
+            "sig",
+            "m4",
+            Rect::new(2800, -1600, 3400, -1000),
+        );
+        m.graph
+            .get_or_insert_default()
+            .segments
+            .push(request_testing::segment(
+                "s_out",
+                "m4",
+                "acc_v",
+                "dst",
+                Direction::RIGHT,
+                0,
+                false,
+            ));
+
+        let drawn = lower_and_replay(&m).unwrap_or_else(|e| {
+            panic!("{pdk}: shared-terminal two_x + two_y + access() on L-shape failed: {e:?}")
+        });
+        let (px, py) = point_xy(&drawn, "p_l");
+        assert!(
+            (0..=700).contains(&px) && (0..=700).contains(&py) && l_site.contains_point(px, py),
+            "{pdk}: shared contact ({px}, {py}) must lie in the L-shape corner [0, 700]^2"
+        );
+        let shared_m3_pads: Vec<Rect> = drawn
+            .shapes
+            .iter()
+            .filter(|(owner, s)| s.layer == "m3" && (owner == "extra_x" || owner == "extra_y"))
+            .map(|(_, s)| s.rect)
+            .collect();
+        assert_eq!(
+            shared_m3_pads.len(),
+            2,
+            "{pdk}: expected m3 pads for both extra_x and extra_y, got {shared_m3_pads:?}"
+        );
+        for r in &shared_m3_pads {
+            assert!(
+                l_site.contains_rect(r) && !r.overlaps(&empty_corner),
+                "{pdk}: shared-terminal m3 pad {r:?} exited exact L-shape"
+            );
+        }
+        // Confirm the combined bounding box of the two orthogonal pads truly
+        // does not fit the L-shape, proving per-footprint checking was needed.
+        let combined_bbox = Rect::bounding(shared_m3_pads.iter().copied()).expect("combined bbox");
+        assert!(
+            !l_site.contains_rect(&combined_bbox),
+            "{pdk}: test sanity: combined bbox {combined_bbox:?} must overflow L-shape empty corner"
+        );
+        for (owner, s) in &drawn.shapes {
+            if (owner == "extra_x" && s.layer == "via3")
+                || (owner == "extra_y" && s.layer == "via2")
+            {
+                assert!(
+                    l_site.contains_rect(&s.rect),
+                    "{pdk}: cut {s:?} of {owner} exited exact L-shape"
+                );
+            }
+        }
+        assert!(
+            drawn
+                .shapes
+                .iter()
+                .any(|(owner, s)| owner == "acc_v" && s.layer == "via3"),
+            "{pdk}: expected via3 cuts at downward access landing"
         );
     }
 }

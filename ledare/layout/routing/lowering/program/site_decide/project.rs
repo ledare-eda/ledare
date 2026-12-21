@@ -262,12 +262,16 @@ fn project_bounds<S: Solver + Clone>(
     reconciled: &Reconciled,
     assembled_choices: &AssembledChoices,
     projected: &ProjectedChoices,
-    chosen: &Ordered<String, usize>,
+    point: &HashMap<String, i128>,
 ) -> DecidedBounds {
+    let point_ref: HashMap<&str, i128> = point.iter().map(|(n, v)| (n.as_str(), *v)).collect();
     let mut bounds = crate::decided_bounds(
         &assembled_choices.read_bounds,
         &projected.chosen_for_pads,
         &state.found.pad_sets,
+        &point_ref,
+        &state.found.constraints.pinned,
+        state.found.constraints.grid,
     );
     if !projected.active_cut_dropped_vias.is_empty() {
         bounds
@@ -277,22 +281,23 @@ fn project_bounds<S: Solver + Clone>(
     for &n in active {
         let l = &ctx.locals[n];
         if let Some(read_b) = &l.read_bounds {
-            let (fixed, by_pick) = own_landings(read_b, &l.private);
-            bounds.landings.extend(fixed);
-            for (pick, found_b) in by_pick {
-                if pick
-                    .iter()
-                    .all(|(name, k)| chosen.get(name.as_str()) == Some(k))
-                {
-                    bounds.landings.extend(found_b);
-                }
-            }
+            let own_read = own_landings(read_b, &l.private);
+            bounds.landings.extend(crate::decided_landings(
+                &own_read,
+                &projected.chosen_for_pads,
+                &point_ref,
+                &state.found.constraints.pinned,
+                state.found.constraints.grid,
+            ));
         }
         if let Some(pads) = &l.pads {
             let own = crate::decided_bounds(
                 &crate::ReadBounds::default(),
                 &projected.chosen_for_pads,
                 pads,
+                &point_ref,
+                &state.found.constraints.pinned,
+                state.found.constraints.grid,
             );
             for (via, shape) in own.rooms {
                 if l.private.contains(&via)
@@ -329,6 +334,9 @@ fn project_bounds<S: Solver + Clone>(
             &crate::ReadBounds::default(),
             &projected.chosen_for_pads,
             pads,
+            &point_ref,
+            &state.found.constraints.pinned,
+            state.found.constraints.grid,
         );
         if let Some((_, shape)) = own
             .rooms
@@ -545,7 +553,7 @@ pub(super) fn project_solution<S: Solver + Clone>(
         reconciled,
         assembled_choices,
         &projected,
-        &decided.chosen,
+        &point,
     );
     let (sides, clusters) = project_sides_and_clusters(
         ctx,

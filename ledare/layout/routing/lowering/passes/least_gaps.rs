@@ -440,13 +440,37 @@ pub fn least_room<S: Solver + Clone>(
         return unsolved(error, framed);
     }
     if let Some(lanes) = lanes {
-        let edges = match graph_rows::access_bounds(lanes, &mut freed, None, None) {
-            Ok((edges, _)) => edges,
+        let found = match graph_rows::access_lanes(lanes, &mut freed, None, None) {
+            Ok(found) => found,
             Err(error) => return unbounded(error, framed),
         };
-        for e in &edges {
+        for e in &found.edges {
             if let Err(error) = freed.add(&e.before, &e.after, e.distance, &e.reason, &e.names, "")
             {
+                return unsolved(error, framed);
+            }
+        }
+        for choice in &found.choices {
+            let options: Vec<_> = choice.options.iter().map(|o| o.edges.clone()).collect();
+            let reason = format!(
+                "{}: escape lane on a maximal rectangle of its nonrectangular site",
+                choice.access
+            );
+            let names = vec![
+                choice.access.clone(),
+                choice.pin.clone(),
+                choice.landing.clone(),
+            ];
+            let name = format!("access_lane.{}:{}", choice.access.len(), choice.access);
+            if let Err(error) = freed.one_of(
+                &name,
+                constraints::Chooses::SiteRect,
+                &options,
+                &reason,
+                &names,
+                choice.big,
+                None,
+            ) {
                 return unsolved(error, framed);
             }
         }
