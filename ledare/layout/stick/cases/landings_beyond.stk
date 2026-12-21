@@ -2,14 +2,24 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port("vss", sites = {"left": v_pin, "right": w_pin, "rail": taps}),
+            port("tail", t_pin),
+            port("ibias", s_ibias),
+        ],
+        requires_from_parent = [
+            connect("vss", any_of = ["left", "right", "rail"]),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                v_pin := column("vss", to = "top", pin = True),
+                v_pin := column("vss", to = "top"),
                 left_end(tail, taps),
-                t_pin := column("tail", to = "top", pin = True),
+                t_pin := column("tail", to = "top"),
                 right_end(tail, taps),
-                w_pin := column("vss", to = "top", pin = True),
+                w_pin := column("vss", to = "top"),
             ],
             rows = [
                 tail := row(
@@ -18,17 +28,10 @@ layout(
                     below = [t_tail := track(wire("tail", [contacts(tail, "tail"), t_pin]))],
                     sd = "down",
                 ),
-                taps := rail(
-                    "vss",
-                    contacts(tail, "vss"),
-                    v_pin,
-                    w_pin,
-                    to = ["left", "right"],
-                    pin = True,
-                ),
+                taps := rail("vss", contacts(tail, "vss"), v_pin, w_pin, to = ["left", "right"]),
             ],
             straps = [
-                strap("ibias", contacts(tail, "ibias"), gate(tail, "ibias"), pin = True),
+                s_ibias := strap("ibias", contacts(tail, "ibias"), gate(tail, "ibias")),
             ],
             symmetry = [
                 mirror_x(columns = {v_pin: w_pin, t_pin: t_pin}),

@@ -4,20 +4,34 @@
 gap = {"gf180mcuD": 840, "sky130A": 600}[pdk()]
 
 layout(
+    interface = interface(
+        ports = [
+            port(
+                "vss",
+                sites = {"left": edge_part(vss_left, "top"), "right": edge_part(vss_right, "top")},
+            ),
+            port("q", edge_part(q_pin, "top")),
+            port("vdd", edge_part(vdd_pin, "top")),
+            port("qb", edge_part(qb_pin, "top")),
+        ],
+        requires_from_parent = [
+            connect("vss", any_of = ["left", "right"]),
+        ],
+    ),
     frames = [
         frame(
             columns = [
-                vss_left := column("vss", to = ["top", "bottom"], pin = "top"),
+                vss_left := column("vss", to = ["top", "bottom"]),
                 qb_left := column("qb"),
-                q_pin := column("q", to = ["top", "bottom"], pin = "top"),
+                q_pin := column("q", to = ["top", "bottom"]),
                 left_end(vdd, pmos, nmos, vss),
                 q_step := column("q", layer = "m2"),
-                vdd_pin := column("vdd", to = ["top", "bottom"], pin = "top"),
+                vdd_pin := column("vdd", to = ["top", "bottom"]),
                 qb_step := column("qb", layer = "m2"),
                 right_end(vdd, pmos, nmos, vss),
-                qb_pin := column("qb", to = ["top", "bottom"], pin = "top"),
+                qb_pin := column("qb", to = ["top", "bottom"]),
                 q_right := column("q"),
-                vss_right := column("vss", to = ["top", "bottom"], pin = "top"),
+                vss_right := column("vss", to = ["top", "bottom"]),
             ],
             rows = [
                 high := track(wire("q", q_pin, end()), wire("qb", qb_step, qb_pin)),

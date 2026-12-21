@@ -24,11 +24,10 @@ def layout():
         about = (inp, inn),
     )
     access("tail_middle", tails[1], layer = "m2", side = "down")
-    export("inp", inp)
-    export("inn", inn)
     no_end_pads(at = [reach.landing], layers = ["m1"], why = "the tail's track is dense")
     no_end_pads(
         at = [side.counterpart(reach).landing],
         layers = ["m2"],
         why = "the tail's track is dense",
     )
+    return interface(ports = [port("inp", inp), port("inn", inn)])

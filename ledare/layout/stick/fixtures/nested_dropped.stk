@@ -16,14 +16,21 @@ def held():
         here.
     """
     return layout(
+        interface = interface(
+            ports = [
+                port("d", edge_part(d_col, "top")),
+                port("g", edge_part(g_col, "bottom")),
+                port("s", s_col),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
                     left_end(x, ground, m1),
-                    d_col := column("d", to = "top", pin = "top"),
-                    g_col := column("g", to = "bottom", pin = "bottom"),
+                    d_col := column("d", to = "top"),
+                    g_col := column("g", to = "bottom"),
                     right_end(x, ground, m1),
-                    s_col := column("s", to = ["top", "bottom"], pin = True),
+                    s_col := column("s", to = ["top", "bottom"]),
                 ],
                 rows = [
                     x := cells(
@@ -54,14 +61,21 @@ def single():
         fingers.
     """
     return layout(
+        interface = interface(
+            ports = [
+                port("d", edge_part(d_col, "top")),
+                port("g", edge_part(g_col, "bottom")),
+                port("s", s_col),
+            ],
+        ),
         frames = [
             frame(
                 columns = [
                     left_end(ground, m1),
-                    d_col := column("d", to = "top", pin = "top"),
-                    g_col := column("g", to = "bottom", pin = "bottom"),
+                    d_col := column("d", to = "top"),
+                    g_col := column("g", to = "bottom"),
                     right_end(ground, m1),
-                    s_col := column("s", to = ["top", "bottom"], pin = True),
+                    s_col := column("s", to = ["top", "bottom"]),
                 ],
                 rows = [
                     ground := rail("s", contacts(m1, "s"), s_col),
@@ -79,6 +93,13 @@ def single():
 
 
 layout(
+    interface = interface(
+        ports = [
+            port("d", contact_set(y, "d")),
+            port("g", contact_set(y, "g")),
+            port("s", contact_set(y, "s")),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -89,8 +110,5 @@ layout(
                 y := cells(held()),
             ],
         ),
-    ],
-    statements = [
-        pass_through(y),
     ],
 )

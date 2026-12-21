@@ -17,5 +17,9 @@ def layout():
         layer = "m3",
         direction = "up",
     )
-    export("bias", rise)
-    export("vss", terminal("guard_pin", source = "guard.rail"))
+    return interface(
+        ports = [
+            port("bias", rise),
+            port("vss", terminal("guard_pin", source = "guard.rail")),
+        ],
+    )

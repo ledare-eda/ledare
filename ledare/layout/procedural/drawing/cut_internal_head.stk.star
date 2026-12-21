@@ -9,7 +9,11 @@ the sources strapped up to the tap's rail, vss's pin. The block's own
 layout places it alone in a row of cells and passes its pins through."""
 
 def pair():
-    """The row and its tap, k's loop round the row, the columns and the straps."""
+    """The row and its tap, k's loop round the row, the columns and the straps.
+
+    Returns:
+      The checked physical interface.
+    """
     place_rows([
         rail("ground", "vss"),
         row("m", "MA MB", sd = "up"),
@@ -17,7 +21,7 @@ def pair():
     for i, s in enumerate(contacts("m", "vss")):
         pin = terminal("s_rail%d" % i, source = "ground.rail")
         segment("s_strap%d" % i, s, pin, layer = "m1", direction = "up")
-    export("vss", terminal("vss_pin", source = "ground.rail"))
+    vss_pin = terminal("vss_pin", source = "ground.rail")
     [y] = contacts("m", "y")
     reach = access("y_reach", y, layer = "m3", side = "up")
     column = segment(
@@ -27,7 +31,6 @@ def pair():
         layer = "m3",
         direction = "up",
     )
-    export("y", column)
     [g] = gate("m", "g")
     g_reach = access("g_reach", g, layer = "m3", side = "down")
     g_column = segment(
@@ -37,7 +40,6 @@ def pair():
         layer = "m3",
         direction = "down",
     )
-    export("g", g_column)
     [drain] = contacts("m", "k")
     [head] = gate("m", "k")
     up = access("k_up", drain, layer = "m2", side = "up")
@@ -48,10 +50,21 @@ def pair():
     segment("k_side", top, bottom, layer = "m2", direction = "down")
     segment("k_under", bottom, down.landing, layer = "m2", direction = "right")
     left_of(top, bound("m"), own = True, name = "k_beyond")
+    return interface(
+        ports = [
+            port("vss", vss_pin),
+            port("y", column),
+            port("g", g_column),
+        ],
+    )
 
 def layout():
-    """The subcell alone in its row, its pins passed through."""
+    """The subcell alone in its row, its pins passed through.
+
+    Returns:
+      The checked physical interface.
+    """
     place_rows([cells("core", pair)])
-    for net in ("g", "vss", "y"):
-        for pin in contacts("core", net):
-            export(net, pin)
+    return interface(
+        ports = [port(net, contacts("core", net)[0]) for net in ("g", "vss", "y")],
+    )

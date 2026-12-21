@@ -15,4 +15,4 @@ def layout():
     ])
     terminal("pair.outp.sd.3", source = "pair.outp.sd.3", native_area = "auto")
     [contact] = contacts("pair", "outp")
-    export("outp", contact)
+    return interface(ports = [port("outp", contact)])

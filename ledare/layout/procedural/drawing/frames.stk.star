@@ -25,14 +25,24 @@ def _gate(row, net, side, edge):
         layer = "m3",
         direction = side,
     )
-    export(net, column)
+    return port(net, column)
 
 def layout():
-    """The two frames, the taps' pins and the gates' columns."""
+    """The two frames, the taps' pins and the gates' columns.
+
+    Returns:
+      The checked physical interface.
+    """
     left = frame("left", [row("n", "M1", sd = "up"), rail("ground", "vss")])
     right = frame("right", [rail("supply", "vdd"), row("p", "M2", sd = "down")])
     place_rows([left, right], gaps = [least_gap("left", "right", 400)], align = "bottom")
-    export("vss", terminal("ground_pin", source = "ground.rail"))
-    export("vdd", terminal("supply_pin", source = "supply.rail"))
-    _gate("n", "n_g", "down", "bottom")
-    _gate("p", "p_g", "up", "top")
+    ground_pin = terminal("ground_pin", source = "ground.rail")
+    supply_pin = terminal("supply_pin", source = "supply.rail")
+    return interface(
+        ports = [
+            port("vss", ground_pin),
+            port("vdd", supply_pin),
+            _gate("n", "n_g", "down", "bottom"),
+            _gate("p", "p_g", "up", "top"),
+        ],
+    )

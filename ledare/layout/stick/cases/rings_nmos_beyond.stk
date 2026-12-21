@@ -2,13 +2,20 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port("vss", bulk_pin),
+            port("g", g_pin),
+            port("a", edge_part(w_a, "right")),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(ringtop, m1, bottom),
-                bulk_pin := column("vss", to = "top", pin = True),
+                bulk_pin := column("vss", to = "top"),
                 g_col := column("g"),
-                g_pin := column("g", to = "bottom", pin = True),
+                g_pin := column("g", to = "bottom"),
                 right_end(ringtop, m1, bottom),
                 a_down := column("a"),
             ],
@@ -21,7 +28,7 @@ layout(
                 ),
                 t_a := track(
                     wire("a", contacts(m1, "a"), a_down),
-                    wire("a", a_down, layer = "m1", to = "right", pin = "right"),
+                    w_a := wire("a", a_down, layer = "m1", to = "right"),
                 ),
                 t_g_out := track(wire("g", g_col, g_pin)),
                 bottom := rail("vss", contacts(m1, "vss"), ring = ringtop),

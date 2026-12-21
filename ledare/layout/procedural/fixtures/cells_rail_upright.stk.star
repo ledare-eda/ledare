@@ -25,5 +25,11 @@ def layout():
         direction = "down",
         continues = True,
     )
-    export("vss", up)
-    export("vss", down)
+    return interface(
+        ports = [
+            port("vss", sites = {"up": up, "down": down}),
+        ],
+        requires_from_parent = [
+            connect("vss", any_of = ["up", "down"]),
+        ],
+    )

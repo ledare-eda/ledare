@@ -2,15 +2,24 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port("clkb", clkb_pin),
+            port("clk", clk_pin),
+            port("a", a_pin),
+            port("y", y_pin),
+            port("vss", taps),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(sw, taps),
-                clkb_pin := column("clkb", to = "top", pin = True),
-                clk_pin := column("clk", to = "top", pin = True),
+                clkb_pin := column("clkb", to = "top"),
+                clk_pin := column("clk", to = "top"),
                 right_end(sw, taps),
-                a_pin := column("a", to = "top", pin = True),
-                y_pin := column("y", to = "top", pin = True),
+                a_pin := column("a", to = "top"),
+                y_pin := column("y", to = "top"),
             ],
             rows = [
                 sw := row(
@@ -25,7 +34,7 @@ layout(
                 ),
                 t_a := track(wire("a", contacts(sw, "a"), a_pin)),
                 t_y := track(wire("y", contacts(sw, "y"), y_pin)),
-                taps := rail("vss", pin = True),
+                taps := rail("vss"),
             ],
         ),
     ],

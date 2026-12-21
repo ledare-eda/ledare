@@ -2,16 +2,23 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port("g", g_pin),
+            port("w", well_body),
+            port("vss", guard_body),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(well, well_body, guard, guard_body),
                 right_end(well, well_body, guard, guard_body),
-                g_pin := column("g", to = "top", pin = True),
+                g_pin := column("g", to = "top"),
             ],
             rows = [
-                well := diodes("D2", well_body := rail("w", pin = True)),
-                guard := diodes("D1", guard_body := rail("vss", pin = True)),
+                well := diodes("D2", well_body := rail("w")),
+                guard := diodes("D1", guard_body := rail("vss")),
             ],
             straps = [
                 strap("g", contacts(well, "g"), g_pin),

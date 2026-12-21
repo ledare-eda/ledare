@@ -13,7 +13,6 @@ def layout():
     [topp] = contacts("comparator", "topp")
     [topn] = contacts("comparator", "topn")
     [vdd] = contacts("comparator", "vdd")
-    export("vdd", vdd)
     correspondence(
         "inputs",
         [(land("topp_land", topp, top = "m4"), land("topn_land", topn, top = "m4"))],
@@ -21,3 +20,4 @@ def layout():
         about = (topp, topn),
         unpaired = [vdd],
     )
+    return interface(ports = [port("vdd", vdd)])

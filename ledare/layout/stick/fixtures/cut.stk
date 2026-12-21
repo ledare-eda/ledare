@@ -8,14 +8,21 @@
 """
 
 layout(
+    interface = interface(
+        ports = [
+            port("mid", edge_part(mid_col, "top")),
+            port("g", edge_part(g_col, "bottom")),
+            port("s", s_col),
+        ],
+    ),
     frames = [
         frame(
             columns = [
                 left_end(ground, m1),
-                mid_col := column("mid", to = "top", pin = "top"),
-                g_col := column("g", to = "bottom", pin = "bottom"),
+                mid_col := column("mid", to = "top"),
+                g_col := column("g", to = "bottom"),
                 right_end(ground, m1),
-                s_col := column("s", to = ["top", "bottom"], pin = True),
+                s_col := column("s", to = ["top", "bottom"]),
             ],
             rows = [
                 ground := rail("s", contacts(m1, "s"), s_col),

@@ -7,7 +7,11 @@ ring's net one of the schematic's (decisions/rows.md, "A tap row's net is
 one of the schematic's, ...")."""
 
 def layout():
-    """The rings and the row, the drain's and the gate's columns, and the source's strap."""
+    """The rings and the row, the drain's and the gate's columns, and the source's strap.
+
+    Returns:
+      The checked physical interface.
+    """
     place_rows([
         rail("outer", "s"),
         rail("top", "vdd"),
@@ -37,7 +41,11 @@ def layout():
     )
     vdd_pin = terminal("vdd_rail", source = "top.rail")
     segment("vdd_strap", source, vdd_pin, layer = "m1", direction = "up")
-    export("d", d_column)
-    export("g", g_column)
-    export("vdd", vdd_pin)
-    export("s", terminal("s_rail", source = "outer.rail"))
+    return interface(
+        ports = [
+            port("d", d_column),
+            port("g", g_column),
+            port("vdd", vdd_pin),
+            port("s", terminal("s_rail", source = "outer.rail")),
+        ],
+    )

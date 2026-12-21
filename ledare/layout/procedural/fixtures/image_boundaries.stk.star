@@ -34,7 +34,6 @@ def layout():
         layer = "m3",
         direction = "down",
     )
-    export("outn", rise)
-    export("outp", outp)
     for kind, free in (("mirror_x", ["x"]), ("mirror_y", ["y"]), ("half_turn", ["x", "y"])):
         image(kind, [rise, fall], kind = kind, attach = {}, about = (outn, outp), free = free)
+    return interface(ports = [port("outn", rise), port("outp", outp)])

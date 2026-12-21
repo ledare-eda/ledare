@@ -31,6 +31,5 @@ def layout():
         attach = {},
         about = (inp, inn),
     )
-    export("inp", inp)
-    export("inn", inn)
     left_of(below.counterpart(side.counterpart(stub)), side.counterpart(stub))
+    return interface(ports = [port("inp", inp), port("inn", inn)])

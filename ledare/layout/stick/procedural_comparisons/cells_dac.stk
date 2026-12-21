@@ -2,6 +2,38 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(
+        ports = [
+            port(
+                "topn",
+                sites = {
+                    "array": contact_set(right(arrays), "topn"),
+                    "comparator": contact_set(comparator, "topn"),
+                },
+            ),
+            port(
+                "topp",
+                sites = {
+                    "array": contact_set(left(arrays), "topp"),
+                    "comparator": contact_set(comparator, "topp"),
+                },
+            ),
+            port("vdd", contact_set(comparator, "vdd")),
+            port(
+                "vss",
+                sites = {
+                    "comparator": contact_set(comparator, "vss"),
+                    "left": contact_set(left(arrays), "vss"),
+                    "right": contact_set(right(arrays), "vss"),
+                },
+            ),
+        ],
+        requires_from_parent = [
+            connect("topn", any_of = ["comparator", "array"]),
+            connect("topp", any_of = ["comparator", "array"]),
+            connect("vss", all_sites = True),
+        ],
+    ),
     frames = [
         frame(
             columns = [
@@ -18,7 +50,6 @@ layout(
         exact_gap(comparator, arrays, 0),
         meet(contact_set(comparator, "topp"), contact_set(left(arrays), "topp")),
         meet(contact_set(comparator, "topn"), contact_set(right(arrays), "topn")),
-        pass_through(comparator, arrays),
         exclude_fill(arrays, why = "the arrays' areas, merged over the gap between them"),
     ],
 )

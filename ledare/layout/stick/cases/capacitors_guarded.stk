@@ -2,20 +2,21 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 layout(
+    interface = interface(ports = [port("out", out_pin), port("vss", ground), port("inp", w_inp)]),
     frames = [
         frame(
             columns = [
                 inp_col := column("inp"),
                 left_end(cc, ground, nmos),
                 right_end(cc, ground, nmos),
-                out_pin := column("out", pin = True),
+                out_pin := column("out"),
             ],
             rows = [
                 cc := capacitors("CC", contacts = "left"),
-                ground := rail("vss", contacts(nmos, "vss"), pin = True),
+                ground := rail("vss", contacts(nmos, "vss")),
                 t_out := track(wire("out", contacts(nmos, "out"), out_pin)),
                 nmos := row("MN", sd = "up"),
-                t_inp := track(wire("inp", inp_col, gate(nmos, "inp"), to = "left", pin = True)),
+                t_inp := track(w_inp := wire("inp", inp_col, gate(nmos, "inp"), to = "left")),
             ],
             straps = [
                 strap("inp", inp_col, contacts(cc, "inp"), layer = "m5"),

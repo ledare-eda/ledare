@@ -39,4 +39,4 @@ def layout():
         attach = {upper: lower},
         about = (upper, lower),
     )
-    export("outn", low.counterpart(up))
+    return interface(ports = [port("outn", low.counterpart(up))])
