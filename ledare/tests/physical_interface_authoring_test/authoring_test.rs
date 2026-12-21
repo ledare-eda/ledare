@@ -2235,3 +2235,210 @@ fn external_wiring_bridged_private_rail_cut_witness_and_nested_via_on_both_pdks(
         );
     }
 }
+
+#[test]
+fn external_wiring_private_union_terminal_locations_and_passing_choice_witnesses_on_both_pdks() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        // 1. Unbridged private union MUST fail unconditionally with `export_union`
+        //    even when the child uses `any_of` and the enclosing via lands wholly
+        //    inside `X1.vdd:left` (`x = -1200`), so no via landing is deferred.
+        let single_rep: InterfaceReport = read_proto(&format!(
+            "PRIVATE_UNION_SINGLE_LANDING_SCRIPT_CHECKED_{}_FAILED_REPORT",
+            pdk.to_uppercase()
+        ));
+        assert!(
+            single_rep.checked && !single_rep.passed,
+            "private_union_single_landing_script/{pdk}: unbridged private union must fail even \
+             with single-site via landing"
+        );
+        assert!(
+            single_rep
+                .entries
+                .iter()
+                .all(|e| !e.key.starts_with("external_wiring:via_landing:")),
+            "private_union_single_landing_script/{pdk}: single-site via landing must not report \
+             via_landing violation: {:?}",
+            single_rep.entries
+        );
+        let ps_entry = single_rep
+            .entries
+            .iter()
+            .find(|e| {
+                e.key.starts_with("external_wiring:private_site:")
+                    && e.port == "vdd"
+                    && e.status.as_known()
+                        == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+            })
+            .unwrap_or_else(|| {
+                panic!(
+                    "private_union_single_landing_script/{pdk}: missing private_site violation in \
+                     {:?}",
+                    single_rep.entries
+                )
+            });
+        let ps_diag = ps_entry
+            .diagnostics
+            .iter()
+            .find(|d| d.rule == "export_union")
+            .unwrap_or_else(|| {
+                panic!(
+                    "private_union_single_landing_script/{pdk}: expected export_union diagnostic, \
+                     got {ps_entry:?}"
+                )
+            });
+        assert!(
+            ps_diag.message.contains("X1.vdd:left") && ps_diag.message.contains("X1.vdd:right"),
+            "private_union_single_landing_script/{pdk}: export_union must name both child sites: \
+             {}",
+            ps_diag.message
+        );
+        let ps_decl = ps_diag
+            .declaring_location
+            .as_option()
+            .expect("declaring_location");
+        let ps_use = ps_diag.using_location.as_option().expect("using_location");
+        assert!(
+            ps_decl
+                .file
+                .ends_with("private_union_single_landing_script.stk.star")
+                && ps_decl.line == 19,
+            "private_union_single_landing_script/{pdk}: expected declaring_location at line 19 \
+             (private port union), got {ps_decl:?}"
+        );
+        assert!(
+            ps_use
+                .file
+                .ends_with("private_union_single_landing_script.stk.star")
+                && ps_use.line == 12,
+            "private_union_single_landing_script/{pdk}: expected using_location at line 12 \
+             (X1 placement), got {ps_use:?}"
+        );
+
+        // 2. Device terminal `connect_coverage` diagnostics point `using_location`
+        //    to the exact `pmos` and `nmos` row declarations on BOTH Procedural
+        //    (private subcell-scoped) and Stick (top-level) layouts across both PDKs.
+        for (block, file_suffix, decl_line, pmos_line, nmos_line) in [
+            (
+                "terminal_loc_script_checked",
+                "terminal_loc_script.stk.star",
+                116u32,
+                15u32,
+                16u32,
+            ),
+            (
+                "terminal_loc_stick_checked",
+                "terminal_loc_stick.stk",
+                10u32,
+                43u32,
+                49u32,
+            ),
+        ] {
+            let term_rep: InterfaceReport = read_proto(&format!(
+                "{}_{}_FAILED_REPORT",
+                block.to_uppercase(),
+                pdk.to_uppercase()
+            ));
+            assert!(
+                term_rep.checked && !term_rep.passed,
+                "{block}/{pdk}: unfed device gates on yl must fail"
+            );
+            for (endpoint, expected_use_line) in [("MP.g", pmos_line), ("MN.g", nmos_line)] {
+                let entry = term_rep
+                    .entries
+                    .iter()
+                    .find(|e| {
+                        e.port == "yl"
+                            && e.status.as_known()
+                                == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+                            && e.required_declaration.contains(endpoint)
+                    })
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "{block}/{pdk}: missing violated coverage entry for `{endpoint}` in \
+                             {:?}",
+                            term_rep.entries
+                        )
+                    });
+                let diag = entry
+                    .diagnostics
+                    .iter()
+                    .find(|d| d.rule == "connect_coverage")
+                    .expect("connect_coverage diagnostic");
+                let decl = diag
+                    .declaring_location
+                    .as_option()
+                    .expect("declaring_location");
+                let use_loc = diag.using_location.as_option().expect("using_location");
+                assert!(
+                    decl.file.ends_with(file_suffix) && decl.line == decl_line,
+                    "{block}/{pdk}/{endpoint}: expected declaring_location at {file_suffix}:\
+                     {decl_line}, got {decl:?}"
+                );
+                assert!(
+                    use_loc.file.ends_with(file_suffix) && use_loc.line == expected_use_line,
+                    "{block}/{pdk}/{endpoint}: expected using_location at {file_suffix}:\
+                     {expected_use_line}, got {use_loc:?}"
+                );
+            }
+        }
+
+        // 3. Passing exported net with two distinct `any_of` choices per child
+        //    (`any_of(["left", "bus"])` and `any_of(["left", "right"])`) publishes
+        //    cleanly on both PDKs and preserves BOTH `external_wiring:net:vdd` AND
+        //    all 4 distinct per-choice witness entries with `required_declaration`.
+        let (_, _, pass_rep) = load_published("cmp_dual_any_pass_script", pdk);
+        assert!(
+            pass_rep.checked && pass_rep.passed,
+            "cmp_dual_any_pass_script/{pdk}: must pass and publish cleanly: {:?}",
+            pass_rep.entries
+        );
+        assert!(
+            pass_rep.entries.iter().any(|e| {
+                e.key == "external_wiring:net:vdd"
+                    && e.status.as_known()
+                        == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT)
+            }),
+            "cmp_dual_any_pass_script/{pdk}: missing summary external_wiring:net:vdd entry"
+        );
+        let cov_vdd: Vec<_> = pass_rep
+            .entries
+            .iter()
+            .filter(|e| {
+                e.port == "vdd"
+                    && e.key.starts_with("external_wiring:coverage:vdd:")
+                    && e.status.as_known()
+                        == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT)
+            })
+            .collect();
+        assert_eq!(
+            cov_vdd.len(),
+            4,
+            "cmp_dual_any_pass_script/{pdk}: expected all 4 per-choice vdd coverage witnesses on \
+             passing net, got {cov_vdd:?}"
+        );
+        for (inst, decl) in [
+            ("XL", "XL.vdd requires any_of [\"left\", \"bus\"]"),
+            ("XL", "XL.vdd requires any_of [\"left\", \"right\"]"),
+            ("XR", "XR.vdd requires any_of [\"left\", \"bus\"]"),
+            ("XR", "XR.vdd requires any_of [\"left\", \"right\"]"),
+        ] {
+            let entry = cov_vdd
+                .iter()
+                .find(|e| e.occurrence_path == inst && e.required_declaration == decl)
+                .unwrap_or_else(|| {
+                    panic!(
+                        "cmp_dual_any_pass_script/{pdk}: missing per-choice witness for \
+                         ({inst}, {decl:?}) in {cov_vdd:?}"
+                    )
+                });
+            assert!(
+                !entry.component_paths.is_empty(),
+                "cmp_dual_any_pass_script/{pdk}: ({inst}, {decl:?}) missing component_paths"
+            );
+            assert!(
+                !entry.covering_requirements.is_empty(),
+                "cmp_dual_any_pass_script/{pdk}: ({inst}, {decl:?}) missing covering_requirements"
+            );
+        }
+    }
+}

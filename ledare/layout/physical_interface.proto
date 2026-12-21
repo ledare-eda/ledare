@@ -578,6 +578,10 @@ message InterfaceCheckEntry {
   Counterexample counterexample = 10;
   repeated MeasuredWitness witnesses = 11;
   repeated InterfaceDiagnostic diagnostics = 12;
+  // Internal obligation satisfied or violated by this entry (for example
+  // `XL.vdd requires any_of ["left", "bus"]` or `parent terminal ...`), keeping
+  // distinct multi-site choices on the same occurrence and port unambiguous.
+  string required_declaration = 13;
 }
 
 message AttachmentEvent {
