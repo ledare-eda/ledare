@@ -35,13 +35,14 @@ fn a_positive_definite_response_can_require_a_negative_resistor() {
     // Inverting Z gives positive mutual admittance between them.
     let edges = [(0, 1, 1.), (0, 2, 1.), (1, 3, 1.), (2, 4, 1.)];
     let groups = [vec![(1, 1), (2, 1)], vec![(3, 1)], vec![(4, 1)]];
-    assert!(fit::fit(5, &edges, &groups, Method::Mean).is_none());
+    assert!(fit::fit(5, &edges, &groups, Method::Mean, None).is_none());
     assert!(
         fit::fit(
             3,
             &[(0, 1, 0.0002), (1, 2, 0.0003)],
             &[vec![(2, 1)]],
-            Method::Mean
+            Method::Mean,
+            None
         )
         .is_none()
     );
@@ -51,7 +52,7 @@ fn a_positive_definite_response_can_require_a_negative_resistor() {
 fn a_ladder_matches_the_mean_at_each_tap() {
     let edges: Vec<_> = (0..8).map(|i| (i, i + 1, 1.)).collect();
     let contacts = (1..=8).map(|i| (i, 1)).collect();
-    let fit = fit::fit(9, &edges, &[contacts], Method::Ladder).unwrap();
+    let fit = fit::fit(9, &edges, &[contacts], Method::Ladder, None).unwrap();
     assert_eq!(fit.resistors.len(), 4);
     let mut previous = 0;
     let mut v = 0.;
@@ -322,7 +323,7 @@ fn coarsen_a_split_if_a_resistor_would_be_too_small() {
         let edges: Vec<_> = (1..=6)
             .map(|i| (0, i, if i <= 3 { low } else { high }))
             .collect();
-        fit::fit(7, &edges, &contacts, Method::Bands).unwrap()
+        fit::fit(7, &edges, &contacts, Method::Bands, None).unwrap()
     };
     assert_eq!(fit(1., 10.).resistors.len(), 2);
     let fallback = fit(0.001, 0.012);
@@ -330,7 +331,7 @@ fn coarsen_a_split_if_a_resistor_would_be_too_small() {
     close(fallback.resistors[0].2, 0.013 / 12.);
     // The second ladder segment would be 0.4 milliohm.
     let edges = [(0, 1, 0.002), (0, 2, 0.0024), (0, 3, 1.)];
-    let single = fit::fit(4, &edges, &[vec![(1, 1), (2, 1)]], Method::Ladder).unwrap();
+    let single = fit::fit(4, &edges, &[vec![(1, 1), (2, 1)]], Method::Ladder, None).unwrap();
     assert_eq!(single.resistors.len(), 1);
     close(single.resistors[0].2, 0.0011);
 }
@@ -905,4 +906,112 @@ fn tap_the_body_only_on_an_eligible_paired_switch() {
     let kept = trial(&deck, &fingers, Guard::None, &observed);
     assert!(kept.0.contains("p05"));
     assert_eq!(kept.2, 0);
+}
+
+#[test]
+fn share_the_tap_budget_across_the_two_branches() {
+    // Even a long independent bank only gets two taps when 22 other
+    // contacts use the rest. With 23, only its mean fits.
+    for (singles, expected) in [(22, 2), (23, 1)] {
+        let mut edges = (1..=24).map(|i| (i - 1, i, 1.)).collect::<Vec<_>>();
+        let mut groups = vec![(1..=24).map(|i| (i, 1)).collect()];
+        for i in 25..25 + singles {
+            edges.push((0, i, 1.));
+            groups.push(vec![(i, 1)]);
+        }
+        let answer = fit::fit(25 + singles, &edges, &groups, Method::Ladder, Some(0)).unwrap();
+        let taps: BTreeSet<_> = answer
+            .terminals
+            .iter()
+            .filter(|(i, _)| *i <= 24)
+            .map(|(_, j)| j)
+            .collect();
+        assert_eq!(taps.len(), expected);
+        assert_eq!(answer.resistors.len(), taps.len() + singles);
+    }
+}
+
+#[test]
+fn keep_the_spread_on_an_independent_gate_branch() {
+    // A gate bank on a series path, driven by two single contacts
+    // through the net root. A joint four-band fit of this path would
+    // require a negative resistance between non-adjacent bands.
+    let mut deck = String::from(
+        "R0 m p0 1\nR1 m drive 2\nR2 m sink 3\nXon n u drive b fet\nXoff n v sink b fet\n",
+    );
+    let mut fingers =
+        BTreeMap::from([("Xon".into(), "Mon".into()), ("Xoff".into(), "Moff".into())]);
+    for i in 0..120 {
+        if i > 0 {
+            deck.push_str(&format!("Rw{i} p{} p{i} 1\n", i - 1));
+        }
+        deck.push_str(&format!("X{i} n p{i} s b fet\n"));
+        fingers.insert(format!("X{i}"), "M".into());
+    }
+    deck.push_str("C0 p10 drive 2f\nC1 p93 b 4f\n");
+    let module = extraction(deck.trim());
+    let schematic = schematic(vec![
+        mos("M", "m", "s"),
+        mos("Mon", "u", "m"),
+        mos("Moff", "v", "m"),
+    ]);
+    let source = Source {
+        schematic: &schematic,
+        fingers: &fingers,
+        observed: &BTreeSet::new(),
+    };
+    let run = |method| source.model(&module, method, Guard::Matched).unwrap();
+    let mean = run(Method::Ladder);
+    let revised = run(Method::Distributed);
+    let gates = |cards: &Cards| {
+        cards
+            .cards
+            .iter()
+            .filter_map(|c| match &c.element {
+                Some(Element::Device(d)) if d.nets[2] == "s" => Some(d.nets[1].clone()),
+                _ => None,
+            })
+            .collect::<BTreeSet<_>>()
+    };
+    assert_eq!(gates(&mean).len(), 1);
+    assert_eq!(gates(&revised).len(), 8);
+    assert_eq!(source.sizing(&module).unwrap().cards, revised);
+    for pin in ["drive", "sink"] {
+        let wire = revised
+            .cards
+            .iter()
+            .find_map(|c| match &c.element {
+                Some(Element::Resistor(r)) if r.nets.iter().any(|n| n == pin) => Some(r),
+                _ => None,
+            })
+            .unwrap();
+        assert!(wire.nets.iter().any(|n| n == "m"));
+        close(
+            circuit_cards::number(&wire.value, 0).unwrap(),
+            if pin == "drive" { 2. } else { 3. },
+        );
+    }
+    let mut total = 0.;
+    for c in &revised.cards {
+        if let Some(Element::Capacitor(cap)) = &c.element
+            && cap.nets.iter().any(|n| n == "b")
+        {
+            total += circuit_cards::number(&cap.value, 0).unwrap() * 1e15;
+        }
+    }
+    close(total, 4.);
+    // The branch no longer separates when it also carries a probe.
+    let observed = BTreeSet::from(["p38".into()]);
+    let protected = Source {
+        observed: &observed,
+        ..source
+    };
+    assert_eq!(
+        protected
+            .model(&module, Method::Distributed, Guard::Matched)
+            .unwrap(),
+        protected
+            .model(&module, Method::Ladder, Guard::Matched)
+            .unwrap()
+    );
 }

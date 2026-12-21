@@ -56,7 +56,13 @@ fn smaller(m: usize, n: usize) -> bool {
     (1..=MAX_GROUPS).contains(&m) && (m + 1) * 10 < 9 * n
 }
 
-pub(super) fn fit(n: usize, edges: &[Resistor], groups: &[Group], method: Method) -> Option<Fit> {
+pub(super) fn fit(
+    n: usize,
+    edges: &[Resistor],
+    groups: &[Group],
+    method: Method,
+    gate: Option<usize>,
+) -> Option<Fit> {
     if !smaller(groups.len(), n) {
         return None;
     }
@@ -89,7 +95,57 @@ pub(super) fn fit(n: usize, edges: &[Resistor], groups: &[Group], method: Method
             return Some(fit);
         }
     }
+    if let Some(i) = gate
+        && let Some(arms) = separate(groups, &drops, i, edges)
+    {
+        return Some(arms);
+    }
     network(groups, &drops, edges.len())
+}
+
+// A joint band fit can require negative resistors on a long gate
+// branch. Before falling back to a single mean, try a ladder just
+// for that branch. When grounded at the root, positive resistors
+// make the gate drive positive on its entire connected component
+// and zero on every other one. Test this separation without a
+// tolerance. Keep the ordinary contact fit everywhere else.
+fn separate(groups: &[Group], drops: &[Vec<f64>], gate: usize, edges: &[Resistor]) -> Option<Fit> {
+    let bank = &groups[gate];
+    let drive = &drops[gate];
+    if bank.len() < MAX_TAPS
+        || groups
+            .iter()
+            .enumerate()
+            .any(|(i, g)| i != gate && g.iter().any(|&(n, _)| drive[n] != 0.))
+        // A zero from underflow must not masquerade as isolation.
+        || edges.iter().any(|&(i, j, _)| {
+            i != 0 && j != 0 && (drive[i] == 0.) != (drive[j] == 0.)
+        })
+    {
+        return None;
+    }
+    let mut other = groups.to_vec();
+    let mut responses = drops.to_vec();
+    other.remove(gate);
+    responses.remove(gate);
+    let branch = network(&other, &responses, edges.len())?;
+    // Both branches share the wire's ordinary tap and resistor budgets.
+    let mut arm = (2..=MAX_TAPS.min(bank.len() / 3)).rev().find_map(|count| {
+        let arm = ladder(bank, drive, count)?;
+        let k = arm.resistors.len();
+        (k > 1
+            && smaller(k + other.len(), drive.len())
+            && k + branch.resistors.len() <= edges.len())
+        .then_some(arm)
+    })?;
+    arm.terminals.extend(branch.terminals);
+    arm.resistors.extend(branch.resistors);
+    for (i, w) in branch.weights.into_iter().enumerate() {
+        if drive[i] == 0. {
+            arm.weights[i] = w;
+        }
+    }
+    Some(arm)
 }
 
 // For a single group, preserve the mean voltage in each band under

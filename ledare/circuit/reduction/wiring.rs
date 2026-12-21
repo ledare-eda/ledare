@@ -511,6 +511,17 @@ impl Plan<'_> {
                 let pair = groups.keys().any(|(name, _)| devices.contains(name));
                 Some((channels, pair))
             });
+            // A gate bank can have its own branch while the single
+            // contacts driving it lie on the other side of the root.
+            let gate = if method == Method::Distributed && groups.len() > 1 {
+                let mut banks = groups.iter().enumerate().filter(|(_, (_, g))| g.len() > 1);
+                match (banks.next(), banks.next()) {
+                    (Some((i, ((_, Role::Gate), _))), None) => Some(i),
+                    _ => None,
+                }
+            } else {
+                None
+            };
             let groups: Vec<_> = groups.into_values().collect();
             let fit = distribution
                 .and_then(|(channels, pair)| {
@@ -518,7 +529,7 @@ impl Plan<'_> {
                         geometry.get_or_init(|| fit::geometry(self.cards))
                     })
                 })
-                .or_else(|| fit::fit(nodes.len(), &edges, &groups, ordinary));
+                .or_else(|| fit::fit(nodes.len(), &edges, &groups, ordinary, gate));
             if let Some(fit) = fit {
                 result.insert(nodes, fit);
             }

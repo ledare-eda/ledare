@@ -2025,3 +2025,162 @@ d=//framework_tests/private/reduction/amplifier:loop_test
 timeout -k 60 -s INT 3600 bazel test --test_output=all "$d"
 timeout -k 60 -s INT 18000 bazel run "$d" -- --scope=all
 ```
+
+## A long bank of gates behind one contact
+
+The converter's codes agreed, but most of the difference in reference energy
+came from the driver. Look at that child on its own. Use the same downstream
+checkout and GF180 extraction as in
+[the parent experiment](#the-downstream-converter-with-two-choices-at-once).
+Keep every extracted device. Compare the previous automatic choice, the revised
+choice and Full on the driver's own post-layout plan.
+
+### A problem hidden by a passing limit
+
+There are 45 operating conditions and seven distinct transients per condition.
+Compile the 360 planned calls on each side. Check that the 315 distinct solves
+give the requested simulator inputs, then run the original measurement and
+report code. In both comparisons all 3,016 readings and 68 summaries passed. The
+1% check flagged two collections under the original reduction. Three individual
+members exceeded the threshold.
+
+- At FF, −20 °C, 3.63 V, two of the six metered conversions lost 1.86 and 5.01
+  pJ of reference energy. The latter is only 0.166% of 3,026 pJ, but 2.75% of
+  the scale used to check the overhead floor. The ideal switching energy cancels
+  in the comparison.
+- At TT, −20 °C, 3.3 V, the first conversion with late control edges had 99.29
+  mV of positive pin overshoot against 95.69 mV in Full. The limit was 300 mV.
+  With relative tolerance tightened from 0.001 to 0.000001 the discrepancy grew
+  to 3.95 mV. Reducing the maximum step from 200 to 12.5 ps at that tolerance
+  still gave 3.94 mV.
+
+Restore parts of the extraction at the tighter tolerance and the original
+maximum step. Keeping all twelve output wires left the discrepancy at 3.95 mV.
+Keeping all gate wires brought it down to 0.0021 mV. Restoring just the gate
+wire of the most significant pull-up brought it to 0.0060 mV.
+
+That wire has 199 nodes and 265 resistors. It drives 132 gate contacts. Relative
+to the named root, the transistors driving the wire lie on a different branch
+from the gate bank. The joint fit to bands of contacts could not give a passive
+mesh. Falling back to one mean for the gates put them all at the same voltage
+during switching.
+
+### A separate ladder
+
+Try [a ladder for the gate branch](../../ledare/circuit/reduction/wiring/fit.rs)
+just before the fallback to one mean. Keep the existing fit for all other
+contacts. Require one gate group with at least eight nodes and one or more other
+groups, each at a single node. Ground the root and apply unit current
+distributed over the gate contacts. With positive resistances, every node in a
+component receiving current rises above zero. Require exact zero at the other
+contacts and reject any edge away from the root crossing between zero and
+positive responses. This checks separation in the resistive network. The
+capacitors can still couple the branches.
+
+Use the earlier ladder construction, preserving the mean drop in each band for
+that current distribution. Move capacitor endpoints with the weights from their
+own side. Try up to eight taps, at most one per three gate nodes, and try fewer
+when a segment is too small or the two sides together exceed the wire's normal
+budgets. Keep the single mean if there is no useful split. The choice uses the
+extraction and the terminal roles. It needs no waveform or stimulus.
+
+With two, four, eight and twelve taps the overshoot error was 0.998, 0.266,
+0.0811 and 0.0459 mV respectively at the tighter tolerance. Choose eight before
+drawing more layouts. This adds seven nodes and thirty cards to the previous
+driver model. The revised model has 1,804 nodes and 5,709 cards against 2,533
+and 7,084 in Full.
+
+### A fresh check on the driver
+
+Fix twelve changes to the downstream driver before laying them out. Four use 88,
+116, 145 or 176 pull-up fingers on the most significant bit at 10 µm per finger.
+Two keep 132 fingers but use 6 or 8 µm per finger. Two change wire, rail, pin
+and supply widths to 2 or 5.6 µm. Two change the drivers of both largest bits
+together and two change the devices controlling the pull-up. All twelve drew,
+gave distinct extractions and exercised the new ladder. In total Full had 30,167
+nodes and 84,574 cards. The previous choice kept 20,820 and 66,349, the revised
+one 20,904 and 66,703.
+
+Run six planned transients on each layout. Use late at TT cold, metered at FF
+cold, rejecting at FF room, keeping at TT room, early and least at SS hot. Cold,
+room and hot are −20, 27 and 120 °C. Supply factors are 1 for TT, 1.1 for FF and
+0.9 for SS. Repeat late at the tighter tolerance. Check the compiled requests
+outside the changed wiring and compare voltages, energy, settling and sampled
+top-plate values using the same inputs on all three circuits. The table gives
+absolute differences from Full. Take each layout's largest difference before
+summarizing across layouts.
+
+| Quantity | Previous median | Revised median | Previous maximum | Revised maximum | Improved out of 12 |
+| -- | -- | -- | -- | -- | -- |
+| Late first overshoot, mV | 1.088 | 0.0258 | 3.661 | 0.0984 | 11 |
+| Late first overshoot, tighter, mV | 1.182 | 0.0335 | 3.963 | 0.0830 | 10 |
+| Metered reference energy, pJ | 4.495 | 0.0988 | 26.119 | 0.516 | 12 |
+| Sampled top, LSB | 0.000422 | 0.0000206 | 0.003974 | 0.000381 | 12 |
+| Peak pin waveform difference, mV | 33.10 | 3.76 | 56.74 | 14.62 | 12 |
+| Settling, ns | 0.151 | 0.0246 | 0.200 | 0.200 | 8 |
+
+Both reductions agreed with all 3,036 planned scalar limit decisions including
+three failures and all 336 tighter decisions including one failure. These are
+selected checks reconstructed from the traces. Only the original layout got the
+complete driver spec replay. Including compilation and charging preparation on
+each run, the revised circuit was faster on 52 of 72 wall times and all 72 CPU
+times. Median ratios were 1.12× and 1.14×. The previous choice gave 1.15× and
+1.16×.
+
+### Back on the original driver
+
+The revised choice cleared both collection warnings. On the planned grid the
+overshoot change was 0.0773 mV. At the tighter tolerance it stayed between
+0.0808 and 0.0824 mV at 200, 50 and 12.5 ps maximum steps. Across all 315
+distinct cases the largest change in metered reference energy was 0.1123 pJ.
+Over 11,340 bit windows the sampled top moved at most 0.000145 LSB and settling
+by up to 0.200 ns. A voltage maximum taken anywhere on the trace can still be
+more sensitive. The worst pin waveform difference was 24.41 mV. On that stimulus
+the change fell to 0.392 mV just by tightening the tolerance, and to 0.440 mV
+when also dividing the maximum step by nine. In the case with the largest
+settling discrepancy, tightening the tolerance and dividing the maximum step by
+sixteen brought it down to 0.0101 ns.
+
+Some of the finest runs did not reach the stop time. In four cases the Full
+transient failed at a 12.5 ps maximum step. Discard incomplete traces. At 200/9
+ps and the tighter tolerance the worst metered stimulus gave 5.09 pJ of error
+with the previous circuit and 0.111 pJ with the revised one.
+
+Timing the original 315 solves against a second set run hours later gave 0.77×
+median wall speed and 1.04× CPU. Repeat all seven stimuli in five conditions
+with a fresh compile and solve, once in each execution order. Use TT at room
+temperature and nominal supply, SS and FS hot at low supply, FF and SF cold at
+high supply. Check every trace against the earlier solve of the same model. Add
+the entire median preparation cost of 74.6 ms from eleven runs to each reduced
+timing. The revised model won 57 of 70 wall and 69 of 70 CPU comparisons. Take
+the median of the two ratios for each condition and stimulus. The median of
+those 35 values was 1.16× wall and 1.13× CPU. The sums gave 1.14× and 1.12×.
+This is a modest saving on the driver in isolation.
+
+### Back in the converter
+
+Repeat the eight sessions of the
+[parent sine test](#the-downstream-converter-with-two-choices-at-once) with the
+same reduced array and the revised driver. Use the downstream splice, compiler,
+solver and measurements. Check the frozen model against the private child
+selector and check the compiled requests outside the two child bodies as before.
+Use the same Full run for both comparisons.
+
+| Difference from Full | Previous driver | Revised driver |
+| -- | -- | -- |
+| Total reference energy | −0.01625% | −0.000538% |
+| Worst reference energy per word, pJ | 0.779 | 0.0283 |
+| Worst sampled top, LSB | 0.0000225 | 0.0000183 |
+| Worst held sample, LSB | 0.000171 | 0.0000236 |
+| Worst last comparator edge relative to the clock, ps | 0.167 | 0.0109 |
+
+All 97 codes, 1,164 bit decisions and eleven spec outcomes agreed again,
+including the upper code failure. Individual DAC settling margins still moved by
+up to one 100 ps step. The lowest margin within each word moved by less than
+0.001 ps. The sine report's power estimate moved by 11.1 nW on 2.592 mW.
+
+The eight revised solves used 19,934 CPU seconds against 22,069 for Full, a 9.7%
+saving. Summed solver wall times were 31,040 s against 28,980 s. These ran at
+different times on a shared machine. The reason to keep the extra seven nodes is
+the improvement in reference energy. Even in this long test we have no reliable
+wall time saving for the whole converter.
