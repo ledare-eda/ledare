@@ -2184,3 +2184,112 @@ saving. Summed solver wall times were 31,040 s against 28,980 s. These ran at
 different times on a shared machine. The reason to keep the extra seven nodes is
 the improvement in reference energy. Even in this long test we have no reliable
 wall time saving for the whole converter.
+
+## 2026-12-21 — Choosing the narrowest passing switch
+
+Would an agent pick the same device if it sized on reduced extractions? Use the
+previous current sweep to put the drop limit near the middle of each new grid.
+Freeze the grids and compare all sizes, including failures. Leave the channel
+length, finger count, wiring and requirements alone. Step each finger by 10 nm.
+Every width drew, extracted and passed LVS.
+
+| PDK | Fingers | Total width range, µm | Full nodes | Reduced nodes | Cards, Full → reduced |
+| -- | -: | -- | -: | -: | -- |
+| gf180mcuD | 50 | 218–226 | 176 | 35 | 444 → 114–115 |
+| sky130A | 120 | 504–523.2 | 729 | 35 | 2,566 → 179 |
+
+Run the block's own drop, off current, gate energy and area tests on both sides.
+Each layout had 90 operating points and ten gate transients. All 3,400 pairs
+agreed on analysis commands, conditions, seeds and active device overrides. All
+6,834 checks agreed, including nine failures per process. Each failure was a
+drop over budget. The maximum absolute drop difference was 0.027 µV on gf180mcuD
+and 0.111 µV on sky130A. The respective gate energy errors stayed below 0.767 fJ
+and 0.235 fJ.
+
+The **first passing width in each grid** was the same. Subtract the worst drop
+from its limit at the critical corner. Negative margins fail.
+
+| PDK and corner | Width, µm | Full margin, µV | Reduced margin, µV |
+| -- | -: | -: | -: |
+| gf180mcuD, SS, 125 °C, 2.97 V | 222 | −17.472 | −17.470 |
+|  | 222.5 | +45.804 | +45.806 |
+| sky130A, FS, −40 °C, 1.62 V | 513.6 | −23.403 | −23.476 |
+|  | 514.8 | +7.278 | +7.204 |
+
+Rank each width by its least signed fractional margin across all its checks. For
+this experiment divide the margin by the larger magnitude of the measured value
+and its finite limit. Count a zero value at a zero limit as zero. All 136 pairs
+on each process kept their order. Repeat the ranking using the smallest
+`relative_margin` recorded in the report. All pairs still agreed between Full
+and reduced. The two rankings test different things. With the report's scale,
+the smallest margin on every passing switch was on the check that gate energy is
+nonnegative. The grid brackets a crossing. It cannot tell us the optimum between
+points or at other finger counts.
+
+As a separate comparison, run the same sweeps at schematic level. The schematic
+passed **every width**, picking 218 and 504 µm. Each of those choices failed
+after layout. There were 18 false passes and no false failures among the 6,800
+common checks. Area has no schematic measurement. Across all 765 drop
+measurements per process the schematic underestimated drop by 20–24% on
+gf180mcuD and 29–44% on sky130A, relative to Full. This comparison includes all
+the differences between a schematic and an extracted switch, including the
+treatment of the fingers. It does not isolate wire resistance.
+
+### Cost of confirming a choice
+
+Measure the complete paired post-layout sweep once with three Bazel jobs. Use
+the execution log's `executionWallTime` for the Ledare actions. There were 13
+shared actions per size, covering parameter evaluation, schematic generation,
+placement and routing, fill, extraction and LVS. Charge them once to each
+proposed workflow. Each side added 57 actions per size, including building the
+DUT, planning, compiling, 40 solver sessions, extracting measurements and
+writing the report. All 4,318 Ledare actions ran. All 2,720 solver session
+identifiers were distinct. Exclude tool builds, Bazel analysis and the
+comparison tests themselves.
+
+These are sums of action durations, in seconds, on a shared machine. The two
+arms ran interleaved. The table estimates the work for each strategy from those
+actions. It cannot predict elapsed time with parallel jobs. The first column is
+included in each of the other three.
+
+| PDK | Shared | Full at all 17 | Reduced at all 17 | Reduced plus two Full checks |
+| -- | -: | -: | -: | -: |
+| gf180mcuD | 53.8 | 212.3 | 188.3 | 204.1 |
+| sky130A | 59.0 | 4,617.8 | 2,884.4 | 3,437.5 |
+
+The two Full checks repeat every measurement at the selected width and the next
+narrower one, using their existing layouts and extractions. This cost 3.9% less
+work than Full throughout on gf180mcuD and 25.6% less on sky130A. On the smaller
+extraction most of the saving went into confirmation. Even before that
+confirmation, one gf180mcuD size took longer with reduction. For the 17 widths
+the median speedup on just the solver sessions was 1.13× on gf180mcuD and 1.60×
+on sky130A. Including preparation and reporting, the median per-width ratios
+were 1.12× and 1.58× respectively.
+
+For comparison, repeating every size with a reduced measurement within 0.1% of
+its review scale of a limit would send back one point per process. That was the
+failing 222 µm size on gf180mcuD and the passing 514.8 µm size on sky130A. Both
+choices survived. Such a screen can miss either neighbour and cannot certify the
+result.
+
+### Repeating the width sweep
+
+Put the following in `scratch/widths/BUILD.bazel`. The
+[macro](../../framework_tests/private/reduction/replay/widths.bzl) keeps all
+pools in scratch. Each sizing test verifies its two plans and reports. The
+[choice check](../../framework_tests/private/reduction/replay/widths.py) also
+reads the schematic reports and compares the rankings.
+
+```starlark
+load("//framework_tests/private/reduction/replay:widths.bzl", "width_cases")
+
+width_cases(name = "pick")
+```
+
+```sh
+timeout -k 60 -s INT 21600 bazel test --test_output=all //scratch/widths:pick
+```
+
+For just one post-layout comparison, use `//scratch/widths:pick_s09` for the
+first passing sky130A size or `//scratch/widths:pick_g08` for the last failing
+gf180mcuD size.
