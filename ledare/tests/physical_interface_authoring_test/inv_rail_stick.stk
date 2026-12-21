@@ -13,6 +13,7 @@ layout(
         ],
         guarantees = [
             abut("left", "right"),
+            reaches("vdd", to = ["left", "right"]),
         ],
     ),
     frames = [

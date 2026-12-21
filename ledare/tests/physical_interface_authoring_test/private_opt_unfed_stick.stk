@@ -1,0 +1,61 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Private subcell marking `X1.vdd:right` as locally optional at the cut while `X1.vdd` still
+    requires `all_of = ["left", "right"]` on the child interface. Exporting only the default bulk
+    `contact_set(stage, "vdd")` omits `X1.vdd:right` and must fail the external wiring gate even
+    though flat connectivity holds through `X1`'s internal supply bus.
+"""
+
+
+def cut():
+    """Explicit-interface private subcell hiding `X1.vdd:right` behind `optional_sites`."""
+    return layout(
+        interface = interface(
+            ports = [
+                forward("X1.a"),
+                forward("X1.y"),
+                port(
+                    "vdd",
+                    sites = {"left": site("X1.vdd", "left"), "right": site("X1.vdd", "right")},
+                    optional_sites = ["right"],
+                ),
+                forward("X1.vss"),
+            ],
+        ),
+        frames = [
+            frame(
+                columns = [
+                    left_end(unit),
+                    right_end(unit),
+                ],
+                rows = [
+                    unit := cells("X1"),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    interface = interface(
+        ports = [
+            forward("X1.a"),
+            forward("X1.y"),
+            port("vdd", contact_set(stage, "vdd")),
+            forward("X1.vss"),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(stage),
+                right_end(stage),
+            ],
+            rows = [
+                stage := cells(cut()),
+            ],
+        ),
+    ],
+)

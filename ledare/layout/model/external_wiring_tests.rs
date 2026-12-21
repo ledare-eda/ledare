@@ -2913,3 +2913,266 @@ fn private_pass_through_forwarded_copies_preserve_child_site_support_without_bri
         "forwarded copy with uncovered/disconnected extension must fail"
     );
 }
+
+#[test]
+fn horizontal_facing_end_mating_seam_and_corner_only_exclusion() {
+    let pdk = test_pdk(); // m3 min_width_nm = 200.
+    let id_tf = Transform {
+        x: 0,
+        y: 0,
+        rotation: 0,
+        mirror: false,
+    };
+
+    // Upper child (`X1`) offers a vertical M3 column on `y` reaching its bottom edge y = 500;
+    // lower child (`X2`) offers a vertical M3 column on `a` reaching its top edge y = 500.
+    let upper_child = mk_iface(
+        vec![mk_port(
+            "y",
+            true,
+            vec![mk_site("", "m3", &[(100, 500, 400, 1000)], false, vec![])],
+        )],
+        vec![],
+    );
+    let make_lower = |x0: i64, x1: i64| {
+        mk_iface(
+            vec![mk_port(
+                "a",
+                true,
+                vec![mk_site("", "m3", &[(x0, 0, x1, 500)], false, vec![])],
+            )],
+            vec![],
+        )
+    };
+    let parent_mod = mk_module(&[], &[("X1", &[("y", "mid")]), ("X2", &[("a", "mid")])]);
+    let parent_iface = mk_iface(vec![], vec![]);
+    let (empty_tree, empty_db) = ParentBuilder::default().finish();
+
+    // 1. Full-width horizontal edge-to-edge meet (`[100, 400]`, 300 nm >= 200 nm) joins X1.y and X2.a.
+    let lower_ok = make_lower(100, 400);
+    let res_ok = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_iface,
+        tree: &empty_tree,
+        pdk: &pdk,
+        drawing_bindings: &empty_db,
+        top_module: &parent_mod,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[
+            PlacedChildInput {
+                instance: "X1",
+                transform: id_tf,
+                interface: &upper_child,
+            },
+            PlacedChildInput {
+                instance: "X2",
+                transform: id_tf,
+                interface: &lower_ok,
+            },
+        ],
+    });
+    assert!(
+        res_ok.passed,
+        "positive-length horizontal mating seam must satisfy internal net: {:?}",
+        res_ok.entries
+    );
+    let mid_entry = res_ok
+        .entries
+        .iter()
+        .find(|e| e.key == "external_wiring:internal:mid")
+        .expect("internal mid entry");
+    assert_eq!(
+        mid_entry.status.as_known(),
+        Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_SATISFIED_LOCALLY)
+    );
+    assert!(
+        mid_entry
+            .component_paths
+            .iter()
+            .any(|p| p.nodes == vec!["site:X1.y@m3", "site:X2.a@m3"]),
+        "expected direct seam edge path, got {:?}",
+        mid_entry.component_paths
+    );
+
+    // 2. Corner-only touch at `(400, 500)` (`[400, 700]`) MUST NOT join X1.y and X2.a.
+    let lower_corner = make_lower(400, 700);
+    let res_corner = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_iface,
+        tree: &empty_tree,
+        pdk: &pdk,
+        drawing_bindings: &empty_db,
+        top_module: &parent_mod,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[
+            PlacedChildInput {
+                instance: "X1",
+                transform: id_tf,
+                interface: &upper_child,
+            },
+            PlacedChildInput {
+                instance: "X2",
+                transform: id_tf,
+                interface: &lower_corner,
+            },
+        ],
+    });
+    assert!(
+        !res_corner.passed,
+        "corner-only contact between child sites must not form a mating seam edge"
+    );
+
+    // 3. Narrow horizontal overlap (`[300, 600]` -> shared span 100 nm < 200 nm min_width) MUST fail.
+    let lower_narrow = make_lower(300, 600);
+    let res_narrow = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_iface,
+        tree: &empty_tree,
+        pdk: &pdk,
+        drawing_bindings: &empty_db,
+        top_module: &parent_mod,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[
+            PlacedChildInput {
+                instance: "X1",
+                transform: id_tf,
+                interface: &upper_child,
+            },
+            PlacedChildInput {
+                instance: "X2",
+                transform: id_tf,
+                interface: &lower_narrow,
+            },
+        ],
+    });
+    assert!(
+        !res_narrow.passed,
+        "horizontal seam narrower than min_width_nm must not join child sites"
+    );
+}
+
+#[test]
+fn flush_continuation_wire_attachment_connects_child_sites_at_half_width_threshold() {
+    let pdk = test_pdk(); // m1 min_width_nm = 200.
+    let id_tf = Transform {
+        x: 0,
+        y: 0,
+        rotation: 0,
+        mirror: false,
+    };
+
+    // Two child strips at exact half-width depth (`w = 400`, `d = 200 = w/2`),
+    // where continuation anchors have zero inset so the continued M1 bridge
+    // abuts both child sites flush edge-to-edge (`x = 200` and `x = 800`).
+    let child_left = mk_iface(
+        vec![mk_port(
+            "vdd",
+            true,
+            vec![mk_site("", "m1", &[(0, 0, 200, 400)], false, vec![])],
+        )],
+        vec![],
+    );
+    let child_right = mk_iface(
+        vec![mk_port(
+            "vdd",
+            true,
+            vec![mk_site("", "m1", &[(800, 0, 1000, 400)], false, vec![])],
+        )],
+        vec![],
+    );
+    let parent_mod = mk_module(
+        &["vdd"],
+        &[("X1", &[("vdd", "vdd")]), ("X2", &[("vdd", "vdd")])],
+    );
+    let parent_iface = mk_iface(
+        vec![mk_port(
+            "vdd",
+            false,
+            vec![mk_site(
+                "",
+                "m1",
+                &[(0, 0, 1000, 400)],
+                false,
+                vec![("X1", "vdd", ""), ("X2", "vdd", "")],
+            )],
+        )],
+        vec![],
+    );
+
+    // 1. Flush full-width continued M1 bridge (`[200, 800] x [0, 400]`, zero overlap depth) passes.
+    let mut pb_ok = ParentBuilder::default();
+    pb_ok.add_wire("m1", "vdd", (200, 0, 800, 400));
+    let (tree_ok, db_ok) = pb_ok.finish();
+    let res_ok = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_iface,
+        tree: &tree_ok,
+        pdk: &pdk,
+        drawing_bindings: &db_ok,
+        top_module: &parent_mod,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[
+            PlacedChildInput {
+                instance: "X1",
+                transform: id_tf,
+                interface: &child_left,
+            },
+            PlacedChildInput {
+                instance: "X2",
+                transform: id_tf,
+                interface: &child_right,
+            },
+        ],
+    });
+    assert!(
+        res_ok.passed,
+        "flush zero-inset continued wire at full width must attach both child sites: {:?}",
+        res_ok.entries
+    );
+    assert_eq!(res_ok.derived_can_leave_open.get("vdd"), Some(&true));
+    let vdd_entry = res_ok
+        .entries
+        .iter()
+        .find(|e| e.key == "external_wiring:net:vdd")
+        .expect("net vdd entry");
+    assert_eq!(
+        vdd_entry.status.as_known(),
+        Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_COVERED_BY_REQUIREMENT)
+    );
+    assert!(
+        vdd_entry
+            .attachment_events
+            .iter()
+            .any(|a| a.instance == "X1" && a.port == "vdd" && a.layer == "m1" && a.cut_count == 0)
+            && vdd_entry.attachment_events.iter().any(|a| {
+                a.instance == "X2" && a.port == "vdd" && a.layer == "m1" && a.cut_count == 0
+            }),
+        "expected same-layer continuation attachment events for X1 and X2, got {:?}",
+        vdd_entry.attachment_events
+    );
+
+    // 2. Corner-only continued wire at `(200, 400)` / `(800, 400)` MUST NOT attach.
+    let mut pb_bad = ParentBuilder::default();
+    pb_bad.add_wire("m1", "vdd", (200, 400, 800, 800));
+    let (tree_bad, db_bad) = pb_bad.finish();
+    let res_bad = check_external_wiring(&ExternalWiringInput {
+        candidate: &parent_iface,
+        tree: &tree_bad,
+        pdk: &pdk,
+        drawing_bindings: &db_bad,
+        top_module: &parent_mod,
+        open_pins: &BTreeSet::new(),
+        placed_children: &[
+            PlacedChildInput {
+                instance: "X1",
+                transform: id_tf,
+                interface: &child_left,
+            },
+            PlacedChildInput {
+                instance: "X2",
+                transform: id_tf,
+                interface: &child_right,
+            },
+        ],
+    });
+    assert!(
+        !res_bad.passed,
+        "corner-only wire must not attach to child sites"
+    );
+}

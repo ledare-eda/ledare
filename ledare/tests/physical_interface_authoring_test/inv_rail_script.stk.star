@@ -23,14 +23,14 @@ def layout():
         segment("vss_strap_%d" % i, c, terminal("vss_t_%d" % i, source = "vss.rail"), layer = "m1", direction = "down")
 
     vdd_left_via = via("vdd_via", bottom = "m1", top = "m3")
-    vdd_ext_l = segment("vdd_ext_l", terminal("vdd_el", source = "vdd.rail"), vdd_left_via, layer = "m1", direction = "left", continues = True)
-    vdd_to_l = segment("vdd_to_l", vdd_left_via, boundary("vdd_bl", layer = "m1", side = "left"), layer = "m1", direction = "left", continues = True)
-    vdd_to_r = segment("vdd_to_r", terminal("vdd_er", source = "vdd.rail"), boundary("vdd_br", layer = "m1", side = "right"), layer = "m1", direction = "right", continues = True)
+    segment("vdd_ext_l", terminal("vdd_el", source = "vdd.rail", continues = True), vdd_left_via, layer = "m1", direction = "left")
+    segment("vdd_to_l", vdd_left_via, boundary("vdd_bl", layer = "m1", side = "left"), layer = "m1", direction = "left")
+    segment("vdd_to_r", terminal("vdd_er", source = "vdd.rail", continues = True), boundary("vdd_br", layer = "m1", side = "right"), layer = "m1", direction = "right")
 
     vss_right_via = via("vss_via", bottom = "m1", top = "m3")
-    segment("vss_ext_r", terminal("vss_er", source = "vss.rail"), vss_right_via, layer = "m1", direction = "right", continues = True)
-    segment("vss_to_r", vss_right_via, boundary("vss_br", layer = "m1", side = "right"), layer = "m1", direction = "right", continues = True)
-    segment("vss_to_l", terminal("vss_el", source = "vss.rail"), boundary("vss_bl", layer = "m1", side = "left"), layer = "m1", direction = "left", continues = True)
+    segment("vss_ext_r", terminal("vss_er", source = "vss.rail", continues = True), vss_right_via, layer = "m1", direction = "right")
+    segment("vss_to_r", vss_right_via, boundary("vss_br", layer = "m1", side = "right"), layer = "m1", direction = "right")
+    segment("vss_to_l", terminal("vss_el", source = "vss.rail", continues = True), boundary("vss_bl", layer = "m1", side = "left"), layer = "m1", direction = "left")
 
     vdd_col_up = segment("vdd_col_up", vdd_left_via, boundary("vdd_top", layer = "m3", side = "top"), layer = "m3", direction = "up", min_width = PIN_WIDTH)
     segment("vdd_col_dn", vdd_left_via, boundary("vdd_bot", layer = "m3", side = "bottom"), layer = "m3", direction = "down", min_width = PIN_WIDTH)
@@ -71,10 +71,11 @@ def layout():
         ports = [
             port("a", run(a_col_up)),
             port("y", run(y_top)),
-            port("vdd", union(vdd_to_l, vdd_ext_l, vdd_rail, vdd_to_r)),
+            port("vdd", vdd_rail),
             port("vss", run(vss_col_up)),
         ],
         guarantees = [
             abut("left", "right"),
+            reaches("vdd", to = ["left", "right"]),
         ],
     )
