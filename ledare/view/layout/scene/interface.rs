@@ -830,11 +830,13 @@ pub fn build_interface_scene(opts: &InterfaceBuildOptions<'_>) -> InterfaceScene
             .map(|w| w.detail.clone())
             .unwrap_or_default();
 
-        // Collect all report entries referencing this port.
+        // Collect all report entries referencing this port (excluding internal-net
+        // checks, which belong solely in `internal_checks`).
         let port_entries: Vec<&InterfaceCheckEntry> = report_entries
             .iter()
             .filter(|e| {
                 e.port == p.name
+                    && !e.key.starts_with("external_wiring:internal:")
                     && (occ.is_empty() || e.occurrence_path.is_empty() || e.occurrence_path == occ)
             })
             .collect();
@@ -961,14 +963,13 @@ pub fn build_interface_scene(opts: &InterfaceBuildOptions<'_>) -> InterfaceScene
                 })
                 .collect();
 
-            // Collect actual attachment events for this site from report entries.
+            // Collect actual attachment events that belong to this exported site
+            // by direct occurrence identity or explicit `SiteOrigin` ownership
+            // (never matching unrelated child instances by port+site spelling).
             let mut site_attachments: Vec<AttachmentEventItem> = Vec::new();
             for e in &port_entries {
                 for ev in &e.attachment_events {
-                    if ev.port == p.name
-                        && ev.site_key == s.key
-                        && (occ.is_empty() || ev.instance == occ)
-                    {
+                    if attachment_matches_site(ev, occ, p, s, &rects) {
                         let item = convert_attachment(ev);
                         if !site_attachments.contains(&item) {
                             site_attachments.push(item);
@@ -1233,38 +1234,8 @@ pub fn build_interface_scene(opts: &InterfaceBuildOptions<'_>) -> InterfaceScene
     }
 
     // Collect report diagnostics & internal-net checks.
-    let mut diagnostics: Vec<InterfaceDiagnosticItem> = Vec::new();
-    let mut internal_checks: Vec<InternalNetCheckItem> = Vec::new();
-    for e in report_entries {
-        diagnostics.extend(convert_diagnostics(e));
-        if e.key.starts_with("external_wiring:internal:") {
-            let status = status_name(e.status.as_known());
-            let diags = convert_diagnostics(e);
-            let detail = first_diag_message(&diags)
-                .unwrap_or_else(|| format!("Internal net `{}` wiring check: {status}.", e.port));
-            internal_checks.push(InternalNetCheckItem {
-                key: e.key.clone(),
-                net: e.port.clone(),
-                status: status.clone(),
-                attachments: e.attachment_events.iter().map(convert_attachment).collect(),
-                component_paths: e
-                    .component_paths
-                    .iter()
-                    .map(|cp| cp.nodes.clone())
-                    .collect(),
-                counterexample: e.counterexample.as_option().map(convert_counterexample),
-                inspector: InspectorFields {
-                    rule: "internal_net_connectivity".to_owned(),
-                    source: first_diag_source(&diags),
-                    owner: owner_label.clone(),
-                    units: String::new(),
-                    status,
-                    detail,
-                },
-                diagnostics: diags,
-            });
-        }
-    }
+    let (diagnostics, internal_checks) =
+        collect_report_diagnostics_and_internal_checks(report_entries, &owner_label);
 
     let enclosing_wiring_check = if opts.is_private_subcell {
         Some(
@@ -1309,9 +1280,10 @@ pub fn build_interface_scene(opts: &InterfaceBuildOptions<'_>) -> InterfaceScene
     }
 }
 
-/// Fallback when a drawing failed and only an [`InterfaceReport`] (with no
-/// [`PhysicalInterface`] geometry) is available: preserves named declarations
-/// and diagnostics without inventing fake geometry.
+/// Fallback when no [`PhysicalInterface`] is available and only an
+/// [`InterfaceReport`] was supplied: preserves contract status, guarantees,
+/// internal-net checks, and diagnostics without fabricating public port or site
+/// declarations or fake geometry.
 fn build_report_only_scene(opts: &InterfaceBuildOptions<'_>) -> InterfaceScene {
     let occ = opts.occurrence_path;
     let Some(report) = opts.report else {
@@ -1344,25 +1316,22 @@ fn build_report_only_scene(opts: &InterfaceBuildOptions<'_>) -> InterfaceScene {
         top_cell.clone()
     };
 
-    let mut diagnostics = Vec::new();
+    let (diagnostics, internal_checks) =
+        collect_report_diagnostics_and_internal_checks(&report.entries, &owner_label);
     let mut guarantees = Vec::new();
-    let mut ports_seen: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    let mut port_order: Vec<String> = Vec::new();
 
     for entry in &report.entries {
-        let diags = convert_diagnostics(entry);
-        diagnostics.extend(diags.iter().cloned());
-        let status = status_name(entry.status.as_known());
-        if !entry.port.is_empty() {
-            if !ports_seen.contains_key(&entry.port) {
-                port_order.push(entry.port.clone());
-            }
-            let site_list = ports_seen.entry(entry.port.clone()).or_default();
-            if !entry.site_key.is_empty() && !site_list.contains(&entry.site_key) {
-                site_list.push(entry.site_key.clone());
-            }
-        }
-        if entry.kind.as_known() == Some(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_GUARANTEE) {
+        let same_scope = if occ.is_empty() {
+            entry.occurrence_path.is_empty()
+        } else {
+            entry.occurrence_path.is_empty() || entry.occurrence_path == occ
+        };
+        if same_scope
+            && entry.kind.as_known()
+                == Some(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_GUARANTEE)
+        {
+            let diags = convert_diagnostics(entry);
+            let status = status_name(entry.status.as_known());
             guarantees.push(InterfaceGuaranteeItem {
                 key: entry.key.clone(),
                 kind: "guarantee".to_owned(),
@@ -1390,67 +1359,6 @@ fn build_report_only_scene(opts: &InterfaceBuildOptions<'_>) -> InterfaceScene {
         }
     }
 
-    let mut ports = Vec::with_capacity(port_order.len());
-    for pname in port_order {
-        let site_keys = ports_seen.remove(&pname).unwrap_or_default();
-        let port_entries: Vec<&InterfaceCheckEntry> =
-            report.entries.iter().filter(|e| e.port == pname).collect();
-        let p_status = aggregate_port_status(&[], &port_entries, report.checked, !report.checked);
-        let sites: Vec<InterfaceSiteItem> = site_keys
-            .into_iter()
-            .map(|sk| {
-                let display_name = format_site_display(&pname, &sk);
-                InterfaceSiteItem {
-                    key: sk.clone(),
-                    display_name: display_name.clone(),
-                    layer: String::new(),
-                    optional_site: false,
-                    access_role: "required_access".to_owned(),
-                    straight_orientation: String::new(),
-                    selection_key: SelectionIdentity::site(occ, &pname, &sk),
-                    loops: Vec::new(),
-                    hit_rects: Vec::new(),
-                    bounds: None,
-                    anchor: None,
-                    designated: None,
-                    incidental_edge_sides: Vec::new(),
-                    origins: Vec::new(),
-                    attachments: Vec::new(),
-                    status: p_status.clone(),
-                    inspector: InspectorFields {
-                        rule: "site".to_owned(),
-                        source: String::new(),
-                        owner: owner_label.clone(),
-                        units: String::new(),
-                        status: p_status.clone(),
-                        detail: format!("Declared site `{display_name}` (no drawn geometry)."),
-                    },
-                }
-            })
-            .collect();
-        ports.push(InterfacePortItem {
-            name: pname.clone(),
-            group: String::new(),
-            can_leave_open: false,
-            can_leave_open_detail: String::new(),
-            single_unnamed_site: false,
-            selection_key: SelectionIdentity::port(occ, &pname),
-            sites,
-            side_coverage: Vec::new(),
-            policy_rows: Vec::new(),
-            unfed_internal_branches: Vec::new(),
-            status: p_status.clone(),
-            inspector: InspectorFields {
-                rule: "port".to_owned(),
-                source: String::new(),
-                owner: owner_label.clone(),
-                units: String::new(),
-                status: p_status,
-                detail: format!("Declared port `{pname}` (no drawn geometry)."),
-            },
-        });
-    }
-
     InterfaceScene {
         target_label,
         pdk,
@@ -1473,12 +1381,111 @@ fn build_report_only_scene(opts: &InterfaceBuildOptions<'_>) -> InterfaceScene {
         abutting_edges: Vec::new(),
         landmarks: Vec::new(),
         port_groups: Vec::new(),
-        ports,
+        ports: Vec::new(),
         guarantees,
         report_summary: report.summary.clone(),
         diagnostics,
-        internal_checks: Vec::new(),
+        internal_checks,
     }
+}
+
+/// Collects formatted diagnostics and internal-net wiring checks from report
+/// entries without fabricating public ports or sites.
+fn collect_report_diagnostics_and_internal_checks(
+    entries: &[InterfaceCheckEntry],
+    owner_label: &str,
+) -> (Vec<InterfaceDiagnosticItem>, Vec<InternalNetCheckItem>) {
+    let mut diagnostics: Vec<InterfaceDiagnosticItem> = Vec::new();
+    let mut internal_checks: Vec<InternalNetCheckItem> = Vec::new();
+    for e in entries {
+        let diags = convert_diagnostics(e);
+        diagnostics.extend(diags.iter().cloned());
+        if e.key.starts_with("external_wiring:internal:") {
+            let status = status_name(e.status.as_known());
+            let detail = first_diag_message(&diags)
+                .unwrap_or_else(|| format!("Internal net `{}` wiring check: {status}.", e.port));
+            internal_checks.push(InternalNetCheckItem {
+                key: e.key.clone(),
+                net: e.port.clone(),
+                status: status.clone(),
+                attachments: e.attachment_events.iter().map(convert_attachment).collect(),
+                component_paths: e
+                    .component_paths
+                    .iter()
+                    .map(|cp| cp.nodes.clone())
+                    .collect(),
+                counterexample: e.counterexample.as_option().map(convert_counterexample),
+                inspector: InspectorFields {
+                    rule: "internal_net_connectivity".to_owned(),
+                    source: first_diag_source(&diags),
+                    owner: owner_label.to_owned(),
+                    units: String::new(),
+                    status,
+                    detail,
+                },
+                diagnostics: diags,
+            });
+        }
+    }
+    (diagnostics, internal_checks)
+}
+
+/// Returns `true` when `ev` belongs to the exported site `(occ, port, site)`:
+/// either directly on occurrence `occ`, or (for a root site where `occ` is
+/// empty) on a direct child site recorded in `site.origins` whose layer and
+/// geometry match the exported site's region.
+fn attachment_matches_site(
+    ev: &AttachmentEvent,
+    occ: &str,
+    port: &InterfacePort,
+    site: &Site,
+    site_rects: &[[i64; 4]],
+) -> bool {
+    if !site.layer.is_empty() && !ev.layer.is_empty() && ev.layer != site.layer {
+        return false;
+    }
+    if occ.is_empty() && !ev.parent_net.is_empty() && ev.parent_net != port.name {
+        return false;
+    }
+
+    let direct_match = ev.instance == occ && ev.port == port.name && ev.site_key == site.key;
+    let origin_match = occ.is_empty()
+        && site.origins.iter().any(|origin| {
+            !origin.instance.is_empty()
+                && ev.instance == origin.instance
+                && ev.port == origin.port
+                && ev.site_key == origin.site_key
+        });
+    if !direct_match && !origin_match {
+        return false;
+    }
+
+    // For root sites in parent coordinates, verify non-empty attachment geometry
+    // (including 1D direct mating seams) actually touches or overlaps the
+    // exported site's slabs so clipped sites never display external pads.
+    if occ.is_empty()
+        && !site_rects.is_empty()
+        && let Some(r) = ev.rect.as_option()
+        && r.x0 <= r.x1
+        && r.y0 <= r.y1
+        && (r.x0 < r.x1 || r.y0 < r.y1)
+    {
+        let ev_rect = [r.x0, r.y0, r.x1, r.y1];
+        if !site_rects
+            .iter()
+            .any(|&sr| rects_touch_or_overlap_i64(sr, ev_rect))
+        {
+            return false;
+        }
+    }
+
+    true
+}
+
+/// Closed axis-aligned box/segment touch-or-overlap test (supports 1D seams).
+#[must_use]
+fn rects_touch_or_overlap_i64(a: [i64; 4], b: [i64; 4]) -> bool {
+    a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3]
 }
 
 // =============================================================================
