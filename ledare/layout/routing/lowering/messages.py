@@ -1302,6 +1302,7 @@ def _open_choices_message(open_: OpenChoices) -> lowering_pb2.OpenChoices:
         frame_sides=open_.frame_sides,
         same_metal=open_.same_metal,
         latch_up_steps=open_.latch_up_steps,
+        site_rects=open_.site_rects,
     )
 
 
@@ -1364,6 +1365,7 @@ def _open_choices_of(message: lowering_pb2.OpenChoices, field: str) -> OpenChoic
         frame_sides=message.frame_sides,
         same_metal=message.same_metal,
         latch_up_steps=message.latch_up_steps,
+        site_rects=message.site_rects,
     )
 
 

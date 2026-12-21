@@ -107,6 +107,17 @@ impl Region {
         &self.slabs
     }
 
+    /// Builds the canonical region covering the single rectangle `[x0, x1] × [y0, y1]`.
+    ///
+    /// Rejects an empty rectangle (`x0 >= x1 || y0 >= y1`).
+    pub fn from_bounds(x0: i64, y0: i64, x1: i64, y1: i64) -> Result<Self, RegionError> {
+        let rect = Rect::new(x0, y0, x1, y1);
+        if rect.x0 >= rect.x1 || rect.y0 >= rect.y1 {
+            return Err(RegionError::EmptyRect(rect));
+        }
+        Ok(build_canonical(&[rect]))
+    }
+
     /// Builds the canonical region covering the union of `rects`.
     ///
     /// Rejects any empty rectangle (`x0 >= x1 || y0 >= y1`). An empty iterator
@@ -170,6 +181,62 @@ impl Region {
                 continue;
             }
             push_coalesced_slab(&mut slabs, x0, x1, y_intervals);
+        }
+        Self { slabs }
+    }
+
+    /// Returns the exact canonical complement `outer \ self` (points inside
+    /// `outer` that do not lie in `self`). Returns [`Region::empty`] if
+    /// `outer` is empty.
+    pub fn complement_in(&self, outer: &Rect) -> Self {
+        if outer.x0 >= outer.x1 || outer.y0 >= outer.y1 {
+            return Self::empty();
+        }
+        let full_y = vec![YInterval {
+            y0: outer.y0,
+            y1: outer.y1,
+        }];
+        let mut slabs: Vec<Slab> = Vec::new();
+        let mut cur_x = outer.x0;
+        let start = self.slabs.partition_point(|slab| slab.x1 <= outer.x0);
+        for slab in &self.slabs[start..] {
+            if slab.x0 >= outer.x1 {
+                break;
+            }
+            let sx0 = slab.x0.max(outer.x0);
+            let sx1 = slab.x1.min(outer.x1);
+            if sx0 > cur_x {
+                push_coalesced_slab(&mut slabs, cur_x, sx0, full_y.clone());
+            }
+            if sx0 < sx1 {
+                let mut cur_y = outer.y0;
+                let mut y_intervals: Vec<YInterval> = Vec::new();
+                let y_start = slab.y_intervals.partition_point(|iv| iv.y1 <= outer.y0);
+                for iv in &slab.y_intervals[y_start..] {
+                    if iv.y0 >= outer.y1 {
+                        break;
+                    }
+                    let iy0 = iv.y0.max(outer.y0);
+                    let iy1 = iv.y1.min(outer.y1);
+                    if iy0 > cur_y {
+                        y_intervals.push(YInterval { y0: cur_y, y1: iy0 });
+                    }
+                    cur_y = cur_y.max(iy1);
+                }
+                if cur_y < outer.y1 {
+                    y_intervals.push(YInterval {
+                        y0: cur_y,
+                        y1: outer.y1,
+                    });
+                }
+                if !y_intervals.is_empty() {
+                    push_coalesced_slab(&mut slabs, sx0, sx1, y_intervals);
+                }
+                cur_x = sx1;
+            }
+        }
+        if cur_x < outer.x1 {
+            push_coalesced_slab(&mut slabs, cur_x, outer.x1, full_y);
         }
         Self { slabs }
     }
@@ -599,6 +666,123 @@ impl Region {
         }
     }
 
+    /// Computes the deterministic cover of all inclusion-maximal axis-aligned
+    /// rectangles contained in `self`.
+    ///
+    /// A positive-area axis-aligned rectangle `q` lies inside `self` iff `q`
+    /// lies inside at least one returned maximal rectangle. Rectangular
+    /// regions take an O(1) fast path; general rectilinear unions are
+    /// decomposed from canonical vertical slabs and sorted deterministically by
+    /// `(x0, y0, x1, y1)`. This cover is private to routing/model geometry and
+    /// is never serialized into `PhysicalInterface`.
+    pub fn maximal_rectangles(&self) -> Vec<Rect> {
+        if self.slabs.is_empty() {
+            return Vec::new();
+        }
+        if let Some(rect) = self.single_rect() {
+            return vec![rect];
+        }
+        let mut out: Vec<Rect> = Vec::new();
+        let mut run_start = 0usize;
+        while run_start < self.slabs.len() {
+            let mut run_end = run_start + 1;
+            while run_end < self.slabs.len() && self.slabs[run_end - 1].x1 == self.slabs[run_end].x0
+            {
+                run_end += 1;
+            }
+            let run = &self.slabs[run_start..run_end];
+            for i in 0..run.len() {
+                let mut current = run[i].y_intervals.clone();
+                for j in i..run.len() {
+                    if j > i {
+                        current = intersect_y_intervals(&current, &run[j].y_intervals);
+                    }
+                    if current.is_empty() {
+                        break;
+                    }
+                    let x0 = run[i].x0;
+                    let x1 = run[j].x1;
+                    for iv in &current {
+                        if i > 0 && slab_contains_y_interval(&run[i - 1].y_intervals, iv.y0, iv.y1)
+                        {
+                            continue;
+                        }
+                        if j + 1 < run.len()
+                            && slab_contains_y_interval(&run[j + 1].y_intervals, iv.y0, iv.y1)
+                        {
+                            continue;
+                        }
+                        out.push(Rect::new(x0, iv.y0, x1, iv.y1));
+                    }
+                }
+            }
+            run_start = run_end;
+        }
+        out.sort_unstable_by_key(|r| (r.x0, r.y0, r.x1, r.y1));
+        out.dedup();
+        out
+    }
+
+    /// Translates this region by `(dx, dy)` in nm, returning
+    /// [`RegionError::Overflow`] if any coordinate leaves 64-bit signed range.
+    pub fn translate(&self, dx: i128, dy: i128) -> Result<Self, RegionError> {
+        if self.is_empty() || (dx == 0 && dy == 0) {
+            return Ok(self.clone());
+        }
+        let shift = |v: i64, d: i128| -> Result<i64, RegionError> {
+            i64::try_from(i128::from(v) + d).map_err(|_| RegionError::Overflow)
+        };
+        let mut slabs = Vec::with_capacity(self.slabs.len());
+        for slab in &self.slabs {
+            let x0 = shift(slab.x0, dx)?;
+            let x1 = shift(slab.x1, dx)?;
+            let mut y_intervals = Vec::with_capacity(slab.y_intervals.len());
+            for iv in &slab.y_intervals {
+                y_intervals.push(YInterval {
+                    y0: shift(iv.y0, dy)?,
+                    y1: shift(iv.y1, dy)?,
+                });
+            }
+            slabs.push(Slab {
+                x0,
+                x1,
+                y_intervals,
+            });
+        }
+        Ok(Self { slabs })
+    }
+
+    /// Reflects this region across optional vertical/horizontal mirror sums:
+    /// when `sum_x = Some(sx)`, maps `x -> sx - x`; when `sum_y = Some(sy)`,
+    /// maps `y -> sy - y` (handling half-integer axes exactly in `i128`) and
+    /// re-canonicalizes the resulting vertical slabs.
+    pub fn reflect(&self, sum_x: Option<i128>, sum_y: Option<i128>) -> Result<Self, RegionError> {
+        if self.is_empty() || (sum_x.is_none() && sum_y.is_none()) {
+            return Ok(self.clone());
+        }
+        let map_span = |lo: i64, hi: i64, sum: Option<i128>| -> Result<(i64, i64), RegionError> {
+            match sum {
+                None => Ok((lo, hi)),
+                Some(s) => {
+                    let nlo =
+                        i64::try_from(s - i128::from(hi)).map_err(|_| RegionError::Overflow)?;
+                    let nhi =
+                        i64::try_from(s - i128::from(lo)).map_err(|_| RegionError::Overflow)?;
+                    Ok((nlo, nhi))
+                }
+            }
+        };
+        let mut moved = Vec::with_capacity(self.rect_count());
+        for slab in &self.slabs {
+            let (x0, x1) = map_span(slab.x0, slab.x1, sum_x)?;
+            for iv in &slab.y_intervals {
+                let (y0, y1) = map_span(iv.y0, iv.y1, sum_y)?;
+                moved.push(Rect::new(x0, y0, x1, y1));
+            }
+        }
+        Ok(build_canonical(&moved))
+    }
+
     /// Transforms this region by any orthogonal [`Transform`] (all 8
     /// orientations: rotations `0, 90, 180, 270` with optional mirror, plus
     /// translation) and re-canonicalizes the resulting vertical slabs.
@@ -755,6 +939,25 @@ fn slab_contains_y_interval(intervals: &[YInterval], y0: i64, y1: i64) -> bool {
     intervals
         .get(idx)
         .is_some_and(|iv| iv.y0 <= y0 && y1 <= iv.y1)
+}
+
+fn intersect_y_intervals(a: &[YInterval], b: &[YInterval]) -> Vec<YInterval> {
+    let mut out = Vec::new();
+    let mut i = 0usize;
+    let mut j = 0usize;
+    while i < a.len() && j < b.len() {
+        let y0 = a[i].y0.max(b[j].y0);
+        let y1 = a[i].y1.min(b[j].y1);
+        if y0 < y1 {
+            out.push(YInterval { y0, y1 });
+        }
+        if a[i].y1 < b[j].y1 {
+            i += 1;
+        } else {
+            j += 1;
+        }
+    }
+    out
 }
 
 /// Builds the unique canonical slab decomposition from validated non-empty

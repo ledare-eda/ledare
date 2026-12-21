@@ -99,9 +99,9 @@ impl One {
 
 /// What the fills read of a lowering (`filled`'s arguments): its request,
 /// rules and graph, each node by name and its alias, the pins' terminals,
-/// the pads at each node, the straight runs, the wires that continue a
-/// rail, the shapes drawn before the routing with the joints of each, and
-/// the solve's coordinates.
+/// checked child site metadata by pin, the pads at each node, the straight
+/// runs, the wires that continue a rail, the shapes drawn before the routing
+/// with the joints of each, and the solve's coordinates.
 pub struct Given<'a> {
     pub request: &'a Request,
     pub tech: &'a Tech,
@@ -109,6 +109,7 @@ pub struct Given<'a> {
     pub nodes: &'a Ordered<String, Node>,
     pub alias: &'a Ordered<String, String>,
     pub terminals: &'a Ordered<String, Shape>,
+    pub pin_sites: &'a Ordered<String, lowered_rows::SiteInfo>,
     pub caps: &'a Ordered<String, Vec<Shape>>,
     pub runs: &'a [Vec<Segment>],
     pub continued: &'a proofs::Continued,
@@ -190,7 +191,13 @@ pub fn filled(given: &Given<'_>, footprints: &mut Vec<Footprint>) -> Result<One,
         footprints,
         given.continued,
     );
-    let pieces = proofs::pin_pieces(given.terminals, given.base_shapes, &[]).0;
+    let pieces = proofs::pin_pieces_with_sites(
+        given.terminals,
+        Some(given.pin_sites),
+        given.base_shapes,
+        &[],
+    )
+    .0;
     let rail_sides = proofs::rail_sides(
         given.request,
         given.graph,
@@ -269,6 +276,56 @@ fn terminal_of<'a>(given: &'a Given<'_>, access: &NativeAccess) -> &'a Shape {
         .unwrap_or_else(|| panic!("access pin {} has no terminal", access.pin))
 }
 
+/// Exact site region for a checked site (`pin_sites`) on `pin`, whether
+/// rectangular or nonrectangular, so native metal union coverage does not
+/// depend on how child metal is subdivided into rectangles.
+fn checked_site<'a>(given: &'a Given<'_>, pin: &str) -> Option<&'a physical_interface::Region> {
+    given.pin_sites.get(pin).map(|site| &site.region)
+}
+
+/// For a checked site `site` on `(terminal.layer, terminal.net)`, checks exact
+/// union coverage by `given.base_shapes` and returns the covering connected
+/// component's maximal rectangles together with the union of its
+/// `piece_joints`. Returns `None` when existing same-net metal does not cover
+/// `site`. Using the connected component union makes notch and join fills
+/// invariant to how same-net backing metal is subdivided into rectangles.
+fn checked_site_covering_bars(
+    given: &Given<'_>,
+    terminal: &Shape,
+    site: &physical_interface::Region,
+    piece_joints: Option<&[BTreeSet<String>]>,
+) -> Option<(Vec<Rect>, BTreeSet<String>)> {
+    let mut same_net: Vec<(usize, Rect)> = Vec::new();
+    for (idx, s) in given.base_shapes.iter().enumerate() {
+        if s.layer == terminal.layer && s.net == terminal.net {
+            same_net.push((idx, s.rect));
+        }
+    }
+    let metal = physical_interface::Region::from_rects(same_net.iter().map(|(_, r)| *r)).ok()?;
+    if !metal.contains_region(site) {
+        return None;
+    }
+    let mut bars: Vec<Rect> = Vec::new();
+    let mut joints: BTreeSet<String> = BTreeSet::new();
+    for comp in metal.connected_components() {
+        if !comp.overlaps_interior(site) {
+            continue;
+        }
+        bars.extend(comp.maximal_rectangles());
+        if let Some(pj) = piece_joints {
+            for &(idx, r) in &same_net {
+                if comp.overlaps_interior_rect(&r) {
+                    joints.extend(pj[idx].iter().cloned());
+                }
+            }
+        }
+    }
+    if bars.is_empty() {
+        return None;
+    }
+    Some((bars, joints))
+}
+
 /// `footprints` with the fill between each access's pad and its native bar
 /// appended, where a narrow escape leaves a notch under the layer's space
 /// between them, and they overlap across the lane by the layer's least
@@ -292,10 +349,11 @@ fn native_joins(given: &Given<'_>, footprints: &mut Vec<Footprint>) -> Result<()
     // Physical bar piece joints (pins on the bar + one-hop routed footprints
     // standing on those pins), excluding net-wide landing stamps from unrelated
     // disconnected bars of the same net.
-    let piece_joints = proofs::native_piece_joints(
+    let piece_joints = proofs::native_piece_joints_with_sites(
         tech,
         given.graph,
         given.terminals,
+        given.pin_sites,
         footprints,
         given.base_shapes,
     )
@@ -304,8 +362,94 @@ fn native_joins(given: &Given<'_>, footprints: &mut Vec<Footprint>) -> Result<()
         proofs::Error::Rules(r) => Error::Rules(r),
     })?;
     let mut added: Vec<Footprint> = Vec::new();
+    let mut drawn_shapes: Option<Vec<Shape>> = None;
     for access in &given.graph.accesses {
         let terminal = terminal_of(given, access);
+        let pad = pad_of(given, &access.landing, &terminal.layer);
+        let x = given.coordinate(&format!("{}.x", access.landing));
+        let y = given.coordinate(&format!("{}.y", access.landing));
+        let gap = i128::from(tech.space(&terminal.layer, None)?);
+        let min_width = i128::from(tech.width(&terminal.layer)?);
+        let landing_y = format!("{}.y", access.landing);
+        if let Some(site) = checked_site(given, &access.pin) {
+            let Some((bars, bar_joints)) =
+                checked_site_covering_bars(given, terminal, site, Some(&piece_joints))
+            else {
+                return Err(Error::Layout(format!(
+                    "{}: native access window is not covered by existing same-net metal where \
+                     the single-cut pass moves the rows",
+                    access.name
+                )));
+            };
+            let drawn = match &mut drawn_shapes {
+                Some(d) => d,
+                None => {
+                    let existing: Vec<Shape> = footprints
+                        .iter()
+                        .map(|f| given.at(f))
+                        .collect::<Result<_, _>>()?;
+                    drawn_shapes.insert(existing)
+                }
+            };
+            let mut count = 0usize;
+            for native in bars {
+                let left = i128::from(native.x0).max(x + i128::from(pad.x0));
+                let right = i128::from(native.x1).min(x + i128::from(pad.x1));
+                let (low, high) = match access.side.as_known() {
+                    Some(AccessSide::DOWN)
+                        if (1..gap)
+                            .contains(&(i128::from(native.y0) - (y + i128::from(pad.y1)))) =>
+                    {
+                        (
+                            Expr::new(&landing_y, pad.y1.into()),
+                            Expr::new("$zero", native.y0.into()),
+                        )
+                    }
+                    Some(AccessSide::UP)
+                        if (1..gap).contains(&(y + i128::from(pad.y0) - i128::from(native.y1))) =>
+                    {
+                        (
+                            Expr::new("$zero", native.y1.into()),
+                            Expr::new(&landing_y, pad.y0.into()),
+                        )
+                    }
+                    _ => continue,
+                };
+                if right - left < min_width {
+                    continue;
+                }
+                let mut joins = joins_at(given, footprints, &terminal.layer, &access.landing);
+                joins.insert(given.alias_of(&access.landing).to_string());
+                joins.extend(bar_joints.iter().cloned());
+                let owner = if count == 0 {
+                    format!("$native_join:{}", access.name)
+                } else {
+                    format!("$native_join:{}:{count}", access.name)
+                };
+                let fill = Footprint {
+                    owner,
+                    layer: terminal.layer.clone(),
+                    net: terminal.net.clone(),
+                    x0: Expr::new("$zero", left),
+                    y0: low,
+                    x1: Expr::new("$zero", right),
+                    y1: high,
+                    joins,
+                    of: vec![access.landing.clone()],
+                };
+                let fill_shape = given.at(&fill)?;
+                if !drawn.iter().chain(given.base_shapes).any(|s| {
+                    s.layer == terminal.layer
+                        && s.net == terminal.net
+                        && s.rect.contains(&fill_shape.rect)
+                }) {
+                    drawn.push(fill_shape);
+                    added.push(fill);
+                    count += 1;
+                }
+            }
+            continue;
+        }
         // The bar, and its physical piece joints: the largest shape of the
         // terminal's layer and net that holds it, as `largest` picks it, the
         // first of equal ones.
@@ -334,13 +478,8 @@ fn native_joins(given: &Given<'_>, footprints: &mut Vec<Footprint>) -> Result<()
                 access.name
             )));
         };
-        let pad = pad_of(given, &access.landing, &terminal.layer);
-        let x = given.coordinate(&format!("{}.x", access.landing));
-        let y = given.coordinate(&format!("{}.y", access.landing));
         let left = i128::from(native.x0).max(x + i128::from(pad.x0));
         let right = i128::from(native.x1).min(x + i128::from(pad.x1));
-        let gap = i128::from(tech.space(&terminal.layer, None)?);
-        let landing_y = format!("{}.y", access.landing);
         let (low, high) = match access.side.as_known() {
             Some(AccessSide::DOWN)
                 if (1..gap).contains(&(i128::from(native.y0) - (y + i128::from(pad.y1)))) =>
@@ -360,7 +499,7 @@ fn native_joins(given: &Given<'_>, footprints: &mut Vec<Footprint>) -> Result<()
             }
             _ => continue,
         };
-        if right - left < i128::from(tech.width(&terminal.layer)?) {
+        if right - left < min_width {
             // A fill as narrow would be a width violation: the notch stays
             // open, which the proof lacks.
             continue;
@@ -407,12 +546,47 @@ fn native_notches(
         [(pad.x0, x), (pad.y0, y), (pad.x1, x), (pad.y1, y)].map(|(e, at)| i128::from(e) + at);
     let joins = joins_at(given, footprints, layer, &access.landing);
     let landing_y = format!("{}.y", access.landing);
-    let mut fills: Vec<Footprint> = Vec::new();
-    for s in given.base_shapes {
-        let r = &s.rect;
-        if s.layer != *layer || s.net != terminal.net || r.contains(&terminal.rect) {
-            continue;
+    let site = checked_site(given, &access.pin);
+    // On checked sites, evaluate disconnected same-net components as merged
+    // maximal rectangles (skipping components that already merge with `site`,
+    // which `native_joins` handles) so notch fills do not depend on how
+    // backing metal is subdivided.
+    let candidates: Vec<(Rect, BTreeSet<String>)> = if let Some(region) = site {
+        let same_net: Vec<&Shape> = given
+            .base_shapes
+            .iter()
+            .filter(|s| s.layer == *layer && s.net == terminal.net)
+            .collect();
+        let mut merged = Vec::new();
+        if let Ok(metal) = physical_interface::Region::from_rects(same_net.iter().map(|s| s.rect)) {
+            for comp in metal.connected_components() {
+                if comp.overlaps_interior(region) {
+                    continue;
+                }
+                for r in comp.maximal_rectangles() {
+                    let mut held = BTreeSet::new();
+                    for s in &same_net {
+                        if r.overlaps(&s.rect) {
+                            held.extend(held_pins(given, s));
+                        }
+                    }
+                    merged.push((r, held));
+                }
+            }
         }
+        merged
+    } else {
+        given
+            .base_shapes
+            .iter()
+            .filter(|s| {
+                s.layer == *layer && s.net == terminal.net && !s.rect.contains(&terminal.rect)
+            })
+            .map(|s| (s.rect, held_pins(given, s)))
+            .collect()
+    };
+    let mut fills: Vec<Footprint> = Vec::new();
+    for (r, pin_joints) in &candidates {
         let (left, right) = (i128::from(r.x0).max(px0), i128::from(r.x1).min(px1));
         if right <= left {
             continue;
@@ -436,7 +610,7 @@ fn native_notches(
             continue;
         }
         let mut joined = joins.clone();
-        joined.extend(held_pins(given, s));
+        joined.extend(pin_joints.iter().cloned());
         let fill = Footprint {
             owner: format!("$native_notch:{}:{}", access.name, fills.len()),
             layer: layer.clone(),
@@ -470,8 +644,13 @@ fn held_pins(given: &Given<'_>, shape: &Shape) -> BTreeSet<String> {
     given
         .terminals
         .iter()
-        .filter(|(_, t)| {
-            t.layer == shape.layer && t.net == shape.net && shape.rect.contains(&t.rect)
+        .filter(|(pin, t)| {
+            t.layer == shape.layer
+                && t.net == shape.net
+                && match checked_site(given, pin) {
+                    Some(region) => region.overlaps_interior_rect(&shape.rect),
+                    None => shape.rect.contains(&t.rect),
+                }
         })
         .map(|(pin, _)| given.alias_of(pin).to_string())
         .collect()
@@ -595,49 +774,63 @@ fn native_ends(given: &Given<'_>, footprints: &[Footprint]) -> Result<Vec<Footpr
             if terminal.layer != first.layer {
                 continue;
             }
-            let Some(native) = largest(
-                given
-                    .base_shapes
-                    .iter()
-                    .filter(|s| {
-                        s.layer == terminal.layer
-                            && s.net == terminal.net
-                            && s.rect.contains(&terminal.rect)
-                    })
-                    .map(|s| s.rect),
-            ) else {
-                continue;
+            let native_bars: Vec<Rect> = match checked_site(given, end) {
+                Some(site) => match checked_site_covering_bars(given, terminal, site, None) {
+                    Some((bars, _)) => bars,
+                    None => continue,
+                },
+                None => match largest(
+                    given
+                        .base_shapes
+                        .iter()
+                        .filter(|s| {
+                            s.layer == terminal.layer
+                                && s.net == terminal.net
+                                && s.rect.contains(&terminal.rect)
+                        })
+                        .map(|s| s.rect),
+                ) {
+                    Some(native) => vec![native],
+                    None => continue,
+                },
             };
-            // The fill touches the native metal, and so joins what reaches
-            // the pins that it holds, as well as the pad.
-            let held: BTreeSet<String> = given
-                .terminals
-                .iter()
-                .filter(|(_, t)| {
-                    t.layer == terminal.layer && t.net == terminal.net && native.contains(&t.rect)
-                })
-                .map(|(name, _)| given.alias_of(name).to_string())
-                .collect();
-            for pad in footprints {
-                // A via at the end's own pin is left out. Taking it would
-                // draw the same on every request, as the pin's window holds
-                // the via's pad within the pin, and so within the native
-                // metal, where no gap faces it; a unit case holds that it
-                // is left out.
-                if !(given.is_via(&pad.owner)
-                    && pad.layer == terminal.layer
-                    && pad.net == terminal.net
-                    && joints.contains(given.alias_of(&pad.owner))
-                    && given.alias_of(&pad.owner) != given.alias_of(end))
-                {
-                    continue;
+            for native in native_bars {
+                // The fill touches the native metal, and so joins what reaches
+                // the pins that it holds, as well as the pad.
+                let held: BTreeSet<String> = given
+                    .terminals
+                    .iter()
+                    .filter(|(pin, t)| {
+                        t.layer == terminal.layer
+                            && t.net == terminal.net
+                            && match checked_site(given, pin) {
+                                Some(region) => region.overlaps_interior_rect(&native),
+                                None => native.contains(&t.rect),
+                            }
+                    })
+                    .map(|(name, _)| given.alias_of(name).to_string())
+                    .collect();
+                for pad in footprints {
+                    // A via at the end's own pin is left out. Taking it would
+                    // draw the same on every request, as the pin's window holds
+                    // the via's pad within the pin, and so within the native
+                    // metal, where no gap faces it; a unit case holds that it
+                    // is left out.
+                    if !(given.is_via(&pad.owner)
+                        && pad.layer == terminal.layer
+                        && pad.net == terminal.net
+                        && joints.contains(given.alias_of(&pad.owner))
+                        && given.alias_of(&pad.owner) != given.alias_of(end))
+                    {
+                        continue;
+                    }
+                    let Some(fill) = native_end(given, first, &native, pad, &held)? else {
+                        continue;
+                    };
+                    let shape = given.at(&fill)?;
+                    let r = shape.rect;
+                    candidates.push(((r.x0, r.y0, r.x1, r.y1), fill, shape));
                 }
-                let Some(fill) = native_end(given, first, &native, pad, &held)? else {
-                    continue;
-                };
-                let shape = given.at(&fill)?;
-                let r = shape.rect;
-                candidates.push(((r.x0, r.y0, r.x1, r.y1), fill, shape));
             }
         }
     }

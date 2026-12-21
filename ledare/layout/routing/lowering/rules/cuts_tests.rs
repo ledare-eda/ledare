@@ -392,7 +392,7 @@ fn contact_input(lines: &[Vec<String>]) -> ContactInput {
         around,
         spaced,
         shields,
-        windows: Ordered::new(),
+        pin_landings: Ordered::new(),
     }
 }
 
@@ -407,10 +407,38 @@ struct ContactInput {
     around: Ordered<String, Around>,
     spaced: Option<Asked>,
     shields: Vec<Shielded>,
-    windows: Ordered<String, Shape>,
+    pin_landings: Ordered<(String, String), PinLanding>,
 }
 
 impl ContactInput {
+    fn set_window(&mut self, via: &str, window: Shape) {
+        let key = (via.to_string(), window.layer.clone());
+        self.pin_landings.insert(
+            key,
+            PinLanding {
+                direct: Some(SiteClamp {
+                    window: Some(window),
+                    region: None,
+                }),
+                access: Vec::new(),
+            },
+        );
+    }
+
+    fn set_window_region(&mut self, via: &str, window: Shape, region: physical_interface::Region) {
+        let key = (via.to_string(), window.layer.clone());
+        self.pin_landings.insert(
+            key,
+            PinLanding {
+                direct: Some(SiteClamp {
+                    window: Some(window),
+                    region: Some(region),
+                }),
+                access: Vec::new(),
+            },
+        );
+    }
+
     fn draw(&self) -> Result<Vec<Footprint>, Error> {
         contact_cuts(
             &self.tech,
@@ -422,7 +450,7 @@ impl ContactInput {
             &self.around,
             self.spaced.as_ref(),
             &self.shields,
-            &self.windows,
+            &self.pin_landings,
         )
     }
 
@@ -886,7 +914,7 @@ fn matched_head_and_row_contacts_enclose_the_cut_and_refuse_a_short_head() {
                 no_cuts: Vec::new(),
                 kind: lowered_rows::Kind::Terminal,
                 up: None,
-                checked_site: false,
+                checked_site: None,
                 continuable: None,
             });
             native.pins.insert("head".into(), head.clone());
@@ -970,7 +998,7 @@ fn strap_branches_and_a_joined_rail_receive_matched_pads_on_their_lowest_metal()
                     no_cuts: Vec::new(),
                     kind: lowered_rows::Kind::Terminal,
                     up: None,
-                    checked_site: false,
+                    checked_site: None,
                     continuable: None,
                 });
                 native.pins.insert(name.into(), shape);
@@ -1238,8 +1266,7 @@ fn a_via_at_a_childs_pin_fills_its_cuts_within_the_pin_alone() {
     assert!(cuts.iter().all(|cut| !pin.contains(cut)), "{cuts:?}");
     // Within the pin's window, which holds no second cut, the solved one
     // stays.
-    c.windows
-        .insert("v".to_string(), Shape::new("m3", pin, "g"));
+    c.set_window("v", Shape::new("m3", pin, "g"));
     let out = c.draw().expect("the cut");
     assert_eq!(c.cuts(&out, "v", "via3"), [one]);
 }
@@ -1250,8 +1277,7 @@ fn a_via_at_a_wide_pin_fills_cuts_and_their_enclosure_within_it() {
     // with m3's enclosure of via3 on every side.
     let window = Rect::new(-450, -590, 450, 400);
     let mut c = landing_on_a_childs_pin(window);
-    c.windows
-        .insert("v".to_string(), Shape::new("m3", window, "g"));
+    c.set_window("v", Shape::new("m3", window, "g"));
     let out = c.draw().expect("the cuts");
     let cuts = c.cuts(&out, "v", "via3");
     assert_eq!(cuts.len(), 2, "{cuts:?}");
@@ -1279,10 +1305,7 @@ fn a_stacked_via_fills_its_first_cut_whatever_its_pins_window_above() {
     let free = c.draw().expect("the cuts");
     let filled = c.cuts(&free, "v", "via1");
     assert!(filled.len() >= 2, "{filled:?}");
-    c.windows.insert(
-        "v".to_string(),
-        Shape::new("m3", Rect::new(-140, -140, 140, 140), "n"),
-    );
+    c.set_window("v", Shape::new("m3", Rect::new(-140, -140, 140, 140), "n"));
     let out = c.draw().expect("the cuts");
     assert_eq!(c.cuts(&out, "v", "via1"), filled);
 }
@@ -1329,8 +1352,7 @@ fn a_via_under_a_pin_fills_its_cuts_within_the_pin_above() {
     ];
     let free = c.draw().expect("the cuts");
     assert!(c.cuts(&free, "v", "via2").len() >= 2);
-    c.windows
-        .insert("v".to_string(), Shape::new("m3", pin, "g"));
+    c.set_window("v", Shape::new("m3", pin, "g"));
     let out = c.draw().expect("the cut");
     assert_eq!(c.cuts(&out, "v", "via2"), [one]);
 }
@@ -1356,8 +1378,7 @@ fn two_landings_on_one_rail_pin_share_it_halfway_after_its_window() {
         Shape::new("m2", Rect::new(-2500, -140, -500, 140), "s"),
     ];
     for v in ["v1", "v2"] {
-        c.windows
-            .insert(v.to_string(), Shape::new("m2", window, "s"));
+        c.set_window(v, Shape::new("m2", window, "s"));
     }
     let out = c.draw().expect("the cuts");
     let (left, right) = (c.cuts(&out, "v1", "via2"), c.cuts(&out, "v2", "via2"));
@@ -1387,8 +1408,7 @@ fn a_stacked_via_fills_its_first_cut_within_a_pin_on_its_middle_layer() {
     ];
     let free = c.draw().expect("the cuts");
     assert!(c.cuts(&free, "v", "via2").len() >= 2);
-    c.windows
-        .insert("v".to_string(), Shape::new("m3", pin, "g"));
+    c.set_window("v", Shape::new("m3", pin, "g"));
     let out = c.draw().expect("the cut");
     assert_eq!(c.cuts(&out, "v", "via2"), [one]);
 }
@@ -1468,4 +1488,674 @@ fn matched_vias_walks_same_layer_through_a_top_landing_and_copper_group() {
         !around.contains_key("v_top") && !around.contains_key("v_m1"),
         "must not leak matched enclosure across cuts to m1: {around:?}"
     );
+}
+
+#[test]
+fn nonrectangular_l_and_u_sites_clip_cuts_to_exact_region_both_pdks() {
+    for (pdk, layer, cut_layer, top_layer) in [
+        ("gf180mcuD", "m3", "via3", "m4"),
+        ("sky130A", "m3", "via3", "m4"),
+    ] {
+        let mut c = input(&format!("pdk {pdk}\nvia v {layer} {top_layer} g"));
+        let cut = c
+            .tech
+            .pdk()
+            .layout
+            .cuts
+            .iter()
+            .find(|k| k.name == cut_layer)
+            .expect("via3 rule");
+        let size = cut.size_nm;
+        let enc = sides_and_ends(&c.tech, layer, cut_layer).expect("enclosure");
+        let e_max = enc.0.max(enc.1);
+        let grid = c.tech.grid();
+        let snap = |v: i64| ((v + grid - 1) / grid) * grid;
+        let arm = snap(size + 2 * e_max + 200);
+        let long_span = snap(arm + 2 * (size + cut.space_nm) + 400);
+
+        // L-shaped site on `layer`: horizontal bottom arm [0, long_span] × [0, arm]
+        // plus vertical left arm [0, arm] × [0, long_span]. Empty corner: (arm, long_span] × (arm, long_span].
+        let l_region = physical_interface::Region::from_rects([
+            Rect::new(0, 0, long_span, arm),
+            Rect::new(0, 0, arm, long_span),
+        ])
+        .expect("valid L-shape");
+        assert!(!l_region.is_rectangle());
+        let l_bounds = l_region.bounds().expect("bounds");
+
+        // Place initial single cut inside the horizontal arm (near left corner)
+        // with wide parent top metal covering the ENTIRE bounding box (including
+        // the empty upper-right corner!), and child metal covering the whole bbox
+        // to prove clipping uses exact `site_region`, NOT just `base` or `window.rect`.
+        let cx = snap(e_max + 50);
+        let cy = snap(e_max + 50);
+        let one_cut = Rect::new(cx, cy, cx + size, cy + size);
+        c.footprints = vec![
+            fixed("v", cut_layer, "g", one_cut),
+            fixed(
+                "v",
+                layer,
+                "g",
+                one_cut.grown(e_max, e_max).expect("low pad"),
+            ),
+            fixed("v", top_layer, "g", l_bounds),
+        ];
+        // Child base metal covers the whole bounding box, while the exported site
+        // is strictly the L-shape.
+        c.base = vec![Shape::new(layer, l_bounds, "g")];
+        c.set_window_region("v", Shape::new(layer, l_bounds, "g"), l_region.clone());
+
+        let out = c.draw().expect("clipped L-shape cuts");
+        let cuts = c.cuts(&out, "v", cut_layer);
+        assert!(
+            cuts.len() >= 2,
+            "{pdk}: L-shape arms should hold at least 2 cuts, got {cuts:?}"
+        );
+        for placed in &cuts {
+            assert!(
+                l_region.contains_rect(placed),
+                "{pdk}: cut {placed:?} exited exact L-shape region"
+            );
+            let enclosed_ok = [(enc.0, enc.1), (enc.1, enc.0)]
+                .into_iter()
+                .any(|(ex, ey)| {
+                    placed
+                        .grown(ex, ey)
+                        .is_ok_and(|r| l_region.contains_rect(&r))
+                });
+            assert!(
+                enclosed_ok,
+                "{pdk}: cut {placed:?} lacks valid enclosure inside exact L-shape"
+            );
+        }
+
+        // Inverted-U site with an empty bottom cavity: verify no filled cut or its
+        // enclosure ever enters the cavity.
+        let u_w = snap(2 * arm + 800);
+        let u_h = snap(arm + 800);
+        let u_region = physical_interface::Region::from_rects([
+            Rect::new(0, 0, arm, u_h),
+            Rect::new(u_w - arm, 0, u_w, u_h),
+            Rect::new(0, u_h - arm, u_w, u_h),
+        ])
+        .expect("valid inverted-U");
+        let u_bounds = u_region.bounds().expect("u bounds");
+        let cavity = Rect::new(arm, 0, u_w - arm, u_h - arm);
+        let u_cx = snap(e_max + 50);
+        let u_cy = snap(u_h - arm + e_max + 50);
+        let u_one = Rect::new(u_cx, u_cy, u_cx + size, u_cy + size);
+        c.footprints = vec![
+            fixed("v", cut_layer, "g", u_one),
+            fixed("v", layer, "g", u_one.grown(e_max, e_max).expect("u pad")),
+            fixed("v", top_layer, "g", u_bounds),
+        ];
+        c.base = vec![Shape::new(layer, u_bounds, "g")];
+        c.set_window_region("v", Shape::new(layer, u_bounds, "g"), u_region.clone());
+
+        let u_out = c.draw().expect("clipped inverted-U cuts");
+        let u_cuts = c.cuts(&u_out, "v", cut_layer);
+        assert!(
+            u_cuts.len() >= 2,
+            "{pdk}: inverted-U crossbar should hold at least 2 cuts, got {u_cuts:?}"
+        );
+        for placed in &u_cuts {
+            assert!(
+                u_region.contains_rect(placed) && !placed.overlaps(&cavity),
+                "{pdk}: cut {placed:?} entered inverted-U cavity"
+            );
+            let enclosed_ok = [(enc.0, enc.1), (enc.1, enc.0)]
+                .into_iter()
+                .any(|(ex, ey)| {
+                    placed
+                        .grown(ex, ey)
+                        .is_ok_and(|r| u_region.contains_rect(&r))
+                });
+            assert!(
+                enclosed_ok,
+                "{pdk}: cut {placed:?} lacks valid enclosure inside exact inverted-U"
+            );
+        }
+    }
+}
+
+#[test]
+fn existing_child_cut_in_nonrectangular_site_kept_clear_and_never_counted_twice() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let mut c = input(&format!("pdk {pdk}\nvia v m3 m4 g"));
+        let cut = c
+            .tech
+            .pdk()
+            .layout
+            .cuts
+            .iter()
+            .find(|k| k.name == "via3")
+            .expect("via3 rule");
+        let size = cut.size_nm;
+        let space = cut.space_nm;
+        let enc = sides_and_ends(&c.tech, "m3", "via3").expect("enclosure");
+        let e_max = enc.0.max(enc.1);
+        let grid = c.tech.grid();
+        let snap = |v: i64| ((v + grid - 1) / grid) * grid;
+        let arm = snap(size + 2 * e_max + 40);
+        // Horizontal arm fits exactly 2 cuts side by side: one existing child cut
+        // on the right half and the parent's initial cut on the left half.
+        let horiz_w = snap(2 * size + space + 2 * e_max + 20);
+        let vert_h = snap(arm + 400);
+        let l_region = physical_interface::Region::from_rects([
+            Rect::new(0, 0, horiz_w, arm),
+            Rect::new(0, 0, arm, vert_h),
+        ])
+        .expect("L-shape");
+        let bounds = l_region.bounds().expect("bounds");
+        let parent_x = snap(e_max + 10);
+        let parent_y = snap(e_max + 10);
+        let parent_cut = Rect::new(parent_x, parent_y, parent_x + size, parent_y + size);
+        let child_x = snap(parent_x + size + space);
+        let child_cut = Rect::new(child_x, parent_y, child_x + size, parent_y + size);
+        assert!(l_region.contains_rect(&child_cut));
+
+        // Parent top metal only covers the horizontal arm; an existing child cut
+        // already occupies the right slot in `base`.
+        let horiz_rect = Rect::new(0, 0, horiz_w, arm);
+        c.footprints = vec![
+            fixed("v", "via3", "g", parent_cut),
+            fixed("v", "m3", "g", parent_cut.grown(e_max, e_max).expect("pad")),
+            fixed("v", "m4", "g", horiz_rect),
+        ];
+        c.base = vec![
+            Shape::new("m3", horiz_rect, "g"),
+            Shape::new("m3", Rect::new(0, 0, arm, vert_h), "g"),
+            Shape::new("via3", child_cut, "g"),
+        ];
+        c.set_window_region("v", Shape::new("m3", bounds, "g"), l_region.clone());
+
+        let out = c.draw().expect("cuts with existing child cut");
+        let parent_cuts = c.cuts(&out, "v", "via3");
+        // Existing child cut occupies the second slot, so parent must keep only its
+        // own 1 cut (never overlapping/duplicating the child cut and never counting
+        // the child cut toward parent's count).
+        assert_eq!(
+            parent_cuts,
+            vec![parent_cut],
+            "{pdk}: existing child cut must neither be overlapped nor counted twice"
+        );
+        assert!(
+            parent_cuts
+                .iter()
+                .all(|p| !p.overlaps(&child_cut) && gap(p, &child_cut) >= i128::from(space)),
+            "{pdk}: parent cuts must keep spacing from existing child cut"
+        );
+    }
+}
+
+#[test]
+fn access_landing_pin_windows_and_site_regions_clip_inside_site_and_skip_when_escaped() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        for with_junction in [false, true] {
+            let mut c = input(&format!("pdk {pdk}\nvia acc_v m3 m4 sig"));
+            if with_junction {
+                c.graph.nodes.push(junction("landing_j", "m3", false));
+                if let Some(request_testing::graph::Node {
+                    kind: Some(request_testing::graph::node::Kind::Via(v)),
+                    ..
+                }) = c.graph.nodes.first_mut()
+                {
+                    v.at = Some("landing_j".into());
+                }
+            }
+            let cut = c
+                .tech
+                .pdk()
+                .layout
+                .cuts
+                .iter()
+                .find(|k| k.name == "via3")
+                .expect("via3 rule");
+            let size = cut.size_nm;
+            let enc = sides_and_ends(&c.tech, "m3", "via3").expect("enclosure");
+            let e_max = enc.0.max(enc.1);
+
+            let l_region = physical_interface::Region::from_rects([
+                Rect::new(0, 0, 440, 2200),
+                Rect::new(0, 0, 2200, 440),
+            ])
+            .expect("L-shape");
+            let l_bounds = l_region.bounds().expect("bounds");
+
+            // Wire `acc_v` as an access landing (bare or aliased at `landing_j`)
+            // targeting pin `p_l`.
+            c.graph.nodes.push(request_testing::graph::Node {
+                kind: Some(request_testing::graph::node::Kind::Pin(Box::new(
+                    request_testing::graph::Pin {
+                        name: "p_l".into(),
+                        source: "XL.y".into(),
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            });
+            c.graph.accesses.push(request_testing::graph::NativeAccess {
+                name: "acc_l".into(),
+                pin: "p_l".into(),
+                landing: "acc_v".into(),
+                side: buffa::EnumValue::from(request_testing::graph::native_access::Side::DOWN),
+                ..Default::default()
+            });
+
+            let mut req = small_request(pdk);
+            let mut native = request_testing::request(&first(pdk))
+                .placed
+                .native_rows
+                .expect("one empty row");
+            native.rows[0].name = "child".into();
+            native.rows[0].offset = 0;
+            native.rows[0].envelope = l_bounds;
+            native.rows[0].contacts.push(lowered_rows::Contact {
+                name: "XL.y".into(),
+                shape: Shape::new("m3", l_bounds, "sig"),
+                region: l_bounds,
+                matched: false,
+                upright: false,
+                no_cuts: Vec::new(),
+                kind: lowered_rows::Kind::Terminal,
+                up: None,
+                checked_site: Some(lowered_rows::SiteInfo {
+                    instance: "XL".into(),
+                    port: "y".into(),
+                    site_key: "sole".into(),
+                    region: l_region.clone(),
+                }),
+                continuable: None,
+            });
+            req.placed.native_rows = Some(native);
+
+            let mut terminals = Ordered::new();
+            terminals.insert("p_l".into(), Shape::new("m3", l_bounds, "sig"));
+            let mut pin_sites = Ordered::new();
+            pin_sites.insert(
+                "p_l".into(),
+                lowered_rows::SiteInfo {
+                    instance: "XL".into(),
+                    port: "y".into(),
+                    site_key: "sole".into(),
+                    region: l_region.clone(),
+                },
+            );
+
+            let landings = pin_landings(&req, &c.graph, &terminals, &pin_sites);
+            let m3_key = ("acc_v".to_string(), "m3".to_string());
+            let landing = landings.get(&m3_key).unwrap_or_else(|| {
+                panic!(
+                    "{pdk} (junction={with_junction}): pin_landings must resolve access landing \
+                     via (acc_v, m3)"
+                )
+            });
+            assert_eq!(landing.access.len(), 1);
+            let acc = &landing.access[0];
+            assert!(landing.direct.is_none() && acc.window.is_some() && acc.region.is_some());
+            c.pin_landings = landings;
+
+            // 1. Landing inside the L-shape with backing metal extending to x = 3600 nm
+            //    and a 400 nm m4 collector: cuts must fill inside x <= 2200 nm only.
+            let in_cut = Rect::new(1000, 220 - size / 2, 1000 + size, 220 + size / 2);
+            c.footprints = vec![
+                fixed("acc_v", "via3", "sig", in_cut),
+                fixed(
+                    "acc_v",
+                    "m3",
+                    "sig",
+                    in_cut.grown(e_max, e_max).expect("pad"),
+                ),
+                fixed("acc_v", "m4", "sig", Rect::new(0, 20, 3600, 420)),
+            ];
+            c.base = vec![
+                Shape::new("m3", Rect::new(0, 0, 440, 2200), "sig"),
+                Shape::new("m3", Rect::new(0, 0, 3600, 440), "sig"),
+            ];
+            let out_in = c.draw().expect("in-site access cuts");
+            let in_cuts = c.cuts(&out_in, "acc_v", "via3");
+            assert!(
+                in_cuts.len() >= 2,
+                "{pdk} (junction={with_junction}): expected multiple cuts inside L-shape arm, got {in_cuts:?}"
+            );
+            for placed in &in_cuts {
+                assert!(
+                    placed.x1 <= 2200 && l_region.contains_rect(placed),
+                    "{pdk} (junction={with_junction}): in-site access cut {placed:?} escaped L-shape boundary"
+                );
+            }
+
+            // 2. Landing escaped strictly below the L-shape onto separate same-net
+            //    native metal: the bypassed site window must not clip cuts outside it.
+            let esc_cut = Rect::new(1000, -500 - size / 2, 1000 + size, -500 + size / 2);
+            c.footprints = vec![
+                fixed("acc_v", "via3", "sig", esc_cut),
+                fixed(
+                    "acc_v",
+                    "m3",
+                    "sig",
+                    esc_cut.grown(e_max, e_max).expect("pad"),
+                ),
+                fixed("acc_v", "m4", "sig", Rect::new(0, -700, 3000, -300)),
+            ];
+            c.base = vec![
+                Shape::new("m3", Rect::new(0, 0, 440, 2200), "sig"),
+                Shape::new("m3", Rect::new(0, 0, 2200, 440), "sig"),
+                Shape::new("m3", Rect::new(0, -720, 3000, -280), "sig"),
+            ];
+            let out_esc = c.draw().expect("escaped access cuts");
+            let esc_cuts = c.cuts(&out_esc, "acc_v", "via3");
+            assert!(
+                esc_cuts.len() >= 2,
+                "{pdk} (junction={with_junction}): escaped access landing on separate native metal should fill normally, got {esc_cuts:?}"
+            );
+            for placed in &esc_cuts {
+                assert!(
+                    !l_region.overlaps_interior_rect(placed),
+                    "{pdk} (junction={with_junction}): escaped access cut {placed:?} should remain outside bypassed site"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn two_layer_landing_keeps_both_direct_and_access_site_constraints_per_layer() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let mut c = input(&format!("pdk {pdk}\nvia v m3 m4 sig"));
+        if let Some(request_testing::graph::Node {
+            kind: Some(request_testing::graph::node::Kind::Via(v)),
+            ..
+        }) = c.graph.nodes.first_mut()
+        {
+            v.at = Some("q".into());
+        }
+        let cut = c
+            .tech
+            .pdk()
+            .layout
+            .cuts
+            .iter()
+            .find(|k| k.name == "via3")
+            .expect("via3 rule");
+        let size = cut.size_nm;
+        let enc = sides_and_ends(&c.tech, "m3", "via3").expect("enclosure");
+        let e_max = enc.0.max(enc.1);
+
+        let l_region = physical_interface::Region::from_rects([
+            Rect::new(0, 0, 440, 2200),
+            Rect::new(0, 0, 2200, 440),
+        ])
+        .expect("L-shape");
+        let l_bounds = l_region.bounds().expect("l bounds");
+        let q_rect = Rect::new(0, 0, 3600, 440);
+        let q_region = physical_interface::Region::from_rects([q_rect]).expect("q rect");
+
+        for (name, source) in [("p", "XL.y"), ("q", "XU.y")] {
+            c.graph.nodes.push(request_testing::graph::Node {
+                kind: Some(request_testing::graph::node::Kind::Pin(Box::new(
+                    request_testing::graph::Pin {
+                        name: name.into(),
+                        source: source.into(),
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            });
+        }
+        c.graph.accesses.push(request_testing::graph::NativeAccess {
+            name: "acc_p".into(),
+            pin: "p".into(),
+            landing: "v".into(),
+            side: buffa::EnumValue::from(request_testing::graph::native_access::Side::DOWN),
+            ..Default::default()
+        });
+
+        let mut req = small_request(pdk);
+        let mut native = request_testing::request(&first(pdk))
+            .placed
+            .native_rows
+            .expect("one empty row");
+        native.rows[0].name = "child".into();
+        native.rows[0].offset = 0;
+        native.rows[0].envelope = Rect::new(0, 0, 3600, 2200);
+        native.rows[0].contacts.push(lowered_rows::Contact {
+            name: "XL.y".into(),
+            shape: Shape::new("m3", l_bounds, "sig"),
+            region: l_bounds,
+            matched: false,
+            upright: false,
+            no_cuts: Vec::new(),
+            kind: lowered_rows::Kind::Terminal,
+            up: None,
+            checked_site: Some(lowered_rows::SiteInfo {
+                instance: "XL".into(),
+                port: "y".into(),
+                site_key: "sole".into(),
+                region: l_region.clone(),
+            }),
+            continuable: None,
+        });
+        native.rows[0].contacts.push(lowered_rows::Contact {
+            name: "XU.y".into(),
+            shape: Shape::new("m4", q_rect, "sig"),
+            region: q_rect,
+            matched: false,
+            upright: false,
+            no_cuts: Vec::new(),
+            kind: lowered_rows::Kind::Terminal,
+            up: None,
+            checked_site: Some(lowered_rows::SiteInfo {
+                instance: "XU".into(),
+                port: "y".into(),
+                site_key: "sole".into(),
+                region: q_region.clone(),
+            }),
+            continuable: None,
+        });
+        req.placed.native_rows = Some(native);
+
+        let mut terminals = Ordered::new();
+        terminals.insert("p".into(), Shape::new("m3", l_bounds, "sig"));
+        terminals.insert("q".into(), Shape::new("m4", q_rect, "sig"));
+        let mut pin_sites = Ordered::new();
+        pin_sites.insert(
+            "p".into(),
+            lowered_rows::SiteInfo {
+                instance: "XL".into(),
+                port: "y".into(),
+                site_key: "sole".into(),
+                region: l_region.clone(),
+            },
+        );
+        pin_sites.insert(
+            "q".into(),
+            lowered_rows::SiteInfo {
+                instance: "XU".into(),
+                port: "y".into(),
+                site_key: "sole".into(),
+                region: q_region.clone(),
+            },
+        );
+
+        let landings = pin_landings(&req, &c.graph, &terminals, &pin_sites);
+        assert!(
+            landings.contains_key(&("v".to_string(), "m3".to_string())),
+            "{pdk}: missing lower access landing entry on m3"
+        );
+        assert!(
+            landings.contains_key(&("v".to_string(), "m4".to_string())),
+            "{pdk}: missing upper direct landing entry on m4"
+        );
+        c.pin_landings = landings;
+
+        let one_cut = Rect::new(1000, 220 - size / 2, 1000 + size, 220 + size / 2);
+        c.footprints = vec![
+            fixed("v", "via3", "sig", one_cut),
+            fixed(
+                "v",
+                "m3",
+                "sig",
+                one_cut.grown(e_max, e_max).expect("m3 pad"),
+            ),
+            fixed("v", "m4", "sig", q_rect),
+        ];
+        c.base = vec![
+            Shape::new("m3", Rect::new(0, 0, 440, 2200), "sig"),
+            Shape::new("m3", Rect::new(0, 0, 3600, 440), "sig"),
+            Shape::new("m4", q_rect, "sig"),
+        ];
+        let out = c.draw().expect("two-layer clipped cuts");
+        let cuts = c.cuts(&out, "v", "via3");
+        assert!(
+            cuts.len() >= 2,
+            "{pdk}: expected multiple cuts inside L-shape arm, got {cuts:?}"
+        );
+        for placed in &cuts {
+            assert!(
+                placed.x1 <= 2200 && l_region.contains_rect(placed) && q_rect.contains(placed),
+                "{pdk}: cut {placed:?} escaped lower m3 site or upper m4 site"
+            );
+        }
+    }
+}
+
+#[test]
+fn escaped_same_layer_access_preserves_direct_landing_cut_filling() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let mut c = input(&format!("pdk {pdk}\nvia v m3 m4 sig"));
+        if let Some(request_testing::graph::Node {
+            kind: Some(request_testing::graph::node::Kind::Via(v)),
+            ..
+        }) = c.graph.nodes.first_mut()
+        {
+            v.at = Some("q".into());
+        }
+        let cut = c
+            .tech
+            .pdk()
+            .layout
+            .cuts
+            .iter()
+            .find(|k| k.name == "via3")
+            .expect("via3 rule");
+        let size = cut.size_nm;
+        let enc = sides_and_ends(&c.tech, "m3", "via3").expect("enclosure");
+        let e_max = enc.0.max(enc.1);
+
+        let p_rect = Rect::new(0, 1800, 2200, 2240);
+        let q_rect = Rect::new(0, 0, 2200, 440);
+        let p_region = physical_interface::Region::from_rects([p_rect]).expect("p rect");
+        let q_region = physical_interface::Region::from_rects([q_rect]).expect("q rect");
+
+        for (name, source) in [("p", "XP.y"), ("q", "XQ.y")] {
+            c.graph.nodes.push(request_testing::graph::Node {
+                kind: Some(request_testing::graph::node::Kind::Pin(Box::new(
+                    request_testing::graph::Pin {
+                        name: name.into(),
+                        source: source.into(),
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            });
+        }
+        c.graph.accesses.push(request_testing::graph::NativeAccess {
+            name: "acc_p".into(),
+            pin: "p".into(),
+            landing: "v".into(),
+            side: buffa::EnumValue::from(request_testing::graph::native_access::Side::DOWN),
+            ..Default::default()
+        });
+
+        let mut req = small_request(pdk);
+        let mut native = request_testing::request(&first(pdk))
+            .placed
+            .native_rows
+            .expect("one empty row");
+        native.rows[0].name = "child".into();
+        native.rows[0].offset = 0;
+        native.rows[0].envelope = Rect::new(0, 0, 2200, 2240);
+        for (src, inst, rect, reg) in [
+            ("XP.y", "XP", p_rect, &p_region),
+            ("XQ.y", "XQ", q_rect, &q_region),
+        ] {
+            native.rows[0].contacts.push(lowered_rows::Contact {
+                name: src.into(),
+                shape: Shape::new("m3", rect, "sig"),
+                region: rect,
+                matched: false,
+                upright: false,
+                no_cuts: Vec::new(),
+                kind: lowered_rows::Kind::Terminal,
+                up: None,
+                checked_site: Some(lowered_rows::SiteInfo {
+                    instance: inst.into(),
+                    port: "y".into(),
+                    site_key: "sole".into(),
+                    region: reg.clone(),
+                }),
+                continuable: None,
+            });
+        }
+        req.placed.native_rows = Some(native);
+
+        let mut terminals = Ordered::new();
+        terminals.insert("p".into(), Shape::new("m3", p_rect, "sig"));
+        terminals.insert("q".into(), Shape::new("m3", q_rect, "sig"));
+        let mut pin_sites = Ordered::new();
+        pin_sites.insert(
+            "p".into(),
+            lowered_rows::SiteInfo {
+                instance: "XP".into(),
+                port: "y".into(),
+                site_key: "sole".into(),
+                region: p_region,
+            },
+        );
+        pin_sites.insert(
+            "q".into(),
+            lowered_rows::SiteInfo {
+                instance: "XQ".into(),
+                port: "y".into(),
+                site_key: "sole".into(),
+                region: q_region,
+            },
+        );
+
+        let landings = pin_landings(&req, &c.graph, &terminals, &pin_sites);
+        let entry = landings
+            .get(&("v".to_string(), "m3".to_string()))
+            .expect("v m3 entry");
+        assert!(entry.direct.is_some() && !entry.access.is_empty());
+        c.pin_landings = landings;
+
+        let one_cut = Rect::new(1000, 220 - size / 2, 1000 + size, 220 + size / 2);
+        c.footprints = vec![
+            fixed("v", "via3", "sig", one_cut),
+            fixed(
+                "v",
+                "m3",
+                "sig",
+                one_cut.grown(e_max, e_max).expect("m3 pad"),
+            ),
+            fixed("v", "m4", "sig", Rect::new(0, 20, 2200, 420)),
+        ];
+        c.base = vec![
+            Shape::new("m3", p_rect, "sig"),
+            Shape::new("m3", q_rect, "sig"),
+        ];
+        let out = c.draw().expect("escaped same-layer access cuts");
+        let cuts = c.cuts(&out, "v", "via3");
+        assert!(
+            cuts.len() >= 2,
+            "{pdk}: direct landing at q must retain redundant cuts despite escaped access from p, got {cuts:?}"
+        );
+        for placed in &cuts {
+            assert!(
+                q_rect.contains(placed),
+                "{pdk}: cut {placed:?} escaped direct site q"
+            );
+        }
+    }
 }

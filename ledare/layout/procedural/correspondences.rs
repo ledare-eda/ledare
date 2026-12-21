@@ -153,9 +153,9 @@ fn free_of(call: &Call, value: Value, transform: Transform) -> starlark::Result<
 /// four times over, is `four`, as Stick's expansion pairs a contact with its
 /// image as placed (expansion/symmetry.rs, `images`): on one layer; across
 /// x mirrored about the centre where the transform reflects x, else at the
-/// same x; and at the same height under `mirror_x`, at any under the
-/// others, which turn the rows top to bottom; across x anywhere where it is
-/// free, the centre where the pairs put it.
+/// same x; at the same height under `mirror_x`, at any under the
+/// others, which turn the rows top to bottom; and across x anywhere where
+/// it is free, the centre where the pairs put it.
 fn images(
     (p, x): (&Rect, &str),
     (q, y): (&Rect, &str),
@@ -270,6 +270,17 @@ fn terminal_of_thing(thing: &Thing) -> Option<&Terminal> {
     }
 }
 
+/// The terminal that `thing` stands at (itself, or through `Via.at` chains).
+fn terminal_at(mut thing: &Thing) -> Option<&Terminal> {
+    while let Kind::Via(via) = &thing.kind {
+        thing = via.at.as_deref()?;
+    }
+    match &thing.kind {
+        Kind::Terminal(t) => Some(t),
+        _ => None,
+    }
+}
+
 fn terminal_region(t: &Terminal) -> Option<physical_interface::Region> {
     if let Some(region) = &t.site_region {
         return Some(region.clone());
@@ -325,9 +336,10 @@ fn window_words((rect, layer): (&Rect, &str)) -> String {
 }
 
 /// Refuses `about` where its two terminals aren't each other's images under
-/// `transform`, and each pair of `pairs` of two terminals that aren't
-/// images about its centre, as the rows fix where each stands, so that the
-/// lowering would find the correspondence contradictory.
+/// `transform`, and each pair of `pairs` of two terminals (or vias standing on
+/// checked site terminals) that aren't images about its centre, as the rows fix
+/// where each stands, so that the lowering would find the correspondence
+/// contradictory.
 fn check_images(
     call: &Call,
     transform: Transform,
@@ -355,31 +367,46 @@ fn check_images(
         )));
     }
     for (p, q) in pairs {
-        let (Some(x), Some(y)) = (terminal_of_thing(p), terminal_of_thing(q)) else {
+        if let (Some(x), Some(y)) = (terminal_of_thing(p), terminal_of_thing(q)) {
+            if !terminals_match(x, y, transform, four, free) {
+                let image = if p.index == q.index {
+                    format!(
+                        "`{}`, at {}, as its own image",
+                        p.name,
+                        window_words((&x.rect, x.layer.as_str()))
+                    )
+                } else {
+                    format!(
+                        "`{}`, at {}, and `{}`, at {}",
+                        p.name,
+                        window_words((&x.rect, x.layer.as_str())),
+                        q.name,
+                        window_words((&y.rect, y.layer.as_str()))
+                    )
+                };
+                return Err(call.fail(format!(
+                    "`pairs` pairs the terminals {image}, which the rows place at no mirror places \
+                     under {kind} about `{}` and `{}`: a terminal stands where the rows place it, so \
+                     its image is the terminal at its mirror place on its layer, as Stick's expansion \
+                     pairs a contact with its image as placed",
+                    about.0.name, about.1.name
+                )));
+            }
             continue;
-        };
-        if !terminals_match(x, y, transform, four, free) {
-            let image = if p.index == q.index {
-                format!(
-                    "`{}`, at {}, as its own image",
-                    p.name,
-                    window_words((&x.rect, x.layer.as_str()))
-                )
-            } else {
-                format!(
-                    "`{}`, at {}, and `{}`, at {}",
-                    p.name,
-                    window_words((&x.rect, x.layer.as_str())),
-                    q.name,
-                    window_words((&y.rect, y.layer.as_str()))
-                )
-            };
+        }
+        if let (Some(ta), Some(tb)) = (terminal_at(p), terminal_at(q))
+            && (ta.site_region.is_some() || tb.site_region.is_some())
+            && !terminals_match(ta, tb, transform, four, free)
+        {
             return Err(call.fail(format!(
-                "`pairs` pairs the terminals {image}, which the rows place at no mirror places \
-                 under {kind} about `{}` and `{}`: a terminal stands where the rows place it, so \
-                 its image is the terminal at its mirror place on its layer, as Stick's expansion \
-                 pairs a contact with its image as placed",
-                about.0.name, about.1.name
+                "`pairs` pairs `{}` and `{}`, whose checked access sites ({} and {}) aren't \
+                 each other's exact {kind} images about `{}` and `{}`",
+                p.name,
+                q.name,
+                window_words((&ta.rect, ta.layer.as_str())),
+                window_words((&tb.rect, tb.layer.as_str())),
+                about.0.name,
+                about.1.name
             )));
         }
     }

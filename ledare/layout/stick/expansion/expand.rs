@@ -1402,36 +1402,6 @@ impl<'a> Expander<'a> {
             self.fail(range, refused);
             return Vec::new();
         }
-        // Explicitly refuse ordinary routing contacts to any checked child site
-        // whose region is nonrectangular; allow explicit `continues = True`
-        // when the site carries a checked continuable designated strip.
-        for contact in &contacts {
-            if contact.checked_site
-                && !(continues && checked_continuable_strip(contact).is_some())
-                && let Some(reg) = contact.site_region.as_option()
-                && !physical_interface::Region::from_proto_normalized(reg)
-                    .map(|r| r.is_rectangle())
-                    .unwrap_or(true)
-            {
-                let site_desc = if contact.site_key.is_empty() {
-                    format!("`{}.{}`", contact.device, contact.terminal)
-                } else {
-                    format!(
-                        "`site(\"{}.{}\", {:?})`",
-                        contact.device, contact.terminal, contact.site_key
-                    )
-                };
-                self.fail(
-                    range,
-                    format!(
-                        "cannot route to nonrectangular site {site_desc} on {}: routing contacts \
-                         to nonrectangular sites is not yet supported",
-                        variant.name(of.band)
-                    ),
-                );
-                return Vec::new();
-            }
-        }
         if let Some(half) = of.half.filter(|_| !parts.is_empty()) {
             match contacts::part(&contacts, half, parts) {
                 Ok(taken) => contacts = taken,

@@ -3228,3 +3228,465 @@ fn private_union_incidental_clip_regressions_on_both_pdks() {
         );
     }
 }
+
+fn load_top_geometry(block: &str, pdk: &str) -> cell_rust_proto::ledare::Geometry {
+    let lib: Library = read_proto(&format!(
+        "{}_{}_CELLS",
+        block.to_uppercase(),
+        pdk.to_uppercase()
+    ));
+    lib.cells
+        .iter()
+        .find_map(|c| match (&c.body, c.name == lib.top) {
+            (Some(cell::Body::Geometry(g)), true) => Some((**g).clone()),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("{block}/{pdk}: missing top cell geometry"))
+}
+
+fn site_region_of(iface: &PhysicalInterface, port_name: &str) -> physical_interface::Region {
+    let port = iface
+        .ports
+        .iter()
+        .find(|p| p.name == port_name)
+        .unwrap_or_else(|| panic!("missing port {port_name}"));
+    assert_eq!(port.sites.len(), 1, "expected single site for {port_name}");
+    physical_interface::Region::from_proto_normalized(
+        port.sites[0].region.as_option().expect("site region"),
+    )
+    .expect("valid canonical site region")
+}
+
+fn placed_region(
+    top: &cell_rust_proto::ledare::Geometry,
+    instance: &str,
+    child_region: &physical_interface::Region,
+) -> physical_interface::Region {
+    let p = top
+        .placements
+        .iter()
+        .find(|p| p.name == instance)
+        .unwrap_or_else(|| panic!("missing placement {instance}"));
+    let t = geometry::Transform {
+        x: p.x,
+        y: p.y,
+        rotation: p.rotation,
+        mirror: p.mirror,
+    };
+    child_region
+        .transform(&t)
+        .unwrap_or_else(|e| panic!("transform {instance}: {e}"))
+}
+
+fn proto_to_rect(r: &cell_rust_proto::ledare::Rect) -> geometry::Rect {
+    geometry::Rect::new(r.x0, r.y0, r.x1, r.y1)
+}
+
+#[test]
+fn nonrectangular_stick_and_procedural_parents_route_strictly_inside_exact_sites_on_both_pdks() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let (child_iface, _, _) = load_published("nonrect_child", pdk);
+        let child_a = site_region_of(&child_iface, "a");
+        let child_y = site_region_of(&child_iface, "y");
+        assert!(
+            !child_a.is_rectangle(),
+            "{pdk}: child `a` must be nonrectangular (inverted-U)"
+        );
+        assert!(
+            !child_y.is_rectangle(),
+            "{pdk}: child `y` must be nonrectangular (L-shape)"
+        );
+        assert_eq!(
+            child_a.maximal_rectangles().len(),
+            3,
+            "{pdk}: inverted-U `a` must have 3 maximal rectangles"
+        );
+        assert_eq!(
+            child_y.maximal_rectangles().len(),
+            2,
+            "{pdk}: L-shape `y` must have 2 maximal rectangles"
+        );
+
+        for parent in ["nonrect_parent_stick", "nonrect_parent_script"] {
+            let (parent_iface, _, _) = load_published(parent, pdk);
+            // Re-exported nonrectangular sites remain nonrectangular.
+            assert!(
+                !site_region_of(&parent_iface, "a").is_rectangle(),
+                "{parent}/{pdk}: passed-through `a` must remain nonrectangular"
+            );
+            assert!(
+                !site_region_of(&parent_iface, "y").is_rectangle(),
+                "{parent}/{pdk}: passed-through `y` must remain nonrectangular"
+            );
+
+            let top = load_top_geometry(parent, pdk);
+            let x1_y = placed_region(&top, "X1", &child_y);
+            let x2_a = placed_region(&top, "X2", &child_a);
+            let x1_y_bounds = x1_y.bounds().expect("x1.y bounds");
+            let x2_a_bounds = x2_a.bounds().expect("x2.a bounds");
+
+            let mut cuts_on_x1_y = 0usize;
+            let mut cuts_on_x2_a = 0usize;
+            for shape in &top.shapes {
+                if shape.net != "mid" {
+                    continue;
+                }
+                let r = proto_to_rect(shape.rect.as_option().expect("shape rect"));
+                if shape.layer == "via3" {
+                    if r.overlaps(&x1_y_bounds) {
+                        assert!(
+                            x1_y.contains_rect(&r),
+                            "{parent}/{pdk}: via3 cut {r:?} on X1.y landed outside exact L-shape"
+                        );
+                        cuts_on_x1_y += 1;
+                    }
+                    if r.overlaps(&x2_a_bounds) {
+                        assert!(
+                            x2_a.contains_rect(&r),
+                            "{parent}/{pdk}: via3 cut {r:?} on X2.a landed outside exact inverted-U"
+                        );
+                        cuts_on_x2_a += 1;
+                    }
+                }
+                if shape.layer == "m3" {
+                    if r.overlaps(&x1_y_bounds) {
+                        assert!(
+                            x1_y.contains_rect(&r),
+                            "{parent}/{pdk}: parent m3 shape (relaxed_strip={}) {r:?} on X1.y overhung L-shape",
+                            shape.relaxed_strip
+                        );
+                    }
+                    if r.overlaps(&x2_a_bounds) {
+                        assert!(
+                            x2_a.contains_rect(&r),
+                            "{parent}/{pdk}: parent m3 shape (relaxed_strip={}) {r:?} on X2.a overhung inverted-U",
+                            shape.relaxed_strip
+                        );
+                    }
+                }
+            }
+            assert!(
+                cuts_on_x1_y > 0,
+                "{parent}/{pdk}: expected at least one via3 cut landing on L-shaped X1.y"
+            );
+            assert!(
+                cuts_on_x2_a > 0,
+                "{parent}/{pdk}: expected at least one via3 cut landing on inverted-U X2.a"
+            );
+        }
+    }
+}
+
+#[test]
+fn nonrectangular_mirrored_stick_parent_preserves_exact_region_symmetry_on_both_pdks() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let (child_iface, _, _) = load_published("nonrect_child", pdk);
+        let child_a = site_region_of(&child_iface, "a");
+        let child_y = site_region_of(&child_iface, "y");
+
+        let (_parent_iface, _, _) = load_published("nonrect_mirror_stick", pdk);
+        let top = load_top_geometry("nonrect_mirror_stick", pdk);
+
+        let xl_a = placed_region(&top, "XL", &child_a);
+        let xr_a = placed_region(&top, "XR", &child_a);
+        let xl_y = placed_region(&top, "XL", &child_y);
+        let xr_y = placed_region(&top, "XR", &child_y);
+
+        // Compute the mirror_x axis (twice_axis_x) from XL and XR bounds and verify
+        // exact canonical region reflection equality for both inverted-U `a` and L `y`.
+        let xl_ab = xl_a.bounds().expect("xl.a bounds");
+        let xr_ab = xr_a.bounds().expect("xr.a bounds");
+        let twice_axis_x = xl_ab.x0 + xr_ab.x1;
+        assert_eq!(
+            xl_a.reflect(Some(i128::from(twice_axis_x)), None)
+                .expect("reflect xl.a"),
+            xr_a,
+            "{pdk}: mirrored XL.a and XR.a inverted-U regions must reflect onto each other"
+        );
+        assert_eq!(
+            xl_y.reflect(Some(i128::from(twice_axis_x)), None)
+                .expect("reflect xl.y"),
+            xr_y,
+            "{pdk}: mirrored XL.y and XR.y L-shaped regions must reflect onto each other"
+        );
+
+        let check_mirror_pair =
+            |net_l: &str,
+             reg_l: &physical_interface::Region,
+             net_r: &str,
+             reg_r: &physical_interface::Region| {
+                let mut cuts_l = Vec::new();
+                let mut cuts_r = Vec::new();
+                let b_l = reg_l.bounds().expect("left bounds");
+                let b_r = reg_r.bounds().expect("right bounds");
+                for shape in &top.shapes {
+                    let r = proto_to_rect(shape.rect.as_option().expect("shape rect"));
+                    if shape.net == net_l && shape.layer == "via3" && r.overlaps(&b_l) {
+                        assert!(
+                            reg_l.contains_rect(&r),
+                            "{pdk}: via3 cut {r:?} on {net_l} exited exact site"
+                        );
+                        cuts_l.push(r);
+                    }
+                    if shape.net == net_r && shape.layer == "via3" && r.overlaps(&b_r) {
+                        assert!(
+                            reg_r.contains_rect(&r),
+                            "{pdk}: via3 cut {r:?} on {net_r} exited exact site"
+                        );
+                        cuts_r.push(r);
+                    }
+                    if shape.net == net_l && shape.layer == "m3" && r.overlaps(&b_l) {
+                        assert!(
+                            reg_l.contains_rect(&r),
+                            "{pdk}: parent m3 shape {r:?} on {net_l} overhung exact site"
+                        );
+                    }
+                    if shape.net == net_r && shape.layer == "m3" && r.overlaps(&b_r) {
+                        assert!(
+                            reg_r.contains_rect(&r),
+                            "{pdk}: parent m3 shape {r:?} on {net_r} overhung exact site"
+                        );
+                    }
+                }
+                assert!(!cuts_l.is_empty(), "{pdk}: missing via3 cuts on {net_l}");
+                assert_eq!(
+                    cuts_l.len(),
+                    cuts_r.len(),
+                    "{pdk}: mirrored cut counts on {net_l}/{net_r}"
+                );
+                let mut mirrored_l: Vec<geometry::Rect> = cuts_l
+                    .iter()
+                    .map(|r| {
+                        geometry::Rect::new(twice_axis_x - r.x1, r.y0, twice_axis_x - r.x0, r.y1)
+                    })
+                    .collect();
+                mirrored_l.sort_by_key(|r| (r.x0, r.y0, r.x1, r.y1));
+                cuts_r.sort_by_key(|r| (r.x0, r.y0, r.x1, r.y1));
+                assert_eq!(
+                    mirrored_l, cuts_r,
+                    "{pdk}: via3 cuts on {net_l} and {net_r} must be exact mirror images"
+                );
+            };
+
+        check_mirror_pair("al", &xl_a, "ar", &xr_a);
+        check_mirror_pair("yl", &xl_y, "yr", &xr_y);
+    }
+}
+
+#[test]
+fn nonrectangular_procedural_parent_access_routes_cleanly_on_both_pdks() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let (child_iface, _, _) = load_published("nonrect_child", pdk);
+        let child_a = site_region_of(&child_iface, "a");
+        let child_y = site_region_of(&child_iface, "y");
+
+        let (parent_iface, _, _) = load_published("nonrect_parent_access_script", pdk);
+        assert!(
+            !site_region_of(&parent_iface, "a").is_rectangle(),
+            "{pdk}: passed-through `a` must remain nonrectangular"
+        );
+        assert!(
+            !site_region_of(&parent_iface, "y").is_rectangle(),
+            "{pdk}: passed-through `y` must remain nonrectangular"
+        );
+
+        let top = load_top_geometry("nonrect_parent_access_script", pdk);
+        let x1_y = placed_region(&top, "X1", &child_y);
+        let x2_a = placed_region(&top, "X2", &child_a);
+        let x1_y_bounds = x1_y.bounds().expect("x1.y bounds");
+        let x2_a_bounds = x2_a.bounds().expect("x2.a bounds");
+
+        let mut x1_m3_touches = 0usize;
+        let mut cuts_on_x2_a = 0usize;
+        let mut total_mid_cuts = 0usize;
+        for shape in &top.shapes {
+            if shape.net != "mid" {
+                continue;
+            }
+            let r = proto_to_rect(shape.rect.as_option().expect("shape rect"));
+            if shape.layer == "via3" {
+                total_mid_cuts += 1;
+                if r.overlaps(&x2_a_bounds) {
+                    assert!(
+                        x2_a.contains_rect(&r),
+                        "{pdk}: via3 cut {r:?} on X2.a landed outside exact inverted-U"
+                    );
+                    cuts_on_x2_a += 1;
+                }
+            }
+            if shape.layer == "m3" && r.overlaps(&x1_y_bounds) {
+                x1_m3_touches += 1;
+            }
+        }
+        assert!(
+            x1_m3_touches > 0,
+            "{pdk}: expected downward access() m3 escape touching L-shaped X1.y"
+        );
+        assert!(
+            cuts_on_x2_a > 0 && total_mid_cuts > cuts_on_x2_a,
+            "{pdk}: expected via3 cuts on both access landing and X2.a (total={total_mid_cuts}, on_x2_a={cuts_on_x2_a})"
+        );
+    }
+}
+
+#[test]
+fn nonrectangular_inverted_u_downward_access_and_shared_terminal_pass_drc_lvs_on_both_pdks() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        // 1. Downward access() on inverted-U X2.a with foreign X2/y in cavity.
+        let (child_iface, _, _) = load_published("nonrect_child", pdk);
+        let child_a = site_region_of(&child_iface, "a");
+        let child_y = site_region_of(&child_iface, "y");
+        let (u_parent_iface, _, _) = load_published("nonrect_parent_inverted_u_access", pdk);
+        assert!(
+            !site_region_of(&u_parent_iface, "a").is_rectangle(),
+            "{pdk}: passed-through `a` must remain nonrectangular"
+        );
+        let top_u = load_top_geometry("nonrect_parent_inverted_u_access", pdk);
+        let x1_y = placed_region(&top_u, "X1", &child_y);
+        let x2_a = placed_region(&top_u, "X2", &child_a);
+        let x1_y_bounds = x1_y.bounds().expect("x1.y bounds");
+        let x2_a_bounds = x2_a.bounds().expect("x2.a bounds");
+        let mut x1_m3_touches = 0usize;
+        let mut x2_m3_touches = 0usize;
+        let mut mid_via3_cuts = 0usize;
+        for shape in &top_u.shapes {
+            if shape.net != "mid" {
+                continue;
+            }
+            let r = proto_to_rect(shape.rect.as_option().expect("shape rect"));
+            if shape.layer == "via3" {
+                mid_via3_cuts += 1;
+            }
+            if shape.layer == "m3" {
+                if r.overlaps(&x1_y_bounds) {
+                    x1_m3_touches += 1;
+                }
+                if r.overlaps(&x2_a_bounds) {
+                    x2_m3_touches += 1;
+                }
+            }
+        }
+        assert!(
+            x1_m3_touches > 0 && x2_m3_touches > 0 && mid_via3_cuts >= 2,
+            "{pdk}: expected downward m3 escapes from both X1.y and X2.a with via3 landings \
+             (x1_m3={x1_m3_touches}, x2_m3={x2_m3_touches}, via3={mid_via3_cuts})"
+        );
+
+        // 2. Shared-terminal orthogonal `two_x` + `two_y` + downward access() on L-shaped X1.y.
+        let (wide_child_iface, _, _) = load_published("nonrect_wide_l_child", pdk);
+        let wide_y = site_region_of(&wide_child_iface, "y");
+        let wide_a = site_region_of(&wide_child_iface, "a");
+        let (_shared_iface, _, _) = load_published("nonrect_parent_shared_terminal_access", pdk);
+        let top_shared = load_top_geometry("nonrect_parent_shared_terminal_access", pdk);
+        let shared_x1_y = placed_region(&top_shared, "X1", &wide_y);
+        let shared_x2_a = placed_region(&top_shared, "X2", &wide_a);
+        let shared_x1_y_bounds = shared_x1_y.bounds().expect("shared x1.y bounds");
+        let shared_x2_a_bounds = shared_x2_a.bounds().expect("shared x2.a bounds");
+        let mut via2_on_x1_y = 0usize;
+        let mut via3_on_x1_y = 0usize;
+        let mut x2_shared_m3_touches = 0usize;
+        for shape in &top_shared.shapes {
+            if shape.net != "mid" {
+                continue;
+            }
+            let r = proto_to_rect(shape.rect.as_option().expect("shape rect"));
+            if shape.layer == "via2" && r.overlaps(&shared_x1_y_bounds) {
+                assert!(
+                    shared_x1_y.contains_rect(&r),
+                    "{pdk}: shared-terminal via2 cut {r:?} exited exact L-shape X1.y"
+                );
+                via2_on_x1_y += 1;
+            }
+            if shape.layer == "via3" && r.overlaps(&shared_x1_y_bounds) {
+                assert!(
+                    shared_x1_y.contains_rect(&r),
+                    "{pdk}: shared-terminal via3 cut {r:?} exited exact L-shape X1.y"
+                );
+                via3_on_x1_y += 1;
+            }
+            if shape.layer == "m3" && r.overlaps(&shared_x2_a_bounds) {
+                x2_shared_m3_touches += 1;
+            }
+        }
+        assert_eq!(
+            via2_on_x1_y, 2,
+            "{pdk}: expected 2 via2 cuts (`two_y`) inside L-shaped X1.y"
+        );
+        assert_eq!(
+            via3_on_x1_y, 2,
+            "{pdk}: expected 2 via3 cuts (`two_x`) inside L-shaped X1.y"
+        );
+        assert!(
+            x2_shared_m3_touches > 0,
+            "{pdk}: expected downward m3 escape from inverted-U X2.a"
+        );
+    }
+}
+
+#[test]
+fn nonrectangular_access_rotated_pad_and_cut_clipping_pass_external_wiring_both_pdks() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let expected_h = match pdk {
+            "gf180mcuD" => 280,
+            "sky130A" => 320,
+            other => panic!("unexpected pdk {other}"),
+        };
+        let (child_iface, _, _) = load_published("nonrect_extended_l_child", pdk);
+        let child_y = site_region_of(&child_iface, "y");
+        let child_a = site_region_of(&child_iface, "a");
+        assert!(
+            !child_y.is_rectangle(),
+            "{pdk}: extended-backing child `y` must publish a nonrectangular L-shaped site"
+        );
+
+        for block in [
+            "nonrect_parent_access_rotated_clip",
+            "nonrect_parent_access_junction_clip",
+        ] {
+            let (_parent_iface, _, report) = load_published(block, pdk);
+            assert!(
+                report.passed,
+                "{block}/{pdk}: parent with rotated access landing and clipped cut filling must pass external wiring"
+            );
+
+            let top = load_top_geometry(block, pdk);
+            let x1_y = placed_region(&top, "X1", &child_y);
+            let x2_a = placed_region(&top, "X2", &child_a);
+            let x1_y_bounds = x1_y.bounds().expect("x1.y bounds");
+            let x2_a_bounds = x2_a.bounds().expect("x2.a bounds");
+
+            let mut cuts_on_x1_y = Vec::new();
+            let mut rotated_pad_found = false;
+            for shape in &top.shapes {
+                if shape.net != "mid" {
+                    continue;
+                }
+                let r = proto_to_rect(shape.rect.as_option().expect("shape rect"));
+                if shape.layer == "via3" && !r.overlaps(&x2_a_bounds) {
+                    assert!(
+                        x1_y.contains_rect(&r),
+                        "{block}/{pdk}: access landing via3 cut {r:?} escaped exported X1.y site onto unexported backing stub"
+                    );
+                    cuts_on_x1_y.push(r);
+                }
+                if shape.layer == "m3" && r.overlaps(&x1_y_bounds) {
+                    assert!(
+                        x1_y.contains_rect(&r),
+                        "{block}/{pdk}: parent m3 shape {r:?} overhung exported X1.y site"
+                    );
+                    if r.x1 - r.x0 >= 380 && r.y1 - r.y0 == expected_h {
+                        rotated_pad_found = true;
+                    }
+                }
+            }
+            assert!(
+                cuts_on_x1_y.len() >= 2,
+                "{block}/{pdk}: expected wide 400 nm collector to fill >= 2 clipped via3 cuts inside X1.y, got {cuts_on_x1_y:?}"
+            );
+            assert!(
+                rotated_pad_found,
+                "{block}/{pdk}: expected rotated >= 380 x {expected_h} nm m3 access pad inside X1.y's 320 nm arm"
+            );
+        }
+    }
+}

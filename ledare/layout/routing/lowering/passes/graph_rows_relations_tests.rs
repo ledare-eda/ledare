@@ -333,6 +333,7 @@ fn the_correspondences_reflect_their_pairs_and_refuse_what_cant() {
                 &r.graph,
                 &nodes_of(&r),
                 &terminals_of(&r),
+                &Ordered::new(),
                 &ordered(vec![("pa".to_string(), "$row.upper".to_string())]),
                 &ordered(vec![("pb".to_string(), "$frame.left".to_string())]),
                 &ordered(vec![
@@ -1745,12 +1746,15 @@ fn an_accesss_landing_is_bounded_by_the_native_metal_in_its_lane() {
                 },
                 placed_shapes: placed,
                 placed_terminals: ordered(vec![("pa".to_string(), window.clone())]),
+                pin_sites: Ordered::new(),
+                pin_orient_alts: Ordered::new(),
                 drawn_by_layer,
                 spaced: &spaced,
                 shape_rows: &none,
                 shape_tops: &none,
                 shape_frames: &none,
                 pin_frames: Box::leak(Box::new(Ordered::new())),
+                pin_rows: Box::leak(Box::new(Ordered::new())),
                 rows_at: &Ordered::new(),
             };
             let mut proofs_cs = constraints(&[]);
@@ -1875,12 +1879,15 @@ fn wide_lanes<'a>(
         access_choice: Ordered::new(),
         placed_shapes: placed,
         placed_terminals: ordered(vec![("pa".to_string(), window.clone())]),
+        pin_sites: Ordered::new(),
+        pin_orient_alts: Ordered::new(),
         drawn_by_layer: ordered(vec![("m1".to_string(), drawn.to_vec())]),
         spaced,
         shape_rows: Box::leak(Box::new(Ordered::new())),
         shape_tops: Box::leak(Box::new(Ordered::new())),
         shape_frames,
         pin_frames,
+        pin_rows: Box::leak(Box::new(Ordered::new())),
         rows_at,
     }
 }
@@ -3599,12 +3606,15 @@ fn an_accesss_lane_and_its_landings_pad_hold_their_widths_in_64_bits() {
             access_choice: Ordered::new(),
             placed_shapes: &placed,
             placed_terminals: ordered(vec![("pa".to_string(), window.clone())]),
+            pin_sites: Ordered::new(),
+            pin_orient_alts: Ordered::new(),
             drawn_by_layer: ordered(vec![("m1".to_string(), vec![shape("m1", native, "q")])]),
             spaced: &spaced,
             shape_rows: &none,
             shape_tops: &none,
             shape_frames: &none,
             pin_frames: Box::leak(Box::new(Ordered::new())),
+            pin_rows: Box::leak(Box::new(Ordered::new())),
             rows_at: &Ordered::new(),
         };
         assert_eq!(
@@ -3686,12 +3696,15 @@ fn an_accesss_bounds_above_and_below_are_held_in_64_bits() {
             access_choice: Ordered::new(),
             placed_shapes: &placed,
             placed_terminals: ordered(vec![("pa".to_string(), window.clone())]),
+            pin_sites: Ordered::new(),
+            pin_orient_alts: Ordered::new(),
             drawn_by_layer: ordered(vec![("m1".to_string(), vec![obstacle.clone()])]),
             spaced: &spaced,
             shape_rows: &none,
             shape_tops: &none,
             shape_frames: &none,
             pin_frames: Box::leak(Box::new(Ordered::new())),
+            pin_rows: Box::leak(Box::new(Ordered::new())),
             rows_at: &Ordered::new(),
         };
         assert_eq!(
@@ -5045,6 +5058,8 @@ fn held_lanes<'a>(
             "pa".to_string(),
             shape("m1", (-1200, -800, -800, 1200), "x"),
         )]),
+        pin_sites: Ordered::new(),
+        pin_orient_alts: Ordered::new(),
         drawn_by_layer: ordered(vec![("m1".to_string(), vec![obstacle.clone()])]),
         spaced,
         shape_rows,
@@ -5052,6 +5067,7 @@ fn held_lanes<'a>(
         shape_tops: Box::leak(Box::new(Ordered::new())),
         shape_frames,
         pin_frames: Box::leak(Box::new(Ordered::new())),
+        pin_rows: Box::leak(Box::new(Ordered::new())),
         rows_at,
     }
 }
@@ -5390,6 +5406,7 @@ fn overhung_images(
         &Ordered::new(),
         &Ordered::new(),
         &Ordered::new(),
+        &Ordered::new(),
         &overhangs,
     )
     .map_err(|e| failure(&e))?;
@@ -5596,6 +5613,463 @@ fn a_landing_on_its_via_s_top_stands_on_a_track_of_that_layer() {
         .collect();
     let of = |a: &str, b: &str| ((a.to_string(), b.to_string()), vec!["m2".to_string()]);
     assert_eq!(joined, [of("L", "va"), of("M", "va"), of("L", "M")]);
+}
+
+#[test]
+fn correspondences_compare_exact_nonrectangular_site_regions() {
+    use graph::correspondence::Transform;
+
+    let mut m = first("gf180mcuD");
+    let g = graph_of(&mut m);
+    g.nodes.clear();
+    g.segments.clear();
+    g.correspondences.clear();
+    let pin_node = |name: &str, source: &str| Node {
+        kind: Some(Kind::Pin(Box::new(graph::Pin {
+            name: name.into(),
+            source: source.into(),
+            native_area: buffa::EnumValue::from(graph::pin::NativeArea::OFF),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    g.nodes.push(pin_node("pl", "pl"));
+    g.nodes.push(pin_node("pr", "pr"));
+    g.nodes.push(Node {
+        kind: Some(Kind::Via(Box::new(graph::Via {
+            name: "vl".into(),
+            bottom: "m3".into(),
+            top: "m4".into(),
+            at: Some("pl".into()),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    g.nodes.push(Node {
+        kind: Some(Kind::Via(Box::new(graph::Via {
+            name: "vr".into(),
+            bottom: "m3".into(),
+            top: "m4".into(),
+            at: Some("pr".into()),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    g.correspondences.push(graph::Correspondence {
+        name: "u_mirror".into(),
+        transform: buffa::EnumValue::from(Transform::MIRROR_X),
+        about: buffa::MessageField::some(graph::Pair {
+            first: "pl".into(),
+            second: "pr".into(),
+            ..Default::default()
+        }),
+        pairs: vec![graph::Pair {
+            first: "vl".into(),
+            second: "vr".into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    let r = request(&m);
+    let nodes = nodes_of(&r);
+    let mut terminals = Ordered::new();
+    terminals.insert(
+        "pl".into(),
+        shapes::Shape::new("m3", geometry::Rect::new(-1500, 0, -500, 500), "a"),
+    );
+    terminals.insert(
+        "pr".into(),
+        shapes::Shape::new("m3", geometry::Rect::new(500, 0, 1500, 500), "b"),
+    );
+
+    // Left: inverted U on [-1500, -500] × [0, 500].
+    let u_left = physical_interface::Region::from_rects([
+        geometry::Rect::new(-1500, 0, -1400, 500),
+        geometry::Rect::new(-600, 0, -500, 500),
+        geometry::Rect::new(-1500, 400, -500, 500),
+    ])
+    .expect("u_left");
+    // Right equivalent U built with a split crossbar.
+    let u_right_split = physical_interface::Region::from_rects([
+        geometry::Rect::new(500, 0, 600, 500),
+        geometry::Rect::new(1400, 0, 1500, 500),
+        geometry::Rect::new(500, 400, 950, 500),
+        geometry::Rect::new(950, 400, 1500, 500),
+    ])
+    .expect("u_right_split");
+    // Right missing-leg L-shape with the exact same bounding box [500, 1500] × [0, 500].
+    let l_right_missing = physical_interface::Region::from_rects([
+        geometry::Rect::new(500, 0, 600, 500),
+        geometry::Rect::new(500, 400, 1500, 500),
+    ])
+    .expect("l_right_missing");
+
+    let make_sites = |right: physical_interface::Region| {
+        let mut sites = Ordered::new();
+        sites.insert(
+            "pl".into(),
+            lowered_rows::SiteInfo {
+                instance: "XL".into(),
+                port: "a".into(),
+                site_key: "u".into(),
+                region: u_left.clone(),
+            },
+        );
+        sites.insert(
+            "pr".into(),
+            lowered_rows::SiteInfo {
+                instance: "XR".into(),
+                port: "b".into(),
+                site_key: "u".into(),
+                region: right,
+            },
+        );
+        sites
+    };
+
+    let mut cs_ok = constraints(&[]);
+    correspondences(
+        &mut cs_ok,
+        &r.graph,
+        &nodes,
+        &terminals,
+        &make_sites(u_right_split),
+        &Ordered::new(),
+        &Ordered::new(),
+        &Ordered::new(),
+        &[],
+    )
+    .expect("split-crossbar U mirror must pass");
+
+    let mut cs_bad = constraints(&[]);
+    let err = correspondences(
+        &mut cs_bad,
+        &r.graph,
+        &nodes,
+        &terminals,
+        &make_sites(l_right_missing),
+        &Ordered::new(),
+        &Ordered::new(),
+        &Ordered::new(),
+        &[],
+    )
+    .expect_err("missing-leg L with identical bbox must be refused");
+    assert!(
+        matches!(err, Error::Layout(ref msg) if msg.contains("exact site regions")),
+        "unexpected error: {err:?}"
+    );
+}
+
+#[test]
+fn nonrectangular_access_lanes_preserve_unobstructed_arms_around_cavity_obstacle() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let tech = tech(pdk);
+        // Inverted-U m3 site: left leg [0, 440], right leg [1760, 2200],
+        // top crossbar [0, 2200] × [1160, 1600].
+        let u_region = physical_interface::Region::from_rects([
+            Rect::new(0, 0, 440, 1600),
+            Rect::new(1760, 0, 2200, 1600),
+            Rect::new(0, 1160, 2200, 1600),
+        ])
+        .expect("inverted U");
+        let u_bounds = u_region.bounds().expect("u bounds");
+        let terminal = shape(
+            "m3",
+            (u_bounds.x0, u_bounds.y0, u_bounds.x1, u_bounds.y1),
+            "sig",
+        );
+        let placed: Vec<Shape> = u_region
+            .rects()
+            .into_iter()
+            .map(|r| Shape::new("m3", r, "sig"))
+            .collect();
+        let cavity_obstacle = shape("m3", (800, -400, 1400, 900), "other");
+        let graph = Graph {
+            nodes: vec![pin("pa", "pa"), via_node("L", "m3", "m4")],
+            segments: vec![seg("e", "m3", "pa", "L", DOWN, 0)],
+            accesses: vec![NativeAccess {
+                name: "acc".into(),
+                pin: "pa".into(),
+                landing: "L".into(),
+                side: EnumValue::from(AccessSide::DOWN),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let nodes = nodes_of_graph(&graph);
+        let spaced = Asked::default();
+        let none = Ordered::new();
+        let mut pin_sites = Ordered::new();
+        pin_sites.insert(
+            "pa".to_string(),
+            lowered_rows::SiteInfo {
+                instance: "XU".into(),
+                port: "a".into(),
+                site_key: "u".into(),
+                region: u_region.clone(),
+            },
+        );
+        let base_caps = ordered(vec![
+            (
+                "pa".to_string(),
+                vec![shape("m3", (-140, -140, 140, 140), "sig")],
+            ),
+            (
+                "L".to_string(),
+                vec![shape("m3", (-160, -160, 160, 160), "sig")],
+            ),
+        ]);
+
+        // Foreign obstacle in the cavity must NOT split/reject the inverted-U:
+        // each arm produces its own lane option in `AccessLanes::choices`.
+        let mut drawn_ok = placed.clone();
+        drawn_ok.push(cavity_obstacle.clone());
+        let lanes_ok = Lanes {
+            tech: &tech,
+            graph: &graph,
+            nodes: &nodes,
+            caps: base_caps.clone(),
+            access_choice: Ordered::new(),
+            placed_shapes: &placed,
+            placed_terminals: ordered(vec![("pa".to_string(), terminal.clone())]),
+            pin_sites: pin_sites.clone(),
+            pin_orient_alts: Ordered::new(),
+            drawn_by_layer: ordered(vec![("m3".to_string(), drawn_ok)]),
+            spaced: &spaced,
+            shape_rows: &none,
+            shape_tops: &none,
+            shape_frames: &none,
+            pin_frames: Box::leak(Box::new(Ordered::new())),
+            pin_rows: Box::leak(Box::new(Ordered::new())),
+            rows_at: &Ordered::new(),
+        };
+        let found = access_lanes(&lanes_ok, &mut constraints(&[]), None, None)
+            .unwrap_or_else(|e| panic!("{pdk}: cavity obstacle must not reject inverted-U: {e:?}"));
+        assert_eq!(
+            found.choices.len(),
+            1,
+            "{pdk}: expected disjunctive lane choice across inverted-U arms"
+        );
+        let choice = &found.choices[0];
+        assert_eq!(
+            choice.options.len(),
+            3,
+            "{pdk}: left leg, right leg, and top crossbar must all produce lane options"
+        );
+        // At least two leg options must have no vertical `Above` bound from the
+        // cavity obstacle, while the crossbar option bounds landing above it.
+        let free_vertical = choice
+            .options
+            .iter()
+            .filter(|opt| !opt.bounds.iter().any(|b| b.side == BoundSide::Above))
+            .count();
+        assert_eq!(
+            free_vertical, 2,
+            "{pdk}: both unobstructed legs must escape downward without vertical cavity bound"
+        );
+
+        // Obstructing all three maximal rectangles alongside their windows must
+        // fail cleanly with `Error::Geometry`.
+        let mut drawn_blocked = placed.clone();
+        drawn_blocked.push(cavity_obstacle);
+        drawn_blocked.push(shape("m3", (-200, 0, 640, 1600), "block_l"));
+        drawn_blocked.push(shape("m3", (1560, 0, 2400, 1600), "block_r"));
+        drawn_blocked.push(shape("m3", (0, 1160, 2200, 1600), "block_t"));
+        let lanes_blocked = Lanes {
+            tech: &tech,
+            graph: &graph,
+            nodes: &nodes,
+            caps: base_caps,
+            access_choice: Ordered::new(),
+            placed_shapes: &placed,
+            placed_terminals: ordered(vec![("pa".to_string(), terminal)]),
+            pin_sites,
+            pin_orient_alts: Ordered::new(),
+            drawn_by_layer: ordered(vec![("m3".to_string(), drawn_blocked)]),
+            spaced: &spaced,
+            shape_rows: &none,
+            shape_tops: &none,
+            shape_frames: &none,
+            pin_frames: Box::leak(Box::new(Ordered::new())),
+            pin_rows: Box::leak(Box::new(Ordered::new())),
+            rows_at: &Ordered::new(),
+        };
+        let err = access_lanes(&lanes_blocked, &mut constraints(&[]), None, None)
+            .expect_err("all obstructed arms must fail");
+        assert!(
+            matches!(err, Error::Geometry(_)),
+            "{pdk}: expected Error::Geometry when all arms are blocked, got {err:?}"
+        );
+    }
+}
+
+#[test]
+fn nonrectangular_access_lanes_check_shared_terminal_pads_independently() {
+    for pdk in ["gf180mcuD", "sky130A"] {
+        let tech = tech(pdk);
+        // L-shaped m3 site with 700 nm arms:
+        // vertical arm [0, 700] × [0, 2000], horizontal arm [0, 2000] × [0, 700].
+        // Orthogonal horizontal pad (920 × 300) fits only the horizontal arm,
+        // vertical pad (300 × 920) fits only the vertical arm, and their
+        // bounding box (920 × 920) fits neither arm.
+        let l_region = physical_interface::Region::from_rects([
+            Rect::new(0, 0, 700, 2000),
+            Rect::new(0, 0, 2000, 700),
+        ])
+        .expect("L-shape");
+        let l_bounds = l_region.bounds().expect("l bounds");
+        let terminal = shape(
+            "m3",
+            (l_bounds.x0, l_bounds.y0, l_bounds.x1, l_bounds.y1),
+            "sig",
+        );
+        let placed: Vec<Shape> = l_region
+            .rects()
+            .into_iter()
+            .map(|r| Shape::new("m3", r, "sig"))
+            .collect();
+        let graph = Graph {
+            nodes: vec![pin("pa", "pa"), via_node("L", "m3", "m4")],
+            segments: vec![seg("e", "m3", "pa", "L", DOWN, 0)],
+            accesses: vec![NativeAccess {
+                name: "acc".into(),
+                pin: "pa".into(),
+                landing: "L".into(),
+                side: EnumValue::from(AccessSide::DOWN),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let nodes = nodes_of_graph(&graph);
+        let spaced = Asked::default();
+        let none = Ordered::new();
+        let mut pin_sites = Ordered::new();
+        pin_sites.insert(
+            "pa".to_string(),
+            lowered_rows::SiteInfo {
+                instance: "XL".into(),
+                port: "y".into(),
+                site_key: "l".into(),
+                region: l_region.clone(),
+            },
+        );
+        let caps = ordered(vec![
+            (
+                "pa".to_string(),
+                vec![
+                    shape("m3", (-460, -150, 460, 150), "sig"),
+                    shape("m3", (-150, -460, 150, 460), "sig"),
+                    shape("m3", (-140, -140, 140, 140), "sig"),
+                ],
+            ),
+            (
+                "L".to_string(),
+                vec![
+                    shape("m3", (-140, -140, 140, 140), "sig"),
+                    shape("m3", (-160, -160, 160, 160), "sig"),
+                ],
+            ),
+        ]);
+        let lanes = Lanes {
+            tech: &tech,
+            graph: &graph,
+            nodes: &nodes,
+            caps: caps.clone(),
+            access_choice: Ordered::new(),
+            placed_shapes: &placed,
+            placed_terminals: ordered(vec![("pa".to_string(), terminal)]),
+            pin_sites,
+            pin_orient_alts: Ordered::new(),
+            drawn_by_layer: ordered(vec![("m3".to_string(), placed.clone())]),
+            spaced: &spaced,
+            shape_rows: &none,
+            shape_tops: &none,
+            shape_frames: &none,
+            pin_frames: Box::leak(Box::new(Ordered::new())),
+            pin_rows: Box::leak(Box::new(Ordered::new())),
+            rows_at: &Ordered::new(),
+        };
+        let found = access_lanes(&lanes, &mut constraints(&[]), None, None).unwrap_or_else(|e| {
+            panic!("{pdk}: shared-terminal orthogonal pads on L-shape must succeed: {e:?}")
+        });
+        // Single intersection box [460, 550] × [460, 550] emits 4 plain pin bounds.
+        assert!(
+            found.choices.is_empty(),
+            "{pdk}: unique corner intersection needs no disjunctive lane choice"
+        );
+        assert!(
+            found
+                .edges
+                .iter()
+                .any(|e| e.after == "pa.x" && e.distance == 460)
+                && found
+                    .edges
+                    .iter()
+                    .any(|e| e.before == "pa.x" && e.distance == -550)
+                && found
+                    .edges
+                    .iter()
+                    .any(|e| e.after == "pa.y" && e.distance == 460)
+                && found
+                    .edges
+                    .iter()
+                    .any(|e| e.before == "pa.y" && e.distance == -550),
+            "{pdk}: expected corner intersection bounds [460, 550]^2, got {:?}",
+            found.edges
+        );
+
+        // Narrowing both arms to 500 nm makes the orthogonal pads unable to share
+        // any contact point (460 > 500 - 150 = 350), which must be refused.
+        let narrow_l = physical_interface::Region::from_rects([
+            Rect::new(0, 0, 500, 2000),
+            Rect::new(0, 0, 2000, 500),
+        ])
+        .expect("narrow L");
+        let nb = narrow_l.bounds().expect("narrow bounds");
+        let narrow_placed: Vec<Shape> = narrow_l
+            .rects()
+            .into_iter()
+            .map(|r| Shape::new("m3", r, "sig"))
+            .collect();
+        let mut narrow_sites = Ordered::new();
+        narrow_sites.insert(
+            "pa".to_string(),
+            lowered_rows::SiteInfo {
+                instance: "XL".into(),
+                port: "y".into(),
+                site_key: "l".into(),
+                region: narrow_l,
+            },
+        );
+        let narrow_lanes = Lanes {
+            tech: &tech,
+            graph: &graph,
+            nodes: &nodes,
+            caps,
+            access_choice: Ordered::new(),
+            placed_shapes: &narrow_placed,
+            placed_terminals: ordered(vec![(
+                "pa".to_string(),
+                shape("m3", (nb.x0, nb.y0, nb.x1, nb.y1), "sig"),
+            )]),
+            pin_sites: narrow_sites,
+            pin_orient_alts: Ordered::new(),
+            drawn_by_layer: ordered(vec![("m3".to_string(), narrow_placed.clone())]),
+            spaced: &spaced,
+            shape_rows: &none,
+            shape_tops: &none,
+            shape_frames: &none,
+            pin_frames: Box::leak(Box::new(Ordered::new())),
+            pin_rows: Box::leak(Box::new(Ordered::new())),
+            rows_at: &Ordered::new(),
+        };
+        let err = access_lanes(&narrow_lanes, &mut constraints(&[]), None, None)
+            .expect_err("disjoint orthogonal arm intersections must fail");
+        assert!(
+            matches!(err, Error::Layout(ref msg) if msg.contains("narrower than its escape pad")),
+            "{pdk}: expected narrower refusal on narrow L-shape, got {err:?}"
+        );
+    }
 }
 
 type Pair_ = (String, String);

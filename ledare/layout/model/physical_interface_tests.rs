@@ -3755,3 +3755,195 @@ fn validate_for_publication_accepts_net_and_per_choice_coverage_entries() {
     validate_for_publication(&iface, &report, &tree, &pdk_digest, None)
         .expect("report with both net summary and per-choice coverage entries must publish");
 }
+
+#[test]
+fn maximal_rectangles_exhaustive_three_by_three_grid_parity() {
+    // All 511 nonempty subsets of a 3x3 unit grid x all 36 positive-area grid
+    // rectangles = 18,396 containment comparisons against Region::contains_rect.
+    let mut grid_rects = Vec::with_capacity(36);
+    for x0 in 0..3 {
+        for x1 in (x0 + 1)..=3 {
+            for y0 in 0..3 {
+                for y1 in (y0 + 1)..=3 {
+                    grid_rects.push(rect(x0 * 100, y0 * 100, x1 * 100, y1 * 100));
+                }
+            }
+        }
+    }
+    assert_eq!(grid_rects.len(), 36);
+
+    let mut comparisons = 0usize;
+    for mask in 1u32..(1u32 << 9) {
+        let mut cells = Vec::new();
+        for cell in 0..9 {
+            if (mask & (1 << cell)) != 0 {
+                let cx = (cell % 3) as i64;
+                let cy = (cell / 3) as i64;
+                cells.push(rect(cx * 100, cy * 100, (cx + 1) * 100, (cy + 1) * 100));
+            }
+        }
+        let region = Region::from_rects(cells).expect("non-empty subset");
+        let cover = region.maximal_rectangles();
+        assert!(!cover.is_empty(), "mask {mask:#x}: non-empty cover");
+
+        // Deterministic sort order and strict inclusion maximality: no two
+        // emitted rectangles may contain one another, and every emitted
+        // rectangle must lie inside the region.
+        for (i, a) in cover.iter().enumerate() {
+            assert!(
+                region.contains_rect(a),
+                "mask {mask:#x}: maximal rect {a:?} not contained in region"
+            );
+            if i > 0 {
+                let prev = cover[i - 1];
+                assert!(
+                    (prev.x0, prev.y0, prev.x1, prev.y1) < (a.x0, a.y0, a.x1, a.y1),
+                    "mask {mask:#x}: cover not strictly sorted"
+                );
+            }
+            for (j, b) in cover.iter().enumerate() {
+                if i != j {
+                    let a_in_b = b.x0 <= a.x0 && a.x1 <= b.x1 && b.y0 <= a.y0 && a.y1 <= b.y1;
+                    assert!(!a_in_b, "mask {mask:#x}: {a:?} strictly contained in {b:?}");
+                }
+            }
+        }
+
+        // Exact containment parity for every positive-area grid rectangle.
+        for q in &grid_rects {
+            let direct = region.contains_rect(q);
+            let via_cover = cover
+                .iter()
+                .any(|m| m.x0 <= q.x0 && q.x1 <= m.x1 && m.y0 <= q.y0 && q.y1 <= m.y1);
+            assert_eq!(
+                via_cover, direct,
+                "mask {mask:#x}, query {q:?}: cover parity mismatch"
+            );
+            comparisons += 1;
+        }
+    }
+    assert_eq!(comparisons, 511 * 36);
+}
+
+#[test]
+fn maximal_rectangles_shapes_and_eight_orientation_invariance() {
+    // Empty and rectangular fast-paths.
+    assert!(Region::empty().maximal_rectangles().is_empty());
+    let single = Region::from_rects([rect(10, 20, 110, 220)]).unwrap();
+    assert_eq!(single.maximal_rectangles(), vec![rect(10, 20, 110, 220)]);
+
+    // L-shape: 2 overlapping maximal rectangles.
+    let l_shape = Region::from_rects([rect(0, 0, 100, 400), rect(0, 0, 300, 100)]).unwrap();
+    assert_eq!(
+        l_shape.maximal_rectangles(),
+        vec![rect(0, 0, 100, 400), rect(0, 0, 300, 100)]
+    );
+
+    // Inverted-U (e.g. OTA tail/output shape): 3 maximal rectangles (left leg,
+    // top crossbar, right leg).
+    let inverted_u = Region::from_rects([
+        rect(0, 0, 230, 715),
+        rect(0, 485, 3270, 715),
+        rect(3040, 0, 3270, 715),
+    ])
+    .unwrap();
+    assert_eq!(
+        inverted_u.maximal_rectangles(),
+        vec![
+            rect(0, 0, 230, 715),
+            rect(0, 485, 3270, 715),
+            rect(3040, 0, 3270, 715),
+        ]
+    );
+
+    // Plus shape: horizontal arm + vertical arm (2 maximal rectangles).
+    let plus = Region::from_rects([rect(0, 200, 600, 400), rect(200, 0, 400, 600)]).unwrap();
+    assert_eq!(
+        plus.maximal_rectangles(),
+        vec![rect(0, 200, 600, 400), rect(200, 0, 400, 600)]
+    );
+
+    // Notched box (rectangle [0, 500] x [0, 400] with top-middle notch [200, 300] x [250, 400]):
+    // 3 maximal rectangles (left wing, bottom bar, right wing).
+    let notched = Region::from_rects([
+        rect(0, 0, 200, 400),
+        rect(0, 0, 500, 250),
+        rect(300, 0, 500, 400),
+    ])
+    .unwrap();
+    assert_eq!(
+        notched.maximal_rectangles(),
+        vec![
+            rect(0, 0, 200, 400),
+            rect(0, 0, 500, 250),
+            rect(300, 0, 500, 400),
+        ]
+    );
+
+    // Transform invariance across all 8 orthogonal orientations: maximal
+    // rectangles of transformed region equal transformed maximal rectangles
+    // of original region, up to canonical sort order.
+    for shape in [&l_shape, &inverted_u, &plus, &notched] {
+        let base_cover = shape.maximal_rectangles();
+        for tf in all_eight_orientations(750, -320) {
+            let moved = shape.transform(&tf).unwrap();
+            let moved_cover = moved.maximal_rectangles();
+            let mut expected: Vec<Rect> = base_cover
+                .iter()
+                .map(|r| tf.checked_rect(r).unwrap())
+                .collect();
+            expected.sort_unstable_by_key(|r| (r.x0, r.y0, r.x1, r.y1));
+            assert_eq!(moved_cover, expected, "invariance failed for {tf:?}");
+        }
+    }
+
+    // Reflection equivalence independent of crossbar subdivision and failure on missing leg.
+    let split_u = Region::from_rects([
+        rect(0, 0, 230, 715),
+        rect(0, 485, 1500, 715),
+        rect(1500, 485, 3270, 715),
+        rect(3040, 0, 3270, 715),
+    ])
+    .unwrap();
+    assert_eq!(inverted_u.reflect(Some(3270), None).unwrap(), split_u);
+    let missing_leg = Region::from_rects([rect(0, 0, 230, 715), rect(0, 485, 3270, 715)]).unwrap();
+    assert_eq!(missing_leg.bounds(), inverted_u.bounds());
+    assert_ne!(inverted_u.reflect(Some(3270), None).unwrap(), missing_leg);
+}
+
+#[test]
+fn complement_in_c_shape_and_ring_discovers_interior_cavities() {
+    let c_shape = Region::from_rects([
+        rect(0, 0, 440, 3000),
+        rect(0, 2560, 3000, 3000),
+        rect(0, 0, 3000, 440),
+    ])
+    .unwrap();
+    let outer = rect(-1, -1, 3001, 3001);
+    let comp = c_shape.complement_in(&outer);
+    assert!(comp.intersect(&c_shape).is_empty());
+    assert_eq!(comp.union(&c_shape), Region::from_rects([outer]).unwrap());
+    let rects = comp.maximal_rectangles();
+    assert!(
+        rects.contains(&rect(440, 440, 3001, 2560)),
+        "C-shape complement must include interior cavity rect, got {rects:?}"
+    );
+    assert!(rects.contains(&rect(-1, -1, 3001, 0)));
+    assert!(rects.contains(&rect(-1, 3000, 3001, 3001)));
+
+    let ring = Region::from_rects([
+        rect(0, 0, 440, 3000),
+        rect(2560, 0, 3000, 3000),
+        rect(0, 0, 3000, 440),
+        rect(0, 2560, 3000, 3000),
+    ])
+    .unwrap();
+    let ring_comp = ring.complement_in(&outer);
+    assert!(ring_comp.intersect(&ring).is_empty());
+    assert_eq!(ring_comp.union(&ring), Region::from_rects([outer]).unwrap());
+    let ring_rects = ring_comp.maximal_rectangles();
+    assert!(
+        ring_rects.contains(&rect(440, 440, 2560, 2560)),
+        "Ring complement must include interior hole rect, got {ring_rects:?}"
+    );
+}

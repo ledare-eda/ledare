@@ -130,6 +130,7 @@ rust_library(
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:physical_interface_rust",
         "//ledare/layout/model:spacing_rust",
         "//ledare/layout/model:tech_rust",
         "//ledare/layout/routing:graph_rust_proto",
@@ -138,6 +139,7 @@ rust_library(
         "//ledare/layout/routing/lowering/passes:proofs_rust",
         "//ledare/layout/routing/lowering/solve:metric_rust",
         "//ledare/layout/routing/lowering/values:exact_rust",
+        "//ledare/layout/routing/lowering/values:lowered_rows_rust",
         "//ledare/layout/routing/lowering/values:placing_rust",
         "//ledare/layout/routing/lowering/values:request_rust",
         "//ledare/layout/routing/lowering/values:results_rust",
@@ -303,6 +305,7 @@ native_clippy(
 rust_library(
     name = "passes_rust",
     srcs = [
+        "nonrectangular_site_tests.rs",
         "passes.rs",
         "passes_tests.rs",
         "sites_tests.rs",
@@ -352,9 +355,11 @@ rust_library(
 # and the pairs ruled out that their discovery and their Unproven report,
 # built in OR-Tools' configuration alone, as the crate reads the reading's,
 # which links the solver, which `passes_rust_test` runs there.
+# Medium (300 s): ~65 s single-threaded across ~300 lowering, site-choice,
+# and dual-PDK nonrectangular access tests (small's 60 s limit is exceeded).
 rust_test(
     name = "passes_rust_unit_test",
-    size = "small",
+    size = "medium",
     crate = ":passes_rust",
     data = REQUEST_TESTING_DATA,
     edition = RUST_EDITION,
@@ -363,15 +368,18 @@ rust_test(
     target_compatible_with = NATIVE,
     deps = REQUEST_TESTING_DEPS + [
         "//ledare:parameters_rust_proto",
+        "//ledare/layout:physical_interface_rust_proto",
+        "//ledare/layout/model:physical_interface_rust",
         "//ledare/layout/routing/lowering:trace_rust_proto",
         "//ledare/layout/routing/lowering/solve:cpsat_rust",
+        "//ledare/layout/routing/lowering/values:placing_rust",
         "@crates//:num-bigint",
     ],
 )
 
 native_test(
     name = "passes_rust_test",
-    size = "small",
+    size = "medium",
     # One thread, as every test uses one CPU unless it declares more
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],

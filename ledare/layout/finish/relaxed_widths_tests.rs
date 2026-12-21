@@ -167,6 +167,7 @@ fn room(bbox: Rect) -> Room {
         deck_plates: DeckPlates::default(),
         plate_metal: PlateMetal::default(),
         wide_metal: Default::default(),
+        checked_sites: Vec::new(),
     }
 }
 
@@ -2198,4 +2199,67 @@ fn lines_between_least_and_relaxed_width_widen_monotonically() {
     let deltas: HashMap<usize, i64> = found.widened.iter().map(|w| (w.line, w.nm)).collect();
     assert_eq!(deltas.get(&0), Some(&20));
     assert_eq!(deltas.get(&1), Some(&30));
+}
+
+#[test]
+fn nonrectangular_checked_site_keeps_widening_strips_inside_exact_region() {
+    let tech = gf();
+    // L-shaped checked m3 site: vertical arm [0, 400] × [0, 2000],
+    // horizontal arm [0, 2000] × [0, 400].
+    let l_region = physical_interface::Region::from_rects([r(0, 0, 400, 2000), r(0, 0, 2000, 400)])
+        .expect("valid L-shape");
+    let site = relaxed_room::CheckedSite {
+        layer: "m3".into(),
+        net: "a".into(),
+        region: l_region.clone(),
+    };
+
+    // 1. A 280 nm vertical via pad flush against x = 0 (`[0, 280] × [800, 1700]`)
+    //    cannot widen to the left past x = 0, so it widens strictly to the right
+    //    inside `[0, 400]`.
+    let mut flush_scene = Scene::of(
+        vec![drawn("m3", 0, 800, 280, 1700, "a")],
+        r(-2000, -2000, 4000, 4000),
+    );
+    flush_scene.room.checked_sites.push(site.clone());
+    let found = flush_scene.widths(&tech);
+    assert_eq!(found.widened.len(), 1, "{found:?}");
+    for strip in &found.widened[0].strips {
+        assert!(
+            l_region.contains_rect(strip),
+            "widening strip {strip:?} must stay inside exact L-shape"
+        );
+    }
+
+    // 2. A 280 nm vertical pad in a narrow 280 nm arm (`[0, 280] × [0, 2000]`) has
+    //    zero room inside the exact checked site on either side: `widen_lines`
+    //    declines it with the checked-site blocker and `full_width_room` returns false.
+    let tight_l = physical_interface::Region::from_rects([r(0, 0, 280, 2000), r(0, 0, 2000, 280)])
+        .expect("valid tight L-shape");
+    let mut tight_scene = Scene::of(
+        vec![drawn("m3", 0, 800, 280, 1700, "a")],
+        r(-2000, -2000, 4000, 4000),
+    );
+    tight_scene
+        .room
+        .checked_sites
+        .push(relaxed_room::CheckedSite {
+            layer: "m3".into(),
+            net: "a".into(),
+            region: tight_l,
+        });
+    let tight_found = tight_scene.widths(&tech);
+    assert!(
+        tight_found.widened.is_empty(),
+        "must not widen outside exact L-shape: {tight_found:?}"
+    );
+    assert_eq!(
+        tight_found.outcomes,
+        vec![(0, "no room: checked child access site boundary".to_string())]
+    );
+    let pad_shape = drawn("m3", 0, 800, 280, 1700, "a").shape;
+    assert!(
+        !has_room(&pad_shape, &[], &tight_scene.room),
+        "full_width_room must also respect exact checked site boundary"
+    );
 }

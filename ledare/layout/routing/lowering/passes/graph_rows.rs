@@ -48,7 +48,7 @@ use graph_rust_proto::ledare::routing::{
 use lowered_rows::{Frame, Object, Rows};
 use metric::{Held, Solver};
 use placing::{Expr, Footprint, PieceWidths, Region, Wide, at, moving};
-use proofs::{ContinuationAnchor, separated, um};
+use proofs::{ContinuationAnchor, proven, separated, um};
 use request::Request;
 use results::{AccessBound, BoundSide, Clusters, CutChoice, LandingBound};
 use routing_ir::{horizontal, same_order, transformed_side};
@@ -382,12 +382,15 @@ pub struct Lanes<'a> {
     pub access_choice: Ordered<String, Vec<CutChoice>>,
     pub placed_shapes: &'a [Shape],
     pub placed_terminals: Ordered<String, Shape>,
+    pub pin_sites: Ordered<String, lowered_rows::SiteInfo>,
+    pub pin_orient_alts: Ordered<(String, Rect), Vec<Rect>>,
     pub drawn_by_layer: Ordered<String, Vec<Shape>>,
     pub spaced: &'a Asked,
     pub shape_rows: &'a Ordered<Shape, String>,
     pub shape_tops: &'a Ordered<Shape, String>,
     pub shape_frames: &'a Ordered<Shape, String>,
     pub pin_frames: &'a Ordered<String, String>,
+    pub pin_rows: &'a Ordered<String, String>,
     pub rows_at: &'a Ordered<String, i64>,
 }
 
@@ -403,12 +406,15 @@ pub struct OwnedLanes {
     access_choice: Ordered<String, Vec<CutChoice>>,
     placed_shapes: Vec<Shape>,
     placed_terminals: Ordered<String, Shape>,
+    pin_sites: Ordered<String, lowered_rows::SiteInfo>,
+    pin_orient_alts: Ordered<(String, Rect), Vec<Rect>>,
     drawn_by_layer: Ordered<String, Vec<Shape>>,
     spaced: Asked,
     shape_rows: Ordered<Shape, String>,
     shape_tops: Ordered<Shape, String>,
     shape_frames: Ordered<Shape, String>,
     pin_frames: Ordered<String, String>,
+    pin_rows: Ordered<String, String>,
     rows_at: Ordered<String, i64>,
 }
 
@@ -422,12 +428,15 @@ impl Lanes<'_> {
             access_choice: self.access_choice.clone(),
             placed_shapes: self.placed_shapes.to_vec(),
             placed_terminals: self.placed_terminals.clone(),
+            pin_sites: self.pin_sites.clone(),
+            pin_orient_alts: self.pin_orient_alts.clone(),
             drawn_by_layer: self.drawn_by_layer.clone(),
             spaced: self.spaced.clone(),
             shape_rows: self.shape_rows.clone(),
             shape_tops: self.shape_tops.clone(),
             shape_frames: self.shape_frames.clone(),
             pin_frames: self.pin_frames.clone(),
+            pin_rows: self.pin_rows.clone(),
             rows_at: self.rows_at.clone(),
         }
     }
@@ -444,12 +453,15 @@ impl OwnedLanes {
             access_choice: self.access_choice.clone(),
             placed_shapes: &self.placed_shapes,
             placed_terminals: self.placed_terminals.clone(),
+            pin_sites: self.pin_sites.clone(),
+            pin_orient_alts: self.pin_orient_alts.clone(),
             drawn_by_layer: self.drawn_by_layer.clone(),
             spaced: &self.spaced,
             shape_rows: &self.shape_rows,
             shape_tops: &self.shape_tops,
             shape_frames: &self.shape_frames,
             pin_frames: &self.pin_frames,
+            pin_rows: &self.pin_rows,
             rows_at: &self.rows_at,
         }
     }
@@ -458,6 +470,200 @@ impl OwnedLanes {
 /// The pads at a node as a caller gives them (`capsf`), by option where
 /// the solve chooses the cuts of what stands there.
 pub type Caps<'c> = &'c dyn Fn(&str) -> Vec<Shape>;
+
+/// One feasible escape-lane option for a nonrectangular access site: the
+/// contact-box containment and obstacle-clearance differences (`edges`) and
+/// the obstacle bounds (`bounds`) that hold when this lane is selected.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AccessLaneOption {
+    pub edges: Vec<Wide>,
+    pub bounds: Vec<AccessBound>,
+}
+
+/// Disjunctive escape-lane choice for a nonrectangular access site with two or
+/// more surviving feasible contact boxes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AccessLaneChoice {
+    pub access: String,
+    pub pin: String,
+    pub landing: String,
+    pub options: Vec<AccessLaneOption>,
+    pub big: i128,
+}
+
+/// Result of evaluating native access lanes (`access_lanes`): unconditional
+/// differences (`edges`), unconditional obstacle bounds (`bounds`), and
+/// disjunctive escape-lane choices for nonrectangular sites with multiple
+/// surviving feasible contact boxes (`choices`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AccessLanes {
+    pub edges: Vec<Wide>,
+    pub bounds: Vec<AccessBound>,
+    pub choices: Vec<AccessLaneChoice>,
+}
+
+/// The bounds of the accesses' landings by native metal in their lanes,
+/// including disjunctive escape-lane choices for nonrectangular sites with
+/// multiple surviving feasible contact boxes (`access_lanes`).
+pub fn access_lanes<S: Solver + Clone>(
+    lanes: &Lanes,
+    proofs: &mut Constraints<S>,
+    capsf: Option<Caps>,
+    only: Option<&str>,
+) -> Result<AccessLanes, Error> {
+    let mut result = AccessLanes::default();
+    let caps_here = |n: &str| -> Vec<Shape> {
+        match capsf {
+            Some(f) => f(n),
+            // `caps` holds every node; one that it doesn't is a bug.
+            None => lanes.caps.get(n).expect("a node's pads").clone(),
+        }
+    };
+    let grid = i128::from(lanes.tech.grid());
+    let base_big = placing::big(lanes.placed_shapes);
+    for access in &lanes.graph.accesses {
+        if only.is_some_and(|only| access.name != only) {
+            continue;
+        }
+        if only.is_none() && lanes.access_choice.contains_key(access.name.as_str()) {
+            continue;
+        }
+        let lane = access_lane(lanes, proofs, access, &caps_here, only.is_some())?;
+        match lane.support {
+            LaneSupport::Rect { xs } => {
+                let win = (
+                    i128::from(lane.terminal.rect.x0),
+                    i128::from(lane.terminal.rect.y0),
+                    i128::from(lane.terminal.rect.x1),
+                    i128::from(lane.terminal.rect.y1),
+                );
+                let metal = lane_metal(
+                    lanes,
+                    proofs,
+                    access,
+                    &caps_here,
+                    &lane.terminal,
+                    None,
+                    &lane.pin_frame,
+                    win,
+                    xs,
+                    &lane.landing,
+                )?;
+                lane_bounds(
+                    lanes,
+                    access,
+                    &lane.terminal,
+                    &lane.landing,
+                    &metal,
+                    &mut result.edges,
+                    &mut result.bounds,
+                )?;
+            }
+            LaneSupport::Nonrect {
+                region,
+                esc_pad,
+                fit_boxes,
+                surviving_boxes,
+                fit_xs,
+            } => {
+                let frame_at = i128::from(
+                    lanes
+                        .rows_at
+                        .get(lane.pin_frame.as_str())
+                        .copied()
+                        .unwrap_or(0),
+                );
+                let row_at = i128::from(
+                    lanes
+                        .rows_at
+                        .get(lane.pin_row.as_str())
+                        .copied()
+                        .unwrap_or(0),
+                );
+                let ctx = NonrectLaneCtx {
+                    region: &region,
+                    fit_xs,
+                    fit_boxes: &fit_boxes,
+                    esc_pad,
+                };
+                let mut options: Vec<AccessLaneOption> = Vec::new();
+                let mut first_geom_err: Option<String> = None;
+                for &cbox in &surviving_boxes {
+                    let win = (
+                        cbox.lx + i128::from(esc_pad.x0),
+                        cbox.ly + i128::from(esc_pad.y0),
+                        cbox.hx + i128::from(esc_pad.x1),
+                        cbox.hy + i128::from(esc_pad.y1),
+                    );
+                    let metal = match lane_metal(
+                        lanes,
+                        proofs,
+                        access,
+                        &caps_here,
+                        &lane.terminal,
+                        Some(&ctx),
+                        &lane.pin_frame,
+                        win,
+                        (cbox.lx, cbox.hx),
+                        &lane.landing,
+                    ) {
+                        Ok(m) => m,
+                        Err(Error::Geometry(msg)) => {
+                            first_geom_err.get_or_insert(msg);
+                            continue;
+                        }
+                        Err(other) => return Err(other),
+                    };
+                    let mut opt_edges = contact_box_edges(
+                        &access.name,
+                        &access.pin,
+                        &lane.terminal.layer,
+                        &lane.pin_frame,
+                        frame_at,
+                        &lane.pin_row,
+                        row_at,
+                        cbox,
+                    );
+                    let mut opt_bounds = Vec::new();
+                    lane_bounds(
+                        lanes,
+                        access,
+                        &lane.terminal,
+                        &lane.landing,
+                        &metal,
+                        &mut opt_edges,
+                        &mut opt_bounds,
+                    )?;
+                    options.push(AccessLaneOption {
+                        edges: opt_edges,
+                        bounds: opt_bounds,
+                    });
+                }
+                if options.is_empty() {
+                    return Err(Error::Geometry(
+                        first_geom_err.expect("nonempty surviving boxes"),
+                    ));
+                }
+                if options.len() == 1 {
+                    let only_opt = options.pop().expect("single option");
+                    result.edges.extend(only_opt.edges);
+                    result.bounds.extend(only_opt.bounds);
+                } else {
+                    let span = lane_options_diff_span(&options);
+                    let big = base_big.max(span + 2 * grid).max(grid);
+                    result.choices.push(AccessLaneChoice {
+                        access: access.name.clone(),
+                        pin: access.pin.clone(),
+                        landing: access.landing.clone(),
+                        options,
+                        big,
+                    });
+                }
+            }
+        }
+    }
+    Ok(result)
+}
 
 /// The bounds of the accesses' landings by native metal in their lanes,
 /// but for metal that `proofs` already prove them clear of
@@ -473,37 +679,8 @@ pub fn access_bounds<S: Solver + Clone>(
     capsf: Option<Caps>,
     only: Option<&str>,
 ) -> Result<(Vec<Wide>, Vec<AccessBound>), Error> {
-    let mut bounds: Vec<AccessBound> = Vec::new();
-    let mut edges: Vec<Wide> = Vec::new();
-    let caps_here = |n: &str| -> Vec<Shape> {
-        match capsf {
-            Some(f) => f(n),
-            // `caps` holds every node; one that it doesn't is a bug.
-            None => lanes.caps.get(n).expect("a node's pads").clone(),
-        }
-    };
-    for access in &lanes.graph.accesses {
-        if only.is_some_and(|only| access.name != only) {
-            continue;
-        }
-        if only.is_none() && lanes.access_choice.contains_key(access.name.as_str()) {
-            continue;
-        }
-        let (terminal, pin_frame, xs, landing) = access_lane(lanes, proofs, access, &caps_here)?;
-        let metal = lane_metal(
-            lanes, proofs, access, &caps_here, &terminal, &pin_frame, xs, &landing,
-        )?;
-        lane_bounds(
-            lanes,
-            access,
-            &terminal,
-            &landing,
-            &metal,
-            &mut edges,
-            &mut bounds,
-        )?;
-    }
-    Ok((edges, bounds))
+    let found = access_lanes(lanes, proofs, capsf, only)?;
+    Ok((found.edges, found.bounds))
 }
 
 /// Whether `segment` runs the way that `side` names, up or down.
@@ -515,21 +692,174 @@ fn runs_to(segment: &Segment, side: &EnumValue<AccessSide>) -> bool {
     }
 }
 
-/// `access`'s pin's terminal, the pin's frame variable (`pin_frames`, matching
-/// `graph_footprints::window`), the least and the most x of its landing's
-/// point, from its pads, which the pin's window holds it between
-/// (graph_footprints.rs's `window`), the two equal where the window is as wide
-/// as the escape's end, and the landing's envelope about its point; a
+/// Closed feasible contact-point box `[lx, hx] × [ly, hy]` for `access.pin`
+/// inside a nonrectangular site (zero-width or zero-height boxes permitted
+/// when a pad exactly spans an arm).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ContactBox {
+    lx: i128,
+    hx: i128,
+    ly: i128,
+    hy: i128,
+}
+
+/// Whether `b` contains at least one point on `grid` relative to
+/// `(frame_at, row_at)` (matching `graph_footprints::rect_bounds_for_footprint`).
+fn box_on_grid(b: ContactBox, frame_at: i128, row_at: i128, grid: i128) -> bool {
+    let ceil_div = |n: i128| -floor_div_wide(-n, grid);
+    ceil_div(b.lx - frame_at) + ceil_div(frame_at - b.hx) <= 0
+        && ceil_div(b.ly - row_at) + ceil_div(row_at - b.hy) <= 0
+}
+
+/// Whether closed box `outer` completely contains closed box `inner`.
+fn contains_box(outer: ContactBox, inner: ContactBox) -> bool {
+    outer.lx <= inner.lx && inner.hx <= outer.hx && outer.ly <= inner.ly && inner.hy <= outer.hy
+}
+
+/// Inserts `candidate` into `boxes`, discarding it if already dominated by an
+/// existing box and dropping any existing boxes it strictly dominates.
+fn push_undominated(boxes: &mut Vec<ContactBox>, candidate: ContactBox) {
+    if boxes
+        .iter()
+        .any(|&existing| contains_box(existing, candidate))
+    {
+        return;
+    }
+    boxes.retain(|&existing| !contains_box(candidate, existing));
+    boxes.push(candidate);
+}
+
+/// The 4 differences keeping `pin`'s contact point `(pin.x, pin.y)` inside
+/// `cbox`, moving with `frame` in x and `row` in y.
+#[allow(clippy::too_many_arguments)]
+fn contact_box_edges(
+    access: &str,
+    pin: &str,
+    layer: &str,
+    frame: &str,
+    frame_at: i128,
+    row: &str,
+    row_at: i128,
+    cbox: ContactBox,
+) -> Vec<Wide> {
+    vec![
+        Wide::new(
+            frame,
+            &format!("{pin}.x"),
+            cbox.lx - frame_at,
+            &format!("{access}: nonrectangular {layer} access lane lower x"),
+            &[access, pin],
+        ),
+        Wide::new(
+            &format!("{pin}.x"),
+            frame,
+            frame_at - cbox.hx,
+            &format!("{access}: nonrectangular {layer} access lane upper x"),
+            &[access, pin],
+        ),
+        Wide::new(
+            row,
+            &format!("{pin}.y"),
+            cbox.ly - row_at,
+            &format!("{access}: nonrectangular {layer} access lane lower y"),
+            &[access, pin],
+        ),
+        Wide::new(
+            &format!("{pin}.y"),
+            row,
+            row_at - cbox.hy,
+            &format!("{access}: nonrectangular {layer} access lane upper y"),
+            &[access, pin],
+        ),
+    ]
+}
+
+/// Largest distance spread across `options` for any shared `(before, after)`
+/// difference pair, used as a lower bound on big-M for disjunctive access lanes.
+fn lane_options_diff_span(options: &[AccessLaneOption]) -> i128 {
+    let mut bounds: Ordered<(&str, &str), (i128, i128)> = Ordered::new();
+    for opt in options {
+        for d in &opt.edges {
+            let key = (d.before.as_str(), d.after.as_str());
+            let (lo, hi) = bounds
+                .get(&key)
+                .copied()
+                .unwrap_or((d.distance, d.distance));
+            bounds.insert(key, (lo.min(d.distance), hi.max(d.distance)));
+        }
+    }
+    bounds
+        .iter()
+        .map(|(_, &(lo, hi))| hi - lo)
+        .max()
+        .unwrap_or(0)
+}
+
+/// Identifies the escape segment's square end cap on `layer` at `access.pin`
+/// (pushed identically to both `access.pin` and `access.landing` by segment
+/// lowering, falling back cleanly for synthetic unit-test fixtures).
+fn escape_cap(pin_pads: &[Rect], landing_caps: &[Shape], layer: &str) -> Rect {
+    if let [only] = pin_pads {
+        return *only;
+    }
+    let is_centered_square = |r: &Rect| {
+        i128::from(r.x0) == -i128::from(r.x1)
+            && i128::from(r.y0) == -i128::from(r.y1)
+            && r.x1 == r.y1
+    };
+    if let Some(&shared) = pin_pads.iter().find(|r| {
+        is_centered_square(r)
+            && landing_caps
+                .iter()
+                .any(|s| s.layer == layer && s.rect == **r)
+    }) {
+        return shared;
+    }
+    pin_pads
+        .iter()
+        .copied()
+        .filter(is_centered_square)
+        .min_by_key(|r| i128::from(r.x1) - i128::from(r.x0))
+        .unwrap_or(pin_pads[0])
+}
+
+/// Rectangular vs nonrectangular support geometry returned by [`access_lane`].
+enum LaneSupport {
+    Rect {
+        xs: (i128, i128),
+    },
+    Nonrect {
+        region: physical_interface::Region,
+        esc_pad: Rect,
+        fit_boxes: Vec<ContactBox>,
+        surviving_boxes: Vec<ContactBox>,
+        fit_xs: (i128, i128),
+    },
+}
+
+/// Validated access lane geometry returned by [`access_lane`].
+struct AccessLane {
+    terminal: Shape,
+    pin_frame: String,
+    pin_row: String,
+    landing: Rect,
+    support: LaneSupport,
+}
+
+/// `access`'s pin's terminal, the pin's frame and row variables (`pin_frames`,
+/// `pin_rows`), its feasible contact support (single interval on rectangular
+/// pins, per-footprint intersected maximal-rectangle contact boxes on
+/// nonrectangular sites), and the landing's envelope about its point; a
 /// LayoutError for an access without a native pin, a via, a vertical side,
 /// native metal of its net over its window, its straight escape, a window
-/// narrower than the escape's end, or an envelope of vias on its landing's
-/// track.
+/// narrower than its pads, or an envelope of vias on its landing's track.
 fn access_lane<S: Solver + Clone>(
     lanes: &Lanes,
     proofs: &mut Constraints<S>,
     access: &NativeAccess,
     caps_here: &dyn Fn(&str) -> Vec<Shape>,
-) -> Result<(Shape, String, (i128, i128), Rect), Error> {
+    for_choice_pick: bool,
+) -> Result<AccessLane, Error> {
     let name = &access.name;
     let refused = |what: &str| Err(Error::Layout(format!("{name}: {what}")));
     let vertical = matches!(
@@ -543,13 +873,32 @@ fn access_lane<S: Solver + Clone>(
         return refused("access needs a native pin, via and vertical side");
     }
     let terminal = terminal.clone();
-    if !lanes.placed_shapes.iter().any(|s| {
-        s.layer == terminal.layer && s.net == terminal.net && s.rect.contains(&terminal.rect)
-    }) {
+    let checked_site = lanes.pin_sites.get(access.pin.as_str());
+    let nonrect_site = checked_site.filter(|s| !s.region.is_rectangle());
+    let covered = match checked_site {
+        Some(site) => {
+            let rects = lanes
+                .placed_shapes
+                .iter()
+                .filter(|s| s.layer == terminal.layer && s.net == terminal.net)
+                .map(|s| s.rect);
+            physical_interface::Region::from_rects(rects)
+                .is_ok_and(|metal| metal.contains_region(&site.region))
+        }
+        None => lanes.placed_shapes.iter().any(|s| {
+            s.layer == terminal.layer && s.net == terminal.net && s.rect.contains(&terminal.rect)
+        }),
+    };
+    if !covered {
         return refused("native access window is not covered by existing same-net metal");
     }
     let pin_frame = lanes
         .pin_frames
+        .get(access.pin.as_str())
+        .map_or("$zero", String::as_str)
+        .to_string();
+    let pin_row = lanes
+        .pin_rows
         .get(access.pin.as_str())
         .map_or("$zero", String::as_str)
         .to_string();
@@ -561,20 +910,146 @@ fn access_lane<S: Solver + Clone>(
     }) {
         return refused("missing selected straight native escape");
     }
-    // The pin has a pad on its layer: its escape's end, which the check
-    // above holds, has one.
-    let pad = Rect::bounding(
-        caps_here(&access.pin)
-            .iter()
-            .filter(|s| s.layer == terminal.layer)
-            .map(|s| s.rect),
-    )
-    .expect("the escape's end on the pin's layer");
-    let low_x = i128::from(terminal.rect.x0) - i128::from(pad.x0);
-    let high_x = i128::from(terminal.rect.x1) - i128::from(pad.x1);
-    if low_x > high_x {
-        return refused("native access window is narrower than its escape pad");
-    }
+    // The pin has at least one pad on its layer: its escape's end, which the
+    // check above holds, has one.
+    let pin_pads: Vec<Rect> = caps_here(&access.pin)
+        .into_iter()
+        .filter(|s| s.layer == terminal.layer)
+        .map(|s| s.rect)
+        .collect();
+    assert!(!pin_pads.is_empty(), "the escape's end on the pin's layer");
+    let support = match nonrect_site {
+        Some(site) => {
+            let rects = site.region.maximal_rectangles();
+            let grid = i128::from(lanes.tech.grid());
+            let frame_at = i128::from(lanes.rows_at.get(pin_frame.as_str()).copied().unwrap_or(0));
+            let row_at = i128::from(lanes.rows_at.get(pin_row.as_str()).copied().unwrap_or(0));
+            let esc_pad = escape_cap(&pin_pads, &caps_here(&access.landing), &terminal.layer);
+
+            // Validate and constrain each pad footprint at this terminal
+            // independently against the site's maximal rectangle cover rather
+            // than merging orthogonal shared-terminal pads into one bounding box.
+            let mut pad_groups: Vec<Vec<Rect>> = Vec::new();
+            for &rect in &pin_pads {
+                let group = lanes
+                    .pin_orient_alts
+                    .get(&(access.pin.clone(), rect))
+                    .cloned()
+                    .unwrap_or_else(|| vec![rect]);
+                if !pad_groups.contains(&group) {
+                    pad_groups.push(group);
+                }
+            }
+            let boxes_for_group = |alts: &[Rect]| -> Vec<ContactBox> {
+                let mut found = Vec::new();
+                for &alt in alts {
+                    for r in &rects {
+                        let cbox = ContactBox {
+                            lx: i128::from(r.x0) - i128::from(alt.x0),
+                            hx: i128::from(r.x1) - i128::from(alt.x1),
+                            ly: i128::from(r.y0) - i128::from(alt.y0),
+                            hy: i128::from(r.y1) - i128::from(alt.y1),
+                        };
+                        if box_on_grid(cbox, frame_at, row_at, grid) {
+                            push_undominated(&mut found, cbox);
+                        }
+                    }
+                }
+                found
+            };
+            let mut fit_boxes = boxes_for_group(&pad_groups[0]);
+            for group in &pad_groups[1..] {
+                if fit_boxes.is_empty() {
+                    break;
+                }
+                let group_boxes = boxes_for_group(group);
+                let mut next = Vec::new();
+                for &a in &fit_boxes {
+                    for &b in &group_boxes {
+                        let inter = ContactBox {
+                            lx: a.lx.max(b.lx),
+                            hx: a.hx.min(b.hx),
+                            ly: a.ly.max(b.ly),
+                            hy: a.hy.min(b.hy),
+                        };
+                        if box_on_grid(inter, frame_at, row_at, grid) {
+                            push_undominated(&mut next, inter);
+                        }
+                    }
+                }
+                fit_boxes = next;
+            }
+            if fit_boxes.is_empty() {
+                if for_choice_pick {
+                    return Err(Error::Geometry(format!(
+                        "{name}: native access window is narrower than its escape pad"
+                    )));
+                }
+                return refused("native access window is narrower than its escape pad");
+            }
+            let fit_lx = fit_boxes.iter().map(|b| b.lx).min().expect("fit box");
+            let fit_hx = fit_boxes.iter().map(|b| b.hx).max().expect("fit box");
+
+            // Prune contact boxes already ruled out by proven pin bounds in
+            // `proofs` (e.g. a horizontal arm strictly below a proven upper
+            // track height) so lane discovery reads only reachable arms.
+            let (base_x, base_x_at) = if proofs.pinned.contains_key(pin_frame.as_str()) {
+                ("$zero", 0_i128)
+            } else {
+                (pin_frame.as_str(), frame_at)
+            };
+            let (base_y, base_y_at) = if proofs.pinned.contains_key(pin_row.as_str()) {
+                ("$zero", 0_i128)
+            } else {
+                (pin_row.as_str(), row_at)
+            };
+            let pin_x = format!("{}.x", access.pin);
+            let pin_y = format!("{}.y", access.pin);
+            let min_dx = proofs.distance(base_x, &pin_x)?;
+            let max_neg_dx = proofs.distance(&pin_x, base_x)?;
+            let min_dy = proofs.distance(base_y, &pin_y)?;
+            let max_neg_dy = proofs.distance(&pin_y, base_y)?;
+            let px_lo = min_dx.map(|d| base_x_at + d);
+            let px_hi = max_neg_dx.map(|d| base_x_at - d);
+            let py_lo = min_dy.map(|d| base_y_at + d);
+            let py_hi = max_neg_dy.map(|d| base_y_at - d);
+            let reachable: Vec<ContactBox> = fit_boxes
+                .iter()
+                .copied()
+                .filter(|b| {
+                    let inter = ContactBox {
+                        lx: px_lo.map_or(b.lx, |lo| b.lx.max(lo)),
+                        hx: px_hi.map_or(b.hx, |hi| b.hx.min(hi)),
+                        ly: py_lo.map_or(b.ly, |lo| b.ly.max(lo)),
+                        hy: py_hi.map_or(b.hy, |hi| b.hy.min(hi)),
+                    };
+                    box_on_grid(inter, frame_at, row_at, grid)
+                })
+                .collect();
+            let surviving_boxes = if reachable.is_empty() {
+                fit_boxes.clone()
+            } else {
+                reachable
+            };
+            LaneSupport::Nonrect {
+                region: site.region.clone(),
+                esc_pad,
+                fit_boxes,
+                surviving_boxes,
+                fit_xs: (fit_lx, fit_hx),
+            }
+        }
+        None => {
+            let pad = Rect::bounding(pin_pads.iter().copied())
+                .expect("the escape's end on the pin's layer");
+            let lx = i128::from(terminal.rect.x0) - i128::from(pad.x0);
+            let hx = i128::from(terminal.rect.x1) - i128::from(pad.x1);
+            if lx > hx {
+                return refused("native access window is narrower than its escape pad");
+            }
+            LaneSupport::Rect { xs: (lx, hx) }
+        }
+    };
     // Reserve the whole landing envelope, just as an explicit order against
     // a placed object does. This is intentionally conservative across layers.
     if access
@@ -601,17 +1076,33 @@ fn access_lane<S: Solver + Clone>(
             .map(|s| s.rect),
     )
     .expect("a via's pads");
-    Ok((terminal, pin_frame, (low_x, high_x), landing))
+    Ok(AccessLane {
+        terminal,
+        pin_frame,
+        pin_row,
+        landing,
+        support,
+    })
+}
+
+/// Nonrectangular site context passed to [`lane_metal`] when evaluating one
+/// feasible contact box of a multi-rectangle site.
+struct NonrectLaneCtx<'a> {
+    region: &'a physical_interface::Region,
+    fit_xs: (i128, i128),
+    fit_boxes: &'a [ContactBox],
+    esc_pad: Rect,
 }
 
 /// The native metal on `access`'s pin's layer in its landing's lane that
 /// `proofs` don't prove its landing clear of (`lane_metal`): below its
-/// window, above it, and beside it, to the lane's left and to its right.
+/// window, above it, and beside it, to the lane's left and to its right
+/// (each side blocker paired with its landing x-limit).
 struct LaneMetal {
     below: Vec<Shape>,
     above: Vec<Shape>,
-    left: Vec<Shape>,
-    right: Vec<Shape>,
+    left: Vec<(Shape, i128)>,
+    right: Vec<(Shape, i128)>,
 }
 
 /// The native metal on `access`'s pin's layer in its landing's lane, the
@@ -634,11 +1125,14 @@ fn lane_metal<S: Solver + Clone>(
     access: &NativeAccess,
     caps_here: &dyn Fn(&str) -> Vec<Shape>,
     terminal: &Shape,
+    site_ctx: Option<&NonrectLaneCtx<'_>>,
     pin_frame: &str,
+    (win_x0, win_y0, win_x1, win_y1): (i128, i128, i128, i128),
     (low_x, high_x): (i128, i128),
     landing: &Rect,
 ) -> Result<LaneMetal, Error> {
     let tech = lanes.tech;
+    let site_region = site_ctx.map(|ctx| ctx.region);
     let mut found = LaneMetal {
         below: Vec::new(),
         above: Vec::new(),
@@ -650,6 +1144,17 @@ fn lane_metal<S: Solver + Clone>(
             .shape_frames
             .get(shape)
             .map_or("$zero", String::as_str)
+    };
+    // Whether `r` lies strictly vertically below (`Some(true)`) or above
+    // (`Some(false)`) this contact box's escape window, or alongside it (`None`).
+    let vertical_side = |r: &Rect| -> Option<bool> {
+        if i128::from(r.y1) <= win_y0 {
+            Some(true)
+        } else if i128::from(r.y0) >= win_y1 {
+            Some(false)
+        } else {
+            None
+        }
     };
     let feet: Vec<(Footprint, Shape)> = caps_here(&access.landing)
         .into_iter()
@@ -668,25 +1173,132 @@ fn lane_metal<S: Solver + Clone>(
         .drawn_by_layer
         .get(terminal.layer.as_str())
         .map_or(&[][..], Vec::as_slice);
+    let row_of =
+        |shape: &Shape| -> &str { lanes.shape_rows.get(shape).map_or("$zero", String::as_str) };
+    // On checked sites, merge same-net metal per rigid `(frame, row)` group
+    // into canonical maximal rectangles so access-lane joinability and
+    // site-metal ownership are invariant to how child metal is subdivided into
+    // rectangles.
+    let is_checked_site = lanes.pin_sites.contains_key(access.pin.as_str());
+    let mut same_net_groups: HashMap<(&str, &str), Vec<Rect>> = HashMap::new();
+    if is_checked_site {
+        for shape in drawn {
+            if shape.net == terminal.net {
+                same_net_groups
+                    .entry((frame_of(shape), row_of(shape)))
+                    .or_default()
+                    .push(shape.rect);
+            }
+        }
+    }
+    let same_net_merged: HashMap<(&str, &str), Vec<Rect>> = same_net_groups
+        .into_iter()
+        .filter_map(|(k, rects)| {
+            physical_interface::Region::from_rects(rects)
+                .ok()
+                .map(|reg| (k, reg.maximal_rectangles()))
+        })
+        .collect();
+    let same_net_is_site_or_joinable =
+        |shape: &Shape, vertical_obstacle: bool, xs: (i128, i128)| -> Result<bool, Error> {
+            if !is_checked_site {
+                return Ok(!unjoinable(
+                    tech,
+                    &terminal.layer,
+                    &shape.rect,
+                    &terminal.rect,
+                    site_region,
+                    vertical_obstacle,
+                    xs,
+                    landing,
+                )?);
+            }
+            let key = (frame_of(shape), row_of(shape));
+            let Some(mrs) = same_net_merged.get(&key) else {
+                return Ok(false);
+            };
+            let mut ok_rects: Vec<Rect> = Vec::new();
+            for mr in mrs {
+                if !mr.overlaps(&shape.rect) {
+                    continue;
+                }
+                let ok = site_region.is_some_and(|reg| reg.overlaps_interior_rect(mr))
+                    || !unjoinable(
+                        tech,
+                        &terminal.layer,
+                        mr,
+                        &terminal.rect,
+                        site_region,
+                        vertical_obstacle,
+                        xs,
+                        landing,
+                    )?;
+                if ok {
+                    ok_rects.push(*mr);
+                }
+            }
+            Ok(!ok_rects.is_empty()
+                && physical_interface::Region::from_rects(ok_rects)
+                    .is_ok_and(|u| u.contains_rect(&shape.rect)))
+        };
     let outside = |r: &Rect, lane: (i128, i128)| {
         i128::from(r.x1) + space <= lane.0 || lane.1 + space <= i128::from(r.x0)
     };
-    let mut across = Vec::new();
+    let mut across: Vec<(&Shape, bool)> = Vec::new();
     for shape in drawn {
         let r = shape.rect;
-        // Metal of its net that the landing overlaps by a sliver at no x of
-        // `xs` it overlaps by none at any x of a part of them.
-        if shape.net == terminal.net
-            && !unjoinable(
-                tech,
-                &terminal.layer,
-                &r,
-                &terminal.rect,
-                (low_x, high_x),
-                landing,
-            )?
-        {
-            continue;
+        let vside = vertical_side(&r);
+        let is_same_net = shape.net == terminal.net;
+        // Metal of its net that belongs to the site itself (directly or as
+        // part of a continuous same-frame merged piece overlapping the site)
+        // is never an obstacle.
+        if is_same_net && let Some(reg) = site_region {
+            if reg.overlaps_interior_rect(&r) {
+                continue;
+            }
+            if let Some(mrs) = same_net_merged.get(&(frame_of(shape), row_of(shape))) {
+                let site_mrs: Vec<Rect> = mrs
+                    .iter()
+                    .copied()
+                    .filter(|mr| mr.overlaps(&r) && reg.overlaps_interior_rect(mr))
+                    .collect();
+                if !site_mrs.is_empty()
+                    && physical_interface::Region::from_rects(site_mrs)
+                        .is_ok_and(|u| u.contains_rect(&r))
+                {
+                    continue;
+                }
+            }
+        }
+        let overlaps_lane = !outside(&r, swept((low_x, high_x)));
+        // On a multi-box nonrectangular site, an obstacle strictly outside this
+        // arm's lane but inside another arm's x-band (either in the same frame
+        // or alongside this arm's window across frames) still needs a
+        // non-tightening horizontal bound so `held_bounds` in the draw pass
+        // proves clearance even if `settle` picks an overlapping elbow rectangle.
+        let overlaps_site_elsewhere = !overlaps_lane
+            && site_ctx.is_some_and(|ctx| {
+                ctx.fit_boxes.len() > 1
+                    && (frame_of(shape) == pin_frame || vside.is_none())
+                    && !outside(&r, swept(ctx.fit_xs))
+            });
+        if is_same_net {
+            if overlaps_lane {
+                if same_net_is_site_or_joinable(shape, vside.is_some(), (low_x, high_x))? {
+                    continue;
+                }
+            } else if overlaps_site_elsewhere {
+                let ctx = site_ctx.expect("nonrect ctx");
+                let any_vside = ctx.fit_boxes.iter().any(|b| {
+                    i128::from(r.y1) <= b.ly + i128::from(ctx.esc_pad.y0)
+                        || i128::from(r.y0) >= b.hy + i128::from(ctx.esc_pad.y1)
+                });
+                if same_net_is_site_or_joinable(shape, any_vside, ctx.fit_xs)? {
+                    continue;
+                }
+            } else if same_net_is_site_or_joinable(shape, vside.is_some(), (low_x, high_x))? {
+                continue;
+            }
         }
         // Metal outside the landing's lane needn't be proven clear: the
         // bound is for what it lands between. As the proof would first,
@@ -694,9 +1306,10 @@ fn lane_metal<S: Solver + Clone>(
         if !feet.is_empty() {
             proofs.check_differences()?;
         }
-        if outside(&r, swept((low_x, high_x))) {
+        if !overlaps_lane && !overlaps_site_elsewhere {
             continue;
         }
+        let mut needed_gap = space;
         if !feet.is_empty() {
             let mut clear = true;
             for (foot, own) in &feet {
@@ -730,9 +1343,21 @@ fn lane_metal<S: Solver + Clone>(
                             access.name, own.layer, own.rect
                         ),
                     )?);
-                if !separated(proofs, foot, &theirs, gap.into(), None)? {
+                needed_gap = needed_gap.max(i128::from(gap));
+                let is_sep = if site_ctx.is_some() {
+                    lane_separated(
+                        proofs,
+                        foot,
+                        &theirs,
+                        gap.into(),
+                        access.side.as_known(),
+                        vside,
+                    )?
+                } else {
+                    separated(proofs, foot, &theirs, gap.into(), None)?
+                };
+                if clear && !is_sep {
                     clear = false;
-                    break;
                 }
             }
             if clear {
@@ -742,8 +1367,18 @@ fn lane_metal<S: Solver + Clone>(
                 continue;
             }
         }
-        if r.y1 <= terminal.rect.y0 || r.y0 >= terminal.rect.y1 {
-            across.push(shape);
+        if !overlaps_lane {
+            if i128::from(r.x1) + space <= low_x + pad_x0 {
+                let limit = (i128::from(r.x1) + needed_gap - pad_x0).min(low_x);
+                found.left.push((shape.clone(), limit));
+            } else {
+                let limit = (i128::from(r.x0) - needed_gap - pad_x1).max(high_x);
+                found.right.push((shape.clone(), limit));
+            }
+            continue;
+        }
+        if let Some(is_below) = vside {
+            across.push((shape, is_below));
             continue;
         }
         // Beside the window: the most x left of it, and the least right of
@@ -759,11 +1394,11 @@ fn lane_metal<S: Solver + Clone>(
             access.name, shape.layer, shape.net
         );
         match (left_clear, right_clear) {
-            (false, false) if !same_frame && r.x0 >= terminal.rect.x1 => {
-                found.right.push(shape.clone());
+            (false, false) if !same_frame && i128::from(r.x0) >= win_x1 => {
+                found.right.push((shape.clone(), left_most));
             }
-            (false, false) if !same_frame && r.x1 <= terminal.rect.x0 => {
-                found.left.push(shape.clone());
+            (false, false) if !same_frame && i128::from(r.x1) <= win_x0 => {
+                found.left.push((shape.clone(), right_least));
             }
             (false, false) => {
                 return Err(Error::Geometry(format!(
@@ -777,38 +1412,35 @@ fn lane_metal<S: Solver + Clone>(
                      select another native window"
                 )));
             }
-            (true, false) => found.right.push(shape.clone()),
-            (false, true) => found.left.push(shape.clone()),
+            (true, false) => found.right.push((shape.clone(), left_most)),
+            (false, true) => found.left.push((shape.clone(), right_least)),
         }
     }
     // Two opposite side blockers in the same frame can never separate by frame
     // motion, so if they leave no x between them the lane is impossible.
     // Blockers from different frames stay emitted so the solver can widen
     // the frame gap.
-    let mut left_by_frame: Ordered<&str, Vec<&Shape>> = Ordered::new();
-    for shape in &found.left {
+    let mut left_by_frame: Ordered<&str, Vec<(&Shape, i128)>> = Ordered::new();
+    for (shape, limit) in &found.left {
         left_by_frame
             .setdefault(frame_of(shape), Vec::new)
-            .push(shape);
+            .push((shape, *limit));
     }
-    let mut right_by_frame: Ordered<&str, Vec<&Shape>> = Ordered::new();
-    for shape in &found.right {
+    let mut right_by_frame: Ordered<&str, Vec<(&Shape, i128)>> = Ordered::new();
+    for (shape, limit) in &found.right {
         right_by_frame
             .setdefault(frame_of(shape), Vec::new)
-            .push(shape);
+            .push((shape, *limit));
     }
     for (frame, left_in) in left_by_frame.iter() {
         let Some(right_in) = right_by_frame.get(frame) else {
             continue;
         };
-        let left = first_max_ref(left_in, |s| {
-            (s.rect.x1, s.net.clone(), s.rect.y0, s.rect.y1)
+        let (left, low_f) =
+            first_max_sided(left_in, |s, lim| (lim, s.net.clone(), s.rect.y0, s.rect.y1));
+        let (right, high_f) = first_min_sided(right_in, |s, lim| {
+            (lim, s.net.clone(), s.rect.y0, s.rect.y1)
         });
-        let right = first_min_ref(right_in, |s| {
-            (s.rect.x0, s.net.clone(), s.rect.y0, s.rect.y1)
-        });
-        let low_f = i128::from(left.rect.x1) + space - pad_x0;
-        let high_f = i128::from(right.rect.x0) - space - pad_x1;
         if low_f > high_f {
             return Err(Error::Geometry(format!(
                 "{}: native {} ({}) {} and native {} ({}) {} leave the selected access lane \
@@ -821,14 +1453,16 @@ fn lane_metal<S: Solver + Clone>(
     // `pin_frame` (and only for vertical obstacles also in `pin_frame`), so
     // all three move rigidly together under any frame motion.
     let (mut safe_low, mut safe_high) = (low_x, high_x);
-    for shape in found.left.iter().filter(|s| frame_of(s) == pin_frame) {
-        safe_low = safe_low.max(i128::from(shape.rect.x1) + space - pad_x0);
+    for (shape, limit) in found.left.iter().filter(|(s, _)| frame_of(s) == pin_frame) {
+        let _ = shape;
+        safe_low = safe_low.max(*limit);
     }
-    for shape in found.right.iter().filter(|s| frame_of(s) == pin_frame) {
-        safe_high = safe_high.min(i128::from(shape.rect.x0) - space - pad_x1);
+    for (shape, limit) in found.right.iter().filter(|(s, _)| frame_of(s) == pin_frame) {
+        let _ = shape;
+        safe_high = safe_high.min(*limit);
     }
     let safe_pin = (safe_low, safe_high);
-    for shape in across {
+    for (shape, is_below) in across {
         let xs = if frame_of(shape) == pin_frame {
             safe_pin
         } else {
@@ -836,14 +1470,15 @@ fn lane_metal<S: Solver + Clone>(
         };
         let r = shape.rect;
         if shape.net == terminal.net
-            && !unjoinable(tech, &terminal.layer, &r, &terminal.rect, xs, landing)?
+            && (site_region.is_some_and(|reg| reg.overlaps_interior_rect(&r))
+                || same_net_is_site_or_joinable(shape, true, xs)?)
         {
             continue;
         }
         if outside(&r, swept(xs)) {
             continue;
         }
-        if r.y1 <= terminal.rect.y0 {
+        if is_below {
             found.below.push(shape.clone());
         } else {
             found.above.push(shape.clone());
@@ -852,23 +1487,70 @@ fn lane_metal<S: Solver + Clone>(
     Ok(found)
 }
 
-/// [`first_max`] over borrowed shape slices.
-fn first_max_ref<'a, K: Ord>(shapes: &[&'a Shape], key: impl Fn(&Shape) -> K) -> &'a Shape {
-    let mut best = shapes[0];
-    for &s in &shapes[1..] {
-        if key(s) > key(best) {
-            best = s;
+/// Whether `proofs` already proves `foot` and its vertical escape segment clear
+/// of `theirs` by `gap`: horizontal separation always clears both; vertical
+/// separation below `theirs` clears a downward escape only when `theirs` lies
+/// above the pin window (`vside == Some(false)`), and vertical separation above
+/// `theirs` clears an upward escape only when `theirs` lies below the pin
+/// window (`vside == Some(true)`).
+fn lane_separated<S: Solver + Clone>(
+    proofs: &mut Constraints<S>,
+    foot: &Footprint,
+    theirs: &Footprint,
+    gap: i128,
+    side: Option<AccessSide>,
+    vside: Option<bool>,
+) -> Result<bool, metric::Error> {
+    let allow_below = side != Some(AccessSide::DOWN) || vside == Some(false);
+    let allow_above = side != Some(AccessSide::UP) || vside == Some(true);
+    let mut dirs: [(&Expr, &Expr); 4] = [
+        (&theirs.x0, &foot.x1),
+        (&foot.x0, &theirs.x1),
+        (&theirs.y0, &foot.y1),
+        (&foot.y0, &theirs.y1),
+    ];
+    let mut count = 2;
+    if allow_below {
+        dirs[count] = (&theirs.y0, &foot.y1);
+        count += 1;
+    }
+    if allow_above {
+        dirs[count] = (&foot.y0, &theirs.y1);
+        count += 1;
+    }
+    for metric in [false, true] {
+        for &(low, high) in &dirs[..count] {
+            if proven(proofs, low, high, gap, metric)? {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
+/// First `(shape, limit)` in `entries` whose key is greatest.
+fn first_max_sided<'a, K: Ord>(
+    entries: &[(&'a Shape, i128)],
+    key: impl Fn(&Shape, i128) -> K,
+) -> (&'a Shape, i128) {
+    let mut best = entries[0];
+    for &entry in &entries[1..] {
+        if key(entry.0, entry.1) > key(best.0, best.1) {
+            best = entry;
         }
     }
     best
 }
 
-/// [`first_min`] over borrowed shape slices.
-fn first_min_ref<'a, K: Ord>(shapes: &[&'a Shape], key: impl Fn(&Shape) -> K) -> &'a Shape {
-    let mut best = shapes[0];
-    for &s in &shapes[1..] {
-        if key(s) < key(best) {
-            best = s;
+/// First `(shape, limit)` in `entries` whose key is least.
+fn first_min_sided<'a, K: Ord>(
+    entries: &[(&'a Shape, i128)],
+    key: impl Fn(&Shape, i128) -> K,
+) -> (&'a Shape, i128) {
+    let mut best = entries[0];
+    for &entry in &entries[1..] {
+        if key(entry.0, entry.1) < key(best.0, best.1) {
+            best = entry;
         }
     }
     best
@@ -957,24 +1639,24 @@ fn lane_bounds(
         let limit = i128::from(obstacle.rect.y0) - space - i128::from(landing.y1);
         bounded(obstacle, BoundSide::Below, limit)?;
     }
-    let mut left_by_frame: Ordered<&str, Vec<&Shape>> = Ordered::new();
-    for s in left {
+    let mut left_by_frame: Ordered<&str, Vec<(&Shape, i128)>> = Ordered::new();
+    for (s, limit) in left {
         let frame = lanes.shape_frames.get(s).map_or("$zero", String::as_str);
-        left_by_frame.setdefault(frame, Vec::new).push(s);
+        left_by_frame.setdefault(frame, Vec::new).push((s, *limit));
     }
     for (_, shapes) in left_by_frame.iter() {
-        let obstacle = first_max_ref(shapes, |s| (s.rect.x1, s.net.clone(), s.rect.y0, s.rect.y1));
-        let limit = i128::from(obstacle.rect.x1) + space - i128::from(landing.x0);
+        let (obstacle, limit) =
+            first_max_sided(shapes, |s, lim| (lim, s.net.clone(), s.rect.y0, s.rect.y1));
         bounded(obstacle, BoundSide::Right, limit)?;
     }
-    let mut right_by_frame: Ordered<&str, Vec<&Shape>> = Ordered::new();
-    for s in right {
+    let mut right_by_frame: Ordered<&str, Vec<(&Shape, i128)>> = Ordered::new();
+    for (s, limit) in right {
         let frame = lanes.shape_frames.get(s).map_or("$zero", String::as_str);
-        right_by_frame.setdefault(frame, Vec::new).push(s);
+        right_by_frame.setdefault(frame, Vec::new).push((s, *limit));
     }
     for (_, shapes) in right_by_frame.iter() {
-        let obstacle = first_min_ref(shapes, |s| (s.rect.x0, s.net.clone(), s.rect.y0, s.rect.y1));
-        let limit = i128::from(obstacle.rect.x0) - space - i128::from(landing.x1);
+        let (obstacle, limit) =
+            first_min_sided(shapes, |s, lim| (lim, s.net.clone(), s.rect.y0, s.rect.y1));
         bounded(obstacle, BoundSide::Left, limit)?;
     }
     Ok(())
@@ -1215,23 +1897,99 @@ enum Relating {
 /// other the way that the transform turns it, and a ConstraintError of a
 /// reflection off the grid; a total narrows to the 64 bits of the
 /// Constraints.
+/// Whether the exact canonical site regions of two terminals match under
+/// `transform` (`"mirror_x"`, `"mirror_y"`, or `"half_turn"`). Returns `true`
+/// immediately when neither terminal carries a checked site in `pin_sites`.
+fn site_regions_mirror(
+    ta: &Shape,
+    sa: Option<&lowered_rows::SiteInfo>,
+    tb: &Shape,
+    sb: Option<&lowered_rows::SiteInfo>,
+    transform: &str,
+    same_frame: bool,
+    same_row: bool,
+) -> bool {
+    if sa.is_none() && sb.is_none() {
+        return true;
+    }
+    if ta.layer != tb.layer {
+        return false;
+    }
+    let wa = i128::from(ta.rect.x1) - i128::from(ta.rect.x0);
+    let wb = i128::from(tb.rect.x1) - i128::from(tb.rect.x0);
+    let ha = i128::from(ta.rect.y1) - i128::from(ta.rect.y0);
+    let hb = i128::from(tb.rect.y1) - i128::from(tb.rect.y0);
+    if wa != wb || ha != hb {
+        return false;
+    }
+    let reflects_x = matches!(transform, "mirror_x" | "half_turn");
+    let reflects_y = matches!(transform, "mirror_y" | "half_turn");
+    if !reflects_x && same_frame && (ta.rect.x0 != tb.rect.x0 || ta.rect.x1 != tb.rect.x1) {
+        return false;
+    }
+    if !reflects_y && same_row && (ta.rect.y0 != tb.rect.y0 || ta.rect.y1 != tb.rect.y1) {
+        return false;
+    }
+    let reg_a = match sa {
+        Some(s) => s.region.clone(),
+        None => match physical_interface::Region::from_bounds(
+            ta.rect.x0, ta.rect.y0, ta.rect.x1, ta.rect.y1,
+        ) {
+            Ok(r) => r,
+            Err(_) => return false,
+        },
+    };
+    let reg_b = match sb {
+        Some(s) => s.region.clone(),
+        None => match physical_interface::Region::from_bounds(
+            tb.rect.x0, tb.rect.y0, tb.rect.x1, tb.rect.y1,
+        ) {
+            Ok(r) => r,
+            Err(_) => return false,
+        },
+    };
+    let sum_x = reflects_x.then(|| i128::from(ta.rect.x0) + i128::from(tb.rect.x1));
+    let sum_y = reflects_y.then(|| i128::from(ta.rect.y0) + i128::from(tb.rect.y1));
+    let dx = if reflects_x {
+        0
+    } else {
+        i128::from(tb.rect.x0) - i128::from(ta.rect.x0)
+    };
+    let dy = if reflects_y {
+        0
+    } else {
+        i128::from(tb.rect.y0) - i128::from(ta.rect.y0)
+    };
+    reg_a
+        .reflect(sum_x, sum_y)
+        .and_then(|r| r.translate(dx, dy))
+        .ok()
+        .as_ref()
+        == Some(&reg_b)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn correspondences<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     graph: &Graph,
     nodes: &Ordered<String, Node>,
     terminals: &Ordered<String, Shape>,
+    pin_sites: &Ordered<String, lowered_rows::SiteInfo>,
     pin_rows: &Ordered<String, String>,
     pin_frames: &Ordered<String, String>,
     rows_at: &Ordered<String, i64>,
     overhangs: &[OverhangEnd],
 ) -> Result<(), Error> {
-    // A node's point, a via at a pin or a junction being at it.
+    // A node's point, following `Via.at` chains to any underlying pin or junction.
     let point = |name: &str| -> String {
-        match nodes.get(name).and_then(|n| n.kind.as_ref()) {
-            Some(Kind::Via(v)) => v.at.clone().unwrap_or_else(|| name.to_string()),
-            _ => name.to_string(),
+        let mut cur = name;
+        while let Some(Kind::Via(v)) = nodes.get(cur).and_then(|n| n.kind.as_ref()) {
+            match v.at.as_deref() {
+                Some(next) if next != cur => cur = next,
+                _ => break,
+            }
         }
+        cur.to_string()
     };
     let names: HashSet<&str> = graph
         .correspondences
@@ -1253,13 +2011,28 @@ pub fn correspondences<S: Solver + Clone>(
         // names, which no terminal has.
         let about = c.about.as_option().cloned().unwrap_or_default();
         let (p, q) = (about.first.as_str(), about.second.as_str());
-        let (Some(first), Some(second)) = (terminals.get(p), terminals.get(q)) else {
+        let (Some(first_shape), Some(second_shape)) = (terminals.get(p), terminals.get(q)) else {
             return Err(Error::Layout(format!(
                 "{}: about must name two native pins",
                 c.name
             )));
         };
-        let (first, second) = (first.rect, second.rect);
+        if !site_regions_mirror(
+            first_shape,
+            pin_sites.get(p),
+            second_shape,
+            pin_sites.get(q),
+            transform,
+            pin_frames.get(p) == pin_frames.get(q),
+            pin_rows.get(p) == pin_rows.get(q),
+        ) {
+            return Err(Error::Layout(format!(
+                "{}: about pins {p} and {q} have exact site regions that are not {transform} \
+                 images of each other",
+                c.name
+            )));
+        }
+        let (first, second) = (first_shape.rect, second_shape.rect);
         // The rows that the centre moves with across them: those of its
         // pins; and across the frames, their frames.
         let about_rows: Vec<String> = [p, q]
@@ -1306,6 +2079,85 @@ pub fn correspondences<S: Solver + Clone>(
                      boundary on the side it mirrors to",
                     c.name
                 )));
+            }
+            let site_pins = |name: &str| -> Vec<(String, bool)> {
+                let pt = point(name);
+                let mut found: Vec<(String, bool)> = Vec::new();
+                if terminals.contains_key(&pt) {
+                    found.push((pt.clone(), false));
+                }
+                for acc in &graph.accesses {
+                    if point(&acc.landing) == pt
+                        && terminals.contains_key(acc.pin.as_str())
+                        && !found.iter().any(|(p, is_acc)| p == &acc.pin && *is_acc)
+                    {
+                        found.push((acc.pin.clone(), true));
+                    }
+                }
+                found
+            };
+            let (pins_a, pins_b) = (site_pins(a), site_pins(b));
+            let mut site_pairs: Vec<(String, String)> = Vec::new();
+            for (pa, acc_a) in &pins_a {
+                let ta = terminals.get(pa.as_str()).expect("site pin terminal");
+                let matched: Vec<&String> = pins_b
+                    .iter()
+                    .filter(|(pb, acc_b)| {
+                        *acc_b == *acc_a
+                            && terminals
+                                .get(pb.as_str())
+                                .is_some_and(|tb| tb.layer == ta.layer)
+                    })
+                    .map(|(pb, _)| pb)
+                    .collect();
+                if matched.is_empty() && pin_sites.contains_key(pa.as_str()) {
+                    return Err(Error::Layout(format!(
+                        "{}: {a} and {b} have exact site regions that are not {transform} images \
+                         of each other",
+                        c.name
+                    )));
+                }
+                for pb in matched {
+                    site_pairs.push((pa.clone(), pb.clone()));
+                }
+            }
+            for (pb, acc_b) in &pins_b {
+                if !pin_sites.contains_key(pb.as_str()) {
+                    continue;
+                }
+                let tb = terminals.get(pb.as_str()).expect("site pin terminal");
+                if !pins_a.iter().any(|(pa, acc_a)| {
+                    *acc_a == *acc_b
+                        && terminals
+                            .get(pa.as_str())
+                            .is_some_and(|ta| ta.layer == tb.layer)
+                }) {
+                    return Err(Error::Layout(format!(
+                        "{}: {a} and {b} have exact site regions that are not {transform} images \
+                         of each other",
+                        c.name
+                    )));
+                }
+            }
+            for (pa, pb) in &site_pairs {
+                if let (Some(ta), Some(tb)) =
+                    (terminals.get(pa.as_str()), terminals.get(pb.as_str()))
+                    && !site_regions_mirror(
+                        ta,
+                        pin_sites.get(pa.as_str()),
+                        tb,
+                        pin_sites.get(pb.as_str()),
+                        transform,
+                        pin_frames.get(pa.as_str()) == pin_frames.get(pb.as_str()),
+                        pin_rows.get(pa.as_str()) == pin_rows.get(pb.as_str()),
+                    )
+                {
+                    return Err(Error::Layout(format!(
+                        "{}: {a} and {b} have exact site regions that are not {transform} images \
+                         of each other",
+                        c.name
+                    )));
+                }
             }
             let wide = |v: i64| i128::from(v);
             for (axis, twice_total) in [
@@ -1355,6 +2207,125 @@ pub fn correspondences<S: Solver + Clone>(
                 } else {
                     Relating::Alike
                 };
+                for (pa, pb) in &site_pairs {
+                    // Only nonrectangular checked sites tie the correspondence's
+                    // axis/centre to their exact site regions; rectangular sites
+                    // have no arms or cavities that fix a free symmetry axis, so
+                    // routed attachment points stay free to choose an on-grid
+                    // centre even when the rectangular pin midpoint is half-grid.
+                    let has_nonrect = pin_sites
+                        .get(pa.as_str())
+                        .is_some_and(|s| s.region.single_rect().is_none())
+                        || pin_sites
+                            .get(pb.as_str())
+                            .is_some_and(|s| s.region.single_rect().is_none());
+                    if !has_nonrect {
+                        continue;
+                    }
+                    let (Some(ta), Some(tb)) =
+                        (terminals.get(pa.as_str()), terminals.get(pb.as_str()))
+                    else {
+                        continue;
+                    };
+                    let (a0, b0, b1, movers) = if axis == "x" {
+                        (ta.rect.x0, tb.rect.x0, tb.rect.x1, pin_frames)
+                    } else {
+                        (ta.rect.y0, tb.rect.y0, tb.rect.y1, pin_rows)
+                    };
+                    let m_a = movers.get(pa.as_str());
+                    let m_b = movers.get(pb.as_str());
+                    let moved_at = |v: Option<&String>| {
+                        v.map_or(0_i128, |n| {
+                            i128::from(*rows_at.get(n.as_str()).expect("an offset"))
+                        })
+                    };
+                    let (m_a_at, m_b_at) = (moved_at(m_a), moved_at(m_b));
+                    match &relating {
+                        Relating::About(centre) => {
+                            // Constrain the paired checked site regions
+                            // themselves to reflect about the correspondence's
+                            // solved free centre:
+                            //   2 * centre - M_a - M_b == (a0 + b1) - m_a_at - m_b_at.
+                            let mut terms: Vec<(String, i64)> = vec![(centre.clone(), 2)];
+                            if let Some(ma) = m_a {
+                                terms.push((ma.clone(), -1));
+                            }
+                            if let Some(mb) = m_b {
+                                terms.push((mb.clone(), -1));
+                            }
+                            let total = wide(a0) + wide(b1) - m_a_at - m_b_at;
+                            constraints.summed_sourced(
+                                &terms,
+                                total,
+                                &format!(
+                                    "{named}: exact site regions reflected about {whose} free \
+                                     centre ({axis})"
+                                ),
+                                &[a.to_string(), b.to_string()],
+                                &c.name,
+                            )?;
+                        }
+                        Relating::Total(corr_total, about_movers) => {
+                            // Constrain the paired checked site regions'
+                            // reflection sum to match the correspondence's
+                            // reflection sum about `(p, q)`:
+                            //   sum(about_movers) - M_a - M_b == (a0 + b1 - m_a_at - m_b_at) - corr_total.
+                            let mut coeffs: Ordered<String, i64> = Ordered::new();
+                            for r in about_movers {
+                                let v = coeffs.get(r.as_str()).copied().unwrap_or(0) + 1;
+                                coeffs.insert(r.clone(), v);
+                            }
+                            for m in [m_a, m_b].into_iter().flatten() {
+                                let v = coeffs.get(m.as_str()).copied().unwrap_or(0) - 1;
+                                coeffs.insert(m.clone(), v);
+                            }
+                            let terms: Vec<(String, i64)> = coeffs
+                                .iter()
+                                .filter(|(_, coeff)| **coeff != 0)
+                                .map(|(n, &coeff)| (n.clone(), coeff))
+                                .collect();
+                            let rhs = (wide(a0) + wide(b1) - m_a_at - m_b_at) - *corr_total;
+                            if terms.is_empty() && rhs != 0 {
+                                return Err(Error::Layout(format!(
+                                    "{}: {a} and {b} have exact site regions that are not \
+                                     {transform} images of each other about {p} and {q}",
+                                    c.name
+                                )));
+                            }
+                            if !terms.is_empty() {
+                                constraints.summed_sourced(
+                                    &terms,
+                                    rhs,
+                                    &format!(
+                                        "{named}: exact site regions reflected about {p}, {q} \
+                                         ({axis})"
+                                    ),
+                                    &[a, b, p, q].map(String::from),
+                                    &c.name,
+                                )?;
+                            }
+                        }
+                        Relating::Alike => {
+                            if m_a != m_b {
+                                let mut terms: Vec<(String, i64)> = Vec::new();
+                                if let Some(ma) = m_a {
+                                    terms.push((ma.clone(), 1));
+                                }
+                                if let Some(mb) = m_b {
+                                    terms.push((mb.clone(), -1));
+                                }
+                                let rhs = (wide(b0) - m_b_at) - (wide(a0) - m_a_at);
+                                constraints.summed_sourced(
+                                    &terms,
+                                    rhs,
+                                    &format!("{named}: exact site regions alike in {axis}"),
+                                    &[a.to_string(), b.to_string()],
+                                    &c.name,
+                                )?;
+                            }
+                        }
+                    }
+                }
                 let mut relate = |one: &str, two: &str, what: &str| -> Result<(), Error> {
                     let named = format!("{named}{what}");
                     match &relating {
@@ -3000,15 +3971,22 @@ fn own_space(
 /// its most, which is more than nothing where the pads swept over `xs`
 /// overlap the metal across; and on a fixed lane, the two ends one, the
 /// overlap there.
+#[allow(clippy::too_many_arguments)]
 fn unjoinable(
     tech: &Tech,
     layer: &str,
     metal: &Rect,
     window: &Rect,
+    site_region: Option<&physical_interface::Region>,
+    vertical_obstacle: bool,
     (low, high): (i128, i128),
     pads: &Rect,
 ) -> Result<bool, Error> {
-    if window.overlaps(metal) || !(metal.y1 <= window.y0 || metal.y0 >= window.y1) {
+    let overlaps_window = match site_region {
+        Some(reg) => reg.overlaps_interior_rect(metal),
+        None => window.overlaps(metal),
+    };
+    if overlaps_window || !vertical_obstacle {
         return Ok(false);
     }
     let (m0, m1) = (i128::from(metal.x0), i128::from(metal.x1));

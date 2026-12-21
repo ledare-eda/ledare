@@ -2467,6 +2467,7 @@ fn shape_inside_band_held_to_no_outside_space_and_end_caps_behave_correctly() {
         deck_plates: Default::default(),
         plate_metal: Default::default(),
         wide_metal: Default::default(),
+        checked_sites: Vec::new(),
     };
     let caps = relaxed_caps::end_caps(
         &tech,
@@ -3672,6 +3673,7 @@ fn classes_that_share_markers_pass_all_eight_acceptance_scenarios() {
             deck_plates: Default::default(),
             plate_metal: Default::default(),
             wide_metal: Default::default(),
+            checked_sites: Vec::new(),
         };
         let caps = relaxed_caps::end_caps(
             &tech,

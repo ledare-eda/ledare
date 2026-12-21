@@ -20,7 +20,7 @@ use graph_rows::{Pair, RunCycle, Track};
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::pin::NativeArea;
 use graph_rust_proto::ledare::routing::{Boundary, Graph, Junction, Node, Segment, Via};
-use lowered_rows::{Object, Rows};
+use lowered_rows::{Object, Rows, SiteInfo};
 use proofs::{Checked, um};
 use request::Request;
 use shapes::Shape;
@@ -136,9 +136,18 @@ pub struct Read<'a> {
     pub spaced: Asked,
     pub no_end_pads: Vec<Relaxation>,
     pub site_accesses: BTreeSet<String>,
+    /// Checked child site metadata and exact canonical regions by pin node name.
+    pub pin_sites: Ordered<String, SiteInfo>,
 }
 
 impl Read<'_> {
+    /// Returns the checked site info for pin `pin` iff its exact site region is
+    /// nonrectangular (rectangular sites take the fast single-window path).
+    pub fn nonrectangular_site(&self, pin: &str) -> Option<&SiteInfo> {
+        self.pin_sites
+            .get(pin)
+            .filter(|site| !site.region.is_rectangle())
+    }
     /// Whether the block's `no_end_pads` statements release the room of
     /// the end pads of via `via`, of net `net`, on `layer`, which the
     /// lowering keeps otherwise (decisions/routing.md, "The
@@ -269,6 +278,13 @@ pub fn read<'a>(
     let mut rails = BTreeSet::new();
     let mut upright = BTreeSet::new();
     let mut terminal_pins = BTreeSet::new();
+    let contact_sites: HashMap<&str, &SiteInfo> = native
+        .iter()
+        .flat_map(|n| &n.rows)
+        .flat_map(|r| r.contacts.iter().chain(r.rail.iter()))
+        .filter_map(|c| c.checked_site.as_ref().map(|site| (c.name.as_str(), site)))
+        .collect();
+    let mut pin_sites: Ordered<String, SiteInfo> = Ordered::new();
     for (name, n) in nodes.iter() {
         if let Some(Kind::Pin(pin)) = &n.kind {
             if let Some(&up) = rail_names.get(pin.source.as_str()) {
@@ -278,6 +294,9 @@ pub fn read<'a>(
                 }
             } else if terminal_names.contains(pin.source.as_str()) {
                 terminal_pins.insert(name.clone());
+            }
+            if let Some(&site) = contact_sites.get(pin.source.as_str()) {
+                pin_sites.insert(name.clone(), site.clone());
             }
         }
     }
@@ -347,7 +366,7 @@ pub fn read<'a>(
             _ => None,
         })
         .collect();
-    let native_area = native_area(tech, &graph, &terminals, &base_shapes)?;
+    let native_area = native_area(tech, &graph, &terminals, &pin_sites, &base_shapes)?;
     Ok(Read {
         request,
         tech,
@@ -381,6 +400,7 @@ pub fn read<'a>(
         spaced,
         no_end_pads,
         site_accesses: BTreeSet::new(),
+        pin_sites,
     })
 }
 
@@ -667,11 +687,14 @@ fn area(rect: &geometry::Rect) -> u128 {
 /// The pins of `graph` whose native metal meets their layer's area, each
 /// with its layer, of those that ask for it: a rectangle drawn before the
 /// routing on the pin's net and layer that contains its terminal and meets
-/// the area; refused where a pin needs it and none does.
+/// the area, or for a nonrectangular checked site an exact covering region
+/// whose connected native metal meets the area; refused where a pin needs it
+/// and none does.
 fn native_area(
     tech: &Tech,
     graph: &Graph,
     terminals: &Ordered<String, Shape>,
+    pin_sites: &Ordered<String, SiteInfo>,
     base_shapes: &[Shape],
 ) -> Result<BTreeSet<(String, String)>, Error> {
     let mut found = BTreeSet::new();
@@ -683,6 +706,12 @@ fn native_area(
             .or_default()
             .push(shape);
     }
+    let region_area = |region: &physical_interface::Region| -> u128 {
+        region
+            .rects()
+            .into_iter()
+            .fold(0u128, |acc, r| acc.saturating_add(area(&r)))
+    };
     for n in &graph.nodes {
         let Some(Kind::Pin(pin)) = &n.kind else {
             continue;
@@ -693,17 +722,33 @@ fn native_area(
         }
         let terminal = terminals.get(&pin.name).expect("a pin's terminal");
         let mut qualified = false;
-        for s in drawn_on
+        let same_net = drawn_on
             .get(&(terminal.net.as_str(), terminal.layer.as_str()))
-            .into_iter()
-            .flatten()
-        {
-            // As `any` asks: the area's rule only of one that contains it.
-            if s.rect.contains(&terminal.rect) {
-                let least = tech.area(&s.layer)?;
-                if i128::try_from(area(&s.rect)).map_or(true, |a| a >= i128::from(least)) {
+            .map_or(&[][..], Vec::as_slice);
+        if let Some(site) = pin_sites.get(pin.name.as_str()) {
+            if let Ok(metal) =
+                physical_interface::Region::from_rects(same_net.iter().map(|s| s.rect))
+                && metal.contains_region(&site.region)
+            {
+                let least = tech.area(&terminal.layer)?;
+                let covered_area: u128 = metal
+                    .connected_components()
+                    .into_iter()
+                    .filter(|comp| comp.overlaps_interior(&site.region))
+                    .fold(0u128, |acc, comp| acc.saturating_add(region_area(&comp)));
+                if i128::try_from(covered_area).map_or(true, |a| a >= i128::from(least)) {
                     qualified = true;
-                    break;
+                }
+            }
+        } else {
+            for s in same_net {
+                // As `any` asks: the area's rule only of one that contains it.
+                if s.rect.contains(&terminal.rect) {
+                    let least = tech.area(&s.layer)?;
+                    if i128::try_from(area(&s.rect)).map_or(true, |a| a >= i128::from(least)) {
+                        qualified = true;
+                        break;
+                    }
                 }
             }
         }

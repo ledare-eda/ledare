@@ -1042,7 +1042,7 @@ pub(crate) fn local<S: Solver + Clone>(
     };
     let clustered = asm.order_spaces.clustered.clone();
     // Its accesses' bounds, as the decide pass reads them.
-    let read_bounds = match crate::bounds_by_option(&mut asm) {
+    let read_bounds = match crate::bounds_by_option(&mut asm, placing::big(&read.base_shapes)) {
         Ok((_, read_bounds)) => read_bounds,
         Err(e) => return classify(e),
     };
@@ -1232,6 +1232,7 @@ pub(crate) fn local<S: Solver + Clone>(
             spaced: &read.spaced,
             clustered: &clustered,
             terminals: &read.terminals,
+            pin_sites: Some(&read.pin_sites),
             continued: &read.continued,
             order_spaces: &asm.order_spaces,
             runs: &read.runs,
@@ -1389,6 +1390,15 @@ pub(crate) fn local<S: Solver + Clone>(
             option_rows.barred.push((pick.clone(), why.clone()));
         } else if !uncond.option_barred.contains(pick) {
             guarded_barred.push((guard.clone(), pick.clone(), why.clone()));
+        }
+    }
+    for sc in &asm.option_rows.site_choices {
+        if ours(&sc.pick) {
+            option_rows.site_choices.push(sc.clone());
+        } else if sc.names.iter().any(|n| private.contains(n)) {
+            let mut guarded_sc = sc.clone();
+            guarded_sc.guard = Some(guard.clone());
+            option_rows.site_choices.push(guarded_sc);
         }
     }
     let mut edge_vars = Ordered::new();
@@ -1804,16 +1814,15 @@ pub(crate) fn narrowed_base_choices(
 }
 
 /// The landings' bounds that `read`, an alternative's bounds as read, holds
-/// of its own accesses (`own_landings`), fixed and by pick, which the
-/// decision carries where it takes the alternative.
-pub(crate) fn own_landings(
-    read: &ReadBounds,
-    private: &BTreeSet<String>,
-) -> (Vec<LandingBound>, Vec<(Pick, Vec<LandingBound>)>) {
+/// of its own accesses (`own_landings`), fixed, by pick, and disjunctive
+/// nonrectangular lane choices, which the decision carries where it takes the
+/// alternative.
+pub(crate) fn own_landings(read: &ReadBounds, private: &BTreeSet<String>) -> ReadBounds {
     let own = |b: &LandingBound| private.contains(&b.bound.access);
-    (
-        read.fixed.iter().filter(|b| own(b)).cloned().collect(),
-        read.by_pick
+    ReadBounds {
+        fixed: read.fixed.iter().filter(|b| own(b)).cloned().collect(),
+        by_pick: read
+            .by_pick
             .iter()
             .map(|(pick, found)| {
                 (
@@ -1823,5 +1832,17 @@ pub(crate) fn own_landings(
             })
             .filter(|(_, found): &(Pick, Vec<LandingBound>)| !found.is_empty())
             .collect(),
-    )
+        fixed_choices: read
+            .fixed_choices
+            .iter()
+            .filter(|c| private.contains(&c.access))
+            .cloned()
+            .collect(),
+        by_pick_choices: read
+            .by_pick_choices
+            .iter()
+            .filter(|(_, c)| private.contains(&c.access))
+            .cloned()
+            .collect(),
+    }
 }

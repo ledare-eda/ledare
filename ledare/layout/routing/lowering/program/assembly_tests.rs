@@ -663,7 +663,8 @@ fn a_wholly_stated_collectors_option_and_joint_contributions_grow_affinely() {
         .unwrap();
         // Include the access-envelope contributions which are added after
         // assembly, rather than counting only one helper's invocations.
-        bounds_by_option(&mut made).unwrap();
+        let big = placing::big(&made.read.base_shapes);
+        bounds_by_option(&mut made, big).unwrap();
         let rows = &made.option_rows;
         let options: usize = rows
             .by

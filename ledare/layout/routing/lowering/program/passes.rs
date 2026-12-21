@@ -103,7 +103,7 @@ fn rules_failed(error: tech::Error) -> Stopped {
 /// it (`assembly::Error::Limited`).
 fn failed(error: assembly::Error, pass: Pass) -> Stopped {
     let failure = match error {
-        assembly::Error::Layout(text) => Failure::Refused {
+        assembly::Error::Layout(text) | assembly::Error::Budget(text) => Failure::Refused {
             kind: RefusedKind::Request,
             text,
         },
@@ -2528,3 +2528,7 @@ mod tests;
 #[cfg(test)]
 #[path = "sites_tests.rs"]
 mod sites_tests;
+
+#[cfg(test)]
+#[path = "nonrectangular_site_tests.rs"]
+mod nonrectangular_site_tests;

@@ -4253,6 +4253,7 @@ fn a_work_limit_holds_what_its_pass_left_open_both_ways() {
             frame_sides: 5,
             same_metal: 6,
             latch_up_steps: 7,
+            site_rects: 0,
         }
     );
     let written = |limit: &lowering::WorkLimit| {

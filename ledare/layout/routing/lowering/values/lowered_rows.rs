@@ -196,6 +196,41 @@ impl ContinuableOffer {
     }
 }
 
+/// Exact placed site metadata and canonical region for a checked child site
+/// contact (`Contact::checked_site`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SiteInfo {
+    pub instance: String,
+    pub port: String,
+    pub site_key: String,
+    pub region: physical_interface::Region,
+}
+
+impl SiteInfo {
+    /// Human-readable site identifier naming instance, port, site key (or
+    /// unnamed site), pin name, and layer for routing diagnostics.
+    pub fn describe(&self, pin_name: &str, layer: &str) -> String {
+        if !self.instance.is_empty() || !self.port.is_empty() {
+            let site_part = if self.site_key.is_empty() {
+                "unnamed site".to_string()
+            } else {
+                format!("site {}", quoted(&self.site_key))
+            };
+            format!(
+                "instance {} port {} ({site_part}, pin {pin_name}) on {layer}",
+                self.instance, self.port
+            )
+        } else if !self.site_key.is_empty() {
+            format!(
+                "pin {pin_name} (site {}) on {layer}",
+                quoted(&self.site_key)
+            )
+        } else {
+            format!("pin {pin_name} on {layer}")
+        }
+    }
+}
+
 /// A row's named landing on its metal (`Contact`): its name, its metal's
 /// shape, its region, its kind, its native escape's direction (None for a
 /// rail or a terminal), whether its metal is a matched device's, whether
@@ -217,7 +252,7 @@ pub struct Contact {
     pub matched: bool,
     pub upright: bool,
     pub no_cuts: Vec<(String, String)>,
-    pub checked_site: bool,
+    pub checked_site: Option<SiteInfo>,
     pub continuable: Option<ContinuableOffer>,
 }
 

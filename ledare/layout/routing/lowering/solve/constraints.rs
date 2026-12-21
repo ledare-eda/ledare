@@ -164,6 +164,7 @@ pub enum Added {
         total: i128,
         reason: String,
         names: Vec<String>,
+        source: String,
     },
     ReflectedAbout {
         a: String,
@@ -217,6 +218,7 @@ pub enum Chooses {
     FrameSide,
     LatchUpStep,
     SameMetal,
+    SiteRect,
 }
 
 /// A choice that the metric solve makes: what it chooses, its options, each
@@ -905,11 +907,25 @@ impl<S: Solver + Clone> Constraints<S> {
         reason: &str,
         names: &[String],
     ) -> Result<(), Error> {
+        self.summed_sourced(terms, total, reason, names, "")
+    }
+
+    /// [`Self::summed`] carrying a row `source` (such as a correspondence name)
+    /// for conflict attribution.
+    pub fn summed_sourced(
+        &mut self,
+        terms: &[(String, i64)],
+        total: i128,
+        reason: &str,
+        names: &[String],
+        source: &str,
+    ) -> Result<(), Error> {
         self.added.push(Added::Summed {
             terms: terms.to_vec(),
             total,
             reason: reason.into(),
             names: names.to_vec(),
+            source: source.into(),
         });
         let mut total = total;
         let mut free: Ordered<String, i128> = Ordered::new();
@@ -928,7 +944,7 @@ impl<S: Solver + Clone> Constraints<S> {
             .collect();
         let grid = i128::from(self.grid);
         let units = floor_div_wide(total, grid);
-        let made = row(kept, units, Some(units), reason, names, "", "")?;
+        let made = row(kept, units, Some(units), reason, names, "", source)?;
         if total % grid != 0 {
             return Err(Error::held(Held::OffGrid, reason));
         }
@@ -2346,7 +2362,8 @@ impl<S: Solver + Clone> Constraints<S> {
                     total,
                     reason,
                     names,
-                } => freed.summed(terms, *total, reason, names)?,
+                    source,
+                } => freed.summed_sourced(terms, *total, reason, names, source)?,
                 Added::ReflectedAbout {
                     a,
                     b,
