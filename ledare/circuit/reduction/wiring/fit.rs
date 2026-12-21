@@ -95,7 +95,8 @@ pub(super) fn fit(
             return Some(fit);
         }
     }
-    if let Some(i) = gate
+    if method == Method::Ladder
+        && let Some(i) = gate
         && let Some(arms) = separate(groups, &drops, i, edges)
     {
         return Some(arms);
@@ -110,7 +111,7 @@ pub(super) fn fit(
 // and zero on every other one. Test this separation without a
 // tolerance. Keep the ordinary contact fit everywhere else.
 fn separate(groups: &[Group], drops: &[Vec<f64>], gate: usize, edges: &[Resistor]) -> Option<Fit> {
-    let bank = &groups[gate];
+    let bank = groups.get(gate)?;
     let drive = &drops[gate];
     if bank.len() < MAX_TAPS
         || groups

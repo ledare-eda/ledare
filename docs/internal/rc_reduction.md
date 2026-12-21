@@ -2056,8 +2056,8 @@ members exceeded the threshold.
 
 Restore parts of the extraction at the tighter tolerance and the original
 maximum step. Keeping all twelve output wires left the discrepancy at 3.95 mV.
-Keeping all gate wires brought it down to 0.0021 mV. Restoring just the gate
-wire of the most significant pull-up brought it to 0.0060 mV.
+Keeping all bit-driver gate wires brought it down to 0.0021 mV. Restoring just
+the gate wire of the most significant pull-up brought it to 0.0060 mV.
 
 That wire has 199 nodes and 265 resistors. It drives 132 gate contacts. Relative
 to the named root, the transistors driving the wire lie on a different branch
@@ -2132,7 +2132,7 @@ times. Median ratios were 1.12× and 1.14×. The previous choice gave 1.15× and
 The revised choice cleared both collection warnings. On the planned grid the
 overshoot change was 0.0773 mV. At the tighter tolerance it stayed between
 0.0808 and 0.0824 mV at 200, 50 and 12.5 ps maximum steps. Across all 315
-distinct cases the largest change in metered reference energy was 0.1123 pJ.
+distinct cases the largest change in metered reference energy was 0.1122 pJ.
 Over 11,340 bit windows the sampled top moved at most 0.000145 LSB and settling
 by up to 0.200 ns. A voltage maximum taken anywhere on the trace can still be
 more sensitive. The worst pin waveform difference was 24.41 mV. On that stimulus

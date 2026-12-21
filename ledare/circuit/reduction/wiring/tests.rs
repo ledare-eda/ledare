@@ -937,7 +937,7 @@ fn keep_the_spread_on_an_independent_gate_branch() {
     // through the net root. A joint four-band fit of this path would
     // require a negative resistance between non-adjacent bands.
     let mut deck = String::from(
-        "R0 m p0 1\nR1 m drive 2\nR2 m sink 3\nXon n u drive b fet\nXoff n v sink b fet\n",
+        "R0 m p0 1\nR1 m feed 1\nRf feed drive 1\nR2 m sink 3\nXon n u drive b fet\nXoff n v sink b fet\n",
     );
     let mut fingers =
         BTreeMap::from([("Xon".into(), "Mon".into()), ("Xoff".into(), "Moff".into())]);
@@ -948,7 +948,7 @@ fn keep_the_spread_on_an_independent_gate_branch() {
         deck.push_str(&format!("X{i} n p{i} s b fet\n"));
         fingers.insert(format!("X{i}"), "M".into());
     }
-    deck.push_str("C0 p10 drive 2f\nC1 p93 b 4f\n");
+    deck.push_str("C0 p10 drive 2f\nC1 p93 b 4f\nC2 feed b 6f\n");
     let module = extraction(deck.trim());
     let schematic = schematic(vec![
         mos("M", "m", "s"),
@@ -991,15 +991,31 @@ fn keep_the_spread_on_an_independent_gate_branch() {
             if pin == "drive" { 2. } else { 3. },
         );
     }
-    let mut total = 0.;
+    // The cross-branch capacitor still touches the drive contact.
+    // The capacitor halfway up the drive branch splits equally.
+    let taps = gates(&revised);
+    let mut link = 0.;
+    let mut plate = 0.;
+    let mut middle = [0.; 2];
     for c in &revised.cards {
-        if let Some(Element::Capacitor(cap)) = &c.element
-            && cap.nets.iter().any(|n| n == "b")
-        {
-            total += circuit_cards::number(&cap.value, 0).unwrap() * 1e15;
+        let Some(Element::Capacitor(cap)) = &c.element else {
+            continue;
+        };
+        let value = circuit_cards::number(&cap.value, 0).unwrap() * 1e15;
+        let mut ends = [cap.nets[0].as_str(), cap.nets[1].as_str()];
+        ends.sort_unstable();
+        match ends {
+            ["drive", p] if taps.contains(p) => link += value,
+            ["b", p] if taps.contains(p) => plate += value,
+            ["b", "drive"] => middle[0] += value,
+            ["b", "m"] => middle[1] += value,
+            _ => panic!("unexpected capacitor {ends:?}"),
         }
     }
-    close(total, 4.);
+    close(link, 2.);
+    close(plate, 4.);
+    close(middle[0], 3.);
+    close(middle[1], 3.);
     // The branch no longer separates when it also carries a probe.
     let observed = BTreeSet::from(["p38".into()]);
     let protected = Source {
@@ -1014,4 +1030,47 @@ fn keep_the_spread_on_an_independent_gate_branch() {
             .model(&module, Method::Ladder, Guard::Matched)
             .unwrap()
     );
+}
+
+#[test]
+fn keep_the_resistor_budget_after_the_other_branch_expands() {
+    // The star with seven contacts and a root grows from eight
+    // resistors to 28. Only four of the original 32 are left.
+    let mut edges = (1..=24).map(|i| (i - 1, i, 1.)).collect::<Vec<_>>();
+    let mut groups = vec![(1..=24).map(|i| (i, 1)).collect()];
+    edges.push((0, 25, 1.));
+    for i in 26..=32 {
+        edges.push((25, i, 1.));
+        groups.push(vec![(i, 1)]);
+    }
+    let net = fit::fit(33, &edges, &groups, Method::Ladder, Some(0)).unwrap();
+    assert_eq!(net.resistors.len(), edges.len());
+    assert_eq!(
+        net.resistors
+            .iter()
+            .filter(|&&(i, j, _)| i <= 24 && j <= 24)
+            .count(),
+        4
+    );
+}
+
+#[test]
+fn a_voltage_that_underflows_does_not_separate_the_branches() {
+    // A long attenuator makes the far end read zero even though a
+    // resistive path bypasses the root. Keep the ordinary fallback.
+    let mut edges = (1..=24).map(|i| (i - 1, i, 1.)).collect::<Vec<_>>();
+    let bank = (1..=24).map(|i| (i, 1)).collect();
+    for i in 25..=374 {
+        edges.extend([(i - 1, i, 10.), (0, i, 1.)]);
+    }
+    let drive = solve::Factor::new(375, &edges)
+        .unwrap()
+        .solve(&bank)
+        .unwrap();
+    assert_eq!(drive[374], 0.);
+    let groups = [bank, vec![(374, 1)]];
+    let regular = fit::fit(375, &edges, &groups, Method::Ladder, None).unwrap();
+    let extra = fit::fit(375, &edges, &groups, Method::Ladder, Some(0)).unwrap();
+    assert_eq!(regular.resistors, extra.resistors);
+    assert_eq!(regular.terminals, extra.terminals);
 }

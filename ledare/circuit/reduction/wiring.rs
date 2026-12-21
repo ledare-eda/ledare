@@ -37,7 +37,8 @@ pub enum Method {
     Bands,
     /// Use a resistor ladder on single-group nets and bands elsewhere.
     Ladder,
-    /// Also model current redistribution on large multi-finger transistors.
+    /// Also model current redistribution on large multi-finger transistors
+    /// and voltage differences along independent banks of gates.
     Distributed,
 }
 
