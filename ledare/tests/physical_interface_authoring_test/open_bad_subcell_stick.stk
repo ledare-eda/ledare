@@ -1,0 +1,55 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""
+    Private subcell with an explicit interface forwarding connected ports while the enclosing
+    schematic leaves `X1.yl` (`can_leave_open = False`) open via `no_connect()`.
+"""
+
+
+def core():
+    """Explicit-interface private subcell placing X1 and forwarding its connected pins."""
+    return layout(
+        interface = interface(
+            ports = [
+                forward("X1.al"),
+                forward("X1.yr"),
+                forward("X1.vdd"),
+                forward("X1.vss"),
+            ],
+        ),
+        frames = [
+            frame(
+                columns = [
+                    left_end(unit),
+                    right_end(unit),
+                ],
+                rows = [
+                    unit := cells("X1"),
+                ],
+            ),
+        ],
+    )
+
+
+layout(
+    interface = interface(
+        ports = [
+            forward("X1.al"),
+            forward("X1.yr"),
+            forward("X1.vdd"),
+            forward("X1.vss"),
+        ],
+    ),
+    frames = [
+        frame(
+            columns = [
+                left_end(stage),
+                right_end(stage),
+            ],
+            rows = [
+                stage := cells(core()),
+            ],
+        ),
+    ],
+)

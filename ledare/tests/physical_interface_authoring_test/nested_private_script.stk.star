@@ -113,12 +113,15 @@ def layout():
     mid_inst = placed.instance(mid)
     xb2 = placed.instance("XB2")
 
-    # Connect vdd between r_mid ("left") and r_xb2 (without "left") on m4 above rows.
+    # Connect vdd between r_mid ("left") and both required vdd sites of r_xb2 on m4 above rows.
     [vdd_l_c] = contacts(r_mid, "vdd", only_sites = ["left"])
-    [vdd_r_c] = contacts(r_xb2, "vdd", without_sites = ["left"])
+    [vdd_rl_c] = contacts(r_xb2, "vdd", only_sites = ["left"])
+    [vdd_rr_c] = contacts(r_xb2, "vdd", without_sites = ["left"])
     a_vdd_l = access("a_vdd_l", vdd_l_c, layer = "m4", side = "up")
-    a_vdd_r = access("a_vdd_r", vdd_r_c, layer = "m4", side = "up")
-    vdd_link = segment("s_vdd_m", a_vdd_l.landing, a_vdd_r.landing, layer = "m4", direction = "right")
+    a_vdd_rl = access("a_vdd_rl", vdd_rl_c, layer = "m4", side = "up")
+    a_vdd_rr = access("a_vdd_rr", vdd_rr_c, layer = "m4", side = "up")
+    vdd_link = segment("s_vdd_m", a_vdd_l.landing, a_vdd_rl.landing, layer = "m4", direction = "right")
+    segment("s_vdd_r", a_vdd_rl.landing, a_vdd_rr.landing, layer = "m4", direction = "right")
 
     # Connect vss between r_mid ("extra") and r_xb2 ("right") on m4 below rows.
     [vss_l_c] = contacts(r_mid, "vss", only_sites = ["extra"])

@@ -80,7 +80,9 @@ ledare_exceptions(
         ":open_ok_subcell_stick",
         ":open_ok_script",
         ":open_bad_stick",
+        ":open_bad_subcell_stick",
         ":open_bad_script",
+        ":private_opt_unfed_stick",
         ":inv_rail_stick",
         ":inv_rail_script",
         ":buf_adj_stick",
@@ -956,6 +958,22 @@ ledare_block(
 )
 
 ledare_block(
+    name = "open_bad_subcell_stick",
+    children = {"split": ":out_split_stick"},
+    exceptions = ":authoring_exceptions",
+    layout = "open_bad_subcell_stick.stk",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.OpenSplitParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "open_bad.schi.star",
+    verification = ":open_split_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
     name = "open_bad_script",
     children = {"split": ":out_split_script"},
     exceptions = ":authoring_exceptions",
@@ -968,6 +986,22 @@ ledare_block(
     ],
     schematic = "open_bad.schi.star",
     verification = ":open_split_verification",
+    deps = [":authoring_py_pb2"],
+)
+
+ledare_block(
+    name = "private_opt_unfed_stick",
+    children = {"buf": ":buf_stick"},
+    exceptions = ":authoring_exceptions",
+    layout = "private_opt_unfed_stick.stk",
+    parameters_message = "ledare.tests.physical_interface_authoring_test.CmpParameters",
+    pdks = PDKS,
+    processes = [
+        "gf180mcuD",
+        "sky130A",
+    ],
+    schematic = "union_unbridged.schi.star",
+    verification = ":cmp_verification",
     deps = [":authoring_py_pb2"],
 )
 
@@ -1007,7 +1041,9 @@ _FAILING_BASE_BLOCKS = [
     "cmp_stick_unfed",
     "cmp_script_unfed",
     "open_bad_stick",
+    "open_bad_subcell_stick",
     "open_bad_script",
+    "private_opt_unfed_stick",
     "union_unbridged_stick",
     "union_unbridged_script",
 ]
