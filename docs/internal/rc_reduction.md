@@ -566,120 +566,120 @@ same method and PDK selectors apply as in the other solver experiments.
 
 ## 2026-12-21 — Choosing a model for sizing
 
-Redraw, extract and try to reduce **each new size**. This
-avoids carrying an old layout's wire model across a change in routing. Use the
-full extraction for a close call, a final decision or a quantity the comparison
-hasn't exercised. The cost screen below has no input about the required
-accuracy of a particular measurement.
+Redraw, extract and try to reduce **each new size**. This avoids carrying an old
+layout's wire model across a change in routing. Use the full extraction for a
+close call, a final decision or a quantity the comparison hasn't exercised. The
+cost screen below has no input about the required accuracy of a particular
+measurement.
 
 ### Where a short changes a sizing decision
 
 Two sweeps built first-stage post-layout plans directly from the block
-generators. A plan here includes a drawn layout, extraction and LVS. It
-doesn't qualify the layout for sign-off. The exploratory runs used the
-generated fixtures and the same compiler, models and kernel on both sides.
-They compared selected readings, separately from the tests of the blocks.
+generators. A plan here includes a drawn layout, extraction and LVS. It doesn't
+qualify the layout for sign-off. The exploratory runs used the generated
+fixtures and the same compiler, models and kernel on both sides. They compared
+selected readings, separately from the tests of the blocks.
 
-In the first sweep, 64 of 68 variants built without a diagram edit. On each
-PDK, set the power switch's header width to 60, 70, 75, 80, 85, 90, 95, 105,
-110 and 120% of its original value. Separately set both its rail and wire
-widths to 0.5, 0.75, 1, 1.25, 1.75 and 2 µm. Set the input width of each of
-the StrongARM, OTA and fully differential OTA to 80, 90, 95, 105, 110 and
-120%, keeping finger counts fixed. All four failures were on sky130A. The
-first three routing widths failed on the switch. The widest OTA exceeded
-the 6 µm limit to a well contact. The remaining 55 of 56 transistor sizing
-changes worked on the first attempt.
+In the first sweep, 64 of 68 variants built without a diagram edit. On each PDK,
+set the power switch's header width to 60, 70, 75, 80, 85, 90, 95, 105, 110 and
+120% of its original value. Separately set both its rail and wire widths to 0.5,
+0.75, 1, 1.25, 1.75 and 2 µm. Set the input width of each of the StrongARM, OTA
+and fully differential OTA to 80, 90, 95, 105, 110 and 120%, keeping finger
+counts fixed. All four failures were on sky130A. The first three routing widths
+failed on the switch. The widest OTA exceeded the 6 µm limit to a well contact.
+The remaining 55 of 56 transistor sizing changes worked on the first attempt.
 
-At the switch's 1% supply drop limit, Full failed 64 of 1,305 readings
-(29 layouts × 45 operating points). Bounded reported 26 of these as passing.
-It would have accepted four whole designs on this criterion, both 85% widths,
-the sky130A 80% width and the gf180mcuD 0.75 µm wiring. Ladder changed no
-verdict. The largest relative error in drop was 22.76% for Bounded and
-0.057% for Ladder.
+At the switch's 1% supply drop limit, Full failed 64 of 1,305 readings (29
+layouts × 45 operating points). Bounded reported 26 of these as passing. It
+would have accepted four whole designs on this criterion, both 85% widths, the
+sky130A 80% width and the gf180mcuD 0.75 µm wiring. Ladder changed no verdict.
+The largest relative error in drop was 22.76% for Bounded and 0.057% for Ladder.
 
 - On 12 StrongARM layouts with 20 inputs and four clock cycles each, both
   methods kept all 960 polarities and deadline decisions. The largest delay
-  change was 8.31 ps with Bounded, 1.15 ps with Ladder and 1.13 ps with
-  Matched. These inputs are easier than the decision-boundary scan above.
+  change was 8.31 ps with Bounded, 1.15 ps with Ladder and 1.13 ps with Matched.
+  These inputs are easier than the decision-boundary scan above.
 - On 11 OTAs at 15 conditions each and 12 fully differential OTAs at five
-  conditions each, Matched kept the sampled DC gain, unity frequency and
-  phase margin decisions. Its largest errors across the two sweeps were
-  0.00037 dB, 0.00091% and 0.00087°. The five are TT at 27 °C and nominal
-  supply, SS at 125 °C low, FF at −40 °C high, FS at −40 °C low and SF at
-  125 °C high, with passive corners tt, hh, ll, hl and lh respectively.
+  conditions each, Matched kept the sampled DC gain, unity frequency and phase
+  margin decisions. Its largest errors across the two sweeps were 0.00037 dB,
+  0.00091% and 0.00087°. The five are TT at 27 °C and nominal supply, SS at 125
+  °C low, FF at −40 °C high, FS at −40 °C low and SF at 125 °C high, with
+  passive corners tt, hh, ll, hl and lh respectively.
 
 ### Leaving every contact on a wire in place
 
 There is still work to do on a wire where the contacts have to stay apart.
 [Interior](../../ledare/circuit/reduction/wiring/interior.rs) eliminates only
-nodes between contacts. It fixes the net's schematic name, every original
-device terminal and all additional observations. Eliminating a star of
-conductances gᵢ adds gᵢgⱼ / Σg in parallel between each pair of neighbors.
-This preserves DC between **all** the remaining terminals, even for
-different currents in individual fingers. Store the shares gᵢ / Σg, then
-work backwards to express the eliminated voltages at the final nodes.
-Use those shares at both ends of each capacitor, as in the wire fit above.
-The charge approximation can still change high-frequency response.
+nodes between contacts. It fixes the net's schematic name, every original device
+terminal and all additional observations. Eliminating a star of conductances gᵢ
+adds gᵢgⱼ / Σg in parallel between each pair of neighbors. This preserves DC
+between **all** the remaining terminals, even for different currents in
+individual fingers. Store the shares gᵢ / Σg, then work backwards to express the
+eliminated voltages at the final nodes. Use those shares at both ends of each
+capacitor, as in the wire fit above. The charge approximation can still change
+high-frequency response.
 
 The local time test is inspired by
 [Sheehan's TICER](https://www.cecs.uci.edu/~papers/compendium94-03/papers/1999/iccad99/pdffiles/03d_1.pdf).
 Visit candidates by increasing current degree, breaking ties by node index.
-Count each incident capacitance in full at both ends. At a pivot, add
-C / Σg to the longest accumulated time from any previously eliminated
-neighbor. Keep the node if the sum exceeds 0.1 ps. Otherwise distribute
-its load by the conductance shares and propagate that time to all neighbors.
-This heuristic screens out slow interiors. It gives no bound on a pole or
-on a circuit measurement.
+Count each incident capacitance in full at both ends. At a pivot, add C / Σg to
+the longest accumulated time from any previously eliminated neighbor. Keep the
+node if the sum exceeds 0.1 ps. Otherwise distribute its load by the conductance
+shares and propagate that time to all neighbors. This heuristic screens out slow
+interiors. It gives no bound on a pole or on a circuit measurement.
 
-Stop at degree 12. Reject a wire with more than 64 weights for any one node,
-an unrepresentable resistor or a failed solve. Cap the number of
-capacitor products, including parallel contributions, at 64 times the
-input card count. Keep the input deck
-if the rewrite cannot retain an anchor, represent its values or reduce the
-number of cards.
+Stop at degree 12. Reject a wire with more than 64 weights for any one node, an
+unrepresentable resistor or a failed solve. Cap the number of capacitor
+products, including parallel contributions, at 64 times the input card count.
+Keep the input deck if the rewrite cannot retain an anchor, represent its values
+or reduce the number of cards.
 
 ### Automatic selection
 
 [Source::sizing](../../ledare/circuit/reduction/wiring.rs) tries Matched first.
-If the savings are too small, try Interior on the wires that Matched left
-alone, including shared matched nets. Call this combination Hybrid. Accept
-the first result that saves at least 100 nodes, 20% of nodes **and** 10% of
-all cards. Otherwise keep Full, byte for byte. The thresholds are fixed
-for the experiment. No block name, process name, stimulus or spec limit
-enters the choice.
+If the savings are too small, try Interior on the wires that Matched left alone,
+including shared matched nets. Call this combination Hybrid. Accept the first
+result that saves at least 100 nodes, 20% of nodes **and** 10% of all cards.
+Otherwise keep Full, byte for byte. The thresholds are fixed for the experiment.
+No block name, process name, stimulus or spec limit enters the choice.
 
-We chose the screen on the 61-layout survey and the first sizing sweep. In
-a timing pilot we took one planned dynamic call per block and process,
-preferring TT, temperature closest to 27 °C, supply closest to nominal and
-typical passives in that order. Break ties by plan order. On the 21 of 25
-calls where a wire fit changed the deck, Matched's median speedup was 1.07×.
-On the nine where it saved at least 100 nodes the median was 1.33× and it
-won all 54 paired runs. Smaller reductions could cost time. In particular,
-on the sky130A StrongARM the median was 0.99×.
+We recorded the original rule and results below before adding a limit on each
+wire's resistor count. See
+[the follow-up](#limiting-the-number-of-resistors-on-each-wire) for the current
+rule, including the cost of the extra fallback.
+
+We chose the screen on the 61-layout survey and the first sizing sweep. In a
+timing pilot we took one planned dynamic call per block and process, preferring
+TT, temperature closest to 27 °C, supply closest to nominal and typical passives
+in that order. Break ties by plan order. On the 21 of 25 calls where a wire fit
+changed the deck, Matched's median speedup was 1.07×. On the nine where it saved
+at least 100 nodes the median was 1.33× and it won all 54 paired runs. Smaller
+reductions could cost time. In particular, on the sky130A StrongARM the median
+was 0.99×.
 
 | Sample | Full | Matched | Hybrid | Nodes before → after | Cards before → after |
-| ------ | ---: | ------: | -----: | -------------------: | -------------------: |
+| -- | -: | -: | -: | -: | -: |
 | Original survey | 47 | 11 | 3 | 16,642 → 7,276 | 59,528 → 29,209 |
 | First sizing sweep | 23 | 41 | 0 | 30,375 → 11,665 | 111,452 → 50,331 |
 | Second sizing sweep | 6 | 24 | 8 | 30,988 → 11,535 | 110,653 → 49,519 |
 
 The three Hybrid cases on the original survey are all on sky130A. On the
-low-offset OTA, Matched takes 594 nodes to 521, Interior alone to 216 and
-Hybrid to 170. On the mirror bank the counts are 276, 264, 127 and 117.
-On the current DAC they are 368, 304, 204 and 162.
+low-offset OTA, Matched takes 594 nodes to 521, Interior alone to 216 and Hybrid
+to 170. On the mirror bank the counts are 276, 264, 127 and 117. On the current
+DAC they are 368, 304, 204 and 162.
 
 ### What the matching intent buys
 
-Pair Monte Carlo samples by stimulus and sample number. Check the compiled
-seeds and the active parameter overrides at each solve, since the compiler
-can group or order the sessions differently. The table gives the largest
-absolute change in input offset in µV **within a pair**, alongside the
-sample standard deviation of Full. A systematic shift can be almost invisible
-in the standard deviation. These are exploratory replays of the planned
-offset samples with ordinary PDK mismatch and layout annotations retained.
+Pair Monte Carlo samples by stimulus and sample number. Check the compiled seeds
+and the active parameter overrides at each solve, since the compiler can group
+or order the sessions differently. The table gives the largest absolute change
+in input offset in µV **within a pair**, alongside the sample standard deviation
+of Full. A systematic shift can be almost invisible in the standard deviation.
+These are exploratory replays of the planned offset samples with ordinary PDK
+mismatch and layout annotations retained.
 
 | Amplifier | PDK | Samples | Full σ | Bounded | Ladder | Automatic |
-| --------- | --- | ------: | -----: | ------: | -----: | --------: |
+| -- | -- | -: | -: | -: | -: | -: |
 | Miller | gf180mcuD | 50 | 2,167 | 1.788 | 0.746 | 0.0212 |
 | Miller | sky130A | 50 | 2,860 | 9.847 | 1.768 | 0.123 |
 | Fully differential | gf180mcuD | 50 | 3,115 | 3.166 | 0.00140 | 0.00140 |
@@ -689,44 +689,44 @@ offset samples with ordinary PDK mismatch and layout annotations retained.
 
 The Miller and sky130A low-offset results favor keeping the shared matched
 contacts. On the latter, Matched alone also gave 0.00241 µV. Reducing the
-interiors recovered most of the size saving while keeping the improvement.
-On the sky130A mirror bank and current DAC, Automatic changed any one of
-four branch currents by at most 0.000072 nA and any differential code current
-by at most 0.00409 nA respectively, over 100 samples at one bank bias and
-100 per DAC code. For 16 process gradients the corresponding maxima were
-0.000023 and 0.00214 nA.
+interiors recovered most of the size saving while keeping the improvement. On
+the sky130A mirror bank and current DAC, Automatic changed any one of four
+branch currents by at most 0.000072 nA and any differential code current by at
+most 0.00409 nA respectively, over 100 samples at one bank bias and 100 per DAC
+code. For 16 process gradients the corresponding maxima were 0.000023 and
+0.00214 nA.
 
 Protecting **more** of the intent information has mixed results. In a separate
-experiment we kept every node on each top-level net paired with a distinct
-net by the schematic symmetry analysis, in addition to the Matched guard.
-On the sky130A fully differential OTA that cut the worst paired error from
-0.0454 to 0.000254 µV. It cost 246 nodes. On both Miller OTAs the error
-was unchanged to three significant figures. Guarding all nets marked
-sensitive also did little for either Miller.
+experiment we kept every node on each top-level net paired with a distinct net
+by the schematic symmetry analysis, in addition to the Matched guard. On the
+sky130A fully differential OTA that cut the worst paired error from 0.0454 to
+0.000254 µV. It cost 246 nodes. On both Miller OTAs the error was unchanged to
+three significant figures. Guarding all nets marked sensitive also did little
+for either Miller.
 
-On sky130A StrongARM the largest delay error over 160 decisions fell from
-0.872 to 0.368 ps with the symmetry guard, at 115 nodes instead of 85.
-Keeping the speed-critical, sensitive and aggressor nets as well took 125
-of the original 127 nodes for 0.351 ps. On gf180mcuD double-tail the
-Matched guard alone took the largest error over 540 decisions from 0.399 to
-0.00712 ps. Automatic returns Full on both comparators on cost grounds.
-The results support using the matching intent automatically. A blanket rule
-for all classified nets loses much of the saving.
+On sky130A StrongARM the largest delay error over 160 decisions fell from 0.872
+to 0.368 ps with the symmetry guard, at 115 nodes instead of 85. Keeping the
+speed-critical, sensitive and aggressor nets as well took 125 of the original
+127 nodes for 0.351 ps. On gf180mcuD double-tail the Matched guard alone took
+the largest error over 540 decisions from 0.399 to 0.00712 ps. Automatic returns
+Full on both comparators on cost grounds. The results support using the matching
+intent automatically. A blanket rule for all classified nets loses much of the
+saving.
 
 ### A second sizing sweep
 
-We fixed the selection rule, size thresholds and test plan before
-generating these variants. They exercise new layouts of known families. They test
-how well the choice survives resizing, with no claim about the distribution
-of blocks in a new design.
+We fixed the selection rule, size thresholds and test plan before generating
+these variants. They exercise new layouts of known families. They test how well
+the choice survives resizing, with no claim about the distribution of blocks in
+a new design.
 
-For each row, use both PDKs except where indicated. Multiply the two
-dimensions by (0.75, 1.15), (0.85, 0.75), (1.10, 0.90) and (1.20, 1.25)
-in turn. Keep the rest of the block fixed. Dimensions in µm are given as
-gf180mcuD / sky130A where the two differ.
+For each row, use both PDKs except where indicated. Multiply the two dimensions
+by (0.75, 1.15), (0.85, 0.75), (1.10, 0.90) and (1.20, 1.25) in turn. Keep the
+rest of the block fixed. Dimensions in µm are given as gf180mcuD / sky130A where
+the two differ.
 
 | Block | First dimension | Second dimension | Plans built |
-| ----- | --------------- | ---------------- | ----------: |
+| -- | -- | -- | -: |
 | `buck_stage` | High-side W 900 / 2,200 | Low-side W 304 / 400 | 6 / 8 |
 | `miller_ota` | Input W 48 / 24 | Driver W 60 / 36 | 6 / 8 |
 | `fd_ota` | Input W 24 / 48 | Load W 4 / 8 | 8 / 8 |
@@ -734,24 +734,23 @@ gf180mcuD / sky130A where the two differ.
 | `mirror_bank` | Unit W 4 | Unit L 8 | 8 / 8 |
 | `current_dac` | Unit W 4 | Steering W 4 | 6 / 8 |
 
-The first and last pairs failed on the sky130A buck and Miller, and the
-first two on the gf180mcuD current DAC. We left the diagrams alone. Of the
-38 built layouts, six kept Full, the gf180mcuD mirror banks and current DACs.
-The sky130A versions used Hybrid. All other cases used Matched.
+The first and last pairs failed on the sky130A buck and Miller, and the first
+two on the gf180mcuD current DAC. We left the diagrams alone. Of the 38 built
+layouts, six kept Full, the gf180mcuD mirror banks and current DACs. The sky130A
+versions used Hybrid. All other cases used Matched.
 
-The table covers **only the 32 changed layouts**. It compares selected
-scalar limits from the specs, evaluated on waveforms or operating points.
-Use all planned bias and DC drop conditions. For open loop take TT, SS,
-FF, FS and SF at the temperatures and supplies above with all available
-passive corners. Test steps or switching at the pilot's preferred
-condition and at SS, 125 °C, low supply, preferring hh when available.
-Use the nearest planned condition where the exact one is missing. In the
-mirror bank both selectors pick the same step, so count it once and take
-the opposite direction too. Test all four DAC transitions at TT nominal
-and SS hot low. Count each limit at each point once.
+The table covers **only the 32 changed layouts**. It compares selected scalar
+limits from the specs, evaluated on waveforms or operating points. Use all
+planned bias and DC drop conditions. For open loop take TT, SS, FF, FS and SF at
+the temperatures and supplies above with all available passive corners. Test
+steps or switching at the pilot's preferred condition and at SS, 125 °C, low
+supply, preferring hh when available. Use the nearest planned condition where
+the exact one is missing. In the mirror bank both selectors pick the same step,
+so count it once and take the opposite direction too. Test all four DAC
+transitions at TT nominal and SS hot low. Count each limit at each point once.
 
 | Quantity | Checks | Full failures | Largest absolute change |
-| -------- | -----: | ------------: | ----------------------- |
+| -- | -: | -: | -- |
 | Amplifier supply current ceiling | 810 | 0 | 0.000472% |
 | Systematic offset | 810 | 44 | 1.08 µV |
 | Open-loop gain | 370 | 18 | 0.00144 dB |
@@ -763,56 +762,109 @@ and SS hot low. Count each limit at each point once.
 | Mirror current ratios and bias kick | 728 | 0 | 0.000028 nA, 0.565 µV |
 | Sampled DAC error | 32 | 0 | 4.88 × 10⁻⁸ LSB |
 
-All **4,090 decisions agreed**, including 74 failures. The rows are
-correlated, often strongly. These counts give no independent-trials error
-rate. The percentages compare with Full and the mirror ratio row reports
-the branch current at the same 5 µA reference. Over the 36 amplifier
-steps the largest pointwise error was 24.9 µV. For the 12 buck periods it
-was 0.121 mV at the output but 101 mV on the switching node.
+All **4,090 decisions agreed**, including 74 failures. The rows are correlated,
+often strongly. These counts give no independent-trials error rate. The
+percentages compare with Full and the mirror ratio row reports the branch
+current at the same 5 µA reference. Over the 36 amplifier steps the largest
+pointwise error was 24.9 µV. For the 12 buck periods it was 0.121 mV at the
+output but 101 mV on the switching node. In that 101 mV case, tightening
+`reltol` from 10⁻³ to 10⁻⁶ at the planned 2.5 ns maximum step brought the peak
+down to 0.441 mV and the loss error from −0.386% to +0.0199%. At 625 ps and the
+tighter tolerance the figures were 0.320 mV and +0.0199%.
 
-The current during an edge is particularly sensitive to time stepping. Take
-the second sky130A current DAC variant, transition 17 in the stage plan.
-On the planned grid the differential currents differed by up to 29.9 µA
-and integrated drive energy by 0.748%. Changing the maximum step from
-600 to 150 ps still gave 29.6 µA. Also tightening `reltol` from 10⁻³ to
-10⁻⁶ gave 0.141 µA and 0.000504%. At 9.375 ps over the first 40 ns
-the largest difference was 0.142 µA. In a mirror bank trial the largest difference
-grew from 0.090 to 7.41 µA on tightening `reltol`, right at the end of
-the 1 ns piecewise-linear ramp. The difference was below 0.001 nA from
-1 ns later in that replay. Agreement on sampled values gives little
-assurance about peaks at a discontinuity in slope.
+The current during an edge is particularly sensitive to time stepping. Take the
+second sky130A current DAC variant, transition 17 in the stage plan. On the
+planned grid the differential currents differed by up to 29.9 µA and integrated
+drive energy by 0.748%. Changing the maximum step from 600 to 150 ps still gave
+29.6 µA. Also tightening `reltol` from 10⁻³ to 10⁻⁶ gave 0.141 µA and 0.000504%.
+At 9.375 ps over the first 40 ns the largest difference was 0.142 µA. In a
+mirror bank trial the largest difference grew from 0.090 to 7.41 µA on
+tightening `reltol`, right at the end of the 1 ns piecewise-linear ramp. The
+difference was below 0.001 nA from 1 ns later in that replay. Agreement on
+sampled values gives little assurance about peaks at a discontinuity in slope.
 
 ### How much time comes back?
 
 For each changed layout, alternate Full and Automatic in six pairs on the
-preferred dynamic call. Compare compiler plus serial solver elapsed time.
-Charge Automatic the median of seven separate timings of model preparation,
-once per call, even though several calls can share a model. Use the same
-estimate for the CPU figures. Check repeated waveforms within each method.
-On the pilot, reuse timings for byte-identical fitted decks and time the
-three new Hybrid cases separately. The machine was shared. Neither time
-includes drawing, extraction, LVS, Bazel overhead or measurement scripts.
+preferred dynamic call. Compare compiler plus serial solver elapsed time. Charge
+Automatic the median of seven separate timings of model preparation, once per
+call, even though several calls can share a model. Use the same estimate for the
+CPU figures. Check repeated waveforms within each method. On the pilot, reuse
+timings for byte-identical fitted decks and time the three new Hybrid cases
+separately. The machine was shared. Neither time includes drawing, extraction,
+LVS, Bazel overhead or measurement scripts.
 
 | Sample | Changed layouts | Faster pairs | Median speedup | Range of medians | Median CPU ratio |
-| ------ | --------------: | -----------: | -------------: | ---------------: | ---------------: |
+| -- | -: | -: | -: | -: | -: |
 | Pilot | 12 of 25 | 69 / 72 | 1.17× | 1.06–2.98× | 1.16× |
 | Second sweep | 32 of 38 | 179 / 192 | 1.19× | 1.04–2.90× | 1.18× |
 | Of which Matched | 24 | 138 / 144 | 1.22× | 1.07–2.90× | 1.23× |
 | Of which Hybrid | 8 | 41 / 48 | 1.08× | 1.04–1.20× | 1.07× |
 
-Each speedup is the median of paired Full / Automatic ratios for one
-layout. Summing the median times across all 38 calls once each gives
-235 s → 154 s, counting the six unchanged calls at the measured Full
-time plus preparation. The large buck stages account for much of the
-difference. Hybrid's smaller savings are easier to lose to solver noise.
+Each speedup is the median of paired Full / Automatic ratios for one layout.
+Summing the median times across all 38 calls once each gives 235 s → 154 s,
+counting the six unchanged calls at the measured Full time plus preparation. The
+large buck stages account for much of the difference. Hybrid's smaller savings
+are easier to lose to solver noise.
+
+### Limiting the number of resistors on each wire
+
+The initial rule let a large saving on one wire hide a dense network on another.
+This happened in all eleven Hybrid layouts. On the survey current DAC, reducing
+`ibias` removed 419 resistors. On `vss`, removing 25 nodes took 186 resistors to
+373\. On the low-offset OTA, removing nine nodes on `tail` took 43 resistors to
+121\. Even a low-degree pivot can make the final set of contacts expensive to
+simulate.
+
+Compare three policies on those eleven layouts. The first is the original rule.
+The second skips a pivot if it would take the wire above 125% of its original
+resistor count. The third lets the count grow during elimination but discards
+the wire's fit if it would finish with more resistors than it started with.
+Parallel conductances combine before counting. Simply stopping at degree three
+ruled out all eleven Hybrid reductions.
+
+Run each method and Full eight times on the same preferred dynamic call. Rotate
+the order so every method comes first twice, second twice and so on. Include the
+median of nine preparation times. Compare on the ten layouts where **all three**
+methods gave a reduction.
+
+| Resistor limit | Pairs faster than Full | Median speedup | Range of medians | Median CPU ratio |
+| -- | -: | -: | -: | -: |
+| Initial | 69 / 80 | 1.07× | 1.01–1.19× | 1.07× |
+| 125% throughout | 77 / 80 | 1.10× | 1.06–1.22× | 1.10× |
+| 100% at the end | 78 / 80 | 1.12× | 1.09–1.25× | 1.12× |
+
+**Use the final count.** It also beat the initial method directly in 73 of 80
+pairs. This costs one opportunity. The second sky130A mirror bank variant could
+save 98 nodes after the guard, so the 100-node cutoff now keeps Full. The rule
+has no setting for the designer.
+
+This is a follow-up on the same data. The figures above the follow-up are for
+the original rule. The current implementation gives the following totals.
+
+| Sample | Full | Matched | Hybrid | Nodes before → after | Cards before → after |
+| -- | -: | -: | -: | -: | -: |
+| Original survey | 47 | 11 | 3 | 16,642 → 7,341 | 59,528 → 28,809 |
+| First sizing sweep | 23 | 41 | 0 | 30,375 → 11,665 | 111,452 → 50,331 |
+| Second sizing sweep | 7 | 24 | 7 | 30,988 → 11,869 | 110,653 → 48,573 |
+
+Only the eleven Hybrid selections changed cards. On the three survey cases we
+repeated the paired mismatch and gradient runs. The maxima for the mirror bank,
+current DAC and low-offset OTA stayed within the rounding above. On the second
+sweep repeat the readings on the seven revised reductions, checking their
+references against the original runs. All 578 limits agreed. Including the 24
+byte-identical Matched reductions, the 31 reduced layouts kept **3,908 of 3,908
+decisions**, including all 74 failures. The largest sampled DAC error change was
+3.63 × 10⁻⁸ LSB. Keeping Full for the eighth layout removes 182 comparisons. No
+unchanged layout counts as an agreement.
 
 ### Repeating the selection
 
 The [survey](../../framework_tests/private/reduction/survey/survey_test.rs)
-checks the original layouts, including identical terminals for Interior
-and the savings criteria for Automatic. The manual solver comparisons
-accept the same methods. The two sizing sweeps, extra intent guards,
-Monte Carlo pairs and repeated timings above were exploratory runs.
+checks the original layouts, including identical terminals for Interior and the
+savings criteria for Automatic. The manual solver comparisons accept the same
+methods. The two sizing sweeps, extra intent guards, Monte Carlo pairs and
+repeated timings above were exploratory runs.
 
 ```sh
 timeout -k 60 -s INT 3600 bazel test --test_output=all \

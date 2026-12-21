@@ -257,8 +257,8 @@ struct Plan<'a> {
 
 impl Source<'_> {
     /// Produce simulation cards. A fit which would require nonphysical
-    /// elements, dense fill or an ill-conditioned solve leaves that net
-    /// alone. A reduction that grows the deck is discarded.
+    /// elements, more resistors on that wire or an ill-conditioned solve
+    /// leaves the wire alone. Discard a rewrite that grows the deck.
     ///
     /// # Errors
     ///

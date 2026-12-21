@@ -51,6 +51,11 @@ pub(super) fn fit(edges: &[Resistor], fixed: &[bool], mut load: Vec<f64>) -> Opt
             resistors.push((i, j, r));
         }
     }
+    // Even low-degree stars can leave a clique among the contacts.
+    // Charge fill to this wire, after parallel edges have combined.
+    if resistors.len() > edges.len() {
+        return None;
+    }
     Some(Fit {
         terminals: vec![],
         resistors,
