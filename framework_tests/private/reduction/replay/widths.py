@@ -6,6 +6,7 @@
 import math
 import sys
 from collections import Counter
+from collections.abc import Sequence
 from itertools import batched, combinations, groupby
 
 from google.protobuf import text_format
@@ -56,7 +57,7 @@ def _readings(report: SpecReport) -> dict[tuple[str, str, bytes], Measurement]:
     return result
 
 
-def _sweep(pdk: str, cases: list[tuple[str, ...]]) -> None:
+def _sweep(pdk: str, cases: Sequence[tuple[str, ...]]) -> None:
     print(pdk)
     totals: Counter[str] = Counter()
     grid: list[tuple[int, float, float, float, float]] = []

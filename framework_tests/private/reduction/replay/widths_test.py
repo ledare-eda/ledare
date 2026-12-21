@@ -14,7 +14,9 @@ from ledare.spec.spec_report_pb2 import SpecReport
 def _report(i: int, layout: bool) -> SpecReport:
     result = SpecReport(block=f"case{i}")
     if layout:
-        result.measurements.add(label="area", value=0.1, passed=True).limit.at_most = 1
+        result.measurements.add(
+            label="area", value=0.1, passed=True, relative_margin=0.9
+        ).limit.at_most = 1
     for j in range(200):
         # The first nine sizes fail. The other readings have ample margin.
         value = (10.0 - i) / 20 if j == 0 else 0.0
@@ -35,6 +37,12 @@ class Widths(unittest.TestCase):
         m.limit.at_least = 2
         m.passed = True
         self.assertEqual(widths._fraction(m), 0)
+        m.value = 0
+        m.limit.at_least = 0
+        self.assertEqual(widths._fraction(m), 0)
+        m.no_relative_margin = True
+        with self.assertRaises(AssertionError):
+            widths._reported(m)
         m.value = float("nan")
         with self.assertRaises(AssertionError):
             widths._fraction(m)

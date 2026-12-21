@@ -2263,8 +2263,9 @@ work than Full throughout on gf180mcuD and 25.6% less on sky130A. On the smaller
 extraction most of the saving went into confirmation. Even before that
 confirmation, one gf180mcuD size took longer with reduction. For the 17 widths
 the median speedup on just the solver sessions was 1.13× on gf180mcuD and 1.60×
-on sky130A. Including preparation and reporting, the median per-width ratios
-were 1.12× and 1.58× respectively.
+on sky130A. Adding preparation and reporting gave median per-width ratios of
+1.17× and 1.60×. Including the 13 shared actions for each width as well, from
+parameter evaluation through layout, extraction and LVS, gave 1.12× and 1.58×.
 
 For comparison, repeating every size with a reduced measurement within 0.1% of
 its review scale of a limit would send back one point per process. That was the
@@ -2277,8 +2278,9 @@ result.
 Put the following in `scratch/widths/BUILD.bazel`. The
 [macro](../../framework_tests/private/reduction/replay/widths.bzl) keeps all
 pools in scratch. Each sizing test verifies its two plans and reports. The
-[choice check](../../framework_tests/private/reduction/replay/widths.py) also
-reads the schematic reports and compares the rankings.
+[choice check](../../framework_tests/private/reduction/replay/widths.py)
+compares the Full and reduced rankings. It also reads the schematic reports to
+count false passes and failures and find the first passing width.
 
 ```starlark
 load("//framework_tests/private/reduction/replay:widths.bzl", "width_cases")
