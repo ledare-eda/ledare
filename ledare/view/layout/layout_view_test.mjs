@@ -2034,6 +2034,32 @@ test("Proportional <-> Mask preserves exact camera without vertical shift and vi
   );
 });
 
+test("a zoom of 128 times the fit carries unchanged among Mask, Proportional and Interface", async () => {
+  const { window, root } = await mountFixture(
+    1000,
+    600,
+    sampleInterfaceSceneData(),
+  );
+  const api = root._layoutView;
+  const canvas = root.querySelector("canvas");
+  api.setMode("mask", true);
+  api.zoom(128, canvas.width / 2, canvas.height / 2);
+  const zoomed = { scale: api.view.scale, x: api.view.x, y: api.view.y };
+  assert.ok(
+    Math.abs(zoomed.scale / api.view.fitScale - 128) < 1e-6,
+    `Mask zooms to 128 times its fit (${zoomed.scale / api.view.fitScale})`,
+  );
+  for (const mode of ["prop", "interface", "mask", "interface", "prop"]) {
+    api.setMode(mode, true);
+    assert.equal(api.view.mode, mode);
+    assert.equal(api.view.fitted, false, mode);
+    assert.equal(api.view.scale, zoomed.scale, `${mode} keeps the scale`);
+    assert.equal(api.view.x, zoomed.x, `${mode} keeps x`);
+    assert.equal(api.view.y, zoomed.y, `${mode} keeps y`);
+  }
+  window.close();
+});
+
 test("Mask Fit matches Proportional Fit 1:1 and switching Logical <-> Proportional <-> Mask preserves zoom and position", async () => {
   const scene = sampleSceneData();
   // Mirror real blocks where mask.extent sits tightly inside padded pExtent.

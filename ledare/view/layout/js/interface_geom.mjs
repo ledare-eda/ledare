@@ -631,21 +631,19 @@ function rectEnclosedIn(inner, outer, tol = 1.5) {
   );
 }
 
-// Resolves the palette layer index/indices of a single via cut belonging to an
-// attachment:
-// 1. Explicit `att.cutLayers[cutIndex]` or `att.cutLayer` when provided;
-// 2. Exact lowered cut shape lookup in `data.morph` / `data.pPolys`;
-// 3. Present adjacent cut layers for `att.layer` (e.g. `m3` -> `via2`/`via3`).
-function resolveAttachmentCutLayerIndices(data, att, cutRect, cutIndex = 0) {
-  if (Array.isArray(att?.cutLayers) && att.cutLayers[cutIndex]) {
-    const explicit = layerIndicesForName(data, att.cutLayers[cutIndex]);
-    if (explicit.length > 0) return explicit;
-  }
-  if (att?.cutLayer) {
-    const explicit = layerIndicesForName(data, att.cutLayer);
-    if (explicit.length > 0) return explicit;
-  }
+// The layer that the scene names for a single via cut of an attachment:
+// `att.cutLayers[cutIndex]`, beside `att.cutRects`, or `att.cutLayer` for all
+// of its cuts. None where the scene names neither.
+function attachmentCutLayerName(att, cutIndex) {
+  const named = Array.isArray(att?.cutLayers) ? att.cutLayers[cutIndex] : null;
+  return named || att?.cutLayer || "";
+}
 
+// Guesses the palette layer index/indices of a single via cut of an
+// attachment that names no layer for it:
+// 1. Exact lowered cut shape lookup in `data.morph` / `data.pPolys`;
+// 2. Present adjacent cut layers for `att.layer` (e.g. `m3` -> `via2`/`via3`).
+function guessAttachmentCutLayerIndices(data, att, cutRect) {
   if (Array.isArray(cutRect) && cutRect.length >= 4) {
     const matched = [];
     for (const m of data?.morph || []) {
@@ -681,14 +679,14 @@ function resolveAttachmentCutLayerIndices(data, att, cutRect, cutIndex = 0) {
 }
 
 // Whether an individual attachment via cut (`cutRect` at `cutIndex`) is visible
-// under the active `data.layers` toggles.
+// under the active `data.layers` toggles. The layer that the scene names for
+// the cut decides alone: a stacked via has cuts of other layers at the same
+// place, which say nothing of this one. A cut with no named layer goes by
+// the cut shapes at its place.
 export function isAttachmentCutVisible(data, att, cutRect, cutIndex = 0) {
-  const indices = resolveAttachmentCutLayerIndices(
-    data,
-    att,
-    cutRect,
-    cutIndex,
-  );
+  const named = attachmentCutLayerName(att, cutIndex);
+  if (named) return isLayerVisible(data, named);
+  const indices = guessAttachmentCutLayerIndices(data, att, cutRect);
   if (indices.length > 0) {
     return indices.some((idx) => Boolean(data?.layers?.[idx]?.visible));
   }

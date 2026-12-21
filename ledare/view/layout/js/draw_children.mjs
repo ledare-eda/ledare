@@ -532,7 +532,8 @@ function drawSiteMetal(view, entry, dim) {
     // Exact seam-free transformed union polygon preserving holes/notches:
     // as it lies in Proportional, or carried by the site's box on the
     // way there.
-    traceInterfaceLoops(view, ctx, exact ? pLoops : morph.loops(pLoops));
+    const loops = exact ? pLoops : morph.loops(pLoops);
+    traceInterfaceLoops(view, ctx, loops);
     const fillP = site.unoccupiedMetalPresent ? (dim ? 0.25 : 0.45) : 0;
     const fillAlpha = exact ? fillP : lerp(dim ? 0.22 : 0.38, fillP, w);
     if (fillAlpha > 0) {
@@ -551,32 +552,21 @@ function drawSiteMetal(view, entry, dim) {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    if (site.selectionKey && exact) {
+    if (site.selectionKey) {
+      // The polygon as it is drawn, so that a cavity or a notch of the site
+      // is no part of its target at any step of the morph.
+      const hitRects = site.pHitRects || [];
       view.hitTargets.push({
         kind: "selection",
         sel: site.selectionKey,
         id: selectionKeyId(site.selectionKey),
         hitType: "site-loops",
-        loops: pLoops,
-        hitRects: site.pHitRects || [],
+        loops,
+        hitRects: exact ? hitRects : hitRects.map(morph.rect),
         priority: 7,
         clickOnly: true,
         area: siteArea(site),
         rank: style.index,
-      });
-    } else if (site.selectionKey) {
-      const [hx0, hy1] = worldToDevice(view, morph.box[0], morph.box[1]);
-      const [hx1, hy0] = worldToDevice(view, morph.box[2], morph.box[3]);
-      view.hitTargets.push({
-        kind: "selection",
-        sel: site.selectionKey,
-        id: selectionKeyId(site.selectionKey),
-        x0: hx0 - 2 * r,
-        y0: hy0 - 2 * r,
-        x1: hx1 + 2 * r,
-        y1: hy1 + 2 * r,
-        priority: 7,
-        clickOnly: true,
       });
     }
   } else {

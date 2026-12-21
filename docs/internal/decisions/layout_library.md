@@ -5310,10 +5310,14 @@ Logical, Proportional, Mask, Interface: the order of their keys (`1` to `4`),
 with the three modes that share a camera side by side (the user, 2026-12-21).
 
 Among Proportional, Mask and Interface a switch keeps the scale and the position
-exactly, fitted or zoomed. The mode it arrives in is at rest at once, and the
-picture of what the view left dissolves out over it in 160 ms, the same for each
-of the six pairs. Should the camera move before the dissolve ends, the picture,
-taken at the old camera, is left out.
+exactly, fitted or zoomed. The three zoom to one limit, a hundred device pixels
+to a database unit within the scroll range (`maxPhysicalScale`), so the mode
+that a switch arrives in holds any zoom of the one it left. Logical zooms to 64
+times its fit, and a morph's limit passes from the one to the other with its
+`modeT`. The mode it arrives in is at rest at once, and the picture of what the
+view left dissolves out over it in 160 ms, the same for each of the six pairs.
+Should the camera move before the dissolve ends, the picture, taken at the old
+camera, is left out.
 
 Between Logical and any of the three the view runs one morph of 450 ms: the
 routing scene is drawn between its two ends, with the same easing and camera
@@ -5338,7 +5342,9 @@ jumped at every switch); morphing the interface's geometry or the mask's (they
 are given in nanometres alone, with no Logical place to go to); a switch at once
 among the physical modes (layers appeared and vanished with nothing to say that
 the camera had stayed); a rule written for each pair of modes (Mask's was
-written apart from Interface's, and the two differed).
+written apart from Interface's, and the two differed); a limit of 64 times the
+fit for Proportional and Interface beside Mask's own (a switch out of Mask
+clamped a deeper zoom).
 
 **Between Logical and Proportional a placed child's geometry is drawn where it
 stands between its two ends, never in one end's coordinates under the other's
@@ -5353,11 +5359,15 @@ anchor stands, at an offset between the ones it is placed at, clear of its
 neighbours, at the morph's two ends; the two placements are laid out once for a
 morph, under the morph's focus, through a context that measures and draws
 nothing. A selection's outlines and a host focus's markers, given in one frame
-alone and tied to no site, are drawn at that frame's end only. *Rejected:*
+alone and tied to no site, are drawn at that frame's end only. A site's target
+under the pointer is its polygon as it is drawn at that step, so a cavity or a
+notch of the site is no part of the target between the ends either. *Rejected:*
 choosing an end's coordinates by which end the morph is nearer (halfway there
 the physical polygons were drawn at twice their size, and the labels gathered at
 the Logical anchors' place under a nearly physical camera, then jumped); placing
-the labels anew in every frame (they hop a row as neighbours pass).
+the labels anew in every frame (they hop a row as neighbours pass); the site's
+box as its target between the ends (a click in the cavity of a U selected the
+site).
 
 **The pointer's target in the layout view is chosen in an order that does not
 depend on what the scene drew last, and the hovered target holds a little beyond
@@ -5547,6 +5557,20 @@ it the fitted scale, would change at a switch among the modes that share a
 camera); a line as the top border of a taller box (the box was centred and the
 line stood above the label's mid-height); a bare white outline for the
 attachment (nothing to see on a light ground).
+
+**An attachment's cuts are the ones that land on its site's layer, and each is
+shown with its own layer.** The scene takes a parent's cut for a placed child
+site's attachment where the cut joins the site's layer: by the cuts of the PDK's
+descriptor, or by Ledare's layer names in a view built without one. Where the
+checker reports the attachment, its count of the cuts stands, and a same-layer
+join that it reports has none. Each cut rectangle carries its layer's name
+(`cutLayers`), and the view draws the cut while that layer is shown. A cut that
+names no layer, in a scene written without them, goes by the cut shapes at its
+place. *Rejected:* every cut of the net that overlaps the site (a stacked via's
+`via1` cut under an `m3` site was an attachment on it, and its `via2` cut at the
+same place made the report's one cut two); finding a named cut's layer from the
+cut shapes at its place (a stacked via has cuts of several layers there, and the
+cut stayed while any of them was shown).
 
 **Interface mode draws what a block offers its parent, and none of the block's
 own wiring onto its children.** The attachments recorded on a block's own sites

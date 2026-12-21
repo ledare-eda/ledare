@@ -907,10 +907,43 @@ function resolveDiagnosticTargets(diag, data) {
   return targets;
 }
 
+// What `resolveSelectionFocus` last gave for each focus. A frame asks for
+// the same focus once per shape and label, and resolving one scans the whole
+// scene. A decoded scene stays as `decode` left it, so the answer holds for
+// as long as the focus names the same thing in the same scene.
+const resolvedFocusCache = new WeakMap();
+
 // Resolves any focus (selection, port, port-group, net, device) into a uniform
 // cross-view highlight description consumed by Interface, Logical, Proportional,
-// and Mask renderers.
+// and Mask renderers. Its callers read what it gives and leave it as it is.
 export function resolveSelectionFocus(focus, data) {
+  if (!focus || typeof focus !== "object" || !data) {
+    return resolveSelectionFocusUncached(focus, data);
+  }
+  const hit = resolvedFocusCache.get(focus);
+  if (
+    hit &&
+    hit.data === data &&
+    hit.index === data.ifaceIndex &&
+    hit.kind === focus.kind &&
+    hit.focusIndex === focus.index &&
+    hit.sel === focus.sel
+  ) {
+    return hit.resolved;
+  }
+  const resolved = resolveSelectionFocusUncached(focus, data);
+  resolvedFocusCache.set(focus, {
+    data,
+    index: data.ifaceIndex,
+    kind: focus.kind,
+    focusIndex: focus.index,
+    sel: focus.sel,
+    resolved,
+  });
+  return resolved;
+}
+
+function resolveSelectionFocusUncached(focus, data) {
   const empty = {
     active: false,
     entry: null,

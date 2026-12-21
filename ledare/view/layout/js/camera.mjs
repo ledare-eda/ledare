@@ -363,6 +363,15 @@ export function visualFromModeT(view, t) {
   return (ratio * t) / (1 - t + ratio * t);
 }
 
+// The scale that the physical frame zooms to at most: a hundred device
+// pixels to a database unit. Mask, Proportional and Interface stand in that
+// frame and share the limit, so a switch among them keeps the zoom.
+export function maxPhysicalScale(view) {
+  const mask = view.data.mask;
+  const scaleToWorld = mask ? mask.unit / view.data.unit : 1;
+  return (100 * view.ratio) / Math.max(scaleToWorld, Number.MIN_VALUE);
+}
+
 export function maxScaleFor(view) {
   const { canvas } = view;
   const m = marginBox(view);
@@ -376,14 +385,18 @@ export function maxScaleFor(view) {
     (boxW + scrollRoom) / spanX,
     (boxH + scrollRoom) / spanY,
   );
-  if (view.mode === "mask") {
-    const mask = view.data.mask;
-    const scaleToWorld = mask ? mask.unit / view.data.unit : 1;
-    const byDbu = (100 * view.ratio) / Math.max(scaleToWorld, Number.MIN_VALUE);
-    return Math.max(view.fitScale, Math.min(byScroll, byDbu));
-  }
+  // The Logical frame, and an Interface that frames itself alone, zoom to a
+  // multiple of their fit. A morph passes from one frame's limit to the
+  // other's by its `modeT`, so that neither end clamps the zoom at a step.
   const byMult = view.fitScale * MAX_ZOOM_MULT;
-  return Math.max(view.fitScale, Math.min(byMult, byScroll));
+  let limit = byMult;
+  if (modeFrame(view, view.mode) !== "own") {
+    const physical = maxPhysicalScale(view);
+    const t = showsSnapshotScene(view) ? 1 : view.modeT;
+    if (t >= 1) limit = physical;
+    else if (t > 0) limit = byMult * (physical / byMult) ** t;
+  }
+  return Math.max(view.fitScale, Math.min(limit, byScroll));
 }
 
 export function panBounds(view) {

@@ -4,8 +4,10 @@
 // Fast pure-JS unit tests for Physical Interface nonrectangular polygon hit
 // testing (U-shapes, L-notches, hollow frames), shared SelectionIdentity
 // cross-view resolution, the order of hit targets under the pointer, the
-// sidebar's tree rows, and Interface mode's labels: where they stand under a
-// focus and what the pointer hovers (no jsdom needed).
+// sidebar's tree rows, Interface mode's labels (where they stand under a
+// focus and what the pointer hovers), the zoom limit that the physical
+// frame's modes share, a focus resolved once a frame, a child site's target
+// through the morph, and an attachment cut's named layer (no jsdom needed).
 
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -42,7 +44,14 @@ import {
   selectionShowsIn,
   statusMeta,
 } from "./interface_model.mjs";
-import { MODE_ORDER, modeFrame } from "./camera.mjs";
+import {
+  MODE_ORDER,
+  fitMetrics,
+  maxPhysicalScale,
+  maxScaleFor,
+  modeFrame,
+  worldToDevice,
+} from "./camera.mjs";
 import {
   buildInspectorModel,
   modeShowingFocus,
@@ -50,8 +59,10 @@ import {
   modeTransition,
 } from "./chrome.mjs";
 import { decode } from "./decode.mjs";
+import { childSiteMetal } from "./draw_children.mjs";
 import { drawInterface } from "./draw_interface.mjs";
 import { hitTest, morphOverlayAlpha } from "./draw_scene.mjs";
+import { shapeRelation } from "./labels.mjs";
 import { interfaceLegendKeys, routingLegendKeys } from "./legend.mjs";
 
 test("normalizeLoops handles both serde [x,y] pair rings and flat rings", () => {
@@ -3326,4 +3337,351 @@ test("a clean interface carries no mark of a pass: no badge on a passing row, no
       `the idle inspector's tag for ${JSON.stringify(fields)}`,
     );
   }
+});
+
+test("Mask, Proportional and Interface share one zoom limit, so a zoom of 128 times the fit carries among them", () => {
+  const view = {
+    canvas: { width: 1000, height: 600 },
+    ratio: 1,
+    animating: false,
+    mode: "mask",
+    modeT: 1,
+    fitScale: 0,
+    data: {
+      hasLogical: true,
+      hasProp: true,
+      hasInterface: true,
+      unit: 1e-3,
+      lExtent: [-120, -20, 120, 120],
+      pExtent: [-4000, -1000, 4000, 4000],
+      mask: { unit: 1e-3, extent: [-3000, 0, 3000, 3000] },
+      colHeaders: [],
+      trackHeaders: [],
+      rowHeaders: [],
+      frames: [],
+    },
+  };
+  // The fit of `mode` at rest, and the most that it zooms to.
+  const limits = (mode, modeT = mode === "logical" ? 0 : 1) => {
+    view.mode = mode;
+    view.modeT = modeT;
+    view.fitScale = fitMetrics(view).scale;
+    return { fit: view.fitScale, max: maxScaleFor(view) };
+  };
+  const mask = limits("mask");
+  assert.equal(mask.max, maxPhysicalScale(view));
+  assert.ok(mask.max >= 128 * mask.fit, `${mask.max} of fit ${mask.fit}`);
+  for (const mode of ["prop", "interface"]) {
+    assert.deepEqual(limits(mode), mask, mode);
+    // What a switch into the mode keeps of a zoom of 128 times the fit.
+    const zoomed = 128 * mask.fit;
+    assert.equal(
+      Math.max(view.fitScale, Math.min(maxScaleFor(view), zoomed)),
+      zoomed,
+      mode,
+    );
+  }
+
+  // Logical keeps its own multiple of its fit, and a morph passes from the
+  // one limit to the other without a step.
+  const logical = limits("logical");
+  assert.equal(logical.max, 64 * logical.fit);
+  const near = (a, b) => Math.abs(a / b - 1) < 0.05;
+  const leaving = limits("prop", 1e-3);
+  assert.ok(near(leaving.max / leaving.fit, 64), "a morph starts at Logical's");
+  const arriving = limits("prop", 1 - 1e-3);
+  assert.ok(near(arriving.max, mask.max), "and ends at the physical limit");
+  const midway = limits("prop", 0.5);
+  assert.ok(midway.max > 64 * midway.fit && midway.max < mask.max);
+
+  // An Interface that frames itself alone has no frame to share a limit with.
+  view.data = { ...view.data, hasProp: false, mask: null };
+  const own = limits("interface");
+  assert.equal(own.max, 64 * own.fit);
+});
+
+test("a frame resolves a focus once, however many shapes ask what it lights", () => {
+  const rawScene = () => ({
+    title: "block",
+    pdk: "demo",
+    hasInterface: true,
+    hasLogical: true,
+    hasProp: true,
+    nets: [
+      { name: "vdd", role: "PWR", dir: "", edge: "top", color: "#f59e0b" },
+      { name: "out", role: "SIG", dir: "OUT", edge: "right", color: "#38bdf8" },
+    ],
+    layers: [
+      [68, 20, "m1", "#3b82f6", "#7cb2ff", 1, null, 1, "", 0, 0, null, [0], 0],
+    ],
+    layerIndices: { m1: [0] },
+    // Six hundred shapes of the block's own, half of them on `vdd`.
+    morph: Array.from({ length: 600 }, (_, i) => [
+      0,
+      i,
+      0,
+      i + 1,
+      1,
+      i * 10,
+      0,
+      i * 10 + 10,
+      100,
+      i % 2,
+      null,
+      null,
+      i,
+    ]),
+    interface: {
+      topCell: "block",
+      checked: true,
+      passed: true,
+      hasGeometry: true,
+      outline: [0, 0, 8000, 5000],
+      landmarks: [],
+      ports: [
+        {
+          name: "vdd",
+          selectionKey: ifaceSel("port", "vdd"),
+          status: "passed",
+          sites: [rectSite("vdd", "vdd", [0, 0, 6000, 100])],
+        },
+        {
+          name: "out",
+          selectionKey: ifaceSel("port", "out"),
+          status: "passed",
+          sites: [rectSite("out", "out", [0, 0, 6000, 100])],
+        },
+      ],
+    },
+  });
+  // The scene, counting each pass over its shapes.
+  const countingScene = () => {
+    const data = decode(rawScene());
+    const shapes = data.morph;
+    const counter = { scans: 0 };
+    data.morph = {
+      [Symbol.iterator]: () => {
+        counter.scans += 1;
+        return shapes[Symbol.iterator]();
+      },
+    };
+    return { data, shapes, counter };
+  };
+  const { data, shapes, counter } = countingScene();
+  const relations = (focus, scene = data) =>
+    shapes.map((item) => shapeRelation(item, focus, scene));
+
+  // A pinned port: resolving it scans the scene's shapes for its site's
+  // backing metal.
+  const vdd = makeSelectionFocus(ifaceSel("port", "vdd"));
+  const lit = relations(vdd);
+  assert.equal(counter.scans, 1, "one pass for six hundred shapes");
+  assert.equal(lit.filter((rel) => rel === "hi").length, 300);
+  assert.equal(
+    resolveSelectionFocus(vdd, data),
+    resolveSelectionFocus(vdd, data),
+  );
+  relations(vdd);
+  assert.equal(counter.scans, 1, "nor another on the next frame");
+
+  // Another focus, the same focus in another scene, and a focus changed to
+  // name something else are each resolved anew.
+  const out = makeSelectionFocus(ifaceSel("port", "out"));
+  assert.deepEqual(resolveSelectionFocus(out, data).netIndices, [1]);
+  assert.equal(counter.scans, 2);
+  const other = countingScene();
+  relations(vdd, other.data);
+  assert.equal(other.counter.scans, 1);
+  relations(vdd);
+  assert.equal(counter.scans, 3, "back in the first scene");
+  vdd.sel = out.sel;
+  assert.deepEqual(resolveSelectionFocus(vdd, data).netIndices, [1]);
+  assert.equal(counter.scans, 4);
+});
+
+test("a child site's cavity is no part of its target at any step of the morph to Proportional", () => {
+  // An inverted U of 1000 by 1000: two arms of 200 and a bar of 200 across
+  // their tops, about a cavity that is open below.
+  const arms = [
+    [0, 0, 200, 1000],
+    [800, 0, 1000, 1000],
+    [0, 800, 1000, 1000],
+  ];
+  const siteSel = {
+    occurrencePath: "XP",
+    resourceKind: "site",
+    publicKey: "top:u",
+  };
+  const data = decode({
+    title: "block",
+    pdk: "demo",
+    hasLogical: true,
+    hasProp: true,
+    lExtent: [0, 0, 100, 100],
+    pExtent: [0, 0, 1000, 1000],
+    layers: [
+      [68, 20, "m1", "#3b82f6", "#7cb2ff", 1, null, 1, "", 0, 0, null, [0], 0],
+    ],
+    layerIndices: { m1: [0] },
+    childBoundaries: [
+      {
+        instance: "XP",
+        topCell: "pair",
+        lOutline: [0, 0, 100, 100],
+        pOutline: [0, 0, 1000, 1000],
+        selectionKey: {
+          occurrencePath: "XP",
+          resourceKind: "instance",
+          publicKey: "XP",
+        },
+        ports: [
+          {
+            childPort: "top",
+            parentNet: "x",
+            parentNetIndex: 0,
+            selectionKey: {
+              occurrencePath: "XP",
+              resourceKind: "port",
+              publicKey: "top",
+            },
+            sites: [
+              {
+                key: "u",
+                displayName: "top.u",
+                layer: "m1",
+                selectionKey: siteSel,
+                pLoops: [
+                  [
+                    [0, 0],
+                    [200, 0],
+                    [200, 800],
+                    [800, 800],
+                    [800, 0],
+                    [1000, 0],
+                    [1000, 1000],
+                    [0, 1000],
+                  ],
+                ],
+                pHitRects: arms,
+                pBounds: [0, 0, 1000, 1000],
+                lBox: [20, 30, 70, 50],
+                status: "satisfied_locally",
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  const view = {
+    mode: "prop",
+    modeT: 1,
+    animating: false,
+    canvas: { width: 1000, height: 600 },
+    context: recordingContext().context,
+    data,
+    ratio: 1,
+    scale: 4,
+    x: 10,
+    y: 5000,
+    hover: null,
+    pinned: null,
+    focusedLayer: null,
+    hitTargets: [],
+  };
+  const site = data.childBoundaries[0].ports[0].sites[0];
+  // What a click hits at the place that the site's own point (sx, sy), given
+  // in Proportional, is carried to at `modeT`.
+  const clickAt = (modeT, sx, sy) => {
+    view.modeT = modeT;
+    view.hitTargets = [];
+    childSiteMetal(view, null).layer(0);
+    const lerp = (a, b) => a + (b - a) * modeT;
+    const box = site.lBox.map((l, i) => lerp(l, site._pBounds[i]));
+    const wx = box[0] + (sx / 1000) * (box[2] - box[0]);
+    const wy = box[1] + (sy / 1000) * (box[3] - box[1]);
+    return hitTest(view, ...worldToDevice(view, wx, wy));
+  };
+  for (const modeT of [0.05, 0.5, 1]) {
+    assert.equal(clickAt(modeT, 500, 400), null, `cavity at ${modeT}`);
+    assert.equal(clickAt(modeT, 500, 0), null, `cavity mouth at ${modeT}`);
+    for (const [sx, sy] of [
+      [100, 400],
+      [900, 400],
+      [500, 900],
+    ]) {
+      assert.deepEqual(
+        clickAt(modeT, sx, sy)?.sel,
+        siteSel,
+        `metal (${sx}, ${sy}) at ${modeT}`,
+      );
+    }
+    assert.equal(clickAt(modeT, 1100, 400), null, `beside it at ${modeT}`);
+  }
+  // In Logical the site is drawn as its solved box, all of which is metal.
+  assert.deepEqual(clickAt(0, 500, 400)?.sel, siteSel);
+});
+
+test("an attachment cut's named layer alone decides whether it shows", () => {
+  const CUT = [100, 200, 270, 370];
+  const layer = (gds, name, index) => [
+    gds,
+    20,
+    name,
+    "#14b8a6",
+    "#5eead4",
+    1,
+    null,
+    1,
+    "",
+    0,
+    0,
+    null,
+    [index],
+    index,
+  ];
+  // A stacked via's `via1` and `via2` cuts at one place.
+  const data = decode({
+    title: "t",
+    pdk: "demo",
+    layers: [layer(70, "m3", 0), layer(68, "via1", 1), layer(69, "via2", 2)],
+    layerIndices: { m3: [0], via1: [1], via2: [2] },
+    morph: [
+      [1, 0, 0, 4, 4, ...CUT, 0, null, null, 100],
+      [2, 0, 0, 4, 4, ...CUT, 0, null, null, 101],
+    ],
+  });
+  const named = {
+    layer: "m3",
+    cutCount: 1,
+    cutRects: [CUT],
+    cutLayers: ["via2"],
+  };
+  const unnamed = { layer: "m3", cutCount: 1, cutRects: [CUT] };
+  assert.equal(isAttachmentCutVisible(data, named, CUT, 0), true);
+
+  // `via2` hidden: the cut is hidden, though `via1` shows a cut at its place.
+  data.layers[2].visible = false;
+  assert.equal(data.layers[1].visible, true);
+  assert.equal(isAttachmentCutVisible(data, named, CUT, 0), false);
+  assert.equal(anyAttachmentCutVisible(data, named), false);
+  // A cut with no named layer still goes by the cut shapes at its place.
+  assert.equal(isAttachmentCutVisible(data, unnamed, CUT, 0), true);
+
+  // `via1` hidden instead: the `via2` cut shows.
+  data.layers[2].visible = true;
+  data.layers[1].visible = false;
+  assert.equal(isAttachmentCutVisible(data, named, CUT, 0), true);
+
+  // A named layer that the palette does not hold is not `via1` either.
+  const lower = decode({
+    title: "t",
+    pdk: "demo",
+    layers: [layer(70, "m3", 0), layer(68, "via1", 1)],
+    layerIndices: { m3: [0], via1: [1] },
+    morph: [[1, 0, 0, 4, 4, ...CUT, 0, null, null, 100]],
+  });
+  lower.layers[1].visible = false;
+  assert.equal(isAttachmentCutVisible(lower, named, CUT, 0), true);
+  assert.equal(isAttachmentCutVisible(lower, unnamed, CUT, 0), false);
 });
