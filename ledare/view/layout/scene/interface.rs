@@ -14,11 +14,14 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use circuit_rust_proto::ledare::port;
+use expansion_rust_proto::ledare::stick::{
+    AuthoredInterface, AuthoredLine, AuthoredLineSource, authored_line, authored_line_source,
+};
 use physical_interface_rust_proto::ledare::{
-    AttachmentEvent, Axis, CanonicalRegion, ConnectForm, Counterexample, DrawingBindings,
-    InterfaceCheckEntry, InterfaceCheckEntryKind, InterfaceCheckStatus, InterfaceDiagnostic,
-    InterfacePort, InterfaceReport, PhysicalInterface, Requirement, Site, SourceLocation,
-    guarantee, requirement, requirement_origin,
+    AttachmentEvent, Axis, CanonicalRegion, ConnectForm, ContributionKind, Counterexample,
+    DrawingBindings, InterfaceCheckEntry, InterfaceCheckEntryKind, InterfaceCheckStatus,
+    InterfaceDiagnostic, InterfacePort, InterfaceReport, PhysicalInterface, Requirement, Site,
+    SourceLocation, guarantee, requirement, requirement_origin,
 };
 use serde::{Deserialize, Serialize};
 
@@ -436,9 +439,11 @@ pub struct InterfaceScene {
 }
 
 /// Inputs to [`build_interface_scene`].
+#[derive(Default)]
 pub struct InterfaceBuildOptions<'a> {
     pub interface: Option<&'a PhysicalInterface>,
     pub drawing_bindings: Option<&'a DrawingBindings>,
+    pub authored_interface: Option<&'a AuthoredInterface>,
     pub report: Option<&'a InterfaceReport>,
     pub occurrence_path: &'a str,
     pub is_private_subcell: bool,
@@ -700,7 +705,13 @@ pub fn build_interface_scene(opts: &InterfaceBuildOptions<'_>) -> InterfaceScene
         let coord_nm = lm.coordinate_quarter_nm as f64 / 4.0;
         let line =
             raw_outline.and_then(|o| landmark_line_in_outline(o, axis, lm.coordinate_quarter_nm));
-        let shared_sources = resolve_landmark_shared_sources(&lm.name, bindings, iface, occ);
+        let shared_sources = resolve_landmark_shared_sources(
+            &lm.name,
+            bindings,
+            opts.authored_interface,
+            iface,
+            occ,
+        );
         let lm_source = handle_loc
             .get(&("landmark", lm.name.as_str()))
             .cloned()
@@ -958,13 +969,17 @@ pub fn build_interface_scene(opts: &InterfaceBuildOptions<'_>) -> InterfaceScene
                         && ev.site_key == s.key
                         && (occ.is_empty() || ev.instance == occ)
                     {
-                        site_attachments.push(convert_attachment(ev));
+                        let item = convert_attachment(ev);
+                        if !site_attachments.contains(&item) {
+                            site_attachments.push(item);
+                        }
                     }
                 }
             }
 
             let site_violated = port_entries.iter().any(|e| {
-                e.site_key == s.key
+                e.occurrence_path == occ
+                    && e.site_key == s.key
                     && e.status.as_known()
                         == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
             });
@@ -1820,51 +1835,20 @@ pub(crate) fn incidental_edges_for_rects(
 // =============================================================================
 
 /// Resolves which `(port, site_key)` sites share a drawing source with landmark
-/// `landmark_name` strictly from [`DrawingBindings`].
+/// `landmark_name` strictly from [`DrawingBindings`] (joined with authored
+/// landmark line sources when available).
 ///
-/// NEVER infers a link from matching landmark and port names.
+/// NEVER infers a link from matching landmark and port names or geometry alone.
 fn resolve_landmark_shared_sources(
     landmark_name: &str,
     bindings: Option<&DrawingBindings>,
+    authored_interface: Option<&AuthoredInterface>,
     iface: &PhysicalInterface,
     occurrence_path: &str,
 ) -> Vec<SharedSourceLink> {
     let Some(db) = bindings else {
         return Vec::new();
     };
-
-    // Find `along_handle`s explicitly recorded on this landmark's SourceHandle(s).
-    let mut lm_along: BTreeSet<&str> = BTreeSet::new();
-    for sh in &db.source_handles {
-        let is_landmark_handle =
-            sh.kind == "landmark" || sh.kind == "axis" || sh.kind.starts_with("landmark:");
-        if is_landmark_handle && sh.handle == landmark_name && !sh.along_handle.is_empty() {
-            lm_along.insert(sh.along_handle.as_str());
-        }
-    }
-    if lm_along.is_empty() {
-        return Vec::new();
-    }
-
-    // Collect run contributions & shape indices belonging to those `along_handle`s.
-    let mut contrib_ids: BTreeMap<&str, &str> = BTreeMap::new();
-    let mut shape_indices: BTreeMap<u32, &str> = BTreeMap::new();
-    for rc in &db.run_contributions {
-        let matched = lm_along
-            .get(rc.run_id.as_str())
-            .or_else(|| lm_along.get(rc.contribution_id.as_str()))
-            .or_else(|| {
-                rc.segment_handles
-                    .iter()
-                    .find_map(|seg| lm_along.get(seg.as_str()))
-            });
-        if let Some(&handle) = matched {
-            if !rc.contribution_id.is_empty() {
-                contrib_ids.insert(rc.contribution_id.as_str(), handle);
-            }
-            shape_indices.insert(rc.shape_index, handle);
-        }
-    }
 
     let valid_sites: BTreeSet<(&str, &str)> = iface
         .ports
@@ -1875,6 +1859,71 @@ fn resolve_landmark_shared_sources(
                 .map(move |s| (p.name.as_str(), s.key.as_str()))
         })
         .collect();
+
+    let mut contrib_ids: BTreeMap<String, String> = BTreeMap::new();
+    let mut shape_indices: BTreeMap<u32, String> = BTreeMap::new();
+    let mut direct_site_handles: BTreeMap<(String, String), String> = BTreeMap::new();
+
+    // 1. Explicit `SourceHandle` landmark/axis entries carrying `along_handle`.
+    let mut lm_along: BTreeSet<&str> = BTreeSet::new();
+    for sh in &db.source_handles {
+        let is_landmark_handle =
+            sh.kind == "landmark" || sh.kind == "axis" || sh.kind.starts_with("landmark:");
+        if is_landmark_handle && sh.handle == landmark_name && !sh.along_handle.is_empty() {
+            lm_along.insert(sh.along_handle.as_str());
+        }
+    }
+    if !lm_along.is_empty() {
+        for rc in &db.run_contributions {
+            let run_prefix = rc.run_id.split('/').next().unwrap_or(rc.run_id.as_str());
+            let matched = lm_along
+                .get(rc.run_id.as_str())
+                .or_else(|| lm_along.get(run_prefix))
+                .or_else(|| lm_along.get(rc.contribution_id.as_str()))
+                .or_else(|| {
+                    rc.segment_handles
+                        .iter()
+                        .find_map(|seg| lm_along.get(seg.as_str()))
+                });
+            if let Some(&handle) = matched {
+                if !rc.contribution_id.is_empty() {
+                    contrib_ids
+                        .entry(rc.contribution_id.clone())
+                        .or_insert_with(|| handle.to_owned());
+                }
+                shape_indices
+                    .entry(rc.shape_index)
+                    .or_insert_with(|| handle.to_owned());
+            }
+        }
+        for lo in &db.layer_ownership {
+            if !lo.is_via_cut
+                && !lo.is_via_pad
+                && let Some(&handle) = lm_along.get(lo.owner_id.as_str())
+            {
+                shape_indices
+                    .entry(lo.shape_index)
+                    .or_insert_with(|| handle.to_owned());
+            }
+        }
+    }
+
+    // 2. Real Ledare provenance: join the landmark's `AuthoredLine` sources
+    //    against `DrawingBindings` (`run_contributions`, `layer_ownership`,
+    //    `forwarded_copies`) and then match against `site_backings`.
+    if let Some(ai) = authored_interface {
+        let mut visited: BTreeSet<&str> = BTreeSet::new();
+        collect_authored_landmark_bindings(
+            landmark_name,
+            ai,
+            db,
+            &valid_sites,
+            &mut visited,
+            &mut contrib_ids,
+            &mut shape_indices,
+            &mut direct_site_handles,
+        );
+    }
 
     let mut seen: BTreeSet<(String, String)> = BTreeSet::new();
     let mut links: Vec<SharedSourceLink> = Vec::new();
@@ -1887,11 +1936,11 @@ fn resolve_landmark_shared_sources(
         let handle = sb
             .contribution_ids
             .iter()
-            .find_map(|cid| contrib_ids.get(cid.as_str()).copied())
+            .find_map(|cid| contrib_ids.get(cid.as_str()).cloned())
             .or_else(|| {
                 sb.shape_indices
                     .iter()
-                    .find_map(|si| shape_indices.get(si).copied())
+                    .find_map(|si| shape_indices.get(si).cloned())
             });
         if let Some(handle) = handle
             && seen.insert((sb.port.clone(), sb.site_key.clone()))
@@ -1899,8 +1948,21 @@ fn resolve_landmark_shared_sources(
             links.push(SharedSourceLink {
                 port: sb.port.clone(),
                 site_key: sb.site_key.clone(),
-                handle: handle.to_owned(),
+                handle,
                 selection_key: SelectionIdentity::site(occurrence_path, &sb.port, &sb.site_key),
+            });
+        }
+    }
+
+    for ((port, site_key), handle) in direct_site_handles {
+        if valid_sites.contains(&(port.as_str(), site_key.as_str()))
+            && seen.insert((port.clone(), site_key.clone()))
+        {
+            links.push(SharedSourceLink {
+                port: port.clone(),
+                site_key: site_key.clone(),
+                handle,
+                selection_key: SelectionIdentity::site(occurrence_path, &port, &site_key),
             });
         }
     }
@@ -1928,6 +1990,205 @@ fn resolve_landmark_shared_sources(
     }
 
     links
+}
+
+fn clean_authored_source_handle(label: &str) -> String {
+    let trimmed = label.trim();
+    let without_rail = trimmed.strip_prefix("rail ").unwrap_or(trimmed).trim();
+    without_rail.trim_matches('`').trim().to_owned()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_authored_landmark_bindings<'a>(
+    landmark_name: &'a str,
+    ai: &'a AuthoredInterface,
+    db: &DrawingBindings,
+    valid_sites: &BTreeSet<(&str, &str)>,
+    visited: &mut BTreeSet<&'a str>,
+    contrib_ids: &mut BTreeMap<String, String>,
+    shape_indices: &mut BTreeMap<u32, String>,
+    direct_site_handles: &mut BTreeMap<(String, String), String>,
+) {
+    if !visited.insert(landmark_name) {
+        return;
+    }
+    let Some(lm) = ai.landmarks.iter().find(|l| l.name == landmark_name) else {
+        return;
+    };
+    let Some(line) = lm.line.as_option() else {
+        return;
+    };
+    collect_authored_line_bindings(
+        line,
+        ai,
+        db,
+        valid_sites,
+        visited,
+        contrib_ids,
+        shape_indices,
+        direct_site_handles,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_authored_line_bindings<'a>(
+    line: &'a AuthoredLine,
+    ai: &'a AuthoredInterface,
+    db: &DrawingBindings,
+    valid_sites: &BTreeSet<(&str, &str)>,
+    visited: &mut BTreeSet<&'a str>,
+    contrib_ids: &mut BTreeMap<String, String>,
+    shape_indices: &mut BTreeMap<u32, String>,
+    direct_site_handles: &mut BTreeMap<(String, String), String>,
+) {
+    match &line.kind {
+        Some(authored_line::Kind::LocalLandmark(other)) => {
+            collect_authored_landmark_bindings(
+                other.as_str(),
+                ai,
+                db,
+                valid_sites,
+                visited,
+                contrib_ids,
+                shape_indices,
+                direct_site_handles,
+            );
+        }
+        Some(authored_line::Kind::Single(src)) => {
+            collect_authored_source_bindings(
+                src,
+                db,
+                valid_sites,
+                contrib_ids,
+                shape_indices,
+                direct_site_handles,
+            );
+        }
+        Some(authored_line::Kind::Midpoint(mid)) => {
+            if let Some(first) = mid.first.as_option() {
+                collect_authored_source_bindings(
+                    first,
+                    db,
+                    valid_sites,
+                    contrib_ids,
+                    shape_indices,
+                    direct_site_handles,
+                );
+            }
+            if let Some(second) = mid.second.as_option() {
+                collect_authored_source_bindings(
+                    second,
+                    db,
+                    valid_sites,
+                    contrib_ids,
+                    shape_indices,
+                    direct_site_handles,
+                );
+            }
+        }
+        Some(authored_line::Kind::Mirror(_)) | None => {}
+    }
+}
+
+fn collect_authored_source_bindings(
+    src: &AuthoredLineSource,
+    db: &DrawingBindings,
+    valid_sites: &BTreeSet<(&str, &str)>,
+    contrib_ids: &mut BTreeMap<String, String>,
+    shape_indices: &mut BTreeMap<u32, String>,
+    direct_site_handles: &mut BTreeMap<(String, String), String>,
+) {
+    let label_handle = clean_authored_source_handle(&src.label);
+    match &src.kind {
+        Some(authored_line_source::Kind::Segments(segs)) => {
+            let seg_set: BTreeSet<&str> = segs.segments.iter().map(String::as_str).collect();
+            if seg_set.is_empty() {
+                return;
+            }
+            for rc in &db.run_contributions {
+                let matches = seg_set.contains(rc.run_id.as_str())
+                    || rc
+                        .segment_handles
+                        .iter()
+                        .any(|sh| seg_set.contains(sh.as_str()));
+                if !matches {
+                    continue;
+                }
+                let handle = if !label_handle.is_empty() {
+                    label_handle.clone()
+                } else {
+                    rc.run_id
+                        .split('/')
+                        .next()
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or(rc.run_id.as_str())
+                        .to_owned()
+                };
+                if !rc.contribution_id.is_empty() {
+                    contrib_ids
+                        .entry(rc.contribution_id.clone())
+                        .or_insert_with(|| handle.clone());
+                }
+                shape_indices.entry(rc.shape_index).or_insert(handle);
+            }
+        }
+        Some(authored_line_source::Kind::RailRow(row_name)) => {
+            let handle = if !label_handle.is_empty() {
+                label_handle
+            } else {
+                row_name.clone()
+            };
+            for rc in &db.run_contributions {
+                if rc.run_id == *row_name
+                    && matches!(
+                        rc.kind.as_known(),
+                        Some(
+                            ContributionKind::CONTRIBUTION_WIRE
+                                | ContributionKind::CONTRIBUTION_TERMINAL
+                                | ContributionKind::CONTRIBUTION_KIND_UNSPECIFIED
+                        ) | None
+                    )
+                {
+                    if !rc.contribution_id.is_empty() {
+                        contrib_ids
+                            .entry(rc.contribution_id.clone())
+                            .or_insert_with(|| handle.clone());
+                    }
+                    shape_indices
+                        .entry(rc.shape_index)
+                        .or_insert_with(|| handle.clone());
+                }
+            }
+            for lo in &db.layer_ownership {
+                if lo.owner_id == *row_name && !lo.is_via_cut && !lo.is_via_pad {
+                    shape_indices
+                        .entry(lo.shape_index)
+                        .or_insert_with(|| handle.clone());
+                }
+            }
+        }
+        Some(authored_line_source::Kind::ChildSite(cs)) => {
+            let handle = if !label_handle.is_empty() {
+                label_handle
+            } else if cs.child_site_key.is_empty() {
+                format!("{}.{}", cs.instance, cs.child_port)
+            } else {
+                format!("{}.{}:{}", cs.instance, cs.child_port, cs.child_site_key)
+            };
+            for fc in &db.forwarded_copies {
+                if fc.instance == cs.instance
+                    && fc.child_port == cs.child_port
+                    && fc.child_site_key == cs.child_site_key
+                    && valid_sites.contains(&(fc.parent_port.as_str(), fc.parent_site_key.as_str()))
+                {
+                    direct_site_handles
+                        .entry((fc.parent_port.clone(), fc.parent_site_key.clone()))
+                        .or_insert_with(|| handle.clone());
+                }
+            }
+        }
+        Some(authored_line_source::Kind::ChildLandmark(_)) | None => {}
+    }
 }
 
 // =============================================================================
@@ -2137,7 +2398,7 @@ fn build_feed_policy_rows(
             let site_keys = vec![s.key.clone()];
             let sel =
                 SelectionIdentity::requirement(occ, &port.name, "implicit_sole", &site_keys, None);
-            let matched_entries = match_entries_for_row(&sel, &site_keys, port_entries);
+            let matched_entries = match_entries_for_row(port, &sel, &site_keys, port_entries);
             let (status, open_to_parent, covering, paths, attachments, ce, diags) =
                 summarize_row_entries(
                     &matched_entries,
@@ -2233,7 +2494,8 @@ fn build_feed_policy_rows(
                     &authored_keys,
                     None,
                 );
-                let matched_entries = match_entries_for_row(&sel, &authored_keys, port_entries);
+                let matched_entries =
+                    match_entries_for_row(port, &sel, &authored_keys, port_entries);
                 let (status, open_to_parent, covering, paths, attachments, ce, diags) =
                     summarize_row_entries(
                         &matched_entries,
@@ -2282,7 +2544,8 @@ fn build_feed_policy_rows(
                     &authored_keys,
                     Some((&wf.instance, &wf.child_port)),
                 );
-                let matched_entries = match_entries_for_row(&sel, &authored_keys, port_entries);
+                let matched_entries =
+                    match_entries_for_row(port, &sel, &authored_keys, port_entries);
                 let (status, open_to_parent, covering, paths, attachments, ce, diags) =
                     summarize_row_entries(
                         &matched_entries,
@@ -2331,14 +2594,36 @@ fn build_feed_policy_rows(
 }
 
 /// Matches report entries that apply specifically to one [`FeedPolicyRow`]
-/// (supporting independent statuses for repeated `connect` rows under one port),
-/// falling back to port-wide entries when no row-specific entries exist.
+/// (supporting independent statuses for repeated `connect` rows under one port
+/// and preserving coverage failure linkage when child site keys differ from
+/// the parent's public site keys), falling back to port-wide entries when no
+/// row-specific entries exist.
 fn match_entries_for_row<'a>(
+    port: &InterfacePort,
     sel: &SelectionIdentity,
     site_keys: &[String],
     port_entries: &[&'a InterfaceCheckEntry],
 ) -> Vec<&'a InterfaceCheckEntry> {
     let key_set: BTreeSet<&str> = site_keys.iter().map(String::as_str).collect();
+    let formatted_public_sites: BTreeSet<String> = site_keys
+        .iter()
+        .map(|k| {
+            if k.is_empty() {
+                port.name.clone()
+            } else {
+                format!("{}:{k}", port.name)
+            }
+        })
+        .collect();
+    let row_origins: BTreeSet<(&str, &str)> = port
+        .sites
+        .iter()
+        .filter(|s| key_set.contains(s.key.as_str()))
+        .flat_map(|s| s.origins.iter())
+        .filter(|o| !o.instance.is_empty())
+        .map(|o| (o.instance.as_str(), o.site_key.as_str()))
+        .collect();
+
     let exact: Vec<&'a InterfaceCheckEntry> = port_entries
         .iter()
         .copied()
@@ -2348,19 +2633,39 @@ fn match_entries_for_row<'a>(
         return exact;
     }
 
-    // Site-specific entries (e.g., `external_wiring:coverage:<port>:<idx>` carrying
-    // `site_key` or mentioning one of this row's sites in its counterexample).
+    // Site-specific entries (e.g., `external_wiring:coverage:<port>:<idx>`):
+    // match parent-level site keys, counterexample `connected_sites` naming one
+    // of this row's public sites (even when `e.site_key` carries a child site
+    // key under `e.occurrence_path`), parent-level `unfed_branches`, or child
+    // origin `(occurrence_path, site_key)` backing one of this row's sites.
     let site_specific: Vec<&'a InterfaceCheckEntry> = port_entries
         .iter()
         .copied()
         .filter(|e| {
-            e.kind.as_known() == Some(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT)
-                && ((!e.site_key.is_empty() && key_set.contains(e.site_key.as_str()))
-                    || e.counterexample.as_option().is_some_and(|ce| {
-                        ce.unfed_branches
-                            .iter()
-                            .any(|b| key_set.iter().any(|k| !k.is_empty() && b.contains(k)))
-                    }))
+            if e.kind.as_known() != Some(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT)
+            {
+                return false;
+            }
+            let ce = e.counterexample.as_option();
+            let parent_site_match = e.occurrence_path.is_empty()
+                && !e.site_key.is_empty()
+                && key_set.contains(e.site_key.as_str());
+            let connected_site_match = ce.is_some_and(|c| {
+                c.connected_sites
+                    .iter()
+                    .any(|cs| formatted_public_sites.contains(cs))
+            });
+            let parent_unfed_match = e.occurrence_path.is_empty()
+                && ce.is_some_and(|c| {
+                    c.unfed_branches.iter().any(|b| {
+                        formatted_public_sites.contains(b)
+                            || key_set.iter().any(|k| !k.is_empty() && b == *k)
+                    })
+                });
+            let origin_match = !e.occurrence_path.is_empty()
+                && ce.is_none_or(|c| c.connected_sites.is_empty())
+                && row_origins.contains(&(e.occurrence_path.as_str(), e.site_key.as_str()));
+            parent_site_match || connected_site_match || parent_unfed_match || origin_match
         })
         .collect();
     if !site_specific.is_empty() {
@@ -2368,19 +2673,47 @@ fn match_entries_for_row<'a>(
     }
 
     // Check if there are row-specific entries targeting OTHER rows of this port;
-    // if so, avoid attributing another row's violation to this row!
+    // if so, avoid attributing another row's violation to this row.
     let has_other_row_specific = port_entries.iter().any(|e| {
-        e.kind.as_known() == Some(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT)
+        if e.kind.as_known() != Some(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT) {
+            return false;
+        }
+        let other_parent_site = e.occurrence_path.is_empty()
             && !e.site_key.is_empty()
-            && !key_set.contains(e.site_key.as_str())
+            && !key_set.contains(e.site_key.as_str());
+        let other_connected_sites = e.counterexample.as_option().is_some_and(|c| {
+            !c.connected_sites.is_empty()
+                && !c
+                    .connected_sites
+                    .iter()
+                    .any(|cs| formatted_public_sites.contains(cs))
+        });
+        other_parent_site || other_connected_sites
     });
 
     port_entries
         .iter()
         .copied()
         .filter(|e| {
-            e.kind.as_known() == Some(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT)
-                && e.site_key.is_empty()
+            if e.kind.as_known() != Some(InterfaceCheckEntryKind::INTERFACE_CHECK_ENTRY_REQUIREMENT)
+            {
+                return false;
+            }
+            let ce = e.counterexample.as_option();
+            let targets_other_connected = ce.is_some_and(|c| {
+                !c.connected_sites.is_empty()
+                    && !c
+                        .connected_sites
+                        .iter()
+                        .any(|cs| formatted_public_sites.contains(cs))
+            });
+            if targets_other_connected {
+                return false;
+            }
+            let port_level_or_child_coverage = e.site_key.is_empty()
+                || (!e.occurrence_path.is_empty()
+                    && ce.is_none_or(|c| c.connected_sites.is_empty()));
+            port_level_or_child_coverage
                 && !(has_other_row_specific
                     && e.status.as_known()
                         == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED))
@@ -2418,15 +2751,18 @@ fn summarize_row_entries(
             }
         }
         for cp in &e.component_paths {
-            paths.push(cp.nodes.clone());
+            if !paths.contains(&cp.nodes) {
+                paths.push(cp.nodes.clone());
+            }
         }
         for ev in &e.attachment_events {
-            attachments.push(convert_attachment(ev));
+            let item = convert_attachment(ev);
+            if !attachments.contains(&item) {
+                attachments.push(item);
+            }
         }
-        if counterexample.is_none()
-            && let Some(ce) = e.counterexample.as_option()
-        {
-            counterexample = Some(convert_counterexample(ce));
+        if let Some(ce) = e.counterexample.as_option() {
+            merge_counterexamples(&mut counterexample, ce);
         }
         diagnostics.extend(convert_diagnostics(e));
     }
@@ -2554,6 +2890,38 @@ pub(crate) fn convert_counterexample(ce: &Counterexample) -> CounterexampleItem 
         description: ce.description.clone(),
         connected_sites: ce.connected_sites.clone(),
         unfed_branches: ce.unfed_branches.clone(),
+    }
+}
+
+pub(crate) fn merge_counterexamples(
+    target: &mut Option<CounterexampleItem>,
+    next: &Counterexample,
+) {
+    match target {
+        None => *target = Some(convert_counterexample(next)),
+        Some(existing) => {
+            if !next.description.is_empty()
+                && !existing
+                    .description
+                    .split('\n')
+                    .any(|line| line == next.description)
+            {
+                if !existing.description.is_empty() {
+                    existing.description.push('\n');
+                }
+                existing.description.push_str(&next.description);
+            }
+            for site in &next.connected_sites {
+                if !existing.connected_sites.contains(site) {
+                    existing.connected_sites.push(site.clone());
+                }
+            }
+            for branch in &next.unfed_branches {
+                if !existing.unfed_branches.contains(branch) {
+                    existing.unfed_branches.push(branch.clone());
+                }
+            }
+        }
     }
 }
 

@@ -361,17 +361,45 @@ cells_info_interface_test = analysistest.make(
 def _layout_view_independent_of_validation_test_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
+    own_stem = target.label.name.removesuffix("_view")
+    own_published = own_stem + "_physical_interface.binpb"
+    own_identity = own_stem + "_interface_identity.binpb"
     for action in analysistest.target_actions(env):
+        child_iface_paths = {}
+        for arg in action.argv or []:
+            asserts.false(
+                env,
+                arg.startswith("--physical-interface=") and arg.endswith("_physical_interface.binpb"),
+                "%s action %s must pass candidate interface, not validated physical_interface (%s)" % (
+                    target.label,
+                    action.mnemonic,
+                    arg,
+                ),
+            )
+            if arg.startswith("--child-interface="):
+                _, _, child_path = arg.removeprefix("--child-interface=").partition("|")
+                if child_path:
+                    child_iface_paths[child_path] = True
         for inp in action.inputs.to_list():
             asserts.false(
                 env,
-                inp.basename.endswith("_physical_interface.binpb"),
-                "%s action %s must not depend on validated physical_interface (%s)" % (
+                inp.basename in (own_published, own_identity),
+                "%s action %s must not depend on its own validated physical_interface (%s)" % (
                     target.label,
                     action.mnemonic,
                     inp.short_path,
                 ),
             )
+            if inp.basename.endswith("_physical_interface.binpb"):
+                asserts.true(
+                    env,
+                    inp.path in child_iface_paths,
+                    "%s action %s unexpected validated physical_interface input %s (only direct --child-interface inputs allowed)" % (
+                        target.label,
+                        action.mnemonic,
+                        inp.short_path,
+                    ),
+                )
     return analysistest.end(env)
 
 layout_view_independent_of_validation_test = analysistest.make(

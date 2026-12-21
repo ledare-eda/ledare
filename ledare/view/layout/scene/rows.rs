@@ -10,7 +10,8 @@ use placed_rust_proto::ledare::rows::contact;
 use placement_rust_proto::ledare::rows::declared_row;
 
 use super::SceneInput;
-use super::interface::{rect_i64_to_f64, transform_region_rects};
+use super::child_boundary::map_rect_between_outlines;
+use super::interface::{rect_i64_to_f64, rects_bounds_i64, transform_region_rects};
 use super::mask::passives::{passive_contact_rects, rects_enclose_f64};
 use super::mask::{rects_overlap_f64, rects_touch_f64};
 use super::netlist::NetlistData;
@@ -1319,11 +1320,20 @@ pub(super) fn build(ctx: &SceneInput<'_>, netlist: &mut NetlistData) -> SceneGeo
                                     },
                                     |n| 10_000 + n,
                                 );
+                                let p_site_bounds = rects_bounds_i64(&t_rects).map(rect_i64_to_f64);
+                                let multi_slab = t_rects.len() > 1;
                                 for sr in t_rects {
+                                    let pr = rect_i64_to_f64(sr);
+                                    let lr = match p_site_bounds {
+                                        Some(pb) if multi_slab => {
+                                            map_rect_between_outlines(pr, pb, l_site)
+                                        }
+                                        _ => l_site,
+                                    };
                                     morph_rects.push(MorphRect {
                                         layer: li,
-                                        l: l_site,
-                                        p: rect_i64_to_f64(sr),
+                                        l: lr,
+                                        p: pr,
                                         net: pnet,
                                         device: di,
                                         entity: Some(ent_idx),

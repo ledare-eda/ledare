@@ -4,7 +4,7 @@
 //! Phase 5: per-frame top-down logical Y accumulation, flipped into Y-up
 //! world coordinates bottom-aligned at `y = 0`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use super::tracks::TracksData;
 use super::{
@@ -22,6 +22,25 @@ pub(super) struct YPlacement {
     /// child interface boundaries, preserving edge feature order and minimum
     /// vertical label spacing while equating shared horizontal attachments.
     pub(super) row_y_anchors: BTreeMap<String, Vec<(f64, f64)>>,
+    /// Horizontal child landmarks promised coincident by parent `align_links`
+    /// or `line_at`, per instance.
+    pub(super) child_promised_landmarks: BTreeMap<String, BTreeSet<String>>,
+    /// Promised horizontal `(first_key, second_key, reason)` pairs verified
+    /// against solved logical Y.
+    pub(super) child_promised_pairs: Vec<(String, String, String)>,
+    /// Lookup from horizontal promise key (`child.<inst>:lm:<lm>` or
+    /// `child.<inst>:site:<port>:<key>`) to `(row_name, phys_y_nm)`.
+    pub(super) promised_y_key_map: BTreeMap<String, (String, f64)>,
+}
+
+fn record_promised_h_landmark(key: &str, out: &mut BTreeMap<String, BTreeSet<String>>) {
+    if let Some(rest) = key.strip_prefix("child.")
+        && let Some((inst, lm)) = rest.split_once(":lm:")
+    {
+        out.entry(inst.to_owned())
+            .or_default()
+            .insert(lm.to_owned());
+    }
 }
 
 impl YPlacement {
@@ -334,12 +353,153 @@ pub(super) fn solve(input: &PlaceInput<'_>, tracks: &TracksData) -> YPlacement {
         row_y_anchors.insert(rname.clone(), levels.iter().copied().zip(ys).collect());
     }
 
+    // Build horizontal promise key lookup and collect parent-promised
+    // horizontal axis coincidences (`align_links`, horizontal `line_at`).
+    let mut promised_y_key_map: BTreeMap<String, (String, f64)> = BTreeMap::new();
+    for ch in *children {
+        for f in &ch.features {
+            if f.is_horizontal_landmark
+                && let Some(qnm) = f.landmark_qnm
+            {
+                promised_y_key_map.insert(
+                    format!("child.{}:lm:{}", ch.instance, f.landmark),
+                    (ch.row.clone(), qnm as f64 / 4.0),
+                );
+            } else if !f.is_vertical_landmark && !f.is_horizontal_landmark {
+                promised_y_key_map.insert(
+                    format!("child.{}:site:{}:{}", ch.instance, f.port, f.site_key),
+                    (ch.row.clone(), (f.rect_nm[1] + f.rect_nm[3]) as f64 * 0.5),
+                );
+            }
+        }
+    }
+    let mut child_promised_landmarks: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut child_promised_pairs: Vec<(String, String, String)> = Vec::new();
+    let mut seen_h_pairs: BTreeSet<(String, String)> = BTreeSet::new();
+    for ch in *children {
+        for p in &ch.promised_axes {
+            if p.axis != "horizontal" {
+                continue;
+            }
+            record_promised_h_landmark(&p.first, &mut child_promised_landmarks);
+            record_promised_h_landmark(&p.second, &mut child_promised_landmarks);
+            let canonical = if p.first <= p.second {
+                (p.first.clone(), p.second.clone())
+            } else {
+                (p.second.clone(), p.first.clone())
+            };
+            if seen_h_pairs.insert(canonical)
+                && promised_y_key_map.contains_key(&p.first)
+                && promised_y_key_map.contains_key(&p.second)
+            {
+                child_promised_pairs.push((p.first.clone(), p.second.clone(), p.reason.clone()));
+            }
+        }
+    }
+
     let mut placement = YPlacement {
         band_y,
         row_group_y,
         frame_y_bounds,
         row_y_anchors,
+        child_promised_landmarks,
+        child_promised_pairs,
+        promised_y_key_map,
     };
+
+    // Shift multi-frame columns vertically when horizontal alignment promises
+    // equate features across distinct frames, then normalize back to y >= 0.
+    if !placement.child_promised_pairs.is_empty() && frame_order.len() > 1 {
+        let mut row_to_frame: BTreeMap<&str, &str> = BTreeMap::new();
+        for (fn_key, _, f_rows) in frame_order {
+            for r in f_rows {
+                row_to_frame.insert(r.as_str(), fn_key.as_str());
+            }
+        }
+        let mut frame_adj: BTreeMap<&str, Vec<(&str, f64)>> = BTreeMap::new();
+        for (a, b, _) in &placement.child_promised_pairs {
+            let Some((row_a, py_a)) = placement.promised_y_key_map.get(a) else {
+                continue;
+            };
+            let Some((row_b, py_b)) = placement.promised_y_key_map.get(b) else {
+                continue;
+            };
+            let Some(&fa) = row_to_frame.get(row_a.as_str()) else {
+                continue;
+            };
+            let Some(&fb) = row_to_frame.get(row_b.as_str()) else {
+                continue;
+            };
+            if fa != fb {
+                let ly_a = placement.y_in_row(input, row_a, *py_a);
+                let ly_b = placement.y_in_row(input, row_b, *py_b);
+                let delta = ly_a - ly_b;
+                frame_adj.entry(fa).or_default().push((fb, delta));
+                frame_adj.entry(fb).or_default().push((fa, -delta));
+            }
+        }
+        if !frame_adj.is_empty() {
+            let mut frame_shift: BTreeMap<&str, f64> = BTreeMap::new();
+            let mut queue: VecDeque<&str> = VecDeque::new();
+            for (fn_key, _, _) in frame_order {
+                if frame_shift.contains_key(fn_key.as_str()) {
+                    continue;
+                }
+                frame_shift.insert(fn_key.as_str(), 0.0);
+                queue.push_back(fn_key.as_str());
+                while let Some(cur) = queue.pop_front() {
+                    let cur_shift = frame_shift[cur];
+                    if let Some(edges) = frame_adj.get(cur) {
+                        for &(nxt, delta) in edges {
+                            if !frame_shift.contains_key(nxt) {
+                                frame_shift.insert(nxt, cur_shift + delta);
+                                queue.push_back(nxt);
+                            }
+                        }
+                    }
+                }
+            }
+            let min_shift = frame_shift.values().copied().fold(f64::INFINITY, f64::min);
+            if min_shift.is_finite() {
+                for shift in frame_shift.values_mut() {
+                    *shift -= min_shift;
+                }
+            }
+            for (fn_key, _, f_rows) in frame_order {
+                let shift = frame_shift.get(fn_key.as_str()).copied().unwrap_or(0.0);
+                if shift.abs() <= 1e-9 {
+                    continue;
+                }
+                if let Some(b) = placement.frame_y_bounds.get_mut(fn_key) {
+                    b.0 += shift;
+                    b.1 += shift;
+                }
+                if let Some(lboxes) = frame_local_td.get(fn_key) {
+                    for name in lboxes.keys() {
+                        if let Some(by) = placement.band_y.get_mut(name) {
+                            by.0 += shift;
+                            by.1 += shift;
+                        }
+                    }
+                }
+                if let Some(lgroups) = frame_group_td.get(fn_key) {
+                    for name in lgroups.keys() {
+                        if let Some(gy) = placement.row_group_y.get_mut(name) {
+                            gy.0 += shift;
+                            gy.1 += shift;
+                        }
+                    }
+                }
+                for rname in f_rows {
+                    if let Some(anc) = placement.row_y_anchors.get_mut(rname) {
+                        for (_, ly) in anc.iter_mut() {
+                            *ly += shift;
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     for (tname, (rname, y_nm)) in pin_anchored_track {
         let cy = placement.y_in_row(input, rname, *y_nm);

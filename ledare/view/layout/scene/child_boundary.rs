@@ -23,8 +23,8 @@ use graph_rust_proto::ledare::routing::{Graph, node, segment};
 use lowering_rust_proto::ledare::lowering::Drawn;
 use physical_interface_rust_proto::ledare::{
     Axis, ConnectForm, ContributionKind, DrawingBindings, InterfaceCheckEntry,
-    InterfaceCheckStatus, InterfacePort, InterfaceReport, PhysicalInterface, Requirement, Site,
-    guarantee, requirement,
+    InterfaceCheckStatus, InterfacePort, InterfaceReport, LayerOwnership, PhysicalInterface,
+    Requirement, Site, guarantee, requirement,
 };
 use placed_rust_proto::ledare::rows::{Row, Rows};
 use placement_rust_proto::ledare::rows::{AlignAnchor, Declarations, align_anchor};
@@ -32,10 +32,10 @@ use serde::{Deserialize, Serialize};
 
 use super::interface::{
     AttachmentEventItem, FeedPolicyRow, InspectorFields, InterfacePortGroupItem, MissingFeedItem,
-    SelectionIdentity, SiteOriginItem, axis_name, convert_attachment, convert_counterexample,
-    convert_diagnostics, edge_name, edge_outward_dir, format_origin_label, format_site_display,
-    guarantee_status, incidental_edges_for_rects, interior_anchor, landmark_line_in_outline,
-    landmark_tick_point, outline_edge_line, rect_i64_to_f64, rects_bounds_i64, region_loops_f64,
+    SelectionIdentity, SiteOriginItem, axis_name, convert_attachment, convert_diagnostics,
+    edge_name, edge_outward_dir, format_origin_label, format_site_display, guarantee_status,
+    incidental_edges_for_rects, interior_anchor, landmark_line_in_outline, landmark_tick_point,
+    merge_counterexamples, outline_edge_line, rect_i64_to_f64, rects_bounds_i64, region_loops_f64,
     status_name, strip_end_segment, transform_axis, transform_edge, transform_landmark_qnm,
     transform_region_rects,
 };
@@ -57,6 +57,7 @@ pub(crate) struct ResolvedChildPlacement<'a> {
     pub(crate) prop_outline_nm: [i64; 4],
     pub(crate) parent_net_by_port: BTreeMap<String, String>,
     pub(crate) feature_ids_by_site: BTreeMap<(String, String), Vec<String>>,
+    pub(crate) matched_contacts_by_site: BTreeMap<(String, String), Vec<String>>,
 }
 
 /// Transformed abutting edge on a placed child boundary.
@@ -489,6 +490,7 @@ pub(crate) fn prepare_child_placements<'a>(
 
         let mut features: Vec<ChildFeatureInput> = Vec::new();
         let mut feature_ids_by_site: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+        let mut matched_contacts_by_site: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
 
         for port in &child_iface.ports {
             for site in &port.sites {
@@ -543,6 +545,10 @@ pub(crate) fn prepare_child_placements<'a>(
                 let fid = format!("site:{}:{}", port.name, site.key);
                 feature_ids_by_site
                     .insert((port.name.clone(), site.key.clone()), vec![fid.clone()]);
+                matched_contacts_by_site.insert(
+                    (port.name.clone(), site.key.clone()),
+                    matched_contacts.clone(),
+                );
                 features.push(ChildFeatureInput {
                     id: fid,
                     port: port.name.clone(),
@@ -621,6 +627,7 @@ pub(crate) fn prepare_child_placements<'a>(
             prop_outline_nm,
             parent_net_by_port,
             feature_ids_by_site,
+            matched_contacts_by_site,
         });
     }
 
@@ -955,14 +962,26 @@ pub(crate) fn build_child_boundaries(
                 }
 
                 // Collect actual parent attachments (pads, cuts, wire touches)
-                // separately from unoccupied site metal.
+                // separately from unoccupied site metal, placing each
+                // attachment's logical marker at its actual via/wire anchor.
+                let site_contacts = rc
+                    .matched_contacts_by_site
+                    .get(&(cport.name.clone(), site.key.clone()))
+                    .map(Vec::as_slice)
+                    .unwrap_or(&[]);
                 let attachments = collect_site_attachments(
                     inst,
                     &cport.name,
                     site,
                     &parent_net,
                     &t_rects,
+                    p_bounds,
+                    l_box,
                     l_anchor,
+                    site_contacts,
+                    graph,
+                    logical,
+                    prop_points,
                     &occ_entries,
                     &parent_shapes,
                 );
@@ -1129,11 +1148,27 @@ pub(crate) fn build_child_boundaries(
                 } else {
                     "required_access".to_owned()
                 };
-                let site_status = if obligation_status == "violated"
-                    && attachments.is_empty()
-                    && !site.optional_site
-                {
+                let report_checked = report.is_some_and(|r| r.checked);
+                let site_violated = occ_entries.iter().any(|e| {
+                    entry_violates_child_site(
+                        e,
+                        inst,
+                        &cport.name,
+                        site,
+                        cport.single_unnamed_site,
+                        !attachments.is_empty(),
+                    )
+                });
+                let site_status = if site_violated {
                     "violated".to_owned()
+                } else if obligation_status == "violated" {
+                    if !attachments.is_empty() {
+                        "satisfied_locally".to_owned()
+                    } else if report_checked {
+                        "passed".to_owned()
+                    } else {
+                        "unchecked".to_owned()
+                    }
                 } else {
                     obligation_status.clone()
                 };
@@ -1211,27 +1246,40 @@ pub(crate) fn build_child_boundaries(
             }
 
             if obligation_status == "violated" {
-                let first_site = sites
-                    .iter()
-                    .find(|s| !s.optional_site && s.attachments.is_empty())
-                    .or_else(|| sites.first())
-                    .map(|s| s.key.clone())
-                    .unwrap_or_default();
                 let detail = policy_rows
                     .iter()
                     .find(|r| r.status == "violated")
                     .map(|r| r.inspector.detail.clone())
                     .unwrap_or_else(|| format!("{inst}.{} violated", cport.name));
-                port_missing_feeds
-                    .entry(cport.name.as_str())
-                    .or_default()
-                    .push(MissingFeedItem {
-                        instance: inst.clone(),
-                        port: cport.name.clone(),
-                        site_key: first_site.clone(),
-                        detail,
-                        selection_key: SelectionIdentity::site(inst, &cport.name, &first_site),
-                    });
+                let violated_site_keys: Vec<String> = sites
+                    .iter()
+                    .filter(|s| s.status == "violated")
+                    .map(|s| s.key.clone())
+                    .collect();
+                let missing_keys = if !violated_site_keys.is_empty() {
+                    violated_site_keys
+                } else {
+                    vec![
+                        sites
+                            .iter()
+                            .find(|s| !s.optional_site && s.attachments.is_empty())
+                            .or_else(|| sites.first())
+                            .map(|s| s.key.clone())
+                            .unwrap_or_default(),
+                    ]
+                };
+                for sk in missing_keys {
+                    port_missing_feeds
+                        .entry(cport.name.as_str())
+                        .or_default()
+                        .push(MissingFeedItem {
+                            instance: inst.clone(),
+                            port: cport.name.clone(),
+                            site_key: sk.clone(),
+                            detail: detail.clone(),
+                            selection_key: SelectionIdentity::site(inst, &cport.name, &sk),
+                        });
+                }
             }
 
             let port_detail = if parent_net.is_empty() {
@@ -1672,44 +1720,175 @@ struct ParentShapeInfo<'a> {
     owner: &'a str,
 }
 
+type PhysicalShapeKey<'a> = (u32, &'a str, &'a str, [i64; 4]);
+
 fn collect_parent_shapes<'a>(
     drawn: Option<&'a Drawn>,
     bindings: Option<&'a DrawingBindings>,
 ) -> Vec<ParentShapeInfo<'a>> {
     let mut out = Vec::new();
+    let has_binding_shapes = bindings
+        .is_some_and(|db| !db.layer_ownership.is_empty() || !db.run_contributions.is_empty());
     if let Some(db) = bindings {
+        // Deduplicate by physical shape identity across `run_contributions` and
+        // `layer_ownership`, excluding finishing additions and shapes whose only
+        // contribution is a forwarded child site copy.
+        let mut excluded_finishing: BTreeSet<PhysicalShapeKey<'a>> = BTreeSet::new();
+        for fp in &db.finishing_provenance {
+            if let Some(r) = fp.rect.as_option() {
+                excluded_finishing.insert((
+                    fp.shape_index,
+                    fp.layer.as_str(),
+                    fp.net.as_str(),
+                    [r.x0, r.y0, r.x1, r.y1],
+                ));
+            }
+        }
+
+        let mut forwarded_copy_keys: BTreeSet<PhysicalShapeKey<'a>> = BTreeSet::new();
+        let mut real_contrib_keys: BTreeSet<PhysicalShapeKey<'a>> = BTreeSet::new();
+        for rc in &db.run_contributions {
+            let Some(r) = rc.rect.as_option() else {
+                continue;
+            };
+            let key: PhysicalShapeKey<'a> = (
+                rc.shape_index,
+                rc.layer.as_str(),
+                rc.net.as_str(),
+                [r.x0, r.y0, r.x1, r.y1],
+            );
+            match rc.kind.as_known() {
+                Some(ContributionKind::CONTRIBUTION_FORWARDED_COPY) => {
+                    forwarded_copy_keys.insert(key);
+                }
+                Some(
+                    ContributionKind::CONTRIBUTION_RELAXED_STRIP
+                    | ContributionKind::CONTRIBUTION_END_PAD
+                    | ContributionKind::CONTRIBUTION_NOTCH_FILL,
+                ) => {
+                    excluded_finishing.insert(key);
+                }
+                Some(
+                    ContributionKind::CONTRIBUTION_WIRE
+                    | ContributionKind::CONTRIBUTION_VIA_PAD
+                    | ContributionKind::CONTRIBUTION_VIA_CUT
+                    | ContributionKind::CONTRIBUTION_TERMINAL,
+                )
+                | None
+                | Some(ContributionKind::CONTRIBUTION_KIND_UNSPECIFIED) => {
+                    real_contrib_keys.insert(key);
+                }
+            }
+        }
+        let pure_forwarded_keys: BTreeSet<PhysicalShapeKey<'a>> = forwarded_copy_keys
+            .difference(&real_contrib_keys)
+            .copied()
+            .collect();
+
+        let mut ownership_by_key: BTreeMap<PhysicalShapeKey<'a>, &'a LayerOwnership> =
+            BTreeMap::new();
         for lo in &db.layer_ownership {
             if let Some(r) = lo.rect.as_option() {
-                out.push(ParentShapeInfo {
-                    layer: lo.layer.as_str(),
-                    net: lo.net.as_str(),
-                    rect: [r.x0, r.y0, r.x1, r.y1],
-                    is_via_cut: lo.is_via_cut || is_cut_layer(&lo.layer),
-                    is_via_pad: lo.is_via_pad,
-                    owner: lo.owner_id.as_str(),
-                });
+                let key: PhysicalShapeKey<'a> = (
+                    lo.shape_index,
+                    lo.layer.as_str(),
+                    lo.net.as_str(),
+                    [r.x0, r.y0, r.x1, r.y1],
+                );
+                ownership_by_key.entry(key).or_insert(lo);
             }
         }
+
+        let mut seen_keys: BTreeSet<PhysicalShapeKey<'a>> = BTreeSet::new();
         for rc in &db.run_contributions {
-            if let Some(r) = rc.rect.as_option() {
-                let kind = rc.kind.as_known();
-                let is_cut =
-                    kind == Some(ContributionKind::CONTRIBUTION_VIA_CUT) || is_cut_layer(&rc.layer);
-                let is_pad = kind == Some(ContributionKind::CONTRIBUTION_VIA_PAD);
-                out.push(ParentShapeInfo {
-                    layer: rc.layer.as_str(),
-                    net: rc.net.as_str(),
-                    rect: [r.x0, r.y0, r.x1, r.y1],
-                    is_via_cut: is_cut,
-                    is_via_pad: is_pad,
-                    owner: rc.run_id.as_str(),
-                });
+            let Some(r) = rc.rect.as_option() else {
+                continue;
+            };
+            let kind = rc.kind.as_known();
+            if matches!(
+                kind,
+                Some(
+                    ContributionKind::CONTRIBUTION_FORWARDED_COPY
+                        | ContributionKind::CONTRIBUTION_RELAXED_STRIP
+                        | ContributionKind::CONTRIBUTION_END_PAD
+                        | ContributionKind::CONTRIBUTION_NOTCH_FILL
+                )
+            ) {
+                continue;
             }
+            let rect = [r.x0, r.y0, r.x1, r.y1];
+            let key: PhysicalShapeKey<'a> =
+                (rc.shape_index, rc.layer.as_str(), rc.net.as_str(), rect);
+            if excluded_finishing.contains(&key)
+                || pure_forwarded_keys.contains(&key)
+                || !seen_keys.insert(key)
+            {
+                continue;
+            }
+            let lo = ownership_by_key.get(&key).copied();
+            let is_cut = kind == Some(ContributionKind::CONTRIBUTION_VIA_CUT)
+                || lo.is_some_and(|l| l.is_via_cut)
+                || is_cut_layer(&rc.layer);
+            let is_pad = !is_cut
+                && (kind == Some(ContributionKind::CONTRIBUTION_VIA_PAD)
+                    || lo.is_some_and(|l| l.is_via_pad));
+            let owner = if !rc.run_id.is_empty() {
+                rc.run_id.as_str()
+            } else {
+                lo.map(|l| l.owner_id.as_str()).unwrap_or("")
+            };
+            out.push(ParentShapeInfo {
+                layer: rc.layer.as_str(),
+                net: rc.net.as_str(),
+                rect,
+                is_via_cut: is_cut,
+                is_via_pad: is_pad,
+                owner,
+            });
+        }
+
+        for lo in &db.layer_ownership {
+            let Some(r) = lo.rect.as_option() else {
+                continue;
+            };
+            let rect = [r.x0, r.y0, r.x1, r.y1];
+            let key: PhysicalShapeKey<'a> =
+                (lo.shape_index, lo.layer.as_str(), lo.net.as_str(), rect);
+            if excluded_finishing.contains(&key)
+                || pure_forwarded_keys.contains(&key)
+                || !seen_keys.insert(key)
+            {
+                continue;
+            }
+            // When `run_contributions` was omitted in synthetic bindings, still
+            // avoid treating a pure forwarded copy in `layer_ownership` as a
+            // parent wire attachment.
+            if db.run_contributions.is_empty()
+                && !lo.is_via_cut
+                && !lo.is_via_pad
+                && db.forwarded_copies.iter().any(|fc| {
+                    fc.layer == lo.layer
+                        && fc
+                            .rect
+                            .as_option()
+                            .is_some_and(|fr| [fr.x0, fr.y0, fr.x1, fr.y1] == rect)
+                        && (fc.parent_port == lo.net || fc.child_port == lo.net)
+                })
+            {
+                continue;
+            }
+            let is_cut = lo.is_via_cut || is_cut_layer(&lo.layer);
+            out.push(ParentShapeInfo {
+                layer: lo.layer.as_str(),
+                net: lo.net.as_str(),
+                rect,
+                is_via_cut: is_cut,
+                is_via_pad: !is_cut && lo.is_via_pad,
+                owner: lo.owner_id.as_str(),
+            });
         }
     }
-    if out.is_empty()
-        && let Some(d) = drawn
-    {
+    if !has_binding_shapes && let Some(d) = drawn {
         for owned in &d.shapes {
             if let Some(sh) = owned.shape.as_option()
                 && let Some(r) = sh.rect.as_option()
@@ -1730,23 +1909,113 @@ fn collect_parent_shapes<'a>(
     out
 }
 
+fn format_child_site_branch(inst: &str, child_port: &str, site_key: &str) -> String {
+    if site_key.is_empty() {
+        format!("{inst}.{child_port}")
+    } else {
+        format!("{inst}.{child_port}:{site_key}")
+    }
+}
+
+fn branch_matches_child_port(branch: &str, inst: &str, child_port: &str) -> bool {
+    let prefix = format!("{inst}.{child_port}");
+    branch == prefix
+        || branch
+            .strip_prefix(&prefix)
+            .is_some_and(|rest| rest.starts_with(':'))
+}
+
+fn entry_violates_child_site(
+    entry: &InterfaceCheckEntry,
+    inst: &str,
+    child_port: &str,
+    site: &Site,
+    single_unnamed_site: bool,
+    has_attachments: bool,
+) -> bool {
+    if entry.status.as_known() != Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED) {
+        return false;
+    }
+    let site_branch = format_child_site_branch(inst, child_port, &site.key);
+    let ce = entry.counterexample.as_option();
+    if entry.occurrence_path == inst {
+        if !entry.site_key.is_empty() {
+            return entry.site_key == site.key;
+        }
+        if let Some(c) = ce
+            && !c.unfed_branches.is_empty()
+        {
+            return c.unfed_branches.iter().any(|b| b == &site_branch);
+        }
+        if entry.key == format!("external_wiring:open_pin:{inst}:{child_port}") {
+            return !site.optional_site;
+        }
+        return single_unnamed_site || (!site.optional_site && !has_attachments);
+    }
+    if entry.occurrence_path.is_empty() {
+        if let Some(c) = ce
+            && !c.unfed_branches.is_empty()
+        {
+            return c.unfed_branches.iter().any(|b| b == &site_branch);
+        }
+        if !entry.site_key.is_empty() {
+            return false;
+        }
+        return !site.optional_site && (single_unnamed_site || !has_attachments);
+    }
+    false
+}
+
 fn collect_child_port_report_entries<'a>(
     entries: &'a [InterfaceCheckEntry],
     inst: &str,
     child_port: &str,
     parent_net: &str,
 ) -> Vec<&'a InterfaceCheckEntry> {
+    let open_key = format!("external_wiring:open_pin:{inst}:{child_port}");
     entries
         .iter()
         .filter(|e| {
-            (e.occurrence_path == inst && (e.port == child_port || e.port == parent_net))
-                || (!parent_net.is_empty()
-                    && e.occurrence_path.is_empty()
-                    && e.port == parent_net
-                    && (e.key.starts_with("external_wiring:net:")
-                        || e.key.starts_with("external_wiring:internal:")
-                        || e.key.starts_with("external_wiring:coverage:")))
-                || e.key == format!("external_wiring:open_pin:{inst}:{child_port}")
+            if e.key == open_key {
+                return true;
+            }
+            if e.occurrence_path == inst {
+                if e.port == child_port {
+                    return true;
+                }
+                if !parent_net.is_empty() && e.port == parent_net {
+                    if let Some(ce) = e.counterexample.as_option()
+                        && !ce.unfed_branches.is_empty()
+                    {
+                        return ce
+                            .unfed_branches
+                            .iter()
+                            .any(|b| branch_matches_child_port(b, inst, child_port));
+                    }
+                    return true;
+                }
+                return false;
+            }
+            if !parent_net.is_empty()
+                && e.occurrence_path.is_empty()
+                && e.port == parent_net
+                && (e.key.starts_with("external_wiring:net:")
+                    || e.key.starts_with("external_wiring:internal:")
+                    || e.key.starts_with("external_wiring:coverage:"))
+            {
+                if e.status.as_known()
+                    == Some(InterfaceCheckStatus::INTERFACE_CHECK_STATUS_VIOLATED)
+                    && let Some(ce) = e.counterexample.as_option()
+                    && !ce.unfed_branches.is_empty()
+                {
+                    return ce
+                        .unfed_branches
+                        .iter()
+                        .any(|b| branch_matches_child_port(b, inst, child_port));
+                }
+                return true;
+            }
+            false
         })
         .collect()
 }
@@ -1784,10 +2053,22 @@ fn build_child_policy_rows(
         let mut ce = None;
         let mut diags = Vec::new();
         let key_set: BTreeSet<&str> = site_keys.iter().map(String::as_str).collect();
+        let row_branches: BTreeSet<String> = site_keys
+            .iter()
+            .map(|k| format_child_site_branch(inst, &cport.name, k))
+            .collect();
         let mut best_status: Option<InterfaceCheckStatus> = None;
 
         for e in occ_entries {
-            let matches_site = e.site_key.is_empty() || key_set.contains(e.site_key.as_str());
+            let matches_site = if !e.site_key.is_empty() {
+                e.occurrence_path == inst && key_set.contains(e.site_key.as_str())
+            } else if let Some(c) = e.counterexample.as_option()
+                && !c.unfed_branches.is_empty()
+            {
+                c.unfed_branches.iter().any(|b| row_branches.contains(b))
+            } else {
+                true
+            };
             if !matches_site {
                 continue;
             }
@@ -1810,20 +2091,23 @@ fn build_child_policy_rows(
                 }
             }
             for cp in &e.component_paths {
-                paths.push(cp.nodes.clone());
+                if !paths.contains(&cp.nodes) {
+                    paths.push(cp.nodes.clone());
+                }
             }
             for ev in &e.attachment_events {
                 if ev.instance == inst
                     && ev.port == cport.name
                     && (key_set.is_empty() || key_set.contains(ev.site_key.as_str()))
                 {
-                    attachments.push(convert_attachment(ev));
+                    let item = convert_attachment(ev);
+                    if !attachments.contains(&item) {
+                        attachments.push(item);
+                    }
                 }
             }
-            if ce.is_none()
-                && let Some(c) = e.counterexample.as_option()
-            {
-                ce = Some(convert_counterexample(c));
+            if let Some(c) = e.counterexample.as_option() {
+                merge_counterexamples(&mut ce, c);
             }
             diags.extend(convert_diagnostics(e));
         }
@@ -2056,7 +2340,13 @@ fn collect_site_attachments(
     site: &Site,
     parent_net: &str,
     t_rects: &[[i64; 4]],
+    p_bounds: Option<[f64; 4]>,
+    l_box: [f64; 4],
     l_anchor: [f64; 2],
+    matched_contacts: &[String],
+    graph: &Graph,
+    logical: &LogicalLayout,
+    prop_points: &BTreeMap<String, (f64, f64)>,
     occ_entries: &[&InterfaceCheckEntry],
     parent_shapes: &[ParentShapeInfo<'_>],
 ) -> Vec<ChildSiteAttachment> {
@@ -2080,15 +2370,26 @@ fn collect_site_attachments(
         }
     }
 
-    // 1. Authoritative attachment events from InterfaceReport.
+    // 1. Authoritative attachment events from InterfaceReport (deduplicated
+    //    across multiple entries sharing the same net attachment list).
+    let mut seen_events: BTreeSet<(&str, &str, [i64; 4], u32)> = BTreeSet::new();
     for e in occ_entries {
         for ev in &e.attachment_events {
             if ev.instance == inst && ev.port == child_port && ev.site_key == site.key {
-                let p_rect = ev
+                let rect_i = ev
                     .rect
                     .as_option()
-                    .map(|r| [r.x0 as f64, r.y0 as f64, r.x1 as f64, r.y1 as f64])
-                    .unwrap_or([0.0; 4]);
+                    .map(|r| [r.x0, r.y0, r.x1, r.y1])
+                    .unwrap_or([0; 4]);
+                if !seen_events.insert((
+                    ev.layer.as_str(),
+                    ev.parent_net.as_str(),
+                    rect_i,
+                    ev.cut_count,
+                )) {
+                    continue;
+                }
+                let p_rect = rect_i64_to_f64(rect_i);
                 let matching_pads: Vec<[f64; 4]> = pad_rects_all
                     .iter()
                     .copied()
@@ -2104,12 +2405,23 @@ fn collect_site_attachments(
                 } else {
                     "wire_touch"
                 };
+                let l_point = attachment_logical_point(
+                    p_rect,
+                    t_rects,
+                    p_bounds,
+                    l_box,
+                    l_anchor,
+                    matched_contacts,
+                    graph,
+                    logical,
+                    prop_points,
+                );
                 out.push(ChildSiteAttachment {
                     kind: kind.to_owned(),
                     layer: ev.layer.clone(),
                     parent_net: ev.parent_net.clone(),
                     p_rect,
-                    l_point: l_anchor,
+                    l_point,
                     cut_count: ev.cut_count.max(matching_cuts.len() as u32),
                     pad_rects: matching_pads,
                     cut_rects: matching_cuts,
@@ -2134,12 +2446,23 @@ fn collect_site_attachments(
                 bbox[2] = bbox[2].max(r[2]);
                 bbox[3] = bbox[3].max(r[3]);
             }
+            let l_point = attachment_logical_point(
+                bbox,
+                t_rects,
+                p_bounds,
+                l_box,
+                l_anchor,
+                matched_contacts,
+                graph,
+                logical,
+                prop_points,
+            );
             out.push(ChildSiteAttachment {
                 kind: "via".to_owned(),
                 layer: site.layer.clone(),
                 parent_net: parent_net.to_owned(),
                 p_rect: bbox,
-                l_point: l_anchor,
+                l_point,
                 cut_count: cut_rects_all.len() as u32,
                 pad_rects: pad_rects_all,
                 cut_rects: cut_rects_all,
@@ -2149,16 +2472,29 @@ fn collect_site_attachments(
                 if sh.net == parent_net
                     && sh.layer == site.layer
                     && !sh.is_via_cut
+                    && !sh.is_via_pad
                     && t_rects
                         .iter()
                         .any(|&sr| rects_touch_or_overlap_i64(sr, sh.rect))
                 {
+                    let p_rect = rect_i64_to_f64(sh.rect);
+                    let l_point = attachment_logical_point(
+                        p_rect,
+                        t_rects,
+                        p_bounds,
+                        l_box,
+                        l_anchor,
+                        matched_contacts,
+                        graph,
+                        logical,
+                        prop_points,
+                    );
                     out.push(ChildSiteAttachment {
                         kind: "wire_touch".to_owned(),
                         layer: site.layer.clone(),
                         parent_net: parent_net.to_owned(),
-                        p_rect: rect_i64_to_f64(sh.rect),
-                        l_point: l_anchor,
+                        p_rect,
+                        l_point,
                         cut_count: 0,
                         pad_rects: Vec::new(),
                         cut_rects: Vec::new(),
@@ -2170,6 +2506,127 @@ fn collect_site_attachments(
     }
 
     out
+}
+
+#[allow(clippy::too_many_arguments)]
+fn attachment_logical_point(
+    p_rect: [f64; 4],
+    t_rects: &[[i64; 4]],
+    p_bounds: Option<[f64; 4]>,
+    l_box: [f64; 4],
+    l_anchor: [f64; 2],
+    matched_contacts: &[String],
+    graph: &Graph,
+    logical: &LogicalLayout,
+    prop_points: &BTreeMap<String, (f64, f64)>,
+) -> [f64; 2] {
+    let has_rect = p_rect[2] > p_rect[0] || p_rect[3] > p_rect[1];
+    let p_mid = [(p_rect[0] + p_rect[2]) * 0.5, (p_rect[1] + p_rect[3]) * 0.5];
+
+    // 1. Prefer the exact solved logical coordinate of a parent graph pin/via
+    //    node matched to this site whose proportional point lands on `p_rect`.
+    if !matched_contacts.is_empty() {
+        let mut pin_node_names: BTreeSet<&str> = BTreeSet::new();
+        for n in &graph.nodes {
+            if let Some(node::Kind::Pin(pin)) = &n.kind
+                && matched_contacts.iter().any(|c| c == &pin.source)
+            {
+                pin_node_names.insert(pin.name.as_str());
+            }
+        }
+        let mut candidate_nodes: Vec<&str> = pin_node_names.iter().copied().collect();
+        for n in &graph.nodes {
+            if let Some(node::Kind::Via(v)) = &n.kind
+                && v.at
+                    .as_deref()
+                    .is_some_and(|at| pin_node_names.contains(at))
+            {
+                candidate_nodes.push(v.name.as_str());
+            }
+        }
+
+        let mut best: Option<(f64, f64, [f64; 2])> = None;
+        for nname in candidate_nodes {
+            let Some(&(lx, ly)) = logical.nodes.get(nname) else {
+                continue;
+            };
+            if lx < l_box[0] - 1e-3
+                || lx > l_box[2] + 1e-3
+                || ly < l_box[1] - 1e-3
+                || ly > l_box[3] + 1e-3
+            {
+                continue;
+            }
+            let (edge_dist, center_dist) =
+                if has_rect && let Some(&(px, py)) = prop_points.get(nname) {
+                    let dx = if px < p_rect[0] {
+                        p_rect[0] - px
+                    } else if px > p_rect[2] {
+                        px - p_rect[2]
+                    } else {
+                        0.0
+                    };
+                    let dy = if py < p_rect[1] {
+                        p_rect[1] - py
+                    } else if py > p_rect[3] {
+                        py - p_rect[3]
+                    } else {
+                        0.0
+                    };
+                    let ed = dx.hypot(dy);
+                    let cd = (px - p_mid[0]).hypot(py - p_mid[1]);
+                    (ed, cd)
+                } else if !has_rect {
+                    (0.0, 0.0)
+                } else {
+                    continue;
+                };
+            if edge_dist <= 1.0 {
+                let pt = [lx.clamp(l_box[0], l_box[2]), ly.clamp(l_box[1], l_box[3])];
+                let replace = best.is_none_or(|(bed, bcd, _)| {
+                    edge_dist < bed - 1e-6 || ((edge_dist - bed).abs() <= 1e-6 && center_dist < bcd)
+                });
+                if replace {
+                    best = Some((edge_dist, center_dist, pt));
+                }
+            }
+        }
+        if let Some((_, _, pt)) = best {
+            return pt;
+        }
+    }
+
+    // 2. Geometric fallback: intersect/touch `p_rect` with the site's physical
+    //    metal slabs and map the contact midpoint proportionally into `l_box`.
+    if has_rect && let Some(pb) = p_bounds {
+        let mut ix0 = f64::INFINITY;
+        let mut iy0 = f64::INFINITY;
+        let mut ix1 = f64::NEG_INFINITY;
+        let mut iy1 = f64::NEG_INFINITY;
+        for &sr in t_rects {
+            let srf = rect_i64_to_f64(sr);
+            let ox0 = p_rect[0].max(srf[0]);
+            let oy0 = p_rect[1].max(srf[1]);
+            let ox1 = p_rect[2].min(srf[2]);
+            let oy1 = p_rect[3].min(srf[3]);
+            if ox0 <= ox1 && oy0 <= oy1 {
+                ix0 = ix0.min(ox0);
+                iy0 = iy0.min(oy0);
+                ix1 = ix1.max(ox1);
+                iy1 = iy1.max(oy1);
+            }
+        }
+        let (mx, my) = if ix0.is_finite() && iy0.is_finite() {
+            ((ix0 + ix1) * 0.5, (iy0 + iy1) * 0.5)
+        } else {
+            (p_mid[0].clamp(pb[0], pb[2]), p_mid[1].clamp(pb[1], pb[3]))
+        };
+        let lx = interp_in_span(mx, pb[0], pb[2], l_box[0], l_box[2]).clamp(l_box[0], l_box[2]);
+        let ly = interp_in_span(my, pb[1], pb[3], l_box[1], l_box[3]).clamp(l_box[1], l_box[3]);
+        return [lx, ly];
+    }
+
+    l_anchor
 }
 
 fn site_has_unoccupied_metal(t_rects: &[[i64; 4]], attachments: &[ChildSiteAttachment]) -> bool {
@@ -2531,7 +2988,7 @@ fn interp_in_span(val: f64, p0: f64, p1: f64, l0: f64, l1: f64) -> f64 {
     }
 }
 
-fn map_rect_between_outlines(r: [f64; 4], p_out: [f64; 4], l_out: [f64; 4]) -> [f64; 4] {
+pub(crate) fn map_rect_between_outlines(r: [f64; 4], p_out: [f64; 4], l_out: [f64; 4]) -> [f64; 4] {
     let lx0 = interp_in_span(r[0], p_out[0], p_out[2], l_out[0], l_out[2]);
     let lx1 = interp_in_span(r[2], p_out[0], p_out[2], l_out[0], l_out[2]);
     let ly0 = interp_in_span(r[1], p_out[1], p_out[3], l_out[1], l_out[3]);
