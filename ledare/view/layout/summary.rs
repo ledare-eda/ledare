@@ -25,10 +25,8 @@ pub fn render(scene: &Scene, has_mask: bool) -> String {
             format!(" ({})", scene.pdk)
         }
     );
+    // In the mode bar's order.
     let mut modes = Vec::new();
-    if scene.has_interface {
-        modes.push("Interface");
-    }
     if scene.has_logical {
         modes.push("Logical");
     }
@@ -37,6 +35,9 @@ pub fn render(scene: &Scene, has_mask: bool) -> String {
     }
     if has_mask {
         modes.push("Mask");
+    }
+    if scene.has_interface {
+        modes.push("Interface");
     }
     let _ = writeln!(out, "Modes: {}", modes.join(", "));
     if scene.has_proportional

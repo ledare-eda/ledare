@@ -14,10 +14,12 @@ import {
   classifyRectOrSeam,
   distanceToSegment,
   edgeTouchIntervals,
+  inLayerStackOrder,
   isAttachmentCutVisible,
   isMaskLayerVisible,
   isMatingSeamRect,
   isValidRectOrSeam,
+  layerStackRank,
   loopsWorldBounds,
   normalizeLoops,
   pointInLoops,
@@ -27,9 +29,11 @@ import {
   buildInterfaceIndex,
   buildInterfacePortListItems,
   buildInterfaceTabItems,
+  interfaceDrawsAttachments,
   interfaceVerdictBadge,
   makeSelectionFocus,
   policyFormMeta,
+  portMustBridge,
   resolveInterfaceVerdict,
   resolveSelectionFocus,
   sameSelectionKey,
@@ -39,6 +43,7 @@ import {
 } from "./interface_model.mjs";
 import { decode } from "./decode.mjs";
 import { hitTest, morphOverlayAlpha } from "./draw_scene.mjs";
+import { interfaceLegendKeys, routingLegendKeys } from "./legend.mjs";
 
 test("normalizeLoops handles both serde [x,y] pair rings and flat rings", () => {
   const pairRing = [
@@ -1690,4 +1695,351 @@ test("sidebar lists are trees of ports and placed children, without a row for th
   assert.equal(selectionShowsIn(data, landmark, "physical"), true);
   assert.equal(selectionShowsIn(data, landmark, "logical"), false);
   assert.equal(selectionShowsIn(data, landmark, "morph"), false);
+});
+
+test("a port row is marked where its parent must bridge the port, and says nothing where the port may be left open", () => {
+  const sel = (occurrencePath, resourceKind, publicKey) => ({
+    occurrencePath,
+    resourceKind,
+    publicKey,
+  });
+  const port = (name, canLeaveOpen) => ({
+    name,
+    canLeaveOpen,
+    selectionKey: sel("", "port", name),
+    status: "passed",
+    sites: [],
+    policyRows: [],
+  });
+  const scene = (iface) =>
+    decode({
+      title: "block",
+      pdk: "demo",
+      hasInterface: true,
+      layers: [],
+      layerIndices: {},
+      nets: [],
+      interface: {
+        topCell: "block",
+        checked: true,
+        passed: true,
+        hasGeometry: true,
+        outline: [0, 0, 1000, 400],
+        ports: [port("joined", true), port("split", false)],
+        ...iface,
+      },
+    });
+  const rows = (data) =>
+    buildInterfacePortListItems({ data }, {}).map((it) => ({
+      name: it.mainText,
+      badge: it.badge,
+      badgeClass: it.badgeClass,
+      badgeTitle: it.badgeTitle,
+      subText: it.subText,
+      title: it.title,
+    }));
+
+  // A checked block: the ordinary port's row has no badge and no note; the
+  // split port's row says that it must be bridged, and why.
+  const checked = scene({});
+  const [joined, split] = rows(checked);
+  assert.deepEqual(
+    { ...joined, title: undefined },
+    {
+      name: "joined",
+      badge: "",
+      badgeClass: "",
+      badgeTitle: "",
+      subText: "",
+      title: undefined,
+    },
+  );
+  assert.doesNotMatch(joined.title, /OPEN-OK|can_leave_open|bridge/);
+  assert.equal(split.badge, "MUST BRIDGE");
+  assert.equal(split.badgeClass, "pill-bridge");
+  assert.match(split.badgeTitle, /can_leave_open is false/);
+  assert.match(split.badgeTitle, /parent must bridge/);
+  assert.match(split.badgeTitle, /cannot leave the port open/);
+  assert.equal(split.subText, "");
+  assert.match(split.title, /parent must bridge/);
+  assert.equal(
+    portMustBridge(checked.interface, { canLeaveOpen: true }),
+    false,
+  );
+  assert.equal(
+    portMustBridge(checked.interface, { canLeaveOpen: false }),
+    true,
+  );
+  // A port whose scene does not say is not marked.
+  assert.equal(portMustBridge(checked.interface, {}), false);
+
+  // An unchecked interface states nothing of its ports' branches, and a
+  // private subcell's cut has no parent to bridge them: neither is marked.
+  for (const iface of [
+    { checked: false, unchecked: true },
+    { isPrivateSubcell: true, occurrencePath: "sub" },
+  ]) {
+    const data = scene(iface);
+    assert.deepEqual(
+      rows(data).map((row) => row.badge),
+      ["", ""],
+    );
+    assert.equal(
+      portMustBridge(data.interface, { canLeaveOpen: false }),
+      false,
+    );
+  }
+});
+
+test("the legend has an attachment entry where the mode's scene draws attachments: placed children's, and a private cut's, not a block's own", () => {
+  const sel = (occurrencePath, resourceKind, publicKey) => ({
+    occurrencePath,
+    resourceKind,
+    publicKey,
+  });
+  const ring = [
+    [0, 0],
+    [100, 0],
+    [100, 400],
+    [0, 400],
+  ];
+  const scene = ({ isPrivateSubcell = false, childAttachments = true } = {}) =>
+    decode({
+      title: "block",
+      pdk: "demo",
+      hasInterface: true,
+      hasLogical: true,
+      hasProp: true,
+      layers: [
+        [
+          68,
+          20,
+          "m1",
+          "#3b82f6",
+          "#7cb2ff",
+          1,
+          null,
+          1,
+          "",
+          0,
+          0,
+          null,
+          [0],
+          0,
+        ],
+        [
+          69,
+          20,
+          "m2",
+          "#22c55e",
+          "#86efac",
+          1,
+          null,
+          1,
+          "",
+          0,
+          0,
+          null,
+          [1],
+          0,
+        ],
+      ],
+      layerIndices: { m1: [0], m2: [1] },
+      nets: [{ name: "x", role: "INT", devices: [], rules: [] }],
+      interface: {
+        topCell: "block",
+        checked: true,
+        passed: true,
+        hasGeometry: true,
+        isPrivateSubcell,
+        occurrencePath: isPrivateSubcell ? "sub" : "",
+        outline: [0, 0, 1000, 400],
+        ports: [
+          {
+            name: "vss",
+            canLeaveOpen: true,
+            selectionKey: sel("", "port", "vss"),
+            status: "passed",
+            sites: [
+              {
+                key: "",
+                displayName: "vss",
+                layer: "m1",
+                selectionKey: sel("", "site", "vss"),
+                loops: [ring],
+                hitRects: [[0, 0, 100, 400]],
+                bounds: [0, 0, 100, 400],
+                anchor: [50, 200],
+                status: "passed",
+                origins: [{ instance: "X1", port: "vss", siteKey: "" }],
+                attachments: [
+                  {
+                    instance: "X1",
+                    port: "vss",
+                    siteKey: "",
+                    layer: "m1",
+                    rect: [0, 0, 100, 80],
+                    cutCount: 0,
+                    parentNet: "vss",
+                    padRects: [],
+                    cutRects: [],
+                  },
+                ],
+              },
+            ],
+            policyRows: [],
+          },
+        ],
+      },
+      childBoundaries: [
+        {
+          instance: "X1",
+          topCell: "inv",
+          lOutline: [0, 0, 10, 10],
+          pOutline: [0, 0, 500, 400],
+          selectionKey: sel("X1", "instance", "X1"),
+          ports: [
+            {
+              childPort: "vss",
+              parentNet: "vss",
+              parentNetIndex: 0,
+              selectionKey: sel("X1", "port", "vss"),
+              obligationStatus: "satisfied_locally",
+              sites: [
+                {
+                  key: "",
+                  displayName: "vss",
+                  layer: "m1",
+                  selectionKey: sel("X1", "site", "vss"),
+                  pLoops: [ring],
+                  lBox: [1, 1, 2, 9],
+                  status: "satisfied_locally",
+                  attachments: childAttachments
+                    ? [
+                        {
+                          kind: "wire_touch",
+                          layer: "m2",
+                          parentNet: "vss",
+                          pRect: [0, 0, 100, 80],
+                          lPoint: [1.5, 2],
+                          cutCount: 0,
+                          padRects: [],
+                          cutRects: [],
+                        },
+                      ]
+                    : [],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+  // A block: its own interface draws none of its wiring onto its children,
+  // which the routing scene draws on them.
+  const block = scene();
+  assert.equal(interfaceDrawsAttachments(block.interface), false);
+  assert.equal(interfaceLegendKeys(block).has("attach"), false);
+  assert.equal(routingLegendKeys(block).has("attach"), true);
+
+  // No attachment on a placed child: no entry.
+  assert.equal(
+    routingLegendKeys(scene({ childAttachments: false })).has("attach"),
+    false,
+  );
+
+  // The entry goes with what is drawn: not with the attachment's layer
+  // hidden, nor with its site's.
+  const layer = (name) => block.layers.find((l) => l.name === name);
+  layer("m2").visible = false;
+  assert.equal(routingLegendKeys(block).has("attach"), false);
+  layer("m2").visible = true;
+  layer("m1").visible = false;
+  assert.equal(routingLegendKeys(block).has("attach"), false);
+  layer("m1").visible = true;
+  assert.equal(routingLegendKeys(block).has("attach"), true);
+
+  // A private subcell's cut is a placed boundary: Interface draws its
+  // parent's attachments onto it, and its legend says so.
+  const cut = scene({ isPrivateSubcell: true });
+  assert.equal(interfaceDrawsAttachments(cut.interface), true);
+  assert.equal(interfaceLegendKeys(cut).has("attach"), true);
+  cut.layers.find((l) => l.name === "m1").visible = false;
+  assert.equal(interfaceLegendKeys(cut).has("attach"), false);
+});
+
+test("metal is ordered from the stack's bottom to its top, whatever the order in which its ports are declared", () => {
+  const layerRow = (gds, name) => [
+    gds,
+    20,
+    name,
+    "#3b82f6",
+    "#7cb2ff",
+    1,
+    null,
+    1,
+    "",
+    0,
+    0,
+    null,
+    [gds],
+    0,
+  ];
+  // A palette in the stack's order: m1, m3 and its via, m4.
+  const data = {
+    layers: [
+      layerRow(68, "met1"),
+      layerRow(70, "met3"),
+      layerRow(71, "via3"),
+      layerRow(72, "met4"),
+    ].map(([layer, datatype, name]) => ({ layer, datatype, name })),
+    layerIndices: { m1: [0], m3: [1], via3: [2], m4: [3] },
+  };
+  assert.deepEqual(
+    ["m1", "m3", "via3", "m4"].map((name) => layerStackRank(data, name)),
+    [0, 1, 2, 3],
+  );
+  // A palette layer is found by its own name too.
+  assert.equal(layerStackRank(data, "met3"), 1);
+
+  // An inverter's ports as its schematic lists them: `a` and `y` on m3,
+  // `vdd` on m1, `vss` on m3. The m1 rail is drawn first, and the m3 sites
+  // over it in their own order.
+  const sites = [
+    { port: "a", layer: "m3" },
+    { port: "y", layer: "m3" },
+    { port: "vdd", layer: "m1" },
+    { port: "vss", layer: "m3" },
+    { port: "mid", layer: "m4" },
+  ];
+  const drawn = inLayerStackOrder(data, sites, (site) => site.layer);
+  assert.deepEqual(
+    drawn.map((site) => site.port),
+    ["vdd", "a", "y", "vss", "mid"],
+  );
+  assert.equal(sites[0].port, "a", "the given order is left as it is");
+
+  // Layers that the palette does not hold stand above it, in the order of
+  // the usual names, an unknown name last.
+  assert.deepEqual(
+    ["diff", "tap", "poly", "li", "m2", "m5", "m6", "capm", "strange"].map(
+      (name) => layerStackRank(data, name),
+    ),
+    [4, 5, 6, 7, 9, 12, 13, 14, 15],
+  );
+  const bare = { layers: [], layerIndices: {} };
+  assert.deepEqual(
+    inLayerStackOrder(
+      bare,
+      ["m3", "strange", "m1", "poly", "m3", "diff"].map((layer, at) => ({
+        layer,
+        at,
+      })),
+      (site) => site.layer,
+    ).map((site) => `${site.layer}${site.at}`),
+    ["diff5", "poly3", "m12", "m30", "m34", "strange1"],
+  );
+  assert.equal(layerStackRank(null, "m1"), 4);
+  assert.equal(layerStackRank(bare, ""), 11);
 });

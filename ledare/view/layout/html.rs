@@ -156,7 +156,7 @@ fn chrome_template() -> Markup {
                                             span.dot x-bind:style="{ background: item.dotColor }" {}
                                         }
                                         template x-if="item.badge" {
-                                            span.pill x-text="item.badge" {}
+                                            span.pill x-bind:class="item.badgeClass" x-bind:title="item.badgeTitle || null" x-text="item.badge" {}
                                         }
                                         span.main-lbl x-text="item.mainText" {}
                                         template x-if="item.subText" {
@@ -266,7 +266,8 @@ pub fn fragment(
         "<span data-legend=\"nbr\"><i class=\"sw sw-nbr\"></i>order only</span>",
         "<span data-legend=\"unord\"><i class=\"sw sw-unord\"></i>unordered</span>",
         "<span data-legend=\"sym\"><i class=\"sw sw-sym\"></i>symmetry</span>",
-        "<span data-legend=\"cuts\">· 1-cut / ·· 2×X / : 2×Y</span>"
+        "<span data-legend=\"cuts\">· 1-cut / ·· 2×X / : 2×Y</span>",
+        "<span data-legend=\"attach\"><i class=\"sw sw-attach\"></i>attachment</span>"
     );
     let interface_legend_html = concat!(
         "<span data-legend=\"abut\"><i class=\"sw sw-abut\"></i>abut edge</span>",
@@ -275,15 +276,18 @@ pub fn fragment(
         "<span data-legend=\"cont\"><i class=\"sw sw-cont\"></i>continuable →</span>",
         "<span data-legend=\"opt\"><i class=\"sw sw-opt\"></i>optional site</span>",
         "<span data-legend=\"incidental\"><i class=\"sw sw-incidental\"></i>incidental</span>",
+        "<span data-legend=\"attach\"><i class=\"sw sw-attach\"></i>attachment</span>",
         "<span data-legend=\"viol\"><i class=\"sw sw-viol\"></i>violated</span>"
     );
     let shadow_body = html! {
         div.bar {
             div.seg.mode {
-                button.mode-interface.hidden type="button" data-mode="interface" { "Interface" }
+                // In the order of their keys (1 to 4), the three modes that
+                // share a camera side by side.
                 button.mode-logical.active type="button" data-mode="logical" { "Logical" }
                 button.mode-prop type="button" data-mode="prop" { "Proportional" }
                 button.mode-mask type="button" data-mode="mask" { "Mask" }
+                button.mode-interface.hidden type="button" data-mode="interface" { "Interface" }
             }
             (view_common::html::zoom_controls())
             // The pointer's coordinates before the title, so that the title
